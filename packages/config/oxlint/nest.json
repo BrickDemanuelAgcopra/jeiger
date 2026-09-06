@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../node_modules/oxlint/configuration_schema.json",
+  "extends": ["./node.json"],
+  "rules": {
+    "typescript/no-extraneous-class": [
+      "error",
+      {
+        // A NestJS module is a decorated class with no members by design — the
+        // @Module() decorator *is* the declaration. Without this, every module
+        // in every service would carry a suppression comment, which is how
+        // suppressions stop being read.
+        "allowWithDecorator": true
+      }
+    ],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        // `import 'reflect-metadata'` is a polyfill: it has to be evaluated for
+        // its side effect and there is nothing to bind. Listed by name rather
+        // than turning the rule off, so any *other* unassigned import is still
+        // an error.
+        "allow": ["reflect-metadata"]
+      }
+    ]
+  }
+}

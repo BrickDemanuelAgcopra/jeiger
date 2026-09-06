@@ -37,7 +37,9 @@ describe('fieldErrorsFromZod', () => {
 
     const fieldErrors = fieldErrorsFromZod(parsed.error);
     expect(fieldErrors).toHaveLength(1);
-    expect(fieldErrors[0]?.path).toBe('participants[1].share_pct');
+    // Dotted throughout, indices included, so a zod rejection and a
+    // class-validator rejection name the same control the same way.
+    expect(fieldErrors[0]?.path).toBe('participants.1.share_pct');
     expect(fieldErrors[0]?.code).toBe('too_big');
   });
 

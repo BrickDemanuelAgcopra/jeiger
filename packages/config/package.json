@@ -4,19 +4,29 @@
   "private": true,
   "type": "module",
   "description": "Shared tsconfig, oxlint, eslint, prettier and tailwind presets; the environment schema every deployable validates at boot.",
-  "main": "./src/index.ts",
+  "main": "./dist/index.js",
   "exports": {
-    ".": "./src/index.ts",
-    "./env": "./src/env.ts",
-    "./env.schema": "./src/env.schema.ts",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./env": {
+      "types": "./dist/env.d.ts",
+      "default": "./dist/env.js"
+    },
+    "./env.schema": {
+      "types": "./dist/env.schema.d.ts",
+      "default": "./dist/env.schema.js"
+    },
     "./tsconfig/*": "./tsconfig/*",
     "./oxlint/*": "./oxlint/*",
     "./prettier": "./prettier/index.js",
     "./tailwind/preset.css": "./tailwind/preset.css",
-    "./eslint/typed-rules.js": "./eslint/typed-rules.js"
+    "./eslint/typed-rules.js": "./eslint/typed-rules.js",
+    "./package.json": "./package.json"
   },
   "files": [
-    "src",
+    "dist",
     "tsconfig",
     "oxlint",
     "prettier",
@@ -24,8 +34,9 @@
     "eslint"
   ],
   "scripts": {
+    "build": "tsc --project tsconfig.json",
     "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit --project tsconfig.test.json",
     "test": "vitest run"
   },
   "dependencies": {
@@ -37,5 +48,6 @@
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
     "vitest": "5.0.0"
-  }
+  },
+  "types": "./dist/index.d.ts"
 }

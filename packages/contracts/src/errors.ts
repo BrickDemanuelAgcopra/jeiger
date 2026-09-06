@@ -63,10 +63,18 @@ export type ErrorEnvelope = z.infer<typeof ErrorEnvelopeSchema>;
  *
  * Used by the API's exception filter and by Server Actions, so a schema
  * rejection produces the same payload wherever it is caught.
+ *
+ * Segments are joined with `.` throughout, including array indices —
+ * `participants.1.share_pct`, never `participants[1].share_pct`. Zod's own
+ * `toDotPath` uses bracket notation for indices, but `apps/api` validates most
+ * request bodies with `class-validator`, whose nested errors carry the index as
+ * a plain property name. Emitting one shape from both is what lets a form bind
+ * an error to a control without knowing which validator rejected it — which is
+ * the whole point of there being a single `FieldError` type.
  */
 export function fieldErrorsFromZod(error: z.ZodError): FieldError[] {
   return error.issues.map((issue) => ({
-    path: z.core.toDotPath(issue.path),
+    path: issue.path.map((segment) => String(segment)).join('.'),
     code: issue.code,
     message: issue.message,
   }));

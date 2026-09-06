@@ -9,6 +9,11 @@ Two kinds of thing live here, and they are consumed differently:
 | Tooling presets     | file path           | tsconfig, oxlint, prettier and tailwind all resolve configuration before any build runs |
 | `src/env.schema.ts` | `import` at runtime | every deployable validates its environment at boot                                      |
 
+The presets stay plain files, resolved by path. The environment schema is **compiled to `dist/`** like any
+other library, because it is executed by a running service: `apps/api` imports `apiEnvSchema` from a Node
+process that cannot load TypeScript. Adding a preset needs no build; changing the schema does
+(`pnpm --filter @jeiger/config build`, which `turbo` runs for you through `dependsOn: ["^build"]`).
+
 ## Presets
 
 ### tsconfig — `tsconfig/*.json`
@@ -28,7 +33,10 @@ keeps working.
 ### oxlint — `oxlint/*.json`
 
 `base.json` carries the rule categories and plugin set; `node.json` and `react.json`
-add the environment and the plugins each surface needs; `a11y.json` extends `react.json`
+add the environment and the plugins each surface needs; `nest.json` extends `node.json`
+with the two allowances a NestJS service needs (an empty decorated class _is_ a
+`@Module`, and `import 'reflect-metadata'` is a polyfill with nothing to bind);
+`a11y.json` extends `react.json`
 with the accessibility rule set (35 `jsx-a11y` rules at `error`) that `packages/ui`
 and the three Next.js apps lint with, so WCAG 2.1 AA is enforced rather than intended. Every workspace's `lint`
 script points at one of them with `--config`, so the presets are the source of
