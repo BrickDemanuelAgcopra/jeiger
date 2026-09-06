@@ -1,0 +1,19 @@
+# Normalise to LF in the repository and in every working tree. Prettier is configured
+# with endOfLine: lf, so a CRLF checkout on Windows would fail `pnpm format:check`.
+* text=auto eol=lf
+
+# Lockfiles and generated output are never merged by hand.
+pnpm-lock.yaml -diff linguist-generated
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.avif binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.mp4 binary

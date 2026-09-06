@@ -1,0 +1,550 @@
+# JEIGER — Consolidated Feature Map
+### Yelp + Meetup + Bumble + JEIGER Add-ons, in one web & mobile platform
+
+**Purpose:** the single feature inventory for **JEIGER** — the web app (Next.js / Tailwind / shadcn / React Three Fiber) and mobile apps (React Native, iOS + Android) that integrate all Yelp, Meetup and Bumble features, backed by NestJS / PostgreSQL / Cassandra / Redis / Colyseus, with one JEIGER Business Dashboard and one JEIGER Super Admin. Deployed via Docker / Kubernetes on a Contabo VPS with Grafana observability.
+
+**How to read this document**
+- Every table has five columns: **Feature** · **Consumer (Web/App)** · **Business / Organizer Dashboard** · **Super Admin** · **Src**.
+- **Src** shows which source platform(s) the feature came from: **Y** = Yelp, **M** = Meetup, **B** = Bumble, **N** = JEIGER add-on. Features common to two or three platforms are written **once** with all source letters (e.g. `Y M B`).
+- "—" means the layer has no role for that feature.
+- Naming rule when platforms conflict: the most intuitive / optimizable pattern wins (noted where relevant).
+
+## 0. Unified Architecture
+
+| Layer | Serves | Merges |
+|---|---|---|
+| **JEIGER Consumer app** (web + iOS + Android) | Everyday users | Yelp consumer · Meetup member · Bumble dater · Pinterest-style product feed · Event/Date creator · RPS player |
+| **JEIGER Business / Organizer Dashboard** | Merchants, restaurants, service pros, group organizers, Pro networks, advertisers | Yelp for Business · Meetup Organizer/Pro · Bumble has no merchant layer (dating features are consumer-only) |
+| **JEIGER Super Admin** | Internal staff | All three inferred admin panels → one configuration-driven admin |
+
+**Core design rule (all three sources agree):** nothing is hard-coded. Every capability resolves through
+`feature flag → geo eligibility → category/mode eligibility → subscription entitlement → role permission → quota`
+and the client asks `can(user, "event.create.date")` rather than `if (plan === "premium")`.
+
+**Unified primary entities:** User · Profile (with Dating extension) · Business · Product · Group · Network · Event (types: Community / Meetup / Date / Online / Hybrid / Network) · RSVP/Invitation · Match · Conversation · Review · Collection/Wishlist · Gift · CostShareProposal · RPSGame · Transaction · Plan/Entitlement · Content · Report/Case.
+
+---
+
+## 1. Authentication, Accounts & Sessions
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Registration (email / phone) | Register | Business/organizer registration | Enable/disable registration by country & platform; registration config | Y M B |
+| Social login: Google, Apple, Facebook | OAuth sign-in | Same | OAuth provider config (keys, enable/disable) | Y M B |
+| Phone number required for dating mode | Add/change phone | — | Phone-auth rules, OTP length/expiry/retries/resend limits, voice-call fallback | B |
+| Email verification | Verify | Verify business email | Verification rules & templates | Y M B |
+| Login / logout / session revoke | Login, log out all devices | Same | Session & device administration, auth config | Y M B |
+| Password reset | Reset | Reset | Password/security policies | Y M B |
+| Passkeys / biometric | Enable | — | Enable passkey providers | Y |
+| CAPTCHA | Bot check | — | CAPTCHA provider/settings | M |
+| Two-factor authentication | Optional 2FA | Optional/required 2FA | Enable/enforce 2FA | M |
+| Modes: Date Mode on/off | Toggle dating; effect on matches/chats | — | Mode lifecycle rules | B |
+| Account deletion & recovery window | Delete; 28-day restore; immediate erasure request | Business account closure | Deletion queue, retention config, erasure console | Y M B |
+| Data download / export (GDPR/CCPA) | Request data | Business data export | Subject-access-request manager | Y M B |
+| Suspension / ban / block | — | — | Suspend, ban, unban, reinstate, enforcement console | Y M B |
+| Country restrictions & age eligibility | — | — | Geo availability manager; age & eligibility rules engine | B |
+| Support impersonation | — | — | Secure admin impersonation with audit | M |
+| Activity / audit trail | Activity history | Business activity | Full user audit logs, login/device/location history (where lawful) | Y M B |
+| Account recovery via support | Request | Request | Support recovery console | B |
+
+## 2. User Profiles (unified profile + dating extension)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Public profile, display name, bio | Edit | Owner/rep profile | Profile field manager, naming/bio rules, view/edit/suspend | Y M B |
+| Profile photo & media library (up to N photos/videos, reorder) | Upload, reorder, reuse library | Rep photo | Media limits (count/format/size), ordering config, moderation | Y M B |
+| Video profile content | Upload | — | Video upload settings | B |
+| Best Photo / AI Photo Feedback / AI Profile Guidance | Get suggestions | — | Photo ranking model, AI feedback flags, guidance prompts, cohorts | B |
+| Primary/home location | Set | Business locations | Geo config | Y M B |
+| Language preference | Set | Dashboard language | Supported languages | Y M |
+| Structured attributes: birthdate, gender, pronouns, relationship status, life phase, job area, education, occupation, height, languages | Fill | — | Catalog managers for each field (options, visibility, required/optional, region availability) | M B |
+| Lifestyle: drinking, smoking, exercise, star sign, children, religion, political views | Fill | — | Lifestyle option catalogs | B |
+| Sexual orientation / who I want to date / dating intentions (max 2) | Fill | — | Orientation & preference manager, selection limits | B |
+| Interests, favorite interest, qualities admired, causes & communities, "Looking to" | Select | — | Interest/quality/cause taxonomy; "looking-to" CRUD | M B |
+| Ethnicity (show/hide) | Optional | — | Ethnicity catalog + regional availability, field privacy | B |
+| Profile prompts (max 3) & photo prompts | Answer | — | Prompt CMS, prompt limit, response moderation | B |
+| Spotify artists (max 10) | Connect | — | Third-party integration, display limits | B |
+| Opening Moves (max 3, text/photo, mandatory in CA) | Configure | — | Opening Move CMS, limits, geo-regulatory rules, default assignment | B |
+| Profile completion % / preview | View | — | Completion rules engine, rendering config | B |
+| Privacy settings (hide groups/interests, DM controls, field privacy) | Set | Business visibility | Privacy defaults & rule config | Y M B |
+| Member-since, RSVP count, review count, stats | Display | — | Visibility of activity stats | Y M |
+| Recommend profile to a friend (app-only deep link) | Share | — | Sharing flag, deep-link security, referral analytics | B |
+| Elite / Meetup+ / verification badges on profile | Display | — | Badge manager | Y M B |
+
+## 3. Taxonomy: Categories, Topics, Interests & Attributes
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Category / subcategory hierarchy (businesses, groups, events, products) | Browse | Select categories | Category CRUD, hierarchy, icons/images, SEO slugs, search synonyms | Y M |
+| Topics (event max 5, group topics), trending/popular topics, merge, disable | Select interests | Tag events/groups | Topic CRUD, limits, merge tool, trending config | M |
+| Business attributes: amenities, services, payment methods, accessibility, parking, Wi-Fi, pet, tipping, ambience, dietary, price level | Filter/view | Configure | `categories → attribute_groups → attributes → options` manager; filter mapping | Y |
+| Dating profile field catalog (filterable / premium / region / required / rec-signal) | — | — | Profile field catalog manager | B |
+| Category feature eligibility (RAQ, reservation, portfolio, receptionist…) | — | — | Eligibility rules per category | Y |
+
+## 4. Location & Geography
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Country → state → county → city → neighborhood → postcode | Select | Business/group location | Geo database CRUD, neighborhood polygons, featured cities, unsupported locations, overrides | Y M B |
+| GPS / IP / saved location | Permit | — | Geolocation & IP provider settings | M B |
+| Geocoding, reverse geocoding, map pins | Map view | Adjust pin, venue geocoding | Geocoder/map provider config | Y M |
+| Search radius & distance | Set | Service areas | Radius values, distance algorithm | Y M B |
+| Timezones, currency, language per region | — | Group currency | Timezone/currency/language config | Y M |
+| Travel Mode (virtual dating location) | Change city (premium) | — | Virtual location manager, city catalog, rules, spoof detection | B |
+| Country-specific feature availability | — | — | Geo feature flags | Y M B |
+
+## 5. Search & Discovery (businesses, products, groups, events, people)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Global keyword / category / location / near-me / map search | Search | Optimize listing info | Search engine settings, geo-index, map provider, full-text rules, synonyms, typo tolerance | Y M |
+| Search suggestions, trending searches | Use | — | Suggestion & trending algorithms | Y M |
+| Natural-language, voice & AI semantic search | Use | — | Search LLM, speech provider, embeddings/vector search | Y |
+| Filters — business: open now, price, rating, distance, reservation, waitlist, RAQ, delivery, takeout, accessibility, outdoor seating, happy hour, dog-friendly, Wi-Fi, parking | Apply | Set attributes/hours | Filter definitions mapped to attributes | Y |
+| Filters — events/groups: date, online/in-person, distance, category, time of day | Apply | — | Filter config | M |
+| Personalized results, Recommended, Hot & New, Popular, "People also search for", suggested events/groups/interests, "Near you" | Browse | — | Ranking/recommendation models & weights (location, interest, date, popularity, engagement, quality, sponsorship) | Y M |
+| Sponsored / featured results | See | Buy ads / promotion | Ad-ranking engine, editorial featured results | Y M |
+| Infinite scroll, videos & AI review highlights in results | Browse | Upload media | Pagination, media ranking, AI summarization | Y |
+| Search visibility toggles (group/event/private) | — | Set | Index rules | M |
+| Search analytics | — | — | Query analytics dashboard | Y M |
+
+## 6. Home / Landing Page — Pinterest-style Product Masonry (NEW)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Masonry grid of product picture cards, ordered featured → random across businesses | Browse, infinite scroll | Upload products/photos; buy Featured placement | Feed ranking (featured weight, randomization seed, freshness, geo), column/breakpoint config, CMS hero & sections | N Y |
+| Card content: product image, business name, price | View | Product CRUD (name, images, price, description, category, tags, stock/availability) | Product catalog moderation, image policies | N |
+| Card icon: **Share** | Share via link/social/DM | — | Sharing config, deep links | N Y M B |
+| Card icon: **Visit Site** | Open business website / detail page | Configure website URL | URL moderation, click tracking | N Y |
+| Card meatball menu: **Like** | Like product | View likes analytics | Like CRUD, visualization, limits | N |
+| Meatball: **Wishlist** | Add to wishlist collection | View wishlist analytics | Wishlist CRUD, visualization, default collection | N Y |
+| Meatball: **Rate** | Rate/review product (1–5 + text + media) | Reply to product ratings | Rating CRUD, moderation, visualization | N Y M |
+| Meatball: **Gift this** | Send product as gift to another user/email/phone; pay via Stripe/app stores | Fulfil/redeem gift | Gift CRUD, gift policies, redemption, refund, visualization | N |
+| Meatball: **Create Event** (dropdown: Meetup Event / Date Event) | Opens event form pre-filled with product as Theme | Venue businesses receive event bookings | Event CRUD, visualization (see §13–17) | N |
+| Admin visualization for all card actions | — | Per-business charts | Global dashboards: likes/wishlists/ratings/gifts/events per product, business, category, region, time | N |
+
+## 7. Business Listing Management
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Business name, slug/URL, description, specialties, history, meet-the-owner | View | Edit / request change | Approve name changes, slug management, moderation | Y |
+| Address, map pin, service area, phone, website, email | View | Edit | Address/phone verification, URL moderation, visibility rules | Y |
+| Regular, special/holiday hours; temporary/permanent closure; reopening | View open/closed | Manage; request closure/reopen | Hours engine, holiday templates, approve closure/reopen | Y |
+| Price range, years in business, amenities, services (unlimited), payment methods, accessibility, parking, Wi-Fi, pet, tipping, outdoor seating etc. | View | Configure | Taxonomy & validation | Y |
+| Claimed/unclaimed, claim, ownership transfer | — | Claim; transfer/relinquish | Approve/revoke claims, ownership review | Y |
+| Verification badge, Verified License | See | Submit | Verification workflows, license validation | Y |
+| Hot & New, status badges, Business Highlights, response-quality badge | See | Select highlights | Badge engine, highlight definitions, AI scoring | Y |
+| Venue-capable flag (hotel, restaurant, bar…) for events | Search venues in event forms | Mark "available as venue", capacity, venue pricing, event-booking availability | Venue eligibility per category | N |
+| Products catalog (feeds masonry & Theme search) | Browse | Product CRUD, featured products | Product moderation, limits | N |
+| Public Places-style API exposure | — | — | API field config | Y |
+
+## 8. Add-a-Business, Verification & Listing Changes
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Add new business, detect existing, map pin, category, email verify | Submit | Submit listing | Submission queue, duplicate-detection engine, coordinate validation | Y |
+| Claim existing, ownership transfer | — | Submit | Claim approval, ownership review | Y |
+| Duplicate report, suggested edits, fraudulent listing report | Report/suggest | — | Merge/remove duplicates, edit-review queue, investigation queue | Y |
+| Major change, rebranding, relocation | — | Submit | New-listing vs existing decision, rebrand/relocation workflows | Y |
+
+## 9. Business Detail Page, Result Cards & Action Buttons
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Result card: image, name, rating, review count, price, categories, distance, open/closed, sponsored label, highlights, badges, AI snippet, popular offerings, media | View | Upload media, configure | Rating algorithm, media ranking, ad rules, AI config | Y |
+| Detail header: name, rating, count, category, price, claimed/license badges, photos, logo (upgrade), open/closed, address, phone, website | View | Edit | Moderate, subscription eligibility for logo | Y |
+| Action buttons: Call, Directions, Website, Message, Request Quote, Book appointment, Reserve, Join Waitlist, Order food, Save, Share, Check-in | Tap | Enable each | Enable/eligibility per feature | Y |
+| NEW buttons: **Create Event here** (use as venue), **View products** | Tap | Enable venue booking | Eligibility | N |
+
+## 10. Groups & Communities (Meetup)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Create group: name, custom URL, description, cover, location, topics, category, currency, social links, albums | Join, browse | Create/edit; transfer; close | Enable creation, validation, slug rules, approval queue, force transfer, close/restore/delete, allowed domains | M |
+| Group approval workflow (pending → approved/rejected, policy scan, duplicate detection, flagged keywords, reviewer notes) | — | Submit | Group approval queue | M |
+| Public vs private groups (hide member list/descriptions/locations/discussions/albums; permanent privacy change) | See | Set | Privacy config, indexing rules, override | M |
+| Membership: join/leave, open vs approval, pending queue, photo requirement, up to 5 membership questions, member directory, remove/ban/reinstate, custom titles, member activity | Join, answer | Manage | Membership rules, question limits, global ban, activity reporting | M |
+| Roles: Primary Organizer, Co-Organizer, Assistant Organizer, Event Organizer, Event Host, Network Admin | — | Assign | RBAC permission matrix (`permission.group.edit`, `permission.event.cancel`…) | M |
+| Group statistics | — | View | Platform analytics | M |
+| Group discussions: create, reply, like, follow, delete, lock, report | Participate | Moderate | Enable, sorting, moderation queue, notifications | M |
+| Group quality / organizer reputation: Super Organizer badge, verification, quality score, Featured Organizer | See | Earn | Scoring algorithm, thresholds, badge criteria, revocation | M |
+
+## 11. Unified Event Engine
+
+Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the new **Meetup Event** and **Date Event**. Events may belong to a group (Meetup pattern) **or** be standalone (required for Date Events and product-card events).
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Event types: in-person, online, hybrid, repeating, network/multi-group, paid, free, fundraising, template-based, community (official), Elite-only, **Meetup Event**, **Date Event** | Choose | Create | Enable each type, entitlement per type | Y M N |
+| Create: title, rich description, photo, date, start, duration, timezone, topics (max 5), speakers, hosts, venue, address, map, "how to find us", publish announcement, draft, copy, AI generation | Create | Create/edit/cancel/delete | Character limits, editor rules, file limits, scheduling limits, max topics, host permissions, AI config, cancellation rules, restore/archive | M |
+| Recurring: daily/weekly/monthly/custom; edit one vs series; cancel occurrence/series; max repeats | — | Configure | Recurrence engine, limits | M |
+| Online/hybrid: meeting URL, Zoom integration, password, instructions, hide link until RSVP, provider whitelist | Join | Configure | Allowed providers, Zoom OAuth, privacy rule | M |
+| Event venue = registered business (search box over venue-capable business profiles) | Search & pick | Business receives booking request, confirms availability | Venue matching rules | N |
+| Event theme = registered products (search box + "+" to add more) | Search & add | Business sees product used as theme | Theme rules, max products | N |
+| Participant list: number, names, emails, phone numbers (invite non-members) | Enter | — | Max participants, contact validation, invite anti-spam | N M |
+| Cost-sharing scheme (see §12) | Select | — | Scheme catalog | N |
+| Event photos, reviews, comments, chat | Post | Moderate | Content moderation, chat retention | Y M |
+| Save event, personal calendar (attending/hosting/saved/past), .ics, Google Calendar | Use | — | Calendar config, integration mgmt | M |
+| Event promotion / Boost | — | Boost with budget, geo & interest targeting | Promotion product, limits, approval, featured override | M |
+| Event templates (Pro) | — | Create/apply | Template versioning, availability | M |
+| Instant Match at events via QR | Scan | Host event | QR identity service, event access rules | B |
+
+## 12. Cost Sharing, Invitations & Proposal / Counter-Proposal Workflow (NEW)
+
+| Feature | Consumer (Organizer) | Consumer (Participant) | Super Admin | Src |
+|---|---|---|---|---|
+| Scheme options — **Meetup Event**: (1) Organizer covers all, free for participants; (2) Equal % split by number of participants; (3) Custom % per participant (10–100% steps) | Select in dropdown | See in invitation | Scheme catalog CRUD, % step list, validation (sum = 100%) | N |
+| Scheme options — **Date Event** (2 persons): (1) **RPS Challenge** — winner free, loser pays (hides other cost inputs); (2) Organizer covers all; (3) 50-50; (4) Custom % (10–100%) | Select | Accept/reject | Same + RPS toggle per region/plan | N |
+| Estimated cost source (venue/product prices → total → apportionment table) | Auto-computed, editable | View | Pricing rules | N |
+| On Submit: email + SMS to each participant with event details (and product pictures for Date Events) | Trigger | Receive | Email/SMS templates, provider config, throttle | N |
+| Invitation is a **form**: Approve / Reject / **Counter-propose** (new %, date, venue) | — | Fill in via secure link or in-app | Form builder, link expiry, signing | N |
+| Organizer notified of each response; Approve / Reject counter-proposal; renegotiation loop | Respond | Notified | Max rounds, auto-expiry, notification templates | N |
+| Event state machine: Draft → Sent → Partially accepted → Confirmed / Cancelled / Expired | View status | View status | State config, timeouts | N |
+| Settlement: charge agreed shares (Stripe / app-store), payouts to venue business | Pay | Pay | Fee engine, split payments, refunds, disputes | N M |
+| Admin visualization | — | — | Events by type, acceptance rate, counter-proposal rate, revenue, RPS outcomes | N |
+
+## 13. Rock-Paper-Scissors Multiplayer Game (NEW — React Three Fiber + Colyseus)
+
+| Feature | Consumer | Super Admin | Src |
+|---|---|---|---|
+| Challenge issued from Date Event form; invitee accepts/rejects via email/SMS form; reject → organizer notified & event cancelled | Accept/reject | Challenge templates, expiry | N |
+| Accept → both notified (email/SMS) with **Play** button deep-linking to 3D game room | Tap | Deep-link config | N |
+| Colyseus room per game; matchmaking by event ID; reconnect; spectator off | Play | Server config, room limits, region | N |
+| Best-of-3; each cycle has a 30-minute pick window; no pick → forfeit that game/match to opponent | Pick R/P/S | `rps.cycle_minutes = 30`, `rps.best_of = 3`, forfeit rules | N |
+| Timer notifications: at challenge acceptance and at the start of every cycle (email/SMS + push) | Receive | Reminder templates, schedule (e.g., T-10, T-1) | N |
+| Result: winner gets free treat; loser's share set to 100%; event confirmed; both notified | View | Result → cost-share binding rule | N |
+| 3D scene, animations, sound, theme skins | Play | Asset/skin manager | N |
+| Anti-cheat (server-authoritative picks, commit-reveal), audit | — | Cheat detection, game logs | N |
+| Game history, stats, badges, leaderboard | View | Gamification config, visualization | N |
+| Virtual-goods economy (non-gambling): cosmetic skins, hand/arena themes, victory animations, emotes, badges, non-cash engagement rewards; earn or buy with coins | Buy/earn/equip | Virtual-goods catalog, coin economy, pricing, drop rates, gifting of cosmetics, revenue reports | N |
+| Future game modes (extensible) | — | Game catalog | N |
+
+## 14. RSVP, Tickets, Waitlist & Check-in
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| RSVP Yes/Maybe/cancel, guests/plus-one, capacity, opening date, deadline, RSVP question, registration form | RSVP | Set limits, add/remove attendees, edit guest count | Statuses, max capacity, guest limits, timing rules, field limits, plan entitlement | Y M |
+| Event waitlist: auto, capacity trigger, queue position, premium priority, auto-promotion, claim window, organizer override | Join | Reorder/promote | Waitlist toggle, ordering, subscription weighting, templates | M |
+| Attendee list / "Who will be there" (full for premium, limited for free), first-timers, shared interests, age/gender insights | View | View | Entitlements, privacy/aggregation rules | M |
+| QR ticket, unique attendee QR, scanner (1h before → 24h after), manual check-in, statuses (checked-in / no-show / not coming), bulk updates, attendance history | Show QR | Scan/check-in | QR service, window offsets, status mgmt, retention, reporting | M |
+| Paid RSVP & tickets: price, currency, tiers, early-bird, promo codes (%/fixed, usage/per-user limit, expiry), service fee, premium fee exemption, Stripe checkout, refunds, payouts, disputes | Buy | Configure | Pricing min/max, fee engine, gateway, refund workflow, payout & dispute mgmt | M |
+| Fundraising: campaign, goal, pledges, donor list, totals | Donate | Enable | Feature flag, provider integration | M |
+| Membership dues: amount, frequency, trial, renewals, paid/unpaid, waive, refund, reminders, failed payments | Pay | Configure | Entitlement, min/max, intervals, retry settings | M |
+| Restaurant reservation & waitlist for venues (see §21) | Book | Manage | — | Y |
+
+## 15. Dating Discovery & Matching (Bumble)
+
+| Feature | Consumer | Super Admin | Src |
+|---|---|---|---|
+| People swipe feed: like (right), pass (left), daily like quota + 24h reset, unlimited likes (paid), Backtrack (undo left only), exclude blocked/passed, pagination | Swipe | Feed config, quota manager, reset scheduler, entitlements, interaction rules | B |
+| Candidate generation & ranking (location, preferences, weights, Premium+ priority, fast-track likes) | — | Candidate/ranking engine, weight config | B |
+| Filters: basic (age, distance, gender, verified, languages, similar interests) + advanced/premium (height, exercise, education, religion, politics, drinking, smoking, children, intentions), ethnicity (US/CA), "show others if I run out" | Set | Filter catalog, regional settings, entitlements, relaxation config | B |
+| Discover tab: daily refresh (09:00), 4 "Recommended for You", compatibility weights, like / not-for-me / Note / SuperSwipe | Browse | Feature flag, scheduler, `discover.recommended_count`, model config | B |
+| Matching: mutual like → match, 24h first-move timer, first-move rules by gender/orientation/nonbinary, Opening-Move bypass, expired/extend (+72h, limit) / rematch, unmatch | Match, chat | Rules engine, `match.default_expiry_hours`, `match.extend_hours`, `match.extend_limit`, entitlements | B |
+| Liked You: blurred (free) / full (premium), grid, Notes & SuperSwipes prioritized, filters, instant match | View | Feature flag, paywall display rules, ranking | B |
+| Notes (pre-match message on photo/prompt, 150 chars, weekly quota, purchasable, Review-Before-Send) | Send | Config, length, quotas, consumables, moderation | B |
+| SuperSwipe (star, notification, priority, weekly quota, packs, expiry, regional pricing) | Use | Feature manager, quotas, catalog, pricing | B |
+| Spotlight (visibility boost, duration, weekly credits, packs, expiry) | Use | Boost engine, multiplier, credit scheduler | B |
+| Suggest a Date (experimental) → routes into **Date Event form** (§11–12) | Propose | Geo experiment, eligibility, rollback | B N |
+| Dates powered by Bee (AI assistant, questionnaire, no-swipe matching, invite-only pilot) | Use | AI assistant console, questionnaire CMS, cohort manager, geo flag | B |
+| Share Date (send time/location/match to trusted contact, updatable link) — auto-populated from Date Event | Share | Feature manager, link security, geo flag | B N |
+| Snooze Mode (24h/72h/1wk/indefinite, keep chats, Away status) | Set | Duration catalog, status CMS, exclusion rules | B |
+| Incognito Mode (premium) | Set | Visibility rules, entitlement | B |
+
+## 16. Reviews, Ratings & Recognition (businesses, products, events, groups, organizers)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| 1–5 star rating + written review + photos/videos for business, product, event, group | Post | View | Rating scale, min length, media moderation | Y M N |
+| Review sorting (default/recency/highest/lowest), filters, useful/helpful votes | Sort/vote | — | Ranking algorithm, sort options, vote rules | Y M |
+| Recommended vs non-recommended reviews, fake-review detection, Review of the Day | See | — | Recommendation algorithm, risk scoring, selection logic | Y |
+| Public reply / private reply / edit / delete reply | — | Reply | Reply moderation, permissions | Y M |
+| Report review / response | Report | Report | Moderation queue | Y M |
+| Group average rating, minimum-threshold before display, "what people liked / went wrong" categories, review analytics | See | View analytics | Calculation rules, feedback taxonomy, dashboard | M |
+| Reviewer recognition: Recognitions, Elite (Gold/Black), check-in badges, achievements, first-to-review; Super Organizer; Meetup+ badge; RPS badges | Earn | Earn | Rule engine, thresholds, approve/revoke, badge config | Y M N |
+| Guest experience survey (food/drinks/service/staff/NPS/custom questions, SMS delivery, AI sentiment/summary) | Answer | View dashboard | Survey templates, question library, model settings | Y |
+
+## 17. Photos, Videos & Media
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Upload photos/videos (profile, business, product, group cover, event cover, albums, review media), captions, labels/categories, before/after, reorder | Upload | Upload/manage | Moderation queue, labels, limits, file types, max size, compression, CDN/storage | Y M B |
+| Gallery browse, full-screen viewer, popular photos, slideshow in results | View | Slideshow | Ranking, UI config | Y |
+| Report image/video | Report | Report | Moderation | Y M B |
+| AI: food/dish classification, Menu Vision, AI-stitched videos, narration/subtitles, Private Detector (nudity blur w/ view-anyway/delete/block/report), weapon/QR/celebrity-photo detection | — | — | Vision/OCR models, thresholds, false-positive feedback | Y B |
+
+## 18. Collections, Wishlist, Saves & Lists
+
+| Feature | Consumer | Super Admin | Src |
+|---|---|---|---|
+| Save business/product/event, default "Want to go" & **Wishlist** collections | Save | Enable, default collections | Y M N |
+| Create/rename/describe collections, notes, public/private, share, follow, collaborative (invite/remove), notifications, report | Manage | Limits, naming rules, privacy, sharing, collaboration limits, moderation | Y |
+| Featured/city collections, Explore Weekly | Browse | Editorial CMS, geo mgmt, recommendation engine | Y |
+| Gift registry from Wishlist (others can "Gift this") | Share | Gift rules | N |
+
+## 19. Social: Friends, Followers, Messaging, Calls, Community
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Friends: request/accept/decline/remove, list, friends' event activity, nearby discovery, privacy, disable | Use | — | Enable, connection settings, privacy, geo config | Y M |
+| Followers / follow collections & businesses | Follow | See followers | Follower limits/rules | Y |
+| Direct messaging 1-to-1 & group conversations; member↔organizer; unlimited DM (premium); read state, archive, mute, leave, block, report, spam rate limits | Chat | Inbox | Messaging system, entitlements, retention, moderation, rate limits | Y M B |
+| Chat extras: GIFs, voice notes, Question Game (catalog + custom), verification request, media | Use | — | GIF provider, voice config, Question CMS, media rules | B |
+| Voice & video calls (no number exchange), country availability, limits, abuse reporting, quality monitoring | Call | — | RTC provider, eligibility, geo flags, analytics | B |
+| Review Before You Send (harmful-message ML: warn / require edit / block) | Prompted | — | Safety model, thresholds, language models | B |
+| Talk forum (categories/cities, threads, replies, report) | Post | — | Forum admin, taxonomy, moderation | Y |
+| Event comments (replies, likes, delete, report, notifications) & event chat | Post | Moderate | Enable, threading, reactions, retention | M |
+| Community Managers, official community events | Attend | — | Staff permissions, events CMS | Y |
+| Block / report users | Use | — | User moderation | Y M B |
+
+## 20. Ask the Community / Business Q&A
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Ask/answer question, multiple answers, helpful votes, follow question, new-answer notifications, report Q/A, owner indicator | Use | Answer | Enable by category, permissions, limits, voting, templates, moderation, role labeling | Y |
+| AI business Q&A (RAG over business data & reviews) | Ask | Maintain data | RAG settings | Y |
+
+## 21. Services Marketplace / Request a Quote & Appointments
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Request a Quote: project questionnaire, description, category, location, date, budget, photos, AI photo recognition & service suggestion | Submit | Receive | Category eligibility, dynamic form builder, taxonomy, vision model, classifier | Y |
+| Send to one / multiple businesses (Nearby Jobs), business responses, quote amount, availability, compare quotes, message providers | Use | Respond | Matching & lead-distribution rules, comparison engine | Y |
+| Project lifecycle: save, status, hire, close/cancel, broadcast updates | Manage | Update lead status, mark won | Status taxonomy, lifecycle rules | Y |
+| Response time/rate/quality metrics, Guaranteed program | See | Auto-measured, guided responses | Calculation, AI scoring, guarantee rules | Y |
+| Appointment scheduling / booking | Book | Calendar/URL | Provider integrations | Y |
+
+## 22. Restaurant Suite: Reservations, Waitlist, Guest Manager, Kiosk, Menu & Ordering
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Reservations: availability, date/time, party size, seating preference, guaranteed area, guest details, special requests, confirm/modify/cancel, reminders, booking links, Google/Apple Maps/social booking, credit-card hold, no-show tracking | Book | Shifts, inventory, capacity, seating areas, policies | Booking engine, interval/party rules, seating types, cancellation policy, partner APIs, payment processor | Y |
+| Restaurant waitlist: join remotely, party size, AI estimated wait, live status, place in line, SMS updates, table-ready, cancel, no-show timeout, kiosk check-in | Join | Manage queue | Feature availability, AI wait model, realtime service, SMS templates, timeout rules | Y |
+| Guest Manager / front-of-house: table mgmt, floor plans, assignment, statuses, course status, server sections, party mgmt, visit notes, guest profiles/guestbook, email capture, two-way texting, to-go, shifts (copy), calendar/list views, auto-remove, usage analytics, traffic attribution, daily reports | — | Full FOH console | Entitlement (Guest Manager plan), POS integrations | Y |
+| Kiosk: self check-in, language, party size, requests, AI wait, queue position, SMS alert, sync with host | Use | Configure kiosk | Device entitlement, languages | Y |
+| Menu & ordering: menu URL, categories, items, prices, popular dishes, dish photos, Menu Vision, order online, delivery/takeout/catering, dietary attributes | Browse/order | Configure/integrate | Taxonomy, import, currency, AI extraction, ordering integration registry | Y |
+| Venue event bookings from Meetup/Date events (blocks tables/rooms, pre-orders themed products) | Book via event | Accept/decline, manage | Venue booking rules | N |
+
+## 23. AI Phone Systems (Receptionist / Host)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| AI answers calls 24/7 / after hours, dedicated number, forwarding, custom greeting, agent name, voice, FAQ/RAG answers, project questions, lead qualification, message taking, transfer, spam filtering, recording, transcription, AI summary, SMS appointment/takeout link, call analytics, multiple languages | Call | Enable & configure | Subscription eligibility, telephony provider, voice catalog, RAG/LLM config, retention/security, analytics | Y |
+| Host-specific: reservation booking/modification/cancel, waitlist add, current wait, dietary questions | Call | Configure | Guest Manager integration | Y |
+
+## 24. Business Messaging & Lead Inbox
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Message business, quote requests, conversation history, project details, AI lead summary, SMS/email/push responses, attachments, lead status, spam report, archive, search, CRM sync | Message | Unified inbox | Messaging config, retention, AI model, providers, file policies, status taxonomy, anti-spam, integrations | Y |
+| Event venue requests & theme-product requests land in same inbox | — | Respond | Routing rules | N |
+
+## 25. Business Page Upgrades, Posts, Portfolio, Branding & Sponsors
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Upgrades: Business Highlights, remove competitor ads, custom CTA, logo, photo slideshow, Verified License, upgrade package | See | Purchase/configure | Badge creation, subscription rules, CTA templates, limits, plan mgmt | Y |
+| Business posts (Connect): updates, promotions, seasonal, new products, photos, CTA, schedule, expiry, feed reach, email promotion | Read | Create | Moderation, scheduling, distribution, campaign engine | Y |
+| Portfolio: albums, title, description, photos, before/after, cost, timeline, CTA, AI organization | View | Create | Category eligibility, limits, labels | Y |
+| Network/group branding: logo, header, name, description, website & social links | See | Configure | Moderation, allowed domains | M |
+| Sponsors (group / network / global): logo, name, URL, description, order, remove | See | Add/reorder | Approve, file validation, URL policy, visibility rules | M |
+
+## 26. Advertising, Promotions & Enterprise Brand Ads
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Campaigns: create, daily/monthly budget, geo/keyword/category/interest targeting, objective, photo/text, AI optimization, search & competitor & off-platform placement, pause/cancel, click/lead/spend/conversion reports | See ads | Campaign wizard & analytics | Campaign mgmt, budget limits, auction/ranking, moderation, tracking, billing | Y M |
+| Placements: homepage, search, event page, group page, mobile, product feed; CPM/CPC; impression/click limits; hide ads for premium members | See | — | Ad inventory manager, premium ad-free entitlement | Y M |
+| Event Boost, Spotlight (profile boost), Featured placement in masonry | — | Buy | Promotion products, approval, ranking override | M B N |
+| Enterprise: Enhanced Profiles, Showcase, Spotlight, Audiences, display/video/CTV/audio, retargeting, co-branded, dynamic content ads, Conversion API, Store Visits, call tracking | — | Enterprise campaigns | Network integrations, audience rules, creative engine, offline attribution, tracking numbers | Y |
+
+## 27. Enterprise / Multi-location & Pro Networks
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Organization / brand account, multiple businesses, location grouping, bulk updates (profile, hours, photos, CTAs, highlights), brand & location ads, user/location permissions, multi-location analytics & surveys, lead routing, CRM/API, data feeds | — | Central dashboard | Parent-child hierarchy, import engine, aggregation, routing engine, feed manager | Y |
+| Pro Network: create, profile, logo, header, description, links, unlimited groups, network admins, local organizers, sponsors, network/cross-group events, cross-group messaging, member analytics/exports, API | — | Network dashboard | Approve/manage, entitlement, limits, privacy controls, keys | M |
+| Pro event templates, registration form builder (text/textarea/number/email/phone/dropdown/radio/checkbox/multi/date/required/conditional/consent), member segmentation & campaigns | — | Build/use | Field types, max questions, sensitive-field restrictions, retention, export/consent permissions | M |
+
+## 28. Payments, Wallet & Money
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Stripe (web) + Apple/Google in-app billing (mobile), receipt validation, saved payment methods, billing profiles | Pay | Payout account (Stripe Connect) | Gateway config, receipt validation, connected accounts, country restrictions, currencies | Y M B |
+| Consumables: SuperSwipes, Spotlights, Notes packs, credits, wallet/ledger, expiry | Buy | — | Consumables catalog, package manager, pricing, expiration | B |
+| Gifts ("Gift this"), event cost-share settlements, RPS-loser charge, venue deposits | Pay/receive | Receive payouts | Fee engine, split payments | N |
+| Organizer Money page: dues, ticket sales, donations, pending, paid/unpaid, refunds, payouts | — | View | — | M |
+| Super Admin finance: GMV, ticket/service-fee/subscription/ad revenue, refunds, chargebacks, failures, retries, coupons, taxes, credits, invoices (PDF), MRR/ARR, payouts, reconciliation, fraud alerts, webhook logs | — | — | Finance dashboard & consoles | Y M B |
+
+## 29. Subscriptions, Plans & Entitlements (one plan builder for all modes)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Consumer plans: Free · Plus (Meetup+ analogue) · Boost · Premium · Premium+ | Subscribe | — | Plan builder: name, description, price, weekly/monthly/annual, geo pricing, trial, intro offers, add-ons, upgrade path, grace period, tax | M B |
+| Business/organizer plans: Free page · Upgrade package · Ads · Guest Manager · AI Receptionist/Host · Starter/Standard/Pro organizer · Enterprise | — | Subscribe | Same builder; category & country eligibility | Y M |
+| Entitlement matrix (data-driven): unlimited likes, SuperSwipes/wk, Spotlights/wk, Notes/wk, Extend, Rematch, Backtrack, Liked You, advanced filters, Incognito, Travel, photo insights, fast-track, ad-free, badges, custom app icons, priority waitlist, full attendee list, unlimited DM, first announcements, fee exemption, groups_max, events_per_month, attendees_max, online/hybrid/recurring events, ticketing, dues, AI events, analytics, API, networks, branding, sponsors, registration forms, RAQ, reservations, portfolio, licenses, receptionist, kiosk, highlights, ads, AI assistant, Menu Vision, **Date Event, RPS challenge, gifts, events per month** | Enjoy | Enjoy | Feature-to-plan mapping, quotas, weekly reset scheduler, credit expiry | Y M B N |
+| Lifecycle: renewals, cancellation & reasons, upgrades/downgrades, refunds, failed-payment recovery, purchase history, revenue analytics, snooze keeps subscription | Manage | Manage | Subscription console | Y M B |
+
+## 30. Verification & Identity
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Photo/selfie verification (mandatory by region), badge, auto compare + human review, retries, rejection, risk-triggered, under-age detection, ask match to verify | Verify | — | Console, geo rules, AI config, review queue, retry/enforcement | B |
+| Government ID (passport, license, permit) + selfie, third-party provider (e.g., Veriff), country availability, ID badge | Verify | — | Identity manager, accepted docs, provider config | B |
+| Business verification, license verification, organizer verification | — | Submit | Workflows, validation | Y M |
+
+## 31. Trust, Safety & Moderation (unified)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Report: user, business, group, event, message, comment, discussion, photo/video, review, response, Q&A, collection, listing, Talk post, call, product, gift | Report | Report | Report-reason CMS, unified case queue | Y M B N |
+| Case model: ID, entity, reporter, reason, evidence, priority, assignee, status, actions, notes, appeal, audit | — | — | Moderation queue, routing, escalation, tiered review, appeals | Y M B |
+| Actions: ignore, warn, remove content, suspend, ban, suspend/close group, cancel event, restrict messaging/event creation, freeze payments, refund attendees, revoke badges | — | — | Enforcement console | Y M B |
+| Automated: spam, fake-profile & fake-review detection, scam/financial-solicitation, hate/harassment, Deception Detector (behavior/device risk scoring, model versioning), Private Detector, weapons/QR/stolen-photo detection, duplicate listings/groups, fraud flags, location spoofing | — | — | Model config, thresholds, feedback dashboards, ML admin | Y M B |
+| Group approval queue & business submission queue | — | Submit | Queues with policy scan | Y M |
+| Moderation audit log (immutable) | — | — | Full history | Y M B |
+
+## 32. Notifications (unified engine — email / SMS / push / in-app inbox)
+
+| Trigger family | Examples | Super Admin | Src |
+|---|---|---|---|
+| Account | registration, verification, security alert, deletion, billing failure, renewal | Template → subject → body → localization → trigger → enabled → sender → channel → delay (immediate/scheduled/batched) → audience → frequency → throttle → retry | Y M B |
+| Reviews & content | new review, reply, comment, like, new photo, discussion, Q&A answer, moderation result | same | Y M |
+| Business | lead, quote reply, message, reservation confirm/reminder, waitlist/table ready, ad threshold, approval | same | Y |
+| Events | new event, update, cancel, reminder, RSVP confirm, waitlist promotion, join request/approval, organizer broadcast, saved-event update, event RSVP | same | Y M |
+| Dating | new match, message, new like, expiring match, profile activity, SuperSwipe received | same | B |
+| **New** | event invitation (form), counter-proposal, approval/rejection, RPS challenge, RPS accepted/declined, RPS cycle start + 30-min countdown reminders, RPS result, gift received/redeemed, wishlist item gifted | same | N |
+| User preferences | per-category email/push/SMS/inbox toggles, marketing opt-in/unsubscribe, suppression list, deep links | Category manager, compliance | Y M B |
+| Organizer broadcasts | all members, attendees, RSVP yes/maybe/waitlist, custom segments, network broadcast, Mailchimp-style export | Permissions, segment builder, email provider, throttling | M |
+
+## 33. AI Features (single AI administration)
+
+| Feature | Consumer | Business/Organizer | Super Admin | Src |
+|---|---|---|---|---|
+| Assistant / business Q&A, natural-language & voice search, business summaries, review highlights & insights, Popular Offerings/dishes, Menu Vision, photo recognition, project categorization, response-quality badges, AI videos/narration, personalized discovery, smart service suggestions | Use | Maintain data | Provider/model config, prompts, RAG, vision, speech, TTS | Y |
+| AI event generation & description writing | Use | Use | Prompts, token & daily limits, plan entitlement, quotas | M |
+| AI profile guidance, photo feedback, Best Photo, Bee dating assistant, Review Before Send, Deception & Private Detector | Use | — | Model deployment, guardrails, cohorts/experiments, quality dashboards | B |
+| **New:** AI event planner (suggest venue/products/cost split), AI gift suggestions, RPS trash-talk bot (optional) | Use | — | Prompt config, flags | N |
+| Usage/cost/errors/logs; disable AI globally | — | — | AI dashboard | Y M B |
+
+## 34. Analytics & Reporting
+
+| Audience | Metrics | Src |
+|---|---|---|
+| Business dashboard | page views, impressions, ad impressions/clicks, website clicks, calls, messages, quotes, reservations, waitlist, directions, orders, leads, response rate/time/quality, spend, CPC, conversions, traffic source, day/hour, competitor insights, multi-location, **product likes/wishlists/ratings/gifts, events booked as venue, theme usage** | Y N |
+| Organizer / Pro dashboard | members, growth, events, RSVPs, attendance, no-shows, waitlist, ratings, reviews, revenue, dues, ticket sales, network growth, group/event comparison, engagement, most/least active, registration data, exports | M |
+| Super Admin platform | **revenue by stream (§39)**, users (total/new/DAU/WAU/MAU), businesses, groups, organizers, events, RSVPs, attendance, reviews, searches, leads, restaurants, messaging, ads, subscriptions (MRR/ARR/ARPU/churn), consumables, AI usage/cost, moderation, fraud, geography, API, system health, recommendation CTR/conversions, **event funnel (created→sent→accepted→confirmed), counter-proposal rate, RPS games/forfeits, gift GMV** | Y M B N |
+| Dating funnels | likes, matches, chats, calls, Notes, SuperSwipes, Spotlights, verification rates, feature adoption, A/B results | B |
+
+## 35. CMS, Editorial & Navigation
+
+| Feature | Super Admin | Src |
+|---|---|---|
+| Homepage hero, headings, sections, **masonry feed rules**, featured categories/businesses/products/events/groups/cities, Hot & New, collections, city guides, editorial stories, banners, testimonials | Editorial CMS | Y M N |
+| Landing pages (organizer, Plus, Pro, pricing, advertising), FAQ, help center, about, careers, blog, contact | Page CMS | Y M |
+| Legal: terms, privacy, community guidelines, safety policies; SEO metadata | Legal/SEO CMS | Y M |
+| Prompts, interests, Opening Moves, Question Game, report reasons, snooze/away statuses — content catalogs | Content CMS + localization | B |
+| Navigation: web/mobile/footer, logged-out/member/organizer/Pro menus, order, icons, URL, role/plan/country/flag visibility | Navigation manager | M |
+| Email/push/app announcements, seasonal campaigns | Campaign manager | Y M B |
+
+## 36. Integrations & API Administration
+
+| Integration | Purpose | Src |
+|---|---|---|
+| Maps/geocoding · Elasticsearch/OpenSearch · Stripe · Apple/Google billing · Twilio (SMS/voice) · SendGrid/Brevo · FCM/APNs · LLM / vision / STT / TTS providers · POS · CRM · Zapier · Zoom · reservation & ordering providers · Mailchimp · CAPTCHA · Veriff · GIF provider · RTC (voice/video) · analytics/BI · S3/object storage · CDN · **Colyseus game server** | Keys, rate limits, provider priority, webhooks (retries, logs), error logs | Y M B N |
+| Public API: applications, keys, OAuth clients/secrets, scopes, rate limits, usage, revoke, versions; Places-style, Leads, Events, Products APIs | Developer console | Y M |
+
+## 37. Feature Flags & Experiments
+
+| Feature | Super Admin | Src |
+|---|---|---|
+| Flag states: enabled / disabled / beta / % rollout; targeting by country, city, user type, business category, plan, group, network, device, platform (web/iOS/Android) | Flag manager | Y M B |
+| Examples: `ai_assistant`, `menu_vision`, `friends_enabled`, `qr_checkin`, `hybrid_events`, `event_reviews`, `member_dues`, `opening_moves`, `ai_photo_feedback.US`, `travel_mode`, **`date_events`, `rps_challenge`, `gift_this`, `masonry_home_v2`** | — | Y M B N |
+| A/B tests & cohorts (Bee pilot, Suggest a Date, Liked You layouts) | Experiment manager | B |
+
+## 38. Global System Configuration, Roles & Audit
+
+| Feature | Super Admin | Src |
+|---|---|---|
+| Site name, logo, favicon, brand colors, currency, date/time formats, default radius, result count, rating scale, review min length, media limits, category/service limits, quote expiry, reservation intervals, waitlist limits, messaging limits, throttling, AI models/prompts, moderation thresholds, ranking/recommendation/ad weights, tax, commission/fees, maintenance mode, API versions, cron jobs, file uploads, security | Central settings | Y M B |
+| Dating rules: `match.default_expiry_hours`, `match.extend_hours`, `match.extend_limit`, daily like quota, `discover.recommended_count`, refresh time, snooze durations | Config tables | B |
+| **New rules:** `rps.best_of`, `rps.cycle_minutes`, `event.max_participants`, `event.counter_proposal_max_rounds`, `event.invite_expiry_hours`, cost-share % steps, gift limits, masonry featured ratio | Config tables | N |
+| Business-side RBAC: Owner → Administrator → Manager → Marketing → Customer Service → Restaurant Host → Analyst → Billing Only; organizer roles (§10); team invite/remove, location access, job title, per-module access, audit | RBAC engine | Y M |
+| Internal admin roles: Super Admin, Business Verification, Content Moderator, Review Moderator, Customer Support, Advertising, Restaurant, Finance/Billing, Community Manager, AI, Analytics, Enterprise Account Manager, Developer/API, Security, Trust & Safety, Read-only Auditor | Roles & permissions | Y M B |
+| Customer support console: user search (ID/phone/email), profile viewer, account/verification/subscription/entitlement status, match & conversation viewer (restricted), device/login/location history, moderation history, appeals, refunds, data requests | Support console | B |
+| Immutable audit log of every admin action | Audit logs | Y M B |
+
+## 39. Monetization & Revenue Streams (JEIGER revenue engine)
+
+Every stream below maps to an admin component so pricing, fees and eligibility are data, not code. Streams already described elsewhere (Ads campaigns §26, page upgrades §25, subscriptions/consumables §28–29, ticket & dues fees §14, event boost §11) are referenced, not repeated.
+
+| Revenue stream | Who pays | Consumer / Business Dashboard | Super Admin | Src |
+|---|---|---|---|---|
+| **Ad auction & CPC engine** (bids for high-intent local queries; sponsored placement above organic; competitor-page ads; RAQ-lead ads) | Businesses | Set bids/budget; self-service from a low daily minimum; monthly packages | Auction model (bid × quality × relevance), CPC floors/ceilings, package catalog (e.g., self-serve daily minimum, monthly bundles, Ads+Upgrade bundle), placement inventory, pacing, invalid-click filtering | Y |
+| **Syndicated / off-platform advertising** | Businesses | Opt-in to network reach | Third-party network integrations, revenue-share with networks, syndication reporting | Y |
+| **Email & newsletter advertising** (ads inside JEIGER emails to free members) | Advertisers | Buy email placements | Email ad inventory, slot manager, frequency caps, suppression for premium members, reporting | M |
+| **Pay-to-remove-ads conversion** (ad-free as a paid perk) | Members / businesses | Upgrade prompt on ad slots | Ad-free entitlement rules, conversion analytics (ad impression → upgrade) | M B |
+| **Certified Partner Program** (RepairPal-style: certified network membership + referral commission, extensible to any service vertical) | Service businesses | Apply for certification, pay monthly membership, accept referred jobs, report job value | Program builder per category (criteria, audits, badge), membership fee, referral commission engine (% of job revenue or fixed fee), fair-price estimate tool config, payout/claw-back, dispute | Y |
+| **Restaurant SaaS add-ons** (Guest Manager, Guest Experience Survey, Kiosk, AI Host/Receptionist as monthly add-ons) | Restaurants / businesses | Subscribe per location | Add-on catalog, per-location pricing, bundling, trials | Y |
+| **Enterprise / branded profiles & enterprise ads** | Multi-location companies | Enterprise plan | Enterprise contract manager, custom pricing, invoicing terms, account managers | Y |
+| **Places-style API monetization** (tiered plans e.g., Base / Enhanced / Premium + per-call overage) | Developers / companies | Developer portal: pick plan, keys, usage & billing | API plan builder (included calls, rate limits, fields per tier), metering, overage pricing, invoicing, usage dashboards, abuse controls | Y M |
+| **Data licensing** (reviews, location data, product/event/attendance insights, anonymized aggregates) | Enterprises | Request dataset / license | Dataset catalog, licensing terms, anonymization & consent rules, delivery (feed/export), license invoicing, audit | Y M |
+| **Transaction commissions & partner revenue-share** (food ordering/delivery, reservations, appointments, integrated services, venue bookings from events, "Gift this", cost-share settlements, RPS-loser payments) | Integration partners / transacting users | See fees at checkout; partner dashboard for reconciliation | Commission engine per transaction type & partner (%, fixed, tiered), attribution (originating surface), partner contracts, settlement & reconciliation, revenue reports | Y N |
+| **Organizer & Pro subscriptions incl. per-group Pro charges** (Starter free-for-first-time, Standard monthly/6-mo/annual, Pro per group) | Organizers / organizations | Subscribe; group count drives price | Per-seat/per-group pricing model, eligibility for free Starter, regional pricing, promotions (extends §29) | M |
+| **Premium value drivers** (branding tools, analytics & data tools, mailing-list export, sponsorship management, prioritized support, early access) | Pro / Plus customers | Included in tier | Entitlement mapping, support-tier routing (priority queue SLA), early-access flags | M |
+| **Subscription bundles & lifetime plans** (weekly / monthly / 3-6-12-month / lifetime one-time) | Users | Choose duration; lifetime purchase | Duration catalog, lifetime plan (non-renewing, perpetual entitlement, refund policy), store-product mapping (Apple/Google SKUs) | B |
+| **Dynamic pricing engine** (price varies by location, plan length, tier, package size, platform, promotion, cohort) | Users | See localized price | Price books per country/currency/platform, price tests (A/B), promo & intro offers, store-price parity rules, price-change scheduling | B M |
+| **Visibility boosts & profile promotion** (beyond weekly credits) | Users | Buy | Boost SKUs, duration/multiplier, regional pricing (extends §15/§26) | B |
+| **Virtual goods & RPS economy** (cosmetics, animations, badges, coins — non-gambling; no cash prizes) | Users | Buy/earn | Virtual-goods catalog, coin wallet, sink/source balance, compliance guard (no wagering), revenue reports (see §13) | N |
+| **White-label / multi-brand deployments** (Badoo-style sub-brands or regional brands on the same JEIGER core) | Brand operators | Brand admin | Brand/tenant manager (domain, theme, feature set, pricing, payment accounts), cross-brand reporting | B |
+| **Third-party technology / SDK licensing** (RPS game engine, matching engine, review engine embedded in partner apps) | Third parties | Partner console | SDK license manager, keys, usage metering, revenue-share | B |
+| **Partnerships & affiliates** (brand partnerships, affiliate links on products/venues, co-marketing) | Brands / partners | Affiliate link generation for businesses | Partner registry, affiliate program (commission rules, tracking codes, cookie windows), payouts, fraud checks | B Y |
+| **Gift economy fees** ("Gift this" service fee, gift card float) | Gift buyers | See fee | Gift fee rules, unredeemed-gift policy, breakage accounting | N |
+| **Revenue attribution & finance analytics** | — | Business: spend vs. results | Revenue by stream / region / plan / surface, GMV vs. net revenue split (e.g., dues processing charge vs. platform retained fee), cohort LTV, ARPU/ARPPU, take-rate dashboards, forecasting | Y M B |
+
+**Rule:** every fee (ad CPC, commission %, service fee, API overage, referral commission, gift fee, virtual-goods price) is a row in a `fee_schedule` table keyed by `stream × region × plan × partner × effective_date`, so JEIGER can change monetization without redeploying.
+
+---
+
+## 40. JEIGER Super Admin Navigation
+
+```
+Dashboard
+Users            ├ Consumers ├ Business Owners/Staff ├ Organizers ├ Plus/Premium ├ Elite/Recognitions ├ Verification ├ Suspended/Banned
+Profiles         ├ Field Catalog ├ Interests/Topics ├ Prompts & Opening Moves ├ Media
+Businesses       ├ All/Pending/Claimed ├ Verification & Licenses ├ Duplicates & Edits ├ Categories/Services/Amenities/Attributes ├ Venues ├ Products
+Home Feed        ├ Masonry Rules ├ Featured Products ├ Card Actions (Likes/Wishlists/Ratings/Gifts)
+Groups           ├ All ├ Pending Approval ├ Private ├ Roles ├ Discussions ├ Group Reviews
+Events           ├ All ├ Meetup Events ├ Date Events ├ Community/Elite ├ Online/Hybrid/Recurring ├ Paid ├ Templates ├ Cost-Share Proposals ├ Venue Bookings
+Games            ├ RPS Rooms ├ Rules ├ Results & Forfeits ├ Leaderboards ├ Cheat Reports
+RSVPs & Attendance ├ RSVPs ├ Waitlists ├ Tickets ├ QR Check-ins ├ No-shows
+Dating           ├ People Feed ├ Discover ├ Matching Rules ├ Liked You ├ Notes/SuperSwipes/Spotlights ├ Travel/Snooze/Incognito ├ Share Date ├ Bee/Experiments
+Content          ├ Reviews ├ Photos/Videos ├ Q&A ├ Collections/Wishlists ├ Business Posts ├ Talk ├ Comments
+Social           ├ Messages ├ Calls ├ Friends ├ Followers ├ Blocks
+Discovery        ├ Search ├ Ranking ├ Filters ├ Trending ├ Recommendations ├ Featured
+AI               ├ Assistant ├ Search ├ Summaries/Insights ├ Vision ├ Receptionist/Host ├ Profile/Photo Guidance ├ Safety Models ├ Models/Prompts ├ Usage/Cost
+Services Marketplace ├ Projects ├ Quotes ├ Leads ├ Matching ├ Appointments ├ Guarantees
+Restaurants      ├ Reservations ├ Waitlists ├ Guest Manager ├ Tables/Floor Plans ├ Kiosks ├ Menus/Ordering ├ Surveys
+Advertising      ├ Advertisers ├ Campaigns ├ Placements ├ Boosts/Spotlights ├ Enterprise Ads ├ Audiences ├ Attribution
+Enterprise & Networks ├ Brands/Organizations ├ Locations ├ Bulk ├ Pro Networks ├ Sponsors ├ Segments
+Subscriptions    ├ Plans ├ Entitlements ├ Quotas ├ Consumables ├ Pricing/Geo ├ Lifetime Plans ├ Trials/Coupons ├ History
+Monetization     ├ Revenue Streams ├ Ad Auction & CPC ├ Commissions & Rev-Share ├ Certified Partner Program ├ Data Licensing ├ API Plans & Metering ├ Partnerships/Affiliates ├ Dynamic Pricing ├ Virtual Goods ├ White-label Brands
+Money            ├ Transactions ├ Tickets/Dues/Donations ├ Gifts ├ Cost-Share Settlements ├ Refunds ├ Payouts ├ Disputes ├ Revenue
+Trust & Safety   ├ Reports ├ Moderation Queue ├ Verification ├ Spam/Fraud/Deception ├ Appeals ├ Rules ├ History
+Notifications    ├ Templates ├ Email ├ SMS ├ Push ├ Inbox ├ Triggers ├ Campaigns
+CMS              ├ Homepage ├ Landing Pages ├ Featured Content ├ Help/FAQ ├ Legal ├ Navigation ├ SEO ├ Localization
+Analytics        ├ Platform ├ Consumer ├ Business ├ Organizer ├ Dating ├ Events & RPS ├ Revenue ├ Geographic
+Locations        ├ Countries ├ States ├ Cities ├ Neighborhoods ├ Service Areas
+Integrations     ├ APIs/Keys/OAuth ├ Webhooks ├ Maps ├ Payments ├ Email/SMS/Push ├ AI Providers ├ POS/CRM ├ Zoom ├ Game Server
+System           ├ Feature Flags ├ Experiments ├ Global Settings ├ Roles & Permissions ├ Support Console ├ Audit Logs ├ Security ├ Cron ├ Health ├ Maintenance
+```
+
+## 41. Coverage checklist (source sections → this document)
+
+| Source | Original sections | Covered in |
+|---|---|---|
+| Yelp 1–44 | Auth, listings, add-business, search, cards, detail page, AI, reviews, gamification, media, collections, social, Q&A, RAQ, Receptionist, reservations, waitlist, Guest Manager, kiosk, survey, Host, menu, inbox, upgrades, Connect, portfolio, ads, enterprise ads, analytics, team, multi-location, notifications, moderation, taxonomy, eligibility, plans, billing, CMS, geography, integrations, dashboard, settings, flags, roles, nav | §1–3, 5, 7–9, 11, 14, 16–26, 28–38 |
+| Meetup 1–56 | Accounts, interests, location, search, groups, privacy, membership, roles, events, types, recurring, online, RSVP, waitlist, attendees, QR, comments, discussions, DM, friends, notifications, broadcasts, media, reviews, reputation, dues, tickets, fundraising, money, plans, Meetup+, Starter/Standard/Pro, networks, templates, branding, sponsors, forms, segmentation, analytics, recommendations, calendar, ads, boost, safety, queue, approval, payments, API, AI, CMS, nav, flags, principle | §1–5, 10–11, 14, 16–19, 25–29, 31–38 |
+| Bumble 1–38 | Auth, profile, Opening Moves, People, filters, Discover, matching, extend/rematch, Liked You, Notes, SuperSwipe, Spotlight, chats, calls, photo/ID verification, safety, Private Detector, Review Before Send, Deception Detector, Share Date, Snooze, Incognito, Travel, notifications, recommend, Instant Match, Boost/Premium/Premium+, consumables, subscriptions, AI guidance/photo, Bee, Suggest a Date, support, config | §1–2, 4, 11, 15, 17, 19, 26, 28–33, 37–38 |
+| Monetization (Yelp/Meetup/Bumble revenue streams) | Ads CPC/auction, sponsored & competitor placement, syndicated ads, page upgrades, enterprise profiles, RepairPal-style membership & referral commission, survey add-on, Places API tiers, data licensing, food-ordering commissions, transaction fees/rev-share, organizer & Pro subscriptions, per-group charges, Meetup+, ticket fees, payment fees, ads & email ads, promotion, branding/analytics upsell, Boost/Premium/Premium+, consumables, bundles, lifetime plans, Badoo-style sub-brands, advertising, partnerships, affiliates, third-party tech revenue | §26, 28–29, **39** |
+| JEIGER add-ons | Masonry home, card actions, Create Event dropdown, Meetup Event form, Date Event form, cost-sharing schemes, invitation/counter-proposal workflow, RPS best-of-3 with 30-min cycles, notifications, admin CRUD & visualization | §6, 11–13, 22, 24, 28–29, 32–35, 37–39 |

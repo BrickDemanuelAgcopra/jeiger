@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.next/
+.turbo/
+coverage/
+pnpm-lock.yaml
+docs/JEIGER_PRD.md
+docs/JEIGER_PDD.md
+docs/jeiger-feature-map.md
+docs/IMPLEMENTATION_PLAN.md

@@ -1,0 +1,13 @@
+{
+  "name": "@jeiger/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Tailwind + shadcn/ui component library and theme tokens.",
+  "main": "./src/index.ts",
+  "scripts": {
+    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern src",
+    "typecheck": "tsc --noEmit",
+    "test": "node -e \"console.log('no tests yet — added in P03')\""
+  }
+}

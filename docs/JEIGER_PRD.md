@@ -1,0 +1,405 @@
+# JEIGER — Product Requirements Document (PRD)
+
+| Field | Value |
+|---|---|
+| Product | JEIGER — unified local discovery, community events, dating and product-feed platform |
+| Document | PRD v1.0 |
+| Date | 2026-09-05 |
+| Source | JEIGER Consolidated Feature Map (Yelp + Meetup + Bumble + JEIGER add-ons) |
+| Companion | JEIGER Product Design Document (PDD) — architecture and technical design |
+| Status | Draft for review |
+
+---
+
+## 1. Executive Summary
+
+JEIGER is a single web and mobile platform that merges three product categories that today live in separate apps:
+
+- **Local business discovery and reviews** (Yelp pattern)
+- **Groups, communities and events** (Meetup pattern)
+- **Dating discovery and matching** (Bumble pattern)
+
+On top of these, JEIGER adds four differentiating capabilities that no source platform offers:
+
+1. A **Pinterest-style product masonry home feed** that surfaces real products from registered businesses.
+2. **Product-driven event creation** — any product card can spawn a *Meetup Event* or *Date Event* with the product as the theme and a registered business as the venue.
+3. A **cost-sharing and proposal / counter-proposal workflow** that turns an invitation into a negotiable form (approve / reject / counter-propose).
+4. A **Rock-Paper-Scissors 3D multiplayer game** that decides who pays for a Date Event (winner free, loser pays), with a non-gambling virtual-goods economy.
+
+The platform ships as three surfaces — **Consumer app** (web + iOS + Android), **Business / Organizer Dashboard**, and **Super Admin** — and a single monetization engine where every fee, plan and entitlement is data rather than code.
+
+## 2. Problem Statement
+
+Users currently need three apps to find a place, find people to go with, and find someone to go with. Businesses need separate tools for reviews, reservations, advertising and event hosting. Organizers cannot easily attach real venues and products to their events, and dating apps stop at "match" without helping two people actually plan and pay for a date.
+
+JEIGER closes the loop: **discover a product → propose an event around it → invite people → agree on cost → book the venue → meet → review.**
+
+## 3. Goals and Non-Goals
+
+### 3.1 Goals
+| # | Goal | Success signal |
+|---|---|---|
+| G1 | Deliver one account, one profile (with optional dating extension) and one navigation across all three modes | Single sign-on; Date Mode is a toggle, not a separate app |
+| G2 | Make products the entry point to discovery and events | ≥ 30% of events created from a product card within 6 months of launch |
+| G3 | Turn invitations into negotiable, self-settling agreements | Event funnel created → sent → accepted → confirmed measured and improving |
+| G4 | Give businesses one dashboard for listings, inbox, reservations, products, venue bookings and ads | Business dashboard replaces ≥ 3 external tools for a pilot cohort |
+| G5 | Make every capability configurable without redeploy | Zero hard-coded plan or region checks in client code |
+| G6 | Monetize through a multi-stream revenue engine | Revenue by stream visible in Super Admin from day one |
+
+### 3.2 Non-Goals (v1)
+- Cash-prize or wagering mechanics of any kind (RPS is engagement-only; no gambling).
+- Native POS replacement — JEIGER integrates with POS, it does not become one.
+- Fully white-label deployments at launch (tenant manager is designed for, delivered post-v1).
+- Additional game modes beyond RPS (catalog is extensible; only RPS ships in v1).
+
+## 4. Target Users and Personas
+
+| Persona | Surface | Primary jobs-to-be-done |
+|---|---|---|
+| **Everyday consumer** | Consumer app | Find places, browse products, save/wishlist, review, join groups, attend events |
+| **Dater** | Consumer app (Date Mode) | Swipe, match, propose a Date Event, share date details safely |
+| **Event creator / organizer** | Consumer app + Organizer Dashboard | Create Meetup/Date events, invite, negotiate cost, book venue, collect RSVPs, check in |
+| **Merchant / restaurant / service pro** | Business Dashboard | Manage listing, products, reservations, waitlist, quotes, inbox, ads, venue bookings |
+| **Pro network / multi-location operator** | Business Dashboard (Enterprise/Pro) | Bulk manage locations or groups, cross-group events, analytics, API |
+| **Advertiser** | Business Dashboard (Ads) | Run CPC/CPM campaigns, boosts, featured placements |
+| **Internal staff** | Super Admin | Configure everything, moderate, support, finance, analytics |
+
+## 5. Product Scope
+
+### 5.1 Surfaces
+| Surface | Platforms | Merges |
+|---|---|---|
+| JEIGER Consumer | Web (Next.js), iOS & Android (React Native) | Yelp consumer, Meetup member, Bumble dater, product feed, event creator, RPS player |
+| JEIGER Business / Organizer Dashboard | Web | Yelp for Business, Meetup Organizer/Pro |
+| JEIGER Super Admin | Web | All inferred admin panels → one configuration-driven admin |
+
+### 5.2 Core entities
+User · Profile (+Dating extension) · Business · Product · Group · Network · Event (Community / Meetup / Date / Online / Hybrid / Network) · RSVP/Invitation · Match · Conversation · Review · Collection/Wishlist · Gift · CostShareProposal · RPSGame · Transaction · Plan/Entitlement · Content · Report/Case.
+
+### 5.3 Universal design rule
+Every capability resolves through:
+
+```
+feature flag → geo eligibility → category/mode eligibility → subscription entitlement → role permission → quota
+```
+
+Clients ask `can(user, "event.create.date")`, never `if (plan === "premium")`.
+
+## 6. Functional Requirements
+
+Requirements are grouped by domain. IDs use the prefix of the domain. Priority: **P0** = launch-blocking, **P1** = launch target, **P2** = post-launch. The **§** column references the source feature map section.
+
+### 6.1 Authentication, Accounts and Sessions (§1)
+| ID | Requirement | Pri |
+|---|---|---|
+| AUTH-1 | Register via email or phone; social login with Google, Apple, Facebook | P0 |
+| AUTH-2 | Phone number mandatory to enable Date Mode; OTP with configurable length, expiry, retry and resend limits, voice fallback | P0 |
+| AUTH-3 | Email verification, password reset, login/logout, revoke all sessions | P0 |
+| AUTH-4 | Optional 2FA for consumers; optional or enforced for business accounts; passkeys/biometrics; CAPTCHA | P1 |
+| AUTH-5 | Date Mode toggle with defined effect on matches and chats | P0 |
+| AUTH-6 | Account deletion with 28-day restore window and immediate-erasure request; GDPR/CCPA data export | P0 |
+| AUTH-7 | Super Admin can suspend, ban, reinstate, impersonate (audited), and set country/age eligibility | P0 |
+| AUTH-8 | Activity/audit trail per user; login/device/location history where lawful | P1 |
+
+### 6.2 Profiles (§2)
+| ID | Requirement | Pri |
+|---|---|---|
+| PROF-1 | Unified public profile: display name, bio, photo/media library (N items, reorderable), home location, language | P0 |
+| PROF-2 | Dating extension: structured attributes (birthdate, gender, pronouns, height, education, occupation…), lifestyle fields, orientation, intentions (max 2), interests, prompts (max 3), Opening Moves (max 3), Spotify artists (max 10), ethnicity (regional, show/hide) | P0 |
+| PROF-3 | Every field is catalog-driven from Super Admin: options, visibility, required/optional, region availability, premium/filterable flags | P0 |
+| PROF-4 | Profile completion %, preview, AI photo feedback / Best Photo / profile guidance | P1 |
+| PROF-5 | Privacy settings (hide groups/interests, DM controls, field-level privacy); badges (Elite, Meetup+, verified) | P0 |
+| PROF-6 | Recommend profile to a friend via secure deep link | P2 |
+
+### 6.3 Taxonomy and Geography (§3–4)
+| ID | Requirement | Pri |
+|---|---|---|
+| TAX-1 | Category/subcategory hierarchy for businesses, groups, events and products with icons, SEO slugs, synonyms | P0 |
+| TAX-2 | Topics (event max 5), trending, merge and disable tools | P0 |
+| TAX-3 | Business attribute schema `categories → attribute_groups → attributes → options` mapped to search filters | P0 |
+| TAX-4 | Per-category feature eligibility (RAQ, reservations, portfolio, receptionist, venue) | P0 |
+| GEO-1 | Geo hierarchy country → state → county → city → neighborhood → postcode with polygons, featured/unsupported locations | P0 |
+| GEO-2 | GPS/IP/saved location, geocoding, map pins, radius search, timezone/currency/language per region | P0 |
+| GEO-3 | Travel Mode (virtual dating location, premium) with spoof detection; country-level feature flags | P1 |
+
+### 6.4 Search and Discovery (§5)
+| ID | Requirement | Pri |
+|---|---|---|
+| SRCH-1 | Global keyword / category / location / near-me / map search across businesses, products, groups, events, people | P0 |
+| SRCH-2 | Suggestions, trending, typo tolerance, synonyms; natural-language, voice and semantic (vector) search | P1 |
+| SRCH-3 | Business filters (open now, price, rating, distance, reservation, waitlist, RAQ, delivery, accessibility…) and event/group filters (date, online/in-person, distance, category, time of day) | P0 |
+| SRCH-4 | Personalized ranking with admin-tunable weights (location, interest, date, popularity, engagement, quality, sponsorship) | P1 |
+| SRCH-5 | Sponsored/featured results with clear labeling; search analytics | P0 |
+
+### 6.5 Home — Product Masonry Feed (§6) **[JEIGER add-on]**
+| ID | Requirement | Pri |
+|---|---|---|
+| HOME-1 | Masonry grid of product cards, ordered featured → random across businesses, infinite scroll, responsive columns | P0 |
+| HOME-2 | Card shows product image, business name, price; icons **Share** and **Visit Site** | P0 |
+| HOME-3 | Card meatball menu: **Like**, **Wishlist**, **Rate**, **Gift this**, **Create Event ▸ Meetup Event / Date Event** | P0 |
+| HOME-4 | Create Event opens the event form pre-filled with the product as Theme | P0 |
+| HOME-5 | Gift this: send product to user/email/phone, pay via Stripe or app store; business fulfils/redeems; refund policy | P1 |
+| HOME-6 | Business dashboard shows per-product likes/wishlists/ratings/gifts/events; Super Admin has global visualizations by product, business, category, region, time | P1 |
+| HOME-7 | Feed rules (featured weight, randomization seed, freshness, geo, breakpoints) are admin-configurable | P0 |
+
+### 6.6 Business Listings, Detail Pages and Products (§7–9)
+| ID | Requirement | Pri |
+|---|---|---|
+| BIZ-1 | Full listing management: name, slug, description, address, map pin, service area, contact, regular/special hours, closures, price range, amenities, payment methods, accessibility | P0 |
+| BIZ-2 | Add-a-business with duplicate detection, claim and ownership transfer, verification and license badges | P0 |
+| BIZ-3 | Product catalog CRUD (name, images, price, description, category, tags, stock) with featured products; feeds masonry and Theme search | P0 |
+| BIZ-4 | **Venue-capable flag** with capacity, venue pricing and booking availability; per-category venue eligibility | P0 |
+| BIZ-5 | Detail page actions: Call, Directions, Website, Message, Request Quote, Book, Reserve, Join Waitlist, Order, Save, Share, Check-in, **Create Event here**, **View products** | P0 |
+| BIZ-6 | Result cards with rating, price, distance, open/closed, sponsored label, badges, AI snippet, media | P0 |
+| BIZ-7 | Suggested edits, duplicate/fraud reports, rebrand/relocation workflows | P1 |
+
+### 6.7 Groups and Communities (§10)
+| ID | Requirement | Pri |
+|---|---|---|
+| GRP-1 | Create group with custom URL, cover, location, topics, category, currency, social links, albums; approval workflow with policy scan | P0 |
+| GRP-2 | Public/private groups; open vs approval membership; up to 5 membership questions; member directory; remove/ban/reinstate | P0 |
+| GRP-3 | Roles: Primary, Co-, Assistant, Event Organizer, Event Host, Network Admin with RBAC permission matrix | P0 |
+| GRP-4 | Discussions (create/reply/like/follow/lock/report), group statistics, organizer reputation and Super Organizer badge | P1 |
+
+### 6.8 Unified Event Engine (§11)
+| ID | Requirement | Pri |
+|---|---|---|
+| EVT-1 | Event types: in-person, online, hybrid, repeating, network, paid, free, fundraising, template, community, Elite-only, **Meetup Event**, **Date Event**; each type individually flaggable and entitlement-gated | P0 |
+| EVT-2 | Events may belong to a group or be standalone (required for Date Events and product-card events) | P0 |
+| EVT-3 | Create/edit: title, rich description, photo, date/time, duration, timezone, topics (≤5), hosts, venue, address, map, "how to find us", draft, copy, AI generation | P0 |
+| EVT-4 | **Venue = registered business** via search over venue-capable profiles; business receives booking request and confirms availability | P0 |
+| EVT-5 | **Theme = registered products** via search box with "+" to add more (admin max) | P0 |
+| EVT-6 | Participant list with names, emails, phone numbers; non-members invitable; admin max participants and anti-spam | P0 |
+| EVT-7 | Cost-sharing scheme selector (see 6.9) | P0 |
+| EVT-8 | Recurrence engine, online/hybrid with Zoom and link-hidden-until-RSVP | P1 |
+| EVT-9 | Event photos, reviews, comments, chat; save, personal calendar, .ics / Google Calendar | P1 |
+| EVT-10 | Event Boost with budget and targeting; Pro templates; Instant Match via QR | P2 |
+
+### 6.9 Cost Sharing, Invitations, Proposal / Counter-Proposal (§12) **[JEIGER add-on]**
+| ID | Requirement | Pri |
+|---|---|---|
+| CS-1 | Meetup Event schemes: (1) Organizer covers all; (2) Equal % split; (3) Custom % per participant in 10–100% steps (sum must equal 100%) | P0 |
+| CS-2 | Date Event schemes (2 persons): (1) **RPS Challenge** (winner free, loser pays; hides other cost inputs); (2) Organizer covers all; (3) 50-50; (4) Custom % | P0 |
+| CS-3 | Estimated cost auto-computed from venue and product prices, editable, shown as an apportionment table | P0 |
+| CS-4 | On submit, each participant receives email + SMS with event details (product pictures for Date Events) | P0 |
+| CS-5 | Invitation is a **form** with Approve / Reject / **Counter-propose** (new %, date, venue), reachable via secure expiring link or in-app | P0 |
+| CS-6 | Organizer notified per response; can approve/reject counter-proposals; renegotiation loop bounded by `event.counter_proposal_max_rounds` and auto-expiry | P0 |
+| CS-7 | Event state machine: Draft → Sent → Partially accepted → Confirmed / Cancelled / Expired | P0 |
+| CS-8 | Settlement charges agreed shares via Stripe / app store; payouts to venue business; refunds and disputes | P1 |
+| CS-9 | Admin visualization: events by type, acceptance rate, counter-proposal rate, revenue, RPS outcomes | P1 |
+
+### 6.10 Rock-Paper-Scissors Game (§13) **[JEIGER add-on]**
+| ID | Requirement | Pri |
+|---|---|---|
+| RPS-1 | Challenge issued from Date Event form; invitee accepts/rejects via email/SMS form; reject → organizer notified and event cancelled | P0 |
+| RPS-2 | Accept → both notified with **Play** deep link into a 3D game room (React Three Fiber client, Colyseus server, one room per game, matchmaking by event ID, reconnect supported, no spectators) | P0 |
+| RPS-3 | Best-of-3; each cycle has a 30-minute pick window; no pick → forfeit to opponent (`rps.best_of`, `rps.cycle_minutes` configurable) | P0 |
+| RPS-4 | Notifications at challenge acceptance and at the start of every cycle with countdown reminders (e.g., T-10, T-1) via email/SMS/push | P0 |
+| RPS-5 | Result binds to cost share: winner 0%, loser 100%; event auto-confirmed; both notified | P0 |
+| RPS-6 | Server-authoritative picks with commit-reveal anti-cheat; immutable game logs | P0 |
+| RPS-7 | Game history, stats, badges, leaderboard | P1 |
+| RPS-8 | Virtual-goods economy: cosmetic skins, arena themes, animations, emotes; earn or buy with coins; **no cash prizes or wagering** | P2 |
+
+### 6.11 RSVP, Tickets, Waitlist and Check-in (§14)
+| ID | Requirement | Pri |
+|---|---|---|
+| RSVP-1 | RSVP Yes/Maybe/cancel, plus-ones, capacity, opening date, deadline, RSVP questions, registration forms | P0 |
+| RSVP-2 | Event waitlist with auto-promotion, claim window, premium priority, organizer override | P1 |
+| RSVP-3 | QR tickets and attendee QR; scanner window 1h before → 24h after; manual check-in; statuses and attendance history | P1 |
+| RSVP-4 | Paid tickets: tiers, early-bird, promo codes, service fees, premium fee exemption, Stripe checkout, refunds, payouts, disputes | P1 |
+| RSVP-5 | Fundraising campaigns and membership dues with renewals and reminders | P2 |
+
+### 6.12 Dating Discovery and Matching (§15)
+| ID | Requirement | Pri |
+|---|---|---|
+| DATE-1 | Swipe feed with daily like quota (24h reset), unlimited likes (paid), Backtrack, exclusion of blocked/passed | P0 |
+| DATE-2 | Candidate generation and ranking by location, preferences and admin weights; basic and premium filters; regional ethnicity filter | P0 |
+| DATE-3 | Discover tab with daily 09:00 refresh and N "Recommended for You" | P1 |
+| DATE-4 | Matching: mutual like → match; 24h first-move timer with gender/orientation rules; Opening-Move bypass; extend (+72h, limited), rematch, unmatch — all values in config tables | P0 |
+| DATE-5 | Liked You (blurred free / full premium), Notes (150 chars, weekly quota), SuperSwipe, Spotlight | P1 |
+| DATE-6 | **Suggest a Date routes into the Date Event form**; **Share Date auto-populates from the confirmed Date Event** | P0 |
+| DATE-7 | Snooze Mode, Incognito Mode, Bee AI assistant pilot | P2 |
+
+### 6.13 Reviews, Ratings, Media and Collections (§16–18)
+| ID | Requirement | Pri |
+|---|---|---|
+| REV-1 | 1–5 star + text + media reviews for businesses, products, events, groups; sorting, helpful votes, owner replies (public/private), reporting | P0 |
+| REV-2 | Recommended vs non-recommended reviews via fake-review detection; Review of the Day; minimum thresholds before display | P1 |
+| REV-3 | Reviewer recognition programs (Elite, badges, first-to-review, Super Organizer, RPS badges); guest experience survey with AI sentiment | P2 |
+| MED-1 | Upload/moderate photos and videos across all entities; galleries; AI classification, Menu Vision, Private Detector, weapon/QR/celebrity detection | P1 |
+| COL-1 | Save to default "Want to go" and **Wishlist** collections; custom, shareable, collaborative collections; featured/city collections | P0 |
+| COL-2 | Gift registry — others can "Gift this" from a shared Wishlist | P1 |
+
+### 6.14 Social, Messaging, Q&A (§19–20)
+| ID | Requirement | Pri |
+|---|---|---|
+| SOC-1 | Friends, followers, block/report; 1-to-1 and group DMs with read state, archive, mute, rate limits, retention | P0 |
+| SOC-2 | Chat extras: GIFs, voice notes, Question Game, verification request; Review Before You Send safety model | P1 |
+| SOC-3 | Voice and video calls without number exchange, geo-gated | P2 |
+| SOC-4 | Event comments/chat, group discussions, Talk forum, Community Managers | P1 |
+| QA-1 | Business Q&A with helpful votes, owner indicator, follow question; AI RAG Q&A over business data | P1 |
+
+### 6.15 Business Suites (§21–25)
+| ID | Requirement | Pri |
+|---|---|---|
+| SVC-1 | Request a Quote: questionnaire, photos, AI service suggestion, multi-business send, quote comparison, project lifecycle, response metrics, appointments | P1 |
+| RST-1 | Reservations (availability, party size, holds, reminders, no-show tracking), remote waitlist with AI wait estimate and SMS, kiosk check-in | P1 |
+| RST-2 | Guest Manager front-of-house console (tables, floor plans, shifts, guestbook, texting, reports) — paid add-on | P2 |
+| RST-3 | Menu and ordering with Menu Vision and delivery/takeout integrations | P2 |
+| RST-4 | **Venue event bookings** from Meetup/Date Events block tables/rooms and pre-order themed products; business accepts/declines | P0 |
+| AIP-1 | AI Receptionist / Host phone system (24/7 answering, FAQ/RAG, lead capture, reservation handling) — paid add-on | P2 |
+| INB-1 | Unified business inbox: messages, quotes, AI lead summaries, status, spam, CRM sync; **venue and theme-product requests route here** | P0 |
+| PAGE-1 | Page upgrades (highlights, logo, CTA, remove competitor ads), business posts, portfolio, branding, sponsors | P1 |
+
+### 6.16 Advertising, Enterprise and Networks (§26–27)
+| ID | Requirement | Pri |
+|---|---|---|
+| ADS-1 | Self-service campaigns with budget, targeting, objective, creative, reporting; placements across home feed, search, event/group pages, mobile | P1 |
+| ADS-2 | Event Boost, Spotlight, Featured masonry placement as promotion SKUs; ad-free entitlement for premium | P1 |
+| ADS-3 | Enterprise ads and multi-location management with bulk updates, permissions, lead routing, API feeds | P2 |
+| NET-1 | Pro Networks: unlimited groups, network admins, cross-group events and messaging, analytics, registration form builder, segmentation | P2 |
+
+### 6.17 Payments, Plans and Entitlements (§28–29)
+| ID | Requirement | Pri |
+|---|---|---|
+| PAY-1 | Stripe (web) and Apple/Google billing (mobile) with receipt validation, saved methods, Stripe Connect payouts | P0 |
+| PAY-2 | Consumables wallet/ledger (SuperSwipes, Spotlights, Notes, coins) with expiry | P1 |
+| PAY-3 | Gifts, cost-share settlements, RPS-loser charges, venue deposits handled by a fee engine with split payments | P1 |
+| PLAN-1 | Consumer plans Free · Plus · Boost · Premium · Premium+; business plans Free page · Upgrade · Ads · Guest Manager · AI Receptionist · Starter/Standard/Pro organizer · Enterprise — all built in one plan builder | P0 |
+| PLAN-2 | Data-driven entitlement matrix covering every gated capability incl. Date Event, RPS challenge, gifts, events per month; weekly reset scheduler; credit expiry | P0 |
+| PLAN-3 | Lifecycle: renewals, cancellation reasons, upgrades/downgrades, refunds, failed-payment recovery, purchase history | P0 |
+
+### 6.18 Verification, Trust and Safety (§30–31)
+| ID | Requirement | Pri |
+|---|---|---|
+| VER-1 | Selfie verification (mandatory by region) with auto compare + human review, under-age detection; government ID via third-party provider | P0 |
+| VER-2 | Business, license and organizer verification workflows | P0 |
+| TS-1 | Report any entity (user, business, group, event, message, review, product, gift…); unified case model with priority, assignee, appeals, immutable audit | P0 |
+| TS-2 | Enforcement actions: warn, remove, suspend, ban, cancel event, restrict, freeze payments, refund attendees, revoke badges | P0 |
+| TS-3 | Automated detection: spam, fake profiles/reviews, scams, hate/harassment, Deception Detector, Private Detector, duplicates, location spoofing — with tunable thresholds | P1 |
+
+### 6.19 Notifications, AI, Analytics, CMS, Integrations, Flags, Config (§32–38)
+| ID | Requirement | Pri |
+|---|---|---|
+| NOT-1 | Unified notification engine (email/SMS/push/in-app) with template → localization → trigger → channel → delay → audience → throttle → retry pipeline; per-category user preferences | P0 |
+| NOT-2 | New trigger family: invitation form, counter-proposal, approval/rejection, RPS challenge/accept/decline, RPS cycle start + countdown, RPS result, gift received/redeemed, wishlist item gifted | P0 |
+| AI-1 | Single AI administration for search, summaries, vision, receptionist, profile guidance, safety models, event generation, **AI event planner and gift suggestions**; global kill switch; usage/cost dashboard | P1 |
+| ANA-1 | Business, organizer, super-admin and dating analytics incl. **event funnel, counter-proposal rate, RPS games/forfeits, gift GMV, revenue by stream** | P1 |
+| CMS-1 | Editorial CMS for homepage/masonry rules, landing pages, legal, content catalogs, navigation with role/plan/country visibility | P1 |
+| INT-1 | Integration console for maps, search, Stripe, app billing, Twilio, email, push, LLM/vision/speech, POS/CRM, Zoom, Veriff, RTC, storage/CDN, **Colyseus**; public API developer console | P1 |
+| FLAG-1 | Feature flags with enabled/disabled/beta/% rollout and targeting; A/B experiments; flags include `date_events`, `rps_challenge`, `gift_this`, `masonry_home_v2` | P0 |
+| CFG-1 | Central settings and config tables for dating rules and new rules (`rps.best_of`, `rps.cycle_minutes`, `event.max_participants`, `event.counter_proposal_max_rounds`, `event.invite_expiry_hours`, cost-share % steps, gift limits, masonry featured ratio) | P0 |
+| CFG-2 | Business RBAC (Owner → Billing Only), organizer roles, 16 internal admin roles, support console, immutable admin audit log | P0 |
+
+### 6.20 Monetization (§39)
+| ID | Requirement | Pri |
+|---|---|---|
+| MON-1 | Every fee (ad CPC, commission %, service fee, API overage, referral commission, gift fee, virtual-goods price) is a `fee_schedule` row keyed by `stream × region × plan × partner × effective_date` | P0 |
+| MON-2 | Launch streams: ad auction/CPC, page upgrades, consumer and organizer subscriptions, consumables, ticket/dues fees, transaction commissions (venue bookings, gifts, cost-share settlements, RPS-loser payments), gift fees | P0 |
+| MON-3 | Second-wave streams: restaurant SaaS add-ons, syndicated and email ads, Certified Partner Program, Places-style API tiers, data licensing, dynamic pricing, lifetime plans, virtual goods | P1 |
+| MON-4 | Later streams: white-label/multi-brand, SDK licensing, partnerships/affiliates | P2 |
+| MON-5 | Revenue attribution dashboards: by stream/region/plan/surface, GMV vs net, LTV, ARPU/ARPPU, take-rate, forecasting | P1 |
+
+## 7. Key User Flows
+
+### 7.1 Product → Date Event → RPS → Confirmed
+1. User browses masonry feed, opens meatball menu on a product card → **Create Event ▸ Date Event**.
+2. Event form opens with product as Theme; user searches venue-capable businesses and picks one; adds the invitee (name, email, phone).
+3. User selects cost scheme **RPS Challenge**; other cost inputs hide.
+4. Submit → invitee receives email + SMS with event details, product pictures and an Accept / Reject form.
+5. Accept → both receive **Play** deep link; Colyseus room opens; best-of-3 with 30-minute cycles and countdown reminders.
+6. Result → loser share = 100%, event state = Confirmed; venue receives booking; Share Date auto-populates for the dater.
+7. Settlement charges the loser at the agreed time; venue paid out via Stripe Connect.
+
+### 7.2 Product → Meetup Event → Counter-proposal loop
+1. Create Event ▸ Meetup Event from a product card; add up to `event.max_participants` participants.
+2. Choose scheme (organizer covers / equal split / custom %); apportionment table validates sum = 100%.
+3. Invitations sent; each participant Approves, Rejects or Counter-proposes (%, date, venue).
+4. Organizer reviews responses; accepts or rejects counter-proposals; loop bounded by max rounds and expiry.
+5. State moves Sent → Partially accepted → Confirmed; settlement and venue booking follow.
+
+### 7.3 Business onboarding to venue
+Add/claim business → verify → add products → mark "available as venue" with capacity and pricing → receive booking requests in the unified inbox → accept/decline → appear in Theme and Venue search.
+
+## 8. Non-Functional Requirements
+
+| Area | Requirement |
+|---|---|
+| Platforms | Web (responsive), iOS, Android at feature parity except where a capability is flagged per platform |
+| Performance | Masonry feed first paint < 1.5 s on 4G; search p95 < 500 ms; RPS pick round-trip < 200 ms within region |
+| Availability | 99.9% for consumer and business APIs; game server degradation must never block event confirmation (fallback to manual scheme) |
+| Scalability | Horizontal scaling of stateless services on Kubernetes; Cassandra for high-write feeds/messaging; Redis for sessions, quotas, rate limits |
+| Security | OAuth 2.0 / OIDC, signed and expiring invitation links, server-authoritative game state, secrets in K8s secrets, encrypted PII at rest |
+| Privacy & compliance | GDPR/CCPA export and erasure, regional field availability (e.g., ethnicity, Opening Moves in CA), age gating, lawful location logging |
+| Accessibility | WCAG 2.1 AA for web and business dashboard; screen-reader labels on all card actions |
+| Localization | Timezone, currency and language per region; all templates and catalogs localizable |
+| Observability | Grafana dashboards for API latency, error rates, queue depth, game rooms, notification delivery, revenue events |
+| Auditability | Immutable audit log of every admin action and moderation decision |
+| Configurability | No plan/region/feature conditionals in client code; all rules in flags, entitlements and config tables |
+
+## 9. Success Metrics
+
+| Metric | Target (6 months post-launch) |
+|---|---|
+| Events created from product cards / all events | ≥ 30% |
+| Event funnel: sent → confirmed | ≥ 45% |
+| Counter-proposal acceptance rate | ≥ 60% of counter-proposals resolved without expiry |
+| RPS challenge completion (no forfeit) | ≥ 80% |
+| Venue booking acceptance by businesses | ≥ 70% within 24 h |
+| Wishlist → Gift conversion | ≥ 3% |
+| Consumer paid conversion (Free → any paid) | ≥ 5% |
+| Business claimed listings adding ≥ 1 product | ≥ 50% |
+| Revenue visible by stream in Super Admin | 100% of transactions attributed |
+
+## 10. Release Plan
+
+| Phase | Scope |
+|---|---|
+| **Phase 1 — Foundation** | Auth, profiles, taxonomy, geo, search, business listings and products, masonry home with all card actions except Gift, collections/wishlist, reviews, unified notifications, plan builder and entitlements, feature flags, Super Admin core, Trust & Safety core |
+| **Phase 2 — Events & Cost Sharing** | Unified event engine, Meetup and Date Events, venue and theme search, participant invitations, cost-sharing schemes, proposal/counter-proposal workflow, state machine, venue bookings in business inbox, RSVP basics |
+| **Phase 3 — RPS & Dating** | Colyseus game server, 3D RPS client, cycle timers and notifications, cost-share binding, dating swipe/match/Liked You/Notes/SuperSwipe/Spotlight, Suggest a Date → Date Event, Share Date, verification |
+| **Phase 4 — Business & Monetization** | Gift this and gift fees, settlements and payouts, ads and boosts, RAQ, reservations and waitlist, business posts/portfolio, analytics dashboards, API console, fee_schedule streams |
+| **Phase 5 — Scale** | Guest Manager, Kiosk, AI Receptionist/Host, Pro Networks, enterprise multi-location, virtual goods, data licensing, white-label, SDK licensing |
+
+## 11. Assumptions and Dependencies
+- Stripe Connect is available in all launch countries for venue payouts; app-store billing covers mobile subscriptions and consumables.
+- Twilio (or equivalent) supports SMS delivery in launch regions for invitation and RPS notifications.
+- Venue availability is confirmed by the business manually in v1; real-time table inventory integration comes with the Restaurant Suite.
+- Colyseus is hosted alongside core services on the same Kubernetes cluster with regional rooms.
+- Legal review confirms RPS with virtual goods does not constitute gambling in launch jurisdictions.
+
+## 12. Open Questions
+1. Should Date Events be limited to matched users, or can any user invite by phone/email in Date Mode? (Safety implication.)
+2. What happens to a Date Event if the RPS loser disputes the charge — auto-refund to venue, or hold?
+3. Should counter-proposals on **venue** trigger a fresh availability request to the new business automatically?
+4. Are product prices authoritative for cost estimation, or should venues quote per-event pricing?
+5. Which launch regions require mandatory selfie verification before Date Mode can be enabled?
+6. Minimum age for RPS virtual-goods purchases and coin economy?
+
+### 12.1 Working defaults (ADR-009)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md`; keys are the PDD §21 configuration keys.
+
+| # | Working default | Config key / mechanism |
+|---|---|---|
+| 1 | Date Event invitees must already be a match while Date Mode is on | `date_event.require_match = true` |
+| 2 | A disputed RPS-loser charge is **held**, not auto-refunded, and opens a Trust & Safety case | Trust & Safety dispute workflow (PDD §20); settlement gains a held state |
+| 3 | A venue counter-proposal does **not** automatically re-request availability | `event.counter.auto_reverify_venue = false` |
+| 4 | Product and venue prices are authoritative for the estimate; an organizer override is stored alongside the computed value for analytics | PDD §8.3 apportionment engine |
+| 5 | Mandatory selfie verification is a **per-region flag, default off**; a region is opted in explicitly | region flag on VER-1 |
+| 6 | Minimum age for virtual-goods purchases and coins is **18** | virtual-goods age gate (PDD §9.4) |
+
+Superseding one of these is a config write plus an amendment to ADR-009 — the question stays in this section with its resolution.
+
+## 13. Glossary
+| Term | Meaning |
+|---|---|
+| **Meetup Event** | JEIGER event type for groups of participants with configurable cost sharing |
+| **Date Event** | Two-person JEIGER event, optionally decided by RPS Challenge |
+| **Theme** | One or more registered products attached to an event |
+| **Venue** | A venue-capable registered business selected as event location |
+| **Cost-share scheme** | Rule determining how event cost is apportioned among participants |
+| **Counter-proposal** | Participant's alternative %, date or venue submitted from the invitation form |
+| **RPS Challenge** | Best-of-3 Rock-Paper-Scissors game whose loser pays the full event cost |
+| **Entitlement** | A data-driven grant of a capability or quota tied to a plan |
+| **fee_schedule** | Table holding every monetizable fee keyed by stream, region, plan, partner and effective date |

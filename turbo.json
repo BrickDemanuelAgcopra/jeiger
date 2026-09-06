@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "ui": "stream",
+  "globalDependencies": ["tsconfig.base.json", ".oxlintrc.json", ".nvmrc"],
+  "globalEnv": ["NODE_ENV"],
+  "tasks": {
+    "dev": {
+      "description": "Run the package in watch mode.",
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "description": "Produce the deployable output for the package.",
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "build/**"]
+    },
+    "lint": {
+      "description": "Static analysis (oxlint, ADR-008).",
+      "dependsOn": ["^lint"]
+    },
+    "typecheck": {
+      "description": "TypeScript project check; needs upstream declarations.",
+      "dependsOn": ["^build"]
+    },
+    "test": {
+      "description": "Unit tests. Coverage outputs are declared in P03 when Vitest lands.",
+      "dependsOn": ["^build"]
+    },
+    "test:e2e": {
+      "description": "End-to-end tests (Playwright / Detox).",
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "db:migrate": {
+      "description": "Apply database migrations. Never cached.",
+      "cache": false
+    },
+    "db:seed": {
+      "description": "Seed reference data. Never cached.",
+      "cache": false
+    }
+  }
+}

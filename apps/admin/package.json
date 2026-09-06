@@ -1,0 +1,13 @@
+{
+  "name": "@jeiger/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Super Admin console (Next.js).",
+  "main": "./src/index.ts",
+  "scripts": {
+    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern src",
+    "typecheck": "tsc --noEmit",
+    "test": "node -e \"console.log('no tests yet — added in P31')\""
+  }
+}

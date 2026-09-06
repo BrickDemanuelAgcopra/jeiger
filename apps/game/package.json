@@ -1,0 +1,13 @@
+{
+  "name": "@jeiger/game",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Colyseus authoritative game server for the RPS Challenge.",
+  "main": "./src/index.ts",
+  "scripts": {
+    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern src",
+    "typecheck": "tsc --noEmit",
+    "test": "node -e \"console.log('no tests yet — added in P59')\""
+  }
+}

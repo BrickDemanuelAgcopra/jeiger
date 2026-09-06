@@ -1,0 +1,395 @@
+# JEIGER — Product Design Document (PDD)
+
+| Field | Value |
+|---|---|
+| Product | JEIGER — unified local discovery, events, dating and product-feed platform |
+| Document | PDD v1.0 — system architecture and technical design |
+| Date | 2026-09-05 |
+| Companion | JEIGER Product Requirements Document (PRD) — defines *what*; this document defines *how* |
+| Status | Draft for engineering review |
+
+---
+
+## 1. Purpose and Scope
+
+This document describes the technical design that satisfies the JEIGER PRD: surfaces, service decomposition, data model, the entitlement resolution pipeline, key state machines (event / cost-share / RPS), real-time game architecture, notification pipeline, payments, security, infrastructure and observability. Requirement IDs from the PRD (e.g., `CS-5`, `RPS-3`) are referenced where a design decision exists to satisfy them.
+
+## 2. Technology Stack
+
+| Layer | Choice | Rationale |
+|---|---|---|
+| Web client | Next.js (App Router), Tailwind CSS, shadcn/ui, React Three Fiber | SSR/ISR for SEO-critical listing and event pages; R3F for the 3D RPS scene |
+| Mobile clients | React Native (iOS + Android), shared TypeScript domain package | Feature parity with web; deep links for invitations and Play buttons |
+| API layer | NestJS (modular monolith → extractable services), REST + WebSocket, GraphQL optional for dashboards | Strong module boundaries, DI, guards for entitlement checks |
+| Primary store | PostgreSQL (+ PostGIS) | Transactional entities, geo queries, fee schedules, entitlements |
+| Wide-column store | Apache Cassandra | High-write, time-series data: feed impressions, likes, messages, notifications log, game logs, audit trail |
+| Cache / coordination | Redis | Sessions, quotas, rate limits, daily like counters, feed randomization seeds, pub/sub, BullMQ queues |
+| Search | Elasticsearch / OpenSearch (+ vector index) | Full-text, geo, synonyms, typo tolerance, semantic search |
+| Real-time game | Colyseus (Node) | Authoritative rooms for RPS, reconnect, per-event matchmaking |
+| Media | S3-compatible object storage + CDN | Uploads, transcoding, thumbnails |
+| Packaging | Docker, Kubernetes on Contabo VPS | Horizontal scaling, rolling deploys |
+| Observability | Grafana, Prometheus, Loki, Tempo (OpenTelemetry) | Metrics, logs, traces in one pane |
+| Payments | Stripe + Stripe Connect (web), Apple / Google billing (mobile) | Subscriptions, consumables, split payments, payouts |
+| Messaging providers | Twilio (SMS/voice), SendGrid/Brevo (email), FCM/APNs (push) | Invitation and RPS notifications |
+
+## 3. High-Level Architecture
+
+```
+┌──────────────────────────┐  ┌──────────────────────────┐  ┌──────────────────────────┐
+│  Consumer Web (Next.js)  │  │ Consumer Mobile (RN)     │  │ Business / Organizer     │
+│  + Super Admin (Next.js) │  │ iOS · Android            │  │ Dashboard (Next.js)      │
+└────────────┬─────────────┘  └────────────┬─────────────┘  └────────────┬─────────────┘
+             │ HTTPS / WSS                  │                              │
+             └──────────────────────────────┼──────────────────────────────┘
+                                            ▼
+                               ┌────────────────────────┐
+                               │  API Gateway / Ingress │  (auth, rate limit, routing)
+                               └───────────┬────────────┘
+        ┌────────────┬────────────┬────────┼────────┬────────────┬────────────┐
+        ▼            ▼            ▼        ▼        ▼            ▼            ▼
+   Identity &   Catalog &     Events &   Dating   Social &    Commerce &   Trust &
+   Profiles     Discovery     CostShare  Engine   Messaging   Entitlement  Safety
+   (NestJS)     (NestJS)      (NestJS)   (NestJS) (NestJS)    (NestJS)     (NestJS)
+        │            │            │        │        │            │            │
+        └────────────┴─────┬──────┴────────┴────┬───┴────────────┴────────────┘
+                           ▼                    ▼
+                  ┌─────────────────┐   ┌─────────────────┐   ┌──────────────────┐
+                  │ Event Bus       │   │ Notification    │   │ Colyseus Game    │
+                  │ (Redis Streams) │──▶│ Engine (BullMQ) │   │ Server (RPS)     │
+                  └─────────────────┘   └─────────────────┘   └──────────────────┘
+                           │
+   ┌───────────┬───────────┼────────────┬─────────────┬────────────┐
+   ▼           ▼           ▼            ▼             ▼            ▼
+PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
+(+PostGIS)                                       + CDN          (Stripe, Twilio, Maps, LLM, Veriff…)
+```
+
+**Style:** a NestJS modular monolith deployed as several Kubernetes deployments sharing one codebase, with module boundaries strict enough to split into services later. Modules communicate via domain events on Redis Streams; cross-module reads go through service interfaces, never direct table access.
+
+## 4. Service / Module Decomposition
+
+| Module | Responsibilities | PRD areas |
+|---|---|---|
+| **identity** | Registration, OAuth, OTP, sessions, 2FA, passkeys, deletion/recovery, GDPR export, impersonation | AUTH-* |
+| **profile** | Unified profile, dating extension, field catalog, media library, privacy, completion %, badges | PROF-* |
+| **taxonomy** | Categories, topics, attributes, eligibility rules, catalogs (prompts, interests, Opening Moves) | TAX-* |
+| **geo** | Geo hierarchy, PostGIS polygons, geocoding proxy, radius, timezone/currency, Travel Mode | GEO-* |
+| **business** | Listings, claims, verification, hours engine, products, venue capability, submissions queue | BIZ-* |
+| **feed** | Masonry ranking, featured weighting, randomization, card actions (like/wishlist/rate/gift/create-event) | HOME-* |
+| **search** | Indexing pipeline, query parsing, filters, ranking weights, suggestions, semantic search | SRCH-* |
+| **group** | Groups, membership, roles/RBAC, discussions, approval workflow, reputation | GRP-* |
+| **event** | Unified event engine, types, recurrence, venue/theme binding, participants, calendar | EVT-* |
+| **costshare** | Schemes, apportionment, invitation forms, proposal/counter-proposal loop, event state machine | CS-* |
+| **game** | RPS lifecycle, Colyseus integration, cycle timers, forfeits, result → cost-share binding, virtual goods | RPS-* |
+| **rsvp** | RSVPs, waitlists, tickets, QR check-in, dues, fundraising | RSVP-* |
+| **dating** | Swipe feed, candidate ranking, matching rules, Liked You, Notes/SuperSwipe/Spotlight, Snooze/Incognito | DATE-* |
+| **content** | Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio | REV-*, MED-*, COL-*, QA-* |
+| **social** | Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send | SOC-* |
+| **services** | Request-a-Quote, leads, appointments, business inbox routing | SVC-*, INB-* |
+| **restaurant** | Reservations, waitlist, Guest Manager, kiosk, menus, venue bookings | RST-* |
+| **commerce** | Stripe/app billing, wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine | PAY-* |
+| **entitlement** | Plan builder, entitlement matrix, quotas, weekly reset, `can()` resolver | PLAN-* |
+| **monetization** | fee_schedule, ad auction, commissions, partner programs, API metering, dynamic pricing | MON-* |
+| **ads** | Campaigns, placements, boosts, targeting, pacing, attribution | ADS-* |
+| **trust** | Reports, cases, enforcement, ML detectors, verification workflows, appeals, audit | VER-*, TS-* |
+| **notification** | Template pipeline, channel adapters, preferences, throttling, retries | NOT-* |
+| **ai** | Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost | AI-* |
+| **cms** | Homepage/masonry rules, landing pages, legal, navigation, localization | CMS-* |
+| **flags** | Feature flags, targeting, % rollout, experiments/cohorts | FLAG-* |
+| **config** | Central settings, config tables, RBAC (business/organizer/internal), admin audit log | CFG-* |
+| **analytics** | Event ingestion, aggregation jobs, dashboards for all audiences | ANA-* |
+
+## 5. Data Model
+
+### 5.1 Storage assignment
+| Store | Entities |
+|---|---|
+| PostgreSQL | users, profiles, profile_fields, businesses, products, venues, groups, memberships, events, event_participants, cost_share_proposals, proposal_rounds, rps_games, rsvps, tickets, matches, reviews, collections, gifts, plans, entitlements, fee_schedule, transactions, cases, flags, config, admin_audit |
+| Cassandra | swipe_actions, feed_impressions, product_action_log (likes/wishlists/rates by time), messages, conversation_timeline, notification_log, rps_game_log (commit/reveal), user_audit_trail, analytics_events |
+| Redis | sessions, otp_codes, like_quota:{userId}, rate_limit:*, masonry_seed:{region}:{date}, entitlement_cache:{userId}, rps_cycle_timer:{gameId}, queues |
+| OpenSearch | business_index, product_index, group_index, event_index, people_index (dating candidates), with geo_point and dense_vector fields |
+
+### 5.2 Core relational schema (abridged)
+
+```sql
+users(id, email, phone, status, country, created_at, deleted_at, restore_until)
+profiles(user_id PK, display_name, bio, home_location_id, language, dating_enabled, completion_pct)
+profile_field_values(user_id, field_id, value_json, visibility)
+profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
+
+businesses(id, owner_user_id, name, slug, category_id, location_id, geom, claimed, verified,
+           price_level, hours_json, venue_capable, venue_capacity, venue_pricing_json, status)
+products(id, business_id, name, description, price, currency, category_id, tags[], images[],
+         stock_status, featured, status)
+
+events(id, type, group_id NULL, organizer_user_id, title, description, starts_at, duration_min,
+       timezone, venue_business_id, location_id, online_url, state, cost_scheme_id,
+       estimated_cost, currency, invite_expires_at, max_rounds, created_from_product_id)
+event_themes(event_id, product_id, position)
+event_participants(id, event_id, user_id NULL, name, email, phone, share_pct, status,
+                   invite_token_hash, responded_at)
+cost_share_schemes(id, event_type, code, label, config_json, enabled_regions[], plan_required)
+proposal_rounds(id, event_id, participant_id, round_no, kind, proposed_pct, proposed_starts_at,
+                proposed_venue_id, status, decided_by, decided_at)
+
+rps_games(id, event_id, challenger_id, challengee_id, best_of, cycle_minutes, state,
+          current_cycle, score_json, winner_id, forfeited_by, room_id, created_at)
+rps_cycles(game_id, cycle_no, opens_at, closes_at, p1_commit, p2_commit, p1_reveal, p2_reveal, result)
+
+plans(id, audience, name, price_json, interval, geo_pricing_json, trial_days, status)
+entitlements(plan_id, feature_key, value_json)         -- e.g. ('date_events', true), ('events_per_month', 10)
+user_subscriptions(user_id, plan_id, status, renews_at, store, external_id)
+quotas(user_id, feature_key, used, resets_at)
+
+fee_schedule(id, stream, region, plan_id NULL, partner_id NULL, effective_date,
+             fee_type, value, currency, min, max, active)
+transactions(id, type, payer_id, payee_id, event_id NULL, gift_id NULL, amount, fee_amount,
+             currency, provider, provider_ref, status, created_at)
+gifts(id, product_id, sender_id, recipient_user_id NULL, recipient_email, recipient_phone,
+      status, redeem_code_hash, expires_at, transaction_id)
+
+cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
+      evidence_json, actions_json, appeal_status, created_at)
+feature_flags(key, state, rollout_pct, targeting_json, updated_by)
+config(key, value_json, scope, updated_by, updated_at)
+admin_audit(id, actor_id, action, entity_type, entity_id, before_json, after_json, at)
+```
+
+### 5.3 Entity relationships (key ones)
+- `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
+- `Event *..1 Business (venue)` — optional; required when a venue booking is requested.
+- `Event 1..* EventParticipant 0..* ProposalRound` — every counter-proposal is a round.
+- `Event 0..1 RPSGame` — only for Date Events with scheme `RPS_CHALLENGE`.
+- `Gift *..1 Product`, `Gift 0..1 Transaction`.
+- `User *..* Plan` via `user_subscriptions`; effective entitlements = union of active plans + add-ons.
+
+## 6. Entitlement Resolution Pipeline
+
+Every gated action runs through one resolver (`PLAN-2`, universal design rule):
+
+```ts
+async function can(ctx: Ctx, key: FeatureKey): Promise<Decision> {
+  if (!flags.isOn(key, ctx))                   return deny('flag');        // feature flag + % rollout + targeting
+  if (!geo.eligible(key, ctx.country, ctx.city)) return deny('geo');       // regional availability
+  if (!mode.eligible(key, ctx))                return deny('mode');        // Date Mode on? category venue-capable?
+  const ent = await entitlements.resolve(ctx.userId, key);                 // cached in Redis, invalidated on plan change
+  if (!ent.granted)                            return deny('plan', ent.upgradePath);
+  if (!rbac.allows(ctx.roles, key))            return deny('role');
+  if (!(await quotas.consume(ctx.userId, key, ent.limit))) return deny('quota', ent.resetsAt);
+  return allow(ent);
+}
+```
+
+- Implemented as a NestJS guard (`@Requires('event.create.date')`) on controllers and as a client SDK call that returns the same `Decision` for UI gating (show upgrade prompt vs hide).
+- Feature keys are namespaced: `event.create.meetup`, `event.create.date`, `rps.challenge`, `gift.send`, `dating.likes.unlimited`, `filters.advanced`, `venue.book`, `masonry.featured.buy`.
+- Quotas live in Redis with a weekly/daily reset scheduler; the durable copy in `quotas` is reconciled nightly.
+
+## 7. Masonry Feed Design (`HOME-*`)
+
+**Ranking formula** (weights in `config`):
+```
+score = w_featured·featured + w_fresh·recency + w_geo·proximity + w_quality·image_quality + w_engagement·(likes+wishlists+events)
+```
+1. A per-region daily seed (`masonry_seed:{region}:{date}`) drives a deterministic shuffle so pagination is stable for a user within a day.
+2. Featured products are interleaved at the admin-configured `masonry_featured_ratio` (e.g., 1 in 6), never adjacent from the same business.
+3. Cursor pagination: `cursor = base64(seed, lastScore, lastProductId)`.
+4. Card actions POST to `/products/:id/actions` with `{type: like|wishlist|rate|gift|create_event}`; writes go to Cassandra `product_action_log` and aggregate counters in Postgres via a debounced job.
+5. `create_event` returns a pre-filled draft: `POST /events/drafts { fromProductId, type }` → server seeds `event_themes` and returns the draft ID; client navigates to the event form.
+
+## 8. Event and Cost-Share State Machines (`EVT-*`, `CS-*`)
+
+### 8.1 Event state
+```
+Draft ──submit──▶ Sent ──first accept──▶ PartiallyAccepted ──all accepted / RPS resolved──▶ Confirmed
+  │                 │                          │                                              │
+  │                 ├─ all reject ────────────▶ Cancelled ◀── organizer cancel ───────────────┘
+  │                 └─ invite_expiry_hours ───▶ Expired
+  └─ delete ──▶ (removed)
+```
+
+### 8.2 Participant / proposal state
+```
+Invited ──approve──▶ Accepted
+   │──reject───────▶ Rejected
+   └──counter──────▶ CounterProposed ──organizer approve──▶ Accepted (event terms updated)
+                                     └─organizer reject──▶ Invited (new round, round_no++)  until max_rounds → Rejected
+```
+
+### 8.3 Apportionment engine
+```ts
+function apportion(scheme, participants, estimatedCost) {
+  switch (scheme.code) {
+    case 'ORGANIZER_ALL': return participants.map(p => ({...p, share_pct: p.isOrganizer ? 100 : 0}));
+    case 'EQUAL':         const n = participants.length; return participants.map(p => ({...p, share_pct: round(100/n, stepFor(n))}));
+    case 'CUSTOM':        assert(sum(participants.map(p=>p.share_pct)) === 100 && all(pct % 10 === 0)); return participants;
+    case 'FIFTY_FIFTY':   assert(participants.length === 2); return participants.map(p => ({...p, share_pct: 50}));
+    case 'RPS_CHALLENGE': return participants.map(p => ({...p, share_pct: null})); // bound after game result
+  }
+}
+```
+Validation errors are returned as structured field errors so the form can highlight rows. Estimated cost = `venue_pricing(event) + Σ product.price × qty`; organizer overrides are stored alongside the computed value for analytics.
+
+### 8.4 Invitation form (`CS-5`)
+- On submit, for each participant: generate `invite_token` (random 256-bit), store SHA-256 hash, sign a URL `https://jeiger.app/i/{eventId}?t={token}` with expiry = `event.invite_expiry_hours`.
+- The public form route renders event summary, product pictures (Date Events), apportionment table and the three actions; for logged-in app users the same form appears in-app and the token is bypassed via session.
+- Each response emits `event.participant.responded` → organizer notification; counter-proposals create a `proposal_rounds` row.
+- When the counter-proposal changes venue, the system optionally issues a new venue availability request (open question in PRD; default off via config `event.counter.auto_reverify_venue`).
+
+### 8.5 Venue booking
+`event.confirmed` (or `event.sent` if config `venue.request_on_send=true`) → `venue_bookings` row → routed into the business inbox as a "Venue request" thread with Accept / Decline / Propose time actions. Acceptance blocks capacity for the slot; Restaurant Suite integration can later map this to tables/rooms.
+
+## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
+
+### 9.1 Lifecycle
+```
+Challenge (from Date Event submit)
+  → invitee Accept via form ─▶ game.created ─▶ notify both (Play deep link)
+  → invitee Reject          ─▶ event.cancelled ─▶ notify organizer
+Game: cycle 1..N (best_of=3, ends when a player reaches 2 wins)
+  each cycle: opens_at = now; closes_at = opens_at + cycle_minutes(30)
+    both pick within window → resolve → next cycle
+    one picks, other doesn't → forfeit cycle to picker
+    neither picks            → forfeit match to challengee? (config `rps.double_no_pick = 'cancel' | 'replay' | 'challengee_wins'`; default 'replay' once, then 'cancel')
+Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → notify both
+```
+
+### 9.2 Server design
+- **Colyseus room `RpsRoom`** keyed by `gameId`; clients join with a short-lived JWT carrying `userId` and `gameId`. Matchmaking is by event ID only (no public lobby).
+- **Commit-reveal:** on pick, client sends `commit = sha256(pick || nonce)`; when both commits (or window closes) the room requests reveals; server validates `sha256(pick||nonce) == commit`. Picks never transit in clear before both are committed. All commits/reveals are appended to Cassandra `rps_game_log`.
+- **Authoritative timers:** cycle deadlines are stored in Postgres `rps_cycles` and mirrored as Redis keys with TTL; a BullMQ delayed job fires at `closes_at` to resolve forfeits even if no client is connected. The room is a view over this state, not the source of truth.
+- **Reconnect:** Colyseus `allowReconnection(client, 300s)`; state rehydrates from DB on room restart. Spectators disabled (`maxClients = 2`).
+- **Notifications:** at `game.created`, at each `cycle.opened`, and countdown reminders at configurable offsets (`rps.reminders = [10, 1]` minutes before close) via email/SMS/push. Reminders are cancelled when a pick is committed.
+- **Failure fallback:** if the game server is unavailable for `rps.outage_grace_minutes`, the event falls back to scheme `FIFTY_FIFTY` with a notification, so event confirmation never blocks on the game (NFR availability).
+
+### 9.3 Client (React Three Fiber / RN)
+- Shared game-state hook consumes Colyseus schema; 3D scene renders hands, arena, countdown ring; skins resolved from the virtual-goods catalog.
+- Mobile uses `expo-gl` / RN R3F; low-end devices get a 2D fallback flag (`rps.render_mode = '3d' | '2d'`).
+
+### 9.4 Virtual goods
+`virtual_goods(id, kind, sku, price_coins, price_money_json, rarity, drop_rate)`, `user_inventory`, `coin_ledger`. A compliance guard rejects any catalog item with cash-out semantics; coins are non-transferable except cosmetic gifting.
+
+## 10. Dating Engine (`DATE-*`)
+
+- **Candidate generation:** OpenSearch `people_index` query with geo radius, hard filters (age, gender, verified, Date Mode on, not blocked/passed/matched) → top-K → ranking service applies weighted scoring (`dating.weights` config), Premium+ priority and fast-track likes → Redis-cached page.
+- **Swipes:** append to Cassandra `swipe_actions`; like quota is `INCR like_quota:{userId}` with TTL to next reset; mutual like detection via a Postgres `likes` unique pair check → `match.created`.
+- **Match timers:** `matches(expires_at)` + delayed jobs; extend increments `extend_count` up to `match.extend_limit`.
+- **Suggest a Date → Date Event:** `POST /events/drafts { type: 'date', matchId }` seeds both participants; **Share Date** reads the confirmed event to populate a shareable, updatable link with an expiring token.
+
+## 11. Search and Indexing
+
+- Change-data-capture via domain events (`business.updated`, `product.updated`, `event.published`, `profile.updated`) → indexer workers upsert documents.
+- Filters map from `attributes/options` taxonomy to index fields at indexing time so admin-added attributes become filterable without code changes.
+- Semantic search: embeddings generated through the `ai` module provider abstraction and stored as `dense_vector`; hybrid BM25 + kNN scoring with admin-tunable blend.
+
+## 12. Notification Engine (`NOT-*`)
+
+Pipeline (each step configurable per template in Super Admin):
+
+```
+trigger event → template lookup → audience resolution → preference & suppression check
+→ localization → render (subject/body/deep link) → channel fan-out (email/SMS/push/inbox)
+→ delay policy (immediate / scheduled / batched) → throttle → provider adapter → delivery log → retry on failure
+```
+
+- Implemented with BullMQ queues per channel; providers behind adapters (Twilio, SendGrid/Brevo, FCM/APNs).
+- New trigger family: `event.invitation`, `event.counter_proposal`, `event.decision`, `rps.challenge`, `rps.accepted`, `rps.declined`, `rps.cycle_opened`, `rps.countdown`, `rps.result`, `gift.received`, `gift.redeemed`, `wishlist.item_gifted`.
+- Deep links follow `jeiger://` (mobile) and `https://jeiger.app/…` (web) with universal-link association; the Play button and invitation forms resolve to the correct surface.
+
+## 13. Commerce and Monetization (`PAY-*`, `MON-*`)
+
+- **Fee engine:** `resolveFee(stream, region, planId, partnerId, at)` selects the most specific active `fee_schedule` row (partner > plan > region > global) effective on date. All charges record `fee_amount` for attribution.
+- **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
+- **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`.
+- **Mobile billing:** subscriptions and consumables purchased in-app use store SKUs mapped in `plans.store_products`; receipts validated server-side; entitlements updated on webhook.
+- **Ledger:** every money movement is a `transactions` row; wallet/coins use append-only `coin_ledger` with balance snapshots.
+- **Ad auction:** `rank = bid × quality × relevance` computed at query time from cached campaign state; invalid-click filtering by device/IP heuristics; pacing via Redis budgets.
+
+## 14. API Design
+
+- REST under `/api/v1`, versioned; resources mirror modules (`/businesses`, `/products`, `/events`, `/events/:id/participants`, `/events/:id/proposals`, `/games`, `/matches`, `/gifts`, `/plans`, `/admin/*`).
+- WebSocket namespaces: `/ws/chat`, `/ws/notifications`; game traffic goes to Colyseus on a separate host/port.
+- Public API (Places-style, Leads, Events, Products) exposed through the gateway with API keys, scopes, metering (`MON-3`).
+- Every mutating endpoint is guarded by `@Requires(featureKey)` and emits a domain event; idempotency keys required for payment and invitation endpoints.
+
+## 15. Security and Privacy
+
+| Concern | Design |
+|---|---|
+| Auth | OIDC with short-lived access tokens, rotating refresh tokens, device binding; OTP rate-limited per phone/IP |
+| Invitation links | Single-use signed tokens, hashed at rest, expiring; form submissions bound to token + participant ID |
+| Game integrity | Commit-reveal, server timers, room JWTs, immutable game log |
+| PII | Column-level encryption for phone/email/ID data; ethnicity and sensitive dating fields region-gated and privacy-flagged |
+| Payments | No card data touches JEIGER; Stripe Elements / store billing only; webhook signature verification |
+| Moderation | Private Detector and Review-Before-Send run before content persists/sends; thresholds in config |
+| Admin | RBAC with 16 internal roles; impersonation requires reason + is fully audited; immutable `admin_audit` |
+| Compliance | GDPR/CCPA export jobs, 28-day soft delete then hard erasure across Postgres, Cassandra, search and object store; lawful-basis flags for location history |
+
+## 16. Infrastructure and Deployment
+
+- **Containers:** one image per deployable (`api-core`, `api-worker`, `notification-worker`, `indexer`, `colyseus`, `web-consumer`, `web-business`, `web-admin`).
+- **Kubernetes (Contabo VPS):** namespaces `prod` / `staging`; HPA on CPU + queue depth; PodDisruptionBudgets for API and game server; StatefulSets for PostgreSQL (primary + replica), Cassandra (3 nodes), Redis (sentinel), OpenSearch (3 nodes).
+- **Ingress:** NGINX ingress with cert-manager; sticky sessions for Colyseus; WebSocket upgrades enabled.
+- **CI/CD:** GitHub Actions → build, test, image push → Helm rolling deploy; database migrations run as pre-deploy jobs; feature flags default off for new capabilities.
+- **Backups:** nightly Postgres base backup + WAL; Cassandra snapshots; object-store versioning.
+
+## 17. Observability (Grafana)
+
+| Dashboard | Signals |
+|---|---|
+| API | p50/p95 latency, error rate, RPS per module, entitlement deny reasons |
+| Queues | BullMQ depth/age per queue, notification delivery success by provider |
+| Game | active rooms, reconnects, forfeits, cycle resolution latency, outage fallbacks |
+| Event funnel | created → sent → accepted → confirmed, counter-proposal rounds, expiry rate |
+| Commerce | PaymentIntent success/failure, settlement lag, payout status, revenue by stream |
+| Data stores | Postgres replication lag, Cassandra compaction/latency, Redis memory, OpenSearch query latency |
+| Alerts | SLO burn-rate alerts (99.9% API), queue age > 5 min, game timer job failures, webhook failures |
+
+Traces propagate `eventId`, `gameId`, `userId` (hashed) as span attributes for end-to-end debugging of invitation → game → settlement.
+
+## 18. Testing Strategy
+
+- **Unit:** apportionment engine, entitlement resolver, fee resolver, state machines (property-based tests for sum = 100% and round bounds).
+- **Integration:** invitation form flow with token expiry; counter-proposal loop to max rounds; RPS commit-reveal with forged reveals; settlement with Stripe test mode.
+- **Load:** masonry feed pagination at 10× expected traffic; 1,000 concurrent Colyseus rooms; notification burst on cycle open.
+- **Contract:** OpenAPI schema tests for public API tiers.
+- **E2E:** Playwright (web) and Detox (mobile) for product → Date Event → RPS → confirmed.
+
+## 19. Rollout and Migration
+
+1. Ship Phase 1 with `date_events`, `rps_challenge`, `gift_this` flags **off**; masonry behind `masonry_home_v2` at 10% → 100%.
+2. Enable Meetup Events and cost sharing for a pilot region; monitor funnel dashboard.
+3. Enable Date Events and RPS for verified users in pilot cities; legal sign-off on virtual goods before coins go live.
+4. Expand streams in `fee_schedule` without deploys as partners and regions onboard.
+
+## 20. Risks and Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Game server outage blocks date confirmation | Outage grace + automatic 50-50 fallback (§9.2) |
+| Invitation SMS deliverability / cost | Provider failover, email fallback, per-organizer invite throttles |
+| Cost-share disputes after settlement | Charge timing config, dispute workflow in Trust & Safety, venue refund rules |
+| Entitlement cache staleness after plan change | Invalidate on subscription webhook; TTL ≤ 60 s |
+| Cassandra operational load on a VPS cluster | Start with 3 nodes, strict TTLs on logs, roll older analytics into Postgres aggregates |
+| Regulatory classification of RPS + coins | Non-cash-out design, compliance guard, regional flag `rps_challenge` |
+| Safety of Date Events with non-matched invitees | Default `date_event.require_match=true` in Date Mode; Share Date and verification gating |
+
+## 21. Appendix — Configuration Keys Introduced
+
+| Key | Default | Purpose |
+|---|---|---|
+| `rps.best_of` | 3 | Games per match |
+| `rps.cycle_minutes` | 30 | Pick window per cycle |
+| `rps.reminders` | [10, 1] | Countdown reminder offsets (minutes before close) |
+| `rps.double_no_pick` | replay | Resolution when neither player picks |
+| `rps.outage_grace_minutes` | 60 | Fallback trigger when game server unavailable |
+| `rps.render_mode` | 3d | Client render mode |
+| `event.max_participants` | 50 | Meetup Event participant cap |
+| `event.counter_proposal_max_rounds` | 3 | Renegotiation bound |
+| `event.invite_expiry_hours` | 72 | Invitation link/expiry |
+| `event.charge_at` | on_confirm | Settlement timing |
+| `event.counter.auto_reverify_venue` | false | Re-request venue on venue counter-proposal |
+| `date_event.require_match` | true | Restrict Date Event invitees to matches |
+| `costshare.pct_steps` | [10..100 step 10] | Allowed custom percentages |
+| `gift.expiry_days` | 90 | Unredeemed gift policy |
+| `masonry_featured_ratio` | 1/6 | Featured interleave in home feed |
+| `venue.request_on_send` | false | Request venue availability at send vs confirm |
