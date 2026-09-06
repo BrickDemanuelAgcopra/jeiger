@@ -380,10 +380,16 @@ Add/claim business → verify → add products → mark "available as venue" wit
    "extend (+72h, limit)") or for `dating.weights` (PDD §10). What are the key names for the three
    unnamed rules, and the numbers for the two named ones? *(Raised by TASK-003 while building the
    `CONFIG_KEYS` catalogue in `packages/contracts`.)*
+8. Should JEIGER also buy `@nestjs/observe` (Nest's hosted APM) alongside self-hosted tracing? The package
+   was named in the TASK-004 prompt as the OpenTelemetry layer, but it is not one: it requires an
+   `appKey`/`appSecret` from `observe.nestjs.com`, ships a proprietary wire contract to its own hosted
+   collector rather than OTLP, and uploads source fragments by default — so it cannot feed
+   `infra/local/otel/collector.yaml` or Jaeger. Adopting it would be a *product* decision about paying for a
+   managed APM, not an implementation detail. *(Raised by TASK-004 while wiring PDD §17 observability.)*
 
-### 12.1 Working defaults (ADR-009)
+### 12.1 Working defaults (ADR-009, ADR-010)
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md`; keys are the PDD §21 configuration keys.
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7) and `docs/adr/ADR-010.md` (question 8); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -394,6 +400,7 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 5 | Mandatory selfie verification is a **per-region flag, default off**; a region is opted in explicitly | region flag on VER-1 |
 | 6 | Minimum age for virtual-goods purchases and coins is **18** | virtual-goods age gate (PDD §9.4) |
 | 7 | **No default is chosen.** `match.extend_limit` and `dating.weights` are catalogued in `packages/contracts` with no default and listed in `CONFIG_KEYS_WITHOUT_DEFAULT`, so the `config` module requires an administrator value before serving them; the three unnamed rules are not catalogued at all until they have names. Guessing a like quota or a ranking weight would ship an answer to a product question as behaviour. | `CONFIG_KEYS_WITHOUT_DEFAULT` (`packages/contracts/src/config-keys.ts`) |
+| 8 | **No.** `apps/api` traces with the OpenTelemetry SDK to the self-hosted collector, which is what PDD §17 describes and what makes traces visible in Jaeger locally and Tempo in the cluster. `@nestjs/observe` stays unadopted; it would be additive, and buying it is a decision for whoever owns the observability budget. | `docs/adr/ADR-010.md` |
 
 Superseding one of these is a config write plus an amendment to ADR-009 — the question stays in this section with its resolution.
 

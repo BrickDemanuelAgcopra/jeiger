@@ -13,5 +13,6 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-007](ADR-007.md) | Secrets = Sealed Secrets (Vault deferred)                     | Accepted |
 | [ADR-008](ADR-008.md) | Lint = oxlint; formatter = Prettier                           | Accepted |
 | [ADR-009](ADR-009.md) | Defaults for the six PRD §12 open questions                   | Accepted |
+| [ADR-010](ADR-010.md) | Tracing = OpenTelemetry SDK, not `@nestjs/observe`            | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
