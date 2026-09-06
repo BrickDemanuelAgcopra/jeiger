@@ -1,0 +1,141 @@
+/**
+ * Builds the application with every global concern attached.
+ *
+ * Separate from `main.ts` so tests boot the *same* app rather than an
+ * approximation of it: a test that assembles its own pipe and filter proves
+ * only that the test is right. `test/bootstrap.e2e.test.ts` calls this.
+ */
+
+import {
+  ClassSerializerInterceptor,
+  NotFoundException,
+  VersioningType,
+  type INestApplication,
+  type Type,
+} from '@nestjs/common';
+import { NestFactory, Reflector } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import helmet from 'helmet';
+import { Logger } from 'nestjs-pino';
+
+import { AppModule } from './app.module.js';
+import { AllExceptionsFilter, toErrorResponse } from './common/filters/all-exceptions.filter.js';
+import { createValidationPipe } from './common/pipes/validation.pipe.js';
+import { EnvService } from './env/env.service.js';
+
+/** Where the OpenAPI UI is served. Outside `/api`, so it is never versioned. */
+export const SWAGGER_PATH = 'docs';
+
+/**
+ * @param rootModule Overridden only by tests, which pass a module importing
+ * {@link AppModule} plus a probe controller. Taking the root module as a
+ * parameter is what lets a test exercise *this* function — the real pipe,
+ * filter, guards and versioning — rather than a hand-assembled lookalike that
+ * can drift from it.
+ */
+export async function createApp(rootModule: Type = AppModule): Promise<INestApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(rootModule, {
+    // Hold Nest's own boot logs until the pino logger is resolved, so the very
+    // first lines are the same JSON as every later one.
+    bufferLogs: true,
+  });
+
+  app.useLogger(app.get(Logger));
+
+  const env = app.get(EnvService);
+  const isProduction = env.isProduction;
+
+  // Behind the NGINX ingress the socket peer is the ingress, so without this
+  // every client would share one rate-limit bucket and every log line would
+  // record the same IP. One hop: the ingress, and nothing else is trusted.
+  app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      // swagger-ui bootstraps itself with an inline script, which the default
+      // CSP's `script-src 'self'` forbids. Rather than weaken the policy
+      // globally, the relaxation is tied to the same condition that serves the
+      // UI at all: it does not exist in production, which
+      // `test/production-mode.e2e.test.ts` asserts on the response header.
+      contentSecurityPolicy: isProduction
+        ? undefined
+        : {
+            // Only script-src differs from helmet's default; the rest of the
+            // policy is left alone.
+            directives: { 'script-src': ["'self'", "'unsafe-inline'"] },
+          },
+      // The API is called cross-origin by the web apps; COEP would break that
+      // without buying anything, since the API serves no documents.
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  // Explicit allow-list, never `*` (CLAUDE.md, Absolute prohibitions).
+  app.enableCors({
+    origin: env.get('CORS_ALLOWED_ORIGINS'),
+    credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
+    exposedHeaders: ['X-Request-Id'],
+    maxAge: 600,
+  });
+
+  // A body far larger than any JSON payload we accept is an attack, not a
+  // request; media goes to S3 through signed URLs, never through this parser.
+  app.useBodyParser('json', { limit: '256kb' });
+  app.useBodyParser('urlencoded', { limit: '256kb', extended: true });
+
+  // `/api` + URI versioning => `/api/v1/...` (PDD §14).
+  //
+  // The leading slash is load-bearing. Nest stores the prefix verbatim
+  // (`ApplicationConfig#setGlobalPrefix`) and the Express adapter mounts the
+  // 404 handler with `this.use(prefix, router)`; under Express 5 /
+  // path-to-regexp v8 a mount path of `api` compiles to a pattern that never
+  // matches, so an unknown path under the prefix would fall through to
+  // Express's own HTML error page instead of this app's error envelope.
+  app.setGlobalPrefix('/api');
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+
+  app.useGlobalPipes(createValidationPipe());
+  app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
+  app.useGlobalFilters(new AllExceptionsFilter());
+
+  // Never in production: the schema is a map of every endpoint and every field
+  // name, which is reconnaissance for anyone who does not already have it.
+  if (!isProduction) {
+    const document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder()
+        .setTitle('JEIGER API')
+        .setDescription('Consumer, Business/Organizer Dashboard and Super Admin surfaces.')
+        .setVersion('1')
+        .addBearerAuth()
+        .build(),
+    );
+    SwaggerModule.setup(SWAGGER_PATH, app, document);
+  }
+
+  // Nest mounts its own 404 handler *under* the global prefix, so a request to
+  // a path outside `/api` (and outside `/docs`) would otherwise be answered by
+  // Express's HTML error page — a different shape and a different framework
+  // fingerprint from every other error this service returns. Routes are only
+  // registered during `init()`, so this terminal handler has to be added after
+  // it and before `listen()`, or it would shadow every real route.
+  await app.init();
+  app.use((request: Request & { id?: string }, response: Response) => {
+    const requestId = typeof request.id === 'string' ? request.id : undefined;
+    const { status, body } = toErrorResponse(
+      new NotFoundException(`Cannot ${request.method} ${request.url}`),
+      requestId,
+    );
+    response.status(status).json(body);
+  });
+
+  // SIGTERM from the kubelet must drain in-flight requests and close the
+  // BullMQ/stores connections added in P05.
+  app.enableShutdownHooks();
+
+  return app;
+}

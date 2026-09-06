@@ -23,8 +23,13 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "description": "Unit tests (Vitest). Coverage outputs are declared with the apps/api 80% floor.",
+      "description": "Unit tests (Vitest).",
       "dependsOn": ["^build"]
+    },
+    "test:cov": {
+      "description": "Unit tests with coverage. apps/api enforces the 80% floor (CLAUDE.md).",
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"]
     },
     "test:e2e": {
       "description": "End-to-end tests (Playwright / Detox).",

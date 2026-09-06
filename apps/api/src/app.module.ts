@@ -1,0 +1,34 @@
+/**
+ * The composition root.
+ *
+ * Only cross-cutting concerns live here. The 28 PDD §4 domain modules are
+ * scaffolded under `src/modules/` and each is imported by its own prompt; they
+ * communicate through service interfaces or domain events on Redis Streams and
+ * never import one another's repositories (CLAUDE.md, Backend).
+ *
+ * Both global guards are registered here rather than in `main.ts` because they
+ * have dependencies (`Reflector`, the throttler storage) and so must come from
+ * the container. Order matters: Nest runs `APP_GUARD` providers in declaration
+ * order, so the rate limiter answers before the authenticator — an unauthenticated
+ * flood is rejected without the cost of a token verification, and a 429 does not
+ * become a 401 that tells an attacker nothing.
+ */
+
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard } from '@nestjs/throttler';
+
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
+import { EnvModule } from './env/env.module.js';
+import { HealthModule } from './health/health.module.js';
+import { LoggingModule } from './logging/logging.module.js';
+import { ThrottlingModule } from './security/throttling.module.js';
+
+@Module({
+  imports: [EnvModule, LoggingModule, ThrottlingModule, HealthModule],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+  ],
+})
+export class AppModule {}

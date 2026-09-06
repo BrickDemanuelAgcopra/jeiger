@@ -15,6 +15,7 @@
     "lint": "turbo run lint && oxlint --deny-warnings --no-error-on-unmatched-pattern infra",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:cov": "turbo run test:cov",
     "test:e2e": "turbo run test:e2e",
     "db:migrate": "turbo run db:migrate",
     "db:seed": "turbo run db:seed",

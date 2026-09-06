@@ -1,0 +1,32 @@
+/**
+ * Load `apps/api/.env.example` into `process.env` before any test boots the app.
+ *
+ * This is deliberately the *example* file and not a fixture: `apiEnvSchema`
+ * validates it on every run, so a variable added to the schema but not to
+ * `.env.example` — the file a new developer copies — fails the suite. The two
+ * drifting apart is otherwise only discovered by whoever onboards next.
+ *
+ * `NODE_ENV` is forced to `test` afterwards, overriding the file's
+ * `development`, so nothing here can enable a development-only affordance.
+ */
+
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const exampleEnvPath = resolve(packageRoot, '.env.example');
+
+if (!existsSync(exampleEnvPath)) {
+  throw new Error(
+    `Expected ${exampleEnvPath} to exist; the API env contract is validated against it.`,
+  );
+}
+
+process.loadEnvFile(exampleEnvPath);
+process.env['NODE_ENV'] = 'test';
+// The suite boots a real HTTP server per file; at `debug` every request would
+// print a full req/res object and bury the assertions. `fatal` keeps the
+// logger wired — so its configuration is still exercised — while emitting
+// nothing for a passing run.
+process.env['LOG_LEVEL'] = 'fatal';
