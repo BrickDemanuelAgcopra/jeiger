@@ -4,10 +4,58 @@
   "private": true,
   "type": "module",
   "description": "Shared Tailwind + shadcn/ui component library and theme tokens.",
-  "main": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./src/styles/tokens.css",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src/styles"
+  ],
   "scripts": {
-    "lint": "oxlint --config ../../packages/config/oxlint/react.json --deny-warnings --no-error-on-unmatched-pattern src",
-    "typecheck": "tsc --noEmit",
-    "test": "node -e \"console.log('no tests yet — added in P03')\""
+    "build": "tsc --project tsconfig.json",
+    "lint": "oxlint --config ../../packages/config/oxlint/a11y.json --deny-warnings --no-error-on-unmatched-pattern src test",
+    "typecheck": "tsc --noEmit --project tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "5.9.1",
+    "@radix-ui/react-dialog": "1.1.23",
+    "@radix-ui/react-label": "2.1.15",
+    "@radix-ui/react-slot": "1.3.3",
+    "@radix-ui/react-tabs": "1.1.21",
+    "@tanstack/react-table": "9.2.4",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.41.0",
+    "react-hook-form": "7.87.0",
+    "sonner": "2.0.8",
+    "tailwind-merge": "3.6.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@jeiger/config": "workspace:*",
+    "@testing-library/dom": "10.4.1",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.7",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@vitejs/plugin-react": "6.1.1",
+    "jsdom": "30.0.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "typescript": "7.0.2",
+    "vitest": "5.0.0",
+    "zod": "4.5.4"
   }
 }

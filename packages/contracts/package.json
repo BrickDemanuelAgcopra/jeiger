@@ -3,11 +3,33 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared zod schemas, FeatureKey enum, domain-event envelopes.",
-  "main": "./src/index.ts",
+  "description": "Shared zod schemas, FeatureKey enum, domain-event envelopes and the runtime configuration catalogue.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src",
-    "typecheck": "tsc --noEmit",
-    "test": "node -e \"console.log('no tests yet — added in P03')\""
+    "build": "tsc --project tsconfig.json",
+    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src test",
+    "typecheck": "tsc --noEmit --project tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "1.1.0",
+    "zod": "4.5.4"
+  },
+  "devDependencies": {
+    "@jeiger/config": "workspace:*",
+    "@types/node": "26.4.1",
+    "typescript": "7.0.2",
+    "vitest": "5.0.0"
   }
 }

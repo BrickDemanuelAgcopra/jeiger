@@ -375,6 +375,11 @@ Add/claim business → verify → add products → mark "available as venue" wit
 4. Are product prices authoritative for cost estimation, or should venues quote per-event pricing?
 5. Which launch regions require mandatory selfie verification before Date Mode can be enabled?
 6. Minimum age for RPS virtual-goods purchases and coin economy?
+7. Feature map §38 lists three dating rules by description only — the daily like quota, the Discover
+   refresh time and the snooze durations — and gives no value for `match.extend_limit` (§15 says
+   "extend (+72h, limit)") or for `dating.weights` (PDD §10). What are the key names for the three
+   unnamed rules, and the numbers for the two named ones? *(Raised by TASK-003 while building the
+   `CONFIG_KEYS` catalogue in `packages/contracts`.)*
 
 ### 12.1 Working defaults (ADR-009)
 
@@ -388,6 +393,7 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 4 | Product and venue prices are authoritative for the estimate; an organizer override is stored alongside the computed value for analytics | PDD §8.3 apportionment engine |
 | 5 | Mandatory selfie verification is a **per-region flag, default off**; a region is opted in explicitly | region flag on VER-1 |
 | 6 | Minimum age for virtual-goods purchases and coins is **18** | virtual-goods age gate (PDD §9.4) |
+| 7 | **No default is chosen.** `match.extend_limit` and `dating.weights` are catalogued in `packages/contracts` with no default and listed in `CONFIG_KEYS_WITHOUT_DEFAULT`, so the `config` module requires an administrator value before serving them; the three unnamed rules are not catalogued at all until they have names. Guessing a like quota or a ranking weight would ship an answer to a product question as behaviour. | `CONFIG_KEYS_WITHOUT_DEFAULT` (`packages/contracts/src/config-keys.ts`) |
 
 Superseding one of these is a config write plus an amendment to ADR-009 — the question stays in this section with its resolution.
 

@@ -1,0 +1,130 @@
+/**
+ * Domain events — the only way JEIGER modules talk to each other.
+ *
+ * CLAUDE.md: modules "communicate through service interfaces or domain events
+ * on Redis Streams … never import another module's repository or read its
+ * tables". This file fixes the envelope every stream message carries and the
+ * closed set of event names, so a producer and a consumer in different modules
+ * agree without sharing code.
+ *
+ * Every name below is taken from the design documents, not invented:
+ *
+ * | Event                          | Source          |
+ * |--------------------------------|-----------------|
+ * | `business.updated`             | PDD §11 (CDC)   |
+ * | `product.updated`              | PDD §11         |
+ * | `profile.updated`              | PDD §11         |
+ * | `event.published`              | PDD §11         |
+ * | `event.sent`                   | PDD §8.5        |
+ * | `event.participant.responded`  | PDD §8.4        |
+ * | `event.confirmed`              | PDD §8.1, §8.5  |
+ * | `event.cancelled`              | PDD §9.1        |
+ * | `game.created`                 | PDD §9.1        |
+ * | `rps.cycle_opened`             | PDD §9.2        |
+ * | `rps.result`                   | PDD §9.1        |
+ * | `match.created`                | PDD §10         |
+ * | `gift.redeemed`                | PDD §12         |
+ * | `subscription.changed`         | PDD §6 (cache invalidation) |
+ * | `flag.updated`                 | PRD `FLAG-1`    |
+ *
+ * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
+ * are deliberately **not** here. They are the notification engine's own
+ * vocabulary, derived from these events; conflating the two would make every
+ * module a publisher of notification concerns.
+ */
+
+import { z } from 'zod';
+import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+
+export const DOMAIN_EVENT_NAMES = [
+  // Change-data-capture into OpenSearch (PDD §11)
+  'business.updated',
+  'product.updated',
+  'profile.updated',
+  'event.published',
+
+  // Event and cost-share lifecycle (PDD §8)
+  'event.sent',
+  'event.participant.responded',
+  'event.confirmed',
+  'event.cancelled',
+
+  // Rock-Paper-Scissors (PDD §9)
+  'game.created',
+  'rps.cycle_opened',
+  'rps.result',
+
+  // Dating (PDD §10)
+  'match.created',
+
+  // Commerce, entitlement and flags
+  'gift.redeemed',
+  'subscription.changed',
+  'flag.updated',
+] as const;
+
+export const DomainEventNameSchema = z.enum(DOMAIN_EVENT_NAMES);
+export type DomainEventName = z.infer<typeof DomainEventNameSchema>;
+
+/**
+ * Who caused the event.
+ *
+ * `system` covers scheduler- and worker-originated events (a forfeit resolved
+ * by the BullMQ delayed job has no acting user) so `actor` is never a lie.
+ */
+export const EventActorSchema = z
+  .object({
+    type: z.enum(['user', 'business', 'admin', 'system']),
+    id: IdSchema.optional(),
+  })
+  .strict();
+export type EventActor = z.infer<typeof EventActorSchema>;
+
+/** The entity the event is about — what a consumer keys its idempotency on. */
+export const EventSubjectSchema = z
+  .object({
+    type: z.string().min(1),
+    id: IdSchema,
+  })
+  .strict();
+export type EventSubject = z.infer<typeof EventSubjectSchema>;
+
+/**
+ * Build the envelope for one event name and payload shape.
+ *
+ * `version` is per event name, so a payload can gain a required field by
+ * publishing v2 alongside v1 until every consumer has moved.
+ *
+ * `correlationId` threads one user action across modules; `causationId` names
+ * the event that directly produced this one, which is what makes an event
+ * chain (`rps.result` → `event.confirmed` → settlement) reconstructable in the
+ * logs.
+ */
+const envelopeFields = {
+  id: IdSchema,
+  version: z.int().positive().default(1),
+  occurredAt: IsoDateTimeSchema,
+  actor: EventActorSchema,
+  subject: EventSubjectSchema,
+  correlationId: z.string().optional(),
+  causationId: z.string().optional(),
+} as const;
+
+export function domainEvent<TName extends DomainEventName, TPayload extends z.ZodType>(
+  name: TName,
+  payload: TPayload,
+) {
+  return z.strictObject({ ...envelopeFields, name: z.literal(name), payload });
+}
+
+/**
+ * The open envelope, for code that handles any event without caring which —
+ * the Redis Streams consumer loop, the audit sink, the dead-letter inspector.
+ */
+export const DomainEventEnvelopeSchema = z.strictObject({
+  ...envelopeFields,
+  name: DomainEventNameSchema,
+  payload: z.unknown(),
+});
+
+export type DomainEventEnvelope = z.infer<typeof DomainEventEnvelopeSchema>;

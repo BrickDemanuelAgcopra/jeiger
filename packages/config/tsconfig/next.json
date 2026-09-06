@@ -10,6 +10,9 @@
     "noEmit": true,
     "jsx": "preserve",
     "allowJs": true,
+    // A Next app runs server code (route handlers, Server Actions, next.config)
+    // so it needs the Node globals a browser-only library must not have.
+    "types": ["node"],
     "plugins": [{ "name": "next" }]
   }
 }

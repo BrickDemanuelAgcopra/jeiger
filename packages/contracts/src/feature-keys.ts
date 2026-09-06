@@ -1,0 +1,190 @@
+/**
+ * The feature-key catalogue — every gated capability in JEIGER, in one place.
+ *
+ * `PLAN-2` requires a **data-driven** entitlement matrix: plans map to feature
+ * keys as rows in `entitlements`, never as `if (plan === 'premium')` branches
+ * (CLAUDE.md, absolute prohibitions). This file is the closed set those rows
+ * are keyed by, and the argument accepted by `@Requires(key)` (PDD §6) and by
+ * the client `can()` SDK.
+ *
+ * Sources: PDD §6 (the eight namespaced examples) and feature map §29 (the
+ * entitlement matrix, which enumerates the rest). Adding a capability means
+ * adding it here first — the API guard, the admin plan builder and the client
+ * gate all derive from `FEATURE_KEYS`.
+ */
+
+import { z } from 'zod';
+
+/**
+ * Every gated capability. Order is grouped by surface for readability only;
+ * nothing depends on it.
+ *
+ * `as const` makes this a literal tuple, so `FeatureKey` is a closed union and
+ * `FEATURE_KEY_META` below is exhaustive-checked by the compiler.
+ */
+export const FEATURE_KEYS = [
+  // Events, cost-share and the RPS game (PDD §6, §8, §9; feature map §11–13)
+  'event.create.meetup',
+  'event.create.date',
+  'rps.challenge',
+  'gift.send',
+  'venue.book',
+  'masonry.featured.buy',
+
+  // Dating (feature map §15, §29)
+  'dating.likes.unlimited',
+  'dating.superswipe',
+  'dating.spotlight',
+  'dating.note',
+  'dating.backtrack',
+  'dating.extend',
+  'dating.rematch',
+  'dating.liked_you.full',
+  'dating.incognito',
+  'filters.advanced',
+  'geo.travel_mode',
+  'photo.insights',
+  'fast_track',
+
+  // Consumer perks (feature map §29)
+  'ads.free',
+  'badges',
+  'app_icons',
+  'support.priority',
+  'first_announcements',
+  'dm.unlimited',
+  'waitlist.priority',
+  'attendee_list.full',
+  'fee.exempt',
+
+  // Groups, events and organiser capabilities (feature map §10, §11, §14, §29)
+  'groups.max',
+  'events.per_month',
+  'attendees.max',
+  'event.online',
+  'event.hybrid',
+  'event.recurring',
+  'event.ticketing',
+  'group.dues',
+  'event.ai_generate',
+  'registration.forms',
+  'network.create',
+
+  // Business / organiser dashboard capabilities (feature map §21–27, §29)
+  'analytics.pro',
+  'api.access',
+  'branding',
+  'sponsors',
+  'raq',
+  'reservations',
+  'portfolio',
+  'licenses',
+  'receptionist',
+  'kiosk',
+  'highlights',
+  'ads.campaigns',
+  'ai.assistant',
+  'menu_vision',
+] as const;
+
+export const FeatureKeySchema = z.enum(FEATURE_KEYS);
+export type FeatureKey = z.infer<typeof FeatureKeySchema>;
+
+/**
+ * How a plan grants the key, which determines the shape of the `entitlements`
+ * row's `value_json` and how the PDD §6 pipeline treats it:
+ *
+ * - `boolean` — granted or not; the quota step is a no-op.
+ * - `limit`   — a standing ceiling that is *checked*, not consumed
+ *               (`groups_max`, `attendees_max`): resolving to `5` means "at
+ *               most 5 exist at once".
+ * - `quota`   — a periodic allowance that is *consumed* and reset by the
+ *               scheduler (`SuperSwipes/wk`, `events_per_month`).
+ *
+ * Feature map §29 states the matrix in exactly these three forms; keeping the
+ * distinction as data is what lets one resolver serve all of them.
+ */
+export type FeatureKind = 'boolean' | 'limit' | 'quota';
+
+/** Which surface's plans can grant the key (feature map §29 splits the builder by audience). */
+export type FeatureAudience = 'consumer' | 'business' | 'organizer';
+
+export interface FeatureKeyMeta {
+  readonly kind: FeatureKind;
+  readonly audience: readonly FeatureAudience[];
+}
+
+/**
+ * Metadata for every key. Typed as a total record over `FeatureKey`, so
+ * omitting a key here is a compile error rather than a runtime surprise in the
+ * plan builder.
+ */
+export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
+  'event.create.meetup': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.create.date': { kind: 'boolean', audience: ['consumer'] },
+  'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
+  'gift.send': { kind: 'boolean', audience: ['consumer'] },
+  'venue.book': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'masonry.featured.buy': { kind: 'boolean', audience: ['business'] },
+
+  'dating.likes.unlimited': { kind: 'boolean', audience: ['consumer'] },
+  'dating.superswipe': { kind: 'quota', audience: ['consumer'] },
+  'dating.spotlight': { kind: 'quota', audience: ['consumer'] },
+  'dating.note': { kind: 'quota', audience: ['consumer'] },
+  'dating.backtrack': { kind: 'boolean', audience: ['consumer'] },
+  'dating.extend': { kind: 'quota', audience: ['consumer'] },
+  'dating.rematch': { kind: 'quota', audience: ['consumer'] },
+  'dating.liked_you.full': { kind: 'boolean', audience: ['consumer'] },
+  'dating.incognito': { kind: 'boolean', audience: ['consumer'] },
+  'filters.advanced': { kind: 'boolean', audience: ['consumer'] },
+  'geo.travel_mode': { kind: 'boolean', audience: ['consumer'] },
+  'photo.insights': { kind: 'boolean', audience: ['consumer'] },
+  fast_track: { kind: 'boolean', audience: ['consumer'] },
+
+  'ads.free': { kind: 'boolean', audience: ['consumer', 'business'] },
+  badges: { kind: 'boolean', audience: ['consumer'] },
+  app_icons: { kind: 'boolean', audience: ['consumer'] },
+  'support.priority': { kind: 'boolean', audience: ['consumer', 'business', 'organizer'] },
+  first_announcements: { kind: 'boolean', audience: ['consumer'] },
+  'dm.unlimited': { kind: 'boolean', audience: ['consumer'] },
+  'waitlist.priority': { kind: 'boolean', audience: ['consumer'] },
+  'attendee_list.full': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'fee.exempt': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+
+  'groups.max': { kind: 'limit', audience: ['organizer'] },
+  'events.per_month': { kind: 'quota', audience: ['consumer', 'organizer'] },
+  'attendees.max': { kind: 'limit', audience: ['organizer'] },
+  'event.online': { kind: 'boolean', audience: ['organizer'] },
+  'event.hybrid': { kind: 'boolean', audience: ['organizer'] },
+  'event.recurring': { kind: 'boolean', audience: ['organizer'] },
+  'event.ticketing': { kind: 'boolean', audience: ['organizer'] },
+  'group.dues': { kind: 'boolean', audience: ['organizer'] },
+  'event.ai_generate': { kind: 'quota', audience: ['organizer'] },
+  'registration.forms': { kind: 'boolean', audience: ['organizer'] },
+  'network.create': { kind: 'boolean', audience: ['business', 'organizer'] },
+
+  'analytics.pro': { kind: 'boolean', audience: ['business', 'organizer'] },
+  'api.access': { kind: 'quota', audience: ['business'] },
+  branding: { kind: 'boolean', audience: ['business', 'organizer'] },
+  sponsors: { kind: 'boolean', audience: ['organizer'] },
+  raq: { kind: 'boolean', audience: ['business'] },
+  reservations: { kind: 'boolean', audience: ['business'] },
+  portfolio: { kind: 'boolean', audience: ['business'] },
+  licenses: { kind: 'boolean', audience: ['business'] },
+  receptionist: { kind: 'boolean', audience: ['business'] },
+  kiosk: { kind: 'boolean', audience: ['business'] },
+  highlights: { kind: 'boolean', audience: ['business'] },
+  'ads.campaigns': { kind: 'boolean', audience: ['business'] },
+  'ai.assistant': { kind: 'boolean', audience: ['business', 'organizer'] },
+  menu_vision: { kind: 'boolean', audience: ['business'] },
+};
+
+/** Narrow an arbitrary string to a `FeatureKey` without throwing. */
+export function isFeatureKey(value: string): value is FeatureKey {
+  return Object.hasOwn(FEATURE_KEY_META, value);
+}
+
+/** Every key a given plan audience is allowed to grant. */
+export function featureKeysFor(audience: FeatureAudience): FeatureKey[] {
+  return FEATURE_KEYS.filter((key) => FEATURE_KEY_META[key].audience.includes(audience));
+}

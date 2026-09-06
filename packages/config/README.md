@@ -22,13 +22,15 @@ keeps working.
 | `base.json`  | —       | strict, ESM, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`                        |
 | `node.json`  | base    | any Node service; adds `types: ["node"]` and `dist`/`src`                              |
 | `nest.json`  | node    | `apps/api`; decorator metadata for DI, relaxed `strictPropertyInitialization` for DTOs |
-| `react.json` | base    | `packages/ui`; DOM lib and the automatic JSX runtime                                   |
-| `next.json`  | react   | the three Next.js apps; bundler resolution, `noEmit`, the `next` TS plugin             |
+| `react.json` | base    | `packages/ui`; DOM lib and the automatic JSX runtime, **no Node globals**              |
+| `next.json`  | react   | the three Next.js apps; bundler resolution, `noEmit`, `types: ["node"]`, `next` plugin |
 
 ### oxlint — `oxlint/*.json`
 
 `base.json` carries the rule categories and plugin set; `node.json` and `react.json`
-add the environment and the plugins each surface needs. Every workspace's `lint`
+add the environment and the plugins each surface needs; `a11y.json` extends `react.json`
+with the accessibility rule set (35 `jsx-a11y` rules at `error`) that `packages/ui`
+and the three Next.js apps lint with, so WCAG 2.1 AA is enforced rather than intended. Every workspace's `lint`
 script points at one of them with `--config`, so the presets are the source of
 truth rather than a root file that only the repository root sees. The root
 `.oxlintrc.json` extends `oxlint/node.json` for editor integration.

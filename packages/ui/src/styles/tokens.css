@@ -1,0 +1,116 @@
+/*
+ * JEIGER component theme tokens.
+ *
+ * `@jeiger/config/tailwind/preset.css` (TASK-002) already defines the shared
+ * semantic palette — `--color-brand`, `--color-surface`, `--color-foreground`,
+ * `--color-border`, the four state colours and `--radius-card` — each resolving
+ * through a runtime `--jeiger-*` custom property so Super Admin can restyle a
+ * region without a rebuild (feature map §38, Central settings).
+ *
+ * This file adds only what components need on top of that: the interaction
+ * tokens (focus ring, overlay, input, accent), the dark palette, and the two
+ * animations dialogs and skeletons use.
+ *
+ * Consume it from an app's global stylesheet:
+ *
+ *   @import 'tailwindcss';
+ *   @import '@jeiger/config/tailwind/preset.css';
+ *   @import '@jeiger/ui/styles.css';
+ */
+
+@theme {
+  /* --- Interaction ------------------------------------------------------- */
+  --color-ring: var(--jeiger-ring, var(--color-brand));
+  --color-input: var(--jeiger-input, var(--color-border));
+  --color-overlay: var(--jeiger-overlay, oklch(20% 0.02 264 / 60%));
+  --color-accent: var(--jeiger-accent, oklch(95% 0.01 264));
+  --color-accent-foreground: var(--jeiger-accent-foreground, oklch(20% 0.02 264));
+
+  /* Foreground colours for the four state colours the preset defines, so a
+   * destructive button is legible without each component picking its own. */
+  --color-success-foreground: var(--jeiger-success-foreground, oklch(99% 0 0));
+  --color-warning-foreground: var(--jeiger-warning-foreground, oklch(20% 0.02 264));
+  --color-danger-foreground: var(--jeiger-danger-foreground, oklch(99% 0 0));
+  --color-info-foreground: var(--jeiger-info-foreground, oklch(99% 0 0));
+
+  /* --- Motion ------------------------------------------------------------ */
+  --animate-overlay-in: overlay-in 150ms ease-out;
+  --animate-content-in: content-in 150ms ease-out;
+  --animate-skeleton: skeleton 1.6s ease-in-out infinite;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skeleton {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/*
+ * Dark theme.
+ *
+ * Only the runtime `--jeiger-*` properties are reassigned — never the
+ * `--color-*` tokens themselves — so a Super Admin brand override written
+ * against `--jeiger-brand` continues to work in both themes.
+ *
+ * Both the OS preference and an explicit `data-theme` are honoured;
+ * `data-theme="light"` must win over the OS preference, hence the `:not()`.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --jeiger-surface: oklch(21% 0.02 264);
+    --jeiger-surface-muted: oklch(26% 0.02 264);
+    --jeiger-foreground: oklch(97% 0.005 264);
+    --jeiger-foreground-muted: oklch(72% 0.02 264);
+    --jeiger-border: oklch(33% 0.02 264);
+    --jeiger-input: oklch(33% 0.02 264);
+    --jeiger-accent: oklch(30% 0.02 264);
+    --jeiger-accent-foreground: oklch(97% 0.005 264);
+    --jeiger-overlay: oklch(10% 0.02 264 / 70%);
+  }
+}
+
+:root[data-theme='dark'] {
+  --jeiger-surface: oklch(21% 0.02 264);
+  --jeiger-surface-muted: oklch(26% 0.02 264);
+  --jeiger-foreground: oklch(97% 0.005 264);
+  --jeiger-foreground-muted: oklch(72% 0.02 264);
+  --jeiger-border: oklch(33% 0.02 264);
+  --jeiger-input: oklch(33% 0.02 264);
+  --jeiger-accent: oklch(30% 0.02 264);
+  --jeiger-accent-foreground: oklch(97% 0.005 264);
+  --jeiger-overlay: oklch(10% 0.02 264 / 70%);
+}
+
+/*
+ * WCAG 2.1 AA, 2.3.3: honour a reduced-motion preference. Every animation in
+ * this package is decorative, so it is safe to drop them entirely.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

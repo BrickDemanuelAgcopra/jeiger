@@ -1,7 +1,20 @@
 /**
- * Shared zod schemas, FeatureKey enum, domain-event envelopes.
+ * `@jeiger/contracts` — the shapes every JEIGER deployable agrees on.
  *
- * Placeholder created by TASK-001; the real implementation lands in P03 · TASK-003.
- * See docs/IMPLEMENTATION_PLAN.md.
+ * `apps/api` validates requests with these schemas, `apps/web`,
+ * `apps/business`, `apps/admin` and `apps/mobile` validate the same payloads
+ * before sending them, and `apps/game` reads the same feature keys. A change
+ * here is a change to the wire contract, so it is reviewed as one.
+ *
+ * Scope: schemas, keys and pure helpers only. No HTTP client, no database
+ * access, no environment reads — those belong to the module that owns them.
  */
-export const packageName = '@jeiger/contracts' as const;
+
+export * from './primitives.js';
+export * from './errors.js';
+export * from './pagination.js';
+export * from './feature-keys.js';
+export * from './entitlement.js';
+export * from './domain-events.js';
+export * from './config-keys.js';
+export * from './standard-schema.js';

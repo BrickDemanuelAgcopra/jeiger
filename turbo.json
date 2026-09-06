@@ -23,7 +23,7 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "description": "Unit tests. Coverage outputs are declared in P03 when Vitest lands.",
+      "description": "Unit tests (Vitest). Coverage outputs are declared with the apps/api 80% floor.",
       "dependsOn": ["^build"]
     },
     "test:e2e": {
