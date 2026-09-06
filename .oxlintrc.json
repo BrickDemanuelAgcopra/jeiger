@@ -1,14 +1,4 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "categories": {
-    "correctness": "error",
-    "suspicious": "error",
-    "perf": "warn"
-  },
-  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node"],
-  "env": {
-    "es2024": true,
-    "node": true
-  },
-  "ignorePatterns": ["**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**"]
+  "extends": ["./packages/config/oxlint/node.json"]
 }

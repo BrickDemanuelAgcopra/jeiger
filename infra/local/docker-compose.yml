@@ -1,0 +1,294 @@
+# ---------------------------------------------------------------------------
+# JEIGER local data plane (PDD §2 stack, §5.1 storage assignment, §17
+# observability). Started by `pnpm infra:up`, which also generates the
+# PostgreSQL TLS material and runs the two bootstrap containers below.
+#
+# Rules this file exists to enforce (CLAUDE.md, Security & infrastructure):
+#   · every image is pinned by digest, never by a floating tag
+#   · every port is published on 127.0.0.1 only — "No data store is ever
+#     internet-exposed" holds on a developer laptop too
+#   · applications authenticate as per-deployable, non-superuser roles
+#   · PostgreSQL requires TLS, Redis requires a password, Cassandra runs
+#     PasswordAuthenticator and OpenSearch keeps its security plugin on
+#
+# Nothing here is a template for Kubernetes: replication factors, single-node
+# discovery and the demo certificates are local-only. infra/k8s (P36–P40) is
+# the deployed topology.
+# ---------------------------------------------------------------------------
+
+name: ${COMPOSE_PROJECT_NAME:-jeiger-local}
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  # --- PostgreSQL 16 + PostGIS ---------------------------------------------
+  postgres:
+    <<: *restart
+    image: postgis/postgis:16-3.5@sha256:94146ac37bc61e2322f88016056c5920729cb8c64c8542ed590af8fc2abdac07
+    container_name: jeiger-local-postgres
+    # See infra/local/postgres/entrypoint.sh: the TLS key has to be installed
+    # with mode 0600 postgres:postgres before the server — including the
+    # temporary one the official entrypoint starts for the init scripts —
+    # reads it.
+    entrypoint: ['bash', '/opt/jeiger/entrypoint.sh']
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/var/lib/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/var/lib/postgresql/tls/server.key
+      - -c
+      - hba_file=/opt/jeiger/pg_hba.conf
+      - -c
+      - log_connections=on
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:?set POSTGRES_SUPERUSER in infra/local/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in infra/local/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-jeiger}
+      POSTGRES_INITDB_ARGS: '--auth-host=scram-sha-256 --auth-local=trust'
+      PG_API_PASSWORD: ${PG_API_PASSWORD:?}
+      PG_WORKER_PASSWORD: ${PG_WORKER_PASSWORD:?}
+      PG_INDEXER_PASSWORD: ${PG_INDEXER_PASSWORD:?}
+      PG_GAME_PASSWORD: ${PG_GAME_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/entrypoint.sh:/opt/jeiger/entrypoint.sh:ro
+      - ./postgres/pg_hba.conf:/opt/jeiger/pg_hba.conf:ro
+      - ./certs:/run/jeiger/certs:ro
+      - ./init/postgres:/opt/jeiger/sql:ro
+      - ./init/postgres/00-run.sh:/docker-entrypoint-initdb.d/00-jeiger-init.sh:ro
+    ports:
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
+    healthcheck:
+      # Over the unix socket on purpose: a TCP probe would be answered by the
+      # `host ... reject` rule in pg_hba.conf and still look healthy.
+      test: ['CMD-SHELL', 'pg_isready -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  # --- Apache Cassandra ----------------------------------------------------
+  cassandra:
+    <<: *restart
+    image: cassandra:5.0.9@sha256:d35e159439b302146f964919904f84fd3c2cebf347272b8cb8c4368c1cf200e5
+    container_name: jeiger-local-cassandra
+    entrypoint: ['bash', '/opt/jeiger/entrypoint.sh']
+    command: ['cassandra', '-f']
+    environment:
+      CASSANDRA_CLUSTER_NAME: ${CASSANDRA_CLUSTER_NAME:-jeiger-local}
+      CASSANDRA_DC: local-dc1
+      CASSANDRA_RACK: rack1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_NUM_TOKENS: '16'
+      # A single local node does not need the heap the image defaults to.
+      MAX_HEAP_SIZE: 1G
+      HEAP_NEWSIZE: 256M
+    volumes:
+      - cassandra-data:/var/lib/cassandra
+      - ./cassandra/entrypoint.sh:/opt/jeiger/entrypoint.sh:ro
+    ports:
+      - '127.0.0.1:${CASSANDRA_HOST_PORT:-9042}:9042'
+    healthcheck:
+      test: ['CMD-SHELL', 'nodetool status | grep -q "^UN"']
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+
+  cassandra-init:
+    image: cassandra:5.0.9@sha256:d35e159439b302146f964919904f84fd3c2cebf347272b8cb8c4368c1cf200e5
+    profiles: ['init']
+    restart: 'no'
+    entrypoint: ['bash', '/opt/jeiger/init.sh']
+    depends_on:
+      cassandra:
+        condition: service_healthy
+    environment:
+      CASSANDRA_HOST: cassandra
+      CASSANDRA_SUPERUSER_PASSWORD: ${CASSANDRA_SUPERUSER_PASSWORD:?}
+      CASSANDRA_API_PASSWORD: ${CASSANDRA_API_PASSWORD:?}
+      CASSANDRA_WORKER_PASSWORD: ${CASSANDRA_WORKER_PASSWORD:?}
+      CASSANDRA_INDEXER_PASSWORD: ${CASSANDRA_INDEXER_PASSWORD:?}
+      CASSANDRA_GAME_PASSWORD: ${CASSANDRA_GAME_PASSWORD:?}
+    volumes:
+      - ./cassandra/init.sh:/opt/jeiger/init.sh:ro
+      - ./init/cassandra:/opt/jeiger/cql:ro
+
+  # --- Redis ---------------------------------------------------------------
+  redis:
+    <<: *restart
+    image: redis:8.10.1@sha256:298e5b3bc566bade82f46ad5511777a4a07a294097ce16ada2f6a42be5239df5
+    container_name: jeiger-local-redis
+    # requirepass is passed here, not written into redis.conf, so no credential
+    # is ever committed. Compose substitutes it from infra/local/.env.
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in infra/local/.env}
+    environment:
+      # Read by redis-cli in the healthcheck, so the password is not repeated
+      # in the probe's own argv.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    volumes:
+      - redis-data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    ports:
+      - '127.0.0.1:${REDIS_HOST_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # --- OpenSearch ----------------------------------------------------------
+  opensearch:
+    <<: *restart
+    image: opensearchproject/opensearch:3.8.0@sha256:bcc1797519726ceb6d651d4a3e60b7c30da91793914a8dfe75fd441d4f641509
+    container_name: jeiger-local-opensearch
+    environment:
+      discovery.type: single-node
+      cluster.name: jeiger-local
+      node.name: jeiger-local-opensearch
+      bootstrap.memory_lock: 'true'
+      OPENSEARCH_JAVA_OPTS: ${OPENSEARCH_JAVA_OPTS:--Xms512m -Xmx512m}
+      # The security plugin stays ON (CLAUDE.md). 2.12+ refuses to start
+      # without an initial admin password that passes its strength rules.
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:?set OPENSEARCH_ADMIN_PASSWORD in infra/local/.env}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    ports:
+      - '127.0.0.1:${OPENSEARCH_HOST_PORT:-9200}:9200'
+      - '127.0.0.1:${OPENSEARCH_METRICS_HOST_PORT:-9600}:9600'
+    healthcheck:
+      # -k because the demo certificates are self-signed; what the probe
+      # asserts is that TLS and authentication are both switched on.
+      test:
+        - CMD-SHELL
+        - curl -sk -u "admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD}" https://localhost:9200/_cluster/health | grep -qE '"status":"(green|yellow)"'
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+
+  # --- MinIO (S3-compatible object store) ----------------------------------
+  minio:
+    <<: *restart
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    container_name: jeiger-local-minio
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in infra/local/.env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in infra/local/.env}
+    volumes:
+      - minio-data:/data
+    ports:
+      - '127.0.0.1:${MINIO_HOST_PORT:-9000}:9000'
+      - '127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9001}:9001'
+    healthcheck:
+      test: ['CMD-SHELL', 'mc ready local']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    profiles: ['init']
+    restart: 'no'
+    entrypoint: ['bash', '/opt/jeiger/init.sh']
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
+      MINIO_APP_ACCESS_KEY: ${MINIO_APP_ACCESS_KEY:?}
+      MINIO_APP_SECRET_KEY: ${MINIO_APP_SECRET_KEY:?}
+    volumes:
+      - ./minio/init.sh:/opt/jeiger/init.sh:ro
+
+  # --- Mailpit (SMTP sink) -------------------------------------------------
+  mailpit:
+    <<: *restart
+    image: axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365
+    container_name: jeiger-local-mailpit
+    environment:
+      MP_MAX_MESSAGES: '5000'
+      # Local only: accept whatever credentials an app sends, so the SMTP path
+      # exercised in development is the authenticated one.
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+    volumes:
+      - mailpit-data:/data
+    ports:
+      - '127.0.0.1:${MAILPIT_SMTP_HOST_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_HOST_PORT:-8025}:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  # --- OpenTelemetry collector ---------------------------------------------
+  otel-collector:
+    <<: *restart
+    image: otel/opentelemetry-collector-contrib:0.160.0@sha256:799dc6cf12c96192af37b5bdba804da8c10b3bc563b43cb90c3f3c58d9572ad6
+    container_name: jeiger-local-otel-collector
+    command: ['--config=/etc/otel/collector.yaml']
+    depends_on:
+      - jaeger
+    volumes:
+      - ./otel/collector.yaml:/etc/otel/collector.yaml:ro
+    ports:
+      - '127.0.0.1:${OTEL_GRPC_HOST_PORT:-4317}:4317'
+      - '127.0.0.1:${OTEL_HTTP_HOST_PORT:-4318}:4318'
+    healthcheck:
+      # The contrib image is distroless — no shell and no HTTP client — so the
+      # probe is the binary's own self-check. That the pipeline actually
+      # accepts OTLP is asserted by `pnpm infra:verify`.
+      test: ['CMD', '/otelcol-contrib', 'components']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # --- Jaeger (trace backend) ----------------------------------------------
+  jaeger:
+    <<: *restart
+    image: jaegertracing/jaeger:2.20.0@sha256:46a886260e04002d8f45e213fc39063fa11a50446048fdaa64786fc0840cb9f8
+    container_name: jeiger-local-jaeger
+    # Its own OTLP ports stay on the compose network: applications always
+    # export through the collector, which is where redaction and sampling live.
+    ports:
+      - '127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686'
+    healthcheck:
+      # Jaeger v2 is an OpenTelemetry collector distribution: its health_check
+      # extension answers on 13133. The image ships busybox, not curl.
+      test: ['CMD-SHELL', 'wget -q -O - http://localhost:13133/status | grep -q ''"healthy":true''']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  postgres-data:
+  cassandra-data:
+  redis-data:
+  opensearch-data:
+  minio-data:
+  mailpit-data:

@@ -6,7 +6,7 @@
   "description": "JEIGER REST/WebSocket API (NestJS modular monolith).",
   "main": "./src/index.ts",
   "scripts": {
-    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern src",
+    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src",
     "typecheck": "tsc --noEmit",
     "test": "node -e \"console.log('no tests yet — added in P04')\""
   }

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "JEIGER Next.js app",
+  "extends": "./react.json",
+  "compilerOptions": {
+    // Next compiles with SWC and only type-checks; it also needs the bundler
+    // resolution mode and its own JSX transform.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "jsx": "preserve",
+    "allowJs": true,
+    "plugins": [{ "name": "next" }]
+  }
+}

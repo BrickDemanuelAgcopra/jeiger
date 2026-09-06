@@ -6,7 +6,7 @@
   "description": "Consumer mobile app for iOS and Android (React Native / Expo).",
   "main": "./src/index.ts",
   "scripts": {
-    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern src",
+    "lint": "oxlint --config ../../packages/config/oxlint/react.json --deny-warnings --no-error-on-unmatched-pattern src",
     "typecheck": "tsc --noEmit",
     "test": "node -e \"console.log('no tests yet — added in P34')\""
   }

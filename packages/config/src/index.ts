@@ -1,7 +1,10 @@
 /**
- * Shared tsconfig, oxlint, prettier and tailwind presets; env schema.
+ * `@jeiger/config` — the shared presets and the environment contract.
  *
- * Placeholder created by TASK-001; the real implementation lands in P02 · TASK-002.
- * See docs/IMPLEMENTATION_PLAN.md.
+ * The tsconfig, oxlint, prettier, tailwind and eslint presets are static files
+ * consumed by path (see this package's README); only the environment schema is
+ * importable TypeScript, because it is the one piece every deployable executes.
  */
-export const packageName = '@jeiger/config' as const;
+
+export * from './env.schema.js';
+export * from './env.js';

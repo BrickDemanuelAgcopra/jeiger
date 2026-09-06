@@ -1,14 +1,91 @@
 # @jeiger/config
 
-Shared tsconfig, oxlint, prettier and tailwind presets; env schema.
+Shared tooling presets and the environment contract. Built by **P02 · TASK-002**.
 
-**Status:** placeholder. Scaffolded empty by **P01 · TASK-001** so the workspace graph installs and lints.
-**Implemented by:** **P02 · TASK-002** — see `docs/IMPLEMENTATION_PLAN.md`.
+Two kinds of thing live here, and they are consumed differently:
 
-## Scripts
+| Kind                | Consumed by         | Why                                                                                     |
+| ------------------- | ------------------- | --------------------------------------------------------------------------------------- |
+| Tooling presets     | file path           | tsconfig, oxlint, prettier and tailwind all resolve configuration before any build runs |
+| `src/env.schema.ts` | `import` at runtime | every deployable validates its environment at boot                                      |
 
-| Script                                   | What it does                                         |
-| ---------------------------------------- | ---------------------------------------------------- |
-| `pnpm --filter @jeiger/config lint`      | oxlint over `src` (ADR-008)                          |
-| `pnpm --filter @jeiger/config typecheck` | `tsc --noEmit` against `tsconfig.base.json`          |
-| `pnpm --filter @jeiger/config test`      | Placeholder — no tests until the implementing prompt |
+## Presets
+
+### tsconfig — `tsconfig/*.json`
+
+`base.json` is the repository's strictness set; the root `tsconfig.base.json` is a
+one-line re-export of it, so every workspace's existing `extends: "../../tsconfig.base.json"`
+keeps working.
+
+| Preset       | Extends | For                                                                                    |
+| ------------ | ------- | -------------------------------------------------------------------------------------- |
+| `base.json`  | —       | strict, ESM, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`                        |
+| `node.json`  | base    | any Node service; adds `types: ["node"]` and `dist`/`src`                              |
+| `nest.json`  | node    | `apps/api`; decorator metadata for DI, relaxed `strictPropertyInitialization` for DTOs |
+| `react.json` | base    | `packages/ui`; DOM lib and the automatic JSX runtime                                   |
+| `next.json`  | react   | the three Next.js apps; bundler resolution, `noEmit`, the `next` TS plugin             |
+
+### oxlint — `oxlint/*.json`
+
+`base.json` carries the rule categories and plugin set; `node.json` and `react.json`
+add the environment and the plugins each surface needs. Every workspace's `lint`
+script points at one of them with `--config`, so the presets are the source of
+truth rather than a root file that only the repository root sees. The root
+`.oxlintrc.json` extends `oxlint/node.json` for editor integration.
+
+### prettier — `prettier/index.js`
+
+The one Prettier configuration (ADR-008). The root `prettier.config.js` re-exports
+it, because Prettier's config resolution has no `extends`.
+
+### tailwind — `tailwind/preset.css`
+
+Tailwind v4 CSS-first preset:
+
+```css
+@import 'tailwindcss';
+@import '@jeiger/config/tailwind/preset.css';
+```
+
+Brand colour and default radius are a **central setting**, not a build-time
+constant (feature map §Central settings), so every semantic token resolves
+through a `--jeiger-*` custom property with a shipped default. The Super Admin
+restyles a region by writing one `:root` block; nothing is rebuilt.
+`test/tailwind.preset.test.ts` compiles the preset with the real Tailwind CLI
+and asserts the utilities, the indirection and the `@theme static` masonry
+tokens all survive.
+
+### eslint — `eslint/typed-rules.js`
+
+ADR-008 allows typescript-eslint **only** for a specific rule oxlint does not
+implement. `typedRules()` is that escape hatch, deliberately awkward to widen:
+it takes `tseslint` as an argument (so this package never depends on ESLint) and
+refuses to run without an explicit `files` glob and an explicit rule map.
+
+## Environment schema
+
+`src/env.schema.ts` declares every variable any deployable reads, grouped by
+concern, and composes those groups into one schema per PDD §16 image
+(`ENV_SCHEMAS`). `src/env.ts` validates:
+
+```ts
+import { apiEnvSchema, createEnvValidator, parseEnv } from '@jeiger/config';
+
+const env = parseEnv(apiEnvSchema); // throws EnvValidationError, naming every bad key
+// or, for @nestjs/config:
+ConfigModule.forRoot({ validate: createEnvValidator(apiEnvSchema) });
+```
+
+Three properties the tests hold in place:
+
+- **Fail fast, once.** A missing key kills the process at boot and the error
+  names _every_ missing and invalid key at once — a deploy loop that reveals one
+  variable per restart is how an outage gets long.
+- **No secret in the message.** A validation error is the moment a value is most
+  likely to reach a log aggregator, so only key names are reported.
+- **`.env.example` cannot drift.** Every app's example file is parsed in the test
+  suite and checked both ways against its schema: no required key absent, no key
+  the schema does not know.
+
+Product rules (`rps.best_of`, `costshare.pct_steps`, `masonry_featured_ratio` …)
+are **not** environment variables. They live in the `config` table (PDD §21).

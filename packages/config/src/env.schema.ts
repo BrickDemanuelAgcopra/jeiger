@@ -1,0 +1,331 @@
+/**
+ * Every environment variable any JEIGER deployable reads, in one zod schema.
+ *
+ * Why one file for eight deployables: an env var that exists in `.env.example`
+ * but in nobody's schema is how secrets rot, and a var a service needs but
+ * never declares is how a container boots healthy and fails on the first
+ * request. Declaring them together makes both mistakes visible in review.
+ *
+ * The groups below are shapes, not schemas, so a deployable's schema is a
+ * spread of exactly the groups it uses and nothing else — `apps/web` cannot
+ * accidentally acquire a Stripe secret key by extending the API's schema.
+ *
+ * Rules this file follows (CLAUDE.md):
+ *   · no defaults for anything secret, and no default that could mask a real
+ *     env value — `@nestjs/config` v4 gives files precedence over process.env,
+ *     so a default here would silently win over a deployment's own setting;
+ *   · only `NEXT_PUBLIC_*` / `EXPO_PUBLIC_*` values may reach a browser or a
+ *     mobile bundle, so the browser schemas contain nothing else;
+ *   · product rules (`rps.best_of`, `costshare.pct_steps`, …) are NOT here —
+ *     they live in the `config` table (PDD §21) and are never env vars.
+ */
+
+import { z } from 'zod';
+
+// ---------------------------------------------------------------------------
+// Building blocks
+// ---------------------------------------------------------------------------
+
+/** A non-empty secret. Never given a default: an unset secret must fail boot. */
+const secret = () => z.string().min(1);
+
+/** A filesystem path to key material mounted into the container. */
+const keyPath = () => z.string().min(1);
+
+/** Comma-separated list, e.g. CASSANDRA_CONTACT_POINTS or CORS_ALLOWED_ORIGINS. */
+const csv = () =>
+  z
+    .string()
+    .min(1)
+    .transform((value) => value.split(',').map((entry) => entry.trim()))
+    .pipe(z.array(z.string().min(1)).min(1));
+
+const port = () => z.coerce.number().int().min(1).max(65_535);
+
+// ---------------------------------------------------------------------------
+// Groups
+// ---------------------------------------------------------------------------
+
+/** Present in every deployable, server or client. */
+export const runtimeEnv = {
+  NODE_ENV: z.enum(['development', 'test', 'production']),
+} as const;
+
+/** Every Node service: API, workers, indexer, Colyseus. */
+export const serviceEnv = {
+  ...runtimeEnv,
+  PORT: port(),
+  LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']),
+  /** Allow-list, never `*` (CLAUDE.md, Absolute prohibitions). */
+  CORS_ALLOWED_ORIGINS: csv(),
+  /** The OTel collector in infra/local, or the cluster collector in k8s. */
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url(),
+  OTEL_SERVICE_NAME: z.string().min(1),
+} as const;
+
+/** PostgreSQL + PostGIS — the transactional truth (PDD §5.1). */
+export const postgresEnv = {
+  DATABASE_URL: z.url(),
+  /**
+   * CA that signs the database's server certificate, so a connection can be
+   * sslmode=verify-full rather than merely encrypted. Optional only because a
+   * managed provider may already be in the system trust store.
+   */
+  DATABASE_SSL_CA_PATH: keyPath().optional(),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200),
+  /**
+   * Migrations refuse to run against a non-local host unless this is set
+   * explicitly (CLAUDE.md: "Never run e2e/migrations against non-local DBs").
+   */
+  ALLOW_REMOTE_MIGRATIONS: z.stringbool().optional(),
+} as const;
+
+/** Cassandra — high-write time series, one keyspace per domain slice. */
+export const cassandraEnv = {
+  CASSANDRA_CONTACT_POINTS: csv(),
+  CASSANDRA_PORT: port(),
+  CASSANDRA_LOCAL_DATACENTER: z.string().min(1),
+  CASSANDRA_USERNAME: z.string().min(1),
+  CASSANDRA_PASSWORD: secret(),
+  CASSANDRA_KEYSPACE_CORE: z.string().min(1),
+  CASSANDRA_KEYSPACE_SOCIAL: z.string().min(1),
+  CASSANDRA_KEYSPACE_GAME: z.string().min(1),
+  CASSANDRA_KEYSPACE_ANALYTICS: z.string().min(1),
+} as const;
+
+/** Redis — sessions, OTP, quotas, rate limits, masonry seed, BullMQ. */
+export const redisEnv = {
+  REDIS_URL: z.url(),
+} as const;
+
+/** OpenSearch — every search index (PDD §11). */
+export const opensearchEnv = {
+  OPENSEARCH_URL: z.url(),
+  OPENSEARCH_USERNAME: z.string().min(1),
+  OPENSEARCH_PASSWORD: secret(),
+  /** Local development runs the security plugin's self-signed demo certs. */
+  OPENSEARCH_TLS_REJECT_UNAUTHORIZED: z.stringbool(),
+  OPENSEARCH_INDEX_PREFIX: z.string().min(1),
+} as const;
+
+/** S3-compatible object storage + CDN (CLAUDE.md, Media & upload safety). */
+export const storageEnv = {
+  S3_ENDPOINT: z.url(),
+  S3_REGION: z.string().min(1),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: secret(),
+  S3_BUCKET_PRIVATE: z.string().min(1),
+  S3_BUCKET_PUBLIC: z.string().min(1),
+  /** MinIO needs path-style addressing; most managed S3 does not. */
+  S3_FORCE_PATH_STYLE: z.stringbool(),
+  /** Signed-URL base the CDN serves media from. */
+  CDN_BASE_URL: z.url(),
+} as const;
+
+/** Sessions and tokens (CLAUDE.md, Auth). */
+export const authEnv = {
+  JWT_ISSUER: z.url(),
+  JWT_AUDIENCE: z.string().min(1),
+  /** Short-lived access tokens; seconds. */
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3_600),
+  /** Rotating refresh tokens with reuse detection; seconds. */
+  JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().min(3_600),
+  /** Ed25519 signing keys — a path to mounted key material, never the key. */
+  JWT_ED25519_PRIVATE_KEY_PATH: keyPath(),
+  JWT_ED25519_PUBLIC_KEY_PATH: keyPath(),
+  /** Rotation: the previous public key stays verifiable until it expires. */
+  JWT_ED25519_PREVIOUS_PUBLIC_KEY_PATH: keyPath().optional(),
+  /** Column encryption for PII (CLAUDE.md, Security). */
+  PII_ENCRYPTION_KEY_PATH: keyPath(),
+  OIDC_ISSUER_URL: z.url().optional(),
+  OIDC_CLIENT_ID: z.string().min(1).optional(),
+  OIDC_CLIENT_SECRET: secret().optional(),
+} as const;
+
+/** Money. No card data ever touches JEIGER (CLAUDE.md, Money). */
+export const paymentsEnv = {
+  STRIPE_SECRET_KEY: secret(),
+  STRIPE_WEBHOOK_SECRET: secret(),
+  STRIPE_CONNECT_CLIENT_ID: z.string().min(1),
+  /** Store billing: receipts are validated server-side. */
+  APPLE_IAP_SHARED_SECRET: secret().optional(),
+  APPLE_IAP_ISSUER_ID: z.string().min(1).optional(),
+  APPLE_IAP_KEY_ID: z.string().min(1).optional(),
+  APPLE_IAP_PRIVATE_KEY_PATH: keyPath().optional(),
+  GOOGLE_PLAY_SERVICE_ACCOUNT_PATH: keyPath().optional(),
+} as const;
+
+/** Notification channel adapters (PDD §12). */
+export const messagingEnv = {
+  TWILIO_ACCOUNT_SID: z.string().min(1),
+  TWILIO_AUTH_TOKEN: secret(),
+  TWILIO_MESSAGING_SERVICE_SID: z.string().min(1),
+
+  EMAIL_PROVIDER: z.enum(['smtp', 'sendgrid', 'brevo']),
+  EMAIL_FROM_ADDRESS: z.email(),
+  EMAIL_FROM_NAME: z.string().min(1),
+  /** Used when EMAIL_PROVIDER=smtp — Mailpit locally, a relay in staging. */
+  SMTP_URL: z.url().optional(),
+  SENDGRID_API_KEY: secret().optional(),
+  BREVO_API_KEY: secret().optional(),
+
+  FCM_PROJECT_ID: z.string().min(1).optional(),
+  FCM_SERVICE_ACCOUNT_PATH: keyPath().optional(),
+  APNS_TEAM_ID: z.string().min(1).optional(),
+  APNS_KEY_ID: z.string().min(1).optional(),
+  APNS_PRIVATE_KEY_PATH: keyPath().optional(),
+  APNS_BUNDLE_ID: z.string().min(1).optional(),
+} as const;
+
+/** The ai module's provider abstraction (PDD §4). */
+export const aiEnv = {
+  AI_PROVIDER: z.enum(['anthropic', 'openai']),
+  ANTHROPIC_API_KEY: secret().optional(),
+  OPENAI_API_KEY: secret().optional(),
+  /** Model ids are a central setting, not code; this is only the fallback. */
+  AI_DEFAULT_MODEL: z.string().min(1),
+} as const;
+
+/** Geocoding and map tiles behind the geo module's proxy (PDD §4). */
+export const mapsEnv = {
+  MAPS_PROVIDER: z.enum(['google', 'mapbox']),
+  GOOGLE_MAPS_API_KEY: secret().optional(),
+  MAPBOX_ACCESS_TOKEN: secret().optional(),
+} as const;
+
+/** Identity verification (VER-*). */
+export const verificationEnv = {
+  VERIFF_BASE_URL: z.url().optional(),
+  VERIFF_API_KEY: secret().optional(),
+  VERIFF_SHARED_SECRET: secret().optional(),
+} as const;
+
+/** Online and hybrid events (EVT-*). */
+export const conferencingEnv = {
+  ZOOM_ACCOUNT_ID: z.string().min(1).optional(),
+  ZOOM_CLIENT_ID: z.string().min(1).optional(),
+  ZOOM_CLIENT_SECRET: secret().optional(),
+} as const;
+
+/** How a service reaches the Colyseus RPS server (PDD §9). */
+export const gameClientEnv = {
+  COLYSEUS_URL: z.url(),
+} as const;
+
+/** The Colyseus server's own settings. */
+export const gameServerEnv = {
+  /** Reconnection window; PDD §9.2 fixes it at 300s. */
+  COLYSEUS_RECONNECT_SECONDS: z.coerce.number().int().min(1),
+  /** Colyseus presence/state is shared with the API through Redis. */
+  COLYSEUS_MONITOR_ENABLED: z.stringbool(),
+} as const;
+
+/** The only values allowed to reach a browser bundle. */
+export const nextPublicEnv = {
+  NEXT_PUBLIC_API_URL: z.url(),
+  NEXT_PUBLIC_SITE_URL: z.url(),
+  NEXT_PUBLIC_COLYSEUS_URL: z.url(),
+  NEXT_PUBLIC_CDN_URL: z.url(),
+  NEXT_PUBLIC_MAPS_PUBLIC_KEY: z.string().min(1).optional(),
+} as const;
+
+/** The only values allowed to reach the Expo bundle. */
+export const expoPublicEnv = {
+  EXPO_PUBLIC_API_URL: z.url(),
+  EXPO_PUBLIC_SITE_URL: z.url(),
+  EXPO_PUBLIC_COLYSEUS_URL: z.url(),
+  EXPO_PUBLIC_CDN_URL: z.url(),
+} as const;
+
+// ---------------------------------------------------------------------------
+// Per-deployable schemas (PDD §16 images)
+// ---------------------------------------------------------------------------
+
+/** `api-core`. */
+export const apiEnvSchema = z.object({
+  ...serviceEnv,
+  ...postgresEnv,
+  ...cassandraEnv,
+  ...redisEnv,
+  ...opensearchEnv,
+  ...storageEnv,
+  ...authEnv,
+  ...paymentsEnv,
+  ...messagingEnv,
+  ...aiEnv,
+  ...mapsEnv,
+  ...verificationEnv,
+  ...conferencingEnv,
+  ...gameClientEnv,
+});
+
+/** `api-worker` and `notification-worker`: no HTTP surface, no CORS. */
+export const workerEnvSchema = z.object({
+  ...serviceEnv,
+  ...postgresEnv,
+  ...cassandraEnv,
+  ...redisEnv,
+  ...storageEnv,
+  ...paymentsEnv,
+  ...messagingEnv,
+  ...aiEnv,
+});
+
+/** `indexer`: reads the stores, writes OpenSearch, touches no money. */
+export const indexerEnvSchema = z.object({
+  ...serviceEnv,
+  ...postgresEnv,
+  ...cassandraEnv,
+  ...redisEnv,
+  ...opensearchEnv,
+});
+
+/** `colyseus` (apps/game): the room is a view, so it needs the stores it logs to. */
+export const gameEnvSchema = z.object({
+  ...serviceEnv,
+  ...postgresEnv,
+  ...cassandraEnv,
+  ...redisEnv,
+  ...authEnv,
+  ...gameServerEnv,
+});
+
+/** `web-consumer`, `web-business`, `web-admin`: server half of a Next.js app. */
+export const webEnvSchema = z.object({
+  ...runtimeEnv,
+  ...nextPublicEnv,
+  /** Server Components and Route Handlers call the API with this base URL. */
+  API_INTERNAL_URL: z.url(),
+  /** Signs the CSRF token on cookie-authenticated mutations. */
+  CSRF_SECRET: secret(),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url(),
+  OTEL_SERVICE_NAME: z.string().min(1),
+});
+
+/** `apps/mobile` (Expo). Tokens live in secure storage, never in env. */
+export const mobileEnvSchema = z.object({
+  ...runtimeEnv,
+  ...expoPublicEnv,
+});
+
+/** Every deployable's schema, keyed by the name used in infra and CI. */
+export const ENV_SCHEMAS = {
+  'api-core': apiEnvSchema,
+  'api-worker': workerEnvSchema,
+  'notification-worker': workerEnvSchema,
+  indexer: indexerEnvSchema,
+  colyseus: gameEnvSchema,
+  'web-consumer': webEnvSchema,
+  'web-business': webEnvSchema,
+  'web-admin': webEnvSchema,
+  mobile: mobileEnvSchema,
+} as const;
+
+export type Deployable = keyof typeof ENV_SCHEMAS;
+
+export type ApiEnv = z.infer<typeof apiEnvSchema>;
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+export type IndexerEnv = z.infer<typeof indexerEnvSchema>;
+export type GameEnv = z.infer<typeof gameEnvSchema>;
+export type WebEnv = z.infer<typeof webEnvSchema>;
+export type MobileEnv = z.infer<typeof mobileEnvSchema>;

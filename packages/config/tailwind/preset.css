@@ -1,0 +1,58 @@
+/*
+ * JEIGER shared Tailwind preset (Tailwind v4, CSS-first configuration).
+ *
+ * Consumed by apps/web, apps/business, apps/admin and packages/ui:
+ *
+ *   @import 'tailwindcss';
+ *   @import '@jeiger/config/tailwind/preset.css';
+ *
+ * Brand colour, default radius and the other look-and-feel values are a
+ * **central setting**, not a build-time constant (feature map §Central
+ * settings: "Site name, logo, favicon, brand colors, ... default radius").
+ * So every semantic token below resolves through a runtime CSS custom
+ * property with a fallback: the Super Admin can restyle a region by writing
+ * one `:root` block, and nothing has to be rebuilt.
+ *
+ * Only tokens shared by all three surfaces belong here. Component styles live
+ * in packages/ui (P03 · TASK-003).
+ */
+
+@theme {
+  /* --- Semantic colour ---------------------------------------------------
+   * --jeiger-* is what the CMS overrides; the literal after the comma is the
+   * shipped default, so a surface renders correctly before config loads.
+   */
+  --color-brand: var(--jeiger-brand, oklch(58% 0.19 264));
+  --color-brand-foreground: var(--jeiger-brand-foreground, oklch(99% 0 0));
+  --color-surface: var(--jeiger-surface, oklch(100% 0 0));
+  --color-surface-muted: var(--jeiger-surface-muted, oklch(97% 0.005 264));
+  --color-foreground: var(--jeiger-foreground, oklch(20% 0.02 264));
+  --color-foreground-muted: var(--jeiger-foreground-muted, oklch(52% 0.02 264));
+  --color-border: var(--jeiger-border, oklch(91% 0.01 264));
+
+  /* State colours used by every surface: cost-share proposal status, RPS
+   * cycle countdown, moderation queues, entitlement denials. */
+  --color-success: var(--jeiger-success, oklch(65% 0.16 150));
+  --color-warning: var(--jeiger-warning, oklch(78% 0.15 80));
+  --color-danger: var(--jeiger-danger, oklch(58% 0.2 27));
+  --color-info: var(--jeiger-info, oklch(65% 0.13 240));
+
+  /* --- Radius ------------------------------------------------------------ */
+  --radius-card: var(--jeiger-radius, 0.75rem);
+}
+
+/* --- Masonry --------------------------------------------------------------
+ * The home feed is the one layout all three surfaces share (PDD §7). Column
+ * counts live here so a card component never hard-codes a breakpoint.
+ *
+ * `static` because these are read through var() in a grid rule rather than
+ * through a utility class: Tailwind v4 tree-shakes an ordinary @theme
+ * variable that no utility references, and these have no utility namespace.
+ */
+@theme static {
+  --masonry-columns-sm: 2;
+  --masonry-columns-md: 3;
+  --masonry-columns-lg: 4;
+  --masonry-columns-xl: 5;
+  --masonry-gap: 0.75rem;
+}

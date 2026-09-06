@@ -11,6 +11,7 @@ out/
 *.tsbuildinfo
 
 # Test / coverage
+packages/config/.tailwind-test-*/
 coverage/
 .nyc_output/
 test-results/
@@ -21,6 +22,9 @@ playwright-report/
 .env.*
 !.env.example
 !.env.*.example
+
+# Locally generated TLS material for infra/local (minted by `pnpm infra:up`)
+infra/local/certs/
 
 # Secrets & keys
 *.pem

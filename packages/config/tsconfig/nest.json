@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "JEIGER NestJS service",
+  "extends": "./node.json",
+  "compilerOptions": {
+    // Nest's DI reads constructor parameter types at runtime; without these two
+    // every @Injectable() would have to list its dependencies by hand.
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    // class-validator DTOs declare properties that are assigned by the
+    // ValidationPipe, not by a constructor.
+    "strictPropertyInitialization": false
+  }
+}

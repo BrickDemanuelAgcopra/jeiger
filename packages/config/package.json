@@ -3,11 +3,39 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared tsconfig, oxlint, prettier and tailwind presets; env schema.",
+  "description": "Shared tsconfig, oxlint, eslint, prettier and tailwind presets; the environment schema every deployable validates at boot.",
   "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./env": "./src/env.ts",
+    "./env.schema": "./src/env.schema.ts",
+    "./tsconfig/*": "./tsconfig/*",
+    "./oxlint/*": "./oxlint/*",
+    "./prettier": "./prettier/index.js",
+    "./tailwind/preset.css": "./tailwind/preset.css",
+    "./eslint/typed-rules.js": "./eslint/typed-rules.js"
+  },
+  "files": [
+    "src",
+    "tsconfig",
+    "oxlint",
+    "prettier",
+    "tailwind",
+    "eslint"
+  ],
   "scripts": {
-    "lint": "oxlint --deny-warnings --no-error-on-unmatched-pattern src",
+    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src test",
     "typecheck": "tsc --noEmit",
-    "test": "node -e \"console.log('no tests yet — added in P02')\""
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "4.5.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.3",
+    "@types/node": "26.4.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2",
+    "vitest": "5.0.0"
   }
 }

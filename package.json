@@ -12,12 +12,17 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
-    "lint": "turbo run lint",
+    "lint": "turbo run lint && oxlint --deny-warnings --no-error-on-unmatched-pattern infra",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
     "db:migrate": "turbo run db:migrate",
     "db:seed": "turbo run db:seed",
+    "infra:up": "node infra/local/scripts/infra.mjs up",
+    "infra:down": "node infra/local/scripts/infra.mjs down",
+    "infra:reset": "node infra/local/scripts/infra.mjs reset",
+    "infra:logs": "node infra/local/scripts/infra.mjs logs",
+    "infra:verify": "node infra/local/scripts/infra.mjs verify",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

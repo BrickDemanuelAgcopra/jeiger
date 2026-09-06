@@ -1,0 +1,72 @@
+# ---------------------------------------------------------------------------
+# OpenTelemetry collector for local development (PDD §17 Observability).
+#
+# Every deployable exports to this one endpoint (OTEL_EXPORTER_OTLP_ENDPOINT in
+# each app's .env) rather than to Jaeger directly, so the local topology
+# matches staging and prod, where the collector is also where sampling and
+# attribute redaction live. Swapping Jaeger for Tempo is then one exporter.
+# ---------------------------------------------------------------------------
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Bound the collector's own memory before it can starve the data stores on a
+  # developer laptop.
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  batch:
+    timeout: 2s
+    send_batch_size: 512
+  # PDD §17: traces carry eventId, gameId and a hashed userId. A raw userId or
+  # an email must never reach the trace backend even locally, so anything that
+  # looks like PII is dropped here rather than relied on not to be set.
+  attributes/redact:
+    actions:
+      - key: user.email
+        action: delete
+      - key: user.phone
+        action: delete
+      - key: enduser.id
+        action: delete
+      - key: http.request.header.authorization
+        action: delete
+      - key: http.request.header.cookie
+        action: delete
+
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+  debug:
+    verbosity: normal
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, batch]
+      exporters: [otlp/jaeger, debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/redact, batch]
+      exporters: [debug]
+  telemetry:
+    logs:
+      level: warn
