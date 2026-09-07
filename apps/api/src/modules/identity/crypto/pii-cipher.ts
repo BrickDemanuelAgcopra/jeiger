@@ -39,7 +39,18 @@ const ALGORITHM = 'aes-256-gcm';
  * A closed union rather than a free string: a typo would produce a value that
  * encrypts fine and can never be decrypted by the code that reads the column.
  */
-export type PiiField = 'users.email' | 'users.phone';
+export type PiiField =
+  | 'users.email'
+  | 'users.phone'
+  /**
+   * P12, `AUTH-4`. The one entry here that is not an identifier: a TOTP shared
+   * secret is encrypted rather than hashed because the server has to recompute
+   * codes from it, and it gets its own AAD so a secret can never be read back
+   * out of — or written into — an address column.
+   */
+  | 'user_totp.secret'
+  /** P12, `AUTH-6`. The identifier a support-recovery request claimed. */
+  | 'data_requests.subject';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

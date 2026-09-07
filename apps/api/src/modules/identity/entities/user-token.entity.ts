@@ -25,8 +25,21 @@
 
 import { Column, CreateDateColumn, Entity, Index, PrimaryColumn } from 'typeorm';
 
-/** What a token authorises. A CHECK constraint mirrors this list. */
-export const USER_TOKEN_PURPOSES = ['email_verification', 'password_reset'] as const;
+/**
+ * What a token authorises. A CHECK constraint mirrors this list.
+ *
+ * `account_restore` (P12, `AUTH-6`) is the third because it is the same object
+ * again: a hashed, expiring, single-use link that arrives in an inbox and
+ * un-does a deletion. It could not be a session-authenticated route — a deleted
+ * account cannot authenticate, which is the whole point of the status — so the
+ * link *is* the credential, and it belongs under the same rules as the other
+ * two rather than under a fourth set somebody would have to review.
+ */
+export const USER_TOKEN_PURPOSES = [
+  'email_verification',
+  'password_reset',
+  'account_restore',
+] as const;
 export type UserTokenPurpose = (typeof USER_TOKEN_PURPOSES)[number];
 
 @Entity({ name: 'user_tokens' })

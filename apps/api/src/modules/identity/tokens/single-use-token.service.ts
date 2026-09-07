@@ -104,14 +104,21 @@ export class SingleUseTokenService {
   /**
    * The configured lifetime, in minutes.
    *
-   * Two keys rather than one because the two links are not equally dangerous: a
-   * reset link is a full account takeover if intercepted, a verification link
-   * only confirms an address its holder already receives. See the catalogue
-   * entries in `@jeiger/contracts`.
+   * A key per purpose rather than one shared TTL, because the three links are
+   * not equally dangerous and do not have the same useful life: a reset link is
+   * a full account takeover if intercepted, a verification link only confirms
+   * an address its holder already receives, and a restore link has to stay
+   * usable for as long as the restore window itself — a link that expires on
+   * day two of twenty-eight is a promise the deletion email does not keep. See
+   * the catalogue entries in `@jeiger/contracts`.
    */
   async ttlMinutesFor(purpose: UserTokenPurpose): Promise<number> {
-    return purpose === 'password_reset'
-      ? this.config.get('security.password_reset_ttl_minutes')
-      : (await this.config.get('security.email_verification_ttl_hours')) * 60;
+    if (purpose === 'password_reset') {
+      return this.config.get('security.password_reset_ttl_minutes');
+    }
+    if (purpose === 'account_restore') {
+      return (await this.config.get('privacy.deletion_restore_window_days')) * 24 * 60;
+    }
+    return (await this.config.get('security.email_verification_ttl_hours')) * 60;
   }
 }
