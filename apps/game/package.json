@@ -4,10 +4,17 @@
   "private": true,
   "type": "module",
   "description": "Colyseus authoritative game server for the RPS Challenge.",
-  "main": "./src/index.ts",
+  "main": "./dist/index.js",
   "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "start": "node --enable-source-maps dist/main.js",
     "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src",
     "typecheck": "tsc --noEmit",
     "test": "node -e \"console.log('no tests yet — added in P59')\""
+  },
+  "devDependencies": {
+    "@jeiger/config": "workspace:*",
+    "@types/node": "26.4.1",
+    "typescript": "7.0.2"
   }
 }

@@ -75,8 +75,13 @@ export default defineConfig({
       exclude: [
         // Composition roots and the pre-load telemetry bootstrap: exercised by
         // `pnpm --filter api dev` and the boot test, not unit-testable without
-        // asserting on the framework itself.
+        // asserting on the framework itself. The three worker entrypoints are
+        // one `await` at module scope each; what they call is
+        // `worker-entrypoint.ts`, which is covered.
         'src/main.ts',
+        'src/worker.ts',
+        'src/notification.ts',
+        'src/indexer.ts',
         'src/telemetry/otel.ts',
         'src/**/*.module.ts',
         // CLI entrypoints. Like `main.ts` they are a `await run(...)` at module
