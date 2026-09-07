@@ -160,6 +160,12 @@ export const messagingEnv = {
   TWILIO_ACCOUNT_SID: z.string().min(1),
   TWILIO_AUTH_TOKEN: secret(),
   TWILIO_MESSAGING_SERVICE_SID: z.string().min(1),
+  /**
+   * Caller id for the voice OTP fallback (`AUTH-1`, P09/P11). Optional because
+   * a Messaging Service covers SMS on its own and a deployment without voice
+   * should not be forced to buy a number to boot.
+   */
+  TWILIO_VOICE_FROM_NUMBER: z.string().min(1).optional(),
 
   EMAIL_PROVIDER: z.enum(['smtp', 'sendgrid', 'brevo']),
   EMAIL_FROM_ADDRESS: z.email(),
@@ -175,6 +181,16 @@ export const messagingEnv = {
   APNS_KEY_ID: z.string().min(1).optional(),
   APNS_PRIVATE_KEY_PATH: keyPath().optional(),
   APNS_BUNDLE_ID: z.string().min(1).optional(),
+
+  /**
+   * Signs the one-click unsubscribe links every marketing email carries
+   * (feature map §32, "marketing opt-in/unsubscribe").
+   *
+   * A dedicated secret rather than the Ed25519 session key: an unsubscribe link
+   * lives in an inbox for years and is forwarded, so it must not be verifiable
+   * with — or rotate alongside — the key that signs access tokens.
+   */
+  NOTIFICATION_UNSUBSCRIBE_SECRET: secret(),
 } as const;
 
 /** The ai module's provider abstraction (PDD §4). */

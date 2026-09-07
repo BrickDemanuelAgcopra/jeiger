@@ -21,4 +21,6 @@ export * from './config-scope.js';
 export * from './config-keys.js';
 export * from './flags.js';
 export * from './flag-keys.js';
+export * from './notifications.js';
+export * from './notification-templates.js';
 export * from './standard-schema.js';

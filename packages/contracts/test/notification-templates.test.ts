@@ -1,0 +1,151 @@
+import { describe, expect, expectTypeOf, it } from 'vitest';
+
+import {
+  NOTIFICATION_TEMPLATES,
+  isNotificationTemplateKey,
+  notificationTemplate,
+  templateChannelPairs,
+  templatesInCategory,
+  type NotificationTemplateKey,
+} from '../src/notification-templates.js';
+import {
+  NOTIFICATION_CATEGORIES,
+  NOTIFICATION_CHANNELS,
+  type NotificationChannel,
+} from '../src/notifications.js';
+
+/** The seven Account templates the P09 prompt names, in its order. */
+const P09_ACCOUNT_KEYS = [
+  'account.registration',
+  'account.verification',
+  'account.otp',
+  'account.security_alert',
+  'account.deletion',
+  'account.billing_failure',
+  'account.renewal',
+];
+
+/** PDD §12's new trigger family, verbatim, mapped onto the `new.` namespace. */
+const PDD_NEW_FAMILY = [
+  'new.event_invitation',
+  'new.event_counter_proposal',
+  'new.event_decision',
+  'new.rps_challenge',
+  'new.rps_accepted',
+  'new.rps_declined',
+  'new.rps_cycle_opened',
+  'new.rps_countdown',
+  'new.rps_result',
+  'new.gift_received',
+  'new.gift_redeemed',
+  'new.wishlist_item_gifted',
+];
+
+describe('NOTIFICATION_TEMPLATES', () => {
+  it('contains no duplicate keys', () => {
+    const keys = NOTIFICATION_TEMPLATES.map((definition) => definition.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('names every key `<category>.<trigger>`, so the family is readable from the key', () => {
+    for (const definition of NOTIFICATION_TEMPLATES) {
+      expect(definition.key.startsWith(`${definition.category}.`)).toBe(true);
+      expect(definition.key).toMatch(/^[a-z_]+\.[a-z0-9_]+$/u);
+    }
+  });
+
+  it('covers all six trigger families', () => {
+    for (const category of NOTIFICATION_CATEGORIES) {
+      expect(templatesInCategory(category).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('is exactly the seven Account templates P09 names, and no more', () => {
+    expect(templatesInCategory('account').map((definition) => definition.key)).toEqual(
+      P09_ACCOUNT_KEYS,
+    );
+  });
+
+  it("covers PDD §12's new trigger family verbatim", () => {
+    expect(
+      templatesInCategory('new')
+        .map((definition) => definition.key)
+        .toSorted(),
+    ).toEqual(PDD_NEW_FAMILY.toSorted());
+  });
+
+  it('gives every template at least one channel, all of them known', () => {
+    for (const definition of NOTIFICATION_TEMPLATES) {
+      expect(definition.channels.length).toBeGreaterThan(0);
+      for (const channel of definition.channels) {
+        expect(NOTIFICATION_CHANNELS as readonly NotificationChannel[]).toContain(channel);
+      }
+      expect(new Set(definition.channels).size).toBe(definition.channels.length);
+    }
+  });
+
+  it('sources and describes every template — nothing here is unsourced', () => {
+    for (const definition of NOTIFICATION_TEMPLATES) {
+      expect(definition.source.length).toBeGreaterThan(0);
+      expect(definition.description.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('placeholder and transactional flags', () => {
+  it('marks exactly the Account family as implemented by P09', () => {
+    const implemented = NOTIFICATION_TEMPLATES.filter((definition) => !definition.placeholder);
+    expect(implemented.map((definition) => definition.key)).toEqual(P09_ACCOUNT_KEYS);
+  });
+
+  it('marks exactly the Account family transactional', () => {
+    // The rule matters: a transactional template ignores the user's category
+    // preference, so widening it by accident would resurrect messages a user
+    // switched off.
+    const transactional = NOTIFICATION_TEMPLATES.filter((definition) => definition.transactional);
+    expect(transactional.map((definition) => definition.key)).toEqual(P09_ACCOUNT_KEYS);
+  });
+
+  it('gives a placeholder no variables — its payload belongs to the prompt that writes it', () => {
+    for (const definition of NOTIFICATION_TEMPLATES) {
+      if (definition.placeholder) expect(definition.variables).toEqual([]);
+      else expect(definition.variables.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('declares distinct, non-empty variable names on every implemented template', () => {
+    for (const definition of NOTIFICATION_TEMPLATES.filter((d) => !d.placeholder)) {
+      expect(new Set(definition.variables).size).toBe(definition.variables.length);
+      for (const variable of definition.variables) {
+        expect(variable).toMatch(/^[a-zA-Z][a-zA-Z0-9]*$/u);
+      }
+    }
+  });
+});
+
+describe('lookup helpers', () => {
+  it('finds a catalogued key and returns undefined for anything else', () => {
+    expect(notificationTemplate('account.otp')?.category).toBe('account');
+    expect(notificationTemplate('account.OTP')).toBeUndefined();
+    expect(notificationTemplate('')).toBeUndefined();
+  });
+
+  it('narrows a string to a template key', () => {
+    const value: string = 'account.verification';
+    if (isNotificationTemplateKey(value)) {
+      expectTypeOf(value).toEqualTypeOf<NotificationTemplateKey>();
+    }
+    expect(isNotificationTemplateKey('account.verification')).toBe(true);
+    expect(isNotificationTemplateKey('account.nope')).toBe(false);
+  });
+
+  it('expands the catalogue into one pair per seeded row', () => {
+    const pairs = templateChannelPairs();
+    expect(pairs.length).toBe(
+      NOTIFICATION_TEMPLATES.reduce((total, d) => total + d.channels.length, 0),
+    );
+    expect(new Set(pairs.map((pair) => `${pair.definition.key}:${pair.channel}`)).size).toBe(
+      pairs.length,
+    );
+  });
+});

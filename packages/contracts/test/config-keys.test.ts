@@ -95,6 +95,28 @@ describe('CONFIG_KEYS', () => {
     }
   });
 
+  it('catalogues the notification engine’s rules (NOT-1, P09)', () => {
+    expect(configKey('notification.email_provider_order')?.default).toEqual(['sendgrid', 'brevo']);
+    expect(configKey('notification.default_locale')?.default).toBe('en');
+    // PDD §12 fixes both halves of a deep link; they are configuration so a
+    // white-label brand (MON-4) can change them without a deploy.
+    expect(configKey('notification.deep_link_scheme')?.default).toBe('jeiger');
+    expect(configKey('notification.web_base_url')?.default).toBe('https://jeiger.app');
+    expect(configKey('notification.inbox_retention_days')?.default).toBe(365);
+  });
+
+  it('refuses a deep-link scheme that is not a URI scheme', () => {
+    expect(parseConfigValue('notification.deep_link_scheme', 'jeiger://').success).toBe(false);
+    expect(parseConfigValue('notification.deep_link_scheme', 'JEIGER').success).toBe(false);
+    expect(parseConfigValue('notification.deep_link_scheme', 'jeiger').success).toBe(true);
+  });
+
+  it('refuses an email provider the adapters do not implement', () => {
+    expect(parseConfigValue('notification.email_provider_order', ['mailgun']).success).toBe(false);
+    expect(parseConfigValue('notification.email_provider_order', []).success).toBe(false);
+    expect(parseConfigValue('notification.email_provider_order', ['smtp']).success).toBe(true);
+  });
+
   it('carries the defaults feature map §15 states for the dating rules', () => {
     expect(configKey('discover.refresh_time')?.default).toBe('09:00');
     // "24h/72h/1wk/indefinite" — `null` is indefinite.

@@ -789,6 +789,73 @@ const platformOperationsKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * NOT-1 — the notification engine's own rules (P09 · TASK-009)
+ *
+ * Everything here is a *product* rule an operator changes without a deploy;
+ * the provider credentials themselves are environment variables
+ * (`messagingEnv` in `@jeiger/config`) and never config rows.
+ * ---------------------------------------------------------------------------
+ */
+
+const notificationKeys = [
+  define({
+    key: 'notification.email_provider_order',
+    schema: z.array(z.enum(['smtp', 'sendgrid', 'brevo'])).min(1),
+    // SendGrid first because the P09 prompt names it first ("SendGrid **and**
+    // Brevo (failover order in config)"). `smtp` is in the schema but not the
+    // default: it is the local Mailpit sink and a staging relay, and a
+    // deployment that wants it says so.
+    default: ['sendgrid', 'brevo'],
+    scope: 'brand',
+    source: 'P09 prompt ("SendGrid and Brevo (failover order in config)"); feature map §36',
+    description:
+      'Email providers in the order they are tried; the next one is used when the previous fails.',
+  }),
+  define({
+    key: 'notification.default_locale',
+    schema: z.string().min(2).max(35),
+    default: 'en',
+    scope: 'brand',
+    source:
+      'Feature map §32 ("localization"); the P09 prompt seeds the Account family in `en`, which is what makes `en` the fallback',
+    description:
+      'Locale a template falls back to when none exists for the recipient’s own language.',
+  }),
+  define({
+    key: 'notification.deep_link_scheme',
+    schema: z
+      .string()
+      .min(1)
+      .max(32)
+      .regex(/^[a-z][a-z0-9+.-]*$/u, 'Expected an RFC 3986 URI scheme, lower-case'),
+    default: 'jeiger',
+    scope: 'brand',
+    source: 'PDD §12 ("deep links follow `jeiger://`"); CLAUDE.md (Mobile)',
+    description: 'URI scheme for mobile deep links, without the "://".',
+  }),
+  define({
+    key: 'notification.web_base_url',
+    schema: z.url(),
+    default: 'https://jeiger.app',
+    scope: 'brand',
+    source: 'PDD §12 ("universal `https://jeiger.app/…`"); CLAUDE.md (Mobile)',
+    description: 'Origin every universal link and unsubscribe link is built on.',
+  }),
+  define({
+    key: 'notification.inbox_retention_days',
+    schema: z.int().positive().max(3_650),
+    // 365 is ADR-016's working default: long enough that a user scrolling back
+    // a year still finds their invitation history, short enough that the table
+    // does not grow without bound. Feature map §32 names no retention.
+    default: 365,
+    scope: 'brand',
+    source: 'Feature map §32 (in-app inbox) — ADR-016 working default; no documented value',
+    description: 'How long a read in-app inbox item is kept before the sweep removes it.',
+  }),
+] as const;
+
 const securityKeys = [
   define({
     key: 'security.password_min_length',
@@ -847,6 +914,7 @@ export const CONFIG_KEYS = [
   ...moderationAndWeightKeys,
   ...taxKeys,
   ...platformOperationsKeys,
+  ...notificationKeys,
   ...securityKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 

@@ -1,0 +1,613 @@
+/**
+ * The notification template catalogue (`NOT-1`).
+ *
+ * The same arrangement as `CONFIG_KEYS` and `FLAG_KEYS`: this file is not the
+ * `notification_templates` table, it is the *set of keys that table may hold*.
+ * A template exists because code fires a trigger, so the key ships with that
+ * code, and the Super Admin owns the copy, the channels, the delay, the
+ * throttle and the enabled switch — without a deploy.
+ *
+ * Every key here is a row of feature map §32. The six families are its six
+ * trigger-family rows, and the examples inside each family are that row's own
+ * "Examples" column read left to right, so the mapping back to the document
+ * survives review:
+ *
+ * | Family            | §32 examples                                                            |
+ * |-------------------|-------------------------------------------------------------------------|
+ * | `account`         | registration, verification, security alert, deletion, billing failure, renewal (+ OTP, from the P09 prompt and `AUTH-1`) |
+ * | `reviews_content` | new review, reply, comment, like, new photo, discussion, Q&A answer, moderation result |
+ * | `business`        | lead, quote reply, message, reservation confirm/reminder, waitlist/table ready, ad threshold, approval |
+ * | `events`          | new event, update, cancel, reminder, RSVP confirm, waitlist promotion, join request/approval, organizer broadcast, saved-event update |
+ * | `dating`          | new match, message, new like, expiring match, profile activity, SuperSwipe received |
+ * | `new`             | PDD §12's new trigger family, verbatim: `event.invitation`, `event.counter_proposal`, `event.decision`, `rps.challenge`, `rps.accepted`, `rps.declined`, `rps.cycle_opened`, `rps.countdown`, `rps.result`, `gift.received`, `gift.redeemed`, `wishlist.item_gifted` |
+ *
+ * **`placeholder` is the honest half of this file.** P09 owns the Account
+ * family: those seven templates ship with English copy and `enabled: true`.
+ * Every other key is catalogued — so the preference screen, the admin template
+ * list and the trigger's own type-checking all exist today — but is seeded as a
+ * *disabled row with an empty body*, because the copy belongs to the prompt that
+ * builds the feature (P22 reviews, P44 business inbox, P43/P46 events, P65–P69
+ * dating, P46/P60/P76 the new family). Writing marketing copy for a feature that
+ * does not exist would be inventing requirements, and a template that looks
+ * ready but has never been fired is worse than one that is visibly pending.
+ *
+ * **`transactional` is a legal and functional distinction, not a convenience.**
+ * A transactional template ignores the user's category preference: a
+ * verification link the user cannot receive because they muted "account" email
+ * makes the account unverifiable, and an OTP is the second factor of a login the
+ * user is performing right now. Suppression (a bounce, a complaint, an
+ * unsubscribe) is *never* ignored — see `docs/adr/ADR-016-notification-engine.md`.
+ */
+
+import type { NotificationCategory, NotificationChannel } from './notifications.js';
+
+export interface NotificationTemplateDefinition {
+  /** `<family>.<trigger>` — the key the code fires and the table is keyed by. */
+  readonly key: string;
+  readonly category: NotificationCategory;
+  readonly description: string;
+  /** Where the key comes from — checked by review, not decoration. */
+  readonly source: string;
+  /**
+   * The channels this trigger fans out to when the administrator has not
+   * narrowed it. A channel absent here has no seeded row, so it never sends.
+   */
+  readonly channels: readonly NotificationChannel[];
+  /**
+   * The Handlebars variables the trigger must supply. Checked against the
+   * trigger's payload before rendering, so a missing `{{code}}` is a refused
+   * trigger rather than an email that says "Your code is .".
+   */
+  readonly variables: readonly string[];
+  /** Ignores the user's category preference. Suppression still applies. */
+  readonly transactional: boolean;
+  /** Catalogued but not yet written: seeded disabled, with an empty body. */
+  readonly placeholder: boolean;
+}
+
+/** Identity, pinning the literal key so `NotificationTemplateKey` is closed. */
+function define<const TKey extends string>(
+  definition: NotificationTemplateDefinition & { readonly key: TKey },
+): NotificationTemplateDefinition & { readonly key: TKey } {
+  return definition;
+}
+
+/** Every non-Account family shares these two, so they are written once. */
+const pending = { transactional: false, placeholder: true, variables: [] } as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Account — implemented by P09. Copy in `en`, enabled, transactional.
+ * ---------------------------------------------------------------------------
+ */
+
+const accountTemplates = [
+  define({
+    key: 'account.registration',
+    category: 'account',
+    description: 'Welcome message sent once an account has been created.',
+    source: 'Feature map §32 (Account: "registration"); P09 prompt',
+    channels: ['email', 'inbox'],
+    variables: ['displayName'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.verification',
+    category: 'account',
+    description: 'Email-address verification link (AUTH-1, AUTH-3).',
+    source: 'Feature map §32 (Account: "verification"); PRD AUTH-1',
+    channels: ['email'],
+    variables: ['displayName', 'verifyUrl', 'expiresInHours'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.otp',
+    category: 'account',
+    description:
+      'One-time passcode for phone verification and login. The SMS channel is the primary ' +
+      'delivery and P11 adds the Twilio voice fallback on top of the same template.',
+    source: 'P09 prompt ("Twilio (SMS + voice OTP)"); PRD AUTH-1, AUTH-2',
+    channels: ['sms', 'email'],
+    variables: ['code', 'expiresInMinutes'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.security_alert',
+    category: 'account',
+    description: 'A sign-in from a new device, or a change to a security setting.',
+    source: 'Feature map §32 (Account: "security alert"); PRD AUTH-4',
+    channels: ['email', 'inbox'],
+    variables: ['displayName', 'eventDescription', 'occurredAt', 'ipCity'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.deletion',
+    category: 'account',
+    description:
+      'Account deletion requested: states the 28-day restore window before erasure (AUTH-8).',
+    source: 'Feature map §32 (Account: "deletion"); PRD AUTH-8',
+    channels: ['email'],
+    variables: ['displayName', 'restoreUntil', 'restoreUrl'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.billing_failure',
+    category: 'account',
+    description: 'A subscription payment was declined and the plan is at risk.',
+    source: 'Feature map §32 (Account: "billing failure"); PRD PLAN-3',
+    channels: ['email', 'inbox'],
+    variables: ['displayName', 'planName', 'amount', 'retryOn', 'billingUrl'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.renewal',
+    category: 'account',
+    description: 'A subscription is about to renew, with the amount and the date.',
+    source: 'Feature map §32 (Account: "renewal"); PRD PLAN-3',
+    channels: ['email', 'inbox'],
+    variables: ['displayName', 'planName', 'amount', 'renewsOn', 'billingUrl'],
+    transactional: true,
+    placeholder: false,
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Reviews & content — feature map §32 row 2. Copy belongs to P22, P50, P83, P85.
+ * ---------------------------------------------------------------------------
+ */
+
+const reviewsContentTemplates = [
+  define({
+    key: 'reviews_content.new_review',
+    category: 'reviews_content',
+    description: 'Someone reviewed a business, product or event you own or follow.',
+    source: 'Feature map §32 (Reviews & content: "new review")',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'reviews_content.reply',
+    category: 'reviews_content',
+    description: 'An owner replied to your review.',
+    source: 'Feature map §32 (Reviews & content: "reply")',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'reviews_content.comment',
+    category: 'reviews_content',
+    description: 'Someone commented on your content.',
+    source: 'Feature map §32 (Reviews & content: "comment")',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'reviews_content.like',
+    category: 'reviews_content',
+    description: 'Someone liked your content.',
+    source: 'Feature map §32 (Reviews & content: "like")',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'reviews_content.new_photo',
+    category: 'reviews_content',
+    description: 'A new photo was added to something you follow.',
+    source: 'Feature map §32 (Reviews & content: "new photo")',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'reviews_content.discussion',
+    category: 'reviews_content',
+    description: 'A new post or reply in a group discussion you follow.',
+    source: 'Feature map §32 (Reviews & content: "discussion")',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'reviews_content.qa_answer',
+    category: 'reviews_content',
+    description: 'Your question was answered.',
+    source: 'Feature map §32 (Reviews & content: "Q&A answer")',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'reviews_content.moderation_result',
+    category: 'reviews_content',
+    description: 'The outcome of a moderation decision on your content or report.',
+    source: 'Feature map §32 (Reviews & content: "moderation result"); PRD TS-1',
+    channels: ['email', 'inbox'],
+    ...pending,
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Business — feature map §32 row 3. Copy belongs to P19, P44, P80, P81, P82.
+ * ---------------------------------------------------------------------------
+ */
+
+const businessTemplates = [
+  define({
+    key: 'business.lead',
+    category: 'business',
+    description: 'A new Request a Quote lead reached the business.',
+    source: 'Feature map §32 (Business: "lead"); PRD SVC-1',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.quote_reply',
+    category: 'business',
+    description: 'A consumer replied to a quote.',
+    source: 'Feature map §32 (Business: "quote reply"); PRD SVC-1',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.message',
+    category: 'business',
+    description: 'A new message in the business inbox.',
+    source: 'Feature map §32 (Business: "message"); PRD INB-1',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.reservation_confirmed',
+    category: 'business',
+    description: 'A reservation was confirmed.',
+    source: 'Feature map §32 (Business: "reservation confirm"); PRD RST-1',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.reservation_reminder',
+    category: 'business',
+    description: 'A reservation is coming up.',
+    source: 'Feature map §32 (Business: "reservation … reminder"); PRD RST-1',
+    channels: ['email', 'sms', 'push'],
+    ...pending,
+  }),
+  define({
+    key: 'business.waitlist_ready',
+    category: 'business',
+    description: 'A remote-waitlist party has reached the front of the queue.',
+    source: 'Feature map §32 (Business: "waitlist … ready"); PRD RST-1',
+    channels: ['sms', 'push'],
+    ...pending,
+  }),
+  define({
+    key: 'business.table_ready',
+    category: 'business',
+    description: 'A table is ready for a waiting party.',
+    source: 'Feature map §32 (Business: "table ready"); PRD RST-1',
+    channels: ['sms', 'push'],
+    ...pending,
+  }),
+  define({
+    key: 'business.ad_threshold',
+    category: 'business',
+    description: 'An ad campaign reached a budget or pacing threshold.',
+    source: 'Feature map §32 (Business: "ad threshold"); PRD ADS-1',
+    channels: ['email', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.approval',
+    category: 'business',
+    description: 'A business claim, listing or submission was approved or rejected.',
+    source: 'Feature map §32 (Business: "approval"); PRD BIZ-2',
+    channels: ['email', 'inbox'],
+    ...pending,
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Events — feature map §32 row 4. Copy belongs to P43, P48, P49, P86, P88.
+ * ---------------------------------------------------------------------------
+ */
+
+const eventTemplates = [
+  define({
+    key: 'events.new_event',
+    category: 'events',
+    description: 'A group you belong to published a new event.',
+    source: 'Feature map §32 (Events: "new event"); PRD EVT-1',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.updated',
+    category: 'events',
+    description: 'An event you are attending changed.',
+    source: 'Feature map §32 (Events: "update"); PRD EVT-2',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.cancelled',
+    category: 'events',
+    description: 'An event you are attending was cancelled.',
+    source: 'Feature map §32 (Events: "cancel"); PRD EVT-2',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.reminder',
+    category: 'events',
+    description: 'An event you are attending starts soon.',
+    source: 'Feature map §32 (Events: "reminder"); PRD RSVP-1',
+    channels: ['email', 'push'],
+    ...pending,
+  }),
+  define({
+    key: 'events.rsvp_confirmed',
+    category: 'events',
+    description: 'Your RSVP was recorded.',
+    source: 'Feature map §32 (Events: "RSVP confirm", "event RSVP"); PRD RSVP-1',
+    channels: ['email', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.waitlist_promoted',
+    category: 'events',
+    description: 'A waitlisted RSVP was promoted to a place.',
+    source: 'Feature map §32 (Events: "waitlist promotion"); PRD RSVP-2',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.join_request',
+    category: 'events',
+    description: 'Someone asked to join your group or event.',
+    source: 'Feature map §32 (Events: "join request"); PRD GRP-2',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.join_approved',
+    category: 'events',
+    description: 'Your request to join was approved.',
+    source: 'Feature map §32 (Events: "join … approval"); PRD GRP-2',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.organizer_broadcast',
+    category: 'events',
+    description:
+      'An organizer message to members, attendees or a segment. The audience is resolved by the ' +
+      'broadcast, not by this template (P88).',
+    source: 'Feature map §32 (Events: "organizer broadcast"; Organizer broadcasts row); PRD SOC-4',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'events.saved_event_updated',
+    category: 'events',
+    description: 'An event you saved changed.',
+    source: 'Feature map §32 (Events: "saved-event update"); PRD EVT-9',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Dating — feature map §32 row 5. Copy belongs to P66–P68, P71.
+ * ---------------------------------------------------------------------------
+ */
+
+const datingTemplates = [
+  define({
+    key: 'dating.new_match',
+    category: 'dating',
+    description: 'You and someone else liked each other.',
+    source: 'Feature map §32 (Dating: "new match"); PRD DATE-4',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'dating.message',
+    category: 'dating',
+    description: 'A new message from a match.',
+    source: 'Feature map §32 (Dating: "message"); PRD DATE-4',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'dating.new_like',
+    category: 'dating',
+    description: 'Someone liked your profile.',
+    source: 'Feature map §32 (Dating: "new like"); PRD DATE-3',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'dating.match_expiring',
+    category: 'dating',
+    description: 'A match is about to expire under the first-move rule.',
+    source: 'Feature map §32 (Dating: "expiring match"); PRD DATE-4',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'dating.profile_activity',
+    category: 'dating',
+    description: 'A weekly digest of activity on your profile.',
+    source: 'Feature map §32 (Dating: "profile activity")',
+    channels: ['email', 'push'],
+    ...pending,
+  }),
+  define({
+    key: 'dating.superswipe_received',
+    category: 'dating',
+    description: 'Someone sent you a SuperSwipe.',
+    source: 'Feature map §32 (Dating: "SuperSwipe received"); PRD DATE-5',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * New — PDD §12's new trigger family. Copy belongs to P46, P47, P60, P61, P76.
+ * ---------------------------------------------------------------------------
+ */
+
+const newFamilyTemplates = [
+  define({
+    key: 'new.event_invitation',
+    category: 'new',
+    description: 'An invitation to a Meetup or Date Event, carrying the cost-share form link.',
+    source: 'PDD §12 (`event.invitation`); feature map §32 (New); PRD CS-4, CS-5, NOT-2',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.event_counter_proposal',
+    category: 'new',
+    description: 'A participant counter-proposed a share, time or venue.',
+    source: 'PDD §12 (`event.counter_proposal`); feature map §32 (New); PRD CS-6',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.event_decision',
+    category: 'new',
+    description: 'The organizer approved or rejected a counter-proposal.',
+    source: 'PDD §12 (`event.decision`); feature map §32 (New); PRD CS-6',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.rps_challenge',
+    category: 'new',
+    description: 'You were challenged to Rock-Paper-Scissors for a Date Event.',
+    source: 'PDD §12 (`rps.challenge`); feature map §32 (New); PRD RPS-1',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.rps_accepted',
+    category: 'new',
+    description: 'Your challenge was accepted.',
+    source: 'PDD §12 (`rps.accepted`); feature map §32 (New); PRD RPS-1',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.rps_declined',
+    category: 'new',
+    description: 'Your challenge was declined.',
+    source: 'PDD §12 (`rps.declined`); feature map §32 (New); PRD RPS-1',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.rps_cycle_opened',
+    category: 'new',
+    description: 'A pick window opened; the Play button deep-links into the room.',
+    source: 'PDD §12 (`rps.cycle_opened`); feature map §32 (New); PRD RPS-3',
+    channels: ['push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.rps_countdown',
+    category: 'new',
+    description: 'A pick window is about to close (`rps.reminders` offsets).',
+    source: 'PDD §12 (`rps.countdown`); feature map §32 (New); PRD RPS-4',
+    channels: ['push'],
+    ...pending,
+  }),
+  define({
+    key: 'new.rps_result',
+    category: 'new',
+    description: 'The match is decided and the loser pays.',
+    source: 'PDD §12 (`rps.result`); feature map §32 (New); PRD RPS-3',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.gift_received',
+    category: 'new',
+    description: 'Someone sent you a product as a gift.',
+    source: 'PDD §12 (`gift.received`); feature map §32 (New); PRD HOME-5',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.gift_redeemed',
+    category: 'new',
+    description: 'A gift you sent was redeemed.',
+    source: 'PDD §12 (`gift.redeemed`); feature map §32 (New); PRD HOME-5',
+    channels: ['email', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'new.wishlist_item_gifted',
+    category: 'new',
+    description: 'An item on your wishlist was gifted to you.',
+    source: 'PDD §12 (`wishlist.item_gifted`); feature map §32 (New); PRD COL-2',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+] as const;
+
+/** Every notification template JEIGER knows about. */
+export const NOTIFICATION_TEMPLATES = [
+  ...accountTemplates,
+  ...reviewsContentTemplates,
+  ...businessTemplates,
+  ...eventTemplates,
+  ...datingTemplates,
+  ...newFamilyTemplates,
+] as const satisfies readonly NotificationTemplateDefinition[];
+
+export type NotificationTemplateKey = (typeof NOTIFICATION_TEMPLATES)[number]['key'];
+
+const byKey = new Map<string, NotificationTemplateDefinition>(
+  NOTIFICATION_TEMPLATES.map((definition) => [definition.key, definition]),
+);
+
+/** Look up a template's definition, or `undefined` if it is not catalogued. */
+export function notificationTemplate(key: string): NotificationTemplateDefinition | undefined {
+  return byKey.get(key);
+}
+
+/** Narrow an arbitrary string to a catalogued key without throwing. */
+export function isNotificationTemplateKey(value: string): value is NotificationTemplateKey {
+  return byKey.has(value);
+}
+
+/** Every catalogued template in one family — the preference screen's grouping. */
+export function templatesInCategory(
+  category: NotificationCategory,
+): readonly NotificationTemplateDefinition[] {
+  return NOTIFICATION_TEMPLATES.filter((definition) => definition.category === category);
+}
+
+/**
+ * The `(key, channel)` pairs that have a seeded row.
+ *
+ * The seeder and the admin console both need this, and deriving it in two places
+ * is how a template ends up listed but never sent.
+ */
+export function templateChannelPairs(): readonly {
+  readonly definition: NotificationTemplateDefinition;
+  readonly channel: NotificationChannel;
+}[] {
+  return NOTIFICATION_TEMPLATES.flatMap((definition) =>
+    definition.channels.map((channel) => ({ definition, channel })),
+  );
+}
