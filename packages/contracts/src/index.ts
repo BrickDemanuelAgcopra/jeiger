@@ -15,6 +15,7 @@ export * from './errors.js';
 export * from './pagination.js';
 export * from './feature-keys.js';
 export * from './entitlement.js';
+export * from './event.js';
 export * from './domain-events.js';
 export * from './config-keys.js';
 export * from './standard-schema.js';

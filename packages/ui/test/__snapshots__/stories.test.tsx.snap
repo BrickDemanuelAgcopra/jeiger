@@ -1481,7 +1481,7 @@ exports[`Core/Primitives > Badges > renders the markup it is committed to 1`] = 
       <span
         class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs"
         data-slot="badge"
-        data-state="draft"
+        data-state="Draft"
       >
         <span
           aria-hidden="true"
@@ -1492,7 +1492,7 @@ exports[`Core/Primitives > Badges > renders the markup it is committed to 1`] = 
       <span
         class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs"
         data-slot="badge"
-        data-state="sent"
+        data-state="Sent"
       >
         <span
           aria-hidden="true"
@@ -1503,7 +1503,7 @@ exports[`Core/Primitives > Badges > renders the markup it is committed to 1`] = 
       <span
         class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs"
         data-slot="badge"
-        data-state="partial"
+        data-state="PartiallyAccepted"
       >
         <span
           aria-hidden="true"
@@ -1514,7 +1514,7 @@ exports[`Core/Primitives > Badges > renders the markup it is committed to 1`] = 
       <span
         class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs"
         data-slot="badge"
-        data-state="confirmed"
+        data-state="Confirmed"
       >
         <span
           aria-hidden="true"
@@ -1525,7 +1525,7 @@ exports[`Core/Primitives > Badges > renders the markup it is committed to 1`] = 
       <span
         class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs"
         data-slot="badge"
-        data-state="cancelled"
+        data-state="Cancelled"
       >
         <span
           aria-hidden="true"
@@ -1536,7 +1536,7 @@ exports[`Core/Primitives > Badges > renders the markup it is committed to 1`] = 
       <span
         class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs"
         data-slot="badge"
-        data-state="expired"
+        data-state="Expired"
       >
         <span
           aria-hidden="true"
@@ -4870,7 +4870,7 @@ exports[`Events/Cost sharing and invitations > EventCards > renders the markup i
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="sent"
+          data-state="Sent"
         >
           <span
             aria-hidden="true"
@@ -4966,7 +4966,7 @@ exports[`Events/Cost sharing and invitations > EventCards > renders the markup i
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="confirmed"
+          data-state="Confirmed"
         >
           <span
             aria-hidden="true"
@@ -5101,13 +5101,13 @@ exports[`Events/Cost sharing and invitations > EventStates > renders the markup 
           <h3
             class="type-h2 mt-1"
           >
-            Event in "draft"
+            Event in "Draft"
           </h3>
         </div>
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="draft"
+          data-state="Draft"
         >
           <span
             aria-hidden="true"
@@ -5156,13 +5156,13 @@ exports[`Events/Cost sharing and invitations > EventStates > renders the markup 
           <h3
             class="type-h2 mt-1"
           >
-            Event in "sent"
+            Event in "Sent"
           </h3>
         </div>
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="sent"
+          data-state="Sent"
         >
           <span
             aria-hidden="true"
@@ -5211,13 +5211,13 @@ exports[`Events/Cost sharing and invitations > EventStates > renders the markup 
           <h3
             class="type-h2 mt-1"
           >
-            Event in "partial"
+            Event in "PartiallyAccepted"
           </h3>
         </div>
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="partial"
+          data-state="PartiallyAccepted"
         >
           <span
             aria-hidden="true"
@@ -5266,13 +5266,13 @@ exports[`Events/Cost sharing and invitations > EventStates > renders the markup 
           <h3
             class="type-h2 mt-1"
           >
-            Event in "confirmed"
+            Event in "Confirmed"
           </h3>
         </div>
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="confirmed"
+          data-state="Confirmed"
         >
           <span
             aria-hidden="true"
@@ -5321,13 +5321,13 @@ exports[`Events/Cost sharing and invitations > EventStates > renders the markup 
           <h3
             class="type-h2 mt-1"
           >
-            Event in "cancelled"
+            Event in "Cancelled"
           </h3>
         </div>
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="cancelled"
+          data-state="Cancelled"
         >
           <span
             aria-hidden="true"
@@ -5376,13 +5376,13 @@ exports[`Events/Cost sharing and invitations > EventStates > renders the markup 
           <h3
             class="type-h2 mt-1"
           >
-            Event in "expired"
+            Event in "Expired"
           </h3>
         </div>
         <span
           class="inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap bg-surface-muted text-foreground h-6 px-2.5 font-body font-semibold text-xs z-10 shrink-0"
           data-slot="badge"
-          data-state="expired"
+          data-state="Expired"
         >
           <span
             aria-hidden="true"

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
-import type { EventState } from '../tokens.js';
+import type { EventState } from '@jeiger/contracts';
 import { Badge } from './badge.js';
 import { Card } from './card.js';
 import { Icon, type IconName } from './icon.js';
@@ -15,19 +15,19 @@ const OUTCOME: Record<
     heading: "You're in",
     wrapper: 'bg-success-soft text-success',
     // The event is not confirmed by one acceptance — it waits on the others.
-    state: 'partial',
+    state: 'PartiallyAccepted',
   },
   counter: {
     icon: 'repeat',
     heading: 'Counter-proposal sent',
     wrapper: 'bg-uv-soft text-uv',
-    state: 'sent',
+    state: 'Sent',
   },
   reject: {
     icon: 'x',
     heading: 'Declined',
     wrapper: 'bg-danger-soft text-danger',
-    state: 'cancelled',
+    state: 'Cancelled',
   },
 };
 

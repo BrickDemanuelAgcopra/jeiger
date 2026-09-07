@@ -1,18 +1,14 @@
+import {
+  schemeDefersApportionment,
+  type CostShareRow,
+  type CostShareScheme,
+} from '@jeiger/contracts';
 import { cn } from '../lib/cn.js';
 import { formatMoney, shareOf } from '../lib/money.js';
-import type { CostShareScheme } from '../tokens.js';
 import { Icon } from './icon.js';
 
-export interface CostShareRow {
-  id: string;
-  name: string;
-  /** Defaults to "Organizer" for the first row, "Participant" for the rest. */
-  role?: string;
-  /** Whole percent. Ignored under `RPS_CHALLENGE`, where the game decides. */
-  percent: number;
-  /** Invitation status, e.g. `Accepted` (feature map §12). */
-  status?: string;
-}
+/** The row shape is the wire shape (PDD §8.3), shared with the native table. */
+export type { CostShareRow };
 
 export interface CostShareTableProps {
   rows: readonly CostShareRow[];
@@ -61,7 +57,7 @@ export function CostShareTable({
   className,
   locale,
 }: CostShareTableProps) {
-  const decided = scheme === 'RPS_CHALLENGE';
+  const decided = schemeDefersApportionment(scheme);
   const sum = rows.reduce((total, row) => total + row.percent, 0);
   const balanced = decided || sum === 100;
   const step = percentSteps?.length

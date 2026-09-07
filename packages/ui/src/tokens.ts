@@ -91,28 +91,25 @@ export const MASONRY_ADMIN_SURFACE = '/admin/feed/rules' as const;
  */
 export const ADMIN_OVERRIDE_PREFIX = '--jeiger-' as const;
 
-/** The six event states the badge renders (feature map §11, PDD §8.2). */
-export const EVENT_STATES = [
-  'draft',
-  'sent',
-  'partial',
-  'confirmed',
-  'cancelled',
-  'expired',
-] as const;
-export type EventState = (typeof EVENT_STATES)[number];
-
 /**
- * Cost-share schemes (PDD §8.3, feature map §12).
- *
- * The set is fixed by the PDD; which of them a given event may offer is a
- * `can()` decision made by the caller, never by a component.
+ * The event state machine and the cost-share schemes are **domain** values, not
+ * design tokens: PDD §8.1 and §8.3 define them, `apps/api` validates them, and
+ * `packages/ui-native` renders the same badge and the same table. They live in
+ * `@jeiger/contracts` and are re-exported here so a surface importing from
+ * `@jeiger/ui` still finds them next to the components that consume them.
  */
-export const COST_SHARE_SCHEMES = [
-  'ORGANIZER_ALL',
-  'EQUAL',
-  'CUSTOM',
-  'FIFTY_FIFTY',
-  'RPS_CHALLENGE',
-] as const;
-export type CostShareScheme = (typeof COST_SHARE_SCHEMES)[number];
+export {
+  COST_SHARE_SCHEMES,
+  EVENT_STATES,
+  EVENT_STATE_LABELS,
+  PRODUCT_CARD_ACTIONS,
+  isTerminalEventState,
+  schemeDefersApportionment,
+} from '@jeiger/contracts';
+export type {
+  CostShareRow,
+  CostShareScheme,
+  EventState,
+  FeedProduct,
+  ProductCardAction,
+} from '@jeiger/contracts';

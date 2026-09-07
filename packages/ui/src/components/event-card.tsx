@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
-import type { EventState } from '../tokens.js';
+import type { EventState } from '@jeiger/contracts';
 import { Avatar } from './avatar.js';
 import { Badge } from './badge.js';
 import { Card } from './card.js';

@@ -1,3 +1,4 @@
+import type { FeedProduct, ProductCardAction } from '@jeiger/contracts';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
@@ -7,37 +8,12 @@ import { Icon } from './icon.js';
 import { IconButton } from './icon-button.js';
 
 /**
- * A product as the feed renders it.
- *
- * `priceMinor` is an integer in the currency's minor unit — cents, pence, yen.
- * CLAUDE.md forbids floating-point money anywhere in JEIGER, and a card that
- * accepted `48.5` would be the place the rule first broke.
+ * `FeedProduct` and `ProductCardAction` are the wire shapes from
+ * `@jeiger/contracts` (feature map §6), so the web card, the native card and
+ * the API all agree on one payload and one action vocabulary. The card decides
+ * nothing about them; the caller does.
  */
-export interface FeedProduct {
-  id: string;
-  name: string;
-  business: string;
-  priceMinor: number;
-  /** ISO 4217, e.g. `USD`. */
-  currency: string;
-  imageUrl?: string;
-  /** Height ÷ width. Drives the card's aspect box, which is what makes it masonry. */
-  aspect?: number;
-  featured?: boolean;
-  sponsored?: boolean;
-}
-
-/** Everything a card can emit. The card decides nothing; the caller does. */
-export type ProductCardAction =
-  | 'open'
-  | 'share'
-  | 'visit'
-  | 'like'
-  | 'wishlist'
-  | 'rate'
-  | 'gift'
-  | 'create-meetup-event'
-  | 'create-date-event';
+export type { FeedProduct, ProductCardAction };
 
 export interface ProductCardProps {
   product: FeedProduct;

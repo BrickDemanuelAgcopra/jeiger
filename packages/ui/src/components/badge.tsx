@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type * as React from 'react';
 import { cn } from '../lib/cn.js';
-import type { EventState } from '../tokens.js';
+import { EVENT_STATE_LABELS, type EventState } from '@jeiger/contracts';
 
 const badgeVariants = cva(
   ['inline-flex items-center gap-1.5 justify-self-start rounded-pill whitespace-nowrap'],
@@ -37,27 +37,17 @@ const badgeVariants = cva(
 const dotVariants = cva('size-1.5 rounded-full', {
   variants: {
     state: {
-      draft: 'bg-state-draft',
-      sent: 'bg-state-sent shadow-glow-uv',
-      partial: 'bg-state-partial',
-      confirmed: 'bg-state-confirmed',
-      cancelled: 'bg-state-cancelled',
-      expired: 'bg-state-expired',
+      Draft: 'bg-state-draft',
+      Sent: 'bg-state-sent shadow-glow-uv',
+      PartiallyAccepted: 'bg-state-partial',
+      Confirmed: 'bg-state-confirmed',
+      Cancelled: 'bg-state-cancelled',
+      Expired: 'bg-state-expired',
       none: 'bg-current',
     },
   },
   defaultVariants: { state: 'none' },
 });
-
-/** The event state machine's labels (feature map §11, PDD §8.2). */
-const STATE_LABEL: Record<EventState, string> = {
-  draft: 'Draft',
-  sent: 'Sent',
-  partial: 'Partially accepted',
-  confirmed: 'Confirmed',
-  cancelled: 'Cancelled',
-  expired: 'Expired',
-};
 
 export interface BadgeProps
   extends React.ComponentProps<'span'>, Omit<VariantProps<typeof badgeVariants>, 'tone'> {
@@ -82,7 +72,7 @@ export interface BadgeProps
  * never the only channel (WCAG 1.4.1 Use of Colour).
  */
 export function Badge({ className, tone, size, mono, state, dot, children, ...props }: BadgeProps) {
-  const content = children ?? (state ? STATE_LABEL[state] : null);
+  const content = children ?? (state ? EVENT_STATE_LABELS[state] : null);
   return (
     <span
       data-slot="badge"
