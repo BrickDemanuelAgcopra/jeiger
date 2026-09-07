@@ -52,6 +52,25 @@ export const ErrorEnvelopeSchema = z
     code: ErrorCodeSchema,
     message: z.string(),
     fieldErrors: z.array(FieldErrorSchema).default([]),
+    /**
+     * Machine-readable specifics, when the `code` is not specific enough.
+     *
+     * `code` says what *kind* of failure this is and is the field a client
+     * branches on first; `details` carries the one or two values a particular
+     * refusal needs to be actionable — `reason` for a PDD §6 deny
+     * (`flag | geo | mode | plan | role | quota`), `retryAfterSeconds` for a
+     * throttled one-time code, `blockedReason` for a mode whose precondition is
+     * missing. Without it, a service that carefully raises
+     * `{ message, reason: 'mode' }` has the reason silently dropped on the way
+     * out, and every 403 looks the same to the client.
+     *
+     * Deliberately open-shaped and deliberately **4xx only**: a 5xx never
+     * carries one, because the specifics of a fault of ours are reconnaissance.
+     * The values that may appear are documented per endpoint in the OpenAPI
+     * document, not enumerated here — a closed union would have to be extended
+     * by every module that adds a refusal.
+     */
+    details: z.record(z.string(), z.unknown()).optional(),
     /** Correlates the response with the request's log line and trace (PDD §17). */
     requestId: z.string().optional(),
   })

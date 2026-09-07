@@ -12,6 +12,11 @@
  *    with the request id and answered with `internal_error`.
  *  - every response carries `requestId`, so a user quoting the id from a failed
  *    request is enough to find the log line and the trace (PDD §17).
+ *  - a **4xx** `HttpException` whose payload carries fields beyond `message`
+ *    keeps them, under `details`. That is what makes a PDD §6 refusal legible:
+ *    `auth-error.mapper.ts` raises `{ message, reason: 'mode' }` and a client
+ *    has to be able to read the `reason`. A 5xx never carries one — the
+ *    specifics of a fault of ours are reconnaissance.
  */
 
 import {
@@ -132,6 +137,37 @@ interface Mapped {
   code: ErrorCode;
   message: string;
   fieldErrors: FieldError[];
+  /** 4xx only; see the header. Absent rather than empty when there is nothing. */
+  details?: Record<string, unknown>;
+}
+
+/**
+ * Nest's own keys in an `HttpException` payload, which are not `details`.
+ *
+ * `statusCode` and `error` restate the HTTP status the envelope already
+ * carries, and `message` is the envelope's own field.
+ */
+const RESERVED_PAYLOAD_KEYS = new Set(['statusCode', 'error', 'message']);
+
+/**
+ * Everything a 4xx `HttpException` payload carries beyond Nest's own keys.
+ *
+ * Returns `undefined` rather than `{}` so an ordinary `new ForbiddenException(
+ * 'no')` produces an envelope with no `details` at all, which is what the
+ * schema's `.optional()` means.
+ */
+export function detailsOf(exception: HttpException): Record<string, unknown> | undefined {
+  if (exception.getStatus() >= HttpStatus.INTERNAL_SERVER_ERROR) return undefined;
+
+  const payload = exception.getResponse();
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
+
+  const details = Object.fromEntries(
+    Object.entries(payload as Record<string, unknown>).filter(
+      ([key, value]) => !RESERVED_PAYLOAD_KEYS.has(key) && value !== undefined,
+    ),
+  );
+  return Object.keys(details).length === 0 ? undefined : details;
 }
 
 /** An HTTP status paired with the envelope to send at it. */
@@ -222,12 +258,14 @@ function map(exception: unknown): Mapped {
   if (exception instanceof HttpException) {
     const status = exception.getStatus();
     const code = CODE_BY_STATUS.get(status) ?? 'internal_error';
+    const details = detailsOf(exception);
     return {
       status,
       // A 5xx HttpException is still ours to keep quiet about.
       message: status >= 500 ? OPAQUE_MESSAGE : messageOf(exception, exception.message),
       code,
       fieldErrors: [],
+      ...(details === undefined ? {} : { details }),
     };
   }
 
@@ -258,8 +296,14 @@ function map(exception: unknown): Mapped {
  * than letting Express answer them with its own HTML.
  */
 export function toErrorResponse(exception: unknown, requestId?: string): ErrorResponse {
-  const { status, code, message, fieldErrors } = map(exception);
-  const envelope: ErrorEnvelope = { code, message, fieldErrors, ...(requestId && { requestId }) };
+  const { status, code, message, fieldErrors, details } = map(exception);
+  const envelope: ErrorEnvelope = {
+    code,
+    message,
+    fieldErrors,
+    ...(details === undefined ? {} : { details }),
+    ...(requestId && { requestId }),
+  };
   // Parsing our own response is cheap insurance that a code added to
   // ERROR_CODES but not to this filter cannot ship a malformed envelope.
   return { status, body: ErrorEnvelopeSchema.parse(envelope) };

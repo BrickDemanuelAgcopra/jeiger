@@ -206,3 +206,72 @@ describe('toFieldErrors', () => {
     expect(toFieldErrors([error({ property: 'x' })])).toEqual([]);
   });
 });
+
+describe('details — the specifics a code is not specific enough for', () => {
+  it('carries a PDD §6 deny reason out to the client', () => {
+    // Without this the mapper's careful `{ message, reason: 'mode' }` is
+    // dropped on the way out and every 403 looks the same.
+    const { body } = toErrorResponse(
+      new ForbiddenException({
+        message: 'Date Mode needs a verified phone number.',
+        reason: 'mode',
+        mode: 'dating',
+        blockedReason: 'phone_unverified',
+      }),
+    );
+
+    expect(body.code).toBe('forbidden');
+    expect(body.message).toBe('Date Mode needs a verified phone number.');
+    expect(body.details).toEqual({
+      reason: 'mode',
+      mode: 'dating',
+      blockedReason: 'phone_unverified',
+    });
+  });
+
+  it('carries a retry hint on a throttled one-time code', () => {
+    const { status, body } = toErrorResponse(
+      new HttpException(
+        { message: 'Too many codes.', reason: 'throttled', retryAfterSeconds: 42 },
+        HttpStatus.TOO_MANY_REQUESTS,
+      ),
+    );
+
+    expect(status).toBe(429);
+    expect(body.details).toEqual({ reason: 'throttled', retryAfterSeconds: 42 });
+  });
+
+  it('omits it entirely for an ordinary exception', () => {
+    expect(toErrorResponse(new ForbiddenException('no')).body.details).toBeUndefined();
+    expect(toErrorResponse(new NotFoundException()).body.details).toBeUndefined();
+  });
+
+  it('never carries one on a 5xx — the specifics of our fault are reconnaissance', () => {
+    const { body } = toErrorResponse(
+      new InternalServerErrorException({ message: 'boom', table: 'users', constraint: 'x' }),
+    );
+
+    expect(body.details).toBeUndefined();
+    expect(body.message).not.toContain('users');
+  });
+
+  it('drops Nest’s own payload keys rather than echoing the status twice', () => {
+    const { body } = toErrorResponse(
+      new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: 'no',
+        reason: 'x',
+      }),
+    );
+    expect(body.details).toEqual({ reason: 'x' });
+  });
+
+  it('is still a valid ErrorEnvelope with one attached', () => {
+    const { body } = toErrorResponse(
+      new ForbiddenException({ message: 'no', reason: 'plan', upgradePath: 'premium' }),
+      'req-1',
+    );
+    expect(ErrorEnvelopeSchema.parse(body)).toEqual(body);
+  });
+});
