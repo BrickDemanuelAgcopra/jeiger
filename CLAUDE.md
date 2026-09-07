@@ -141,6 +141,32 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   key, so rotation is a volume remount; they carry identity and nothing that goes stale. Argon2id
   parameters are constants (a security control, like the throttle buckets); `security.password_min_length`
   and the `auth.registration_*` rules are config rows, and no code branches on a country name.
+- **Phone, OTP, social and CAPTCHA (`modules/identity`, TASK-011).** An account holds an **address, a
+  number, or both — never neither**, enforced by `users_identifier_check` and by `UserStore.NewUser`'s
+  union type, so `AUTH-1`'s "email _or_ phone" is a database rule rather than a service's memory.
+  A one-time code lives in Redis as a **keyed hash** with the number as a ciphertext beside it, under
+  keys named only by challenge id or blind index — a Redis snapshot yields nothing. There are **five
+  OTP limits and they are not the same limit**: wrong guesses, copies of a challenge and the gap
+  between them are per challenge and all reset when a caller starts over, which is why
+  `auth.otp_max_per_phone_per_hour` and `auth.otp_max_per_ip_per_hour` exist on top and why those two
+  **fail closed**. The SMS goes through `NotificationsService.trigger({channels:['sms']})`; the voice
+  fallback is `VoiceOtpService`, the one synchronous thing the notification module exports, and it is
+  deliberately not a fifth channel. A social identity is the provider's **`sub`**, never the address,
+  and an **unverified provider address may not adopt an existing account** — that refusal is an
+  account-takeover boundary, not a nicety. OAuth _secrets_ are environment values and only the
+  editable half (`enabled`, client id, endpoints, scopes) is the `oauth.providers` row; a provider
+  whose secret is not deployed resolves **disabled** rather than broken. The CAPTCHA is
+  `@RequiresCaptcha('<action>')` plus `security.captcha_required_on`, and it **fails closed** — the
+  escape hatch is one config write to `security.captcha_provider = 'none'`.
+- **Modes and the `can()` mode step (`modules/profile`, `modules/entitlement`, TASK-011).** Date Mode
+  is `profiles.dating_enabled` and therefore lives in `profile`, not `identity`: a table two modules
+  write is what the module rule forbids. Its precondition arrives as `Principal.phoneVerified`, so
+  `profile` never reads `users`; its _effects_ are the `dating.mode_off_effects` row rather than
+  branches across three modules; and it announces `user.mode_changed` rather than calling the modules
+  that react. PDD §6 step 3 is a **registry** — `ModeEligibilityRegistry` in `modules/entitlement` —
+  because "Date Mode on? category venue-capable?" spans two modules; a contributor calls
+  `register({mode, gates, eligible})` in its own `onModuleInit`, a key nothing claims is eligible,
+  every claiming hook must pass, and a hook that cannot answer **denies**.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

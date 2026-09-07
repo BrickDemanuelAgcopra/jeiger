@@ -469,9 +469,45 @@ Add/claim business → verify → add products → mark "available as venue" wit
    emails in the same second. `account.password_reset` was also added to the catalogue here, because
    `AUTH-3` requires a reset and §32's example list happens not to name it.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017)
+19. PRD `AUTH-2` and feature map §1 require OTP "length, expiry, retries, resend limits" and
+   PDD §15 adds "rate-limited per phone/IP", and none of the five names a number. What are they?
+   *(Raised by TASK-011. Working answer in ADR-018: eight catalogued keys with defaults chosen
+   against one criterion — the tightest a person entering a code they actually received will never
+   notice. The per-phone and per-IP ceilings are a **different** limit from the per-challenge resend
+   cap and exist because that cap resets whenever a caller starts over; without them an SMS bill is
+   unbounded.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16) and `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18); keys are the PDD §21 configuration keys.
+20. Neither PDD §5.2 nor feature map §1 says how a social identity is stored, or what a provider's
+   assertion is allowed to do to an account that already exists. What are the linking rules?
+   *(Raised by TASK-011. Working answer in ADR-018: a `user_identities` table keyed on the
+   provider's `sub` — not the address, which Apple and Google both let a user change — and six
+   rules, of which two are refusals: an **unverified** provider address may not adopt an existing
+   account, and a provider that shares no address at all may not create one. Both are recorded
+   because the first is an account-takeover boundary and the second would otherwise produce an
+   account nobody could recover, reset or contact.)*
+
+21. PRD `AUTH-5` requires Date Mode "with defined effect on matches and chats" and the P11 prompt
+   names three effects — hidden from candidate generation, match timers paused, chats remain
+   readable. May those readable chats still be **written** to? *(Raised by TASK-011. Working answer
+   in ADR-018: no. `dating.mode_off_effects.chatsWritable = false`, which is the reading "readable"
+   invites and the reversible direction — letting messages through later breaks nothing, whereas
+   having allowed them cannot be taken back. P67 builds the chat gate against this row.)*
+
+22. Facebook publishes no `email_verified` claim anywhere in its Graph response, and the linking
+   rules turn on exactly that field. Is a Facebook-supplied address verified? *(Raised by TASK-011.
+   Working answer in ADR-018: yes — Facebook only ever returns an address it has confirmed, and the
+   alternative refuses every Facebook sign-in whose address already has a JEIGER account. An
+   administrator who disagrees turns the provider off, which is a config write.)*
+
+23. `AUTH-2` makes a verified phone the precondition for Date Mode, and nothing says what happens
+   when a user wants to **remove** their number. *(Raised by TASK-011. No working answer and no
+   endpoint: removing a number has effects on the mode that owns it, and P12 — which owns account
+   deletion and erasure — is where the question belongs. Changing a number is supported today: the
+   new one is verified before the old one is replaced.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) and `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -493,6 +529,12 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 16 | **The delivery log has no TTL; a read inbox item is kept 365 days.** Expiring evidence of what was sent is not a default worth guessing, so `notification_log` sets `default_time_to_live = 0` and P89 sets a real number when one exists. An *unread* inbox item is never swept. | `notification.inbox_retention_days = 365`; `notification_log` (no TTL) + ADR-016 |
 | 17 | **Yes, and it is a config row that ships off.** `auth.require_verified_email_for_login = false`: an unverified account can sign in, and an administrator can tighten that per brand or region without a deploy. Shipping it *on* is the irreversible direction — it strands accounts whose verification mail bounced until P12 ships support-assisted recovery — and the capability gating that actually matters (Date Mode, Date Events, RPS) lands in P11/P14 through `can()`. | `auth.require_verified_email_for_login = false` + ADR-017 |
 | 18 | **The welcome is sent on verification, not on registration.** Registration sends only `account.verification`; confirming the address sends `account.registration` and marks `email_verified_at`. So the welcome reaches an inbox that has just been proven to work, and nobody receives two emails in one second. `account.password_reset` is added to the catalogue by the same prompt (PRD `AUTH-3` requires it; feature map §32's examples do not name it). | `NOTIFICATION_TEMPLATES` (`account.registration`, `account.password_reset`) + ADR-017 |
+
+| 19 | **Eight catalogued keys, all tunable per brand and region.** `auth.otp_length = 6`, `auth.otp_expiry_minutes = 10`, `auth.otp_max_attempts = 5`, `auth.otp_resend_limit = 3`, `auth.otp_resend_cooldown_seconds = 60`, `auth.otp_max_per_phone_per_hour = 5`, `auth.otp_max_per_ip_per_hour = 20`, `auth.otp_voice_fallback_enabled = true`. The two hourly ceilings key off the phone's blind index and the hashed IP, never the values, and **fail closed** — an unreachable Redis refuses, because a failed check there costs real money to an attacker's benefit. | `auth.otp_*` + ADR-018 |
+| 20 | **The `sub` is the identity; an unverified address may not adopt an account.** `user_identities(provider, subject)` UNIQUE, with the provider's asserted address stored as a blind index only. Six rules, two of them refusals (`link_requires_password`, `email_required`), plus a third that stops an unlink leaving an account with no way in (`last_credential`). | `user_identities`; `OAUTH_DENY_REASONS` + ADR-018 |
+| 21 | **Readable, not writable.** `dating.mode_off_effects = {hiddenFromCandidates: true, pauseMatchTimers: true, chatsReadable: true, chatsWritable: false}` — the first three stated by the P11 prompt, the fourth the reversible reading of "readable". | `dating.mode_off_effects` + ADR-018 |
+| 22 | **Yes, and it is a provider switch away from being reversed.** Facebook's `email` field is populated only for a confirmed address; treating it as unverified would refuse every Facebook sign-in whose address already has an account. | `oauth.providers.facebook.enabled` + ADR-018 |
+| 23 | **Open, and deliberately unimplemented.** A phone number can be *changed* (the new one is verified before the old is replaced) but not removed. P12 owns deletion and erasure and is where "remove my number, and what happens to Date Mode" belongs. | — (P12 · TASK-012) |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 
