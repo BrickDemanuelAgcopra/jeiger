@@ -1,37 +1,73 @@
 /**
- * Vitest for `apps/api`.
+ * Vitest for `apps/api`, split into two projects (PDD §18).
+ *
+ * **unit** — everything in `test/`, no Docker, no network. This is what
+ * `pnpm test` runs and what the coverage floor is measured against.
+ *
+ * **integration** — `test/integration/`, against real PostgreSQL, Redis,
+ * Cassandra and OpenSearch started by Testcontainers. Run separately
+ * (`pnpm --filter api test:integration`) because it needs a Docker daemon and
+ * takes minutes rather than seconds; CI runs both.
  *
  * Vitest transforms TypeScript with esbuild, which implements
  * `experimentalDecorators` but *not* `emitDecoratorMetadata` — so under the
  * default pipeline every Nest provider would lose its `design:paramtypes` and
- * DI would fail with "Nest can't resolve dependencies". SWC implements both,
- * so it replaces esbuild for this workspace only. The production build still
- * goes through `tsc` (see package.json `build`).
+ * DI would fail with "Nest can't resolve dependencies". SWC implements both, so
+ * it replaces esbuild for this workspace only. The production build still goes
+ * through `tsc` (see package.json `build`).
  */
 
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
+const swcPlugin = swc.vite({
+  module: { type: 'es6' },
+  jsc: {
+    target: 'es2023',
+    parser: { syntax: 'typescript', decorators: true },
+    transform: { legacyDecorator: true, decoratorMetadata: true },
+  },
+});
+
 export default defineConfig({
-  plugins: [
-    swc.vite({
-      module: { type: 'es6' },
-      jsc: {
-        target: 'es2023',
-        parser: { syntax: 'typescript', decorators: true },
-        transform: { legacyDecorator: true, decoratorMetadata: true },
-      },
-    }),
-  ],
   test: {
-    environment: 'node',
-    include: ['test/**/*.test.ts'],
-    // Loads .env.example into process.env, so the schema every deployable
-    // validates against is checked against the file developers actually copy.
-    setupFiles: ['./test/support/env.setup.ts'],
-    // Nest apps bind an HTTP server per suite; running files in one process
-    // keeps port and OTel-provider state from interleaving.
-    pool: 'forks',
+    // Stopping four containers is slower than Vitest's 10s default, and a
+    // teardown that times out leaves them running on the developer's machine.
+    teardownTimeout: 120_000,
+    projects: [
+      {
+        plugins: [swcPlugin],
+        test: {
+          name: 'unit',
+          environment: 'node',
+          include: ['test/**/*.test.ts'],
+          exclude: ['test/integration/**'],
+          // Loads .env.example into process.env, so the schema every deployable
+          // validates against is checked against the file developers actually copy.
+          setupFiles: ['./test/support/env.setup.ts'],
+          // Nest apps bind an HTTP server per suite; running files in one process
+          // keeps port and OTel-provider state from interleaving.
+          pool: 'forks',
+        },
+      },
+      {
+        plugins: [swcPlugin],
+        test: {
+          name: 'integration',
+          environment: 'node',
+          include: ['test/integration/**/*.integration.test.ts'],
+          globalSetup: ['./test/setup/global-setup.ts'],
+          setupFiles: ['./test/setup/integration.setup.ts'],
+          pool: 'forks',
+          // One store, one truth: two files migrating the same database or
+          // draining the same consumer group would race each other.
+          fileParallelism: false,
+          // Pulling and starting four images is minutes on a cold cache.
+          hookTimeout: 300_000,
+          testTimeout: 60_000,
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
@@ -42,6 +78,13 @@ export default defineConfig({
         // asserting on the framework itself.
         'src/main.ts',
         'src/telemetry/otel.ts',
+        'src/**/*.module.ts',
+        // CLI entrypoints. Like `main.ts` they are a `await run(...)` at module
+        // scope; their behaviour is `runDatabaseCli` plus the guard, both of
+        // which are covered, and the wiring is proved by `pnpm db:migrate`
+        // and the migration integration test.
+        'src/infra/database/scripts/**',
+        'src/infra/database/data-source.cli.ts',
         // Domain module folders are empty stubs until their own prompts.
         'src/modules/**',
       ],

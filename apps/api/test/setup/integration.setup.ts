@@ -1,0 +1,63 @@
+/**
+ * Points `apiEnvSchema` at the Testcontainers stores before any test boots the app.
+ *
+ * `.env.example` is loaded first, exactly as the unit suite does, so every key
+ * the schema requires is present and the file stays validated on every run. The
+ * store keys are then overwritten with the container's addresses.
+ *
+ * Two of the example's values are deliberately *removed* rather than replaced:
+ *
+ *  - `DATABASE_SSL_CA_PATH` — the container's Postgres speaks plaintext, and
+ *    handing TypeORM a CA would make it demand a TLS handshake that cannot
+ *    happen.
+ *  - `OPENSEARCH_TLS_REJECT_UNAUTHORIZED` is set to `true`: the harness runs
+ *    OpenSearch with security off, so there is no self-signed certificate to
+ *    forgive and no reason to leave verification disabled in a test.
+ */
+
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { inject } from 'vitest';
+
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const exampleEnvPath = resolve(packageRoot, '.env.example');
+
+if (!existsSync(exampleEnvPath)) {
+  throw new Error(
+    `Expected ${exampleEnvPath} to exist; the API env contract is validated against it.`,
+  );
+}
+
+process.loadEnvFile(exampleEnvPath);
+
+const stores = inject('stores');
+
+process.env['NODE_ENV'] = 'test';
+// Every request would otherwise print a full req/res object and bury the
+// assertions; `fatal` keeps the logger wired without emitting on a passing run.
+process.env['LOG_LEVEL'] = 'fatal';
+
+process.env['DATABASE_URL'] = stores.postgres.url;
+delete process.env['DATABASE_SSL_CA_PATH'];
+
+process.env['REDIS_URL'] = stores.redis.url;
+
+process.env['CASSANDRA_CONTACT_POINTS'] = stores.cassandra.contactPoints;
+process.env['CASSANDRA_PORT'] = String(stores.cassandra.port);
+process.env['CASSANDRA_LOCAL_DATACENTER'] = stores.cassandra.localDatacenter;
+process.env['CASSANDRA_USERNAME'] = stores.cassandra.username;
+process.env['CASSANDRA_PASSWORD'] = stores.cassandra.password;
+process.env['CASSANDRA_KEYSPACE_CORE'] = stores.cassandra.keyspaces.core;
+process.env['CASSANDRA_KEYSPACE_SOCIAL'] = stores.cassandra.keyspaces.social;
+process.env['CASSANDRA_KEYSPACE_GAME'] = stores.cassandra.keyspaces.game;
+process.env['CASSANDRA_KEYSPACE_ANALYTICS'] = stores.cassandra.keyspaces.analytics;
+
+process.env['OPENSEARCH_URL'] = stores.opensearch.url;
+process.env['OPENSEARCH_USERNAME'] = stores.opensearch.username;
+process.env['OPENSEARCH_PASSWORD'] = stores.opensearch.password;
+process.env['OPENSEARCH_TLS_REJECT_UNAUTHORIZED'] = 'true';
+// A prefix per worker, so two test files indexing at the same time cannot see
+// each other's documents.
+process.env['OPENSEARCH_INDEX_PREFIX'] = `jeiger_test_${process.pid}`;

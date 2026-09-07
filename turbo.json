@@ -26,6 +26,11 @@
       "description": "Unit tests (Vitest).",
       "dependsOn": ["^build"]
     },
+    "test:integration": {
+      "description": "Integration tests against Testcontainers (Postgres, Redis, Cassandra, OpenSearch). Requires Docker.",
+      "dependsOn": ["^build"],
+      "cache": false
+    },
     "test:cov": {
       "description": "Unit tests with coverage. apps/api enforces the 80% floor (CLAUDE.md).",
       "dependsOn": ["^build"],
@@ -37,11 +42,13 @@
       "cache": false
     },
     "db:migrate": {
-      "description": "Apply database migrations. Never cached.",
+      "description": "Apply database migrations. Never cached; needs the compiled CLI.",
+      "dependsOn": ["build"],
       "cache": false
     },
     "db:seed": {
-      "description": "Seed reference data. Never cached.",
+      "description": "Seed reference data. Never cached; needs the compiled CLI.",
+      "dependsOn": ["build"],
       "cache": false
     }
   }
