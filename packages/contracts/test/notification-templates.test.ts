@@ -14,10 +14,15 @@ import {
   type NotificationChannel,
 } from '../src/notifications.js';
 
-/** The seven Account templates the P09 prompt names, in its order. */
-const P09_ACCOUNT_KEYS = [
+/**
+ * The Account family in catalogue order: the seven the P09 prompt names, plus
+ * `account.password_reset`, which P10 added because PRD AUTH-3 requires a reset
+ * and feature map §32's example list happens not to mention it.
+ */
+const ACCOUNT_KEYS = [
   'account.registration',
   'account.verification',
+  'account.password_reset',
   'account.otp',
   'account.security_alert',
   'account.deletion',
@@ -60,9 +65,9 @@ describe('NOTIFICATION_TEMPLATES', () => {
     }
   });
 
-  it('is exactly the seven Account templates P09 names, and no more', () => {
+  it('is exactly the Account family, and no more', () => {
     expect(templatesInCategory('account').map((definition) => definition.key)).toEqual(
-      P09_ACCOUNT_KEYS,
+      ACCOUNT_KEYS,
     );
   });
 
@@ -93,9 +98,9 @@ describe('NOTIFICATION_TEMPLATES', () => {
 });
 
 describe('placeholder and transactional flags', () => {
-  it('marks exactly the Account family as implemented by P09', () => {
+  it('marks exactly the Account family as implemented', () => {
     const implemented = NOTIFICATION_TEMPLATES.filter((definition) => !definition.placeholder);
-    expect(implemented.map((definition) => definition.key)).toEqual(P09_ACCOUNT_KEYS);
+    expect(implemented.map((definition) => definition.key)).toEqual(ACCOUNT_KEYS);
   });
 
   it('marks exactly the Account family transactional', () => {
@@ -103,7 +108,7 @@ describe('placeholder and transactional flags', () => {
     // preference, so widening it by accident would resurrect messages a user
     // switched off.
     const transactional = NOTIFICATION_TEMPLATES.filter((definition) => definition.transactional);
-    expect(transactional.map((definition) => definition.key)).toEqual(P09_ACCOUNT_KEYS);
+    expect(transactional.map((definition) => definition.key)).toEqual(ACCOUNT_KEYS);
   });
 
   it('gives a placeholder no variables — its payload belongs to the prompt that writes it', () => {

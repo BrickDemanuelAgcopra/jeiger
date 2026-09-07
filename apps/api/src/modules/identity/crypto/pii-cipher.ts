@@ -1,0 +1,112 @@
+/**
+ * Column-level encryption for PII (PDD §15, CLAUDE.md Security).
+ *
+ * **Why application-level and not pgcrypto.** With pgcrypto the key travels in
+ * the SQL statement, which means it lands in `pg_stat_statements`, in the
+ * server's own log when a statement is slow enough to be logged, and in the
+ * memory of a process JEIGER does not control. Encrypting in the API means the
+ * database server never sees a key or a plaintext, so a stolen backup, a
+ * replica and a `SELECT *` by a support engineer all yield the same thing:
+ * bytes.
+ *
+ * **The envelope.** `version(1) || iv(12) || tag(16) || ciphertext`, stored in a
+ * `bytea`. The version byte is there from the first row so a future algorithm
+ * change is a decode branch rather than an un-decryptable table.
+ *
+ * **AAD is the column's name.** `users.email` is authenticated alongside the
+ * ciphertext but not stored, so a value lifted from one column and pasted into
+ * another fails to decrypt rather than silently succeeding. It costs nothing
+ * and it is what turns "someone can write to the database" from "someone can
+ * swap two users' addresses" into "someone can corrupt a row".
+ *
+ * The one thing this file cannot do is answer "which user has this address?" —
+ * AES-GCM is randomised, so the same address encrypts differently every time.
+ * That is what `blind-index.ts` is for.
+ */
+
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+
+import { Injectable } from '@nestjs/common';
+
+import { PII_ENVELOPE_VERSION, PII_IV_BYTES, PII_TAG_BYTES } from '../identity.constants.js';
+import { KeyMaterial } from './key-material.js';
+
+const ALGORITHM = 'aes-256-gcm';
+
+/**
+ * The column a ciphertext belongs to, used as additional authenticated data.
+ *
+ * A closed union rather than a free string: a typo would produce a value that
+ * encrypts fine and can never be decrypted by the code that reads the column.
+ */
+export type PiiField = 'users.email' | 'users.phone';
+
+/** Raised when a ciphertext cannot be authenticated. */
+export class PiiDecryptionError extends Error {
+  constructor(field: PiiField, reason: string) {
+    super(`Could not decrypt ${field}: ${reason}`);
+    this.name = 'PiiDecryptionError';
+  }
+}
+
+@Injectable()
+export class PiiCipher {
+  constructor(private readonly keys: KeyMaterial) {}
+
+  /** Encrypt one value for one column. */
+  encrypt(field: PiiField, plaintext: string): Buffer {
+    const iv = randomBytes(PII_IV_BYTES);
+    const cipher = createCipheriv(ALGORITHM, this.keys.encryption, iv, {
+      authTagLength: PII_TAG_BYTES,
+    });
+    cipher.setAAD(Buffer.from(field, 'utf8'));
+
+    const body = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    return Buffer.concat([Buffer.from([PII_ENVELOPE_VERSION]), iv, cipher.getAuthTag(), body]);
+  }
+
+  /**
+   * Decrypt one value.
+   *
+   * Throws rather than returning `null` on a failure: a tampered or
+   * wrong-column ciphertext is not a missing value, and a caller that treated
+   * it as one would show a user's page with a blank email address instead of
+   * reporting that something is badly wrong.
+   */
+  decrypt(field: PiiField, envelope: Buffer): string {
+    if (envelope.length < 1 + PII_IV_BYTES + PII_TAG_BYTES) {
+      throw new PiiDecryptionError(field, 'envelope is too short to contain an IV and a tag');
+    }
+
+    const version = envelope[0];
+    if (version !== PII_ENVELOPE_VERSION) {
+      throw new PiiDecryptionError(field, `unknown envelope version ${String(version)}`);
+    }
+
+    const iv = envelope.subarray(1, 1 + PII_IV_BYTES);
+    const tag = envelope.subarray(1 + PII_IV_BYTES, 1 + PII_IV_BYTES + PII_TAG_BYTES);
+    const body = envelope.subarray(1 + PII_IV_BYTES + PII_TAG_BYTES);
+
+    const decipher = createDecipheriv(ALGORITHM, this.keys.encryption, iv, {
+      authTagLength: PII_TAG_BYTES,
+    });
+    decipher.setAAD(Buffer.from(field, 'utf8'));
+    decipher.setAuthTag(tag);
+
+    try {
+      return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8');
+    } catch (error) {
+      // GCM's own message ("Unsupported state or unable to authenticate data")
+      // says nothing useful; the field and the fact of failure do.
+      throw new PiiDecryptionError(
+        field,
+        error instanceof Error ? error.message : 'authentication failed',
+      );
+    }
+  }
+
+  /** Decrypt a nullable column without every call site writing the same guard. */
+  decryptOptional(field: PiiField, envelope: Buffer | null): string | null {
+    return envelope === null ? null : this.decrypt(field, envelope);
+  }
+}

@@ -101,8 +101,8 @@ x-store-env: &store-env
 x-third-party-env: &third-party-env
   JWT_ISSUER: http://localhost:3001
   JWT_AUDIENCE: jeiger
-  JWT_ACCESS_TTL_SECONDS: '900'
-  JWT_REFRESH_TTL_SECONDS: '2592000'
+  # Token lifetimes come from the `config` table, not the environment
+  # (`security.access_token_ttl_minutes`, `security.refresh_token_ttl_days`).
   JWT_ED25519_PRIVATE_KEY_PATH: /run/secrets/jwt.key
   JWT_ED25519_PUBLIC_KEY_PATH: /run/secrets/jwt.pub
   PII_ENCRYPTION_KEY_PATH: /run/secrets/pii.key

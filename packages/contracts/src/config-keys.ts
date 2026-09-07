@@ -27,6 +27,12 @@
 
 import { z } from 'zod';
 import type { ConfigScopeKind } from './config-scope.js';
+import { FLAG_PLATFORMS } from './flags.js';
+import {
+  ClientPlatformSchema,
+  PASSWORD_MIN_LENGTH_FLOOR,
+  RegistrationCountryRuleSchema,
+} from './identity.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { CurrencyCodeSchema } from './primitives.js';
 
@@ -856,10 +862,67 @@ const notificationKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Registration availability — feature map §1, row 1:
+ * "Enable/disable registration by country & platform; registration config"
+ * ---------------------------------------------------------------------------
+ */
+
+const authKeys = [
+  define({
+    key: 'auth.registration_enabled',
+    schema: z.boolean(),
+    // On. A platform that ships with registration closed is a platform nobody
+    // can join; the row exists so it can be closed during an incident.
+    default: true,
+    scope: 'brand',
+    source: 'Feature map §1 ("Enable/disable registration by country & platform")',
+    description: 'Master switch for self-service account registration.',
+  }),
+  define({
+    key: 'auth.registration_countries',
+    schema: RegistrationCountryRuleSchema,
+    // `all`, because the alternative is guessing a launch market list. P15
+    // brings the geo rules engine and P13 the eligibility rules; both write
+    // this row rather than replacing it.
+    default: { mode: 'all' as const, countries: [] },
+    scope: 'region',
+    source: 'Feature map §1 ("by country"); PRD AUTH-7 (country restrictions)',
+    description:
+      'Which countries may register: every country, an allow-list, or a deny-list. ' +
+      'A caller whose country cannot be determined is treated as not matching the list.',
+  }),
+  define({
+    key: 'auth.registration_platforms',
+    schema: z.array(ClientPlatformSchema).min(1).max(FLAG_PLATFORMS.length),
+    // All three. Same reasoning as the country rule, and `min(1)` because a
+    // platform list of zero is `auth.registration_enabled = false` written in a
+    // way nobody would find.
+    default: [...FLAG_PLATFORMS],
+    scope: 'brand',
+    source: 'Feature map §1 ("by platform"); platform values from FLAG_PLATFORMS',
+    description: 'Which client platforms may register. A caller stating no platform is allowed.',
+  }),
+  define({
+    key: 'auth.require_verified_email_for_login',
+    schema: z.boolean(),
+    // Off — ADR-017 working default, recorded as PRD §12 question 17. Neither
+    // the PRD nor feature map §1 says whether an unverified address may sign
+    // in. Off is the reversible choice: turning it on later locks out accounts
+    // whose verification mail bounced, and until P12 ships support-assisted
+    // recovery there is no way back for them.
+    default: false,
+    scope: 'brand',
+    source: 'PRD AUTH-3 (email verification) — ADR-017 working default; no documented rule',
+    description: 'Refuse login until the account email address has been verified.',
+  }),
+] as const;
+
 const securityKeys = [
   define({
     key: 'security.password_min_length',
-    schema: z.int().min(8),
+    schema: z.int().min(PASSWORD_MIN_LENGTH_FLOOR),
     default: 12,
     scope: 'global',
     source:
@@ -892,6 +955,33 @@ const securityKeys = [
       'Feature map §38 ("security"); PRD AUTH-4 — ADR-014 working default, on, because the admin surface reaches every user record',
     description: 'Require second-factor authentication for anyone holding an internal admin role.',
   }),
+  define({
+    key: 'security.email_verification_ttl_hours',
+    schema: z.int().positive().max(168),
+    // 24. The `account.verification` template already promises the reader an
+    // `expiresInHours`, so the number has to exist somewhere; a day is long
+    // enough to survive a delayed mail queue and short enough that a link left
+    // in an inbox is not a standing credential. Capped at a week for the same
+    // reason `security.access_token_ttl_minutes` is capped at an hour: the word
+    // "expiring" in PDD §15 has to keep meaning something.
+    default: 24,
+    scope: 'brand',
+    source:
+      'PRD AUTH-3; the `expiresInHours` variable of the `account.verification` template ' +
+      '(NOTIFICATION_TEMPLATES) — ADR-017 working default',
+    description: 'How long an email-verification link stays valid.',
+  }),
+  define({
+    key: 'security.password_reset_ttl_minutes',
+    schema: z.int().positive().max(1_440),
+    // 60. Shorter than verification by an order of magnitude and deliberately:
+    // a reset link is a full account takeover if it is intercepted, whereas a
+    // verification link only confirms an address its holder already receives.
+    default: 60,
+    scope: 'brand',
+    source: 'PRD AUTH-3 (password reset); PDD §15 (single-use, expiring) — ADR-017 working default',
+    description: 'How long a password-reset link stays valid.',
+  }),
 ] as const;
 
 /** Every configuration key JEIGER knows about. */
@@ -915,6 +1005,7 @@ export const CONFIG_KEYS = [
   ...taxKeys,
   ...platformOperationsKeys,
   ...notificationKeys,
+  ...authKeys,
   ...securityKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 

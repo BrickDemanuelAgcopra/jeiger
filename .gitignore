@@ -28,6 +28,11 @@ playwright-report/
 # Locally generated TLS material for infra/local (minted by `pnpm infra:up`)
 infra/local/certs/
 
+# Local identity key material for apps/api (minted by `pnpm --filter api keys:dev`).
+# The whole directory, so the public halves are not committed either — a tracked
+# jwt.pub is the one an inattentive deployment ends up trusting.
+apps/api/.keys/
+
 # Secrets & keys
 *.pem
 *.key

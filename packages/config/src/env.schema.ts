@@ -126,10 +126,18 @@ export const storageEnv = {
 export const authEnv = {
   JWT_ISSUER: z.url(),
   JWT_AUDIENCE: z.string().min(1),
-  /** Short-lived access tokens; seconds. */
-  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3_600),
-  /** Rotating refresh tokens with reuse detection; seconds. */
-  JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().min(3_600),
+  /*
+   * Token lifetimes are deliberately NOT here. They are product rules an
+   * administrator tunes, so PDD §21 puts them in the `config` table:
+   * `security.access_token_ttl_minutes` and `security.refresh_token_ttl_days`,
+   * catalogued in `@jeiger/contracts` by TASK-007 and read by TASK-010's
+   * identity module. `JWT_ACCESS_TTL_SECONDS` / `JWT_REFRESH_TTL_SECONDS` were
+   * declared here in TASK-002, before that catalogue existed, and were removed
+   * in TASK-010 when the implementation showed nothing read them — a variable
+   * that is declared, documented and ignored is exactly the drift this file's
+   * header exists to prevent, and two sources for one number eventually
+   * disagree.
+   */
   /** Ed25519 signing keys — a path to mounted key material, never the key. */
   JWT_ED25519_PRIVATE_KEY_PATH: keyPath(),
   JWT_ED25519_PUBLIC_KEY_PATH: keyPath(),

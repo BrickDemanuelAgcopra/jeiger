@@ -103,6 +103,20 @@ const accountTemplates = [
     placeholder: false,
   }),
   define({
+    key: 'account.password_reset',
+    category: 'account',
+    description: 'Single-use password-reset link (AUTH-3).',
+    // Feature map §32 lists the Account family's examples and this is not among
+    // them, but PRD AUTH-3 requires password reset and a reset with no way to
+    // send the link is not a feature. Added by P10, which is the prompt that
+    // fires it.
+    source: 'PRD AUTH-3 ("password reset"); P10 prompt ("verification + reset via P09 templates")',
+    channels: ['email'],
+    variables: ['displayName', 'resetUrl', 'expiresInMinutes'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
     key: 'account.otp',
     category: 'account',
     description:
