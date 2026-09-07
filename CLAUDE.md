@@ -105,6 +105,24 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   **a dimension the context cannot answer does not match**. Every failure resolves a flag off. `/admin/flags`
   is `@AdminOnly()` and audited; `/flags/evaluate` is public and returns resolved booleans only.
 
+- **Notifications (`modules/notification`, TASK-009).** Everything JEIGER tells anyone goes through
+  `NotificationsService.trigger({templateKey, recipients, variables, idempotencyKey})` — `@Global()`,
+  one method, so inject it and import nothing. It **enqueues and returns**; a caller never waits on a
+  provider. The catalogue (`packages/contracts/src/notification-templates.ts`) is the only place a
+  template key exists, and a new trigger means a catalogue entry, then a row seeded **off and empty**
+  by `insertTemplateDefaults`, then copy written through `/admin/notifications/templates` (versioned,
+  audited). Never read `notification_templates`, `notification_preferences`, `suppression_list` or
+  `inbox_items` from another module. Two rules decide whether anything is sent: **suppression always
+  wins**, and **a preference wins unless the catalogue marks the template `transactional`** (only the
+  Account family is). Every refusal — suppressed, throttled, capped, opted out, no template, no
+  address, out of audience — is a `notification_log` row, so "why did this user not get it?" is
+  answerable. Rendering is Handlebars then MJML and happens at _dispatch_, so a channel job carries
+  finished text. Provider order is `notification.email_provider_order` filtered to the adapters whose
+  credentials exist; SMS is Twilio in production and a console sink everywhere else. `api-core`
+  triggers, `notification-worker` delivers: `NotificationModule.forRoot({processors})` is the split,
+  and its `BullModule.registerQueue` is what makes a `@Processor()` an actual BullMQ worker — without
+  it every job waits forever and nothing says so.
+
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

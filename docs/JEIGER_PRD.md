@@ -428,9 +428,35 @@ Add/claim business → verify → add products → mark "available as venue" wit
    `ai_photo_feedback` and the region is `targeting.countries`; a key per region cannot express a rollout,
    multiplies with every new market, and would need a deploy to enter one.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015)
+14. PDD §12 and feature map §32 give users "per-category email/push/SMS/inbox toggles", and PDD §12
+   also routes verification links, OTPs and security alerts through the same engine. Can a user
+   switch off a message the product needs them to receive? And does a suppression — a bounce, a
+   complaint, an unsubscribe — obey the same rule as a preference? *(Raised by TASK-009 while
+   implementing `modules/notification`. Working answer in
+   `docs/adr/ADR-016-notification-engine.md`: no and no. **Suppression always wins**, transactional
+   included, because continuing to send to an address that complained is what gets a sending domain
+   blocklisted. **Preferences win except for the seven Account templates**, which are marked
+   `transactional` in the catalogue — a verification link the user cannot receive makes the account
+   unverifiable.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11) and `docs/adr/ADR-015-feature-flags.md` (questions 12–13); keys are the PDD §21 configuration keys.
+15. Feature map §32 lists a "suppression list" under compliance and gives it no columns. Does it hold
+   the address? *(Raised by TASK-009. Working answer in ADR-016: no — it holds a SHA-256 of the
+   normalised address, and a database CHECK constraint refuses anything else. Every question the list
+   answers is an exact-address lookup, so a hash suffices, and a Cassandra keyspace and a
+   mail-provider log then never hold an email address. The cost is that the Super Admin can *check*
+   an address but not browse the list by one.)*
+
+16. Neither PDD §12 nor feature map §32 states a retention period for `notification_log` or for a
+   read in-app inbox item. How long is each kept? *(Raised by TASK-009. Working answer in ADR-016:
+   the delivery log has **no TTL** — silently expiring evidence of what was sent is not a default
+   worth guessing, and P89 owns retention across the Cassandra keyspaces and can `ALTER` the table
+   when the number exists. A *read* inbox item is kept `notification.inbox_retention_days = 365`; an
+   unread one is never swept, because expiring it would make the product forget to tell someone
+   something.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13) and `docs/adr/ADR-016-notification-engine.md` (questions 14–16); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -447,8 +473,11 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 11 | **No key is catalogued.** The design system ships the imported mechanism as an *overridable default*: the column count derives from a 220px minimum column width, with a 2/3/4/5 ladder available as an override. `MasonryGrid` takes the ladder as a prop and writes it to CSS custom properties, so P23 can supply live values with no change to `packages/ui`. Nothing is added to `CONFIG_KEYS` until the documents name a key — inventing one would ship an answer to a product question as behaviour. | `masonryDefaults` (`packages/ui/src/tokens.ts`); `docs/adr/ADR-012-design-system.md` |
 | 12 | **Derived, and only where it is unambiguous.** Each `FLAG_KEYS` entry carries `gates: FeatureKey[]`, populated for the nine flags whose name and a feature key are plainly the same capability (`date_events`→`event.create.date`, `rps_challenge`→`rps.challenge`, `gift_this`→`gift.send`, `hybrid_events`→`event.hybrid`, `member_dues`→`group.dues`, `travel_mode`→`geo.travel_mode`, `ai_assistant`→`ai.assistant`, `menu_vision`→`menu_vision`, `ai_photo_feedback`→`photo.insights`) and left empty for the other eleven. `can()` step 1 is `flags.allowsFeature(key, ctx)`: false when any gating flag is off, true when none gates the key. Targeting applies to every state but `disabled`; it is AND across dimensions and OR within one, and a dimension the context cannot answer does **not** match, so an unknown country cannot slip past a regional restriction. | `FLAG_KEYS.gates` (`packages/contracts/src/flag-keys.ts`) + ADR-015 |
 | 13 | **No.** The key is `ai_photo_feedback`; the region is `targeting.countries: ['US']`. A key per region cannot express a rollout, multiplies with every new market, and would need a deploy to enter one — which is what the targeting column exists to avoid. | `feature_flags.targeting_json` + ADR-015 |
+| 14 | **Suppression always wins; preferences win except for a transactional template.** A bounce, a complaint or an unsubscribe stops the message whatever the template says. The seven Account templates are marked `transactional` in the catalogue and ignore the category toggle, because a verification link the user cannot receive makes the account unverifiable and an OTP is the second factor of a login in progress. Every other template honours the toggle. | `NOTIFICATION_TEMPLATES[].transactional`; `suppression_list` + ADR-016 |
+| 15 | **The suppression list holds a SHA-256, never an address.** `suppression_list(channel, address_hash)` with a CHECK constraint refusing anything but 64 hex characters; the same hash is in the unsubscribe token and in `notification_log.address_hash`. The Super Admin can check one address and cannot browse the list by address. | `suppression_list.address_hash` + ADR-016 |
+| 16 | **The delivery log has no TTL; a read inbox item is kept 365 days.** Expiring evidence of what was sent is not a default worth guessing, so `notification_log` sets `default_time_to_live = 0` and P89 sets a real number when one exists. An *unread* inbox item is never swept. | `notification.inbox_retention_days = 365`; `notification_log` (no TTL) + ADR-016 |
 
-Superseding one of these is a config write plus an amendment to ADR-009 — the question stays in this section with its resolution.
+Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 
 ## 13. Glossary
 | Term | Meaning |
