@@ -14,6 +14,8 @@
  * the same instant and knock it over again.
  */
 
+import { createHash } from 'node:crypto';
+
 import type { JobsOptions } from 'bullmq';
 
 export interface StandardJobOptionsInput {
@@ -22,6 +24,9 @@ export interface StandardJobOptionsInput {
    * that already exists, so a retried HTTP request or a redelivered domain
    * event enqueues once — which is the property at-least-once delivery
    * (ADR-003) forces every consumer to have.
+   *
+   * Free-form: it goes through {@link jobIdFor}, which is what makes a key
+   * containing `:` safe. Read that function before changing anything here.
    */
   readonly idempotencyKey?: string;
   /** Override for jobs whose failure is cheaper to abandon than to retry. */
@@ -42,6 +47,40 @@ export const DEFAULT_BACKOFF_JITTER = 0.5;
 export const KEEP_COMPLETED = { age: 24 * 60 * 60, count: 1_000 } as const;
 export const KEEP_FAILED = { age: 7 * 24 * 60 * 60, count: 10_000 } as const;
 
+/**
+ * Longest human-readable part of a job id. The hash below keeps it unambiguous.
+ */
+const JOB_ID_READABLE_MAX = 100;
+
+/**
+ * Turn an idempotency key into a job id BullMQ will accept.
+ *
+ * BullMQ reserves `:` in a custom job id, and the way it reserves it is worse
+ * than a rejection: `Job.addJob` throws "Custom Id cannot contain :" *unless*
+ * the id splits into exactly three colon-separated parts, in which case it is
+ * taken for a legacy repeatable-job key. A key like `notif:verify:<uuid>` is
+ * therefore accepted, stored, and **never processed** — the job sits in the
+ * queue and nothing says why. (Found by
+ * `notification-pipeline.integration.test.ts`, which is why that test sends a
+ * real email rather than asserting on a mock.)
+ *
+ * An idempotency key is a caller's own vocabulary — a domain event name, an
+ * entity id, a template key — and colons are the natural separator in all
+ * three, so sanitising here rather than asking every module to remember is the
+ * only arrangement that stays true.
+ *
+ * The result is the readable key with every character BullMQ or Redis reserves
+ * replaced, plus a short hash of the *original*: without the hash,
+ * `event:sent` and `event-sent` would become the same job and one of the two
+ * would silently not happen. The `h` prefix on the hash also guarantees the id
+ * is never all digits, which BullMQ rejects separately.
+ */
+export function jobIdFor(idempotencyKey: string): string {
+  const readable = idempotencyKey.replace(/[^A-Za-z0-9._-]/gu, '-').slice(0, JOB_ID_READABLE_MAX);
+  const digest = createHash('sha256').update(idempotencyKey).digest('hex').slice(0, 12);
+  return `${readable}.h${digest}`;
+}
+
 export function standardJobOptions(input: StandardJobOptionsInput = {}): JobsOptions {
   return {
     attempts: input.attempts ?? DEFAULT_JOB_ATTEMPTS,
@@ -52,7 +91,7 @@ export function standardJobOptions(input: StandardJobOptionsInput = {}): JobsOpt
     },
     removeOnComplete: { ...KEEP_COMPLETED },
     removeOnFail: { ...KEEP_FAILED },
-    ...(input.idempotencyKey === undefined ? {} : { jobId: input.idempotencyKey }),
+    ...(input.idempotencyKey === undefined ? {} : { jobId: jobIdFor(input.idempotencyKey) }),
     ...(input.delay === undefined ? {} : { delay: input.delay }),
     ...(input.priority === undefined ? {} : { priority: input.priority }),
   };
@@ -69,6 +108,6 @@ export function deadLetterJobOptions(idempotencyKey?: string): JobsOptions {
     attempts: 1,
     removeOnComplete: false,
     removeOnFail: false,
-    ...(idempotencyKey === undefined ? {} : { jobId: idempotencyKey }),
+    ...(idempotencyKey === undefined ? {} : { jobId: jobIdFor(idempotencyKey) }),
   };
 }

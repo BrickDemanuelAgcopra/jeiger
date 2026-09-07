@@ -15,6 +15,7 @@ import { isFinalAttempt, JeigerWorkerHost } from '../../src/infra/queue/base.pro
 import {
   DEFAULT_JOB_ATTEMPTS,
   deadLetterJobOptions,
+  jobIdFor,
   standardJobOptions,
 } from '../../src/infra/queue/job-options.js';
 import { deadLetterQueueName, QUEUE_NAMES } from '../../src/infra/queue/queue.constants.js';
@@ -61,7 +62,9 @@ describe('standardJobOptions', () => {
   it('turns an idempotency key into the job id', () => {
     // BullMQ refuses a second job with an existing id, which is what makes a
     // redelivered domain event enqueue exactly once.
-    expect(standardJobOptions({ idempotencyKey: 'settle-evt-1' }).jobId).toBe('settle-evt-1');
+    expect(standardJobOptions({ idempotencyKey: 'settle-evt-1' }).jobId).toBe(
+      jobIdFor('settle-evt-1'),
+    );
   });
 
   it('omits jobId, delay and priority entirely when not asked for', () => {
@@ -81,6 +84,44 @@ describe('standardJobOptions', () => {
   });
 });
 
+describe('jobIdFor', () => {
+  it('keeps a simple key readable, and appends a hash', () => {
+    expect(jobIdFor('settle-evt-1')).toMatch(/^settle-evt-1\.h[0-9a-f]{12}$/u);
+  });
+
+  it('never emits a colon', () => {
+    // BullMQ throws "Custom Id cannot contain :" — *unless* the id splits into
+    // exactly three colon-separated parts, in which case it is taken for a
+    // legacy repeatable-job key and the job is accepted and never processed.
+    // That silent case is why this function exists.
+    expect(jobIdFor('notif:verify:3f2504e0')).not.toContain(':');
+    expect(jobIdFor('a:b')).not.toContain(':');
+  });
+
+  it('distinguishes keys that sanitise to the same readable part', () => {
+    // Without the hash, `event:sent` and `event-sent` would be one job and one
+    // of the two notifications would silently not happen.
+    expect(jobIdFor('event:sent')).not.toBe(jobIdFor('event-sent'));
+    expect(jobIdFor('event:sent').split('.')[0]).toBe(jobIdFor('event-sent').split('.')[0]);
+  });
+
+  it('is deterministic, which is the whole point of an idempotency key', () => {
+    expect(jobIdFor('notif:x')).toBe(jobIdFor('notif:x'));
+  });
+
+  it('is never all digits, which BullMQ rejects separately', () => {
+    expect(jobIdFor('12345')).toMatch(/[a-z]/u);
+  });
+
+  it('bounds the readable half so a long key cannot make an unbounded Redis key', () => {
+    expect(jobIdFor('x'.repeat(1_000)).length).toBeLessThanOrEqual(100 + 2 + 12);
+  });
+
+  it('replaces every character outside the safe set', () => {
+    expect(jobIdFor('a b/c#d?e')).toMatch(/^a-b-c-d-e\.h[0-9a-f]{12}$/u);
+  });
+});
+
 describe('deadLetterJobOptions', () => {
   it('never retries and never evicts', () => {
     const options = deadLetterJobOptions('k');
@@ -90,7 +131,7 @@ describe('deadLetterJobOptions', () => {
     // evidence that a settlement never happened.
     expect(options).toMatchObject({ attempts: 1, removeOnComplete: false, removeOnFail: false });
     expect(options).not.toHaveProperty('backoff');
-    expect(options.jobId).toBe('k');
+    expect(options.jobId).toBe(jobIdFor('k'));
   });
 });
 
