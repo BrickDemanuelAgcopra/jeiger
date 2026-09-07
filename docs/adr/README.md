@@ -19,6 +19,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-014](ADR-014-central-settings.md)        | Central settings: derived key names, working defaults, security floors  | Accepted |
 | [ADR-015](ADR-015-feature-flags.md)           | Feature flags: flag ↔ feature-key mapping, state and targeting rules    | Accepted |
 | [ADR-016](ADR-016-notification-engine.md)     | Notifications: transactional bypass, hashed suppression, channel queues | Accepted |
+| [ADR-017](ADR-017-identity-and-sessions.md)   | Identity: blind-indexed PII, refresh-token families, derived `kid`      | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 

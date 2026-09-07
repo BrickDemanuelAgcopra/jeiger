@@ -123,6 +123,24 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   and its `BullModule.registerQueue` is what makes a `@Processor()` an actual BullMQ worker — without
   it every job waits forever and nothing says so.
 
+- **Identity (`modules/identity`, TASK-010).** Who a request is comes from the global `JwtAuthGuard`, which
+  puts a `Principal` (`id`, `userType`, `status`, `emailVerified`, `sessionId`, `roles`) on `request.user`;
+  read it with `@CurrentUser()`. No module injects anything from this folder — the one exported service,
+  `IdentityService.authenticate()`, exists for the guard. Never read `users`, `user_credentials`,
+  `user_sessions`, `refresh_tokens`, `user_devices` or `user_tokens` from another module.
+  **Email and phone are a column pair**: an AES-256-GCM `*_encrypted bytea` (AAD = the column name) plus a
+  keyed `*_index` blind index that is the only way to look an account up — so `findByEmail` goes through
+  `UserStore` and nothing else decrypts. All four keys are HKDF subkeys of one mounted file
+  (`PII_ENCRYPTION_KEY_PATH`); a clean checkout runs `pnpm --filter api keys:dev` once, and key material is a
+  **boot-time** dependency (unlike a store, a missing signing key is a deployment that can never work).
+  **A session is a refresh-token family**: rotation on every use, and a token presented twice revokes the
+  whole family — because there is no way to tell the legitimate client from whoever else holds a copy. That
+  revocation must commit _outside_ the transaction that rejects the request. Revocation is also a Redis
+  marker the guard checks per request, so revoke-all is immediate; it **fails open** on an unreachable
+  Redis, bounded by the access-token TTL. Access tokens are Ed25519 JWTs whose `kid` is derived from the
+  key, so rotation is a volume remount; they carry identity and nothing that goes stale. Argon2id
+  parameters are constants (a security control, like the throttle buckets); `security.password_min_length`
+  and the `auth.registration_*` rules are config rows, and no code branches on a country name.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

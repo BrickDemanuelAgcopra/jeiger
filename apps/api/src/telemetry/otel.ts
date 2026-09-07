@@ -40,12 +40,45 @@ import {
 import { z } from 'zod';
 
 /**
+ * Packages the ESM loader hook must not rewrite.
+ *
+ * `import-in-the-middle` re-exports every binding of a module it wraps, which
+ * turns a *circular* ESM package into an access before initialisation.
+ * `@getbrevo/brevo` 6.0.3 is exactly that shape — `errors/index.mjs` and
+ * `errors/BrevoTimeoutError.mjs` import each other, and under the hook the
+ * subclass evaluates before its base class exists:
+ *
+ * ```
+ * ReferenceError: Cannot access 'BrevoError' before initialization
+ * ```
+ *
+ * That crashed `api-core` and `notification-worker` at boot — both run with
+ * `--import ./dist/telemetry/otel.js`, in the Dockerfile as well as in
+ * `pnpm start` — while `node dist/main.js` without the preload started fine.
+ * Found in P10 while verifying against `infra/local`; the package arrived with
+ * P09.
+ *
+ * A RegExp rather than the bare specifier, because it is the package's *inner*
+ * modules that must be skipped and those resolve to file URLs. The cost is that
+ * outbound HTTP from the Brevo SDK is not auto-instrumented; the adapter's own
+ * spans and the `notification.delivery` counters are unaffected, and losing a
+ * span for the secondary email provider is a great deal better than a service
+ * that will not start.
+ */
+const HOOK_EXCLUSIONS = [/[\\/]@getbrevo[\\/]brevo[\\/]/u];
+
+/**
  * Instrumentation patches CommonJS through `require`; an ESM application never
  * calls it. This loader hook (`import-in-the-middle`, re-exported by
  * `@opentelemetry/instrumentation`) is what makes `import express from 'express'`
  * patchable, so without it an ESM service produces no spans at all.
+ *
+ * `data` is forwarded to the hook's `initialize`, which is IITM's — see
+ * `HOOK_EXCLUSIONS` above for what is skipped and why.
  */
-register('@opentelemetry/instrumentation/hook.mjs', import.meta.url);
+register('@opentelemetry/instrumentation/hook.mjs', import.meta.url, {
+  data: { exclude: HOOK_EXCLUSIONS },
+});
 
 /** Only the telemetry slice of the service environment — reusing its definitions. */
 const telemetryEnvSchema = z.object({

@@ -454,9 +454,24 @@ Add/claim business → verify → add products → mark "available as venue" wit
    unread one is never swept, because expiring it would make the product forget to tell someone
    something.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016)
+17. Neither PRD `AUTH-3` nor feature map §1 says whether an account may sign in before its email
+   address is verified. May it? *(Raised by TASK-010. Working answer in ADR-017: yes —
+   `auth.require_verified_email_for_login` defaults **false**. Off is the reversible choice: turning
+   it on later is a config write, whereas shipping it on strands every account whose verification
+   mail bounced, with no self-service path until P12 adds support-assisted recovery. The capability
+   gating that matters — Date Mode, Date Events, RPS — arrives with P11 and P14 through `can()`,
+   which is where a verification requirement belongs if the product wants one.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13) and `docs/adr/ADR-016-notification-engine.md` (questions 14–16); keys are the PDD §21 configuration keys.
+18. Feature map §32 lists both "registration" and "verification" in the Account family and does not
+   say when the registration (welcome) message is sent. At registration, or once the address is
+   confirmed? *(Raised by TASK-010. Working answer in ADR-017: **on successful verification**, so the
+   welcome lands in an inbox that has just been proven to work and a new user does not receive two
+   emails in the same second. `account.password_reset` was also added to the catalogue here, because
+   `AUTH-3` requires a reset and §32's example list happens not to name it.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16) and `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -476,6 +491,8 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 14 | **Suppression always wins; preferences win except for a transactional template.** A bounce, a complaint or an unsubscribe stops the message whatever the template says. The seven Account templates are marked `transactional` in the catalogue and ignore the category toggle, because a verification link the user cannot receive makes the account unverifiable and an OTP is the second factor of a login in progress. Every other template honours the toggle. | `NOTIFICATION_TEMPLATES[].transactional`; `suppression_list` + ADR-016 |
 | 15 | **The suppression list holds a SHA-256, never an address.** `suppression_list(channel, address_hash)` with a CHECK constraint refusing anything but 64 hex characters; the same hash is in the unsubscribe token and in `notification_log.address_hash`. The Super Admin can check one address and cannot browse the list by address. | `suppression_list.address_hash` + ADR-016 |
 | 16 | **The delivery log has no TTL; a read inbox item is kept 365 days.** Expiring evidence of what was sent is not a default worth guessing, so `notification_log` sets `default_time_to_live = 0` and P89 sets a real number when one exists. An *unread* inbox item is never swept. | `notification.inbox_retention_days = 365`; `notification_log` (no TTL) + ADR-016 |
+| 17 | **Yes, and it is a config row that ships off.** `auth.require_verified_email_for_login = false`: an unverified account can sign in, and an administrator can tighten that per brand or region without a deploy. Shipping it *on* is the irreversible direction — it strands accounts whose verification mail bounced until P12 ships support-assisted recovery — and the capability gating that actually matters (Date Mode, Date Events, RPS) lands in P11/P14 through `can()`. | `auth.require_verified_email_for_login = false` + ADR-017 |
+| 18 | **The welcome is sent on verification, not on registration.** Registration sends only `account.verification`; confirming the address sends `account.registration` and marks `email_verified_at`. So the welcome reaches an inbox that has just been proven to work, and nobody receives two emails in one second. `account.password_reset` is added to the catalogue by the same prompt (PRD `AUTH-3` requires it; feature map §32's examples do not name it). | `NOTIFICATION_TEMPLATES` (`account.registration`, `account.password_reset`) + ADR-017 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 
