@@ -42,6 +42,25 @@ export interface RedisKeyValue {
   del(key: string): Promise<number>;
 }
 
+/**
+ * The configuration cache (`CFG-1`, `ConfigStore`).
+ *
+ * Separate from `RedisKeyValue` because the shapes genuinely differ: a config
+ * read resolves up to four scopes at once, so it wants one `MGET` rather than
+ * four round-trips, and a write invalidates by deleting a variable number of
+ * keys. Folding `mget` into `RedisKeyValue` would force the idempotency
+ * interceptor's fake to grow a method it never calls.
+ *
+ * `set` takes the `EX <seconds>` form: cache entries always expire, so a stale
+ * value left by a lost invalidation heals on its own rather than persisting
+ * until someone notices.
+ */
+export interface RedisMultiKeyValue {
+  mget(...keys: string[]): Promise<(string | null)[]>;
+  set(key: string, value: string, secondsToken: 'EX', seconds: number): Promise<'OK' | null>;
+  del(...keys: string[]): Promise<number>;
+}
+
 /** One entry read back from a stream: its id and its flat field/value list. */
 export type RedisStreamEntry = [id: string, fields: string[] | null];
 
@@ -117,4 +136,8 @@ export interface RedisDisconnectable {
 }
 
 /** A structural view of `Redis` wide enough for the bits of the codebase above. */
-export type RedisLike = RedisPinger & RedisKeyValue & RedisStreams & RedisDisconnectable;
+export type RedisLike = RedisPinger &
+  RedisKeyValue &
+  RedisMultiKeyValue &
+  RedisStreams &
+  RedisDisconnectable;

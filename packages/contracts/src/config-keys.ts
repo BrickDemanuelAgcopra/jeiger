@@ -58,7 +58,7 @@ export interface ConfigKeyDefinition<TSchema extends z.ZodType = z.ZodType> {
 /**
  * Identity, but it pins the literal key and the exact schema.
  *
- * `const TKey` is what makes `ConfigKey` a closed union of the 73 literals
+ * `const TKey` is what makes `ConfigKey` a closed union of every catalogued key
  * rather than `string`, and what lets `ConfigValueOf<K>` recover a single key's
  * value type. Without it `ConfigKeyDefinition['key']` widens to `string` and
  * `store.get('rps.best_of')` would be `Promise<unknown>` — the "typed accessor

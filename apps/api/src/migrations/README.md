@@ -1,9 +1,17 @@
 # `apps/api/src/migrations`
 
-Versioned, reversible TypeORM migrations (ADR-001). Empty by design after
-P05 · TASK-005: the data layer ships the runner, not the schema. Each table
-arrives with the module that owns it, starting with `config` and `admin_audit`
-in P07 · TASK-007.
+Versioned, reversible TypeORM migrations (ADR-001). Each table arrives with the
+module that owns it; P05 · TASK-005 shipped the runner, and P07 · TASK-007
+shipped the first schema — `config` and `admin_audit`.
+
+| Migration                                 | Tables                                                          | Task           |
+| ----------------------------------------- | --------------------------------------------------------------- | -------------- |
+| `1789000000000-CreateConfigAndAdminAudit` | `config`, `admin_audit` (append-only triggers, seeded defaults) | P07 · TASK-007 |
+
+Entities must be listed in `src/infra/database/entity-registry.ts` before
+`db:migrate:generate` can see them: TypeORM builds metadata from
+`options.entities`, and a missing entry generates a migration against half a
+schema.
 
 - Generate: `pnpm --filter api db:migrate:generate src/migrations/<Name>`
 - Apply: `pnpm --filter api db:migrate`

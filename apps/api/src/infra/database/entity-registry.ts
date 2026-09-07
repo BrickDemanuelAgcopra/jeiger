@@ -1,0 +1,18 @@
+/**
+ * Every TypeORM entity in `apps/api`, in one list.
+ *
+ * A composition root, like `AppModule` — the one place infra is allowed to know
+ * the modules exist. TypeORM builds entity metadata during `initialize()` from
+ * `options.entities`, so the list has to be complete *before* the DataSource
+ * connects; `autoLoadEntities` would satisfy the Nest app but not
+ * `data-source.cli.ts`, which drives `db:migrate:generate` outside the
+ * container and would then generate migrations against an empty schema.
+ *
+ * Adding an entity means adding it here. A module that forgets fails loudly on
+ * its first query (`EntityMetadataNotFoundError`), not silently.
+ */
+
+import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
+import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
+
+export const ENTITIES = [ConfigSetting, AdminAudit] as const;

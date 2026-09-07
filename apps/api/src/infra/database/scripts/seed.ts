@@ -3,18 +3,24 @@
 /**
  * `pnpm --filter api db:seed` — insert reference data.
  *
- * The registry is empty today and that is not an oversight: seed data belongs
- * to the module that owns the table, so the `config` catalogue (P07), the
- * feature-key matrix (P14) and the taxonomy catalogs (P16) each add their
- * seeder here when they add their schema. Seeding rows for tables that do not
- * exist yet would be inventing requirements.
+ * Seed data belongs to the module that owns the table, so the feature-key
+ * matrix (P14) and the taxonomy catalogs (P16) add their seeder here when they
+ * add their schema. Seeding rows for tables that do not exist yet would be
+ * inventing requirements.
  *
  * Every seeder must be idempotent — `db:seed` is run repeatedly against the
  * same local database and as a post-deploy step in staging.
+ *
+ * The `config` seeder deliberately overlaps with the migration that created the
+ * table: the migration seeds the catalogue as it stood then, and this re-applies
+ * anything added since, so a new `CONFIG_KEYS` entry reaches existing databases
+ * without a migration of its own. Both call the same `insertConfigDefaults`, and
+ * both leave an administrator's value alone.
  */
 
 import type { DataSource } from 'typeorm';
 
+import { insertConfigDefaults } from '../../../modules/config/seed/config-defaults.js';
 import { runDatabaseCli } from './run-cli.js';
 
 export interface Seeder {
@@ -22,7 +28,14 @@ export interface Seeder {
   run(dataSource: DataSource): Promise<void>;
 }
 
-export const SEEDERS: readonly Seeder[] = [];
+export const SEEDERS: readonly Seeder[] = [
+  {
+    name: 'config defaults (CFG-1)',
+    run: async (dataSource) => {
+      await insertConfigDefaults(dataSource.manager);
+    },
+  },
+];
 
 await runDatabaseCli('db:seed', async (dataSource) => {
   if (SEEDERS.length === 0) {

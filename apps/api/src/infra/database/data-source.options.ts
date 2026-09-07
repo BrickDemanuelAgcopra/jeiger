@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 import type { DataSourceOptions } from 'typeorm';
 
+import { ENTITIES } from './entity-registry.js';
+
 /** The environment slice this builder reads. A subset of `ApiEnv`. */
 export interface DataSourceEnv {
   readonly DATABASE_URL: string;
@@ -32,6 +34,12 @@ export interface DataSourceOverrides {
   readonly caCertificate?: string;
   /** Where migration files live. Tests point this at a fixture directory. */
   readonly migrations?: readonly string[];
+  /**
+   * Entity classes. Overridden only by a test that wants a DataSource carrying
+   * no metadata at all — the default is the whole registry, because a partial
+   * entity list is how a migration ends up generated against half a schema.
+   */
+  readonly entities?: DataSourceOptions['entities'];
 }
 
 /**
@@ -96,8 +104,9 @@ export function dataSourceOptionsFrom(
     // rolled back while the process reports partial progress.
     migrationsTransactionMode: 'each',
 
-    // Entities arrive with their owning module from P07 onward.
-    entities: [],
+    // The composition root's list (`entity-registry.ts`). Metadata is built
+    // during `initialize()`, so this must be complete before the first connect.
+    entities: overrides.entities ?? [...ENTITIES],
 
     poolSize: env.DATABASE_POOL_MAX,
     // Shows up in `pg_stat_activity`, which is the first place anyone looks
