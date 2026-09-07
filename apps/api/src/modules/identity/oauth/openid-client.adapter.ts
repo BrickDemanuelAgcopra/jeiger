@@ -33,10 +33,16 @@
  * ID token, so a token minted for a different request cannot be replayed into
  * this one.
  *
- * **Configurations are cached per provider**, because building one for Google
- * or Apple is an HTTPS fetch of a discovery document. Apple's client secret is
- * *not* cached with it: it is a JWT minted per exchange, so the Configuration
- * is rebuilt for Apple on each token request. The cost is one ES256 signature.
+ * **Configurations are cached per provider**, because building one for a
+ * discovered provider is an HTTPS fetch. Apple's client secret is *not* cached
+ * with it: it is a JWT minted per exchange, so the Configuration is rebuilt for
+ * Apple on each token request. The cost is one ES256 signature.
+ *
+ * **Building an authorization URL does not mint a secret.** Only the token
+ * endpoint ever sees one, and asking for Apple's would mean reading and
+ * importing a `.p8` to produce a redirect — work that is not needed, and a
+ * failure mode (an unreadable key file) that would break a sign-in *page* over
+ * something only the exchange requires.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -78,7 +84,7 @@ export class OpenIdClientAdapter implements OidcClient {
     redirectUri: string;
   }): Promise<OidcAuthorizationRequest> {
     const settings = await this.require(input.provider);
-    const config = await this.configurationFor(settings);
+    const config = await this.configurationFor(settings, { purpose: 'authorize' });
 
     const codeVerifier = client.randomPKCECodeVerifier();
     const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
@@ -108,7 +114,12 @@ export class OpenIdClientAdapter implements OidcClient {
 
   async exchange(input: OidcExchange): Promise<OidcIdentity> {
     const settings = await this.require(input.provider);
-    const config = await this.configurationFor(settings, { fresh: input.provider === 'apple' });
+    const config = await this.configurationFor(settings, {
+      purpose: 'exchange',
+      // Apple's secret is a JWT with a five-minute life, so a cached
+      // Configuration would eventually present an expired one.
+      fresh: input.provider === 'apple',
+    });
 
     // `openid-client` reads the authorization response out of a URL, which is
     // what a redirect handler would have. This server receives the code and
@@ -154,24 +165,28 @@ export class OpenIdClientAdapter implements OidcClient {
   /**
    * Build (or reuse) the `Configuration` for one provider.
    *
-   * `fresh` skips the cache, which is what Apple needs: its client secret is a
-   * JWT with a five-minute life, so a cached Configuration would eventually
-   * present an expired one to the token endpoint.
+   * `purpose` decides whether a client secret is needed at all — only the token
+   * endpoint sees one — and `fresh` skips the cache, which is what Apple's
+   * per-exchange JWT needs.
+   *
+   * The cache is only *read* for an exchange, and only written there too: an
+   * authorization-only Configuration carries no usable secret, and serving one
+   * to a later token request would fail the exchange in a way nothing explains.
    */
   private async configurationFor(
     settings: ResolvedOauthProvider,
-    options: { fresh?: boolean } = {},
+    options: { purpose: 'authorize' | 'exchange'; fresh?: boolean },
   ): Promise<client.Configuration> {
+    const usable = options.purpose === 'exchange' && options.fresh !== true;
     const cached = this.discovered.get(settings.provider);
-    if (
-      options.fresh !== true &&
-      cached !== undefined &&
-      Date.now() - cached.at < DISCOVERY_CACHE_MS
-    ) {
+    if (usable && cached !== undefined && Date.now() - cached.at < DISCOVERY_CACHE_MS) {
       return cached.config;
     }
 
-    const secret = await this.clientSecretFor(settings);
+    const secret =
+      options.purpose === 'exchange'
+        ? await this.clientSecretFor(settings)
+        : (settings.clientSecret ?? '');
     const config =
       settings.endpoints === undefined
         ? await client.discovery(new URL(this.issuerOf(settings)), settings.clientId, secret)
@@ -188,7 +203,9 @@ export class OpenIdClientAdapter implements OidcClient {
             secret,
           );
 
-    this.discovered.set(settings.provider, { at: Date.now(), config });
+    if (options.purpose === 'exchange') {
+      this.discovered.set(settings.provider, { at: Date.now(), config });
+    }
     return config;
   }
 

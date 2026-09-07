@@ -14,6 +14,7 @@
 
 import { generateKeyPairSync } from 'node:crypto';
 
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { importPKCS8, decodeJwt, decodeProtectedHeader } from 'jose';
 import { describe, expect, it, vi } from 'vitest';
 import type { OauthProvider } from '@jeiger/contracts';
@@ -24,7 +25,11 @@ import {
   mintAppleClientSecret,
 } from '../../../src/modules/identity/oauth/apple-client-secret.js';
 import { IdentityLinkStore } from '../../../src/modules/identity/oauth/identity-link.store.js';
-import { OauthService } from '../../../src/modules/identity/oauth/oauth.service.js';
+import { OauthController } from '../../../src/modules/identity/oauth/oauth.controller.js';
+import {
+  OauthService,
+  type OauthCallbackInput,
+} from '../../../src/modules/identity/oauth/oauth.service.js';
 import { OauthStateStore } from '../../../src/modules/identity/oauth/oauth-state.store.js';
 import { identityFromClaims } from '../../../src/modules/identity/oauth/openid-client.adapter.js';
 import type { OidcIdentity } from '../../../src/modules/identity/oauth/oidc.types.js';
@@ -556,5 +561,95 @@ describe('Apple’s minted client secret', () => {
     // Minutes, not Apple's six-month maximum: a secret that lives for one
     // exchange cannot be replayed out of a log.
     expect(Number(claims.exp) - Number(claims.iat)).toBe(APPLE_CLIENT_SECRET_TTL_SECONDS);
+  });
+});
+
+const httpRequest = { ip: '203.0.113.7', headers: { 'user-agent': 'Test' } } as never;
+
+/** The controller over a stubbed service; the rules themselves are tested above. */
+const controller = (service: Record<string, unknown>): OauthController =>
+  new OauthController(service as never);
+
+describe('OauthController', () => {
+  it('lists only the providers the deployment can complete a sign-in with', async () => {
+    const available = vi.fn(async () => ['google'] as OauthProvider[]);
+    expect(await controller({ available }).providers()).toEqual({ providers: ['google'] });
+  });
+
+  it('maps a disabled provider to a 403 rather than a 500', async () => {
+    const start = vi.fn(() =>
+      Promise.reject(new OauthRejectedError('provider_disabled', 'not available')),
+    );
+    await expect(controller({ start }).start('google', {})).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('maps a provider account owned by somebody else to a 409', async () => {
+    const completeLink = vi.fn(() =>
+      Promise.reject(new OauthRejectedError('already_linked', 'taken')),
+    );
+    await expect(
+      controller({ completeLink }).completeLink('google', { code: 'c', state: 's' } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('flattens Apple’s first-login payload into the hint the service takes', async () => {
+    const completeSignIn = vi.fn(async (_input: OauthCallbackInput, _context: unknown) => ({
+      user: { id: USER },
+      tokens: {},
+    }));
+    await controller({ completeSignIn }).callback(httpRequest, 'apple', {
+      code: 'c',
+      state: 's',
+      user: { name: { firstName: 'Ada', lastName: 'Lovelace' }, email: EMAIL },
+    } as never);
+
+    expect(completeSignIn.mock.calls[0]?.[0]).toMatchObject({
+      provider: 'apple',
+      appleUser: { firstName: 'Ada', lastName: 'Lovelace', email: EMAIL },
+    });
+  });
+
+  it('sends no hint at all when the provider sent none', async () => {
+    const completeSignIn = vi.fn(async (_input: OauthCallbackInput, _context: unknown) => ({
+      user: { id: USER },
+      tokens: {},
+    }));
+    await controller({ completeSignIn }).callback(httpRequest, 'google', {
+      code: 'c',
+      state: 's',
+    } as never);
+
+    expect(completeSignIn.mock.calls[0]?.[0]).not.toHaveProperty('appleUser');
+  });
+
+  it('scopes every /me/identities route to the caller’s own id', async () => {
+    const start = vi.fn(async () => ({
+      authorizationUrl: 'https://x',
+      state: 's',
+      expiresAt: 'now',
+    }));
+    const list = vi.fn(async () => []);
+    const unlink = vi.fn(async () => []);
+    const subject = controller({ start, list, unlink });
+
+    await subject.startLink(USER, 'google');
+    await subject.list(USER);
+    await subject.unlink(USER, 'google');
+
+    // The account is stated by the guard, never by the request body.
+    expect(start).toHaveBeenCalledWith('google', USER);
+    expect(list).toHaveBeenCalledWith(USER);
+    expect(unlink).toHaveBeenCalledWith(USER, 'google');
+  });
+
+  it('maps "that is your last way in" to a 403', async () => {
+    const unlink = vi.fn(() =>
+      Promise.reject(new OauthRejectedError('last_credential', 'set a password first')),
+    );
+    await expect(controller({ unlink }).unlink(USER, 'google')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });
