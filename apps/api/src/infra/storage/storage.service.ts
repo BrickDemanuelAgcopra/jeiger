@@ -1,3 +1,8 @@
+/* oxlint-disable no-await-in-loop -- both loops are sequential by necessity.
+   Listing is a cursor: each page's `ContinuationToken` comes from the previous
+   response, so there is nothing to parallelise. Deleting is chunked at S3's own
+   1000-key ceiling, and firing every chunk at once is how a prefix with fifty
+   thousand objects becomes a rate-limit error instead of a deletion. */
 /**
  * Object storage: MinIO locally, S3-compatible in production (ADR-005).
  *
@@ -13,7 +18,10 @@
  */
 
 import {
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   type S3ClientConfig,
@@ -23,10 +31,13 @@ import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common'
 
 import { EnvService } from '../../env/env.service.js';
 import { checkBucketVisibility } from './bucket-visibility.js';
-import type { BucketKind, BucketVisibilityReport } from './storage.types.js';
+import type { BucketKind, BucketVisibilityReport, StoredObject } from './storage.types.js';
 
 /** Long enough for a slow mobile upload, short enough that a leaked URL expires. */
 export const DEFAULT_SIGNED_URL_TTL_SECONDS = 300;
+
+/** S3's own ceiling on `DeleteObjects`. Not a tuning knob. */
+const DELETE_BATCH_SIZE = 1_000;
 /** Hard ceiling. No caller may exceed it, whatever it asks for. */
 export const MAX_SIGNED_URL_TTL_SECONDS = 3_600;
 
@@ -132,6 +143,112 @@ export class StorageService implements OnApplicationBootstrap {
         signableHeaders: new Set(['content-type']),
       },
     );
+  }
+
+  /**
+   * Write one object from the server (P12, `AUTH-6`).
+   *
+   * The signed-URL pair above is for *clients*; this is for the API and its
+   * workers, which have the credential already and are producing bytes nobody
+   * uploaded — a built data export, a generated thumbnail. Going through a
+   * signed URL would mean the process signing a URL for itself and then making
+   * an HTTP request to its own object store.
+   */
+  async putObject(
+    kind: BucketKind,
+    key: string,
+    body: Buffer | string,
+    contentType: string,
+  ): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucketFor(kind),
+        Key: assertValidObjectKey(key),
+        Body: body,
+        ContentType: contentType,
+      }),
+    );
+  }
+
+  /**
+   * Delete one object by its exact key.
+   *
+   * Separate from {@link deletePrefix} rather than "a prefix with one match":
+   * `users/<id>/exports/a` is a prefix of `users/<id>/exports/ab`, so passing a
+   * key where a prefix is expected quietly deletes more than was asked for the
+   * first time two keys share an opening.
+   */
+  async deleteObject(kind: BucketKind, key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.bucketFor(kind),
+        Key: assertValidObjectKey(key),
+      }),
+    );
+  }
+
+  /**
+   * Every object under one prefix.
+   *
+   * Paginated by hand rather than with the SDK's paginator, because the two
+   * callers want the whole list and a `for await` over a paginator hides the
+   * `ContinuationToken` that a partial failure needs to resume from.
+   */
+  async listPrefix(kind: BucketKind, prefix: string): Promise<StoredObject[]> {
+    const bucket = this.bucketFor(kind);
+    const found: StoredObject[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: bucket,
+          Prefix: prefix,
+          ...(continuationToken === undefined ? {} : { ContinuationToken: continuationToken }),
+        }),
+      );
+
+      for (const object of page.Contents ?? []) {
+        if (object.Key === undefined) continue;
+        found.push({
+          key: object.Key,
+          sizeBytes: object.Size ?? 0,
+          lastModified: object.LastModified ?? null,
+        });
+      }
+      continuationToken = page.IsTruncated === true ? page.NextContinuationToken : undefined;
+    } while (continuationToken !== undefined);
+
+    return found;
+  }
+
+  /**
+   * Delete everything under one prefix, and report how much was deleted.
+   *
+   * This is what PDD §15's "hard erasure across … object store" runs, so two
+   * properties matter more than speed. It is **idempotent** — a prefix that is
+   * already empty deletes nothing and succeeds, which is what lets a redelivered
+   * job finish. And it **counts what it removed**, because the erasure receipt
+   * in `admin_audit` has to be able to say so.
+   *
+   * `DeleteObjects` takes at most 1000 keys per call, so the listing is
+   * consumed in chunks of that size.
+   */
+  async deletePrefix(kind: BucketKind, prefix: string): Promise<number> {
+    const objects = await this.listPrefix(kind, prefix);
+    if (objects.length === 0) return 0;
+
+    const bucket = this.bucketFor(kind);
+    for (let start = 0; start < objects.length; start += DELETE_BATCH_SIZE) {
+      const batch = objects.slice(start, start + DELETE_BATCH_SIZE);
+      await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: { Objects: batch.map((object) => ({ Key: object.key })), Quiet: true },
+        }),
+      );
+    }
+    return objects.length;
   }
 
   /** The CDN URL of an object in the public bucket. */

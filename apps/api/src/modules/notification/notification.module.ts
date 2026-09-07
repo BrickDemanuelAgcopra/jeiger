@@ -64,6 +64,7 @@ import { SuppressionEntry } from './entities/suppression-entry.entity.js';
 import { InboxService } from './inbox.service.js';
 import { MeNotificationPreferencesController } from './me-notification-preferences.controller.js';
 import { MeNotificationsController } from './me-notifications.controller.js';
+import { NotificationDataRightsContributor } from './notification-data-rights.contributor.js';
 import { NotificationLogService } from './notification-log.service.js';
 import { NotificationMetrics } from './notification-metrics.js';
 import { NotificationsService } from './notifications.service.js';
@@ -143,6 +144,12 @@ export class NotificationModule {
         InboxService,
         NotificationLogService,
         NotificationMetrics,
+        // `AUTH-6`: registers this module's tables with the data-rights
+        // registry in its own `onModuleInit`. Present in both deployables,
+        // because the erasure and export jobs run in `api-worker` and the
+        // registry they fan out over is built from whatever that process
+        // instantiated.
+        NotificationDataRightsContributor,
 
         // The throttle counters run on the `cache` connection: they are short
         // request/response commands, not queue or stream traffic.

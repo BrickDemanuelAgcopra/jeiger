@@ -15,6 +15,7 @@ import {
   assertValidObjectKey,
   DEFAULT_SIGNED_URL_TTL_SECONDS,
   MAX_SIGNED_URL_TTL_SECONDS,
+  StorageService,
 } from '../../src/infra/storage/storage.service.js';
 import type { S3Sender } from '../../src/infra/storage/storage.types.js';
 
@@ -127,5 +128,124 @@ describe('checkBucketVisibility', () => {
     const report = await checkBucketVisibility(sender({}, s3Error('AccessDenied')), 'b');
 
     expect(report.visibility).toBe('indeterminate');
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * Server-side objects (P12, `AUTH-6`)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A `StorageService` over a scripted sender.
+ *
+ * `EnvService` is faked down to the six keys the constructor reads, and the AWS
+ * client is replaced after construction — the client's own configuration is
+ * exercised by the integration suite against a real MinIO, and what these tests
+ * are for is the pagination and the batching this codebase wrote.
+ */
+function storageOver(send: ReturnType<typeof vi.fn>): StorageService {
+  const values: Record<string, unknown> = {
+    S3_BUCKET_PRIVATE: 'private-bucket',
+    S3_BUCKET_PUBLIC: 'public-bucket',
+    CDN_BASE_URL: 'https://cdn.example/',
+    S3_ENDPOINT: 'http://localhost:9000',
+    S3_REGION: 'us-east-1',
+    S3_ACCESS_KEY_ID: 'k',
+    S3_SECRET_ACCESS_KEY: 's',
+    S3_FORCE_PATH_STYLE: true,
+  };
+  const service = new StorageService({
+    get: (key: string) => values[key],
+  } as never);
+
+  Object.defineProperty(service, 'client', { value: { send }, configurable: true });
+  return service;
+}
+
+/** The `input` of the nth command the fake sender was handed. */
+function commandInput(send: ReturnType<typeof vi.fn>, index: number): Record<string, unknown> {
+  const command = send.mock.calls.at(index)?.[0] as { input?: Record<string, unknown> } | undefined;
+  if (command?.input === undefined) throw new Error(`no command at index ${String(index)}`);
+  return command.input;
+}
+
+/** What `ListObjectsV2` answers with, in the SDK's shape. */
+const listing = (keys: string[], next?: string) => ({
+  Contents: keys.map((Key) => ({ Key, Size: 10, LastModified: new Date('2026-09-07') })),
+  IsTruncated: next !== undefined,
+  NextContinuationToken: next,
+});
+
+describe('server-side object writes and deletes (AUTH-6)', () => {
+  it('writes an object with its content type', async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+    await storageOver(send).putObject('private', 'users/1/exports/a.json', 'body', 'application/json');
+
+    expect(commandInput(send, 0)).toMatchObject({
+      Bucket: 'private-bucket',
+      Key: 'users/1/exports/a.json',
+      ContentType: 'application/json',
+    });
+  });
+
+  it('refuses a key S3 would mis-handle, before it reaches the network', async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+    await expect(
+      storageOver(send).putObject('private', '../escape', 'body', 'text/plain'),
+    ).rejects.toThrow(/not a valid object key/u);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('follows the listing cursor to the end', async () => {
+    // Each page's `ContinuationToken` comes from the previous response, so the
+    // pagination is sequential by necessity — and a caller that stopped at the
+    // first page would erase a prefix only partly.
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(listing(['a', 'b'], 'more'))
+      .mockResolvedValueOnce(listing(['c']));
+
+    const found = await storageOver(send).listPrefix('private', 'users/1/');
+    expect(found.map((object) => object.key)).toEqual(['a', 'b', 'c']);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips an entry the listing returned without a key', async () => {
+    const send = vi.fn().mockResolvedValueOnce({ Contents: [{ Size: 1 }], IsTruncated: false });
+    expect(await storageOver(send).listPrefix('private', 'users/1/')).toEqual([]);
+  });
+
+  it('deletes a prefix in S3-sized batches and reports the count', async () => {
+    const keys = Array.from({ length: 1_500 }, (_value, index) => `users/1/${String(index)}`);
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(listing(keys))
+      .mockResolvedValue({});
+
+    // `DeleteObjects` takes at most 1000 keys; firing every chunk at once is how
+    // a large prefix becomes a rate-limit error instead of a deletion.
+    expect(await storageOver(send).deletePrefix('private', 'users/1/')).toBe(1_500);
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it('is a no-op on a prefix that is already empty', async () => {
+    const send = vi.fn().mockResolvedValueOnce(listing([]));
+    // Idempotent, which is what lets a redelivered erasure job finish.
+    expect(await storageOver(send).deletePrefix('private', 'users/1/')).toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes one object by its exact key, not as a prefix', async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+    await storageOver(send).deleteObject('private', 'users/1/exports/a.json');
+
+    // `…/a` is a prefix of `…/ab`; passing a key where a prefix is expected
+    // quietly deletes more than was asked for.
+    expect(commandInput(send, 0)).toEqual({
+      Bucket: 'private-bucket',
+      Key: 'users/1/exports/a.json',
+    });
   });
 });

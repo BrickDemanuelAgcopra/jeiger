@@ -12,6 +12,13 @@
  * repository, a keyspace client or the event publisher by constructor
  * injection without importing anything.
  *
+ * `DataRightsModule` is the one member that opens nothing: it holds the
+ * `AUTH-6` registry, which is a map of "which module erases and exports what"
+ * rather than a store client. It lives here because both halves of that
+ * fan-out — the identity jobs that run it and every module that contributes to
+ * it — depend on `infra` already, which is the same argument `EventBusModule`
+ * makes.
+ *
  * **Boot does not depend on any store being reachable.** Each service attempts
  * its connection at bootstrap, logs a failure and carries on; `/health/ready`
  * is what keeps traffic away until the stores answer. A pod that crash-loops on
@@ -22,6 +29,7 @@
 import { Module } from '@nestjs/common';
 
 import { CassandraModule } from './cassandra/cassandra.module.js';
+import { DataRightsModule } from './data-rights/data-rights.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EventBusModule } from './event-bus/event-bus.module.js';
 import { IdempotencyModule } from './idempotency/idempotency.module.js';
@@ -39,6 +47,7 @@ import { StorageModule } from './storage/storage.module.js';
     StorageModule,
     QueueModule,
     EventBusModule,
+    DataRightsModule,
     IdempotencyModule,
   ],
   exports: [
@@ -49,6 +58,7 @@ import { StorageModule } from './storage/storage.module.js';
     StorageModule,
     QueueModule,
     EventBusModule,
+    DataRightsModule,
   ],
 })
 export class InfraModule {}

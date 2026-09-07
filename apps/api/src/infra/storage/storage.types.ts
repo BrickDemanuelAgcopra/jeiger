@@ -24,3 +24,16 @@ export interface BucketVisibilityReport {
 export interface S3Sender {
   send(command: unknown): Promise<unknown>;
 }
+
+/**
+ * One object as a listing reports it (P12, `AUTH-6`).
+ *
+ * The three fields the two callers need and no more: the export manifest names
+ * each of a user's files with its size, and the erasure sweep deletes them and
+ * counts what it removed for the receipt.
+ */
+export interface StoredObject {
+  readonly key: string;
+  readonly sizeBytes: number;
+  readonly lastModified: Date | null;
+}

@@ -16,6 +16,10 @@
  * importing this module.
  *
  * It reads `Principal.phoneVerified` off `request.user` and reads `users` never.
+ *
+ * P12 adds one more registration of the same shape: `ProfileDataRightsContributor`
+ * is how `profiles` is erased and exported without `modules/identity` — which
+ * runs both jobs — ever naming this table.
  */
 
 import { Module } from '@nestjs/common';
@@ -25,10 +29,11 @@ import { DatingModeService } from './dating-mode.service.js';
 import { Profile } from './entities/profile.entity.js';
 import { MeDatingModeController } from './me-dating-mode.controller.js';
 import { DatingModeHook } from './mode/dating-mode.hook.js';
+import { ProfileDataRightsContributor } from './profile-data-rights.contributor.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Profile])],
   controllers: [MeDatingModeController],
-  providers: [DatingModeService, DatingModeHook],
+  providers: [DatingModeService, DatingModeHook, ProfileDataRightsContributor],
 })
 export class ProfileModule {}

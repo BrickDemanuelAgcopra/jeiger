@@ -40,8 +40,18 @@ export const QUEUE_NAMES = [
   'media',
   /** Weekly quota reset and nightly reconciliation (PLAN-2). */
   'quota',
-  /** 28-day soft-delete → hard erasure across every store (AUTH-8, PDD §15). */
+  /** 28-day soft-delete → hard erasure across every store (AUTH-6, PDD §15). */
   'erasure',
+  /**
+   * Building a GDPR/CCPA subject-access export (`AUTH-6`).
+   *
+   * Its own queue rather than a job name on `erasure`, for the reason the four
+   * notification channels have their own: the two have incompatible failure
+   * profiles. An export reads every store for one account and writes a file;
+   * an erasure deletes across four stores and must not be delayed behind a
+   * backlog of exports, because its deadline is a legal one.
+   */
+  'data-export',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
