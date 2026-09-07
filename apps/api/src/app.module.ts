@@ -15,7 +15,10 @@
  * `ConfigModule` (PDD §4 `config`) comes after `InfraModule` because it takes a
  * repository and a Redis connection from it, and before every other domain
  * module because they read their product rules through its `ConfigStore` —
- * `@Global()`, so none of them has to import it.
+ * `@Global()`, so none of them has to import it. `FlagsModule` (PDD §4 `flags`)
+ * follows it for the same two reasons one layer up: it writes `admin_audit`
+ * through `ConfigModule`'s `AuditService`, and every gated action reads it as
+ * step 1 of the PDD §6 pipeline.
  *
  * Both global guards are registered here rather than in `main.ts` because they
  * have dependencies (`Reflector`, the throttler storage) and so must come from
@@ -35,10 +38,19 @@ import { HealthModule } from './health/health.module.js';
 import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
+import { FlagsModule } from './modules/flags/flags.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
 @Module({
-  imports: [EnvModule, LoggingModule, ThrottlingModule, InfraModule, ConfigModule, HealthModule],
+  imports: [
+    EnvModule,
+    LoggingModule,
+    ThrottlingModule,
+    InfraModule,
+    ConfigModule,
+    FlagsModule,
+    HealthModule,
+  ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },

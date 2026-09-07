@@ -34,7 +34,7 @@
  */
 
 import { z } from 'zod';
-import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+import { EntityIdSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 export const DOMAIN_EVENT_NAMES = [
   // Change-data-capture into OpenSearch (PDD §11)
@@ -80,11 +80,18 @@ export const EventActorSchema = z
   .strict();
 export type EventActor = z.infer<typeof EventActorSchema>;
 
-/** The entity the event is about — what a consumer keys its idempotency on. */
+/**
+ * The entity the event is about — what a consumer keys its idempotency on.
+ *
+ * `EntityIdSchema` rather than `IdSchema`: not every subject has a surrogate
+ * key. `flag.updated` is about a `feature_flags` row, whose identity *is* its
+ * key (`masonry_home_v2`), and requiring a uuid would leave an event this file
+ * already declares unpublishable.
+ */
 export const EventSubjectSchema = z
   .object({
     type: z.string().min(1),
-    id: IdSchema,
+    id: EntityIdSchema,
   })
   .strict();
 export type EventSubject = z.infer<typeof EventSubjectSchema>;

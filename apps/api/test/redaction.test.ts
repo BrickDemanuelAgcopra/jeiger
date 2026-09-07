@@ -73,8 +73,12 @@ describe('log redaction', () => {
     });
 
     expect(line).not.toContain('4242424242424242');
-    expect(line).not.toContain('737');
     expect(line).not.toContain('GB33BUKB20201555555555');
+    // The CVC is asserted on its field rather than by absence: pino stamps a
+    // `pid` into every line, and a three-digit code is short enough to appear
+    // inside one by chance — which made this a test that failed at random.
+    const { req } = JSON.parse(line) as { req: { body: Record<string, string> } };
+    expect(req.body.cvc).toBe(REDACT_CENSOR);
   });
 
   it('masks a secret at the top level of a log call, not only under req', () => {

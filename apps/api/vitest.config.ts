@@ -96,8 +96,8 @@ export default defineConfig({
         // file was imported, not whether the schema is right.
         'src/migrations/**',
         // Domain module folders are empty stubs until their own prompts.
-        // `config` is implemented (P07) and is measured; the rest are removed
-        // from this list by the prompt that fills them.
+        // `config` (P07) and `flags` (P08) are implemented and are measured;
+        // the rest are removed from this list by the prompt that fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',
@@ -110,7 +110,6 @@ export default defineConfig({
         'src/modules/entitlement/**',
         'src/modules/event/**',
         'src/modules/feed/**',
-        'src/modules/flags/**',
         'src/modules/game/**',
         'src/modules/geo/**',
         'src/modules/group/**',

@@ -65,6 +65,26 @@ describe('DomainEventEnvelopeSchema', () => {
     expect(parsed.success).toBe(false);
   });
 
+  it('accepts a natural key as the subject id — flag.updated is about a flag key', () => {
+    const parsed = DomainEventEnvelopeSchema.safeParse({
+      ...base,
+      name: 'flag.updated',
+      subject: { type: 'feature_flag', id: 'masonry_home_v2' },
+      payload: { key: 'masonry_home_v2', state: 'rollout' },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it('still rejects a subject id that would not survive a stream field', () => {
+    const parsed = DomainEventEnvelopeSchema.safeParse({
+      ...base,
+      name: 'flag.updated',
+      subject: { type: 'feature_flag', id: 'masonry home v2' },
+      payload: {},
+    });
+    expect(parsed.success).toBe(false);
+  });
+
   it('is strict — an unrecognised envelope field is rejected', () => {
     const parsed = DomainEventEnvelopeSchema.safeParse({
       ...base,

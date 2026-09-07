@@ -14,5 +14,6 @@
 
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
+import { FeatureFlag } from '../../modules/flags/entities/feature-flag.entity.js';
 
-export const ENTITIES = [ConfigSetting, AdminAudit] as const;
+export const ENTITIES = [ConfigSetting, AdminAudit, FeatureFlag] as const;

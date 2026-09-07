@@ -117,9 +117,9 @@ describe('FlagRecordSchema', () => {
   });
 
   it('rejects an unknown state', () => {
-    expect(
-      FlagRecordSchema.safeParse({ state: 'on', rolloutPct: 0, targeting: {} }).success,
-    ).toBe(false);
+    expect(FlagRecordSchema.safeParse({ state: 'on', rolloutPct: 0, targeting: {} }).success).toBe(
+      false,
+    );
   });
 });
 

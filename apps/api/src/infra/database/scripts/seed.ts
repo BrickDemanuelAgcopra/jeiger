@@ -21,6 +21,7 @@
 import type { DataSource } from 'typeorm';
 
 import { insertConfigDefaults } from '../../../modules/config/seed/config-defaults.js';
+import { insertFlagDefaults } from '../../../modules/flags/seed/flag-defaults.js';
 import { runDatabaseCli } from './run-cli.js';
 
 export interface Seeder {
@@ -33,6 +34,12 @@ export const SEEDERS: readonly Seeder[] = [
     name: 'config defaults (CFG-1)',
     run: async (dataSource) => {
       await insertConfigDefaults(dataSource.manager);
+    },
+  },
+  {
+    name: 'feature flags, all off (FLAG-1)',
+    run: async (dataSource) => {
+      await insertFlagDefaults(dataSource.manager);
     },
   },
 ];

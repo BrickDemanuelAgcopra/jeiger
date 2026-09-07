@@ -146,9 +146,11 @@ describe('EventBusPublisher', () => {
       new EventBusPublisher(redis).publish({
         name: 'rps.result',
         actor: { type: 'system' },
-        // Not a UUID: the producer is blamed synchronously rather than a
-        // consumer minutes later in another process.
-        subject: { type: 'rps_game', id: 'not-a-uuid' },
+        // A subject id may be a uuid *or* a natural key (a flag key, a
+        // `<key>@<scope>` config row), but not this: whitespace would not
+        // survive a Redis Stream field or a log line. The producer is blamed
+        // synchronously rather than a consumer minutes later in another process.
+        subject: { type: 'rps_game', id: 'not a valid id' },
       }),
     ).rejects.toThrow();
   });

@@ -13,6 +13,30 @@ export const IdSchema = z.uuid();
 export type Id = z.infer<typeof IdSchema>;
 
 /**
+ * The identifier of *any* entity, surrogate key or not.
+ *
+ * Most JEIGER entities are keyed by a uuid, but not all of them: a `config` row
+ * is identified by `<key>@<scope>` and a `feature_flags` row by its key. The
+ * same reasoning already applies to `admin_audit.entity_id`, which PDD §5.2
+ * types as `text` — "an audit log that cannot record an action because the id is
+ * the wrong shape is worse than one holding a string", and a domain event that
+ * cannot name its own subject is worse in exactly the same way.
+ *
+ * Deliberately *not* a bare string: the natural-key branch is bounded and
+ * excludes whitespace and control characters, so an id stays safe to put in a
+ * log line, a Redis Stream field and a URL path segment.
+ */
+export const EntityIdSchema = z.union([
+  IdSchema,
+  z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_.:@+-]*$/u, 'Expected a uuid or a natural key'),
+]);
+export type EntityId = z.infer<typeof EntityIdSchema>;
+
+/**
  * An instant, always serialised as an ISO-8601 string with an offset.
  *
  * The API never emits a naive local time: regions have their own timezone
