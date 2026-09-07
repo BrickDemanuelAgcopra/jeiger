@@ -1,0 +1,291 @@
+# ---------------------------------------------------------------------------
+# JEIGER continuous integration (CLAUDE.md, GitHub Actions; PDD §16, §18).
+#
+# The gate every prompt from P07 onward inherits: lint → typecheck → unit →
+# integration → build → audit → image build. Nothing is pushed anywhere; the
+# release pipeline is `deploy.yml`, added by P41.
+#
+# Three rules this file follows and a reader should not have to infer:
+#
+#   · **Every action is pinned by commit SHA.** A tag is a mutable pointer, and
+#     an action that runs with a repository token is a supply-chain entry point.
+#     The `# vN.N.N` comment beside each SHA is what Dependabot rewrites when it
+#     bumps them.
+#   · **Least privilege per job.** The workflow default is no permission at all;
+#     each job grants itself the one scope it needs. Nothing here writes to the
+#     repository, so nothing asks for `contents: write`.
+#   · **No secret reaches a fork.** `secrets.TURBO_TOKEN` is empty on a
+#     pull_request from a fork, and every step that uses it degrades to the
+#     local cache rather than failing.
+# ---------------------------------------------------------------------------
+
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+# Deny by default; each job opens the one door it needs.
+permissions: {}
+
+concurrency:
+  # A new push to the same ref makes the run in progress irrelevant. `github.ref`
+  # rather than the SHA, so superseded commits on a branch are cancelled but two
+  # different branches never cancel one another.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Turborepo remote cache. Absent on forks and before the secrets are
+  # configured, in which case turbo silently uses its local cache — which the
+  # `actions/cache` step in `quality` still restores.
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+  TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+  TURBO_API: ${{ vars.TURBO_API }}
+  # Colourless, non-interactive output; `turbo` prints a summary rather than a
+  # live TUI when it knows it is in CI.
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  # -------------------------------------------------------------------------
+  # quality — lint, types, unit tests with the coverage floor, formatting, build.
+  #
+  # One job rather than five parallel ones: each would repeat a two-minute pnpm
+  # install to run a ten-second check, and turbo already parallelises within the
+  # workspace graph.
+  # -------------------------------------------------------------------------
+  quality:
+    name: Lint, typecheck, unit tests, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        # Version comes from `packageManager` in package.json — the same source
+        # corepack reads in the Dockerfiles, so CI and the images cannot drift.
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Restore turbo cache
+        # Belt and braces for the remote cache: this is what a fork PR, which
+        # cannot see TURBO_TOKEN, falls back to.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests with coverage
+        # The 80% floor for apps/api is enforced by its own vitest config
+        # (CLAUDE.md, Testing & quality gates), so failing it fails this step.
+        run: pnpm test:cov
+
+      - name: Formatting
+        run: pnpm format:check
+
+      - name: Build
+        run: pnpm build
+
+  # -------------------------------------------------------------------------
+  # integration — the Testcontainers suite.
+  #
+  # **Not GitHub `services:`.** `apps/api/test/setup/containers.ts` already
+  # starts PostgreSQL/PostGIS, Redis, Cassandra and OpenSearch, pinned to the
+  # same digests as `infra/local/docker-compose.yml` — a pairing
+  # `test/infra/container-images.test.ts` asserts on every run. Declaring the
+  # four again as service containers would create a second list of pins that
+  # nothing keeps in step, and the suite would then be testing versions the
+  # developer never runs. The runner has a Docker daemon, so Testcontainers
+  # needs nothing from this file.
+  # -------------------------------------------------------------------------
+  integration:
+    name: Integration tests (Testcontainers)
+    runs-on: ubuntu-24.04
+    # Four containers, of which Cassandra alone takes ~90s to reach UN.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace dependencies
+        # The integration project imports @jeiger/config and @jeiger/contracts
+        # through their `exports`, which resolve to `dist`.
+        run: pnpm build
+
+      - name: Integration tests
+        run: pnpm test:integration
+
+  # -------------------------------------------------------------------------
+  # audit — CLAUDE.md: "no unresolved high/critical advisories".
+  #
+  # Separate from `quality` so an advisory published overnight is legible as
+  # exactly that, rather than as "the build broke".
+  # -------------------------------------------------------------------------
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Advisories, unfiltered (informational)
+        # Prints everything, including the advisories recorded in
+        # docs/security/dependency-exceptions.md, so an accepted exception stays
+        # visible in every run's log instead of disappearing behind the gate.
+        continue-on-error: true
+        run: pnpm audit || true
+
+      - name: Fail on unresolved high or critical advisories
+        run: pnpm audit --audit-level=high
+
+  # -------------------------------------------------------------------------
+  # images — build every deployable. Nothing is pushed.
+  #
+  # The matrix comes from infra/docker/images.json rather than being written out
+  # here, so adding a deployable, or unblocking one of the three Next.js images
+  # at P28/P31/P33, is a change to the manifest and nothing else.
+  # -------------------------------------------------------------------------
+  image-matrix:
+    name: Resolve image matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.resolve.outputs.images }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve buildable images
+        id: resolve
+        # `buildable: false` marks a deployable whose app does not exist yet;
+        # `apps/api/test/infra/dockerfiles.test.ts` requires each of those to
+        # name the prompt that unblocks it, so nothing sits here unexplained.
+        run: |
+          images=$(jq -c '[.[] | select(.buildable)]' infra/docker/images.json)
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          jq -r '.[] | select(.buildable | not) | "skipping \(.name) — unblocked by \(.unblockedBy)"' \
+            infra/docker/images.json
+
+  images:
+    name: Build ${{ matrix.image.name }}
+    needs: [image-matrix, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      # One image failing should not hide whether the others build.
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.image-matrix.outputs.images) }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+
+      - name: Build ${{ matrix.image.name }}
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          file: ${{ matrix.image.dockerfile }}
+          target: ${{ matrix.image.target }}
+          # CI proves the image builds. Publishing is `deploy.yml`'s job (P41),
+          # which runs on a tag and pushes to GHCR.
+          push: false
+          load: false
+          tags: jeiger/${{ matrix.image.name }}:${{ github.sha }}
+          # Scoped per image, or the four API targets and the Colyseus build
+          # would overwrite one another's cache entry.
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,scope=${{ matrix.image.name }},mode=max
+
+  # -------------------------------------------------------------------------
+  # A single required check for branch protection: one status to gate a merge on
+  # rather than a list that has to be edited whenever a job is added.
+  # -------------------------------------------------------------------------
+  ci:
+    name: CI
+    if: always()
+    needs: [quality, integration, audit, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify every job succeeded
+        # `needs.*.result` is 'success', 'failure', 'cancelled' or 'skipped'.
+        # Skipped counts as failure here: a job that did not run has not proved
+        # anything, and `if: always()` means this step is reached even then.
+        run: |
+          results='${{ join(needs.*.result, ' ') }}'
+          echo "job results: $results"
+          for result in $results; do
+            if [ "$result" != "success" ]; then
+              echo "::error::a required job did not succeed ($results)"
+              exit 1
+            fi
+          done
