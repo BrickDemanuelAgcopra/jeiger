@@ -1,10 +1,12 @@
-# ADR-012 — `packages/ui` is the single source of design truth
+# ADR-012 — one token source for web and native
 
 - **Status:** Accepted
 - **Date:** 2026-09-06
-- **Task:** P04b · TASK-004b
-- **Refs:** CLAUDE.md (Frontend, Mobile) · PDD §2 Web client · Feature map §0, §5, §6, §9, §11, §12, §38 ·
-  `packages/ui/DESIGN.md` · Claude Design project `411fa410-99a3-4930-866b-3f80064b90e5`
+- **Task:** P04b · TASK-004b; amended by P04c · TASK-004c
+- **Refs:** CLAUDE.md (Frontend, Mobile) · PDD §2 Web client, §2 Mobile client, §8.1, §8.3, §9.3 ·
+  Feature map §0, §5, §6, §9, §11, §12, §13, §38 · `packages/ui/DESIGN.md` ·
+  `packages/ui-native/DESIGN.md` · Claude Design project `411fa410-99a3-4930-866b-3f80064b90e5` ·
+  `docs/design/Jeiger.zip`
 
 ## Context
 
@@ -31,8 +33,10 @@ Three things about the imported source shaped the decision:
 
 ## Decision
 
-**`packages/ui` is the single source of design truth for web, business and admin, and for tokens on
-mobile.** No app defines a colour, a size, a radius, a shadow or a motion value of its own.
+**One token source; two component packages that never disagree.**
+`packages/config/src/tailwind-preset.ts` holds every design value. `packages/ui` compiles it to CSS for
+web, business and admin; `packages/ui-native` derives it to a typed theme for iOS and Android. No app
+defines a colour, a size, a radius, a shadow or a motion value of its own.
 
 Four consequences follow, each deliberate:
 
@@ -71,11 +75,37 @@ change and its reason.
 This is the point of centralising: these fixes are made once, and every surface built on the package
 inherits them. Had each app ported the kit itself, each would have re-imported the same defects.
 
-### 4. Mobile takes the tokens, not the components
+### 4. Mobile gets its own components, from the same tokens
 
-`apps/mobile` is React Native — no DOM, no Tailwind, no shadcn. It imports `@jeiger/ui/tokens` for the
-values and implements its own primitives. Trying to share components across DOM and RN would mean an
-abstraction layer over both, which is a larger commitment than JEIGER has a reason for.
+**Amended by TASK-004c.** ADR-012 originally said mobile would take the tokens and implement its own
+primitives. `docs/design/Jeiger.zip` then delivered the system already ported to React Native, so
+`packages/ui-native` exists as a sibling to `packages/ui` rather than as something `apps/mobile`
+builds for itself.
+
+The two packages share **tokens and contracts, never code**. React Native has no DOM, no Tailwind and
+no shadcn; an abstraction over both renderers would be a larger commitment than JEIGER has a reason
+for. What they do share:
+
+- **Values.** `packages/ui-native/src/theme.ts` derives its palette, type scale, spacing, radii and
+  masonry defaults from `jeigerTokens`. `test/token-sync.test.ts` fails on any difference not declared
+  in `PLATFORM_OVERRIDES` — currently two, both forced by the platform (see
+  `packages/ui-native/DESIGN.md` §3).
+- **Names and props.** `Button`, `Badge`, `Tag`, `Sheet`, `ProductCard`, `CostShareTable` and the rest
+  carry the same names and the same prop vocabulary on both sides, including the semantic colour names
+  (`surface`, `foregroundMuted`, `brand`), so a design mocked in the web kit ships in RN without
+  translation.
+- **Domain shapes.** `EventState`, `CostShareScheme`, `CostShareRow`, `FeedProduct` and
+  `ProductCardAction` moved into `@jeiger/contracts` and are imported by both — an event badge means
+  the same thing on a phone, in the dashboard and at the API.
+
+Two things RN needs that CSS does not, and that therefore live in `packages/config`:
+
+- **`src/color.ts`**, an OKLCH → sRGB conversion with CSS Color 4 §13.2 gamut mapping. Naive clamping
+  shifts hue and lightness on out-of-gamut colours, which is most of the ember ramp. Its expected
+  values are measured from Chrome, so the test is an independent check rather than a restatement.
+- The **`--jeiger-*` override layer does not reach native.** Central Settings restyles the web by
+  writing custom properties into a `:root` block; there is no equivalent at runtime in RN. A configured
+  brand reaches the app through the token source at build time until a mobile mechanism exists.
 
 ## Consequences
 
@@ -101,3 +131,17 @@ abstraction layer over both, which is a larger commitment than JEIGER has a reas
   ordered after Tailwind's rules and dropped, and would put a third-party request on every page view.
 - **Adding a design value is one edit in one file**, followed by `pnpm --filter @jeiger/config build`.
   Forgetting the rebuild fails the drift test rather than shipping a stale stylesheet.
+- **`packages/ui-native` ships TypeScript source and has no build step.** The consuming Expo app's
+  Metro pipeline compiles it, which is what lets a token change reach the app without one. Its gates
+  are `typecheck`, `lint` (oxlint plus `scripts/check-tokens.mjs`, the no-literal-values rule oxlint
+  cannot express) and Jest with React Native Testing Library — one suite per exported component,
+  covering render, accessible name and role, the 44pt target, and both themes.
+- **The story screen replaces Storybook on mobile.** `@storybook/react-native` needs a host app to
+  render in, which does not exist until P34, plus a Metro config and a generated index, and it cannot
+  run in CI without a simulator. `StoryScreen` is a plain exported component instead: P34 mounts it
+  under a dev route, and `test/story-screen.test.tsx` renders every section of it in both themes on
+  every CI run.
+- **A design value can now be wrong in a way review would not catch, and a test will.** The imported
+  kit's hand-converted palette was off by up to 48/255 per channel and its display type had drifted by
+  a full step; both were found by deriving rather than by reading. `packages/ui-native/DESIGN.md` §5
+  records every such correction.

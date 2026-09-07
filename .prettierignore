@@ -17,3 +17,6 @@ packages/config/tailwind/preset.css
 
 # Vitest-managed snapshots
 **/__snapshots__/
+
+# Binary design bundle, kept as the provenance record for TASK-004c.
+docs/design/
