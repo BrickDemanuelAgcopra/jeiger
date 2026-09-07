@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   CONFIG_KEYS,
   CONFIG_KEYS_WITHOUT_DEFAULT,
   ConfigKeySchema,
   configKey,
   parseConfigValue,
+  type ConfigKey,
+  type ConfigValueOf,
 } from '../src/config-keys.js';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '../src/pagination.js';
 
 describe('CONFIG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -36,15 +39,88 @@ describe('CONFIG_KEYS', () => {
     }
   });
 
-  it('covers the dating rules feature map §38 names', () => {
+  it('covers all eight dating rules the P07 prompt names', () => {
     for (const key of [
       'match.default_expiry_hours',
       'match.extend_hours',
       'match.extend_limit',
+      'dating.daily_like_quota',
       'discover.recommended_count',
+      'discover.refresh_time',
+      'snooze.durations',
+      'dating.weights',
     ]) {
       expect(configKey(key), `${key} is missing from the catalogue`).toBeDefined();
     }
+  });
+
+  it('covers every setting feature map §38 names in its Central Settings row', () => {
+    // One assertion per phrase in the §38 row, in the order §38 writes them, so
+    // a reviewer can check the list against the document rather than the code.
+    for (const key of [
+      'site.name',
+      'site.logo_url',
+      'site.favicon_url',
+      'site.brand_colors',
+      'locale.default_currency',
+      'locale.date_format',
+      'locale.time_format',
+      'search.default_radius_km',
+      'search.default_result_count',
+      'review.rating_scale_max',
+      'review.min_length',
+      'media.max_images_per_entity',
+      'catalog.max_categories_per_business',
+      'catalog.max_services_per_business',
+      'quote.expiry_days',
+      'reservation.interval_minutes',
+      'waitlist.max_parties',
+      'messaging.max_message_length',
+      'throttle.buckets',
+      'ai.models',
+      'ai.prompt_pack_version',
+      'moderation.thresholds',
+      'ranking.weights',
+      'recommendation.weights',
+      'ads.weights',
+      'tax.default_rate_bps',
+      'commerce.fee_schedule_ref',
+      'maintenance.enabled',
+      'api.supported_versions',
+      'cron.schedules',
+      'upload.max_image_bytes',
+      'security.password_min_length',
+    ]) {
+      expect(configKey(key), `${key} is missing from the catalogue`).toBeDefined();
+    }
+  });
+
+  it('carries the defaults feature map §15 states for the dating rules', () => {
+    expect(configKey('discover.refresh_time')?.default).toBe('09:00');
+    // "24h/72h/1wk/indefinite" — `null` is indefinite.
+    expect(configKey('snooze.durations')?.default).toEqual([24, 72, 168, null]);
+    expect(configKey('messaging.note_max_length')?.default).toBe(150);
+    expect(configKey('review.rating_scale_max')?.default).toBe(5);
+  });
+
+  it('reuses the page-size constants rather than restating them', () => {
+    // The same numbers in two places is how a "result count" setting and the
+    // pagination it configures drift apart.
+    expect(configKey('search.default_result_count')?.default).toBe(DEFAULT_PAGE_SIZE);
+    expect(configKey('search.max_result_count')?.default).toBe(MAX_PAGE_SIZE);
+  });
+
+  it('never lets a fee amount into the config table', () => {
+    // CLAUDE.md, Money: every charge resolves via `fee_schedule`. §38's
+    // "commission/fees" is therefore a pointer at that table plus the
+    // resolution order, and must stay one.
+    expect(configKey('commerce.fee_schedule_ref')?.default).toEqual({
+      table: 'fee_schedule',
+      resolution_order: ['partner', 'plan', 'region', 'global'],
+    });
+    expect(
+      parseConfigValue('commerce.fee_schedule_ref', { table: 'fees', amount: 250 }).success,
+    ).toBe(false);
   });
 
   it('cites a source for every key', () => {
@@ -79,14 +155,47 @@ describe('CONFIG_KEYS', () => {
     }
   });
 
-  it('leaves undefaulted only the keys the documents give no value for', () => {
-    // PRD §12 question 7: feature map §15 says "extend (+72h, limit)" and PDD
-    // §10 names `dating.weights` without stating either number. Picking one
-    // here would ship an answer to an open product question.
+  it('leaves undefaulted exactly the values that are product or legal decisions', () => {
+    // Rule 2, enumerated. PRD §12 question 7 covers the three dating entries;
+    // ADR-014 covers the rest. A key joining or leaving this list is a product
+    // decision and has to be made deliberately, which is what this assertion
+    // forces — an added key with no default fails here rather than silently
+    // becoming unreadable at runtime.
     expect(CONFIG_KEYS_WITHOUT_DEFAULT.toSorted()).toEqual([
+      'ads.weights',
+      'ai.models',
+      'dating.daily_like_quota',
       'dating.weights',
       'match.extend_limit',
+      'moderation.thresholds',
+      'ranking.weights',
+      'recommendation.weights',
+      'tax.default_rate_bps',
     ]);
+  });
+
+  it('gives every other key a default, so the seed migration is complete', () => {
+    const defaulted = CONFIG_KEYS.filter((definition) => definition.default !== undefined);
+    expect(defaulted.length).toBe(CONFIG_KEYS.length - CONFIG_KEYS_WITHOUT_DEFAULT.length);
+  });
+});
+
+describe('ConfigValueOf', () => {
+  it('gives each key its own value type', () => {
+    // Compile-time assertions: the file failing `tsc` is the test. This is what
+    // "typed accessors for every key" means here — one mapped type instead of
+    // seventy-odd hand-written methods that could drift from the catalogue.
+    expectTypeOf<ConfigValueOf<'rps.best_of'>>().toEqualTypeOf<number>();
+    expectTypeOf<ConfigValueOf<'date_event.require_match'>>().toEqualTypeOf<boolean>();
+    expectTypeOf<ConfigValueOf<'costshare.pct_steps'>>().toEqualTypeOf<number[]>();
+    expectTypeOf<ConfigValueOf<'rps.render_mode'>>().toEqualTypeOf<'3d' | '2d'>();
+    expectTypeOf<ConfigValueOf<'site.logo_url'>>().toEqualTypeOf<string | null>();
+    expectTypeOf<ConfigValueOf<'snooze.durations'>>().toEqualTypeOf<(number | null)[]>();
+  });
+
+  it('makes ConfigKey a closed union rather than string', () => {
+    expectTypeOf<'rps.best_of'>().toExtend<ConfigKey>();
+    expectTypeOf<string>().not.toExtend<ConfigKey>();
   });
 });
 

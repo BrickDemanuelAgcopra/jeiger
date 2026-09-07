@@ -9,18 +9,38 @@
  *
  * Two rules keep this honest:
  *
- * 1. **Nothing here is invented.** Every key and every default is traceable to
- *    PDD §21 or feature map §38 via the `source` field.
- * 2. **A key with no documented default has `default: undefined`**, and the
- *    config module must refuse to boot until an administrator supplies one.
- *    Guessing a number here would silently turn an open product question into
- *    shipped behaviour.
+ * 1. **Nothing here is unsourced.** Every key and every default names its
+ *    origin in the `source` field — PDD §21, a feature-map section, an existing
+ *    reviewed constant in this repository, or ADR-014 where feature map §38
+ *    named a setting by description and gave it no value.
+ * 2. **A value that is a product or legal decision has no default.** Tax rates,
+ *    ranking/recommendation/ad weights, moderation thresholds, AI model ids,
+ *    the dating like quota and `match.extend_limit` are listed in
+ *    `CONFIG_KEYS_WITHOUT_DEFAULT`; `ConfigStore` refuses to serve them until an
+ *    administrator supplies one. Guessing a number there would silently turn an
+ *    open product question into shipped behaviour.
+ *
+ * `ConfigScopeLevel` here says at which level a key is *meant* to be overridden.
+ * The scope of an actual row — `global`, `region:US`, `plan:<id>`, `brand:<id>`
+ * — and the order they resolve in live in `./config-scope.ts`.
  */
 
 import { z } from 'zod';
+import type { ConfigScopeKind } from './config-scope.js';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
+import { CurrencyCodeSchema } from './primitives.js';
 
-/** Who the value applies to. Global keys may still be overridden per region by the config module. */
-export type ConfigScope = 'global' | 'region';
+/**
+ * The finest scope a key is *meant* to be overridden at.
+ *
+ * Distinct from a row's scope token (`config-scope.ts`): the column can hold
+ * `brand:acme` for any key, and the resolver will honour it. This field is the
+ * catalogue's statement of intent — what the Super Admin console offers as an
+ * override level for this setting — not an enforcement boundary. `global` means
+ * "one value for the whole platform"; `region` means "expected to differ by
+ * country" (currency, tax, regulatory limits).
+ */
+export type ConfigScopeLevel = ConfigScopeKind;
 
 export interface ConfigKeyDefinition<TSchema extends z.ZodType = z.ZodType> {
   /** The dotted key as written in the design docs. */
@@ -29,15 +49,24 @@ export interface ConfigKeyDefinition<TSchema extends z.ZodType = z.ZodType> {
   readonly schema: TSchema;
   /** The documented default; `undefined` where the docs state none (see rule 2). */
   readonly default?: z.infer<TSchema>;
-  readonly scope: ConfigScope;
+  readonly scope: ConfigScopeLevel;
   /** Where the key and its default come from — checked by review, not decoration. */
   readonly source: string;
   readonly description: string;
 }
 
-function define<TSchema extends z.ZodType>(
-  definition: ConfigKeyDefinition<TSchema>,
-): ConfigKeyDefinition<TSchema> {
+/**
+ * Identity, but it pins the literal key and the exact schema.
+ *
+ * `const TKey` is what makes `ConfigKey` a closed union of the 73 literals
+ * rather than `string`, and what lets `ConfigValueOf<K>` recover a single key's
+ * value type. Without it `ConfigKeyDefinition['key']` widens to `string` and
+ * `store.get('rps.best_of')` would be `Promise<unknown>` — the "typed accessor
+ * for every key" this catalogue exists to provide.
+ */
+function define<const TKey extends string, TSchema extends z.ZodType>(
+  definition: ConfigKeyDefinition<TSchema> & { readonly key: TKey },
+): ConfigKeyDefinition<TSchema> & { readonly key: TKey } {
   return definition;
 }
 
@@ -193,9 +222,13 @@ const costShareKeys = [
  * ---------------------------------------------------------------------------
  * Feature map §38 — Dating rules
  *
- * Only the keys the documents actually *name* appear here. Feature map §38
- * also lists "daily like quota", "refresh time" and "snooze durations" by
- * description alone; naming them is PRD §12 question 7, not this file's call.
+ * The three rules feature map §38 lists by description alone — the daily like
+ * quota, the Discover refresh time and the snooze durations — are named here
+ * from `docs/IMPLEMENTATION_PLAN.md` P07, which fixes them as
+ * `dating.daily_like_quota`, `discover.refresh_time` and `snooze.durations`.
+ * That resolves the *naming* half of PRD §12 question 7; two of the three also
+ * have a value in feature map §15 ("daily refresh (09:00)",
+ * "24h/72h/1wk/indefinite"), and the quota does not, so it keeps no default.
  * ---------------------------------------------------------------------------
  */
 
@@ -240,6 +273,558 @@ const datingKeys = [
     source: 'PDD §10 — no documented default',
     description: 'Weighted scoring inputs for dating candidate ranking.',
   }),
+  define({
+    key: 'dating.daily_like_quota',
+    schema: z.int().positive(),
+    // Feature map §15 says "daily like quota + 24h reset" and gives no number.
+    scope: 'plan',
+    source: 'Feature map §38, §15 — no documented default (PRD §12 question 7)',
+    description: 'Likes a free user may send per 24 hours before the quota resets.',
+  }),
+  define({
+    key: 'discover.refresh_time',
+    schema: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/u, 'Expected a 24-hour HH:mm local time'),
+    default: '09:00',
+    scope: 'region',
+    source: 'Feature map §38; default from §15 ("Discover tab: daily refresh (09:00)")',
+    description:
+      'Local time the Discover tab refreshes its Recommended set. Region-scoped because it is a wall-clock time in the region’s own timezone.',
+  }),
+  define({
+    key: 'snooze.durations',
+    // `null` is "indefinite" — the one duration §15 lists that is not a number
+    // of hours. Encoding it as a member of the same array keeps the catalogue
+    // one ordered list rather than a list plus a boolean flag.
+    schema: z.array(z.int().positive().nullable()).min(1),
+    default: [24, 72, 168, null],
+    scope: 'global',
+    source: 'Feature map §38; default from §15 ("Snooze Mode (24h/72h/1wk/indefinite)")',
+    description: 'Snooze durations offered to the user, in hours; `null` is indefinite.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Feature map §38 — Central settings (the global-settings row)
+ *
+ * §38's first row names twenty-six settings by description only: "Site name,
+ * logo, favicon, brand colors, currency, date/time formats, default radius,
+ * result count, rating scale, review min length, media limits, category/service
+ * limits, quote expiry, reservation intervals, waitlist limits, messaging
+ * limits, throttling, AI models/prompts, moderation thresholds,
+ * ranking/recommendation/ad weights, tax, commission/fees, maintenance mode,
+ * API versions, cron jobs, file uploads, security". No key names, and — for
+ * most of them — no values.
+ *
+ * **ADR-014** fixes the key names and, following the ADR-009 precedent, gives
+ * each a *working default* so P31's Central Settings screen has something to
+ * render and no consuming prompt is blocked. Every entry's `source` says where
+ * its name and its number came from; several are pulled from constants this
+ * repository has already reviewed (`DEFAULT_PAGE_SIZE`, `THROTTLE_BUCKETS`, the
+ * `--jeiger-*` brand override layer) precisely so the two cannot disagree.
+ *
+ * Rule 2 at the top of this file still holds, and it is what separates the two
+ * halves: a value that is a **product or legal decision** — a tax rate, a
+ * ranking weight, a moderation threshold, an AI model — gets no default and
+ * stays in `CONFIG_KEYS_WITHOUT_DEFAULT`. A working default there would ship an
+ * answer to a question nobody has been asked.
+ * ---------------------------------------------------------------------------
+ */
+
+/** `#rrggbb`, the form the design system's CSS custom properties take. */
+const HexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/iu, 'Expected a #rrggbb colour');
+
+const brandingKeys = [
+  define({
+    key: 'site.name',
+    schema: z.string().min(1).max(64),
+    default: 'JEIGER',
+    scope: 'brand',
+    source: 'Feature map §38 ("Site name"); default is the product name (PRD §1)',
+    description: 'Product name shown in navigation, page titles and notification templates.',
+  }),
+  define({
+    key: 'site.logo_url',
+    schema: z.url().nullable(),
+    default: null,
+    scope: 'brand',
+    source: 'Feature map §38 ("logo"); `null` falls back to the built-in `Wordmark` (packages/ui)',
+    description: 'Absolute URL of the header logo, or `null` to render the built-in wordmark.',
+  }),
+  define({
+    key: 'site.favicon_url',
+    schema: z.url().nullable(),
+    default: null,
+    scope: 'brand',
+    source: 'Feature map §38 ("favicon"); `null` falls back to the shipped icon',
+    description: 'Absolute URL of the favicon, or `null` to use the shipped icon.',
+  }),
+  define({
+    key: 'site.brand_colors',
+    // Keys are the `--jeiger-*` custom properties, without the prefix:
+    // `{"brand": "#ff5a1f"}` sets `--jeiger-brand`.
+    schema: z.record(z.string().regex(/^[a-z0-9-]+$/u), HexColorSchema),
+    default: {},
+    scope: 'brand',
+    source:
+      'Feature map §38 ("brand colors"); the `--jeiger-*` override layer added in TASK-004b (packages/config/src/tailwind-preset.ts) exists for exactly this, and an empty object means "use the theme tokens"',
+    description:
+      'Per-brand colour overrides, keyed by design-token name without the `--jeiger-` prefix.',
+  }),
+] as const;
+
+const localeKeys = [
+  define({
+    key: 'locale.default_currency',
+    schema: CurrencyCodeSchema,
+    default: 'USD',
+    scope: 'region',
+    source: 'Feature map §38 ("currency") — no documented value; ADR-014 working default',
+    description: 'Currency prices are quoted in when a region states none of its own.',
+  }),
+  define({
+    key: 'locale.date_format',
+    schema: z.string().min(1).max(32),
+    default: 'yyyy-MM-dd',
+    scope: 'region',
+    source:
+      'Feature map §38 ("date/time formats") — ADR-014 working default; the ISO-8601 calendar date, matching `IsoDateTimeSchema` on the wire',
+    description: 'Display pattern for a date. The API itself always emits ISO-8601 with an offset.',
+  }),
+  define({
+    key: 'locale.time_format',
+    schema: z.string().min(1).max(32),
+    default: 'HH:mm',
+    scope: 'region',
+    source: 'Feature map §38 ("date/time formats") — ADR-014 working default (24-hour)',
+    description: 'Display pattern for a time of day.',
+  }),
+] as const;
+
+const searchSettingsKeys = [
+  define({
+    key: 'search.default_radius_km',
+    schema: z.int().positive(),
+    default: 25,
+    scope: 'region',
+    source:
+      'Feature map §38 ("default radius"), §5 ("Radius values") — no number documented; ADR-014 working default',
+    description: 'Radius applied to a geo search when the caller supplies none.',
+  }),
+  define({
+    key: 'search.max_radius_km',
+    schema: z.int().positive(),
+    default: 160,
+    scope: 'region',
+    source: 'Feature map §38 — ADR-014 working default (≈100 miles), bounding the PostGIS scan',
+    description: 'Largest radius a caller may ask for.',
+  }),
+  define({
+    key: 'search.default_result_count',
+    schema: z.int().positive(),
+    default: DEFAULT_PAGE_SIZE,
+    scope: 'global',
+    source: 'Feature map §38 ("result count"); default is `DEFAULT_PAGE_SIZE` (./pagination.ts)',
+    description: 'Page size for a result list when the caller supplies none.',
+  }),
+  define({
+    key: 'search.max_result_count',
+    schema: z.int().positive(),
+    default: MAX_PAGE_SIZE,
+    scope: 'global',
+    source: 'Feature map §38 ("result count"); default is `MAX_PAGE_SIZE` (./pagination.ts)',
+    description: 'Largest page a caller may ask for.',
+  }),
+] as const;
+
+const reviewKeys = [
+  define({
+    key: 'review.rating_scale_max',
+    schema: z.int().min(2).max(10),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §38 ("rating scale"); default from §16 ("1–5 star rating")',
+    description: 'Top of the rating scale; the bottom is always 1.',
+  }),
+  define({
+    key: 'review.min_length',
+    schema: z.int().min(0),
+    default: 20,
+    scope: 'global',
+    source:
+      'Feature map §38, §16 ("min length") — no number documented; ADR-014 working default. 0 disables the minimum.',
+    description: 'Shortest review body that may be submitted, in characters.',
+  }),
+] as const;
+
+const mediaKeys = [
+  define({
+    key: 'media.max_images_per_entity',
+    schema: z.int().positive(),
+    default: 20,
+    scope: 'global',
+    source: 'Feature map §38 ("media limits"), §17 ("limits") — ADR-014 working default',
+    description: 'Images one business, product, event, group or review may carry.',
+  }),
+  define({
+    key: 'media.max_videos_per_entity',
+    schema: z.int().positive(),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §38 ("media limits"), §17 — ADR-014 working default',
+    description: 'Videos one entity may carry.',
+  }),
+  define({
+    key: 'media.max_video_duration_seconds',
+    schema: z.int().positive(),
+    default: 180,
+    scope: 'global',
+    source: 'Feature map §38 ("media limits") — ADR-014 working default',
+    description: 'Longest video accepted by the transcode worker.',
+  }),
+] as const;
+
+const uploadKeys = [
+  define({
+    key: 'upload.max_image_bytes',
+    schema: z.int().positive(),
+    default: 10 * 1024 * 1024,
+    scope: 'global',
+    source: 'Feature map §38 ("file uploads") — ADR-014 working default',
+    description: 'Largest image accepted by the upload endpoint, in bytes.',
+  }),
+  define({
+    key: 'upload.max_video_bytes',
+    schema: z.int().positive(),
+    default: 512 * 1024 * 1024,
+    scope: 'global',
+    source: 'Feature map §38 ("file uploads") — ADR-014 working default',
+    description: 'Largest video accepted by the upload endpoint, in bytes.',
+  }),
+  define({
+    key: 'upload.allowed_image_mime_types',
+    schema: z.array(z.string().min(1)).min(1),
+    default: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/heic'],
+    scope: 'global',
+    source:
+      'Feature map §38 ("file uploads"), §17 ("file types"); CLAUDE.md (Media & upload safety) re-encodes to WebP/AVIF',
+    description:
+      'Image types accepted on upload. Enforced against the file’s **magic bytes**, never its extension or declared header.',
+  }),
+  define({
+    key: 'upload.allowed_video_mime_types',
+    schema: z.array(z.string().min(1)).min(1),
+    default: ['video/mp4', 'video/quicktime', 'video/webm'],
+    scope: 'global',
+    source: 'Feature map §38 ("file uploads"), §17 ("file types")',
+    description: 'Video types accepted on upload, checked the same way.',
+  }),
+  define({
+    key: 'upload.max_image_pixels',
+    schema: z.int().positive(),
+    default: 100_000_000,
+    scope: 'global',
+    source:
+      'CLAUDE.md (Media & upload safety) — `sharp`’s `limitInputPixels` against image bombs; ADR-014 working default, tighter than sharp’s own ~268 MP',
+    description: 'Decoded pixel ceiling for an uploaded image (width × height).',
+  }),
+] as const;
+
+const catalogLimitKeys = [
+  define({
+    key: 'catalog.max_categories_per_business',
+    schema: z.int().positive(),
+    default: 3,
+    scope: 'global',
+    source: 'Feature map §38 ("category/service limits") — ADR-014 working default',
+    description: 'Taxonomy categories one business listing may claim.',
+  }),
+  define({
+    key: 'catalog.max_services_per_business',
+    schema: z.int().positive(),
+    default: 50,
+    scope: 'global',
+    source: 'Feature map §38 ("category/service limits") — ADR-014 working default',
+    description: 'Service entries one business may publish.',
+  }),
+] as const;
+
+const commerceOperationsKeys = [
+  define({
+    key: 'quote.expiry_days',
+    schema: z.int().positive(),
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §38 ("quote expiry"); PRD SVC-1 — no number documented; ADR-014 default',
+    description: 'How long a Request-a-Quote response stays valid.',
+  }),
+  define({
+    key: 'reservation.interval_minutes',
+    schema: z.int().positive(),
+    default: 15,
+    scope: 'global',
+    source: 'Feature map §38 ("reservation intervals"); PRD RST-1 — ADR-014 working default',
+    description: 'Granularity of restaurant reservation slots.',
+  }),
+  define({
+    key: 'reservation.max_party_size',
+    schema: z.int().positive(),
+    default: 20,
+    scope: 'global',
+    source: 'Feature map §38 ("reservation intervals"); PRD RST-1 — ADR-014 working default',
+    description: 'Largest party a guest may book online without contacting the venue.',
+  }),
+  define({
+    key: 'waitlist.max_parties',
+    schema: z.int().positive(),
+    default: 100,
+    scope: 'global',
+    source: 'Feature map §38 ("waitlist limits"); PRD RST-1 — ADR-014 working default',
+    description: 'Parties one venue’s remote waitlist may hold at once.',
+  }),
+  define({
+    key: 'waitlist.claim_window_minutes',
+    schema: z.int().positive(),
+    default: 10,
+    scope: 'global',
+    source: 'Feature map §38 ("waitlist limits"); PRD RST-1 — ADR-014 working default',
+    description: 'How long a notified party has to claim its table before it is passed over.',
+  }),
+  define({
+    key: 'commerce.fee_schedule_ref',
+    // A pointer, not an amount: CLAUDE.md forbids a fee living anywhere but
+    // `fee_schedule`, so what §38's "commission/fees" can hold in `config` is
+    // the resolution order the fee resolver applies — visible and auditable in
+    // the admin console without any amount leaving the table that owns it.
+    schema: z.strictObject({
+      table: z.literal('fee_schedule'),
+      resolution_order: z.array(z.enum(['partner', 'plan', 'region', 'global'])).min(1),
+    }),
+    default: { table: 'fee_schedule', resolution_order: ['partner', 'plan', 'region', 'global'] },
+    scope: 'global',
+    source:
+      'Feature map §38 ("commission/fees"); the order is CLAUDE.md (Money) — "partner > plan > region > global". Amounts stay in `fee_schedule` (MON-1).',
+    description: 'Where fees are resolved from, and in what order. Never an amount.',
+  }),
+] as const;
+
+const messagingKeys = [
+  define({
+    key: 'messaging.max_message_length',
+    schema: z.int().positive(),
+    default: 2000,
+    scope: 'global',
+    source: 'Feature map §38 ("messaging limits") — ADR-014 working default',
+    description: 'Longest direct or business-thread message body, in characters.',
+  }),
+  define({
+    key: 'messaging.note_max_length',
+    schema: z.int().positive(),
+    default: 150,
+    scope: 'global',
+    source: 'Feature map §38 ("messaging limits"); default from §15 ("Notes … 150 chars")',
+    description: 'Longest dating Note (pre-match message), in characters.',
+  }),
+  define({
+    key: 'messaging.max_attachments_per_message',
+    schema: z.int().min(0),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §38 ("messaging limits") — ADR-014 working default',
+    description: 'Attachments one message may carry.',
+  }),
+] as const;
+
+const throttleKeys = [
+  define({
+    key: 'throttle.buckets',
+    schema: z.record(
+      z.string().min(1),
+      z.strictObject({ limit: z.int().positive(), ttl_ms: z.int().positive() }),
+    ),
+    // Mirrors `THROTTLE_BUCKETS` in apps/api/src/security/throttle-buckets.ts.
+    // `apps/api` cannot be imported from here, so a unit test over there
+    // asserts the two are equal — the numbers exist twice and may not diverge.
+    default: {
+      default: { limit: 300, ttl_ms: 60_000 },
+      auth: { limit: 20, ttl_ms: 60_000 },
+      otp: { limit: 5, ttl_ms: 300_000 },
+      invitation: { limit: 120, ttl_ms: 3_600_000 },
+      game: { limit: 60, ttl_ms: 60_000 },
+    },
+    scope: 'global',
+    source:
+      'Feature map §38 ("throttling"); defaults are `THROTTLE_BUCKETS` (apps/api/src/security/throttle-buckets.ts, TASK-004). ADR-014: a config row may only *tighten* a bucket — the code constant is the floor.',
+    description: 'Rate-limit buckets, as limit per TTL window in milliseconds.',
+  }),
+] as const;
+
+const aiKeys = [
+  define({
+    key: 'ai.models',
+    schema: z.record(z.string().min(1), z.string().min(1)),
+    // No default: PDD names no provider and no model. P27 (`ai` module) owns
+    // provider selection, and a model id guessed here would be a purchasing
+    // decision shipped as a config row.
+    scope: 'global',
+    source: 'Feature map §38 ("AI models/prompts"); PRD AI-1 — no documented value',
+    description: 'Model id per AI purpose (summaries, moderation, RAG answers, …).',
+  }),
+  define({
+    key: 'ai.prompt_pack_version',
+    schema: z.string().min(1).max(64).nullable(),
+    default: null,
+    scope: 'global',
+    source:
+      'Feature map §38 ("AI models/prompts"); a pointer at the CMS-managed prompt pack (P90), `null` until one is published',
+    description: 'Version of the published prompt pack the AI module renders from.',
+  }),
+] as const;
+
+const moderationAndWeightKeys = [
+  define({
+    key: 'moderation.thresholds',
+    schema: z.record(z.string().min(1), z.number().min(0).max(1)),
+    // No default: a detector threshold is a safety decision, and P85 owns the
+    // detectors it would key on.
+    scope: 'global',
+    source: 'Feature map §38 ("moderation thresholds"); PRD TS-3, MED-1 — no documented value',
+    description: 'Confidence at or above which each moderation detector acts, keyed by detector.',
+  }),
+  define({
+    key: 'ranking.weights',
+    schema: z.record(z.string().min(1), z.number()),
+    scope: 'global',
+    source: 'Feature map §38 ("ranking … weights"); PRD SRCH-4 — no documented value',
+    description: 'Weighted scoring inputs for search result ranking.',
+  }),
+  define({
+    key: 'recommendation.weights',
+    schema: z.record(z.string().min(1), z.number()),
+    scope: 'global',
+    source: 'Feature map §38 ("recommendation … weights"); PRD SRCH-4 — no documented value',
+    description: 'Weighted scoring inputs for personalized discovery modules.',
+  }),
+  define({
+    key: 'ads.weights',
+    schema: z.record(z.string().min(1), z.number()),
+    scope: 'global',
+    source: 'Feature map §38 ("ad weights"); PRD ADS-1 auction — no documented value',
+    description: 'Weighted inputs for the ad auction’s ranking score.',
+  }),
+] as const;
+
+const taxKeys = [
+  define({
+    key: 'tax.default_rate_bps',
+    schema: z.int().min(0).max(10_000),
+    // No default: a tax rate is a legal determination per jurisdiction.
+    scope: 'region',
+    source: 'Feature map §38 ("tax") — a legal determination per region; no default',
+    description: 'Sales/VAT rate in basis points, applied when a region states no finer rule.',
+  }),
+  define({
+    key: 'tax.prices_include_tax',
+    schema: z.boolean(),
+    default: false,
+    scope: 'region',
+    source: 'Feature map §38 ("tax") — ADR-014 working default (prices entered tax-exclusive)',
+    description: 'Whether product and venue prices are entered inclusive of tax.',
+  }),
+] as const;
+
+const platformOperationsKeys = [
+  define({
+    key: 'maintenance.enabled',
+    schema: z.boolean(),
+    default: false,
+    scope: 'brand',
+    source: 'Feature map §38 ("maintenance mode")',
+    description: 'Serve the maintenance response to everyone outside `maintenance.allowed_roles`.',
+  }),
+  define({
+    key: 'maintenance.message',
+    schema: z.string().min(1).max(500),
+    default: 'JEIGER is briefly unavailable for maintenance. Please try again shortly.',
+    scope: 'brand',
+    source: 'Feature map §38 ("maintenance mode") — ADR-014 working default',
+    description: 'Copy shown while maintenance mode is on.',
+  }),
+  define({
+    key: 'maintenance.allowed_roles',
+    schema: z.array(z.string().min(1)),
+    default: ['super_admin'],
+    scope: 'global',
+    source:
+      'Feature map §38 ("maintenance mode"); the role name is §38’s own internal-roles list, and P13 owns the enum',
+    description: 'Internal roles that keep full access while maintenance mode is on.',
+  }),
+  define({
+    key: 'api.supported_versions',
+    schema: z.array(z.string().min(1)).min(1),
+    default: ['1'],
+    scope: 'global',
+    source: 'Feature map §38 ("API versions"); default is PDD §14’s URI versioning (`/api/v1`)',
+    description: 'API versions currently served.',
+  }),
+  define({
+    key: 'api.deprecated_versions',
+    schema: z.array(z.string().min(1)),
+    default: [],
+    scope: 'global',
+    source: 'Feature map §38 ("API versions")',
+    description:
+      'Served versions announced as deprecated, so clients can be warned before removal.',
+  }),
+  define({
+    key: 'cron.schedules',
+    // Empty by design: a schedule belongs to the job, and the jobs arrive with
+    // the workers that own them (P09 onward). The key ships so those prompts
+    // have somewhere to put a schedule that is not a constant in code.
+    schema: z.record(z.string().min(1), z.string().min(1)),
+    default: {},
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs")',
+    description: 'Cron expression per background job, keyed by job name.',
+  }),
+] as const;
+
+const securityKeys = [
+  define({
+    key: 'security.password_min_length',
+    schema: z.int().min(8),
+    default: 12,
+    scope: 'global',
+    source:
+      'Feature map §38 ("security"); the schema floor of 8 is NIST SP 800-63B §5.1.1.2, the default of 12 is ADR-014. A config row may only tighten it.',
+    description: 'Shortest password accepted at registration and reset.',
+  }),
+  define({
+    key: 'security.access_token_ttl_minutes',
+    schema: z.int().positive().max(60),
+    default: 15,
+    scope: 'global',
+    source:
+      'Feature map §38 ("security"); PDD §15 ("short-lived access tokens") — ADR-014 working default, capped so "short-lived" stays true',
+    description: 'Lifetime of an access token.',
+  }),
+  define({
+    key: 'security.refresh_token_ttl_days',
+    schema: z.int().positive().max(365),
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §38 ("security"); PDD §15 (rotating refresh tokens) — ADR-014 default',
+    description: 'Lifetime of a refresh-token family before re-authentication is required.',
+  }),
+  define({
+    key: 'security.mfa_required_for_internal_roles',
+    schema: z.boolean(),
+    default: true,
+    scope: 'global',
+    source:
+      'Feature map §38 ("security"); PRD AUTH-4 — ADR-014 working default, on, because the admin surface reaches every user record',
+    description: 'Require second-factor authentication for anyone holding an internal admin role.',
+  }),
 ] as const;
 
 /** Every configuration key JEIGER knows about. */
@@ -248,9 +833,38 @@ export const CONFIG_KEYS = [
   ...eventKeys,
   ...costShareKeys,
   ...datingKeys,
+  ...brandingKeys,
+  ...localeKeys,
+  ...searchSettingsKeys,
+  ...reviewKeys,
+  ...mediaKeys,
+  ...uploadKeys,
+  ...catalogLimitKeys,
+  ...commerceOperationsKeys,
+  ...messagingKeys,
+  ...throttleKeys,
+  ...aiKeys,
+  ...moderationAndWeightKeys,
+  ...taxKeys,
+  ...platformOperationsKeys,
+  ...securityKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];
+
+/**
+ * The value type of one key — the typed accessor, expressed once.
+ *
+ * `ConfigStore.get('rps.best_of')` is `Promise<number>` and
+ * `get('costshare.pct_steps')` is `Promise<number[]>` without a line of code
+ * per key, so the catalogue and the accessors can never drift apart. A key that
+ * is not catalogued is a compile error at the call site rather than a runtime
+ * `undefined`.
+ */
+export type ConfigValueOf<TKey extends ConfigKey> =
+  Extract<(typeof CONFIG_KEYS)[number], { key: TKey }> extends ConfigKeyDefinition<infer TSchema>
+    ? z.infer<TSchema>
+    : never;
 
 export const ConfigKeySchema = z.enum(
   CONFIG_KEYS.map((definition) => definition.key) as unknown as readonly [
