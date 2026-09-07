@@ -29,10 +29,14 @@ import { z } from 'zod';
 import type { ConfigScopeKind } from './config-scope.js';
 import { FLAG_PLATFORMS } from './flags.js';
 import {
+  CAPTCHA_ACTIONS,
+  CaptchaActionSchema,
+  CaptchaProviderSchema,
   ClientPlatformSchema,
   PASSWORD_MIN_LENGTH_FLOOR,
   RegistrationCountryRuleSchema,
 } from './identity.js';
+import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { CurrencyCodeSchema } from './primitives.js';
 
@@ -239,6 +243,27 @@ const costShareKeys = [
  */
 
 const datingKeys = [
+  define({
+    key: 'dating.mode_off_effects',
+    schema: DatingModeOffEffectsSchema,
+    // Three of the four are the P11 prompt read literally — "off → hidden from
+    // dating candidate generation, match timers paused, chats remain readable".
+    // `chatsWritable` is the one the documents do not answer and P67's chat
+    // gate will have to; `false` is the reading "readable" invites, and it is
+    // the reversible direction (letting messages through later breaks nothing,
+    // whereas having allowed them cannot be taken back).
+    default: {
+      hiddenFromCandidates: true,
+      pauseMatchTimers: true,
+      chatsReadable: true,
+      chatsWritable: false,
+    },
+    scope: 'brand',
+    source: 'PRD AUTH-5 ("defined effect on matches and chats"); P11 prompt — ADR-018 default',
+    description:
+      'What turning Date Mode off does: candidate visibility, match timers, and whether existing ' +
+      'conversations stay readable and writable.',
+  }),
   define({
     key: 'match.default_expiry_hours',
     schema: z.int().positive(),
@@ -869,6 +894,86 @@ const notificationKeys = [
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * One social provider's editable configuration (`oauth.providers`).
+ *
+ * Two ways to describe a provider, because the three PRD `AUTH-1` names are not
+ * the same kind of server:
+ *
+ *  - `issuerUrl` — a real OpenID Provider, discovered at
+ *    `<issuer>/.well-known/openid-configuration`. Google and Apple.
+ *  - `endpoints` — a plain OAuth 2.0 server, written out. **Facebook**, whose
+ *    discovery document advertises only `id_token` response types and carries
+ *    no `token_endpoint` at all, so the authorization-code flow cannot be
+ *    driven from it. Its Graph API version lives here rather than in code
+ *    precisely so that bumping it is a config write, not a deploy.
+ *
+ * `redirectUri` is optional; when absent the server derives it from
+ * `notification.web_base_url`, which is the origin every other user-facing link
+ * is built against.
+ */
+const OauthProviderConfigSchema = z
+  .object({
+    enabled: z.boolean(),
+    /** Public by design — it appears in the authorization URL. */
+    clientId: z.string().max(400),
+    issuerUrl: z.url().optional(),
+    endpoints: z
+      .object({
+        authorization: z.url(),
+        token: z.url(),
+        /** Where the account's profile is read when there is no ID token. */
+        userinfo: z.url().optional(),
+      })
+      .strict()
+      .optional(),
+    scopes: z.array(z.string().min(1).max(100)).min(1).max(20),
+    redirectUri: z.url().optional(),
+  })
+  .strict()
+  .refine(
+    (provider) => provider.issuerUrl !== undefined || provider.endpoints !== undefined,
+    'A provider needs either an issuerUrl to discover or explicit endpoints.',
+  );
+
+const OauthProvidersSchema = z
+  .object({
+    google: OauthProviderConfigSchema,
+    apple: OauthProviderConfigSchema,
+    facebook: OauthProviderConfigSchema,
+  })
+  .strict();
+
+/**
+ * The shipped row: every provider off, every endpoint the one its own
+ * documentation publishes, and no client id — that is per deployment.
+ */
+const OAUTH_PROVIDER_DEFAULTS = {
+  google: {
+    enabled: false,
+    clientId: '',
+    issuerUrl: 'https://accounts.google.com',
+    scopes: ['openid', 'email', 'profile'],
+  },
+  apple: {
+    enabled: false,
+    clientId: '',
+    issuerUrl: 'https://appleid.apple.com',
+    // Exactly the three `scopes_supported` of Apple's discovery document.
+    scopes: ['openid', 'email', 'name'],
+  },
+  facebook: {
+    enabled: false,
+    clientId: '',
+    endpoints: {
+      authorization: 'https://www.facebook.com/v26.0/dialog/oauth',
+      token: 'https://graph.facebook.com/v26.0/oauth/access_token',
+      userinfo: 'https://graph.facebook.com/v26.0/me?fields=id,name,email',
+    },
+    scopes: ['email', 'public_profile'],
+  },
+} as const satisfies z.infer<typeof OauthProvidersSchema>;
+
 const authKeys = [
   define({
     key: 'auth.registration_enabled',
@@ -903,6 +1008,121 @@ const authKeys = [
     scope: 'brand',
     source: 'Feature map §1 ("by platform"); platform values from FLAG_PLATFORMS',
     description: 'Which client platforms may register. A caller stating no platform is allowed.',
+  }),
+  /*
+   * `AUTH-2` / feature map §1: "OTP length/expiry/retries/resend limits,
+   * voice-call fallback". Six of the seven rows below are that sentence read
+   * word by word; the two throttle ceilings are PDD §15's "OTP rate-limited per
+   * phone/IP". None of the numbers is documented anywhere, so each is an
+   * ADR-018 working default (PRD §12 question 19) chosen against one criterion:
+   * an SMS costs real money and a six-digit code is guessable in a million
+   * tries, so the defaults are the tightest that a person entering a code they
+   * actually received will never notice.
+   */
+  define({
+    key: 'auth.otp_length',
+    schema: z.int().min(4).max(10),
+    default: 6,
+    scope: 'brand',
+    source: 'PRD AUTH-2, feature map §1 ("OTP length") — ADR-018 working default',
+    description: 'How many digits a one-time passcode has.',
+  }),
+  define({
+    key: 'auth.otp_expiry_minutes',
+    schema: z.int().positive().max(60),
+    // Ten minutes: long enough for a delayed carrier queue and a person
+    // switching apps, short enough that a code read off a lock screen an hour
+    // later is useless. Capped at an hour so "one-time" keeps meaning something.
+    default: 10,
+    scope: 'brand',
+    source: 'PRD AUTH-2, feature map §1 ("expiry") — ADR-018 working default',
+    description: 'How long a one-time passcode stays valid.',
+  }),
+  define({
+    key: 'auth.otp_max_attempts',
+    schema: z.int().min(1).max(10),
+    // Five wrong guesses against a six-digit code is a 1-in-200,000 chance of a
+    // hit, and it is well above what a person mistyping a code will ever need.
+    default: 5,
+    scope: 'brand',
+    source: 'PRD AUTH-2, feature map §1 ("retries") — ADR-018 working default',
+    description: 'Wrong submissions accepted before a code is destroyed.',
+  }),
+  define({
+    key: 'auth.otp_resend_limit',
+    schema: z.int().min(1).max(10),
+    default: 3,
+    scope: 'brand',
+    source: 'PRD AUTH-2, feature map §1 ("resend limits") — ADR-018 working default',
+    description: 'How many times one challenge may be re-sent before it must be started again.',
+  }),
+  define({
+    key: 'auth.otp_resend_cooldown_seconds',
+    schema: z.int().min(1).max(600),
+    // A minute. Below that the second message routinely arrives before the
+    // first, and a user who sees two codes cannot tell which one is live.
+    default: 60,
+    scope: 'brand',
+    source: 'PRD AUTH-2, feature map §1 ("resend limits") — ADR-018 working default',
+    description: 'Minimum gap between two sends of the same challenge.',
+  }),
+  define({
+    key: 'auth.otp_max_per_phone_per_hour',
+    schema: z.int().min(1).max(100),
+    default: 5,
+    scope: 'brand',
+    source: 'PDD §15 ("OTP rate-limited per phone/IP") — ADR-018 working default',
+    description: 'Ceiling on messages sent to one number in a rolling hour, across challenges.',
+  }),
+  define({
+    key: 'auth.otp_max_per_ip_per_hour',
+    schema: z.int().min(1).max(1_000),
+    // Higher than the per-phone limit because one NAT or one office egress is
+    // many legitimate people, and lower than anything an SMS-pumping script
+    // needs to be profitable.
+    default: 20,
+    scope: 'brand',
+    source: 'PDD §15 ("OTP rate-limited per phone/IP") — ADR-018 working default',
+    description: 'Ceiling on OTP messages requested from one IP address in a rolling hour.',
+  }),
+  define({
+    key: 'auth.otp_voice_fallback_enabled',
+    schema: z.boolean(),
+    // On: `AUTH-2` names the fallback, and a deployment with no
+    // `TWILIO_VOICE_FROM_NUMBER` reports it unavailable on its own, so this row
+    // is the product switch rather than the deployment one.
+    default: true,
+    scope: 'brand',
+    source: 'PRD AUTH-2 ("voice fallback"), feature map §1 ("voice-call fallback")',
+    description: 'Offer a spoken one-time passcode when the SMS did not arrive.',
+  }),
+  /*
+   * Feature map §1: "OAuth provider config (keys, enable/disable)".
+   *
+   * The **client secret is deliberately absent.** CLAUDE.md admits no
+   * exception — "No hardcoded secrets — env/`ConfigService` only" — and this
+   * table is admin-editable and API-readable, so it holds the half an
+   * administrator legitimately edits (on/off, client id, endpoints, scopes) and
+   * the deployment supplies the other half through the environment. A provider
+   * whose secret is not deployed resolves *disabled*, so a half-configured
+   * environment cannot render a button that cannot work.
+   *
+   * Every provider ships **off**, for the reason every feature flag does: an
+   * enabled provider with no credentials is a broken sign-in path, and the
+   * OAuth applications are created per deployment (P11 prerequisite in
+   * `docs/IMPLEMENTATION_PLAN.md` §0.5).
+   */
+  define({
+    key: 'oauth.providers',
+    schema: OauthProvidersSchema,
+    default: OAUTH_PROVIDER_DEFAULTS,
+    scope: 'brand',
+    source:
+      'PRD AUTH-1; feature map §1 ("OAuth provider config (keys, enable/disable)"); ' +
+      'issuers and endpoints from each provider’s published discovery document',
+    description:
+      'Per-provider social-login configuration: enabled, client id, issuer or explicit ' +
+      'endpoints, scopes and redirect URI. Client secrets are environment values, never rows.',
   }),
   define({
     key: 'auth.require_verified_email_for_login',
@@ -970,6 +1190,31 @@ const securityKeys = [
       'PRD AUTH-3; the `expiresInHours` variable of the `account.verification` template ' +
       '(NOTIFICATION_TEMPLATES) — ADR-017 working default',
     description: 'How long an email-verification link stays valid.',
+  }),
+  define({
+    key: 'security.captcha_provider',
+    schema: CaptchaProviderSchema,
+    // `none`. A CAPTCHA needs a site key in the client bundle and a secret in
+    // the deployment; shipping a provider selected with neither present would
+    // make every registration fail closed on the first request. Turning it on
+    // is one config write once the keys are deployed.
+    default: 'none' as const,
+    scope: 'brand',
+    source: 'PRD AUTH-4; feature map §1 ("CAPTCHA provider/settings") — ADR-018 working default',
+    description:
+      'Which bot-check provider verifies tokens: Turnstile, hCaptcha, reCAPTCHA, or none.',
+  }),
+  define({
+    key: 'security.captcha_required_on',
+    schema: z.array(CaptchaActionSchema).max(CAPTCHA_ACTIONS.length),
+    // The two the P11 prompt names. The list is a row rather than a decorator
+    // argument so that an administrator can add `login` during a credential-
+    // stuffing run without waiting for a deploy — and remove it afterwards.
+    default: ['registration', 'otp_resend'] as const,
+    scope: 'brand',
+    source: 'P11 prompt ("CAPTCHA … on registration and OTP resend"); PRD AUTH-4',
+    description:
+      'Which actions demand a CAPTCHA solution. Empty means none, whatever the provider.',
   }),
   define({
     key: 'security.password_reset_ttl_minutes',

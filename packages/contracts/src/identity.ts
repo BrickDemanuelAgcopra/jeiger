@@ -1,6 +1,7 @@
 /**
- * Identity vocabulary: account status, credentials, tokens and sessions
- * (`AUTH-1` email path, `AUTH-3`).
+ * Identity vocabulary: account status, credentials, tokens, sessions, one-time
+ * codes, social identities and CAPTCHA (`AUTH-1`, `AUTH-2`, `AUTH-3`,
+ * `AUTH-4` CAPTCHA).
  *
  * PDD §5.2 gives `users(id, email, phone, status, country, created_at,
  * deleted_at, restore_until)` and PDD §15 gives the security design — "OIDC
@@ -76,21 +77,47 @@ export const ClientPlatformSchema = FlagPlatformSchema;
 export type ClientPlatform = z.infer<typeof ClientPlatformSchema>;
 
 /**
+ * A phone number in E.164 — a `+`, a country calling code, then digits.
+ *
+ * The regex is the ITU-T E.164 shape and nothing more: at most fifteen digits,
+ * the first of which cannot be a zero. It deliberately does **not** try to know
+ * which prefixes a country has actually allocated — that list changes without
+ * warning, and a client refused because a regulator opened a new range is a
+ * worse failure than an OTP sent to a number that does not answer. The server
+ * normalises before indexing (`normalisePhone` in `apps/api`), so a caller may
+ * send the spacing a person typed.
+ */
+export const PhoneNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^\+[1-9]\d{1,14}$/u, 'Expected an E.164 phone number, for example +14155550123');
+export type PhoneNumber = z.infer<typeof PhoneNumberSchema>;
+
+/**
  * The account, as any surface sees it.
  *
- * `email` is present because the owner of the account is the one asking — every
- * route that returns this is authenticated as, or has just authenticated, that
- * user. It is decrypted for exactly this response and for nothing else.
+ * `email` and `phone` are present because the owner of the account is the one
+ * asking — every route that returns this is authenticated as, or has just
+ * authenticated, that user. They are decrypted for exactly this response and
+ * for nothing else.
+ *
+ * **Both are nullable, and at least one is always set.** `AUTH-1` is "register
+ * via email *or* phone", so an account created through the phone path has no
+ * address and an account created through the email path has no number until
+ * `AUTH-2`'s OTP flow adds one. The either-or rule is a CHECK constraint on
+ * `users`, not a rule this schema can express, because "exactly one of two
+ * nullable fields" is not something a client should be asked to reason about.
  */
 export const AuthenticatedUserSchema = z
   .object({
     id: IdSchema,
-    email: z.email(),
+    email: z.email().nullable(),
+    phone: PhoneNumberSchema.nullable(),
     displayName: z.string().nullable(),
     userType: UserTypeSchema,
     status: UserStatusSchema,
     emailVerified: z.boolean(),
-    /** False until P11's OTP flow; the column exists from P10 so it need not move. */
+    /** `AUTH-2`: the precondition for turning Date Mode on. */
     phoneVerified: z.boolean(),
     country: CountryCodeSchema.nullable(),
     createdAt: IsoDateTimeSchema,
@@ -330,3 +357,313 @@ export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
  */
 export const AcknowledgementResponseSchema = z.object({ accepted: z.literal(true) }).strict();
 export type AcknowledgementResponse = z.infer<typeof AcknowledgementResponseSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Phone and one-time codes — `AUTH-1` (phone half), `AUTH-2`
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * What a one-time code is *for*.
+ *
+ * The purpose is part of the code's identity, exactly as it is for a single-use
+ * link (`SingleUseTokenService`): a code sent to prove a number belongs to a
+ * *new* account must not be accepted as proof that the same number belongs to
+ * an existing one. Otherwise "verify your new phone" becomes a way to take over
+ * whoever already holds the number.
+ */
+export const OTP_PURPOSES = ['register', 'verify_phone'] as const;
+export const OtpPurposeSchema = z.enum(OTP_PURPOSES);
+export type OtpPurpose = z.infer<typeof OtpPurposeSchema>;
+
+/**
+ * Why an OTP request or submission was refused.
+ *
+ * Coarse on purpose, and every value is something the client can act on:
+ * `cooldown` and `throttled` come with a `retryAfterSeconds`, `expired` and
+ * `attempts_exhausted` mean "ask for a new code", `resend_limit` means "start
+ * again", `invalid` means "the digits are wrong". `unavailable` is the honest
+ * answer when no SMS provider is configured at all.
+ */
+export const OTP_DENY_REASONS = [
+  'invalid',
+  'expired',
+  'attempts_exhausted',
+  'resend_limit',
+  'cooldown',
+  'throttled',
+  'unavailable',
+] as const;
+export const OtpDenyReasonSchema = z.enum(OTP_DENY_REASONS);
+export type OtpDenyReason = z.infer<typeof OtpDenyReasonSchema>;
+
+/** The channel a code was delivered over. `voice` is the `AUTH-2` fallback. */
+export const OtpChannelSchema = z.enum(['sms', 'voice']);
+export type OtpChannel = z.infer<typeof OtpChannelSchema>;
+
+/**
+ * What issuing a code answers with.
+ *
+ * **It never echoes the code, and it never says whether the number already has
+ * an account.** `POST /auth/phone/start` answers the same shape either way, for
+ * the reason `/auth/password/forgot` answers 202 for every address: a public
+ * endpoint that distinguishes them is a subscriber-enumeration oracle, and on a
+ * platform with a dating product "does this number have an account" is a
+ * disclosure in its own right.
+ *
+ * The counters are returned because the client renders them — "2 attempts left",
+ * "resend in 43s" — and because a client that has to *discover* the limits by
+ * hitting them wastes the very SMS budget the limits exist to protect.
+ */
+export const OtpChallengeResponseSchema = z
+  .object({
+    /** Opaque handle for this challenge; sent back with the code. */
+    challengeId: IdSchema,
+    expiresAt: IsoDateTimeSchema,
+    /** Wrong submissions left before the code dies. */
+    attemptsRemaining: z.int().nonnegative(),
+    /** How many more times this challenge may be re-sent. */
+    resendsRemaining: z.int().nonnegative(),
+    /** Seconds before another send is accepted. */
+    resendAvailableInSeconds: z.int().nonnegative(),
+    channel: OtpChannelSchema,
+    /** True when a voice call can be offered as the fallback. */
+    voiceAvailable: z.boolean(),
+  })
+  .strict();
+export type OtpChallengeResponse = z.infer<typeof OtpChallengeResponseSchema>;
+
+/**
+ * The code itself.
+ *
+ * Digits only, and the bounds are the widest `auth.otp_length` may be rather
+ * than the configured length: a schema that changed shape with a config row
+ * would make the published OpenAPI a lie the moment an administrator edited it.
+ * The exact length is checked when the code is compared.
+ */
+export const OtpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4,10}$/u, 'Expected a numeric code');
+
+/**
+ * A CAPTCHA solution.
+ *
+ * In the body rather than a header because every provider's widget hands the
+ * page a token as a form value, and because a header is invisible to the
+ * `ValidationPipe` that rejects everything else about the request.
+ */
+export const CaptchaTokenSchema = z.string().min(1).max(4_096);
+
+/**
+ * Beginning a phone registration.
+ *
+ * There is no `purpose` field: the two purposes are two *routes*, one public
+ * and one authenticated, so which one a code is good for is decided by which
+ * door the caller came through rather than by a value they supply. A single
+ * route taking a discriminator would have to be `@Public()` and then check for
+ * a session by hand, which is the arrangement that eventually ships without the
+ * check.
+ */
+export const PhoneOtpStartRequestSchema = z
+  .object({
+    phone: PhoneNumberSchema,
+    captchaToken: CaptchaTokenSchema.optional(),
+    /** ISO-3166-1 alpha-2. Governs registration availability, exactly as for email. */
+    country: CountryCodeSchema.optional(),
+    locale: z.string().min(2).max(35).optional(),
+    device: DeviceHintSchema.optional(),
+  })
+  .strict();
+export type PhoneOtpStartRequest = z.infer<typeof PhoneOtpStartRequestSchema>;
+
+/** Beginning a phone verification on an account that already exists. */
+export const PhoneVerificationStartRequestSchema = z
+  .object({
+    phone: PhoneNumberSchema,
+    captchaToken: CaptchaTokenSchema.optional(),
+  })
+  .strict();
+export type PhoneVerificationStartRequest = z.infer<typeof PhoneVerificationStartRequestSchema>;
+
+export const PhoneOtpResendRequestSchema = z
+  .object({
+    challengeId: IdSchema,
+    /** `voice` is the `AUTH-2` fallback, and only ever on a deliberate press. */
+    channel: OtpChannelSchema.default('sms'),
+    captchaToken: CaptchaTokenSchema.optional(),
+  })
+  .strict();
+export type PhoneOtpResendRequest = z.infer<typeof PhoneOtpResendRequestSchema>;
+
+/**
+ * Registering by phone: the challenge, the code, and a password.
+ *
+ * A password is still required. `AUTH-1` offers phone as an alternative
+ * *identifier*, not as an alternative to holding a credential — an account
+ * whose only way in is an SMS belongs to whoever holds the SIM, and `AUTH-3`'s
+ * login and password reset would have nothing to act on.
+ */
+export const RegisterByPhoneRequestSchema = z
+  .object({
+    challengeId: IdSchema,
+    code: OtpCodeSchema,
+    password: PasswordSchema,
+    displayName: z.string().min(1).max(100).optional(),
+    country: CountryCodeSchema.optional(),
+    locale: z.string().min(2).max(35).optional(),
+    device: DeviceHintSchema.optional(),
+  })
+  .strict();
+export type RegisterByPhoneRequest = z.infer<typeof RegisterByPhoneRequestSchema>;
+
+/** Confirming a phone number on an account that already exists. */
+export const VerifyPhoneRequestSchema = z
+  .object({ challengeId: IdSchema, code: OtpCodeSchema })
+  .strict();
+export type VerifyPhoneRequest = z.infer<typeof VerifyPhoneRequestSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Social login — `AUTH-1`, feature map §1 row 2
+ * ---------------------------------------------------------------------------
+ */
+
+/** The three providers PRD `AUTH-1` names. Nothing else is offered. */
+export const OAUTH_PROVIDERS = ['google', 'apple', 'facebook'] as const;
+export const OauthProviderSchema = z.enum(OAUTH_PROVIDERS);
+export type OauthProvider = z.infer<typeof OauthProviderSchema>;
+
+/**
+ * Why a social sign-in, link or unlink was refused.
+ *
+ * - `provider_disabled` — off in `oauth.providers`, or its secret is not deployed.
+ * - `email_required` — the provider returned no address, and a `users` row holds
+ *   an address or a number, never neither.
+ * - `link_requires_password` — the provider's address is unverified and already
+ *   belongs to an account; linking on that assertion alone is a takeover.
+ * - `already_linked` — the identity belongs to a different JEIGER account.
+ * - `last_credential` — unlinking would leave nothing to sign in with.
+ * - `exchange_failed` — the provider refused the code, or the state did not match.
+ */
+export const OAUTH_DENY_REASONS = [
+  'provider_disabled',
+  'email_required',
+  'link_requires_password',
+  'already_linked',
+  'last_credential',
+  'exchange_failed',
+] as const;
+export const OauthDenyReasonSchema = z.enum(OAUTH_DENY_REASONS);
+export type OauthDenyReason = z.infer<typeof OauthDenyReasonSchema>;
+
+export const OauthStartRequestSchema = z.object({ device: DeviceHintSchema.optional() }).strict();
+export type OauthStartRequest = z.infer<typeof OauthStartRequestSchema>;
+
+/**
+ * Where to send the browser, and the handle to send back.
+ *
+ * The PKCE verifier is **not** here: it stays in Redis under `state`, so a
+ * client that leaks its URL bar leaks a value that is useless without the
+ * server's half.
+ */
+export const OauthStartResponseSchema = z
+  .object({
+    authorizationUrl: z.url(),
+    state: z.string().min(1),
+    expiresAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type OauthStartResponse = z.infer<typeof OauthStartResponseSchema>;
+
+/**
+ * Apple's first-login profile.
+ *
+ * Apple sends the user's name — and, for a private-relay address, the address —
+ * in the form post of the **very first** authorization only. Ask again and it is
+ * gone forever, so it is captured here or not at all. It is client-supplied and
+ * therefore a display hint, never proof of anything: the `sub` and the
+ * `email_verified` claim in the ID token are what decide identity.
+ */
+export const AppleUserPayloadSchema = z
+  .object({
+    name: z
+      .object({
+        firstName: z.string().min(1).max(100).optional(),
+        lastName: z.string().min(1).max(100).optional(),
+      })
+      .strict()
+      .optional(),
+    email: z.email().max(320).optional(),
+  })
+  .strict();
+export type AppleUserPayload = z.infer<typeof AppleUserPayloadSchema>;
+
+export const OauthCallbackRequestSchema = z
+  .object({
+    code: z.string().min(1).max(4_096),
+    state: z.string().min(1).max(512),
+    /** Apple only, first login only. See `AppleUserPayloadSchema`. */
+    user: AppleUserPayloadSchema.optional(),
+    device: DeviceHintSchema.optional(),
+  })
+  .strict();
+export type OauthCallbackRequest = z.infer<typeof OauthCallbackRequestSchema>;
+
+/** One row of "connected accounts" in the settings screen. */
+export const LinkedIdentitySchema = z
+  .object({
+    provider: OauthProviderSchema,
+    /**
+     * The address the provider asserted, for recognition. The provider's `sub`
+     * is deliberately **not** here: it is a stable cross-site identifier and the
+     * screen has no use for one.
+     */
+    email: z.email().nullable(),
+    linkedAt: IsoDateTimeSchema,
+    lastUsedAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type LinkedIdentity = z.infer<typeof LinkedIdentitySchema>;
+
+export const LinkedIdentityListResponseSchema = z
+  .object({ identities: z.array(LinkedIdentitySchema) })
+  .strict();
+export type LinkedIdentityListResponse = z.infer<typeof LinkedIdentityListResponseSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * CAPTCHA — `AUTH-4`, feature map §1 ("CAPTCHA provider/settings")
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The providers the abstraction covers, plus `none`.
+ *
+ * `none` is a first-class value rather than an absent setting: "which provider"
+ * and "is it on" are the same question, and two settings that can disagree — a
+ * provider selected and a separate switch off — is a state somebody eventually
+ * ships.
+ */
+export const CAPTCHA_PROVIDERS = ['none', 'turnstile', 'hcaptcha', 'recaptcha'] as const;
+export const CaptchaProviderSchema = z.enum(CAPTCHA_PROVIDERS);
+export type CaptchaProviderName = z.infer<typeof CaptchaProviderSchema>;
+
+/**
+ * The actions a CAPTCHA may be demanded on.
+ *
+ * Registration and OTP resend are what the P11 prompt names; the other three
+ * are catalogued so an administrator can turn them on *under attack* without a
+ * deploy, which is the entire reason this is a config row rather than a
+ * decorator argument.
+ */
+export const CAPTCHA_ACTIONS = [
+  'registration',
+  'otp_start',
+  'otp_resend',
+  'login',
+  'password_reset',
+] as const;
+export const CaptchaActionSchema = z.enum(CAPTCHA_ACTIONS);
+export type CaptchaAction = z.infer<typeof CaptchaActionSchema>;

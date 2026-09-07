@@ -4,14 +4,30 @@ import { CONFIG_KEYS, configKey, parseConfigValue } from '../src/config-keys.js'
 import { FEATURE_AUDIENCES } from '../src/feature-keys.js';
 import { FLAG_PLATFORMS } from '../src/flags.js';
 import {
+  AppleUserPayloadSchema,
+  AuthenticatedUserSchema,
   AuthTokensSchema,
+  CAPTCHA_ACTIONS,
+  CAPTCHA_PROVIDERS,
+  CaptchaProviderSchema,
   ClientPlatformSchema,
   DeviceHintSchema,
+  LinkedIdentitySchema,
   LoginRequestSchema,
+  OAUTH_PROVIDERS,
+  OauthProviderSchema,
+  OTP_DENY_REASONS,
+  OTP_PURPOSES,
+  OtpChallengeResponseSchema,
+  OtpCodeSchema,
+  OtpPurposeSchema,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH_FLOOR,
   PasswordSchema,
+  PhoneNumberSchema,
+  PhoneOtpResendRequestSchema,
   REGISTRATION_DENY_REASONS,
+  RegisterByPhoneRequestSchema,
   RegisterRequestSchema,
   RegistrationCountryRuleSchema,
   ResetPasswordRequestSchema,
@@ -212,17 +228,224 @@ describe('token lifetime keys', () => {
     expect(resetMinutes).toBeLessThan(verifyMinutes);
   });
 
+  // The count is the point of this test: it fails when a key is added without
+  // the loop below being satisfied, which is what stops an unsourced or
+  // defaultless identity setting reaching the catalogue. Four `auth.*` and two
+  // `security.*` from P10; eight OTP keys plus `oauth.providers` from P11.
   it('sources and defaults every key it adds', () => {
     const added = CONFIG_KEYS.filter(
       (definition) =>
         definition.key.startsWith('auth.') ||
+        definition.key === 'oauth.providers' ||
         definition.key === 'security.email_verification_ttl_hours' ||
         definition.key === 'security.password_reset_ttl_minutes',
     );
-    expect(added.length).toBe(6);
+    expect(added.length).toBe(15);
     for (const definition of added) {
       expect(definition.source.length).toBeGreaterThan(0);
       expect(definition.default).toBeDefined();
     }
+  });
+});
+
+describe('phone numbers and one-time codes (AUTH-1 phone, AUTH-2)', () => {
+  it('accepts E.164 and refuses everything that is not', () => {
+    expect(PhoneNumberSchema.parse('+14155550123')).toBe('+14155550123');
+    expect(PhoneNumberSchema.parse('  +447700900123  ')).toBe('+447700900123');
+    for (const bad of ['14155550123', '+0155550123', '+', '+1415555012345678', '+1 415 555']) {
+      expect(PhoneNumberSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('keeps the purpose closed, so a registration code cannot verify a phone', () => {
+    expect(OTP_PURPOSES).toEqual(['register', 'verify_phone']);
+    expect(OtpPurposeSchema.safeParse('login').success).toBe(false);
+  });
+
+  it('bounds the code by what auth.otp_length may be, not by its current value', () => {
+    const bounds = configKey('auth.otp_length')?.schema;
+    expect(bounds?.safeParse(4).success).toBe(true);
+    expect(bounds?.safeParse(10).success).toBe(true);
+    expect(bounds?.safeParse(3).success).toBe(false);
+    expect(bounds?.safeParse(11).success).toBe(false);
+
+    expect(OtpCodeSchema.safeParse('1234').success).toBe(true);
+    expect(OtpCodeSchema.safeParse('1234567890').success).toBe(true);
+    expect(OtpCodeSchema.safeParse('123').success).toBe(false);
+    expect(OtpCodeSchema.safeParse('12345a').success).toBe(false);
+  });
+
+  it('never lets a challenge response carry the code', () => {
+    const response = {
+      challengeId: uuid,
+      expiresAt: iso,
+      attemptsRemaining: 5,
+      resendsRemaining: 3,
+      resendAvailableInSeconds: 60,
+      channel: 'sms' as const,
+      voiceAvailable: true,
+    };
+    expect(OtpChallengeResponseSchema.parse(response)).toEqual(response);
+    // `.strict()` is what enforces it — an extra field is a refusal, not a pass-through.
+    expect(OtpChallengeResponseSchema.safeParse({ ...response, code: '123456' }).success).toBe(
+      false,
+    );
+  });
+
+  it('requires a password when registering by phone', () => {
+    const body = { challengeId: uuid, code: '123456', password: 'correct-horse-battery' };
+    expect(RegisterByPhoneRequestSchema.parse(body).password).toBe(body.password);
+    const { password: _password, ...withoutPassword } = body;
+    expect(RegisterByPhoneRequestSchema.safeParse(withoutPassword).success).toBe(false);
+  });
+
+  it('defaults a resend to SMS, so voice is only ever a deliberate press', () => {
+    expect(PhoneOtpResendRequestSchema.parse({ challengeId: uuid }).channel).toBe('sms');
+    expect(PhoneOtpResendRequestSchema.parse({ challengeId: uuid, channel: 'voice' }).channel).toBe(
+      'voice',
+    );
+  });
+
+  it('names every OTP refusal a client has to render', () => {
+    expect(OTP_DENY_REASONS).toEqual([
+      'invalid',
+      'expired',
+      'attempts_exhausted',
+      'resend_limit',
+      'cooldown',
+      'throttled',
+      'unavailable',
+    ]);
+  });
+});
+
+describe('an account is an address or a number, never neither (AUTH-1)', () => {
+  const base = {
+    id: uuid,
+    displayName: null,
+    userType: 'consumer' as const,
+    status: 'active' as const,
+    emailVerified: false,
+    phoneVerified: false,
+    country: null,
+    createdAt: iso,
+  };
+
+  it('serialises an email-only account', () => {
+    const parsed = AuthenticatedUserSchema.parse({
+      ...base,
+      email: 'a@example.com',
+      phone: null,
+    });
+    expect(parsed.phone).toBeNull();
+  });
+
+  it('serialises a phone-only account', () => {
+    const parsed = AuthenticatedUserSchema.parse({
+      ...base,
+      email: null,
+      phone: '+14155550123',
+    });
+    expect(parsed.email).toBeNull();
+  });
+
+  it('still refuses a malformed address or number', () => {
+    expect(
+      AuthenticatedUserSchema.safeParse({ ...base, email: 'not-an-email', phone: null }).success,
+    ).toBe(false);
+    expect(
+      AuthenticatedUserSchema.safeParse({ ...base, email: null, phone: '4155550123' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('social login (AUTH-1)', () => {
+  it('offers exactly the three providers PRD AUTH-1 names', () => {
+    expect(OAUTH_PROVIDERS).toEqual(['google', 'apple', 'facebook']);
+    expect(OauthProviderSchema.safeParse('twitter').success).toBe(false);
+  });
+
+  it('ships every provider disabled with no client id', () => {
+    const providers = configKey('oauth.providers')?.default as Record<
+      string,
+      { enabled: boolean; clientId: string }
+    >;
+    for (const provider of OAUTH_PROVIDERS) {
+      expect(providers[provider]?.enabled).toBe(false);
+      expect(providers[provider]?.clientId).toBe('');
+    }
+  });
+
+  it('never accepts a client secret as a config value', () => {
+    const withSecret = structuredClone(configKey('oauth.providers')?.default) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    withSecret.google = { ...withSecret.google, clientSecret: 'shhh' };
+    // `.strict()` on the provider object is what keeps a secret out of a table
+    // an administrator can read (CLAUDE.md: secrets via env only).
+    expect(parseConfigValue('oauth.providers', withSecret).success).toBe(false);
+  });
+
+  it('requires either an issuer to discover or explicit endpoints', () => {
+    const providers = structuredClone(configKey('oauth.providers')?.default) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    delete providers.google?.issuerUrl;
+    expect(parseConfigValue('oauth.providers', providers).success).toBe(false);
+  });
+
+  it('describes Facebook by endpoint, because its discovery document has no token endpoint', () => {
+    const providers = configKey('oauth.providers')?.default as Record<
+      string,
+      { issuerUrl?: string; endpoints?: { token: string } }
+    >;
+    expect(providers.facebook?.issuerUrl).toBeUndefined();
+    expect(providers.facebook?.endpoints?.token).toContain('graph.facebook.com');
+  });
+
+  it('keeps the provider sub out of what a settings screen renders', () => {
+    const row = {
+      provider: 'google' as const,
+      email: 'a@example.com',
+      linkedAt: iso,
+      lastUsedAt: null,
+    };
+    expect(LinkedIdentitySchema.parse(row)).toEqual(row);
+    expect(LinkedIdentitySchema.safeParse({ ...row, subject: '1234' }).success).toBe(false);
+  });
+
+  it('accepts Apple’s first-login profile and nothing beyond it', () => {
+    expect(
+      AppleUserPayloadSchema.parse({
+        name: { firstName: 'Ada' },
+        email: 'ada@privaterelay.appleid.com',
+      }),
+    ).toEqual({ name: { firstName: 'Ada' }, email: 'ada@privaterelay.appleid.com' });
+    expect(AppleUserPayloadSchema.safeParse({ sub: 'spoofed' }).success).toBe(false);
+  });
+});
+
+describe('CAPTCHA (AUTH-4)', () => {
+  it('treats "off" as a provider rather than a second switch', () => {
+    expect(CAPTCHA_PROVIDERS[0]).toBe('none');
+    expect(CaptchaProviderSchema.safeParse('none').success).toBe(true);
+  });
+
+  it('ships with no provider and the two actions the prompt names', () => {
+    expect(configKey('security.captcha_provider')?.default).toBe('none');
+    expect(configKey('security.captcha_required_on')?.default).toEqual([
+      'registration',
+      'otp_resend',
+    ]);
+  });
+
+  it('lets an administrator demand one on every catalogued action, and no others', () => {
+    expect(parseConfigValue('security.captcha_required_on', [...CAPTCHA_ACTIONS]).success).toBe(
+      true,
+    );
+    expect(parseConfigValue('security.captcha_required_on', []).success).toBe(true);
+    expect(parseConfigValue('security.captcha_required_on', ['checkout']).success).toBe(false);
   });
 });

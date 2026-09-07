@@ -73,6 +73,6 @@ describe('EnvService', () => {
   it('returns undefined for an unset optional key instead of throwing', async () => {
     const env = await buildEnvService();
 
-    expect(env.optional('OIDC_ISSUER_URL')).toBeUndefined();
+    expect(env.optional('GOOGLE_OAUTH_CLIENT_SECRET')).toBeUndefined();
   });
 });

@@ -145,9 +145,47 @@ export const authEnv = {
   JWT_ED25519_PREVIOUS_PUBLIC_KEY_PATH: keyPath().optional(),
   /** Column encryption for PII (CLAUDE.md, Security). */
   PII_ENCRYPTION_KEY_PATH: keyPath(),
-  OIDC_ISSUER_URL: z.url().optional(),
-  OIDC_CLIENT_ID: z.string().min(1).optional(),
-  OIDC_CLIENT_SECRET: secret().optional(),
+
+  /*
+   * Social login (`AUTH-1`) — the **secret** half only.
+   *
+   * The editable half of a provider (enabled, client id, issuer or endpoints,
+   * scopes, redirect URI) is the `oauth.providers` config row, because feature
+   * map §1 gives the Super Admin "OAuth provider config (keys, enable/disable)"
+   * and that has to work without a deploy. The secret cannot follow it there:
+   * CLAUDE.md admits no exception to "no hardcoded secrets — env/ConfigService
+   * only", and the `config` table is admin-readable. So the split is by
+   * sensitivity, and a provider whose secret is absent resolves *disabled*
+   * rather than rendering a button that cannot work.
+   *
+   * Every value is optional: a deployment that offers no social login, and the
+   * local one that offers none until the developer creates the OAuth apps, must
+   * still boot. TASK-002's single `OIDC_*` trio was a placeholder for one
+   * unnamed provider and nothing ever read it; it is replaced here rather than
+   * kept, for the reason TASK-010 removed the JWT TTL variables — a declared,
+   * documented, unread variable is exactly the drift this file exists to stop.
+   */
+  GOOGLE_OAUTH_CLIENT_SECRET: secret().optional(),
+  FACEBOOK_OAUTH_CLIENT_SECRET: secret().optional(),
+  /**
+   * Apple has no static client secret: it is an ES256 JWT the server mints per
+   * request from a `.p8` signing key, valid for at most six months. So the
+   * "secret" is three values plus a mounted key file, and all four must be
+   * present together for the provider to resolve enabled.
+   */
+  APPLE_OAUTH_TEAM_ID: z.string().min(1).optional(),
+  APPLE_OAUTH_KEY_ID: z.string().min(1).optional(),
+  APPLE_OAUTH_PRIVATE_KEY_PATH: keyPath().optional(),
+
+  /**
+   * The CAPTCHA provider's server-side verification secret (`AUTH-4`).
+   *
+   * One variable for all three providers because exactly one is selected at a
+   * time by `security.captcha_provider`, and three variables of which two are
+   * always unset is a configuration nobody can review. The *site* key is public
+   * and belongs to the web/mobile bundles as a `NEXT_PUBLIC_*` value.
+   */
+  CAPTCHA_SECRET_KEY: secret().optional(),
 } as const;
 
 /** Money. No card data ever touches JEIGER (CLAUDE.md, Money). */

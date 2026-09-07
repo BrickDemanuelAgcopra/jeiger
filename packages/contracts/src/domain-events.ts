@@ -26,6 +26,7 @@
  * | `gift.redeemed`                | PDD §12         |
  * | `subscription.changed`         | PDD §6 (cache invalidation) |
  * | `flag.updated`                 | PRD `FLAG-1`    |
+ * | `user.mode_changed`            | PRD `AUTH-5`; P11 prompt |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -37,6 +38,18 @@ import { z } from 'zod';
 import { EntityIdSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 export const DOMAIN_EVENT_NAMES = [
+  /*
+   * Account modes (PRD `AUTH-5`).
+   *
+   * Emitted when Date Mode is turned on or off. It is an event rather than a
+   * service call because the effects belong to modules that do not exist yet
+   * and must not be enumerated here: candidate generation drops the profile
+   * (P65), match timers pause (P67), the search indexer removes the row (P21).
+   * A toggle that had to call each of them would grow a dependency every time
+   * the product added an effect.
+   */
+  'user.mode_changed',
+
   // Change-data-capture into OpenSearch (PDD §11)
   'business.updated',
   'product.updated',
