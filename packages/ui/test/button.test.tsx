@@ -50,7 +50,9 @@ describe('Button', () => {
 
       const link = screen.getByRole('link', { name: 'View event' });
       expect(link).toHaveAttribute('href', '/events/123');
-      expect(link).toHaveClass('text-brand');
+      // The imported system has a dedicated link colour (ember-300 on dark,
+      // ember-600 on light) rather than reusing the action colour.
+      expect(link).toHaveClass('text-link');
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
   });
@@ -59,10 +61,12 @@ describe('Button', () => {
     it('always emits a visible focus indicator (WCAG 2.4.7)', () => {
       for (const variant of [
         'primary',
+        'uv',
         'secondary',
         'outline',
         'ghost',
         'danger',
+        'glass',
         'link',
       ] as const) {
         expect(buttonVariants({ variant })).toContain('focus-visible:ring-2');
@@ -71,7 +75,14 @@ describe('Button', () => {
 
     it('pairs every background with a foreground token', () => {
       expect(buttonVariants({ variant: 'primary' })).toContain('text-brand-foreground');
+      expect(buttonVariants({ variant: 'uv' })).toContain('text-uv-foreground');
       expect(buttonVariants({ variant: 'danger' })).toContain('text-danger-foreground');
+    });
+
+    it('offers both of the imported accents as separate variants', () => {
+      // Ember is action, UV is Date Mode and anything the system itself does.
+      expect(buttonVariants({ variant: 'primary' })).toContain('bg-brand');
+      expect(buttonVariants({ variant: 'uv' })).toContain('bg-uv');
     });
   });
 });

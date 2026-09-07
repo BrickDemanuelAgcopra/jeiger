@@ -1,0 +1,27 @@
+/*
+ * The stylesheet an app assembles, in the same order:
+ *
+ *   Tailwind → the generated JEIGER preset → this package's component styles.
+ *
+ * `@source` tells Tailwind where to scan for class names. Without it the plugin
+ * scans from the CSS file's own directory and finds nothing, so every utility
+ * is tree-shaken and the stories render unstyled.
+ */
+@import 'tailwindcss';
+@source '../src';
+@import '@jeiger/config/tailwind/preset.css';
+@import '../src/styles/tokens.css';
+
+/*
+ * The token sheets build class names from the token tree (`type-${role}`,
+ * `shadow-${name}`), which Tailwind's scanner cannot see — it matches literal
+ * strings in source, by design. Safelisting them here keeps the sheets driven
+ * by the data instead of by a transcribed list that goes stale.
+ *
+ * This is a Storybook-only concern: no product surface builds a class name at
+ * runtime, and none should.
+ */
+@source inline("type-{hero,h1,h2,h3,title,body,body-sm,caption,label,mono,price,timer}");
+@source inline("text-{2xs,xs,sm,md,lg,xl,2xl,3xl,4xl,5xl,6xl}");
+@source inline("shadow-{sm,md,lg,float}");
+@source inline("rounded-{xs,sm,md,lg,xl,2xl,pill}");

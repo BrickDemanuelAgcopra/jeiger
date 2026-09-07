@@ -8,10 +8,12 @@ build/
 out/
 .next/
 .turbo/
+storybook-static/
 *.tsbuildinfo
 
 # Test / coverage
 packages/config/.tailwind-test-*/
+packages/ui/.tw-*/
 coverage/
 .nyc_output/
 test-results/
