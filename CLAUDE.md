@@ -85,6 +85,15 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   narrow port** in `*.types.ts` rather than a driver's whole surface so unit tests supply a small fake, and
   **`Idempotency-Key` is handled globally** — add `@RequiresIdempotencyKey()` to make it mandatory on a
   payment or invitation endpoint.
+- **Product rules and admin audit (`modules/config`, TASK-007).** Every configurable rule is read with
+  `ConfigStore.get('<key>', ctx)` — `@Global()`, typed per key, resolving **brand > plan > region > global**
+  and then the catalogued default. The catalogue (`packages/contracts/src/config-keys.ts`) is the only place
+  a key, its schema, its default and the source of that default are written; adding a rule means adding it
+  there, then seeding it via `insertConfigDefaults`. Never read the `config` table from another module, and
+  never keep a product rule in a constant. Every admin mutation calls
+  `AuditService.record({...}, manager)` **inside its own transaction** — `admin_audit` is append-only,
+  enforced by database triggers on UPDATE, DELETE and TRUNCATE — and every admin route carries `@AdminOnly()`
+  (P13 replaces the placeholder guard behind it with `@Roles()` + `RolesGuard`).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

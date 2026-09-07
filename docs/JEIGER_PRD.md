@@ -380,22 +380,41 @@ Add/claim business → verify → add products → mark "available as venue" wit
    "extend (+72h, limit)") or for `dating.weights` (PDD §10). What are the key names for the three
    unnamed rules, and the numbers for the two named ones? *(Raised by TASK-003 while building the
    `CONFIG_KEYS` catalogue in `packages/contracts`.)*
-8. Should JEIGER also buy `@nestjs/observe` (Nest's hosted APM) alongside self-hosted tracing? The package
+   **Partly resolved by TASK-007.** The three names are fixed by `docs/IMPLEMENTATION_PLAN.md` P07 as
+   `dating.daily_like_quota`, `discover.refresh_time` and `snooze.durations`, and two of them have a value
+   in feature map §15 — "daily refresh (09:00)" and "24h/72h/1wk/indefinite". **Still open:** the numbers
+   for `dating.daily_like_quota`, `match.extend_limit` and `dating.weights`.
+
+8. Feature map §38's Central Settings row names twenty-six settings by description only ("default radius",
+   "review min length", "tax", "throttling", "security", …) with no key names and, for most, no values.
+   What are the keys and the numbers? *(Raised by TASK-007 while implementing `modules/config`. Working
+   answer in `docs/adr/ADR-014-central-settings.md`: key names derived as `<namespace>.<setting>`, working
+   defaults given and sourced per key, and the nine values that are product or legal decisions — tax rate,
+   the four weight sets, moderation thresholds, AI models, and the two dating numbers above — deliberately
+   left without one.)*
+
+9. Feature map §38 lists **throttling** and **security** as Central Settings, but TASK-004 recorded the
+   opposite for rate limits: `THROTTLE_BUCKETS` are "reviewed constants, not PDD §21 `config` rows", because
+   an operator loosening a limit should not be a config write. Which governs? *(Raised by TASK-007.
+   Working answer in ADR-014: both. The keys are catalogued and seeded from the constants, and a config row
+   may only **tighten** a control — the consuming prompt clamps against the code constant, and
+   `security.password_min_length`'s schema enforces its floor directly.)*
+10. Should JEIGER also buy `@nestjs/observe` (Nest's hosted APM) alongside self-hosted tracing? The package
    was named in the TASK-004 prompt as the OpenTelemetry layer, but it is not one: it requires an
    `appKey`/`appSecret` from `observe.nestjs.com`, ships a proprietary wire contract to its own hosted
    collector rather than OTLP, and uploads source fragments by default — so it cannot feed
    `infra/local/otel/collector.yaml` or Jaeger. Adopting it would be a *product* decision about paying for a
    managed APM, not an implementation detail. *(Raised by TASK-004 while wiring PDD §17 observability.)*
 
-9. Feature map §6 lists "column/breakpoint config" for the masonry home feed under Super Admin, but
+11. Feature map §6 lists "column/breakpoint config" for the masonry home feed under Super Admin, but
    names no configuration key and gives no values — neither the column counts per breakpoint nor the
    breakpoints themselves. What is the key (or keys), and does an administrator set column *counts*, a
    minimum column *width*, or both? *(Raised by TASK-004b while importing the design system into
    `packages/ui`.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010)
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014)
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-010.md` (question 8) and `docs/adr/ADR-012-design-system.md` (question 9); keys are the PDD §21 configuration keys.
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10) and `docs/adr/ADR-012-design-system.md` (question 11); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -405,9 +424,11 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 4 | Product and venue prices are authoritative for the estimate; an organizer override is stored alongside the computed value for analytics | PDD §8.3 apportionment engine |
 | 5 | Mandatory selfie verification is a **per-region flag, default off**; a region is opted in explicitly | region flag on VER-1 |
 | 6 | Minimum age for virtual-goods purchases and coins is **18** | virtual-goods age gate (PDD §9.4) |
-| 7 | **No default is chosen.** `match.extend_limit` and `dating.weights` are catalogued in `packages/contracts` with no default and listed in `CONFIG_KEYS_WITHOUT_DEFAULT`, so the `config` module requires an administrator value before serving them; the three unnamed rules are not catalogued at all until they have names. Guessing a like quota or a ranking weight would ship an answer to a product question as behaviour. | `CONFIG_KEYS_WITHOUT_DEFAULT` (`packages/contracts/src/config-keys.ts`) |
-| 8 | **No.** `apps/api` traces with the OpenTelemetry SDK to the self-hosted collector, which is what PDD §17 describes and what makes traces visible in Jaeger locally and Tempo in the cluster. `@nestjs/observe` stays unadopted; it would be additive, and buying it is a decision for whoever owns the observability budget. | `docs/adr/ADR-010.md` |
-| 9 | **No key is catalogued.** The design system ships the imported mechanism as an *overridable default*: the column count derives from a 220px minimum column width, with a 2/3/4/5 ladder available as an override. `MasonryGrid` takes the ladder as a prop and writes it to CSS custom properties, so P23 can supply live values with no change to `packages/ui`. Nothing is added to `CONFIG_KEYS` until the documents name a key — inventing one would ship an answer to a product question as behaviour. | `masonryDefaults` (`packages/ui/src/tokens.ts`); `docs/adr/ADR-012-design-system.md` |
+| 7 | **Names fixed, three values still open.** All eight dating rules are catalogued; `discover.refresh_time` (09:00) and `snooze.durations` (24/72/168/indefinite) take the values feature map §15 states. `dating.daily_like_quota`, `match.extend_limit` and `dating.weights` are catalogued with **no default** and listed in `CONFIG_KEYS_WITHOUT_DEFAULT`, so `ConfigStore` refuses to serve them until an administrator sets one. Guessing a like quota or a ranking weight would ship an answer to a product question as behaviour. | `CONFIG_KEYS_WITHOUT_DEFAULT` (`packages/contracts/src/config-keys.ts`) |
+| 8 | **Keys derived, working defaults given, sourced per key.** Every §38 setting is catalogued as `<namespace>.<setting>`; where this repository already reviewed a number the catalogue imports or mirrors it (`DEFAULT_PAGE_SIZE`, `THROTTLE_BUCKETS`, the `--jeiger-*` brand layer) rather than restating it. Nine values that are product or legal decisions get no default. | `CONFIG_KEYS` + ADR-014 |
+| 9 | **Both.** `throttle.buckets` and `security.*` are config rows seeded from the reviewed constants, and a row may only *tighten* a control: the consuming prompt clamps against the code constant, and `security.password_min_length`'s schema enforces its floor. A unit test asserts the catalogue default equals `THROTTLE_BUCKETS`. | `throttle.buckets`, `security.*` + ADR-014 |
+| 10 | **No.** `apps/api` traces with the OpenTelemetry SDK to the self-hosted collector, which is what PDD §17 describes and what makes traces visible in Jaeger locally and Tempo in the cluster. `@nestjs/observe` stays unadopted; it would be additive, and buying it is a decision for whoever owns the observability budget. | `docs/adr/ADR-010.md` |
+| 11 | **No key is catalogued.** The design system ships the imported mechanism as an *overridable default*: the column count derives from a 220px minimum column width, with a 2/3/4/5 ladder available as an override. `MasonryGrid` takes the ladder as a prop and writes it to CSS custom properties, so P23 can supply live values with no change to `packages/ui`. Nothing is added to `CONFIG_KEYS` until the documents name a key — inventing one would ship an answer to a product question as behaviour. | `masonryDefaults` (`packages/ui/src/tokens.ts`); `docs/adr/ADR-012-design-system.md` |
 
 Superseding one of these is a config write plus an amendment to ADR-009 — the question stays in this section with its resolution.
 
