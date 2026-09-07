@@ -1,0 +1,34 @@
+/**
+ * `modules/profile` — the unified profile (PDD §4, `PROF-*`).
+ *
+ * **Opened by P11 with one slice: Date Mode (`AUTH-5`).** P18 · TASK-018 owns
+ * this module and adds display name, bio, the field catalogue, media, privacy
+ * and completion %. The toggle lives here rather than in `identity` for one
+ * reason: PDD §5.2 puts `dating_enabled` on `profiles`, and a table two modules
+ * write is exactly what CLAUDE.md's module rule forbids. Putting it in identity
+ * would have made `profiles` that table the moment P18 arrived.
+ *
+ * Not `@Global()`. Nothing injects anything from this folder: the `can()`
+ * pipeline reaches Date Mode through `ModeEligibilityRegistry`, which
+ * `DatingModeHook` registers into at boot, and the toggle's only other consumer
+ * is its own controller. When P65 needs "is Date Mode on", it will get it from
+ * `user.mode_changed` on the bus — it is already published — rather than by
+ * importing this module.
+ *
+ * It reads `Principal.phoneVerified` off `request.user` and reads `users` never.
+ */
+
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { DatingModeService } from './dating-mode.service.js';
+import { Profile } from './entities/profile.entity.js';
+import { MeDatingModeController } from './me-dating-mode.controller.js';
+import { DatingModeHook } from './mode/dating-mode.hook.js';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([Profile])],
+  controllers: [MeDatingModeController],
+  providers: [DatingModeService, DatingModeHook],
+})
+export class ProfileModule {}

@@ -29,19 +29,32 @@
  * an API replica has no reason to hold an SMTP pool and five BullMQ workers
  * open. `notification-worker.module.ts` is the other half.
  *
- * `IdentityModule` (PDD §4 `identity`, §15) comes last of the domain modules
- * because it depends on all three: product rules through `ConfigStore`, and the
- * four Account templates through `NotificationsService`. It is `@Global()` in
- * turn because the `JwtAuthGuard` registered below runs on every request and
- * has to resolve `IdentityService` from this composition root — which is also
- * why the guard is no longer a placeholder as of P10.
+ * `EntitlementModule` (PDD §4 `entitlement`, §6) comes next, and holds one
+ * thing until P14: the `ModeEligibilityRegistry` that step 3 of the `can()`
+ * pipeline is built on. It is before `ProfileModule` because that module
+ * registers a hook into it at boot.
  *
- * Both global guards are registered here rather than in `main.ts` because they
- * have dependencies (`Reflector`, the throttler storage) and so must come from
- * the container. Order matters: Nest runs `APP_GUARD` providers in declaration
- * order, so the rate limiter answers before the authenticator — an unauthenticated
- * flood is rejected without the cost of a token verification, and a 429 does not
- * become a 401 that tells an attacker nothing.
+ * `IdentityModule` (PDD §4 `identity`, §15) depends on all three above it:
+ * product rules through `ConfigStore`, the Account templates through
+ * `NotificationsService`. It is `@Global()` in turn because the `JwtAuthGuard`
+ * registered below runs on every request and has to resolve `IdentityService`
+ * from this composition root — which is also why the guard is no longer a
+ * placeholder as of P10.
+ *
+ * `ProfileModule` (PDD §4 `profile`) is last, and holds one thing until P18:
+ * the `AUTH-5` Date Mode toggle, whose precondition is `Principal.phoneVerified`
+ * — a field `IdentityModule` puts on `request.user`, which is why it comes after
+ * it and reads `users` never.
+ *
+ * All three global guards are registered here rather than in `main.ts` because
+ * they have dependencies (`Reflector`, the throttler storage, `CaptchaService`)
+ * and so must come from the container. Order matters: Nest runs `APP_GUARD`
+ * providers in declaration order, so the rate limiter answers before the
+ * authenticator — an unauthenticated flood is rejected without the cost of a
+ * token verification, and a 429 does not become a 401 that tells an attacker
+ * nothing — and the authenticator answers before the CAPTCHA check, so an
+ * unauthenticated request to a protected route costs a 401 rather than a round
+ * trip to Cloudflare.
  */
 
 import { Module } from '@nestjs/common';
@@ -54,9 +67,12 @@ import { HealthModule } from './health/health.module.js';
 import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
+import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
+import { CaptchaGuard } from './modules/identity/captcha/captcha.guard.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
+import { ProfileModule } from './modules/profile/profile.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
 @Module({
@@ -68,12 +84,15 @@ import { ThrottlingModule } from './security/throttling.module.js';
     ConfigModule,
     FlagsModule,
     NotificationModule.forRoot({ processors: false }),
+    EntitlementModule,
     IdentityModule,
+    ProfileModule,
     HealthModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: CaptchaGuard },
   ],
 })
 export class AppModule {}
