@@ -390,7 +390,7 @@ exports[`Core/Forms > SchemeChoice > renders the markup it is committed to 1`] =
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-gamepad2 lucide-gamepad-2 shrink-0 size-4.5"
+          class="lucide lucide-gamepad-2 shrink-0 size-4.5"
           data-slot="icon"
           fill="none"
           focusable="false"
@@ -1771,7 +1771,7 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-building2 lucide-building-2 shrink-0 size-5"
+          class="lucide lucide-building-2 shrink-0 size-5"
           data-slot="icon"
           fill="none"
           focusable="false"
@@ -2099,7 +2099,7 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-gamepad2 lucide-gamepad-2 shrink-0 size-5"
+          class="lucide lucide-gamepad-2 shrink-0 size-5"
           data-slot="icon"
           fill="none"
           focusable="false"
@@ -2406,7 +2406,7 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-ellipsis shrink-0 size-5"
+          class="lucide lucide-ellipsis lucide-more-horizontal shrink-0 size-5"
           data-slot="icon"
           fill="none"
           focusable="false"
@@ -2690,7 +2690,7 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-share2 lucide-share-2 shrink-0 size-5"
+          class="lucide lucide-share-2 shrink-0 size-5"
           data-slot="icon"
           fill="none"
           focusable="false"
@@ -2794,7 +2794,7 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
-          class="lucide lucide-sparkles shrink-0 size-5"
+          class="lucide lucide-sparkles lucide-stars shrink-0 size-5"
           data-slot="icon"
           fill="none"
           focusable="false"
@@ -5019,7 +5019,7 @@ exports[`Events/Cost sharing and invitations > EventCards > renders the markup i
         >
           <svg
             aria-hidden="true"
-            class="lucide lucide-gamepad2 lucide-gamepad-2 shrink-0"
+            class="lucide lucide-gamepad-2 shrink-0"
             data-slot="icon"
             fill="none"
             focusable="false"
@@ -6227,7 +6227,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -6392,7 +6392,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -6563,7 +6563,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -6728,7 +6728,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -6893,7 +6893,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -7058,7 +7058,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -7246,7 +7246,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -7411,7 +7411,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -7576,7 +7576,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -7741,7 +7741,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -7906,7 +7906,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -8077,7 +8077,7 @@ exports[`Feed/Discovery > AdminConfiguredColumns > renders the markup it is comm
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -8567,7 +8567,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -8732,7 +8732,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -8903,7 +8903,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -9068,7 +9068,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -9233,7 +9233,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -9398,7 +9398,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -9569,7 +9569,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -9734,7 +9734,7 @@ exports[`Feed/Discovery > ProductCards > renders the markup it is committed to 1
             >
               <svg
                 aria-hidden="true"
-                class="lucide lucide-ellipsis shrink-0"
+                class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                 data-slot="icon"
                 fill="none"
                 focusable="false"
@@ -9916,7 +9916,7 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           >
             <svg
               aria-hidden="true"
-              class="lucide lucide-ellipsis shrink-0"
+              class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
               data-slot="icon"
               fill="none"
               focusable="false"
@@ -10081,7 +10081,7 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           >
             <svg
               aria-hidden="true"
-              class="lucide lucide-ellipsis shrink-0"
+              class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
               data-slot="icon"
               fill="none"
               focusable="false"
@@ -10252,7 +10252,7 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           >
             <svg
               aria-hidden="true"
-              class="lucide lucide-ellipsis shrink-0"
+              class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
               data-slot="icon"
               fill="none"
               focusable="false"
@@ -10417,7 +10417,7 @@ exports[`Feed/Discovery > ProductCardsRevealed > renders the markup it is commit
           >
             <svg
               aria-hidden="true"
-              class="lucide lucide-ellipsis shrink-0"
+              class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
               data-slot="icon"
               fill="none"
               focusable="false"
@@ -12965,7 +12965,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -13130,7 +13130,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -13301,7 +13301,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -13466,7 +13466,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -13631,7 +13631,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -13796,7 +13796,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -13967,7 +13967,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -14132,7 +14132,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -14297,7 +14297,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -14462,7 +14462,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -14627,7 +14627,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -14798,7 +14798,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -14963,7 +14963,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -15128,7 +15128,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -15293,7 +15293,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
@@ -15458,7 +15458,7 @@ exports[`Kits/Consumer web > MasonryHome > renders the markup it is committed to
               >
                 <svg
                   aria-hidden="true"
-                  class="lucide lucide-ellipsis shrink-0"
+                  class="lucide lucide-ellipsis lucide-more-horizontal shrink-0"
                   data-slot="icon"
                   fill="none"
                   focusable="false"
