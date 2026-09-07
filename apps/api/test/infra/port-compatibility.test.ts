@@ -22,6 +22,7 @@ import type { CassandraDriverClient } from '../../src/infra/cassandra/cassandra.
 import type {
   RedisDisconnectable,
   RedisKeyValue,
+  RedisMultiKeyValue,
   RedisPinger,
   RedisStreams,
 } from '../../src/infra/redis/redis.types.js';
@@ -33,7 +34,7 @@ import type { S3Sender } from '../../src/infra/storage/storage.types.js';
 type AssertAssignable<TPort, TClient extends TPort> = TClient;
 
 type RedisSatisfiesPorts = AssertAssignable<
-  RedisPinger & RedisKeyValue & RedisStreams & RedisDisconnectable,
+  RedisPinger & RedisKeyValue & RedisMultiKeyValue & RedisStreams & RedisDisconnectable,
   Redis
 >;
 type CassandraSatisfiesPort = AssertAssignable<CassandraDriverClient, CassandraClient>;

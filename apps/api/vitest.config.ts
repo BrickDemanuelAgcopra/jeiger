@@ -90,8 +90,41 @@ export default defineConfig({
         // and the migration integration test.
         'src/infra/database/scripts/**',
         'src/infra/database/data-source.cli.ts',
+        // Migrations are SQL. They are applied, asserted and reverted against a
+        // real PostgreSQL in `test/integration/`, which is the only place the
+        // statements mean anything; counting them here would measure whether a
+        // file was imported, not whether the schema is right.
+        'src/migrations/**',
         // Domain module folders are empty stubs until their own prompts.
-        'src/modules/**',
+        // `config` is implemented (P07) and is measured; the rest are removed
+        // from this list by the prompt that fills them.
+        'src/modules/ads/**',
+        'src/modules/ai/**',
+        'src/modules/analytics/**',
+        'src/modules/business/**',
+        'src/modules/cms/**',
+        'src/modules/commerce/**',
+        'src/modules/content/**',
+        'src/modules/costshare/**',
+        'src/modules/dating/**',
+        'src/modules/entitlement/**',
+        'src/modules/event/**',
+        'src/modules/feed/**',
+        'src/modules/flags/**',
+        'src/modules/game/**',
+        'src/modules/geo/**',
+        'src/modules/group/**',
+        'src/modules/identity/**',
+        'src/modules/monetization/**',
+        'src/modules/notification/**',
+        'src/modules/profile/**',
+        'src/modules/restaurant/**',
+        'src/modules/rsvp/**',
+        'src/modules/search/**',
+        'src/modules/services/**',
+        'src/modules/social/**',
+        'src/modules/taxonomy/**',
+        'src/modules/trust/**',
       ],
       // CLAUDE.md, Testing & quality gates: coverage floor 80% on apps/api.
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
