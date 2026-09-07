@@ -1,0 +1,49 @@
+/**
+ * Queue names and the dead-letter convention (CLAUDE.md, Background work).
+ *
+ * The list is closed and typed so a producer and its processor cannot disagree
+ * about a name — a typo there produces a queue nothing drains, which looks
+ * exactly like a worker that is down.
+ *
+ * Every name here is traceable to a documented background job:
+ *   settlement, reminders, forfeit resolution, indexer, nightly quota
+ *   reconciliation, and the 28-day soft-delete → hard erasure sweep
+ *   (CLAUDE.md, Background work; PDD §12, §13, §15).
+ */
+
+export const QUEUE_NAMES = [
+  /** Cost-share and RPS-loser settlement, T-24h scheduling (CS-8, PAY-3). */
+  'settlement',
+  /** Notification delivery across channels (PDD §12). */
+  'notification',
+  /** Event, RSVP and RPS-cycle reminders (NOT-2, RPS-4). */
+  'reminder',
+  /** RPS cycle deadlines resolved with no client connected (PDD §9.2). */
+  'game-forfeit',
+  /** CDC into OpenSearch (PDD §11). */
+  'indexer',
+  /** Media transcode and the moderation pipeline (MED-1). */
+  'media',
+  /** Weekly quota reset and nightly reconciliation (PLAN-2). */
+  'quota',
+  /** 28-day soft-delete → hard erasure across every store (AUTH-8, PDD §15). */
+  'erasure',
+] as const;
+
+export type QueueName = (typeof QUEUE_NAMES)[number];
+
+/**
+ * Where a job goes when it has failed every attempt.
+ *
+ * A separate queue rather than BullMQ's `failed` set, because the failed set is
+ * trimmed by `removeOnFail` and is not something a worker can drain. A job that
+ * exhausted its retries is evidence — a settlement that never happened, a
+ * notification nobody received — and it has to survive until someone has looked
+ * at it (CLAUDE.md: idempotency + retries + DLQ).
+ */
+export function deadLetterQueueName(queue: QueueName): string {
+  return `${queue}.dead-letter`;
+}
+
+/** Namespaces every BullMQ key, so a shared Redis cannot mix two apps' jobs. */
+export const QUEUE_KEY_PREFIX = 'jeiger:bull';
