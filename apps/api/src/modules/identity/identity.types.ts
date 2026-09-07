@@ -11,7 +11,9 @@
  */
 
 import type {
+  AccountLifecycleDenyReason,
   ClientPlatform,
+  MfaDenyReason,
   OauthDenyReason,
   OtpDenyReason,
   RegistrationDenyReason,
@@ -238,5 +240,69 @@ export class ModeUnavailableError extends Error {
   ) {
     super(message);
     this.name = 'ModeUnavailableError';
+  }
+}
+
+/**
+ * A second-factor step was refused (`AUTH-4`).
+ *
+ * The reason **is** returned, for the reason `OtpRejectedError`'s is: the
+ * caller reached this step by proving they hold the password, and "those digits
+ * are wrong", "the challenge expired" and "you are out of attempts" call for
+ * three different next actions — retype, sign in again, use a recovery code. A
+ * single opaque failure produces a screen that can only say "something went
+ * wrong" to somebody locked out of their own account.
+ *
+ * It carries no hint about *which* factors the account holds beyond what the
+ * challenge already published, and never names a passkey: the account's list of
+ * devices is not something a password alone should reveal.
+ */
+export class MfaRejectedError extends Error {
+  constructor(
+    readonly reason: MfaDenyReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'MfaRejectedError';
+  }
+}
+
+/**
+ * A deletion or a restore could not happen (`AUTH-6`).
+ *
+ * Every reason here is a statement about the account's own lifecycle that its
+ * owner already knows or is entitled to know — "you already asked for this on
+ * the 4th", "the 28 days are up" — so all four reach the caller. There is no
+ * enumeration risk: reaching this code needs a session for the account.
+ */
+export class AccountLifecycleError extends Error {
+  constructor(
+    readonly reason: AccountLifecycleDenyReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'AccountLifecycleError';
+  }
+}
+
+/**
+ * A data-subject request was refused (`AUTH-6`).
+ *
+ * - `cooldown` — `privacy.export_cooldown_hours` has not elapsed. GDPR
+ *   Art. 12(5) permits refusing repeated requests, and an export is a full read
+ *   of every store; `retryAfterSeconds` says when to come back.
+ * - `not_found` — no such request for this caller. Also the answer for another
+ *   user's request id, so the route is not an existence oracle.
+ * - `not_ready` — the job has not finished building it yet.
+ * - `expired` — the download window has closed and the object has been deleted.
+ */
+export class DataRequestRejectedError extends Error {
+  constructor(
+    readonly reason: 'cooldown' | 'not_found' | 'not_ready' | 'expired',
+    message: string,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = 'DataRequestRejectedError';
   }
 }

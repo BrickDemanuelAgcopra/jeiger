@@ -26,7 +26,7 @@
  * registration does not.
  */
 
-import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -40,6 +40,8 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+
+import type { LoginResult } from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
 import { AuthThrottle } from '../../security/throttle-buckets.js';
@@ -58,7 +60,16 @@ import {
   SessionRevocationDto,
   VerifyEmailDto,
 } from './dto/auth.dto.js';
+import {
+  AccountRecoveryDto,
+  AccountRestoredDto,
+  RestoreAccountDto,
+} from './dto/account.dto.js';
+import { LoginResultDto } from './dto/mfa.dto.js';
+import { DataRequestService } from './account/data-request.service.js';
+import { DeletionService } from './account/deletion.service.js';
 import { EmailVerificationService } from './email-verification.service.js';
+import { IdentityNotifications } from './identity-notifications.service.js';
 import { PasswordService } from './password.service.js';
 import { RegistrationService } from './registration.service.js';
 import { buildRequestContext, type ContextualRequest } from './request-context.js';
@@ -80,6 +91,9 @@ export class AuthController {
     private readonly passwords: PasswordService,
     private readonly users: UserStore,
     private readonly fingerprint: RequestFingerprint,
+    private readonly deletion: DeletionService,
+    private readonly requests: DataRequestService,
+    private readonly notifications: IdentityNotifications,
   ) {}
 
   @Post('register')
@@ -124,15 +138,19 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Sign in (AUTH-3).',
+    summary: 'Sign in (AUTH-3, AUTH-4).',
     description:
       'A wrong password and an unknown address answer identically, and take comparable time. ' +
-      'A sign-in from a device the account has not been seen on sends an `account.security_alert`.',
+      'A sign-in from a device the account has not been seen on sends an `account.security_alert`. ' +
+      'Answers **either** a session **or** a second-factor challenge, and never both: an ' +
+      'account with a factor enrolled gets `{ mfaRequired: true, mfaToken, methods }` and no ' +
+      'tokens at all, which is what stops 2FA being a screen a client can skip. Finish at ' +
+      '`POST /auth/mfa/verify` or `POST /auth/mfa/passkey/verify`.',
   })
-  @ApiOkResponse({ type: AuthSessionDto })
+  @ApiOkResponse({ type: LoginResultDto })
   @ApiUnauthorizedResponse({ description: 'Email address or password is incorrect.' })
   @ApiForbiddenResponse({ description: 'The account is suspended, banned, or unverified.' })
-  async login(@Req() request: ContextualRequest, @Body() body: LoginDto): Promise<AuthSessionDto> {
+  async login(@Req() request: ContextualRequest, @Body() body: LoginDto): Promise<LoginResult> {
     const context = buildRequestContext(request, {
       deviceId: body.device?.deviceId,
       platform: body.device?.platform,
@@ -176,8 +194,13 @@ export class AuthController {
       '"log me out" must always end at "you are logged out".',
   })
   @ApiOkResponse({ type: SessionRevocationDto })
-  async logout(@Body() body: RefreshDto): Promise<SessionRevocationDto> {
-    return { revoked: await this.authentication.logout(body.refreshToken) };
+  async logout(
+    @Req() request: ContextualRequest,
+    @Body() body: RefreshDto,
+  ): Promise<SessionRevocationDto> {
+    return {
+      revoked: await this.authentication.logout(body.refreshToken, buildRequestContext(request)),
+    };
   }
 
   @Post('verify-email')
@@ -250,5 +273,72 @@ export class AuthController {
     } catch (error) {
       rethrowAsHttp(error);
     }
+  }
+
+  @Post('account/restore')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Undo a scheduled deletion (AUTH-6).',
+    description:
+      'Public, and it has to be: a deleted account cannot authenticate, which is what the ' +
+      'status is for — so the single-use token from the deletion email is the credential. It ' +
+      'lasts exactly as long as the restore window. No session is issued; the account is ' +
+      'active again and its owner signs in normally.',
+  })
+  @ApiOkResponse({ type: AccountRestoredDto })
+  @ApiGoneResponse({ description: 'That link is no longer valid, or the window has closed.' })
+  @ApiConflictResponse({ description: 'The account is not scheduled for deletion.' })
+  async restoreAccount(
+    @Req() request: ContextualRequest,
+    @Body() body: RestoreAccountDto,
+  ): Promise<AccountRestoredDto> {
+    try {
+      await this.deletion.restore(body.token, buildRequestContext(request));
+      return { restored: true };
+    } catch (error) {
+      rethrowAsHttp(error);
+    }
+  }
+
+  @Post('recovery/request')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Ask support for help getting back in (feature map §1).',
+    description:
+      'Answers 202 for every input, and never says whether the identifier matched an account — ' +
+      'the same rule `/auth/password/forgot` follows, and the stronger version of it: this ' +
+      'endpoint takes a phone number, and "does this number have an account" is a disclosure ' +
+      'in its own right on a platform with a dating product. The identifier is stored ' +
+      'encrypted with a blind index so an operator can find the request without the queue ' +
+      'listing addresses.',
+  })
+  @ApiAcceptedResponse({ type: AcknowledgementDto })
+  @ApiBadRequestResponse({ description: 'Neither an email address nor a phone number was given.' })
+  async requestRecovery(
+    @Req() request: ContextualRequest,
+    @Body() body: AccountRecoveryDto,
+  ): Promise<AcknowledgementDto> {
+    // Checked here rather than by a decorator: `class-validator` has no
+    // cross-field rule that produces a message a person can act on, and "give
+    // us the address or the number you used" is the whole of the requirement.
+    if (body.email === undefined && body.phone === undefined) {
+      throw new BadRequestException(
+        'Give the email address or the phone number the account was registered with.',
+      );
+    }
+
+    const created = await this.requests.recordRecoveryRequest(
+      { ...(body.email === undefined ? {} : { email: body.email }), ...(body.phone === undefined ? {} : { phone: body.phone }) },
+      body.note,
+      buildRequestContext(request),
+    );
+
+    // Only when an address was given: there is no SMS template for this, and an
+    // acknowledgement is a courtesy rather than part of the guarantee.
+    if (body.email !== undefined) {
+      await this.notifications.sendRecoveryAcknowledgement(body.email, created.id);
+    }
+
+    return ACCEPTED;
   }
 }

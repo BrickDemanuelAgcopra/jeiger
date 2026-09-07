@@ -138,6 +138,31 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
     },
   },
 
+  // `AUTH-6`. The link is the credential, so the copy says how long it lives
+  // and does not repeat it anywhere the reader might forward.
+  'account.data_export_ready': {
+    email: {
+      subject: 'Your {{siteName}} data is ready to download',
+      body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
+        <mj-text>The copy of your {{siteName}} data you asked for is ready. The link below works until {{expiresAt}} and then stops — ask again any time if you need another copy.</mj-text>
+        <mj-button href="{{downloadUrl}}" background-color="#ff5a1f" border-radius="8px">Download my data</mj-button>
+        <mj-text font-size="13px" color="#7b8794">Anyone with this link can download the file, so keep it to yourself.</mj-text>`),
+    },
+  },
+
+  // Feature map §1, "Account recovery via support". Deliberately says nothing
+  // about whether the identifier matched an account: this reaches whoever typed
+  // it, who may not be the account's owner and may not have an account at all.
+  'account.recovery_request': {
+    email: {
+      subject: 'We have your {{siteName}} account recovery request',
+      body: emailLayout(`        <mj-text>Hi there,</mj-text>
+        <mj-text>We have received a request to help recover a {{siteName}} account using this email address. Someone from support will be in touch.</mj-text>
+        <mj-text>Your reference is <strong>{{referenceId}}</strong>. Quote it in any reply.</mj-text>
+        <mj-text font-size="13px" color="#7b8794">If this was not you, no action is needed and nothing about any account has changed.</mj-text>`),
+    },
+  },
+
   'account.billing_failure': {
     email: {
       subject: 'We could not take payment for {{planName}}',

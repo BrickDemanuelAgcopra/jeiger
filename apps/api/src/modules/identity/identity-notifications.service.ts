@@ -1,5 +1,5 @@
 /**
- * The four things `identity` tells a user, and the links two of them carry.
+ * The seven things `identity` tells a user, and the links three of them carry.
  *
  * Everything goes through `NotificationsService.trigger()` — CLAUDE.md is
  * explicit that it is the only front door — so this file is not a mail sender.
@@ -16,13 +16,24 @@
  * itself only enqueues, so the failures this catches are a Redis outage or a
  * catalogue mistake, not a bounced email.
  *
- * **Which four, and why.** `account.verification` and `account.password_reset`
+ * **Which ones, and why.** `account.verification` and `account.password_reset`
  * are what the P10 prompt asks for. `account.registration` (the welcome) and
  * `account.security_alert` are catalogued, written and enabled by P09 with
  * nothing sending them; wiring them here is what stops them being templates
  * that look live and are not. The welcome is fired on *verification* rather
  * than on registration so that a new user does not receive two emails in the
  * same second — recorded as PRD §12 question 18.
+ *
+ * P12 adds three, all `AUTH-6`. `account.deletion` was catalogued by P09 and is
+ * now sent, carrying the restore link and the date it stops working.
+ * `account.data_export_ready` carries the download link — an export nobody is
+ * told about is not a "signed, expiring download". `account.recovery_request`
+ * is the odd one out and the only trigger here that does **not** go through
+ * `send()`: it acknowledges a support-recovery request from somebody who may
+ * not have an account at all, so it is addressed to a bare email address, it
+ * carries no display name and it says nothing about whether the identifier
+ * matched. Sending it through the account path would have meant looking the
+ * account up first, which is exactly the oracle the endpoint avoids.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -82,6 +93,55 @@ export class IdentityNotifications {
       occurredAt: occurredAt.toISOString(),
       ipCity: 'an unknown location',
     });
+  }
+
+  /**
+   * `account.deletion` — the 28-day window, and the way out of it (`AUTH-6`).
+   *
+   * The restore link is a `user_tokens` row like every other link this file
+   * sends, and it lasts as long as the window itself: a link that expires on
+   * day two of twenty-eight is a promise this email does not keep.
+   */
+  async sendDeletionScheduled(user: User, token: string, restoreUntil: Date): Promise<void> {
+    await this.send('account.deletion', user, {
+      restoreUrl: await this.link(AUTH_LINK_PATHS.restoreAccount, token),
+      // A date rather than an instant: the reader is deciding whether they have
+      // time to change their mind, not scheduling anything.
+      restoreUntil: restoreUntil.toISOString().slice(0, 10),
+    });
+  }
+
+  /** `account.data_export_ready` — the signed, expiring download (`AUTH-6`). */
+  async sendExportReady(user: User, downloadUrl: string, expiresAt: Date): Promise<void> {
+    await this.send('account.data_export_ready', user, {
+      downloadUrl,
+      expiresAt: expiresAt.toISOString().slice(0, 16).replace('T', ' '),
+    });
+  }
+
+  /**
+   * `account.recovery_request` — an acknowledgement, and nothing more.
+   *
+   * Addressed to the raw address the claimant typed, because there may be no
+   * account behind it and looking one up would make this the enumeration oracle
+   * the endpoint exists to avoid. It carries a reference id and no fact about
+   * the account: not whether it exists, not its display name, not its status.
+   */
+  async sendRecoveryAcknowledgement(email: string, referenceId: string): Promise<void> {
+    try {
+      await this.notifications.trigger({
+        templateKey: 'account.recovery_request',
+        recipients: [{ email, displayName: 'there' }],
+        variables: { referenceId },
+        // The request id, so a retried submission does not send two emails.
+        idempotencyKey: `account.recovery_request:${referenceId}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `could not enqueue account.recovery_request ${referenceId}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
   }
 
   private async send(

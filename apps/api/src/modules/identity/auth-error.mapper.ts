@@ -24,6 +24,9 @@
  * | `CaptchaRejectedError`       | 400    | The bot check was not satisfied.                        |
  * | `OauthRejectedError`         | 403 / 409 | `already_linked` conflicts; the rest are refusals.   |
  * | `ModeUnavailableError`       | 403    | PDD §6 `mode`: a precondition, not a plan.              |
+ * | `MfaRejectedError`           | 401 / 403 / 409 | The reason **is** returned; see below.          |
+ * | `AccountLifecycleError`      | 409 / 410 | `window_expired` is 410: it existed and is gone.     |
+ * | `DataRequestRejectedError`   | 404 / 409 / 410 / 429 | `cooldown` carries `retryAfterSeconds`.  |
  *
  * **The OTP reason is returned, unlike every other reason here.** A refresh
  * token or a verification link tells the caller nothing, because "expired" and
@@ -31,6 +34,15 @@
  * caller already proved they asked for this challenge by holding its id, and
  * "wrong digits", "expired" and "out of attempts" call for three different next
  * actions. Hiding them produces a form that can only say "something went wrong".
+ *
+ * **The MFA reason is returned too, and for the same argument.** A caller at
+ * the second-factor step has already proved they hold the password, so
+ * "expired" told apart from "wrong" confirms nothing they could not confirm by
+ * trying again — and the three reasons call for three different next actions.
+ * The split of statuses is by *kind* of failure rather than by reason: a
+ * challenge that did not verify is a 401 (authentication did not complete), a
+ * capability switched off for the brand is a 403, and a request that conflicts
+ * with the account's current enrolment is a 409.
  *
  * **429 for a throttled OTP.** The rate limiter's own 429s come from
  * `@nestjs/throttler`; this one is the per-phone and per-IP ceiling of PDD §15,
@@ -57,15 +69,19 @@ import {
   GoneException,
   HttpException,
   HttpStatus,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 
 import { PasswordPolicyError } from './crypto/password-hasher.js';
 import {
+  AccountLifecycleError,
   AccountNotUsableError,
   CaptchaRejectedError,
+  DataRequestRejectedError,
   EmailAlreadyRegisteredError,
   InvalidCredentialsError,
+  MfaRejectedError,
   ModeUnavailableError,
   OauthRejectedError,
   OtpRejectedError,
@@ -163,6 +179,46 @@ export function toHttpException(error: unknown): HttpException | undefined {
       mode: error.mode,
       blockedReason: error.blockedReason,
     });
+  }
+
+  if (error instanceof MfaRejectedError) {
+    // Three statuses for one error type, split by what the caller should do
+    // about it rather than by which check failed — see the header.
+    if (error.reason === 'unavailable') {
+      return new ForbiddenException({ message: error.message, reason: error.reason });
+    }
+    if (
+      error.reason === 'not_enrolled' ||
+      error.reason === 'already_enrolled' ||
+      error.reason === 'last_factor'
+    ) {
+      return new ConflictException({ message: error.message, reason: error.reason });
+    }
+    return new UnauthorizedException({ message: error.message, reason: error.reason });
+  }
+
+  if (error instanceof AccountLifecycleError) {
+    // 410 for the one reason that is "it existed and is now gone", which is the
+    // same status a spent verification link gets and for the same reason: the
+    // restore window closing is not a conflict the caller can resolve.
+    return error.reason === 'window_expired'
+      ? new GoneException({ message: error.message, reason: error.reason })
+      : new ConflictException({ message: error.message, reason: error.reason });
+  }
+
+  if (error instanceof DataRequestRejectedError) {
+    if (error.reason === 'cooldown') {
+      return tooManyRequests(error.message, error.reason, error.retryAfterSeconds);
+    }
+    if (error.reason === 'expired') {
+      return new GoneException({ message: error.message, reason: error.reason });
+    }
+    if (error.reason === 'not_ready') {
+      return new ConflictException({ message: error.message, reason: error.reason });
+    }
+    // `not_found` is also the answer for *another user's* request id, so the
+    // route cannot be used to discover that a request exists.
+    return new NotFoundException({ message: error.message, reason: error.reason });
   }
 
   return undefined;

@@ -124,6 +124,10 @@ describe('the Account copy', () => {
       billingUrl: 'https://jeiger.app/billing',
       expiresInHours: 24,
       expiresInMinutes: 5,
+      // P12, `AUTH-6`: the export link and the recovery acknowledgement.
+      expiresAt: '2026-09-10 10:00',
+      downloadUrl: 'https://jeiger.app/account/exports/abc/def',
+      referenceId: '77777777-2222-4333-8444-555555555555',
       code: '123456',
       eventDescription: 'A new sign-in',
       occurredAt: '2026-09-07 10:00 UTC',

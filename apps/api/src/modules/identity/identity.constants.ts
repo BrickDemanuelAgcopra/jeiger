@@ -133,6 +133,28 @@ export const OTP_PREFIX = {
 export const OAUTH_STATE_PREFIX = 'auth:oauth:state:v1';
 
 /**
+ * A login that is one factor short, and a WebAuthn challenge in flight
+ * (`AUTH-4`).
+ *
+ * - `pending` — the *whole* pending login, under the `mfaToken`'s hash: which
+ *   account, which request context, and what the client may answer with. In
+ *   Redis rather than a signed cookie or a JWT because it has to be
+ *   **single-use and revocable**, and a self-contained token is neither: a JWT
+ *   the client replays is a JWT that works twice.
+ * - `attempts` — the wrong-code counter for one pending login, an `INCR` for
+ *   the reason `OtpStore`'s is (a read-modify-write turns a limit of five into
+ *   however many requests fit in a round trip).
+ * - `webauthn` — the challenge bytes a registration or an assertion must sign
+ *   back, under a challenge id. Server-side, so replaying an old assertion
+ *   finds nothing.
+ */
+export const MFA_PREFIX = {
+  pending: 'auth:mfa:pending:v1',
+  attempts: 'auth:mfa:attempts:v1',
+  webauthn: 'auth:webauthn:challenge:v1',
+} as const;
+
+/**
  * How long an authorization request stays valid, in seconds.
  *
  * Ten minutes: long enough to create an account at the provider mid-flow, short
@@ -172,6 +194,10 @@ export const OAUTH_STATE_TTL_SECONDS = 600;
 export const AUTH_LINK_PATHS = {
   verifyEmail: '/auth/verify-email',
   resetPassword: '/auth/reset-password',
+  /** `AUTH-6`: the "changed your mind?" button in the deletion email. */
+  restoreAccount: '/account/restore',
+  /** `AUTH-6`: where the `account.data_export_ready` link points. */
+  downloadExport: '/account/exports',
 } as const;
 
 /**
@@ -226,3 +252,132 @@ export const ARGON2_PARAMETERS = {
  */
 export const ARGON2_ALGORITHM_ID = 2;
 export const ARGON2_VERSION_ID = 1;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Second factors (`AUTH-4`) — security controls, so constants
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * RFC 6238 parameters, and the reason they are not configurable.
+ *
+ * The same argument `ARGON2_PARAMETERS` makes. These are not a product rule —
+ * they are what every authenticator app on every phone implements, and the two
+ * ends have to agree exactly or no code ever verifies. `SHA1` is not a
+ * weakness here and is not negotiable in practice: RFC 6238 §1.2 specifies it,
+ * HMAC-SHA1 is unaffected by the collision attacks that retired bare SHA-1, and
+ * Google Authenticator and its clones silently ignore the `algorithm`
+ * parameter of an `otpauth://` URI. Changing any of these breaks every enrolled
+ * authenticator at once, which is precisely why it must not be a web form.
+ *
+ * `window: 1` accepts the step before and the step after, so a phone whose
+ * clock is up to thirty seconds out still works. Wider would mean accepting a
+ * code minutes after it was shown; narrower would fail for real users.
+ */
+export const TOTP_PARAMETERS = {
+  algorithm: 'SHA1',
+  digits: 6,
+  /** Seconds per step. */
+  period: 30,
+  /** Steps of drift accepted either side of now. */
+  window: 1,
+} as const;
+
+/**
+ * Bytes of entropy in a TOTP secret.
+ *
+ * RFC 4226 §4 R6 requires at least 128 bits and recommends 160, which is what
+ * 20 bytes is — and what every authenticator app expects, because it is a full
+ * HMAC-SHA1 key. Rendered as 32 base32 characters.
+ */
+export const TOTP_SECRET_BYTES = 20;
+
+/**
+ * How long an unconfirmed enrolment stays offerable, in minutes.
+ *
+ * Fifteen: long enough to install an authenticator app mid-flow, short enough
+ * that an abandoned enrolment is not a secret sitting on the account. A
+ * constant rather than a config row because it bounds the life of a credential,
+ * exactly as `OAUTH_STATE_TTL_SECONDS` does.
+ */
+export const TOTP_ENROLMENT_TTL_MINUTES = 15;
+
+/**
+ * How long a pending login survives, in seconds.
+ *
+ * Five minutes. It is the gap between typing a password and reading a code off
+ * a phone; anything longer is a window in which a stolen `mfaToken` is useful.
+ */
+export const MFA_PENDING_TTL_SECONDS = 300;
+
+/**
+ * Wrong codes accepted against one pending login.
+ *
+ * Five, matching `auth.otp_max_attempts`' default — against a six-digit code
+ * that is a 1-in-200,000 chance, and well above what a person mistyping needs.
+ * Unlike the OTP limits this is *not* a config row: an SMS code's limits are a
+ * cost control an operator tunes, while this one is the only thing standing
+ * between a leaked password and an account.
+ */
+export const MFA_MAX_ATTEMPTS = 5;
+
+/**
+ * How long a WebAuthn challenge stays answerable, in seconds.
+ *
+ * Five minutes, and it must comfortably exceed the `timeout` the options
+ * document hands the browser (60s) — a challenge that expires while the user is
+ * still being prompted for a fingerprint fails in a way nobody can diagnose.
+ */
+export const WEBAUTHN_CHALLENGE_TTL_SECONDS = 300;
+
+/**
+ * How long the browser is given to produce an assertion, in milliseconds.
+ *
+ * `@simplewebauthn/server`'s own default, restated because the challenge TTL
+ * above is chosen relative to it and the relationship should be visible in one
+ * place.
+ */
+export const WEBAUTHN_TIMEOUT_MS = 60_000;
+
+/**
+ * Recovery codes: how many, and what they look like.
+ *
+ * Ten codes of 25 Crockford base32 characters — exactly 125 bits each, so the
+ * stored `sha256` needs no key to be safe at rest (unlike a six-digit OTP,
+ * which is why `KeyMaterial.otpHash` exists and is not used here).
+ *
+ * **Crockford's alphabet, and its normalisation, are the point.** These are
+ * read off a printed sheet by somebody who has just lost their phone, so `O`
+ * decodes as `0` and `I`/`L` as `1` on the way in — the transcription errors a
+ * person actually makes, handled rather than rejected. The dashes are display
+ * only and are stripped before hashing.
+ *
+ * Ten is the number every comparable implementation settles on and no JEIGER
+ * document states one; recorded as PRD §12 question 25.
+ */
+export const RECOVERY_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const RECOVERY_CODE_COUNT = 10;
+export const RECOVERY_CODE_GROUPS = 5;
+export const RECOVERY_CODE_GROUP_LENGTH = 5;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Object storage (`AUTH-6`)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The private-bucket prefix under which everything belonging to one account
+ * lives.
+ *
+ * `users/<id>/…`. It is a constant here rather than a string built at each call
+ * site because PDD §15's erasure deletes *by this prefix*: a module that stored
+ * a user's media somewhere else would have its objects survive an erasure, and
+ * nothing would say so. Later prompts that upload user-owned media build their
+ * keys from this.
+ */
+export const USER_OBJECT_PREFIX = 'users';
+
+/** Where a built data export is written: `users/<id>/exports/<requestId>.json`. */
+export const EXPORT_OBJECT_FOLDER = 'exports';
