@@ -387,9 +387,15 @@ Add/claim business → verify → add products → mark "available as venue" wit
    `infra/local/otel/collector.yaml` or Jaeger. Adopting it would be a *product* decision about paying for a
    managed APM, not an implementation detail. *(Raised by TASK-004 while wiring PDD §17 observability.)*
 
+9. Feature map §6 lists "column/breakpoint config" for the masonry home feed under Super Admin, but
+   names no configuration key and gives no values — neither the column counts per breakpoint nor the
+   breakpoints themselves. What is the key (or keys), and does an administrator set column *counts*, a
+   minimum column *width*, or both? *(Raised by TASK-004b while importing the design system into
+   `packages/ui`.)*
+
 ### 12.1 Working defaults (ADR-009, ADR-010)
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7) and `docs/adr/ADR-010.md` (question 8); keys are the PDD §21 configuration keys.
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-010.md` (question 8) and `docs/adr/ADR-012-design-system.md` (question 9); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -401,6 +407,7 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 6 | Minimum age for virtual-goods purchases and coins is **18** | virtual-goods age gate (PDD §9.4) |
 | 7 | **No default is chosen.** `match.extend_limit` and `dating.weights` are catalogued in `packages/contracts` with no default and listed in `CONFIG_KEYS_WITHOUT_DEFAULT`, so the `config` module requires an administrator value before serving them; the three unnamed rules are not catalogued at all until they have names. Guessing a like quota or a ranking weight would ship an answer to a product question as behaviour. | `CONFIG_KEYS_WITHOUT_DEFAULT` (`packages/contracts/src/config-keys.ts`) |
 | 8 | **No.** `apps/api` traces with the OpenTelemetry SDK to the self-hosted collector, which is what PDD §17 describes and what makes traces visible in Jaeger locally and Tempo in the cluster. `@nestjs/observe` stays unadopted; it would be additive, and buying it is a decision for whoever owns the observability budget. | `docs/adr/ADR-010.md` |
+| 9 | **No key is catalogued.** The design system ships the imported mechanism as an *overridable default*: the column count derives from a 220px minimum column width, with a 2/3/4/5 ladder available as an override. `MasonryGrid` takes the ladder as a prop and writes it to CSS custom properties, so P23 can supply live values with no change to `packages/ui`. Nothing is added to `CONFIG_KEYS` until the documents name a key — inventing one would ship an answer to a product question as behaviour. | `masonryDefaults` (`packages/ui/src/tokens.ts`); `docs/adr/ADR-012-design-system.md` |
 
 Superseding one of these is a config write plus an amendment to ADR-009 — the question stays in this section with its resolution.
 
