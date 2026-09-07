@@ -1,116 +1,304 @@
 /*
- * JEIGER component theme tokens.
+ * `@jeiger/ui` component styles.
  *
- * `@jeiger/config/tailwind/preset.css` (TASK-002) already defines the shared
- * semantic palette — `--color-brand`, `--color-surface`, `--color-foreground`,
- * `--color-border`, the four state colours and `--radius-card` — each resolving
- * through a runtime `--jeiger-*` custom property so Super Admin can restyle a
- * region without a rebuild (feature map §38, Central settings).
+ * `@jeiger/config/tailwind/preset.css` holds every *value* — colour, size,
+ * radius, shadow, motion. Nothing here introduces one. This file holds the
+ * handful of rules that cannot be expressed as a Tailwind utility on an
+ * element:
  *
- * This file adds only what components need on top of that: the interaction
- * tokens (focus ring, overlay, input, accent), the dark palette, and the two
- * animations dialogs and skeletons use.
+ * - multi-column masonry, whose column count arrives as a runtime custom
+ *   property so an administrator can change it without a rebuild;
+ * - the 3D card tilt, whose angle is a product of a pointer position and a
+ *   token, so `prefers-reduced-motion` disables it by zeroing the token;
+ * - a few multi-declaration recipes (menu surface, scrim, skip link) that would
+ *   otherwise be a dozen repeated utilities per call site.
  *
- * Consume it from an app's global stylesheet:
+ * Consume it from an app's global stylesheet, after the preset:
  *
  *   @import 'tailwindcss';
  *   @import '@jeiger/config/tailwind/preset.css';
  *   @import '@jeiger/ui/styles.css';
  */
 
-@theme {
-  /* --- Interaction ------------------------------------------------------- */
-  --color-ring: var(--jeiger-ring, var(--color-brand));
-  --color-input: var(--jeiger-input, var(--color-border));
-  --color-overlay: var(--jeiger-overlay, oklch(20% 0.02 264 / 60%));
-  --color-accent: var(--jeiger-accent, oklch(95% 0.01 264));
-  --color-accent-foreground: var(--jeiger-accent-foreground, oklch(20% 0.02 264));
-
-  /* Foreground colours for the four state colours the preset defines, so a
-   * destructive button is legible without each component picking its own. */
-  --color-success-foreground: var(--jeiger-success-foreground, oklch(99% 0 0));
-  --color-warning-foreground: var(--jeiger-warning-foreground, oklch(20% 0.02 264));
-  --color-danger-foreground: var(--jeiger-danger-foreground, oklch(99% 0 0));
-  --color-info-foreground: var(--jeiger-info-foreground, oklch(99% 0 0));
-
-  /* --- Motion ------------------------------------------------------------ */
-  --animate-overlay-in: overlay-in 150ms ease-out;
-  --animate-content-in: content-in 150ms ease-out;
-  --animate-skeleton: skeleton 1.6s ease-in-out infinite;
-}
-
-@keyframes overlay-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes content-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes skeleton {
-  50% {
-    opacity: 0.5;
-  }
-}
-
-/*
- * Dark theme.
- *
- * Only the runtime `--jeiger-*` properties are reassigned — never the
- * `--color-*` tokens themselves — so a Super Admin brand override written
- * against `--jeiger-brand` continues to work in both themes.
- *
- * Both the OS preference and an explicit `data-theme` are honoured;
- * `data-theme="light"` must win over the OS preference, hence the `:not()`.
+/* --- Base -----------------------------------------------------------------
+ * The imported system's reset. Deliberately minimal: Tailwind Preflight has
+ * already normalised almost everything, and these are the JEIGER-specific
+ * defaults on top of it.
  */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --jeiger-surface: oklch(21% 0.02 264);
-    --jeiger-surface-muted: oklch(26% 0.02 264);
-    --jeiger-foreground: oklch(97% 0.005 264);
-    --jeiger-foreground-muted: oklch(72% 0.02 264);
-    --jeiger-border: oklch(33% 0.02 264);
-    --jeiger-input: oklch(33% 0.02 264);
-    --jeiger-accent: oklch(30% 0.02 264);
-    --jeiger-accent-foreground: oklch(97% 0.005 264);
-    --jeiger-overlay: oklch(10% 0.02 264 / 70%);
-  }
+body {
+  background: var(--color-canvas);
+  color: var(--color-foreground);
+  font: var(--font-weight-regular) var(--text-md) / var(--leading-normal) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-:root[data-theme='dark'] {
-  --jeiger-surface: oklch(21% 0.02 264);
-  --jeiger-surface-muted: oklch(26% 0.02 264);
-  --jeiger-foreground: oklch(97% 0.005 264);
-  --jeiger-foreground-muted: oklch(72% 0.02 264);
-  --jeiger-border: oklch(33% 0.02 264);
-  --jeiger-input: oklch(33% 0.02 264);
-  --jeiger-accent: oklch(30% 0.02 264);
-  --jeiger-accent-foreground: oklch(97% 0.005 264);
-  --jeiger-overlay: oklch(10% 0.02 264 / 70%);
+a {
+  color: var(--color-link);
+  text-decoration: none;
 }
 
-/*
- * WCAG 2.1 AA, 2.3.3: honour a reduced-motion preference. Every animation in
- * this package is decorative, so it is safe to drop them entirely.
+a:hover {
+  color: var(--color-link-hover);
+}
+
+/* --- Masonry --------------------------------------------------------------
+ * CSS multi-column, so an infinite feed needs no measurement pass, no resize
+ * observer and no JavaScript at all to lay out.
+ *
+ * By default the column count derives from `--masonry-col-min`: the browser
+ * fits as many columns as that width allows, and the feed reflows continuously.
+ * When an administrator configures a fixed ladder (feature map §6, P23
+ * `/admin/feed/rules`), `MasonryGrid` sets `data-fixed-columns` and writes the
+ * counts as custom properties, and these breakpoints read them. The counts are
+ * therefore configuration at runtime, not utilities compiled into the bundle.
  */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+.jg-masonry {
+  width: 100%;
+  column-width: var(--masonry-col-min);
+  column-gap: var(--masonry-gap);
+}
+
+.jg-masonry[data-fixed-columns] {
+  column-width: auto;
+  column-count: var(--masonry-columns-sm);
+}
+
+@media (width >= 48rem) {
+  .jg-masonry[data-fixed-columns] {
+    column-count: var(--masonry-columns-md);
   }
+}
+
+@media (width >= 64rem) {
+  .jg-masonry[data-fixed-columns] {
+    column-count: var(--masonry-columns-lg);
+  }
+}
+
+@media (width >= 80rem) {
+  .jg-masonry[data-fixed-columns] {
+    column-count: var(--masonry-columns-xl);
+  }
+}
+
+/* A multi-column layout will split a child across a column boundary unless it
+ * is told not to, which tears a product card in half. */
+.jg-masonry-item {
+  break-inside: avoid;
+  margin-bottom: var(--masonry-gap);
+}
+
+/* --- Aspect box -----------------------------------------------------------
+ * A product image's aspect ratio is per-product data, so it arrives as a
+ * number on the element rather than as a utility class. `aspect-ratio` takes
+ * it directly; the card's own height then follows the image, which is what
+ * makes the grid masonry rather than a grid of equal tiles.
+ */
+.jg-aspect {
+  aspect-ratio: 1 / var(--jg-aspect, 1.25);
+}
+
+/* --- 3D tilt --------------------------------------------------------------
+ * The component writes a −1…1 factor per axis; the angle is that factor times
+ * `--tilt-max`. Because the multiplication happens here, the reduced-motion
+ * rule in the preset — which sets `--tilt-max: 0deg` — disables the effect for
+ * every card at once, with no component involvement (WCAG 2.3.3).
+ */
+.jg-tilt {
+  transform: rotateX(calc(var(--jg-tilt-x, 0) * var(--tilt-max)))
+    rotateY(calc(var(--jg-tilt-y, 0) * var(--tilt-max)));
+  transform-style: preserve-3d;
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.group:hover > .jg-tilt {
+  /* Following the pointer has to be immediate; easing it reads as lag. */
+  transition: transform var(--dur-fast) linear;
+  translate: 0 var(--lift-hover);
+  scale: 1.015;
+}
+
+.group:focus-within > .jg-tilt {
+  translate: 0 var(--lift-hover);
+}
+
+/* --- Card scrim -----------------------------------------------------------
+ * A title and a price sit on an arbitrary photograph, so their contrast has to
+ * come from the card rather than from the image (WCAG 1.4.3).
+ */
+.jg-card-scrim {
+  background: linear-gradient(
+    180deg,
+    oklch(0 0 0 / 0.35) 0%,
+    transparent 32%,
+    transparent 55%,
+    oklch(0 0 0 / 0.72) 100%
+  );
+}
+
+/* Placeholder for missing media: the imported system's diagonal hatch. */
+.jg-placeholder {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-surface-muted) 0 0.75rem,
+    var(--color-surface) 0.75rem 1.5rem
+  );
+}
+
+.jg-price {
+  background: var(--color-glass);
+  border: 1px solid var(--color-border-strong);
+  backdrop-filter: blur(var(--blur-overlay));
+  -webkit-backdrop-filter: blur(var(--blur-overlay));
+}
+
+/* --- Stretched link -------------------------------------------------------
+ * One control covers a whole card, so a list of results is one tab stop per
+ * result rather than four. Anything that must stay separately clickable —
+ * overlay actions, footer buttons — sits at a higher z-index.
+ */
+.jg-stretched::after {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  content: '';
+}
+
+/* --- Menu surface ---------------------------------------------------------
+ * Shared by the product card's meatball menu and its Create Event submenu.
+ */
+.jg-menu {
+  z-index: 50;
+  min-width: 12.5rem;
+  padding: 0.375rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-glass);
+  color: var(--color-foreground);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  box-shadow: var(--shadow-lg);
+}
+
+.jg-menu[data-state='open'] {
+  animation: var(--animate-fade-up);
+}
+
+.jg-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  height: 2.25rem;
+  padding-inline: 0.625rem;
+  border-radius: var(--radius-sm);
+  font: var(--font-weight-medium) var(--text-sm) / var(--leading-normal) var(--font-body);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+
+/* Radix drives highlight from the keyboard as well as the pointer, so this one
+ * rule covers arrow-key navigation and hover alike. */
+.jg-menu-item[data-highlighted] {
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+
+.jg-menu-item[data-state='checked'] {
+  color: var(--color-brand);
+}
+
+.jg-menu-item[data-disabled] {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
+}
+
+.jg-menu-separator {
+  height: 1px;
+  margin: 0.25rem 0.375rem;
+  background: var(--color-border);
+}
+
+/* --- Stepper --------------------------------------------------------------
+ * The ± controls on an editable apportionment row.
+ */
+.jg-stepper {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  color: var(--color-foreground);
+  cursor: pointer;
+}
+
+.jg-stepper:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.jg-stepper:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/* --- Spinner --------------------------------------------------------------
+ * A ring rather than an SVG, so it inherits `currentColor` and needs no asset.
+ * Purely decorative — every caller pairs it with visually-hidden text.
+ */
+.jg-spinner {
+  border: 2px solid currentcolor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: var(--animate-spin);
+}
+
+/* --- Skip link ------------------------------------------------------------
+ * WCAG 2.4.1. A sticky header sits in front of the feed on every page, so a
+ * keyboard user needs a way past it.
+ *
+ * Hidden by clipping, not by translating it off the top: the header is a
+ * positioned ancestor with no `overflow: hidden`, so a translated link is still
+ * painted — it just lands above the header, where it shows as a coloured sliver
+ * at the top of the page. Clipping removes it from the paint entirely while
+ * keeping it focusable, which a `display: none` would not.
+ */
+.jg-skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: 0.5rem;
+  z-index: 100;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand);
+  color: var(--color-brand-foreground);
+  font: var(--font-weight-semibold) var(--text-sm) / 1 var(--font-body);
+}
+
+.jg-skip-link:focus-visible {
+  width: auto;
+  height: auto;
+  padding: 0.5rem 0.75rem;
+  overflow: visible;
+  clip-path: none;
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/* --- Focus ----------------------------------------------------------------
+ * A visible focus indicator on anything focusable that has not styled its own
+ * (WCAG 2.4.7). Components use `focus-visible:ring-*`; this is the floor.
+ */
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
 }

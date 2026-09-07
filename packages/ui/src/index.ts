@@ -1,24 +1,70 @@
 /**
- * `@jeiger/ui` — the component base shared by `apps/web` (consumer),
- * `apps/business` (dashboard) and `apps/admin` (Super Admin).
+ * `@jeiger/ui` — the JEIGER design system.
  *
- * These are the shadcn/ui primitives, kept as source in the repository rather
- * than pulled from a runtime dependency, styled through the tokens in
- * `@jeiger/config/tailwind/preset.css` so that a Super Admin brand or radius
- * override reaches all three surfaces without a rebuild.
+ * The single source of design truth for `apps/web` (consumer), `apps/business`
+ * (dashboard), `apps/admin` (Super Admin) and, for tokens only, `apps/mobile`
+ * (see `docs/adr/ADR-012-design-system.md`).
+ *
+ * Imported from the Claude Design project
+ * `411fa410-99a3-4930-866b-3f80064b90e5` by P04b · TASK-004b. The shadcn/ui
+ * primitives from P03 remain the base; the imported kit's components extend
+ * them rather than sitting alongside a second implementation.
  *
  * Scope: presentation and accessibility only. No data fetching, no feature
- * gating — a component never decides whether the user may do something; that
- * is the `can()` Decision from `@jeiger/contracts`, resolved by the caller.
+ * gating — a component never decides whether the user may do something; that is
+ * the `can()` Decision from `@jeiger/contracts`, resolved by the caller. A
+ * component that hid a control based on a plan would be exactly the client-side
+ * plan conditional CLAUDE.md forbids.
  *
- * The stylesheet is a separate export:
+ * Two things are **not** exported here, on purpose:
  *
+ * - `./fixtures` — demo data for Storybook. Reachable only through its own
+ *   entry point so an app cannot import it by accident.
+ * - Raw token values. Surfaces name Tailwind utilities, which the preset
+ *   resolves; `./tokens` exists for `apps/mobile` and the token stories.
+ *
+ * Stylesheets, in order:
+ *
+ *   @import 'tailwindcss';
+ *   @import '@jeiger/config/tailwind/preset.css';
  *   @import '@jeiger/ui/styles.css';
  */
 
 export { cn, type ClassValue } from './lib/cn.js';
+export { formatMoney, formatMoneyCompact, shareOf } from './lib/money.js';
 
+export {
+  ADMIN_OVERRIDE_PREFIX,
+  COST_SHARE_SCHEMES,
+  EVENT_STATES,
+  MASONRY_ADMIN_SURFACE,
+  THEMES,
+  THEME_ATTRIBUTE,
+  jeigerTokens,
+  masonryDefaults,
+  type ColorToken,
+  type CostShareScheme,
+  type EventState,
+  type JeigerTokens,
+  type MasonryBreakpoint,
+  type MasonryColumns,
+  type MasonryToken,
+  type PaletteToken,
+  type RadiusToken,
+  type TextSize,
+  type Theme,
+  type TypeRole,
+} from './tokens.js';
+
+/* --- Core ---------------------------------------------------------------- */
+
+export { Icon, ICON_NAMES, type IconName, type IconProps } from './components/icon.js';
+export { Wordmark, type WordmarkProps } from './components/wordmark.js';
 export { Button, buttonVariants, type ButtonProps } from './components/button.js';
+export { IconButton, iconButtonVariants, type IconButtonProps } from './components/icon-button.js';
+export { Badge, type BadgeProps } from './components/badge.js';
+export { Tag, type TagProps } from './components/tag.js';
+export { Avatar, type AvatarProps } from './components/avatar.js';
 export {
   Card,
   CardContent,
@@ -26,7 +72,39 @@ export {
   CardFooter,
   CardHeader,
   CardTitle,
+  cardVariants,
+  type CardProps,
 } from './components/card.js';
+export { Skeleton, type SkeletonProps } from './components/skeleton.js';
+
+/* --- Forms --------------------------------------------------------------- */
+
+export { Input, type InputProps } from './components/input.js';
+export { Select, type SelectOption, type SelectProps } from './components/select.js';
+export { Checkbox, type CheckboxProps } from './components/checkbox.js';
+export { Switch, type SwitchProps } from './components/switch.js';
+export { RadioGroup, type RadioGroupProps, type RadioOption } from './components/radio-group.js';
+export {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+  useFormField,
+} from './components/form.js';
+export {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  type TabsListProps,
+  type TabsTriggerProps,
+} from './components/tabs.js';
+
+/* --- Overlay ------------------------------------------------------------- */
+
 export {
   Dialog,
   DialogClose,
@@ -53,18 +131,59 @@ export {
   type SheetContentProps,
 } from './components/sheet.js';
 export {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-  useFormField,
-} from './components/form.js';
-export { Toaster, toast, type ToasterProps } from './components/toast.js';
-export { Skeleton, type SkeletonProps } from './components/skeleton.js';
-export { Tabs, TabsContent, TabsList, TabsTrigger } from './components/tabs.js';
+  NotificationToast,
+  Toaster,
+  notify,
+  toast,
+  type NotificationToastProps,
+  type ToasterProps,
+} from './components/toast.js';
+
+/* --- Feed and commerce (feature map §5, §6, §9) --------------------------- */
+
+export { MasonryGrid, MasonryItem, type MasonryGridProps } from './components/masonry-grid.js';
+export {
+  ProductCard,
+  type FeedProduct,
+  type ProductCardAction,
+  type ProductCardProps,
+} from './components/product-card.js';
+export { AppHeader, type AppHeaderProps, type NavItem } from './components/app-header.js';
+export { SearchBar, type SearchBarProps } from './components/search-bar.js';
+export { FilterBar, type FilterBarProps, type FilterOption } from './components/filter-bar.js';
+export {
+  BusinessCard,
+  type BusinessCardProps,
+  type BusinessSummary,
+} from './components/business-card.js';
+
+/* --- Events, cost sharing and invitations (feature map §11, §12) ---------- */
+
+export { EventCard, type EventCardProps, type EventSummary } from './components/event-card.js';
+export {
+  CostShareTable,
+  type CostShareRow,
+  type CostShareTableProps,
+} from './components/cost-share-table.js';
+export {
+  InvitationSummary,
+  type InvitationDetail,
+  type InvitationSummaryProps,
+} from './components/invitation-summary.js';
+export {
+  InvitationDecisionBar,
+  type InvitationDecision,
+  type InvitationDecisionBarProps,
+} from './components/invitation-decision-bar.js';
+export {
+  CounterProposalPanel,
+  type CounterProposalKind,
+  type CounterProposalPanelProps,
+} from './components/counter-proposal-panel.js';
+export { InvitationOutcome, type InvitationOutcomeProps } from './components/invitation-outcome.js';
+
+/* --- Data display -------------------------------------------------------- */
+
 export {
   DataTable,
   createColumnHelper,

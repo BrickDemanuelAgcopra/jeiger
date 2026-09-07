@@ -23,7 +23,10 @@ export function Skeleton({ className, label = 'Loading', ...props }: SkeletonPro
       role={decorative ? undefined : 'status'}
       aria-hidden={decorative ? 'true' : undefined}
       aria-busy={decorative ? undefined : 'true'}
-      className={cn('animate-skeleton rounded-card bg-surface-muted', className)}
+      className={cn(
+        'animate-pulse-soft rounded-card bg-surface-muted motion-reduce:animate-none',
+        className,
+      )}
       {...props}
     >
       {decorative ? null : <span className="sr-only">{label}</span>}

@@ -22,7 +22,7 @@ export const SheetPortal = DialogPrimitive.Portal;
 const sheetVariants = cva(
   [
     'fixed z-50 flex flex-col gap-4 bg-surface p-6 text-foreground shadow-lg',
-    'border-border animate-content-in',
+    'border-border data-[state=open]:animate-fade-up motion-reduce:animate-none',
   ],
   {
     variants: {
@@ -55,7 +55,7 @@ export function SheetContent({
     <SheetPortal>
       <DialogPrimitive.Overlay
         data-slot="sheet-overlay"
-        className="fixed inset-0 z-50 bg-overlay animate-overlay-in"
+        className="fixed inset-0 z-50 bg-overlay backdrop-blur-overlay data-[state=open]:animate-fade-in motion-reduce:animate-none"
       />
       <DialogPrimitive.Content
         data-slot="sheet-content"
