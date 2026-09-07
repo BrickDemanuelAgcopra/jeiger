@@ -1,0 +1,90 @@
+# ---------------------------------------------------------------------------
+# What never enters a Docker build context (CLAUDE.md, Docker: "no secrets in
+# layers").
+#
+# Two jobs. The obvious one is size: without this, every `docker build` uploads
+# node_modules and four apps' build output to the daemon before the first
+# instruction runs. The load-bearing one is that a file excluded here cannot be
+# copied into a layer by mistake — `.env`, TLS keys and the local data plane's
+# credentials are not merely un-copied, they are not present to copy. That is a
+# structural guarantee rather than a promise about every future COPY line.
+#
+# Deny-by-default is tempting here, but the build needs the whole workspace's
+# manifests and two packages' sources, so the list stays an explicit deny.
+# `apps/api/test/infra/dockerfiles.test.ts` asserts the first section below is
+# intact — that a future edit cannot quietly let `.env` or a private key back
+# into a build context — and `docker build` itself proves the rest, since an
+# over-broad exclusion fails the image rather than shipping silently.
+# ---------------------------------------------------------------------------
+
+# --- Never, under any circumstance ------------------------------------------
+# Every .env variant is git-ignored; only the examples are tracked, and even
+# those have no business in an image — configuration arrives as environment
+# variables from a SealedSecret (ADR-007).
+.env
+.env.*
+**/.env
+**/.env.*
+# Key material: JWT signing keys, the PII column key, the local Postgres TLS
+# pair minted by `pnpm infra:up`.
+*.pem
+*.key
+*.p8
+*.p12
+*.keystore
+.keys/
+infra/local/certs/
+# Git history carries every secret that was ever committed and then removed.
+.git/
+.gitignore
+.gitattributes
+
+# --- Dependencies and build output ------------------------------------------
+# Installed inside the image against the lockfile; a host node_modules is the
+# wrong platform's binaries and would shadow the correct install.
+node_modules/
+**/node_modules/
+.pnpm-store/
+dist/
+**/dist/
+build/
+**/build/
+.next/
+**/.next/
+out/
+**/out/
+.turbo/
+**/.turbo/
+storybook-static/
+**/storybook-static/
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# --- Test, coverage and tooling output --------------------------------------
+coverage/
+**/coverage/
+.nyc_output/
+test-results/
+playwright-report/
+**/__snapshots__/
+.eslintcache
+.oxlintcache
+
+# --- Not needed to build or run any image -----------------------------------
+# The PRD, PDD, feature map and ADRs are the source of truth for humans, not
+# input to a compiler.
+docs/
+# The local data plane and the Kubernetes charts describe how images are run,
+# never what goes inside one. infra/docker itself is excluded too: the
+# Dockerfile is passed with -f and read by the client, not copied into a layer.
+infra/
+.github/
+# Root-level prose: CLAUDE.md, the two task files, the top-level README.
+*.md
+
+# --- Editor and OS ----------------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

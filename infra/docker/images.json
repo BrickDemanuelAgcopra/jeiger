@@ -1,0 +1,82 @@
+[
+  {
+    "name": "api-core",
+    "description": "REST/WebSocket API (NestJS modular monolith).",
+    "dockerfile": "infra/docker/api.Dockerfile",
+    "target": "api-core",
+    "buildArgs": {},
+    "port": 3001,
+    "buildable": true,
+    "unblockedBy": null
+  },
+  {
+    "name": "api-worker",
+    "description": "BullMQ processors for the domain modules' background work.",
+    "dockerfile": "infra/docker/api.Dockerfile",
+    "target": "api-worker",
+    "buildArgs": {},
+    "port": null,
+    "buildable": true,
+    "unblockedBy": null
+  },
+  {
+    "name": "notification-worker",
+    "description": "The PDD §12 notification delivery pipeline.",
+    "dockerfile": "infra/docker/api.Dockerfile",
+    "target": "notification-worker",
+    "buildArgs": {},
+    "port": null,
+    "buildable": true,
+    "unblockedBy": null
+  },
+  {
+    "name": "indexer",
+    "description": "Change data capture into OpenSearch (PDD §11).",
+    "dockerfile": "infra/docker/api.Dockerfile",
+    "target": "indexer",
+    "buildArgs": {},
+    "port": null,
+    "buildable": true,
+    "unblockedBy": null
+  },
+  {
+    "name": "colyseus",
+    "description": "Authoritative RPS game server (PDD §9). Placeholder process until P59.",
+    "dockerfile": "infra/docker/colyseus.Dockerfile",
+    "target": "colyseus",
+    "buildArgs": {},
+    "port": 2567,
+    "buildable": true,
+    "unblockedBy": null
+  },
+  {
+    "name": "web-consumer",
+    "description": "Consumer web app (Next.js standalone).",
+    "dockerfile": "infra/docker/web.Dockerfile",
+    "target": "runtime",
+    "buildArgs": { "APP": "web", "PORT": "3000" },
+    "port": 3000,
+    "buildable": false,
+    "unblockedBy": "P28 · TASK-028"
+  },
+  {
+    "name": "web-business",
+    "description": "Business / Organizer dashboard (Next.js standalone).",
+    "dockerfile": "infra/docker/web.Dockerfile",
+    "target": "runtime",
+    "buildArgs": { "APP": "business", "PORT": "3002" },
+    "port": 3002,
+    "buildable": false,
+    "unblockedBy": "P33 · TASK-033"
+  },
+  {
+    "name": "web-admin",
+    "description": "Super Admin console (Next.js standalone).",
+    "dockerfile": "infra/docker/web.Dockerfile",
+    "target": "runtime",
+    "buildArgs": { "APP": "admin", "PORT": "3003" },
+    "port": 3003,
+    "buildable": false,
+    "unblockedBy": "P31 · TASK-031"
+  }
+]

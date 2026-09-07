@@ -1,0 +1,300 @@
+# ---------------------------------------------------------------------------
+# JEIGER application plane — the built images, run against infra/local.
+#
+# `infra/local/docker-compose.yml` is the data plane (Postgres, Cassandra,
+# Redis, OpenSearch, MinIO, Mailpit, OTel, Jaeger). This file is the eight
+# deployables of PDD §16 that sit on top of it, and it exists to answer one
+# question a `pnpm dev` loop cannot: does the *image* work — as its own user,
+# on a read-only filesystem, with configuration arriving only through the
+# environment?
+#
+#   pnpm infra:up                                 # data plane first
+#   docker compose -f infra/docker/docker-compose.apps.yml build
+#   docker compose -f infra/docker/docker-compose.apps.yml up -d api-core
+#   curl http://127.0.0.1:3001/api/v1/health/ready
+#
+# The two files are deliberately not merged. The data plane is long-lived and
+# `pnpm infra:up` owns its lifecycle (it also mints the Postgres TLS material and
+# runs the bootstrap containers); the application plane is rebuilt constantly and
+# thrown away. Joining the data plane's network by name is what connects them.
+#
+# Hardening is not decoration here — it is the thing being tested. Every service
+# runs `read_only`, non-root, with all capabilities dropped and no new
+# privileges, which is the posture infra/k8s will set with a securityContext.
+# An image that needs to write somewhere fails *here*, in a loop that takes
+# seconds, rather than in a cluster.
+# ---------------------------------------------------------------------------
+
+name: ${COMPOSE_PROJECT_NAME:-jeiger-apps}
+
+# --- shared fragments -------------------------------------------------------
+
+x-hardening: &hardening
+  # The image needs no writable path of its own: application files are root-owned
+  # and the process runs as `node`.
+  read_only: true
+  tmpfs:
+    # Node writes nothing here today; it is present because a crash dump, a
+    # transcode scratch file or an OTel spool would otherwise take down a
+    # read-only container, and /tmp is the one directory worth conceding.
+    - /tmp:size=64m,mode=1777
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  volumes:
+    # The CA that signs the local Postgres server certificate, minted by
+    # `pnpm infra:up`. Read-only, and the only file from the host any of these
+    # containers can see.
+    - ../local/certs/ca.crt:/run/jeiger/certs/ca.crt:ro
+  restart: unless-stopped
+  # `docker logs` is the collector's input; unbounded JSON on a laptop is not.
+  logging:
+    driver: json-file
+    options:
+      max-size: '10m'
+      max-file: '3'
+
+# Everything the API and the workers need to reach the local data plane. Values
+# mirror apps/api/.env.example with one difference: hostnames are compose
+# service names rather than 127.0.0.1, because these containers reach the stores
+# across the data plane's network rather than through its published ports.
+#
+# Postgres is reached over verified TLS, not merely encrypted: `pg_hba.conf` in
+# infra/local rejects an unencrypted connection outright, and the certificate
+# `pnpm infra:up` mints carries `DNS:postgres` alongside `DNS:localhost` so the
+# same CA verifies from inside the network and from the host. That is why every
+# store service below mounts `infra/local/certs/ca.crt` read-only.
+x-store-env: &store-env
+  DATABASE_URL: postgresql://jeiger_api:${PG_API_PASSWORD:-local_dev_pg_api}@postgres:5432/${POSTGRES_DB:-jeiger}
+  DATABASE_SSL_CA_PATH: /run/jeiger/certs/ca.crt
+  DATABASE_POOL_MAX: '10'
+  CASSANDRA_CONTACT_POINTS: cassandra
+  CASSANDRA_PORT: '9042'
+  CASSANDRA_LOCAL_DATACENTER: local-dc1
+  CASSANDRA_USERNAME: jeiger_api
+  CASSANDRA_PASSWORD: ${CASSANDRA_API_PASSWORD:-local_dev_cassandra_api}
+  CASSANDRA_KEYSPACE_CORE: jeiger_core
+  CASSANDRA_KEYSPACE_SOCIAL: jeiger_social
+  CASSANDRA_KEYSPACE_GAME: jeiger_game
+  CASSANDRA_KEYSPACE_ANALYTICS: jeiger_analytics
+  REDIS_URL: redis://:${REDIS_PASSWORD:-local_dev_redis}@redis:6379
+  OPENSEARCH_URL: https://opensearch:9200
+  OPENSEARCH_USERNAME: admin
+  OPENSEARCH_PASSWORD: ${OPENSEARCH_ADMIN_PASSWORD:-Local_dev_opensearch_1!}
+  OPENSEARCH_TLS_REJECT_UNAUTHORIZED: 'false'
+  OPENSEARCH_INDEX_PREFIX: jeiger_local
+  S3_ENDPOINT: http://minio:9000
+  S3_REGION: us-east-1
+  S3_ACCESS_KEY_ID: ${MINIO_APP_ACCESS_KEY:-jeiger_app}
+  S3_SECRET_ACCESS_KEY: ${MINIO_APP_SECRET_KEY:-local_dev_minio_app}
+  S3_BUCKET_PRIVATE: media-private
+  S3_BUCKET_PUBLIC: media-public
+  S3_FORCE_PATH_STYLE: 'true'
+  CDN_BASE_URL: http://127.0.0.1:9000/media-public
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+
+# Placeholders, exactly as in apps/api/.env.example: deliberately non-functional
+# so that reaching a third party locally is an explicit act. `apiEnvSchema`
+# requires them to be present, which is the point — a container that boots
+# without them would fail on the first charge instead of at startup.
+x-third-party-env: &third-party-env
+  JWT_ISSUER: http://localhost:3001
+  JWT_AUDIENCE: jeiger
+  JWT_ACCESS_TTL_SECONDS: '900'
+  JWT_REFRESH_TTL_SECONDS: '2592000'
+  JWT_ED25519_PRIVATE_KEY_PATH: /run/secrets/jwt.key
+  JWT_ED25519_PUBLIC_KEY_PATH: /run/secrets/jwt.pub
+  PII_ENCRYPTION_KEY_PATH: /run/secrets/pii.key
+  STRIPE_SECRET_KEY: sk_test_replace_me
+  STRIPE_WEBHOOK_SECRET: whsec_replace_me
+  STRIPE_CONNECT_CLIENT_ID: ca_replace_me
+  TWILIO_ACCOUNT_SID: AC_replace_me
+  TWILIO_AUTH_TOKEN: replace_me
+  TWILIO_MESSAGING_SERVICE_SID: MG_replace_me
+  EMAIL_PROVIDER: smtp
+  EMAIL_FROM_ADDRESS: no-reply@jeiger.local
+  EMAIL_FROM_NAME: JEIGER
+  SMTP_URL: smtp://jeiger:local@mailpit:1025
+  AI_PROVIDER: anthropic
+  AI_DEFAULT_MODEL: claude-opus-5
+  MAPS_PROVIDER: google
+  COLYSEUS_URL: ws://colyseus:2567
+
+services:
+  # --- api-core ------------------------------------------------------------
+  api-core:
+    <<: *hardening
+    image: ${IMAGE_REGISTRY:-jeiger}/api-core:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+      target: api-core
+    container_name: jeiger-apps-api-core
+    environment:
+      <<: [*store-env, *third-party-env]
+      NODE_ENV: production
+      PORT: '3001'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3002,http://localhost:3003
+      OTEL_SERVICE_NAME: jeiger-api-core
+    ports:
+      # 127.0.0.1 only, like every port in infra/local: an API bound to 0.0.0.0
+      # on a laptop is reachable from the coffee shop's network.
+      - '127.0.0.1:${API_HOST_PORT:-3001}:3001'
+
+  # --- api-worker ----------------------------------------------------------
+  api-worker:
+    <<: *hardening
+    image: ${IMAGE_REGISTRY:-jeiger}/api-worker:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+      target: api-worker
+    container_name: jeiger-apps-api-worker
+    environment:
+      <<: [*store-env, *third-party-env]
+      NODE_ENV: production
+      PORT: '3011'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      OTEL_SERVICE_NAME: jeiger-api-worker
+
+  # --- notification-worker -------------------------------------------------
+  notification-worker:
+    <<: *hardening
+    image: ${IMAGE_REGISTRY:-jeiger}/notification-worker:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+      target: notification-worker
+    container_name: jeiger-apps-notification-worker
+    environment:
+      <<: [*store-env, *third-party-env]
+      NODE_ENV: production
+      PORT: '3012'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      OTEL_SERVICE_NAME: jeiger-notification-worker
+
+  # --- indexer -------------------------------------------------------------
+  indexer:
+    <<: *hardening
+    image: ${IMAGE_REGISTRY:-jeiger}/indexer:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+      target: indexer
+    container_name: jeiger-apps-indexer
+    environment:
+      <<: [*store-env, *third-party-env]
+      NODE_ENV: production
+      PORT: '3013'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      OTEL_SERVICE_NAME: jeiger-indexer
+
+  # --- colyseus ------------------------------------------------------------
+  # Placeholder process until P59 · TASK-059; the image is real, the room is not.
+  colyseus:
+    <<: *hardening
+    image: ${IMAGE_REGISTRY:-jeiger}/colyseus:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/colyseus.Dockerfile
+    container_name: jeiger-apps-colyseus
+    environment:
+      NODE_ENV: production
+      PORT: '2567'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_SERVICE_NAME: jeiger-colyseus
+    ports:
+      - '127.0.0.1:${COLYSEUS_HOST_PORT:-2567}:2567'
+
+  # --- the three Next.js apps ----------------------------------------------
+  # Defined but behind the `web` profile, so `docker compose up` does not try to
+  # build images whose apps do not exist yet (apps/web, apps/business and
+  # apps/admin are TASK-001 scaffolds). P28, P33 and P31 create them; at that
+  # point drop the profile here and flip `buildable` in images.json.
+  web-consumer:
+    <<: *hardening
+    profiles: ['web']
+    image: ${IMAGE_REGISTRY:-jeiger}/web-consumer:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        APP: web
+        PORT: '3000'
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
+        NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+        NEXT_PUBLIC_COLYSEUS_URL: ws://127.0.0.1:2567
+        NEXT_PUBLIC_CDN_URL: http://127.0.0.1:9000/media-public
+    container_name: jeiger-apps-web-consumer
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api-core:3001
+      CSRF_SECRET: ${CSRF_SECRET:-local_dev_csrf_secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: jeiger-web-consumer
+    ports:
+      - '127.0.0.1:${WEB_CONSUMER_HOST_PORT:-3000}:3000'
+
+  web-business:
+    <<: *hardening
+    profiles: ['web']
+    image: ${IMAGE_REGISTRY:-jeiger}/web-business:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        APP: business
+        PORT: '3002'
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
+        NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3002
+        NEXT_PUBLIC_COLYSEUS_URL: ws://127.0.0.1:2567
+        NEXT_PUBLIC_CDN_URL: http://127.0.0.1:9000/media-public
+    container_name: jeiger-apps-web-business
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api-core:3001
+      CSRF_SECRET: ${CSRF_SECRET:-local_dev_csrf_secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: jeiger-web-business
+    ports:
+      - '127.0.0.1:${WEB_BUSINESS_HOST_PORT:-3002}:3002'
+
+  web-admin:
+    <<: *hardening
+    profiles: ['web']
+    image: ${IMAGE_REGISTRY:-jeiger}/web-admin:${IMAGE_TAG:-dev}
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        APP: admin
+        PORT: '3003'
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:3001
+        NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3003
+        NEXT_PUBLIC_COLYSEUS_URL: ws://127.0.0.1:2567
+        NEXT_PUBLIC_CDN_URL: http://127.0.0.1:9000/media-public
+    container_name: jeiger-apps-web-admin
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://api-core:3001
+      CSRF_SECRET: ${CSRF_SECRET:-local_dev_csrf_secret}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: jeiger-web-admin
+    ports:
+      - '127.0.0.1:${WEB_ADMIN_HOST_PORT:-3003}:3003'
+
+networks:
+  # The data plane's default network, created by `pnpm infra:up` as
+  # <COMPOSE_PROJECT_NAME>_default. Declaring it external rather than defining a
+  # network here is what lets `postgres`, `redis`, `cassandra`, `opensearch`,
+  # `minio`, `mailpit` and `otel-collector` resolve by service name — and it
+  # fails loudly ("network not found") if the data plane is not up, which is a
+  # better error than a container that starts and cannot resolve anything.
+  default:
+    name: ${DATA_PLANE_NETWORK:-jeiger-local_default}
+    external: true
