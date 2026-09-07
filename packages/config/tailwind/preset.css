@@ -1,58 +1,547 @@
 /*
- * JEIGER shared Tailwind preset (Tailwind v4, CSS-first configuration).
+ * JEIGER Tailwind preset — GENERATED FILE, DO NOT EDIT.
  *
- * Consumed by apps/web, apps/business, apps/admin and packages/ui:
+ * Source of truth: packages/config/src/tailwind-preset.ts
+ * Regenerate with: pnpm --filter @jeiger/config build
+ *
+ * Imported from Claude Design project 411fa410-99a3-4930-866b-3f80064b90e5
+ * by P04b · TASK-004b. `test/tailwind.preset.test.ts` fails if this file
+ * and `buildPresetCss()` disagree.
+ *
+ * Consume it from an app's global stylesheet:
  *
  *   @import 'tailwindcss';
  *   @import '@jeiger/config/tailwind/preset.css';
- *
- * Brand colour, default radius and the other look-and-feel values are a
- * **central setting**, not a build-time constant (feature map §Central
- * settings: "Site name, logo, favicon, brand colors, ... default radius").
- * So every semantic token below resolves through a runtime CSS custom
- * property with a fallback: the Super Admin can restyle a region by writing
- * one `:root` block, and nothing has to be rebuilt.
- *
- * Only tokens shared by all three surfaces belong here. Component styles live
- * in packages/ui (P03 · TASK-003).
+ *   @import '@jeiger/ui/styles.css';
  */
 
+/* --- Fonts ----------------------------------------------------------------
+ * Sora (display) · Manrope (body) · JetBrains Mono (telemetry labels, prices,
+ * timers). The families are declared below as `--font-*`; loading the faces
+ * is the *app's* job, not this preset's, for two reasons:
+ *
+ * 1. A nested `@import url(…)` would land after Tailwind's own rules in the
+ *    compiled sheet, where CSS ordering makes it invalid and it is dropped.
+ * 2. Pulling faces from fonts.gstatic.com at render time is a third-party
+ *    request on every page view and a hole in the CSP. `next/font` self-hosts
+ *    them instead, with no layout shift and no external origin.
+ *
+ * apps/{web,business,admin}: `next/font/google` → assign to `--jeiger-font-*`.
+ * packages/ui Storybook: `.storybook/preview-head.html`.
+ * apps/mobile: `expo-font`, reading the families from @jeiger/ui tokens.
+ */
+
+/* --- Tailwind theme -------------------------------------------------------
+ * Every token routes through two custom properties:
+ *
+ *   --color-surface: var(--jeiger-surface, var(--jg-surface));
+ *                        ^ Super Admin override   ^ design theme value
+ *
+ * `--jeiger-*` is written by Central Settings (feature map §38) and sits
+ * outside the theme blocks, so an override survives a light/dark flip.
+ */
 @theme {
-  /* --- Semantic colour ---------------------------------------------------
-   * --jeiger-* is what the CMS overrides; the literal after the comma is the
-   * shipped default, so a surface renders correctly before config loads.
-   */
-  --color-brand: var(--jeiger-brand, oklch(58% 0.19 264));
-  --color-brand-foreground: var(--jeiger-brand-foreground, oklch(99% 0 0));
-  --color-surface: var(--jeiger-surface, oklch(100% 0 0));
-  --color-surface-muted: var(--jeiger-surface-muted, oklch(97% 0.005 264));
-  --color-foreground: var(--jeiger-foreground, oklch(20% 0.02 264));
-  --color-foreground-muted: var(--jeiger-foreground-muted, oklch(52% 0.02 264));
-  --color-border: var(--jeiger-border, oklch(91% 0.01 264));
+  /* Base palette — theme-independent ramps. */
+  --color-ember-300: var(--jeiger-ember-300, oklch(0.82 0.13 45));
+  --color-ember-400: var(--jeiger-ember-400, oklch(0.76 0.17 43));
+  --color-ember-500: var(--jeiger-ember-500, oklch(0.70 0.19 42));
+  --color-ember-600: var(--jeiger-ember-600, oklch(0.60 0.19 40));
+  --color-ember-700: var(--jeiger-ember-700, oklch(0.50 0.17 38));
+  --color-uv-300: var(--jeiger-uv-300, oklch(0.82 0.12 292));
+  --color-uv-400: var(--jeiger-uv-400, oklch(0.76 0.16 291));
+  --color-uv-500: var(--jeiger-uv-500, oklch(0.70 0.19 290));
+  --color-uv-600: var(--jeiger-uv-600, oklch(0.60 0.19 289));
+  --color-uv-700: var(--jeiger-uv-700, oklch(0.50 0.17 288));
+  --color-regolith-0: var(--jeiger-regolith-0, oklch(0.10 0.012 45));
+  --color-regolith-50: var(--jeiger-regolith-50, oklch(0.13 0.013 45));
+  --color-regolith-100: var(--jeiger-regolith-100, oklch(0.17 0.014 45));
+  --color-regolith-200: var(--jeiger-regolith-200, oklch(0.22 0.016 45));
+  --color-regolith-300: var(--jeiger-regolith-300, oklch(0.29 0.018 45));
+  --color-regolith-400: var(--jeiger-regolith-400, oklch(0.40 0.018 45));
+  --color-regolith-500: var(--jeiger-regolith-500, oklch(0.55 0.014 45));
+  --color-regolith-600: var(--jeiger-regolith-600, oklch(0.70 0.012 50));
+  --color-regolith-700: var(--jeiger-regolith-700, oklch(0.84 0.010 55));
+  --color-regolith-800: var(--jeiger-regolith-800, oklch(0.93 0.008 58));
+  --color-regolith-900: var(--jeiger-regolith-900, oklch(0.975 0.006 60));
+  --color-bone: var(--jeiger-bone, oklch(0.99 0.004 70));
+  --color-green-500: var(--jeiger-green-500, oklch(0.70 0.17 150));
+  --color-amber-500: var(--jeiger-amber-500, oklch(0.78 0.16 80));
+  --color-red-500: var(--jeiger-red-500, oklch(0.64 0.21 25));
 
-  /* State colours used by every surface: cost-share proposal status, RPS
-   * cycle countdown, moderation queues, entitlement denials. */
-  --color-success: var(--jeiger-success, oklch(65% 0.16 150));
-  --color-warning: var(--jeiger-warning, oklch(78% 0.15 80));
-  --color-danger: var(--jeiger-danger, oklch(58% 0.2 27));
-  --color-info: var(--jeiger-info, oklch(65% 0.13 240));
+  /* Semantic colour — resolved per theme below. */
+  --color-canvas: var(--jeiger-canvas, var(--jg-canvas));
+  --color-chrome: var(--jeiger-chrome, var(--jg-chrome));
+  --color-surface: var(--jeiger-surface, var(--jg-surface));
+  --color-surface-muted: var(--jeiger-surface-muted, var(--jg-surface-muted));
+  --color-surface-sunken: var(--jeiger-surface-sunken, var(--jg-surface-sunken));
+  --color-overlay: var(--jeiger-overlay, var(--jg-overlay));
+  --color-glass: var(--jeiger-glass, var(--jg-glass));
+  --color-foreground: var(--jeiger-foreground, var(--jg-foreground));
+  --color-foreground-muted: var(--jeiger-foreground-muted, var(--jg-foreground-muted));
+  --color-foreground-subtle: var(--jeiger-foreground-subtle, var(--jg-foreground-subtle));
+  --color-foreground-inverse: var(--jeiger-foreground-inverse, var(--jg-foreground-inverse));
+  --color-link: var(--jeiger-link, var(--jg-link));
+  --color-link-hover: var(--jeiger-link-hover, var(--jg-link-hover));
+  --color-border: var(--jeiger-border, var(--jg-border));
+  --color-border-strong: var(--jeiger-border-strong, var(--jg-border-strong));
+  --color-input: var(--jeiger-input, var(--jg-input));
+  --color-ring: var(--jeiger-ring, var(--jg-ring));
+  --color-brand: var(--jeiger-brand, var(--jg-brand));
+  --color-brand-hover: var(--jeiger-brand-hover, var(--jg-brand-hover));
+  --color-brand-press: var(--jeiger-brand-press, var(--jg-brand-press));
+  --color-brand-soft: var(--jeiger-brand-soft, var(--jg-brand-soft));
+  --color-brand-foreground: var(--jeiger-brand-foreground, var(--jg-brand-foreground));
+  --color-uv: var(--jeiger-uv, var(--jg-uv));
+  --color-uv-hover: var(--jeiger-uv-hover, var(--jg-uv-hover));
+  --color-uv-soft: var(--jeiger-uv-soft, var(--jg-uv-soft));
+  --color-uv-foreground: var(--jeiger-uv-foreground, var(--jg-uv-foreground));
+  --color-accent: var(--jeiger-accent, var(--jg-accent));
+  --color-accent-foreground: var(--jeiger-accent-foreground, var(--jg-accent-foreground));
+  --color-success: var(--jeiger-success, var(--jg-success));
+  --color-success-soft: var(--jeiger-success-soft, var(--jg-success-soft));
+  --color-success-foreground: var(--jeiger-success-foreground, var(--jg-success-foreground));
+  --color-warning: var(--jeiger-warning, var(--jg-warning));
+  --color-warning-soft: var(--jeiger-warning-soft, var(--jg-warning-soft));
+  --color-warning-foreground: var(--jeiger-warning-foreground, var(--jg-warning-foreground));
+  --color-danger: var(--jeiger-danger, var(--jg-danger));
+  --color-danger-soft: var(--jeiger-danger-soft, var(--jg-danger-soft));
+  --color-danger-foreground: var(--jeiger-danger-foreground, var(--jg-danger-foreground));
+  --color-info: var(--jeiger-info, var(--jg-info));
+  --color-info-soft: var(--jeiger-info-soft, var(--jg-info-soft));
+  --color-info-foreground: var(--jeiger-info-foreground, var(--jg-info-foreground));
+  --color-state-draft: var(--jeiger-state-draft, var(--jg-state-draft));
+  --color-state-sent: var(--jeiger-state-sent, var(--jg-state-sent));
+  --color-state-partial: var(--jeiger-state-partial, var(--jg-state-partial));
+  --color-state-confirmed: var(--jeiger-state-confirmed, var(--jg-state-confirmed));
+  --color-state-cancelled: var(--jeiger-state-cancelled, var(--jg-state-cancelled));
+  --color-state-expired: var(--jeiger-state-expired, var(--jg-state-expired));
+  --color-rps-rock: var(--jeiger-rps-rock, var(--jg-rps-rock));
+  --color-rps-paper: var(--jeiger-rps-paper, var(--jg-rps-paper));
+  --color-rps-scissors: var(--jeiger-rps-scissors, var(--jg-rps-scissors));
 
-  /* --- Radius ------------------------------------------------------------ */
-  --radius-card: var(--jeiger-radius, 0.75rem);
+  /* Type. */
+  --font-display: var(--jeiger-font-display, "Sora", "Helvetica Neue", Arial, sans-serif);
+  --font-body: var(--jeiger-font-body, "Manrope", "Helvetica Neue", Arial, sans-serif);
+  --font-mono: var(--jeiger-font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
+  --default-font-family: var(--font-body);
+  --default-mono-font-family: var(--font-mono);
+  --text-2xs: 0.625rem;
+  --text-2xs--line-height: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: initial;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: initial;
+  --text-md: 1rem;
+  --text-md--line-height: initial;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: initial;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: initial;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: initial;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: initial;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: initial;
+  --text-5xl: 4rem;
+  --text-5xl--line-height: initial;
+  --text-6xl: 5.5rem;
+  --text-6xl--line-height: initial;
+  --leading-tight: 1.05;
+  --leading-snug: 1.2;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+  --tracking-display: -0.03em;
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-label: 0.08em;
+  --tracking-wordmark: -0.04em;
+  --tracking-monogram: -0.06em;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-black: 800;
+
+  /* 4px grid: `p-4` is 16px. rem rather than px so the reader's browser
+   * font size still scales the layout (WCAG 2.1 AA, 1.4.4). */
+  --spacing: 0.25rem;
+
+  /* Radius — buttons are pills, cards are 16px. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-2xl: 2rem;
+  --radius-pill: 999px;
+  --radius-card: var(--jeiger-radius-card, var(--radius-lg));
+  --radius-button: var(--jeiger-radius-button, var(--radius-pill));
+  --radius-input: var(--jeiger-radius-input, var(--radius-md));
+  --radius-sheet: var(--jeiger-radius-sheet, var(--radius-xl));
+
+  /* Layout widths: `max-w-app`, `w-sidebar`, `w-mobile`. */
+  --container-app: 1440px;
+  --container-sidebar: 248px;
+  --container-mobile: 390px;
+
+  /* Depth. */
+  --shadow-sm: var(--jg-shadow-sm);
+  --shadow-md: var(--jg-shadow-md);
+  --shadow-lg: var(--jg-shadow-lg);
+  --shadow-float: var(--jg-shadow-float);
+  --inset-shadow-edge: var(--jg-shadow-edge);
+  --shadow-glow-ember: 0 0 0 1px oklch(0.70 0.19 42 / 0.5), 0 0 32px -4px oklch(0.70 0.19 42 / 0.55);
+  --shadow-glow-uv: 0 0 0 1px oklch(0.70 0.19 290 / 0.5), 0 0 32px -4px oklch(0.70 0.19 290 / 0.55);
+  --shadow-ring-focus: 0 0 0 2px var(--color-canvas), 0 0 0 4px var(--color-ring);
+  --blur-glass: 18px;
+  --blur-overlay: 8px;
+
+  /* Motion. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --default-transition-duration: var(--dur-base);
+  --default-transition-timing-function: var(--ease-out);
+  --perspective-scene: 1100px;
+  --animate-fade-in: jg-fade-in var(--dur-base) var(--ease-out);
+  --animate-fade-up: jg-fade-up var(--dur-base) var(--ease-out);
+  --animate-pulse-soft: jg-pulse 1.6s var(--ease-in-out) infinite;
+  --animate-spin: jg-spin 0.9s linear infinite;
+  --animate-scan: jg-scan var(--dur-cinematic) var(--ease-in-out) infinite;
+  --animate-shake: jg-shake var(--dur-slow) var(--ease-in-out);
+
+  /* Breakpoints. */
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --breakpoint-2xl: 96rem;
 }
 
-/* --- Masonry --------------------------------------------------------------
- * The home feed is the one layout all three surfaces share (PDD §7). Column
- * counts live here so a card component never hard-codes a breakpoint.
- *
- * `static` because these are read through var() in a grid rule rather than
- * through a utility class: Tailwind v4 tree-shakes an ordinary @theme
- * variable that no utility references, and these have no utility namespace.
+/* --- Values no utility references ----------------------------------------
+ * `static` because Tailwind tree-shakes an ordinary @theme variable that no
+ * utility names, and these are read through var() — `duration-(--dur-base)`,
+ * `h-(--control-md)`, `bg-(image:--gradient-uv-glow)` — rather than through a
+ * utility namespace of their own.
  */
 @theme static {
+  /* Durations. Tailwind has no duration namespace: `duration-(--dur-base)`. */
+  --dur-fast: 120ms;
+  --dur-base: 220ms;
+  --dur-slow: 420ms;
+  --dur-cinematic: 900ms;
+
+  /* Control heights and the WCAG target size. */
+  --control-sm: 2rem;
+  --control-md: 2.5rem;
+  --control-lg: 3rem;
+  --control-xl: 3.5rem;
+  --control-hit-target: 2.75rem;
+
+  /* 3D card tilt (masonry product card). */
+  --tilt-max: 7deg;
+  --lift-hover: -4px;
+  --press-scale: 0.97;
+
+  /* Atmosphere. */
+  --gradient-horizon-glow: var(--jg-gradient-horizon-glow);
+  --gradient-uv-glow: var(--jg-gradient-uv-glow);
+  --texture-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* State opacity. */
+  --opacity-disabled: 0.4;
+  --opacity-muted: 0.64;
+
+  /* Masonry (PDD §7). Column counts are admin-overridable defaults, not
+   * layout constants — see tokens.ts in @jeiger/ui and PRD §12 q9. */
+  --masonry-col-min: 220px;
+  --masonry-gap: 1rem;
   --masonry-columns-sm: 2;
   --masonry-columns-md: 3;
   --masonry-columns-lg: 4;
   --masonry-columns-xl: 5;
-  --masonry-gap: 0.75rem;
+}
+
+/* --- Composite type roles -------------------------------------------------
+ * The imported system pairs weight, size, leading, family and tracking as
+ * one decision. These are that pairing as utilities, so a component writes
+ * `class="type-h1"` and never an inline `font:` shorthand.
+ */
+@utility type-hero {
+  font: var(--font-weight-bold) var(--text-5xl) / var(--leading-tight) var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+
+@utility type-h1 {
+  font: var(--font-weight-bold) var(--text-3xl) / var(--leading-tight) var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+
+@utility type-h2 {
+  font: var(--font-weight-semibold) var(--text-2xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+
+@utility type-h3 {
+  font: var(--font-weight-semibold) var(--text-xl) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-tight);
+}
+
+@utility type-title {
+  font: var(--font-weight-semibold) var(--text-lg) / var(--leading-snug) var(--font-display);
+  letter-spacing: var(--tracking-tight);
+}
+
+@utility type-body {
+  font: var(--font-weight-regular) var(--text-md) / var(--leading-normal) var(--font-body);
+  letter-spacing: var(--tracking-normal);
+}
+
+@utility type-body-sm {
+  font: var(--font-weight-regular) var(--text-sm) / var(--leading-normal) var(--font-body);
+  letter-spacing: var(--tracking-normal);
+}
+
+@utility type-caption {
+  font: var(--font-weight-medium) var(--text-xs) / var(--leading-normal) var(--font-body);
+  letter-spacing: var(--tracking-normal);
+}
+
+@utility type-label {
+  font: var(--font-weight-medium) var(--text-2xs) / 1 var(--font-mono);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+@utility type-mono {
+  font: var(--font-weight-medium) var(--text-sm) / var(--leading-normal) var(--font-mono);
+  letter-spacing: var(--tracking-normal);
+}
+
+@utility type-price {
+  font: var(--font-weight-semibold) var(--text-md) / 1 var(--font-mono);
+  letter-spacing: var(--tracking-normal);
+}
+
+@utility type-timer {
+  font: var(--font-weight-semibold) var(--text-4xl) / 1 var(--font-mono);
+  letter-spacing: var(--tracking-normal);
+}
+
+/* --- Theme: dark is the default ------------------------------------------- */
+:root {
+  --jg-canvas: var(--color-regolith-0);
+  --jg-chrome: var(--color-regolith-50);
+  --jg-surface: var(--color-regolith-100);
+  --jg-surface-muted: var(--color-regolith-200);
+  --jg-surface-sunken: var(--color-regolith-300);
+  --jg-overlay: oklch(0.13 0.013 45 / 0.72);
+  --jg-glass: oklch(0.17 0.014 45 / 0.62);
+  --jg-foreground: var(--color-regolith-900);
+  --jg-foreground-muted: var(--color-regolith-600);
+  --jg-foreground-subtle: var(--color-regolith-500);
+  --jg-foreground-inverse: var(--color-regolith-0);
+  --jg-link: var(--color-ember-300);
+  --jg-link-hover: var(--color-ember-400);
+  --jg-border: oklch(1 0 0 / 0.08);
+  --jg-border-strong: oklch(1 0 0 / 0.14);
+  --jg-input: oklch(1 0 0 / 0.08);
+  --jg-ring: var(--color-uv-400);
+  --jg-brand: var(--color-ember-500);
+  --jg-brand-hover: var(--color-ember-400);
+  --jg-brand-press: var(--color-ember-600);
+  --jg-brand-soft: oklch(0.70 0.19 42 / 0.16);
+  --jg-brand-foreground: var(--color-regolith-0);
+  --jg-uv: var(--color-uv-500);
+  --jg-uv-hover: var(--color-uv-400);
+  --jg-uv-soft: oklch(0.70 0.19 290 / 0.16);
+  --jg-uv-foreground: var(--color-regolith-0);
+  --jg-accent: var(--color-regolith-200);
+  --jg-accent-foreground: var(--color-regolith-900);
+  --jg-success: var(--color-green-500);
+  --jg-success-soft: oklch(0.70 0.17 150 / 0.16);
+  --jg-success-foreground: var(--color-regolith-0);
+  --jg-warning: var(--color-amber-500);
+  --jg-warning-soft: oklch(0.78 0.16 80 / 0.16);
+  --jg-warning-foreground: var(--color-regolith-0);
+  --jg-danger: var(--color-red-500);
+  --jg-danger-soft: oklch(0.64 0.21 25 / 0.16);
+  --jg-danger-foreground: var(--color-bone);
+  --jg-info: var(--color-uv-500);
+  --jg-info-soft: oklch(0.70 0.19 290 / 0.16);
+  --jg-info-foreground: var(--color-regolith-0);
+  --jg-state-draft: var(--color-regolith-500);
+  --jg-state-sent: var(--color-uv-400);
+  --jg-state-partial: var(--color-amber-500);
+  --jg-state-confirmed: var(--color-green-500);
+  --jg-state-cancelled: var(--color-red-500);
+  --jg-state-expired: var(--color-regolith-400);
+  --jg-rps-rock: var(--color-ember-500);
+  --jg-rps-paper: var(--color-regolith-800);
+  --jg-rps-scissors: var(--color-uv-500);
+  --jg-shadow-edge: inset 0 1px 0 oklch(1 0 0 / 0.06);
+  --jg-shadow-sm: 0 1px 2px oklch(0 0 0 / 0.35);
+  --jg-shadow-md: 0 6px 18px -6px oklch(0 0 0 / 0.45), 0 2px 6px oklch(0 0 0 / 0.25);
+  --jg-shadow-lg: 0 24px 48px -16px oklch(0 0 0 / 0.55), 0 8px 20px -8px oklch(0 0 0 / 0.35);
+  --jg-shadow-float: 0 40px 80px -24px oklch(0 0 0 / 0.6), 0 12px 32px -12px oklch(0 0 0 / 0.4);
+  --jg-gradient-horizon-glow: radial-gradient(110% 70% at 50% 108%, oklch(0.70 0.19 42 / 0.5), oklch(0.60 0.19 40 / 0.18) 40%, transparent 70%);
+  --jg-gradient-uv-glow: radial-gradient(70% 70% at 85% -15%, oklch(0.70 0.19 290 / 0.38), transparent 65%);
+  color-scheme: dark;
+}
+
+/* --- Theme: light ---------------------------------------------------------
+ * Only what changes is restated, exactly as the imported system does: the
+ * soft state washes, `state-draft` and `state-expired` keep their dark
+ * values by design.
+ *
+ * Both the OS preference and an explicit `data-theme` are honoured, and
+ * `data-theme="dark"` must win over an OS light preference — hence `:not()`.
+ */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --jg-canvas: var(--color-regolith-900);
+    --jg-chrome: var(--color-bone);
+    --jg-surface: var(--color-bone);
+    --jg-surface-muted: var(--color-regolith-800);
+    --jg-surface-sunken: var(--color-regolith-700);
+    --jg-overlay: oklch(0.17 0.014 45 / 0.55);
+    --jg-glass: oklch(0.99 0.004 70 / 0.72);
+    --jg-foreground: var(--color-regolith-50);
+    --jg-foreground-muted: var(--color-regolith-400);
+    --jg-foreground-subtle: var(--color-regolith-500);
+    --jg-foreground-inverse: var(--color-bone);
+    --jg-link: var(--color-ember-600);
+    --jg-link-hover: var(--color-ember-700);
+    --jg-border: oklch(0 0 0 / 0.08);
+    --jg-border-strong: oklch(0 0 0 / 0.14);
+    --jg-input: oklch(0 0 0 / 0.08);
+    --jg-ring: var(--color-uv-500);
+    --jg-brand: var(--color-ember-600);
+    --jg-brand-hover: var(--color-ember-500);
+    --jg-brand-press: var(--color-ember-700);
+    --jg-brand-soft: oklch(0.60 0.19 40 / 0.12);
+    --jg-brand-foreground: var(--color-bone);
+    --jg-uv: var(--color-uv-600);
+    --jg-uv-hover: var(--color-uv-500);
+    --jg-uv-soft: oklch(0.60 0.19 289 / 0.12);
+    --jg-uv-foreground: var(--color-bone);
+    --jg-accent: var(--color-regolith-800);
+    --jg-accent-foreground: var(--color-regolith-50);
+    --jg-success: oklch(0.55 0.17 150);
+    --jg-success-foreground: var(--color-bone);
+    --jg-warning: oklch(0.66 0.16 75);
+    --jg-warning-foreground: var(--color-regolith-50);
+    --jg-danger: oklch(0.55 0.21 25);
+    --jg-danger-foreground: var(--color-bone);
+    --jg-info: var(--color-uv-600);
+    --jg-info-foreground: var(--color-bone);
+    --jg-state-sent: var(--color-uv-600);
+    --jg-state-partial: oklch(0.66 0.16 75);
+    --jg-state-confirmed: oklch(0.55 0.17 150);
+    --jg-state-cancelled: oklch(0.55 0.21 25);
+    --jg-rps-paper: var(--color-regolith-300);
+    --jg-shadow-edge: inset 0 1px 0 oklch(1 0 0 / 0.9);
+    --jg-shadow-sm: 0 1px 2px oklch(0.2 0.02 45 / 0.10);
+    --jg-shadow-md: 0 6px 18px -6px oklch(0.2 0.02 45 / 0.16), 0 2px 6px oklch(0.2 0.02 45 / 0.06);
+    --jg-shadow-lg: 0 24px 48px -16px oklch(0.2 0.02 45 / 0.22), 0 8px 20px -8px oklch(0.2 0.02 45 / 0.10);
+    --jg-shadow-float: 0 40px 80px -24px oklch(0.2 0.02 45 / 0.28), 0 12px 32px -12px oklch(0.2 0.02 45 / 0.12);
+    --jg-gradient-horizon-glow: radial-gradient(120% 60% at 50% 110%, oklch(0.76 0.17 43 / 0.22), transparent 60%);
+    --jg-gradient-uv-glow: radial-gradient(60% 60% at 80% -10%, oklch(0.76 0.16 291 / 0.18), transparent 60%);
+    color-scheme: light;
+  }
+}
+
+:root[data-theme='light'] {
+  --jg-canvas: var(--color-regolith-900);
+  --jg-chrome: var(--color-bone);
+  --jg-surface: var(--color-bone);
+  --jg-surface-muted: var(--color-regolith-800);
+  --jg-surface-sunken: var(--color-regolith-700);
+  --jg-overlay: oklch(0.17 0.014 45 / 0.55);
+  --jg-glass: oklch(0.99 0.004 70 / 0.72);
+  --jg-foreground: var(--color-regolith-50);
+  --jg-foreground-muted: var(--color-regolith-400);
+  --jg-foreground-subtle: var(--color-regolith-500);
+  --jg-foreground-inverse: var(--color-bone);
+  --jg-link: var(--color-ember-600);
+  --jg-link-hover: var(--color-ember-700);
+  --jg-border: oklch(0 0 0 / 0.08);
+  --jg-border-strong: oklch(0 0 0 / 0.14);
+  --jg-input: oklch(0 0 0 / 0.08);
+  --jg-ring: var(--color-uv-500);
+  --jg-brand: var(--color-ember-600);
+  --jg-brand-hover: var(--color-ember-500);
+  --jg-brand-press: var(--color-ember-700);
+  --jg-brand-soft: oklch(0.60 0.19 40 / 0.12);
+  --jg-brand-foreground: var(--color-bone);
+  --jg-uv: var(--color-uv-600);
+  --jg-uv-hover: var(--color-uv-500);
+  --jg-uv-soft: oklch(0.60 0.19 289 / 0.12);
+  --jg-uv-foreground: var(--color-bone);
+  --jg-accent: var(--color-regolith-800);
+  --jg-accent-foreground: var(--color-regolith-50);
+  --jg-success: oklch(0.55 0.17 150);
+  --jg-success-foreground: var(--color-bone);
+  --jg-warning: oklch(0.66 0.16 75);
+  --jg-warning-foreground: var(--color-regolith-50);
+  --jg-danger: oklch(0.55 0.21 25);
+  --jg-danger-foreground: var(--color-bone);
+  --jg-info: var(--color-uv-600);
+  --jg-info-foreground: var(--color-bone);
+  --jg-state-sent: var(--color-uv-600);
+  --jg-state-partial: oklch(0.66 0.16 75);
+  --jg-state-confirmed: oklch(0.55 0.17 150);
+  --jg-state-cancelled: oklch(0.55 0.21 25);
+  --jg-rps-paper: var(--color-regolith-300);
+  --jg-shadow-edge: inset 0 1px 0 oklch(1 0 0 / 0.9);
+  --jg-shadow-sm: 0 1px 2px oklch(0.2 0.02 45 / 0.10);
+  --jg-shadow-md: 0 6px 18px -6px oklch(0.2 0.02 45 / 0.16), 0 2px 6px oklch(0.2 0.02 45 / 0.06);
+  --jg-shadow-lg: 0 24px 48px -16px oklch(0.2 0.02 45 / 0.22), 0 8px 20px -8px oklch(0.2 0.02 45 / 0.10);
+  --jg-shadow-float: 0 40px 80px -24px oklch(0.2 0.02 45 / 0.28), 0 12px 32px -12px oklch(0.2 0.02 45 / 0.12);
+  --jg-gradient-horizon-glow: radial-gradient(120% 60% at 50% 110%, oklch(0.76 0.17 43 / 0.22), transparent 60%);
+  --jg-gradient-uv-glow: radial-gradient(60% 60% at 80% -10%, oklch(0.76 0.16 291 / 0.18), transparent 60%);
+  color-scheme: light;
+}
+
+/* --- Keyframes ------------------------------------------------------------ */
+@keyframes jg-fade-in {
+  from { opacity: 0; } to { opacity: 1; }
+}
+
+@keyframes jg-fade-up {
+  from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: none; }
+}
+
+@keyframes jg-pulse {
+  0%, 100% { opacity: 1; } 50% { opacity: 0.45; }
+}
+
+@keyframes jg-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes jg-scan {
+  from { transform: translateY(-100%); } to { transform: translateY(100%); }
+}
+
+@keyframes jg-shake {
+  0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg) translateY(-0.375rem); } 75% { transform: rotate(6deg); }
+}
+
+/* --- Reduced motion -------------------------------------------------------
+ * WCAG 2.1 AA, 2.3.3. Collapsing the duration tokens and the tilt at the
+ * source disarms every transition and 3D hover in the system at once,
+ * without each component having to remember a `motion-reduce:` variant.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --dur-cinematic: 0ms;
+    --tilt-max: 0deg;
+    --lift-hover: 0px;
+    --press-scale: 1;
+  }
 }

@@ -5,12 +5,20 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { buildPresetCss, jeigerTokens, remFromPx } from '../src/tailwind-preset.js';
+
 /**
- * A CSS preset has no type checker, so the only way to know it is valid is to
- * compile it. This runs the real Tailwind CLI once and asserts on the output:
- * that the semantic tokens produce utilities, that the runtime override
- * indirection survives compilation, and that the masonry tokens — which no
- * utility references — are still emitted.
+ * `tailwind/preset.css` is generated, so it needs two guarantees a type checker
+ * cannot give:
+ *
+ * 1. **It matches its source.** Someone editing the stylesheet by hand instead
+ *    of `src/tailwind-preset.ts` would silently create a second place where a
+ *    colour is defined, which is exactly what TASK-004b set out to prevent.
+ * 2. **It compiles.** The only way to know a CSS preset is valid is to run the
+ *    real Tailwind CLI over it and assert on the output — that the tokens
+ *    produce usable utilities, that the two-level override indirection survives
+ *    compilation, and that the values no utility references are not
+ *    tree-shaken away.
  */
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,9 +39,23 @@ beforeAll(() => {
       "@import 'tailwindcss';",
       `@import '${presetPath.replaceAll('\\', '/')}';`,
       // Reference one utility per namespace so Tailwind has to resolve them.
-      '.probe { @apply bg-brand text-brand-foreground rounded-card border-border; }',
-      '.probe-state { @apply text-success bg-warning border-danger outline-info; }',
-      '.probe-surface { @apply bg-surface text-foreground; }',
+      '.probe-brand { @apply bg-brand text-brand-foreground hover:bg-brand-hover; }',
+      '.probe-uv { @apply bg-uv text-uv-foreground bg-uv-soft; }',
+      '.probe-surface { @apply bg-canvas bg-chrome bg-surface bg-surface-muted bg-surface-sunken; }',
+      '.probe-text { @apply text-foreground text-foreground-muted text-foreground-subtle; }',
+      '.probe-border { @apply border-border border-border-strong ring-ring border-input; }',
+      '.probe-state { @apply text-success bg-warning border-danger outline-info bg-state-confirmed; }',
+      '.probe-rps { @apply text-rps-rock bg-rps-paper border-rps-scissors; }',
+      '.probe-accent { @apply bg-accent text-accent-foreground bg-overlay bg-glass; }',
+      '.probe-type { @apply type-h1 type-label; }',
+      '.probe-roles { @apply type-price type-body-sm font-display font-mono; }',
+      '.probe-size { @apply text-2xs; }',
+      '.probe-scale { @apply text-6xl leading-tight tracking-label font-semibold; }',
+      '.probe-space { @apply p-4 gap-6 rounded-card rounded-button rounded-input rounded-sheet; }',
+      '.probe-depth { @apply shadow-md inset-shadow-edge shadow-glow-uv backdrop-blur-glass; }',
+      '.probe-motion { @apply duration-(--dur-base) ease-spring animate-fade-up perspective-scene; }',
+      '.probe-layout { @apply max-w-app w-sidebar h-(--control-md); }',
+      '.probe-glow { @apply bg-(image:--gradient-uv-glow) opacity-(--opacity-disabled); }',
       '',
     ].join('\n'),
   );
@@ -51,6 +73,23 @@ afterAll(() => {
   if (workDir) rmSync(workDir, { recursive: true, force: true });
 });
 
+describe('generated stylesheet', () => {
+  it('matches its TypeScript source', () => {
+    expect(
+      readFileSync(presetPath, 'utf8'),
+      'tailwind/preset.css is generated — edit src/tailwind-preset.ts and run `pnpm --filter @jeiger/config build`',
+    ).toBe(buildPresetCss());
+  });
+
+  it('is deterministic, so a rebuild never produces a spurious diff', () => {
+    expect(buildPresetCss()).toBe(buildPresetCss());
+  });
+
+  it('says it is generated, so nobody hand-edits it', () => {
+    expect(readFileSync(presetPath, 'utf8')).toContain('GENERATED FILE, DO NOT EDIT');
+  });
+});
+
 describe('tailwind preset', () => {
   it('compiles with the installed Tailwind', () => {
     expect(css).toContain('tailwindcss v4');
@@ -61,24 +100,109 @@ describe('tailwind preset', () => {
     expect(css).toContain('color: var(--color-foreground)');
     expect(css).toContain('border-color: var(--color-danger)');
     expect(css).toContain('border-radius: var(--radius-card)');
+    expect(css).toContain('background-color: var(--color-state-confirmed)');
   });
 
-  it('keeps the runtime override indirection, so the CMS can restyle without a rebuild', () => {
-    // feature map §Central settings: brand colours and default radius are
-    // configuration, so the token must resolve through --jeiger-*, not a literal.
-    expect(css).toMatch(/--color-brand:\s*var\(--jeiger-brand,/);
-    expect(css).toMatch(/--radius-card:\s*var\(--jeiger-radius,/);
+  it('routes every semantic colour through the admin override, then the theme value', () => {
+    // feature map §38 Central Settings: brand colours and default radius are
+    // configuration. `--jeiger-*` sits outside the theme blocks so an override
+    // survives a light/dark flip; `--jg-*` is what the theme blocks reassign.
+    for (const token of ['brand', 'surface', 'foreground', 'border'] as const) {
+      expect(css).toMatch(
+        new RegExp(`--color-${token}:\\s*var\\(--jeiger-${token},\\s*var\\(--jg-${token}\\)\\)`),
+      );
+    }
+    expect(css).toMatch(/--radius-card:\s*var\(--jeiger-radius-card,\s*var\(--radius-lg\)\)/);
+    // The ramps take an override directly — one knob restyles everything
+    // derived from it.
+    expect(css).toMatch(/--color-ember-500:\s*var\(--jeiger-ember-500,\s*oklch/);
   });
 
-  it('emits the masonry tokens even though no utility references them', () => {
+  it('ships dark as the default theme and light behind both switches', () => {
+    expect(css).toMatch(/:root\s*{[^}]*color-scheme:\s*dark/s);
+    expect(css).toContain('(prefers-color-scheme: light)');
+    expect(css).toContain("[data-theme='light']");
+    // An explicit dark choice must beat an OS light preference.
+    expect(css).toContain(":root:not([data-theme='dark'])");
+  });
+
+  it('emits the composite type roles as one font declaration, not as inline styles', () => {
+    // `@apply`-ed into `.probe-type`, so assert on the declarations it produced.
+    expect(css).toMatch(
+      /\.probe-type\s*{[^}]*font:\s*var\(--font-weight-bold\) var\(--text-3xl\) \/ var\(--leading-tight\) var\(--font-display\)/s,
+    );
+    expect(css).toMatch(/\.probe-type\s*{[^}]*text-transform:\s*uppercase/s);
+  });
+
+  it('drops the line-height Tailwind pairs with each default font size', () => {
+    // The imported system pairs size with leading explicitly through the type
+    // roles, so `text-2xs` must not smuggle in Tailwind's own leading.
+    expect(css).toMatch(/\.probe-size\s*{\s*font-size:\s*var\(--text-2xs\);\s*}/);
+  });
+
+  it('composes the inset edge light with an ambient shadow instead of replacing it', () => {
+    expect(css).toMatch(/box-shadow:\s*var\(--tw-inset-shadow\),[^;]*var\(--tw-shadow\)/);
+  });
+
+  it('emits the values no utility references, which would otherwise be tree-shaken', () => {
     for (const token of [
-      '--masonry-columns-sm',
-      '--masonry-columns-md',
-      '--masonry-columns-lg',
-      '--masonry-columns-xl',
+      '--masonry-col-min',
       '--masonry-gap',
+      '--masonry-columns-sm',
+      '--masonry-columns-xl',
+      '--dur-base',
+      '--control-md',
+      '--control-hit-target',
+      '--tilt-max',
+      '--press-scale',
+      '--texture-grain',
+      '--opacity-disabled',
     ]) {
       expect(css, `${token} was tree-shaken — it needs @theme static`).toContain(token);
     }
+  });
+
+  it('collapses motion at the token level for a reduced-motion reader', () => {
+    // WCAG 2.1 AA, 2.3.3: zeroing the duration tokens disarms every transition
+    // in the system, so no component has to remember a `motion-reduce:` variant.
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*{\s*:root\s*{[^}]*--dur-base:\s*0ms/s,
+    );
+  });
+
+  it('loads no third-party font at render time', () => {
+    // Faces are the app's job (next/font self-hosts them); a nested @import
+    // would also land after Tailwind's rules and be dropped as invalid.
+    expect(css).not.toContain('fonts.googleapis.com');
+    expect(css).not.toContain('fonts.gstatic.com');
+  });
+});
+
+describe('token tree', () => {
+  it('converts the imported px scale to rem at a 16px root', () => {
+    expect(remFromPx(16)).toBe('1rem');
+    expect(remFromPx(jeigerTokens.textScalePx['2xs'])).toBe('0.625rem');
+    expect(remFromPx(jeigerTokens.textScalePx['6xl'])).toBe('5.5rem');
+  });
+
+  it('gives every light-theme key a dark counterpart', () => {
+    // The light theme restates only what changes; a key that exists *only* in
+    // light would never resolve, because `--jg-*` is seeded by the dark block.
+    const dark = new Set(Object.keys(jeigerTokens.semantic.dark));
+    for (const key of Object.keys(jeigerTokens.semantic.light)) {
+      expect(dark, `light theme defines "${key}" with no dark default`).toContain(key);
+    }
+  });
+
+  it('keeps the masonry ladder monotonic, so a wider viewport never loses a column', () => {
+    const { masonry } = jeigerTokens;
+    const ladder = [
+      Number(masonry['columns-sm']),
+      Number(masonry['columns-md']),
+      Number(masonry['columns-lg']),
+      Number(masonry['columns-xl']),
+    ];
+    expect(ladder).toStrictEqual(ladder.toSorted((a, b) => a - b));
+    expect(new Set(ladder).size).toBe(ladder.length);
   });
 });

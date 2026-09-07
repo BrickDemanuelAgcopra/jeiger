@@ -23,7 +23,11 @@
     "./prettier": "./prettier/index.js",
     "./tailwind/preset.css": "./tailwind/preset.css",
     "./eslint/typed-rules.js": "./eslint/typed-rules.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./tailwind-preset": {
+      "types": "./dist/tailwind-preset.d.ts",
+      "default": "./dist/tailwind-preset.js"
+    }
   },
   "files": [
     "dist",
@@ -34,8 +38,8 @@
     "eslint"
   ],
   "scripts": {
-    "build": "tsc --project tsconfig.json",
-    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src test",
+    "build": "tsc --project tsconfig.json && node ./scripts/emit-preset-css.mjs",
+    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src test scripts",
     "typecheck": "tsc --noEmit --project tsconfig.test.json",
     "test": "vitest run"
   },

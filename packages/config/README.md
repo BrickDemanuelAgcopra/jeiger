@@ -4,10 +4,10 @@ Shared tooling presets and the environment contract. Built by **P02 · TASK-002*
 
 Two kinds of thing live here, and they are consumed differently:
 
-| Kind                | Consumed by         | Why                                                                                     |
-| ------------------- | ------------------- | --------------------------------------------------------------------------------------- |
-| Tooling presets     | file path           | tsconfig, oxlint, prettier and tailwind all resolve configuration before any build runs |
-| `src/env.schema.ts` | `import` at runtime | every deployable validates its environment at boot                                      |
+| Kind                | Consumed by         | Why                                                                           |
+| ------------------- | ------------------- | ----------------------------------------------------------------------------- |
+| Tooling presets     | file path           | tsconfig, oxlint and prettier all resolve configuration before any build runs |
+| `src/env.schema.ts` | `import` at runtime | every deployable validates its environment at boot                            |
 
 The presets stay plain files, resolved by path. The environment schema is **compiled to `dist/`** like any
 other library, because it is executed by a running service: `apps/api` imports `apiEnvSchema` from a Node
@@ -48,22 +48,37 @@ truth rather than a root file that only the repository root sees. The root
 The one Prettier configuration (ADR-008). The root `prettier.config.js` re-exports
 it, because Prettier's config resolution has no `extends`.
 
-### tailwind — `tailwind/preset.css`
+### design tokens — `src/tailwind-preset.ts` → `tailwind/preset.css`
 
-Tailwind v4 CSS-first preset:
+**`src/tailwind-preset.ts` is the single place any colour, size, radius, shadow
+or motion value in JEIGER is written down** (P04b · TASK-004b, imported from the
+Claude Design project). `tailwind/preset.css` is _generated_ from it during
+`build` and committed, because Tailwind v4 resolves `@import` before any
+JavaScript runs, while `apps/mobile` and the token tests need the values as data.
 
 ```css
 @import 'tailwindcss';
 @import '@jeiger/config/tailwind/preset.css';
+@import '@jeiger/ui/styles.css';
+```
+
+Every semantic token routes through two custom properties:
+
+```css
+--color-surface: var(--jeiger-surface, var(--jg-surface));
+/*                   ^ Super Admin override   ^ design theme value */
 ```
 
 Brand colour and default radius are a **central setting**, not a build-time
-constant (feature map §Central settings), so every semantic token resolves
-through a `--jeiger-*` custom property with a shipped default. The Super Admin
-restyles a region by writing one `:root` block; nothing is rebuilt.
-`test/tailwind.preset.test.ts` compiles the preset with the real Tailwind CLI
-and asserts the utilities, the indirection and the `@theme static` masonry
-tokens all survive.
+constant (feature map §38), so `--jeiger-*` sits _outside_ the theme blocks — an
+override written once survives a light/dark flip. Dark is the default theme.
+
+`test/tailwind.preset.test.ts` does two jobs: it fails if the committed
+stylesheet has drifted from `buildPresetCss()`, and it compiles the preset with
+the real Tailwind CLI to assert that the utilities, both indirection layers, the
+composite type roles and the `@theme static` values all survive.
+
+Full token reference: [`packages/ui/DESIGN.md`](../ui/DESIGN.md).
 
 ### eslint — `eslint/typed-rules.js`
 
