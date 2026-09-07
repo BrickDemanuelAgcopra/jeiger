@@ -412,9 +412,25 @@ Add/claim business → verify → add products → mark "available as venue" wit
    minimum column *width*, or both? *(Raised by TASK-004b while importing the design system into
    `packages/ui`.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014)
+12. PDD §6 step 1 calls `flags.isOn(key, ctx)` with a **`FeatureKey`** (`event.create.date`), while
+   `FLAG-1` and feature map §37 name flags in a different vocabulary (`date_events`). The two lists overlap
+   in meaning and share no names, and nothing states the mapping. What is it — and, relatedly, feature map
+   §37 gives four flag states and nine targeting dimensions in one row without saying how they combine:
+   does targeting narrow an `enabled` flag, and what happens when a flag is restricted to a country and the
+   caller's country is unknown? *(Raised by TASK-008 while implementing `modules/flags`. Working answer in
+   `docs/adr/ADR-015-feature-flags.md`: a `gates` field on the flag catalogue, filled in only where the two
+   names are unambiguously the same capability and left empty otherwise; targeting applies to every state
+   except `disabled`, AND across dimensions and OR within one, and a dimension the context cannot answer
+   does **not** match.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10) and `docs/adr/ADR-012-design-system.md` (question 11); keys are the PDD §21 configuration keys.
+13. Feature map §37 writes one example key as `ai_photo_feedback.US` — a flag key with a region suffix. Is
+   the key space really per region? *(Raised by TASK-008. Working answer in ADR-015: no. The key is
+   `ai_photo_feedback` and the region is `targeting.countries`; a key per region cannot express a rollout,
+   multiplies with every new market, and would need a deploy to enter one.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11) and `docs/adr/ADR-015-feature-flags.md` (questions 12–13); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -429,6 +445,8 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 9 | **Both.** `throttle.buckets` and `security.*` are config rows seeded from the reviewed constants, and a row may only *tighten* a control: the consuming prompt clamps against the code constant, and `security.password_min_length`'s schema enforces its floor. A unit test asserts the catalogue default equals `THROTTLE_BUCKETS`. | `throttle.buckets`, `security.*` + ADR-014 |
 | 10 | **No.** `apps/api` traces with the OpenTelemetry SDK to the self-hosted collector, which is what PDD §17 describes and what makes traces visible in Jaeger locally and Tempo in the cluster. `@nestjs/observe` stays unadopted; it would be additive, and buying it is a decision for whoever owns the observability budget. | `docs/adr/ADR-010.md` |
 | 11 | **No key is catalogued.** The design system ships the imported mechanism as an *overridable default*: the column count derives from a 220px minimum column width, with a 2/3/4/5 ladder available as an override. `MasonryGrid` takes the ladder as a prop and writes it to CSS custom properties, so P23 can supply live values with no change to `packages/ui`. Nothing is added to `CONFIG_KEYS` until the documents name a key — inventing one would ship an answer to a product question as behaviour. | `masonryDefaults` (`packages/ui/src/tokens.ts`); `docs/adr/ADR-012-design-system.md` |
+| 12 | **Derived, and only where it is unambiguous.** Each `FLAG_KEYS` entry carries `gates: FeatureKey[]`, populated for the nine flags whose name and a feature key are plainly the same capability (`date_events`→`event.create.date`, `rps_challenge`→`rps.challenge`, `gift_this`→`gift.send`, `hybrid_events`→`event.hybrid`, `member_dues`→`group.dues`, `travel_mode`→`geo.travel_mode`, `ai_assistant`→`ai.assistant`, `menu_vision`→`menu_vision`, `ai_photo_feedback`→`photo.insights`) and left empty for the other eleven. `can()` step 1 is `flags.allowsFeature(key, ctx)`: false when any gating flag is off, true when none gates the key. Targeting applies to every state but `disabled`; it is AND across dimensions and OR within one, and a dimension the context cannot answer does **not** match, so an unknown country cannot slip past a regional restriction. | `FLAG_KEYS.gates` (`packages/contracts/src/flag-keys.ts`) + ADR-015 |
+| 13 | **No.** The key is `ai_photo_feedback`; the region is `targeting.countries: ['US']`. A key per region cannot express a rollout, multiplies with every new market, and would need a deploy to enter one — which is what the targeting column exists to avoid. | `feature_flags.targeting_json` + ADR-015 |
 
 Superseding one of these is a config write plus an amendment to ADR-009 — the question stays in this section with its resolution.
 

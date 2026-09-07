@@ -94,6 +94,17 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   `AuditService.record({...}, manager)` **inside its own transaction** — `admin_audit` is append-only,
   enforced by database triggers on UPDATE, DELETE and TRUNCATE — and every admin route carries `@AdminOnly()`
   (P13 replaces the placeholder guard behind it with `@Roles()` + `RolesGuard`).
+- **Feature flags (`modules/flags`, TASK-008).** Step 1 of the `can()` pipeline. A gated capability is
+  checked with `FlagsService.isOn('<flag_key>', ctx)` or, from `can()`, `allowsFeature('<feature.key>', ctx)`
+  — `@Global()`, so inject it and import nothing. The catalogue
+  (`packages/contracts/src/flag-keys.ts`) is the only place a flag key exists; a new flag means a catalogue
+  entry, then a `feature_flags` row seeded **off** by `insertFlagDefaults`. Never read `feature_flags` or
+  `targeting_json` from another module — the exported surface answers yes or no, and a module that could see
+  the rule would end up branching on a country or a plan inside it. States: `disabled` never;
+  `enabled`/`beta`/`rollout` only when targeting matches, which is AND across dimensions, OR within one, and
+  **a dimension the context cannot answer does not match**. Every failure resolves a flag off. `/admin/flags`
+  is `@AdminOnly()` and audited; `/flags/evaluate` is public and returns resolved booleans only.
+
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

@@ -17,6 +17,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-012](ADR-012-design-system.md)           | One token source for web and native design systems                     | Accepted |
 | [ADR-013](ADR-013-container-images-and-ci.md) | One Dockerfile per runtime family; `images.json` drives the CI matrix  | Accepted |
 | [ADR-014](ADR-014-central-settings.md)        | Central settings: derived key names, working defaults, security floors | Accepted |
+| [ADR-015](ADR-015-feature-flags.md)           | Feature flags: flag ↔ feature-key mapping, state and targeting rules   | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 
