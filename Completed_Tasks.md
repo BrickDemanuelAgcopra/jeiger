@@ -863,7 +863,7 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
   - Modified (9): `package.json` (`pnpm.overrides`, `pnpm.peerDependencyRules`, `pnpm.auditConfig`, `audit` script); `pnpm-lock.yaml`; `apps/api/vitest.config.ts` (coverage excludes for the three entrypoints); `apps/game/package.json`; `apps/game/tsconfig.json`; `docs/adr/README.md`; `infra/README.md`; `Pending_Tasks.md`; `Completed_Tasks.md`.
   - Deleted (1): `infra/docker/.gitkeep`.
 
-- [x] TASK-007 · 2026-09-07 · CFG-1 (and CFG-2's audit half) · PDD §5.2 (`config`, `admin_audit`), §21 · Feature map §38 · PRD §12 (gains questions 8–9, partly resolves 7) · 41 files, listed below · 411 unit + 44 integration tests green, `admin_audit` proved immutable against real PostgreSQL, `/api/v1/admin/config` present in the OpenAPI document, 66 default rows applied by `db:migrate` against local infra
+- [x] TASK-007 · 2026-09-07 · CFG-1 (and CFG-2's audit half) · PDD §5.2 (`config`, `admin_audit`), §21 · Feature map §38 · PRD §12 (gains questions 8–9, partly resolves 7) · 41 files, listed below · 423 unit + 44 integration tests green, `admin_audit` proved immutable against real PostgreSQL, `/api/v1/admin/config` present in the OpenAPI document, 66 default rows applied by `db:migrate` against local infra
 
   **Prompt:** P07 · **Commits:** `7c4e031` chore(deps), `2e6dbb3` feat(contracts) catalogue, `792e85a` test(ui) lucide snapshots, `0424881` feat(config) schema, `3683e52` feat(config) ConfigStore, `8b4cbdb` feat(config) `/admin/config`, `docs(adr,prd,tasks)`.
 
@@ -879,7 +879,7 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
   **Verification executed**
 
   - `pnpm lint` 10/10 tasks, 0 warnings 0 errors · `pnpm typecheck` 12/12 · `pnpm test` 12/12 · `pnpm format:check` clean.
-  - `pnpm --filter api test` → **411 passed (31 files)**, up from 325. `pnpm --filter api test:cov` → statements **94.52%**, branches 84.80%, functions 94.36%, lines 96.65% (floor is 80); `src/modules/config` 93.79%.
+  - `pnpm --filter api test` → **423 passed (32 files)**, of which 9 files and 117 tests are new here. `pnpm --filter api test:cov` → statements **94.52%**, branches 84.80%, functions 94.36%, lines 96.65% (floor is 80); `src/modules/config` 93.79%.
   - `pnpm --filter api test:integration` → **44 passed (6 files)** under Testcontainers, of which 18 are the new `config.integration.test.ts`: the migration applies/seeds/reverts, `(key, scope)` is enforced, `ConfigStore` resolves through all four scopes against real rows, and `UPDATE` / `DELETE` / **`TRUNCATE`** on `admin_audit` all raise `admin_audit is append-only`.
   - `pnpm --filter api build && pnpm --filter api db:migrate` against `infra/local` → `Migration CreateConfigAndAdminAudit1789000000000 has been executed successfully`; `db:seed` → `ran config defaults (CFG-1)`; `psql` shows **66 rows** in `config`, `throttle.buckets` matching `THROTTLE_BUCKETS`, and both triggers listed on `admin_audit`.
   - Swagger acceptance: `admin-config.e2e.test.ts` boots the real `createApp()` and asserts `/api/v1/admin/config` (get) and `/api/v1/admin/config/{key}` (get, put, delete) are in the OpenAPI document, with 401/403 documented on the write.

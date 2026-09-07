@@ -136,7 +136,16 @@ export class ConfigStore implements ConfigReader {
     }
 
     const before = await this.dataSource.transaction(async (manager) => {
-      const existing = await manager.findOne(ConfigSetting, { where: { key, scope } });
+      // `FOR UPDATE`, so two administrators saving the same setting at the same
+      // moment produce two truthful audit rows rather than two both claiming
+      // the value was previously unset. It cannot serialise the *create* race —
+      // there is no row yet to lock, and the `ON CONFLICT` below is what keeps
+      // that case correct in the table — but the update case is the common one,
+      // since every catalogued default is a seeded row.
+      const existing = await manager.findOne(ConfigSetting, {
+        where: { key, scope },
+        lock: { mode: 'pessimistic_write' },
+      });
 
       // Written as parameterised SQL rather than through the query builder
       // because `value_json` holds *any* JSON the key's schema accepts — a
@@ -182,7 +191,12 @@ export class ConfigStore implements ConfigReader {
    */
   async remove(key: ConfigKey, scope: ConfigScopeToken, actorId: string | null): Promise<boolean> {
     const removed = await this.dataSource.transaction(async (manager) => {
-      const existing = await manager.findOne(ConfigSetting, { where: { key, scope } });
+      // Locked for the same reason as `set`: a concurrent write must not make
+      // this audit row claim a `before` value that was already replaced.
+      const existing = await manager.findOne(ConfigSetting, {
+        where: { key, scope },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (existing === null) return false;
 
       await manager.delete(ConfigSetting, { key, scope });
