@@ -26,12 +26,14 @@ import {
 } from '../../src/infra/cassandra/cql-migration.runner.js';
 
 describe('CQL_MIGRATION_SOURCES', () => {
-  it('registers the notification log against the core keyspace', () => {
-    // ADR-002 assigns `notification_log` to Cassandra; `core` is the slice that
-    // is neither social, game nor analytics.
+  it('registers the notification log and the activity trail against core', () => {
+    // ADR-002 assigns `notification_log` to Cassandra and PDD §5.1 assigns
+    // `user_audit_trail` (`AUTH-8`, P12); `core` is the slice that is neither
+    // social, game nor analytics.
     expect(keyspacesWithCqlMigrations()).toEqual(['core']);
     expect(cqlMigrationsFor('core').map((migration) => migration.id)).toEqual([
       '0001-notification-log',
+      '0002-user-audit-trail',
     ]);
   });
 

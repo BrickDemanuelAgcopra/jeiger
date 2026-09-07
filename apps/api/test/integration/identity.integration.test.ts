@@ -26,6 +26,7 @@
 
 import { Redis } from 'ioredis';
 import { DataSource, IsNull } from 'typeorm';
+import type { AuthSessionResponse, LoginResult } from '@jeiger/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
@@ -100,6 +101,21 @@ async function countOf(dataSource: DataSource, table: string): Promise<number> {
     `SELECT count(*)::text AS count FROM ${table}`,
   );
   return Number(first(rows, `count of ${table}`).count);
+}
+
+/**
+ * `login()` answers a session **or** an `AUTH-4` second-factor challenge.
+ *
+ * No account in this file enrols a factor, so a challenge here would mean the
+ * test's own premise is wrong rather than something to branch on — which is
+ * why this throws instead of widening every call site with an `in` check.
+ * `mfa.test.ts` is where the step-up itself is exercised.
+ */
+function expectSession(result: LoginResult): AuthSessionResponse {
+  if ('mfaRequired' in result) {
+    throw new Error('login answered a second-factor challenge; no factor was enrolled');
+  }
+  return result;
 }
 
 const context = (overrides: Partial<RequestContext> = {}): RequestContext => ({
@@ -304,6 +320,13 @@ describe('identity', () => {
         responses,
         config as never,
         identityNotifications,
+        // P12: the `AUTH-4` gate and the `AUTH-8` trail. No account in this
+        // file enrols a factor, and Cassandra is not in this suite's container
+        // set — so the gate always answers "no challenge" and the trail is a
+        // sink. `expectSession` is what makes the first assumption an assertion
+        // rather than a hope.
+        { challengeFor: () => Promise.resolve(null) } as never,
+        { record: () => Promise.resolve() } as never,
       ),
       verification,
       passwords: new PasswordService(
@@ -529,7 +552,7 @@ describe('identity', () => {
       });
 
       // login
-      const loggedIn = await wiring.authentication.login(EMAIL, PASSWORD, context());
+      const loggedIn = expectSession(await wiring.authentication.login(EMAIL, PASSWORD, context()));
       expect(loggedIn.user.emailVerified).toBe(true);
       expect(loggedIn.tokens.sessionId).not.toBe(registered.tokens.sessionId);
 
@@ -658,15 +681,11 @@ describe('identity', () => {
         { email: EMAIL, password: PASSWORD },
         context(),
       );
-      const second = await wiring.authentication.login(
-        EMAIL,
-        PASSWORD,
-        context({ deviceId: 'install-2' }),
+      const second = expectSession(
+        await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'install-2' })),
       );
-      const third = await wiring.authentication.login(
-        EMAIL,
-        PASSWORD,
-        context({ deviceId: 'install-3' }),
+      const third = expectSession(
+        await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'install-3' })),
       );
 
       expect(await wiring.sessions.listActive(registered.user.id)).toHaveLength(3);
@@ -862,7 +881,9 @@ describe('identity', () => {
         { email: EMAIL, password: PASSWORD },
         context({ deviceId: 'a' }),
       );
-      const second = await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'b' }));
+      const second = expectSession(
+        await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'b' })),
+      );
 
       await wiring.sessions.revokeOne(
         registered.user.id,
@@ -922,11 +943,13 @@ describe('identity', () => {
         { email: EMAIL, password: PASSWORD },
         context(),
       );
-      const second = await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'b' }));
+      const second = expectSession(
+        await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'b' })),
+      );
 
-      expect(await wiring.authentication.logout(registered.tokens.refreshToken)).toBe(1);
-      expect(await wiring.authentication.logout(registered.tokens.refreshToken)).toBe(0);
-      expect(await wiring.authentication.logout('never-issued')).toBe(0);
+      expect(await wiring.authentication.logout(registered.tokens.refreshToken, context())).toBe(1);
+      expect(await wiring.authentication.logout(registered.tokens.refreshToken, context())).toBe(0);
+      expect(await wiring.authentication.logout('never-issued', context())).toBe(0);
 
       expect(await wiring.sessions.listActive(registered.user.id)).toHaveLength(1);
       await expect(wiring.identity.authenticate(second.tokens.accessToken)).resolves.toBeDefined();

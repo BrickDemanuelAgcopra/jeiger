@@ -79,3 +79,15 @@ process.env['SMTP_URL'] = stores.mailpit.smtpUrl;
 process.env['MAILPIT_API_URL'] = stores.mailpit.apiUrl;
 delete process.env['SENDGRID_API_KEY'];
 delete process.env['BREVO_API_KEY'];
+
+// MinIO stands in for the S3-compatible object store (ADR-005). P12's erasure
+// deletes by prefix in *both* buckets, and only a real bucket can prove the
+// objects are gone — a fake would prove `deletePrefix` was called.
+process.env['S3_ENDPOINT'] = stores.minio.endpoint;
+process.env['S3_REGION'] = stores.minio.region;
+process.env['S3_ACCESS_KEY_ID'] = stores.minio.accessKeyId;
+process.env['S3_SECRET_ACCESS_KEY'] = stores.minio.secretAccessKey;
+process.env['S3_BUCKET_PRIVATE'] = stores.minio.privateBucket;
+process.env['S3_BUCKET_PUBLIC'] = stores.minio.publicBucket;
+// MinIO addresses buckets by path, as `infra/local` does.
+process.env['S3_FORCE_PATH_STYLE'] = 'true';
