@@ -1,0 +1,50 @@
+{
+  "name": "@jeiger/ui-native",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The JEIGER design system for React Native (iOS + Android), sharing one token source with @jeiger/ui.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme": "./src/theme.ts",
+    "./stories": "./src/stories/StoryScreen.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "lint": "oxlint --config ../../packages/config/oxlint/a11y.json --deny-warnings --no-error-on-unmatched-pattern src test && node ./scripts/check-tokens.mjs",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "test": "jest --passWithNoTests"
+  },
+  "dependencies": {
+    "@expo-google-fonts/jetbrains-mono": "0.4.1",
+    "@expo-google-fonts/manrope": "0.4.2",
+    "@expo-google-fonts/sora": "0.4.2",
+    "@jeiger/config": "workspace:*",
+    "@jeiger/contracts": "workspace:*",
+    "@shopify/flash-list": "2.3.2",
+    "expo": "57.0.20",
+    "expo-font": "57.0.3",
+    "expo-linear-gradient": "57.0.1",
+    "lucide-react-native": "1.41.0",
+    "react-native": "0.87.1",
+    "react-native-svg": "15.15.5"
+  },
+  "devDependencies": {
+    "@react-native/assets-registry": "0.87.1",
+    "@testing-library/react-native": "14.0.1",
+    "@types/jest": "30.0.0",
+    "@types/react": "19.2.18",
+    "@types/react-test-renderer": "19.1.0",
+    "babel-preset-expo": "57.0.10",
+    "jest": "30.5.1",
+    "jest-expo": "57.0.5",
+    "react": "19.2.8",
+    "react-test-renderer": "19.2.8",
+    "typescript": "7.0.2"
+  }
+}

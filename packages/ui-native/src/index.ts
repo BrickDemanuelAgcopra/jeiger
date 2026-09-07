@@ -1,0 +1,121 @@
+/**
+ * `@jeiger/ui-native` — the JEIGER design system for iOS and Android.
+ *
+ * The native half of the system `packages/ui` renders on the web. Both derive
+ * every value from one token source (`@jeiger/config/tailwind-preset`) and both
+ * type their domain shapes against `@jeiger/contracts`, so a colour, a size or
+ * an event state means the same thing on either platform
+ * (`docs/adr/ADR-012-design-system.md`).
+ *
+ * Imported from `docs/design/Jeiger.zip` by **P04c · TASK-004c**, with the
+ * corrections listed in `DESIGN.md`.
+ *
+ * Scope: presentation and accessibility only. A component never decides whether
+ * the user *may* do something — that is the `can()` Decision from
+ * `@jeiger/contracts`, resolved by the caller.
+ *
+ * ```tsx
+ * import { ThemeProvider, REQUIRED_FONTS } from '@jeiger/ui-native';
+ * // load REQUIRED_FONTS with expo-font's useFonts, then:
+ * <ThemeProvider>{/* system-matched; initial="dark" pins it *\/}<App /></ThemeProvider>
+ * ```
+ */
+
+/* --- Theme --------------------------------------------------------------- */
+
+export {
+  ThemeProvider,
+  useTheme,
+  useThemeScheme,
+  type SchemePreference,
+  type ThemeProviderProps,
+} from './ThemeProvider';
+
+export {
+  PLATFORM_OVERRIDES,
+  REQUIRED_FONTS,
+  blur,
+  colors,
+  control,
+  fontSize,
+  fonts,
+  isIOS,
+  makeTheme,
+  masonry,
+  motion,
+  opacity,
+  palette,
+  radius,
+  scrim,
+  shadows,
+  space,
+  tileShadowFace,
+  type,
+  type ColorName,
+  type Colors,
+  type FontFamilyGroup,
+  type FontWeightName,
+  type Shadow,
+  type ShadowName,
+  type Shadows,
+  type Theme,
+  type ThemeName,
+  type TypeRoleName,
+  type TypeRoleStyle,
+} from './theme';
+
+/* --- Core ---------------------------------------------------------------- */
+
+export { ICON_NAMES, Icon, type IconName, type IconProps } from './core/Icon';
+export { Wordmark, type WordmarkProps } from './core/Wordmark';
+export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './core/Button';
+export {
+  IconButton,
+  iconButtonColor,
+  type IconButtonProps,
+  type IconButtonSize,
+  type IconButtonVariant,
+} from './core/IconButton';
+export { Badge, type BadgeProps, type BadgeTone } from './core/Badge';
+export { Tag, type TagProps } from './core/Tag';
+export { Avatar, type AvatarProps, type AvatarSize } from './core/Avatar';
+
+/* --- Forms --------------------------------------------------------------- */
+
+export { Input, type InputProps } from './forms/Input';
+export { Select, type SelectOption, type SelectProps } from './forms/Select';
+export { Checkbox, type CheckboxProps } from './forms/Checkbox';
+export { Radio, type RadioOption, type RadioProps } from './forms/Radio';
+export { Switch, type SwitchProps } from './forms/Switch';
+export { Tabs, type TabItem, type TabsProps } from './forms/Tabs';
+
+/* --- Overlay ------------------------------------------------------------- */
+
+export { Sheet, type SheetProps } from './overlay/Sheet';
+export { Toast, type ToastProps, type ToastTone } from './overlay/Toast';
+
+/* --- Commerce (feature map §6, §9, §12) ---------------------------------- */
+
+export { Card, type CardProps, type CardVariant } from './commerce/Card';
+export {
+  ProductCard,
+  type FeedProduct,
+  type ProductCardAction,
+  type ProductCardProps,
+} from './commerce/ProductCard';
+export { MasonryFeed, type MasonryFeedProps } from './commerce/MasonryFeed';
+export {
+  CostShareTable,
+  type CostShareRow,
+  type CostShareScheme,
+  type CostShareTableProps,
+} from './commerce/CostShareTable';
+
+/* --- Game — the rps.render_mode="2d" fallback (PDD §9.3) ------------------ */
+
+export { CountdownRing, type CountdownRingProps } from './game/CountdownRing';
+export { RpsHand, type Hand, type RpsHandProps } from './game/RpsHand';
+
+/* --- Money --------------------------------------------------------------- */
+
+export { formatMoney, formatMoneyCompact, shareOf } from './lib/money';
