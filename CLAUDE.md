@@ -35,7 +35,10 @@ packages/ui      shared React (Tailwind + shadcn/ui)         packages/config    
 infra/           Dockerfiles, Helm charts, k8s               docs/               PRD, PDD, feature map, ADRs
 ```
 
-`pnpm dev|build|lint|typecheck|test|test:e2e|db:migrate|db:seed`. Never run e2e/migrations against non-local DBs.
+`pnpm dev|build|lint|typecheck|test|test:integration|test:e2e|db:migrate|db:seed`. `test` is unit-only and
+needs nothing running; `test:integration` starts Postgres/Redis/Cassandra/OpenSearch with Testcontainers and
+needs Docker. Never run e2e/migrations against non-local DBs — `db:migrate` enforces this itself and refuses
+a non-local `DATABASE_URL` unless `ALLOW_REMOTE_MIGRATIONS=true`.
 
 ## Dependencies
 
@@ -71,6 +74,17 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   (`swipe_actions`, `feed_impressions`, `messages`, `rps_game_log`, `user_audit_trail`); Redis = sessions,
   OTP, quotas, rate limits, `masonry_seed`, entitlement cache, BullMQ; OpenSearch = all search indexes.
   Parameterized queries only; versioned reversible migrations; never `synchronize: true`.
+- **Data layer (`apps/api/src/infra`, TASK-005).** Every store client is constructed there and nowhere else:
+  `DataSource` (TypeORM), `CassandraService.for(keyspace)` (prepared statements only — the driver client is
+  not reachable from domain code), the three Redis roles via `@InjectRedis('cache'|'queue'|'streams')`,
+  `OpenSearchService.nameOf(index)`, `StorageService` signed URLs, `QueueService.add()` +
+  `JeigerWorkerHost`, and `EventBusPublisher.publish()` + `@OnDomainEvent()`. All are `@Global()`, so a
+  module injects what it needs without importing anything. Three rules hold across them: **boot never
+  depends on a store being reachable** (connect, log, carry on; `/health/ready` gates traffic — a pod that
+  crash-loops on a database blip turns a short outage into a rolling restart), **each service depends on a
+  narrow port** in `*.types.ts` rather than a driver's whole surface so unit tests supply a small fake, and
+  **`Idempotency-Key` is handled globally** — add `@RequiresIdempotencyKey()` to make it mandatory on a
+  payment or invitation endpoint.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
@@ -78,7 +92,10 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   (`event.invite_expiry_hours`); form submissions bound to token + participant ID.
 - `admin_audit` and game/ledger logs are append-only. Idempotency keys required on payment/invitation endpoints.
 - Background work → BullMQ processors with idempotency + retries (settlement, reminders, forfeit resolution,
-  indexer, nightly quota reconciliation, 28-day soft-delete → hard erasure across all stores).
+  indexer, nightly quota reconciliation, 28-day soft-delete → hard erasure across all stores). Extend
+  `JeigerWorkerHost` and enqueue through `QueueService.add()`: that is what supplies the shared retry,
+  retention and dead-letter policy, and passing an `idempotencyKey` is what makes a redelivered event
+  enqueue once.
 
 ## Real-time — Colyseus RPS (`apps/game`, PDD §9)
 
