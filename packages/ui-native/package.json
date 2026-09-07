@@ -30,7 +30,7 @@
     "expo": "57.0.20",
     "expo-font": "57.0.3",
     "expo-linear-gradient": "57.0.1",
-    "lucide-react-native": "1.41.0",
+    "lucide-react-native": "1.42.0",
     "react-native": "0.87.1",
     "react-native-svg": "15.15.5"
   },
