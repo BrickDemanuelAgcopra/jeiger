@@ -1,0 +1,89 @@
+# Dependency exceptions
+
+Two lists of deliberate, reviewed deviations in the dependency graph: security
+advisories the audit gate is told to accept, and peer-dependency ranges pnpm is
+told to allow. Both are ignores, both are configured in the root `package.json`,
+and neither may exist without a row here saying why.
+
+## Advisories
+
+`pnpm audit --audit-level=high` is a hard gate in CI (`.github/workflows/ci.yml`, job `audit`) and
+CLAUDE.md is unambiguous: **no unresolved high/critical advisories**. An advisory leaves that gate in
+one of two ways — it is fixed, or it is recorded here.
+
+Nothing is ignored silently. Every entry in `pnpm.auditConfig.ignoreGhsas` (root `package.json`) has
+a row below giving the reachability analysis, why no upgrade resolves it, and what would.
+
+The `audit` job also runs an unfiltered `pnpm audit` as an informational step before the gate, so the
+ignored advisories still appear in every run's log rather than disappearing from view.
+
+## Resolved by upgrade — not exceptions
+
+| Advisory                                                                        | Package   | Resolution                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [GHSA-xcpc-8h2w-3j85](https://github.com/advisories/GHSA-xcpc-8h2w-3j85) (high) | `adm-zip` | `cassandra-driver@4.9.0` declares `~0.5.10`, which cannot reach the patched `0.6.0`. Root `pnpm.overrides` forces `"adm-zip@<0.6.0": ">=0.6.0"`. The driver touches it only in `lib/datastax/cloud/index.js` (the DataStax Astra secure-connect-bundle path, which JEIGER does not use — ADR-002 self-hosts Cassandra), and the four calls it makes are unchanged in `0.6.0`. Verified by the Cassandra unit and Testcontainers integration suites. |
+
+## Accepted — recorded exceptions
+
+| Advisory                                                                 | Package      | Severity | Recorded   | Review                 |
+| ------------------------------------------------------------------------ | ------------ | -------- | ---------- | ---------------------- |
+| [GHSA-w3rx-r6r6-pgpr](https://github.com/advisories/GHSA-w3rx-r6r6-pgpr) | `image-size` | high     | 2026-09-07 | next React Native bump |
+| [GHSA-5p2g-fcmc-qvqq](https://github.com/advisories/GHSA-5p2g-fcmc-qvqq) | `image-size` | high     | 2026-09-07 | next React Native bump |
+
+**Both are the same dependency and the same reasoning.**
+
+- **What they are.** Denial of service through infinite loops in `image-size`'s ICNS, JXL and HEIF
+  parsers when it is handed a crafted image.
+- **Why not fixed.** Upstream has published no patched release: the advisory's own
+  `Patched versions` field is `<0.0.0`, and the newest published `image-size` is still in the
+  vulnerable range. There is no version to upgrade or override to.
+- **Reachability.** One path only:
+  `@jeiger/ui-native → react-native → @react-native/community-cli-plugin → metro → image-size`.
+  That is the Metro bundler's development server, which resolves asset dimensions for images
+  **already inside the repository** at build time. It processes no user upload and no network input.
+- **Blast radius in production: none.** No deployable image contains it. The five Dockerfiles in
+  `infra/docker/` install only `@jeiger/api`, `@jeiger/game` and their production dependencies —
+  `packages/ui-native` and `apps/mobile` are not in any of them, and the mobile app ships through EAS
+  as a native binary, not as a Metro server. The only machines that ever load this code are developer
+  laptops and the CI runner, both running `pnpm --filter @jeiger/ui-native test`.
+- **What would resolve it.** An `image-size` release that patches the three parsers, reaching us
+  through a Metro/React Native bump — or a root `pnpm.overrides` entry once such a version exists.
+  Re-check on every React Native upgrade and delete the rows above when it lands.
+
+## Adding an exception
+
+1. Establish that no upgrade or `pnpm.overrides` entry resolves it. If one does, take it — an
+   override with a one-line note in the table above is always preferable to an ignore.
+2. Trace the dependency path and establish whether the code is in any deployable image
+   (`infra/docker/images.json` lists them; the Dockerfiles say what each installs).
+3. Add the GHSA id to `pnpm.auditConfig.ignoreGhsas` **and** a row here with the date, the
+   reachability analysis and the condition that would remove it.
+4. If the code _is_ in a shipped image, an exception is not the answer. Pin, patch or replace.
+
+## Peer-dependency allowances
+
+`.npmrc` sets `strict-peer-dependencies=true`, so an unmet peer range fails the
+install rather than producing a graph that only breaks at runtime. That is the
+right default, and it is why the four entries below are named individually in
+`pnpm.peerDependencyRules.allowedVersions` rather than switched off wholesale.
+
+Every one is the same shape: a package we depend on is newer than a range its
+consumer has not yet widened. None is a genuine incompatibility, and each was
+confirmed by the suite that exercises it.
+
+| Rule                                                                         | Why it is safe                                                                                                                                                                                                                                                                                                                                     | Removed when                                       |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `typeorm>ioredis: 6`                                                         | TypeORM declares `ioredis@^5.0.4` for its optional Redis query-result cache. JEIGER does not use that cache — Redis is reached through `src/infra/redis` (ADR-003), and `DataSource` is created with no `cache` option. The API's own `ioredis@6` is what every Redis path actually runs on, proved by the Redis and event-bus integration suites. | TypeORM widens the range.                          |
+| `@nestjs/throttler>@nestjs/common: 12`, `@nestjs/throttler>@nestjs/core: 12` | `@nestjs/throttler@6.5.0` is the current release and predates Nest 12, so its peer range stops at `^11`. The guard is registered as an `APP_GUARD` in `app.module.ts` and its behaviour is asserted end-to-end (`x-ratelimit-*` headers on every response, and the 429 path).                                                                      | The throttler publishes a release listing Nest 12. |
+| `jest-watch-typeahead>jest: 30`                                              | Reached only by `packages/ui-native` → `jest-expo` → `jest-watch-typeahead`, an interactive test-watch plugin. Not loaded by `jest --ci`, and in no deployable image.                                                                                                                                                                              | `jest-expo` updates the transitive dependency.     |
+
+Without these four, `pnpm install` — and therefore `pnpm deploy`, which every
+Dockerfile runs — fails outright. They were added in P06 · TASK-006 when the
+first image build hit exactly that wall.
+
+### Adding an allowance
+
+Name the single `parent>peer` pair, never a bare package name and never
+`strict-peer-dependencies=false`: the point of the setting is that a _new_
+mismatch is still a hard failure. Then add a row above saying what was checked
+and what removes it.

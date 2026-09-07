@@ -26,7 +26,27 @@
     "infra:logs": "node infra/local/scripts/infra.mjs logs",
     "infra:verify": "node infra/local/scripts/infra.mjs verify",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "audit": "pnpm audit --audit-level=high"
+  },
+  "pnpm": {
+    "overrides": {
+      "adm-zip@<0.6.0": ">=0.6.0"
+    },
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "typeorm>ioredis": "6",
+        "@nestjs/throttler>@nestjs/common": "12",
+        "@nestjs/throttler>@nestjs/core": "12",
+        "jest-watch-typeahead>jest": "30"
+      }
+    },
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-w3rx-r6r6-pgpr",
+        "GHSA-5p2g-fcmc-qvqq"
+      ]
+    }
   },
   "devDependencies": {
     "oxlint": "1.81.0",
