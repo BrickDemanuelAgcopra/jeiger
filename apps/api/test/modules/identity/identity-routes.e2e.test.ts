@@ -107,14 +107,14 @@ describe('auth routes', () => {
     app = await createApp();
     server = app.getHttpServer() as Parameters<typeof request>[0];
     document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
-  }, 60_000);
+  });
 
   afterAll(async () => {
     // Generous, for the reason `production-mode.e2e.test.ts` documents: closing
     // an app whose four store clients never connected costs each of their
     // timeouts.
     await app?.close();
-  }, 60_000);
+  });
 
   describe('OpenAPI', () => {
     it('documents every route at the versioned path', () => {

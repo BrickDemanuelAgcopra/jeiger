@@ -48,6 +48,32 @@ export default defineConfig({
           // Nest apps bind an HTTP server per suite; running files in one process
           // keeps port and OTel-provider state from interleaving.
           pool: 'forks',
+          /*
+           * Vitest's defaults (5s per test, 10s per hook) are calibrated for
+           * pure unit tests. This project is not only that: `include` covers
+           * every file outside `test/integration/`, and several of them boot a
+           * whole Nest application or construct the AWS, OpenSearch and
+           * Cassandra clients — work that is legitimately seconds long and that
+           * pays the module-graph evaluation for its file.
+           *
+           * The defaults were fine on an idle machine and produced **false
+           * failures under load**: with the fork pool saturated, a 244ms test
+           * (`env.test.ts`, the first in its file to build a Nest testing
+           * module) and a 216ms one (`services.test.ts`, the first to construct
+           * an OpenSearch client) both exceeded 5s, and a full boot exceeded the
+           * 60s its own `beforeAll` asked for. CI runners have fewer cores than
+           * a workstation and run the other workspace test tasks alongside, so
+           * this is a gate that fails on the machine rather than on the code.
+           *
+           * These bounds exist to catch a **hang**, not to enforce a
+           * performance budget — PDD §18 puts performance in the k6 suite. They
+           * are the same shape as the integration project's below, and setting
+           * them here is what let the two e2e files drop the three per-call
+           * numbers they had each invented: a per-call timeout *overrides* this
+           * one, including downward, so those were the binding constraint.
+           */
+          testTimeout: 30_000,
+          hookTimeout: 120_000,
         },
       },
       {
@@ -62,7 +88,11 @@ export default defineConfig({
           // One store, one truth: two files migrating the same database or
           // draining the same consumer group would race each other.
           fileParallelism: false,
-          // Pulling and starting four images is minutes on a cold cache.
+          // Pulling and starting four images is minutes on a cold cache. Both
+          // are larger than the unit project's for the obvious reason, and both
+          // are here for the same one: a timeout catches a hang, and a hang in
+          // a container start looks exactly like a slow image pull until it is
+          // given long enough to prove otherwise.
           hookTimeout: 300_000,
           testTimeout: 60_000,
         },

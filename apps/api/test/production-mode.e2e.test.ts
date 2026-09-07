@@ -40,7 +40,7 @@ describe('production mode', () => {
     // Alone it lands around eight seconds; under the parallelism of the full
     // suite it does not. The assertions are about what production mode *serves*,
     // not about how fast it starts.
-  }, 60_000);
+  });
 
   afterAll(async () => {
     // Optional-chained so a hook that timed out reports *that* rather than a
