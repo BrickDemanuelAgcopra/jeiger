@@ -13,6 +13,10 @@
  *  - `OPENSEARCH_TLS_REJECT_UNAUTHORIZED` is set to `true`: the harness runs
  *    OpenSearch with security off, so there is no self-signed certificate to
  *    forgive and no reason to leave verification disabled in a test.
+ *
+ * The identity key paths are replaced with a freshly generated set, as in the
+ * unit suite: a clean checkout has no `.keys/` directory and P10 made key
+ * material a boot-time dependency.
  */
 
 import { existsSync } from 'node:fs';
@@ -20,6 +24,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { inject } from 'vitest';
+
+import { useTestKeys } from '../support/keys.setup.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const exampleEnvPath = resolve(packageRoot, '.env.example');
@@ -35,6 +41,9 @@ process.loadEnvFile(exampleEnvPath);
 const stores = inject('stores');
 
 process.env['NODE_ENV'] = 'test';
+// A fresh Ed25519 pair and PII master key per run, in the OS temp directory —
+// never committed. See `test/support/keys.setup.ts`.
+useTestKeys();
 // Every request would otherwise print a full req/res object and bury the
 // assertions; `fatal` keeps the logger wired without emitting on a passing run.
 process.env['LOG_LEVEL'] = 'fatal';

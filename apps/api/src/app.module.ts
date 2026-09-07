@@ -29,6 +29,13 @@
  * an API replica has no reason to hold an SMTP pool and five BullMQ workers
  * open. `notification-worker.module.ts` is the other half.
  *
+ * `IdentityModule` (PDD §4 `identity`, §15) comes last of the domain modules
+ * because it depends on all three: product rules through `ConfigStore`, and the
+ * four Account templates through `NotificationsService`. It is `@Global()` in
+ * turn because the `JwtAuthGuard` registered below runs on every request and
+ * has to resolve `IdentityService` from this composition root — which is also
+ * why the guard is no longer a placeholder as of P10.
+ *
  * Both global guards are registered here rather than in `main.ts` because they
  * have dependencies (`Reflector`, the throttler storage) and so must come from
  * the container. Order matters: Nest runs `APP_GUARD` providers in declaration
@@ -48,6 +55,7 @@ import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
+import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
@@ -60,6 +68,7 @@ import { ThrottlingModule } from './security/throttling.module.js';
     ConfigModule,
     FlagsModule,
     NotificationModule.forRoot({ processors: false }),
+    IdentityModule,
     HealthModule,
   ],
   providers: [

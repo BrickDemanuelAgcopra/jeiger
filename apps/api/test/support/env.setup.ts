@@ -8,12 +8,20 @@
  *
  * `NODE_ENV` is forced to `test` afterwards, overriding the file's
  * `development`, so nothing here can enable a development-only affordance.
+ *
+ * The four identity key paths are then overridden with a freshly generated set
+ * (`keys.setup.ts`). The example file points at `.keys/*`, which a developer
+ * generates with `pnpm --filter api keys:dev` and which is git-ignored — so a
+ * clean checkout has no key material, and P10 made key material a boot-time
+ * dependency of every suite that starts the app.
  */
 
 import { Logger } from '@nestjs/common';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { useTestKeys } from './keys.setup.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const exampleEnvPath = resolve(packageRoot, '.env.example');
@@ -26,6 +34,7 @@ if (!existsSync(exampleEnvPath)) {
 
 process.loadEnvFile(exampleEnvPath);
 process.env['NODE_ENV'] = 'test';
+useTestKeys();
 // The suite boots a real HTTP server per file; at `debug` every request would
 // print a full req/res object and bury the assertions. `fatal` keeps the
 // logger wired — so its configuration is still exercised — while emitting

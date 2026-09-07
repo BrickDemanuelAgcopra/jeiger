@@ -1,27 +1,60 @@
 /**
- * The global authentication guard's placeholder behaviour.
+ * The global authentication guard.
  *
- * These assertions are about the *posture*, not the (not yet written) token
- * verification: a route is refused unless it is explicitly public, and
- * `@Public()` is honoured on both a handler and its controller.
+ * The first four assertions are the ones P04 wrote about the *posture*, and
+ * they still hold now that the guard verifies real tokens — which is the point:
+ * a route is refused unless it is explicitly public, and `@Public()` is honoured
+ * on both a handler and its controller. If one of these starts failing,
+ * something opened up that should not have.
  *
- * When P10 replaces the body of `canActivate`, these tests should still pass —
- * if one of them starts failing then, something opened up that should not have.
+ * The rest are P10's: what the guard does with a bearer token, what it puts on
+ * the request, and the two cases that are easy to get wrong — a *valid* token on
+ * a public route (attach the principal, so `/flags/evaluate` can target it) and
+ * an *invalid* one on a public route (ignore it, because the route said it does
+ * not require authentication).
  */
 
 import { Controller, Get, UnauthorizedException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { IS_PUBLIC_KEY, Public } from '../src/common/decorators/public.decorator.js';
-import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard.js';
+import { JwtAuthGuard, bearerToken } from '../src/common/guards/jwt-auth.guard.js';
+import type { IdentityService } from '../src/modules/identity/identity.service.js';
+import type { Principal } from '../src/modules/identity/identity.types.js';
 
-/** The two things the guard reads off an ExecutionContext, and nothing else. */
-const contextFor = (controller: object, handler: () => unknown): ExecutionContext =>
+const principal: Principal = {
+  id: '11111111-2222-4333-8444-555555555555',
+  userType: 'consumer',
+  status: 'active',
+  emailVerified: true,
+  sessionId: '99999999-2222-4333-8444-555555555555',
+  roles: [],
+};
+
+interface FakeRequest {
+  headers: Record<string, string | string[] | undefined>;
+  user?: Principal;
+}
+
+/** What the guard reads off an ExecutionContext, and nothing else. */
+const contextFor = (
+  controller: object,
+  handler: () => unknown,
+  request: FakeRequest = { headers: {} },
+): ExecutionContext =>
   ({
     getHandler: () => handler,
     getClass: () => controller,
+    switchToHttp: () => ({ getRequest: () => request }),
   }) as unknown as ExecutionContext;
+
+const identityThat = (authenticate: (token: string) => Promise<Principal>): IdentityService =>
+  ({ authenticate }) as unknown as IdentityService;
+
+const accepting = () => identityThat(() => Promise.resolve(principal));
+const rejecting = () =>
+  identityThat(() => Promise.reject(new Error('token could not be verified')));
 
 @Controller()
 class MixedController {
@@ -40,37 +73,141 @@ class PublicController {
   inherits(): void {}
 }
 
-describe('JwtAuthGuard', () => {
-  const guard = new JwtAuthGuard(new Reflector());
+describe('JwtAuthGuard — posture (unchanged since P04)', () => {
+  const guard = new JwtAuthGuard(new Reflector(), rejecting());
 
-  it('allows a handler marked @Public()', () => {
-    expect(guard.canActivate(contextFor(MixedController, MixedController.prototype.open))).toBe(
-      true,
-    );
+  it('allows a handler marked @Public()', async () => {
+    await expect(
+      guard.canActivate(contextFor(MixedController, MixedController.prototype.open)),
+    ).resolves.toBe(true);
   });
 
-  it('allows a handler whose controller is marked @Public()', () => {
-    expect(
+  it('allows a handler whose controller is marked @Public()', async () => {
+    await expect(
       guard.canActivate(contextFor(PublicController, PublicController.prototype.inherits)),
-    ).toBe(true);
+    ).resolves.toBe(true);
   });
 
-  it('refuses a handler that is not marked, on a controller that is not marked', () => {
-    expect(() =>
+  it('refuses a handler that is not marked, on a controller that is not marked', async () => {
+    await expect(
       guard.canActivate(contextFor(MixedController, MixedController.prototype.closed)),
-    ).toThrow(UnauthorizedException);
+    ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('refuses rather than allows when no metadata is present at all', () => {
+  it('refuses rather than allows when no metadata is present at all', async () => {
     // The failure mode being guarded against: a route added without either
     // decorator must close, not open.
     class Undecorated {
       handler(): void {}
     }
 
-    expect(() => guard.canActivate(contextFor(Undecorated, Undecorated.prototype.handler))).toThrow(
+    await expect(
+      guard.canActivate(contextFor(Undecorated, Undecorated.prototype.handler)),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+});
+
+describe('JwtAuthGuard — bearer tokens', () => {
+  const closedRoute = (request: FakeRequest) =>
+    contextFor(MixedController, MixedController.prototype.closed, request);
+  const openRoute = (request: FakeRequest) =>
+    contextFor(MixedController, MixedController.prototype.open, request);
+
+  it('attaches the principal when the token verifies', async () => {
+    const request: FakeRequest = { headers: { authorization: 'Bearer good.token.here' } };
+    const guard = new JwtAuthGuard(new Reflector(), accepting());
+
+    await expect(guard.canActivate(closedRoute(request))).resolves.toBe(true);
+    expect(request.user).toEqual(principal);
+  });
+
+  it('passes the token through verbatim', async () => {
+    const authenticate = vi.fn(() => Promise.resolve(principal));
+    const guard = new JwtAuthGuard(new Reflector(), identityThat(authenticate));
+
+    await guard.canActivate(closedRoute({ headers: { authorization: 'Bearer a.b.c' } }));
+    expect(authenticate).toHaveBeenCalledWith('a.b.c');
+  });
+
+  it('refuses a closed route when the token does not verify, and says nothing about why', async () => {
+    const guard = new JwtAuthGuard(new Reflector(), rejecting());
+    const request: FakeRequest = { headers: { authorization: 'Bearer forged' } };
+
+    await expect(guard.canActivate(closedRoute(request))).rejects.toThrow(
+      new UnauthorizedException('Authentication is required.'),
+    );
+    expect(request.user).toBeUndefined();
+  });
+
+  it('refuses a closed route with no Authorization header at all', async () => {
+    const guard = new JwtAuthGuard(new Reflector(), accepting());
+    await expect(guard.canActivate(closedRoute({ headers: {} }))).rejects.toThrow(
       UnauthorizedException,
     );
+  });
+
+  it('attaches the principal on a public route when the caller supplied a valid token', async () => {
+    // `/flags/evaluate` is the reason: it is @Public() and targets far better
+    // when it knows who is asking.
+    const request: FakeRequest = { headers: { authorization: 'Bearer good' } };
+    const guard = new JwtAuthGuard(new Reflector(), accepting());
+
+    await expect(guard.canActivate(openRoute(request))).resolves.toBe(true);
+    expect(request.user).toEqual(principal);
+  });
+
+  it('lets an invalid token through on a public route rather than refusing it', async () => {
+    // A public route that 401s on a stale token would be a route that is not
+    // actually public — and a lapsed session while browsing is the ordinary case.
+    const request: FakeRequest = { headers: { authorization: 'Bearer stale' } };
+    const guard = new JwtAuthGuard(new Reflector(), rejecting());
+
+    await expect(guard.canActivate(openRoute(request))).resolves.toBe(true);
+    expect(request.user).toBeUndefined();
+  });
+
+  it('never calls the identity service for a public route with no token', async () => {
+    const authenticate = vi.fn(() => Promise.resolve(principal));
+    const guard = new JwtAuthGuard(new Reflector(), identityThat(authenticate));
+
+    await guard.canActivate(openRoute({ headers: {} }));
+    expect(authenticate).not.toHaveBeenCalled();
+  });
+
+  it('gives a principal with no roles, so @AdminOnly() still answers 403', async () => {
+    // The one regression this whole prompt could plausibly cause: authentication
+    // starting to work must not open the admin surface, which P13 gates.
+    const request: FakeRequest = { headers: { authorization: 'Bearer good' } };
+    await new JwtAuthGuard(new Reflector(), accepting()).canActivate(closedRoute(request));
+    expect(request.user?.roles).toEqual([]);
+  });
+});
+
+describe('bearerToken', () => {
+  it('accepts the scheme case-insensitively and takes the token verbatim', () => {
+    expect(bearerToken('Bearer abc')).toBe('abc');
+    expect(bearerToken('bearer abc')).toBe('abc');
+    expect(bearerToken('BEARER  abc  ')).toBe('abc');
+  });
+
+  it('rejects another scheme, a bare token, and an empty one', () => {
+    expect(bearerToken('Basic abc')).toBeUndefined();
+    expect(bearerToken('abc')).toBeUndefined();
+    expect(bearerToken('Bearer ')).toBeUndefined();
+    expect(bearerToken(undefined)).toBeUndefined();
+  });
+
+  it('rejects a duplicated header rather than picking one', () => {
+    // Two Authorization headers is not a request any legitimate client sends,
+    // and choosing between them is how a proxy and an application come to
+    // disagree about who is calling.
+    expect(bearerToken(['Bearer one', 'Bearer two'])).toBeUndefined();
+  });
+
+  it('keeps a token containing spaces after the first separator out of the result', () => {
+    // A JWT never contains a space; splitting on the first one and trimming is
+    // what makes "Bearer a.b.c extra" not authenticate as "a.b.c".
+    expect(bearerToken('Bearer a.b.c extra')).toBe('a.b.c extra');
   });
 });
 

@@ -1,8 +1,8 @@
 /**
- * The English copy for the seven Account templates (`NOT-1`, P09).
+ * The English copy for the Account templates (`NOT-1`, P09; `AUTH-3`, P10).
  *
- * These are the only templates P09 writes copy for. Every other catalogued key
- * is seeded as an empty, disabled row — see `notification-templates.ts` in
+ * These are the only templates with copy. Every other catalogued key is seeded
+ * as an empty, disabled row — see `notification-templates.ts` in
  * `@jeiger/contracts` for why.
  *
  * **Email bodies are MJML.** The renderer detects an `<mjml>` root and compiles
@@ -84,6 +84,16 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
         <mj-text>Confirm this address to finish setting up your {{siteName}} account. The link expires in {{expiresInHours}} hours.</mj-text>
         <mj-button href="{{verifyUrl}}" background-color="#ff5a1f" border-radius="8px">Verify email</mj-button>
         <mj-text font-size="13px" color="#7b8794">If you did not create an account, you can ignore this message.</mj-text>`),
+    },
+  },
+
+  'account.password_reset': {
+    email: {
+      subject: 'Reset your {{siteName}} password',
+      body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
+        <mj-text>Use the button below to choose a new password. The link works once and expires in {{expiresInMinutes}} minutes.</mj-text>
+        <mj-button href="{{resetUrl}}" background-color="#ff5a1f" border-radius="8px">Choose a new password</mj-button>
+        <mj-text font-size="13px" color="#7b8794">If you did not ask for this, you can ignore this message — your password has not changed. Setting a new one signs you out on every device.</mj-text>`),
     },
   },
 

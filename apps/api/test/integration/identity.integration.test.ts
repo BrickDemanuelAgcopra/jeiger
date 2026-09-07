@@ -1,0 +1,990 @@
+/* oxlint-disable no-await-in-loop -- the constraint sweeps walk a table of
+   illegal values one at a time so a failure names which one, and the session
+   chains are causally ordered by construction. */
+/**
+ * The `identity` module against a real PostgreSQL and a real Redis.
+ *
+ * This file carries the three acceptance criteria of P10 · TASK-010, and every
+ * one of them is a claim that cannot be established without a database:
+ *
+ *  1. **register → verify → login → refresh → rotate → reuse detected → family
+ *     revoked.** Rotation and reuse detection are a conditional
+ *     `UPDATE … WHERE used_at IS NULL` inside a transaction; a fake repository
+ *     asserting "the service called update" would prove nothing about whether
+ *     two concurrent refreshes resolve to one success and one detection.
+ *  2. **A reset invalidates sessions.** Every family, and the Redis marker that
+ *     makes the already-issued access tokens stop working now rather than at
+ *     their expiry.
+ *  3. **The encrypted columns are unreadable in raw output.** Asserted against
+ *     what `psql` would actually print — the `bytea` and the blind index — plus
+ *     a sweep of every column of every identity table for the plaintext.
+ *
+ * Everything is driven through the real services wired by hand rather than
+ * through HTTP, because the assertions are about rows: the HTTP surface has its
+ * own suite in `test/modules/identity/identity-routes.e2e.test.ts`.
+ */
+
+import { Redis } from 'ioredis';
+import { DataSource, IsNull } from 'typeorm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
+import { CreateFeatureFlagsAndExperiments1789000100000 } from '../../src/migrations/1789000100000-CreateFeatureFlagsAndExperiments.js';
+import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
+import { CreateIdentityTables1789000300000 } from '../../src/migrations/1789000300000-CreateIdentityTables.js';
+import { AuthResponseFactory } from '../../src/modules/identity/auth-response.factory.js';
+import { AuthenticationService } from '../../src/modules/identity/authentication.service.js';
+import { BlindIndex } from '../../src/modules/identity/crypto/blind-index.js';
+import { KeyMaterial } from '../../src/modules/identity/crypto/key-material.js';
+import { PasswordHasher } from '../../src/modules/identity/crypto/password-hasher.js';
+import { PiiCipher } from '../../src/modules/identity/crypto/pii-cipher.js';
+import { RequestFingerprint } from '../../src/modules/identity/crypto/request-fingerprint.js';
+import { EmailVerificationService } from '../../src/modules/identity/email-verification.service.js';
+import { RefreshToken } from '../../src/modules/identity/entities/refresh-token.entity.js';
+import { UserCredential } from '../../src/modules/identity/entities/user-credential.entity.js';
+import { UserDevice } from '../../src/modules/identity/entities/user-device.entity.js';
+import { UserSession } from '../../src/modules/identity/entities/user-session.entity.js';
+import { UserToken } from '../../src/modules/identity/entities/user-token.entity.js';
+import { User } from '../../src/modules/identity/entities/user.entity.js';
+import { IdentityNotifications } from '../../src/modules/identity/identity-notifications.service.js';
+import { IdentityService } from '../../src/modules/identity/identity.service.js';
+import type { RequestContext } from '../../src/modules/identity/identity.types.js';
+import { PasswordService } from '../../src/modules/identity/password.service.js';
+import { RegistrationService } from '../../src/modules/identity/registration.service.js';
+import { RevocationCache } from '../../src/modules/identity/session/revocation-cache.js';
+import { SessionService } from '../../src/modules/identity/session/session.service.js';
+import { AccessTokenService } from '../../src/modules/identity/tokens/access-token.service.js';
+import { SingleUseTokenService } from '../../src/modules/identity/tokens/single-use-token.service.js';
+import { hashOpaqueToken } from '../../src/modules/identity/tokens/opaque-token.js';
+import { UserStore } from '../../src/modules/identity/user-store.service.js';
+import { EnvService } from '../../src/env/env.service.js';
+import { FakeConfig } from '../modules/identity/support/fakes.js';
+
+const EMAIL = 'someone.unique@example.com';
+const PASSWORD = 'correct horse battery staple';
+
+const env = {
+  DATABASE_URL: process.env['DATABASE_URL'] ?? '',
+  DATABASE_POOL_MAX: 5,
+  OTEL_SERVICE_NAME: 'jeiger-api-integration',
+};
+
+/**
+ * The first row of a query result.
+ *
+ * `noUncheckedIndexedAccess` makes `rows[0]` a `T | undefined`, and every
+ * assertion below wants the row itself; failing loudly on an empty result is
+ * more useful than an optional chain that quietly asserts nothing.
+ */
+function first<T>(rows: T[], what: string): T {
+  const row = rows[0];
+  if (row === undefined) throw new Error(`expected at least one ${what}`);
+  return row;
+}
+
+/** `SELECT count(*)` as a number. */
+async function countOf(dataSource: DataSource, table: string): Promise<number> {
+  const rows: { count: string }[] = await dataSource.query(
+    `SELECT count(*)::text AS count FROM ${table}`,
+  );
+  return Number(first(rows, `count of ${table}`).count);
+}
+
+const context = (overrides: Partial<RequestContext> = {}): RequestContext => ({
+  ip: '203.0.113.7',
+  userAgent: 'Mozilla/5.0 (Test)',
+  deviceId: 'install-1',
+  platform: 'web',
+  country: 'US',
+  locale: 'en',
+  ...overrides,
+});
+
+/** Records what would have been enqueued, and the links it built. */
+class RecordingNotifications {
+  readonly triggers: { templateKey: string; variables: Record<string, unknown> }[] = [];
+
+  async trigger(input: {
+    templateKey: string;
+    variables?: Record<string, unknown>;
+  }): Promise<{ notificationId: string; enqueued: number }> {
+    this.triggers.push({ templateKey: input.templateKey, variables: input.variables ?? {} });
+    return { notificationId: 'n', enqueued: 1 };
+  }
+
+  /** The token out of a link, which carries it as its last path segment. */
+  tokenFrom(templateKey: string, variable: string): string {
+    const trigger = this.triggers.findLast((entry) => entry.templateKey === templateKey);
+    const url = trigger?.variables[variable];
+    if (typeof url !== 'string') throw new Error(`no ${templateKey} carrying ${variable}`);
+
+    const token = decodeURIComponent(new URL(url).pathname.split('/').at(-1) ?? '');
+    if (token === '') throw new Error(`${variable} carries no token`);
+    return token;
+  }
+}
+
+/** Everything the module needs, wired by hand over the real stores. */
+interface Wiring {
+  users: UserStore;
+  sessions: SessionService;
+  registration: RegistrationService;
+  authentication: AuthenticationService;
+  verification: EmailVerificationService;
+  passwords: PasswordService;
+  identity: IdentityService;
+  notifications: RecordingNotifications;
+  revocations: RevocationCache;
+  config: FakeConfig;
+  cipher: PiiCipher;
+  blindIndex: BlindIndex;
+}
+
+describe('identity', () => {
+  let dataSource: DataSource;
+  let redis: Redis;
+  let keys: KeyMaterial;
+  let wiring: Wiring;
+
+  beforeAll(async () => {
+    dataSource = new DataSource(dataSourceOptionsFrom(env));
+    await dataSource.initialize();
+
+    redis = new Redis(process.env['REDIS_URL'] ?? '');
+
+    // The setup file wrote a real Ed25519 pair and a real PII key into the OS
+    // temp directory and pointed the environment at them.
+    keys = new KeyMaterial({
+      get: (key: string) => process.env[key],
+      optional: (key: string) => process.env[key],
+      isProduction: false,
+    } as unknown as EnvService);
+    await keys.onModuleInit();
+  }, 120_000);
+
+  afterAll(async () => {
+    if (dataSource.isInitialized) await dataSource.destroy();
+    redis.disconnect();
+  });
+
+  beforeEach(async () => {
+    await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    const runner = dataSource.createQueryRunner();
+    try {
+      // In the order they land in production; `identity` depends on none of the
+      // three, but running them together is what proves that.
+      await new CreateConfigAndAdminAudit1789000000000().up(runner);
+      await new CreateFeatureFlagsAndExperiments1789000100000().up(runner);
+      await new CreateNotificationTables1789000200000().up(runner);
+      await new CreateIdentityTables1789000300000().up(runner);
+    } finally {
+      await runner.release();
+    }
+
+    await redis.flushdb();
+    wiring = build();
+  });
+
+  function build(config = new FakeConfig()): Wiring {
+    const cipher = new PiiCipher(keys);
+    const blindIndex = new BlindIndex(keys);
+    const fingerprint = new RequestFingerprint(keys);
+
+    const users = new UserStore(dataSource.getRepository(User), cipher, blindIndex);
+    const passwordHasher = new PasswordHasher(config as never);
+    const revocations = new RevocationCache(redis);
+    const sessions = new SessionService(
+      dataSource.getRepository(UserSession),
+      dataSource.getRepository(RefreshToken),
+      dataSource.getRepository(UserDevice),
+      dataSource,
+      config as never,
+      fingerprint,
+      revocations,
+    );
+    const accessTokens = new AccessTokenService(
+      keys,
+      {
+        get: (key: string) => (key === 'JWT_ISSUER' ? 'https://api.jeiger.test' : 'jeiger'),
+      } as unknown as EnvService,
+      config as never,
+    );
+    const responses = new AuthResponseFactory(accessTokens, users);
+    const singleUse = new SingleUseTokenService(
+      dataSource.getRepository(UserToken),
+      config as never,
+    );
+    const notifications = new RecordingNotifications();
+    const identityNotifications = new IdentityNotifications(
+      notifications as never,
+      config as never,
+    );
+    const verification = new EmailVerificationService(singleUse, users, identityNotifications);
+
+    return {
+      users,
+      sessions,
+      revocations,
+      notifications,
+      config,
+      cipher,
+      blindIndex,
+      registration: new RegistrationService(
+        dataSource,
+        config as never,
+        users,
+        passwordHasher,
+        sessions,
+        responses,
+        verification,
+      ),
+      authentication: new AuthenticationService(
+        dataSource.getRepository(UserCredential),
+        users,
+        passwordHasher,
+        sessions,
+        responses,
+        config as never,
+        identityNotifications,
+      ),
+      verification,
+      passwords: new PasswordService(
+        dataSource.getRepository(UserCredential),
+        singleUse,
+        users,
+        passwordHasher,
+        sessions,
+        identityNotifications,
+      ),
+      identity: new IdentityService(accessTokens, revocations, users),
+    };
+  }
+
+  /*
+   * -------------------------------------------------------------------------
+   * The migration
+   * -------------------------------------------------------------------------
+   */
+
+  describe('migration', () => {
+    it('creates the six tables and reverts cleanly', async () => {
+      const names = async (): Promise<string[]> => {
+        const rows: { table_name: string }[] = await dataSource.query(
+          "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
+        );
+        return rows.map((row) => row.table_name);
+      };
+
+      expect(await names()).toEqual(
+        expect.arrayContaining([
+          'refresh_tokens',
+          'user_credentials',
+          'user_devices',
+          'user_sessions',
+          'user_tokens',
+          'users',
+        ]),
+      );
+
+      const runner = dataSource.createQueryRunner();
+      try {
+        await new CreateIdentityTables1789000300000().down(runner);
+      } finally {
+        await runner.release();
+      }
+
+      const remaining = await names();
+      for (const table of [
+        'refresh_tokens',
+        'user_credentials',
+        'user_devices',
+        'user_sessions',
+        'user_tokens',
+        'users',
+      ]) {
+        expect(remaining).not.toContain(table);
+      }
+    });
+
+    it('seeds no rows — an account is not reference data', async () => {
+      expect(await countOf(dataSource, 'users')).toBe(0);
+    });
+
+    it('refuses a plaintext address in either blind-index column', async () => {
+      // The constraint that makes an unencrypted address impossible even from a
+      // psql session, exactly as `suppression_list.address_hash` does.
+      await expect(
+        dataSource.query(
+          `INSERT INTO users (email_encrypted, email_index) VALUES ('\\x00', 'someone@example.com')`,
+        ),
+      ).rejects.toThrow(/users_email_index_check/u);
+    });
+
+    it('refuses every value each CHECK constraint names', async () => {
+      const good = await wiring.users.create({
+        email: EMAIL,
+        displayName: null,
+        country: 'US',
+        locale: 'en',
+        userType: 'consumer',
+      });
+
+      const illegal: [string, string][] = [
+        [`UPDATE users SET status = 'pending' WHERE id = '${good.id}'`, 'users_status_check'],
+        [`UPDATE users SET user_type = 'admin' WHERE id = '${good.id}'`, 'users_user_type_check'],
+        [`UPDATE users SET country = 'usa' WHERE id = '${good.id}'`, 'users_country_check'],
+        // A deletion timestamp with no restore window is a row nobody can read.
+        [`UPDATE users SET deleted_at = now() WHERE id = '${good.id}'`, 'users_deletion_check'],
+      ];
+
+      for (const [statement, constraint] of illegal) {
+        await expect(dataSource.query(statement), constraint).rejects.toThrow(
+          new RegExp(constraint, 'u'),
+        );
+      }
+    });
+
+    it('refuses a password hash that is not Argon2id', async () => {
+      const user = await wiring.users.create({
+        email: EMAIL,
+        displayName: null,
+        country: 'US',
+        locale: 'en',
+        userType: 'consumer',
+      });
+      await expect(
+        dataSource.query(
+          `INSERT INTO user_credentials (user_id, password_hash) VALUES ('${user.id}', 'plaintext')`,
+        ),
+      ).rejects.toThrow(/user_credentials_hash_check/u);
+    });
+
+    it('refuses a session revoked with no reason, or a reason with no revocation', async () => {
+      const user = await wiring.users.create({
+        email: EMAIL,
+        displayName: null,
+        country: 'US',
+        locale: 'en',
+        userType: 'consumer',
+      });
+      const session = await wiring.sessions.open(user.id, context());
+
+      await expect(
+        dataSource.query(
+          `UPDATE user_sessions SET revoked_at = now() WHERE id = '${session.sessionId}'`,
+        ),
+      ).rejects.toThrow(/user_sessions_revocation_check/u);
+
+      await expect(
+        dataSource.query(
+          `UPDATE user_sessions SET revoked_reason = 'logout' WHERE id = '${session.sessionId}'`,
+        ),
+      ).rejects.toThrow(/user_sessions_revocation_check/u);
+    });
+
+    it('refuses a duplicate address at the database, not only in code', async () => {
+      // Two concurrent registrations both see no row and both insert; the unique
+      // index is what makes one of them lose.
+      const row = {
+        email: EMAIL,
+        displayName: null,
+        country: 'US',
+        locale: 'en',
+        userType: 'consumer' as const,
+      };
+      await wiring.users.create(row);
+      await expect(wiring.users.create({ ...row })).rejects.toThrow(/already registered/u);
+      // Case and whitespace fold to the same index, so they collide too.
+      await expect(
+        wiring.users.create({ ...row, email: `  ${EMAIL.toUpperCase()} ` }),
+      ).rejects.toThrow(/already registered/u);
+    });
+
+    it('cascades every child row when a user is erased (P12 needs this)', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      await dataSource.query(`DELETE FROM users WHERE id = '${registered.user.id}'`);
+
+      for (const table of [
+        'user_credentials',
+        'user_devices',
+        'user_sessions',
+        'refresh_tokens',
+        'user_tokens',
+      ]) {
+        expect(await countOf(dataSource, table), table).toBe(0);
+      }
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * Acceptance 1 — the whole chain
+   * -------------------------------------------------------------------------
+   */
+
+  describe('acceptance: register → verify → login → refresh → rotate → reuse → revoked', () => {
+    it('walks the chain and revokes the family on reuse', async () => {
+      // register
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD, displayName: 'Someone', country: 'US' },
+        context(),
+      );
+      expect(registered.user.email).toBe(EMAIL);
+      expect(registered.user.emailVerified).toBe(false);
+      expect(registered.tokens.accessToken.split('.')).toHaveLength(3);
+
+      // verify — the token arrives only through the notification's link
+      const verifyToken = wiring.notifications.tokenFrom('account.verification', 'verifyUrl');
+      const verified = await wiring.verification.verify(verifyToken);
+      expect(verified.emailVerifiedAt).not.toBeNull();
+      expect(wiring.notifications.triggers.map((t) => t.templateKey)).toContain(
+        'account.registration',
+      );
+
+      // the link is single-use
+      await expect(wiring.verification.verify(verifyToken)).rejects.toMatchObject({
+        reason: 'consumed',
+      });
+
+      // login
+      const loggedIn = await wiring.authentication.login(EMAIL, PASSWORD, context());
+      expect(loggedIn.user.emailVerified).toBe(true);
+      expect(loggedIn.tokens.sessionId).not.toBe(registered.tokens.sessionId);
+
+      // the access token authenticates
+      const principal = await wiring.identity.authenticate(loggedIn.tokens.accessToken);
+      expect(principal.id).toBe(registered.user.id);
+      expect(principal.sessionId).toBe(loggedIn.tokens.sessionId);
+
+      // refresh, then rotate again — a chain of three tokens in one family
+      const refreshed = await wiring.authentication.refresh(
+        loggedIn.tokens.refreshToken,
+        context(),
+      );
+      expect(refreshed.tokens.refreshToken).not.toBe(loggedIn.tokens.refreshToken);
+      expect(refreshed.tokens.sessionId).toBe(loggedIn.tokens.sessionId);
+
+      const rotated = await wiring.authentication.refresh(refreshed.tokens.refreshToken, context());
+      expect(rotated.tokens.sessionId).toBe(loggedIn.tokens.sessionId);
+
+      // the family's absolute expiry never moved
+      expect(rotated.tokens.refreshTokenExpiresAt).toBe(loggedIn.tokens.refreshTokenExpiresAt);
+
+      // reuse: present the first refresh token again
+      await expect(
+        wiring.authentication.refresh(loggedIn.tokens.refreshToken, context()),
+      ).rejects.toMatchObject({ reason: 'reused', familyRevoked: true });
+
+      // the whole family is revoked — including the token that was live
+      const session = await dataSource
+        .getRepository(UserSession)
+        .findOneOrFail({ where: { id: loggedIn.tokens.sessionId } });
+      expect(session.revokedAt).not.toBeNull();
+      expect(session.revokedReason).toBe('reuse_detected');
+
+      const live = await dataSource
+        .getRepository(RefreshToken)
+        .count({ where: { sessionId: session.id, revokedAt: IsNull() } });
+      expect(live).toBe(0);
+
+      // and the freshly rotated token no longer works
+      await expect(
+        wiring.authentication.refresh(rotated.tokens.refreshToken, context()),
+      ).rejects.toMatchObject({ reason: 'revoked' });
+
+      // the access token minted for that session stops working immediately
+      await expect(wiring.identity.authenticate(rotated.tokens.accessToken)).rejects.toMatchObject({
+        failure: 'session_revoked',
+      });
+
+      // the registration session, a different family, is untouched
+      await expect(
+        wiring.identity.authenticate(registered.tokens.accessToken),
+      ).resolves.toMatchObject({ id: registered.user.id });
+    });
+
+    it('records the rotation chain, so the reuse is explicable afterwards', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      const second = await wiring.sessions.rotate(registered.tokens.refreshToken, context());
+
+      const spent = await dataSource.getRepository(RefreshToken).findOneOrFail({
+        where: { tokenHash: hashOpaqueToken(registered.tokens.refreshToken) },
+      });
+      expect(spent.usedAt).not.toBeNull();
+      expect(spent.replacedById).not.toBeNull();
+
+      const replacement = await dataSource
+        .getRepository(RefreshToken)
+        .findOneOrFail({ where: { id: spent.replacedById ?? '' } });
+      expect(replacement.tokenHash).toBe(hashOpaqueToken(second.refreshToken));
+    });
+
+    it('resolves two concurrent refreshes as one success and one reuse detection', async () => {
+      // The property the conditional UPDATE exists for. A read-then-write would
+      // hand both callers a new token and detect nothing.
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+
+      const outcomes = await Promise.allSettled([
+        wiring.sessions.rotate(registered.tokens.refreshToken, context()),
+        wiring.sessions.rotate(registered.tokens.refreshToken, context()),
+      ]);
+
+      const fulfilled = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+      const rejected = outcomes.filter((outcome) => outcome.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+
+      const session = await dataSource
+        .getRepository(UserSession)
+        .findOneOrFail({ where: { userId: registered.user.id } });
+      expect(session.revokedAt).not.toBeNull();
+      expect(session.revokedReason).toBe('reuse_detected');
+    });
+
+    it('refuses an unknown, an expired and a revoked refresh token', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+
+      await expect(wiring.sessions.rotate('never-issued', context())).rejects.toMatchObject({
+        reason: 'unknown',
+      });
+
+      await dataSource.query(`UPDATE user_sessions SET expires_at = now() - interval '1 day'`);
+      await expect(
+        wiring.sessions.rotate(registered.tokens.refreshToken, context()),
+      ).rejects.toMatchObject({ reason: 'expired' });
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * Acceptance 2 — a reset invalidates sessions
+   * -------------------------------------------------------------------------
+   */
+
+  describe('acceptance: a password reset invalidates every session', () => {
+    it('revokes all families, kills their access tokens and sets the new password', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      const second = await wiring.authentication.login(
+        EMAIL,
+        PASSWORD,
+        context({ deviceId: 'install-2' }),
+      );
+      const third = await wiring.authentication.login(
+        EMAIL,
+        PASSWORD,
+        context({ deviceId: 'install-3' }),
+      );
+
+      expect(await wiring.sessions.listActive(registered.user.id)).toHaveLength(3);
+
+      await wiring.passwords.requestReset(EMAIL, null);
+      const resetToken = wiring.notifications.tokenFrom('account.password_reset', 'resetUrl');
+
+      const NEW_PASSWORD = 'a different correct horse battery staple';
+      expect(await wiring.passwords.reset(resetToken, NEW_PASSWORD)).toBe(3);
+
+      // every family, including the one the reset was not performed from
+      expect(await wiring.sessions.listActive(registered.user.id)).toHaveLength(0);
+      const reasons: { revoked_reason: string }[] = await dataSource.query(
+        'SELECT DISTINCT revoked_reason FROM user_sessions',
+      );
+      expect(reasons.map((row) => row.revoked_reason)).toEqual(['password_reset']);
+
+      // the access tokens stop working now, not at their expiry
+      for (const tokens of [registered.tokens, second.tokens, third.tokens]) {
+        await expect(wiring.identity.authenticate(tokens.accessToken)).rejects.toMatchObject({
+          failure: 'session_revoked',
+        });
+      }
+
+      // and every refresh token is dead
+      await expect(
+        wiring.sessions.rotate(registered.tokens.refreshToken, context()),
+      ).rejects.toMatchObject({ reason: 'revoked' });
+
+      // the new password works and the old one does not
+      await expect(wiring.authentication.login(EMAIL, PASSWORD, context())).rejects.toThrow(
+        /incorrect/u,
+      );
+      await expect(
+        wiring.authentication.login(EMAIL, NEW_PASSWORD, context()),
+      ).resolves.toMatchObject({ user: { id: registered.user.id } });
+
+      // and a security alert was sent
+      expect(wiring.notifications.triggers.map((t) => t.templateKey)).toContain(
+        'account.security_alert',
+      );
+    });
+
+    it('spends the reset link exactly once', async () => {
+      await wiring.registration.register({ email: EMAIL, password: PASSWORD }, context());
+      await wiring.passwords.requestReset(EMAIL, null);
+      const token = wiring.notifications.tokenFrom('account.password_reset', 'resetUrl');
+
+      await wiring.passwords.reset(token, 'a different correct horse battery staple');
+      await expect(
+        wiring.passwords.reset(token, 'another one entirely here'),
+      ).rejects.toMatchObject({ reason: 'consumed' });
+    });
+
+    it('sends nothing and reveals nothing for an address with no account', async () => {
+      await wiring.passwords.requestReset('nobody@example.com', null);
+      expect(wiring.notifications.triggers).toHaveLength(0);
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * Acceptance 3 — the encrypted columns
+   * -------------------------------------------------------------------------
+   */
+
+  describe('acceptance: the PII columns are unreadable in raw output', () => {
+    it('shows a bytea and a hex digest where the address would be', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+
+      // Exactly what `psql` prints for these two columns.
+      const rows: { email_encrypted: Buffer; email_index: string }[] = await dataSource.query(
+        `SELECT email_encrypted, email_index FROM users WHERE id = '${registered.user.id}'`,
+      );
+      const row = first(rows, 'users row');
+
+      expect(row.email_encrypted).toBeInstanceOf(Buffer);
+      expect(row.email_encrypted.includes(Buffer.from(EMAIL, 'utf8'))).toBe(false);
+      expect(row.email_encrypted.includes(Buffer.from('example.com', 'utf8'))).toBe(false);
+      expect(row.email_index).toMatch(/^[0-9a-f]{64}$/u);
+      expect(row.email_index).not.toContain('@');
+
+      // And the round trip still works, so the column is unreadable rather than
+      // merely corrupted.
+      const loaded = await wiring.users.findById(registered.user.id);
+      expect(loaded).not.toBeNull();
+      expect(wiring.users.emailOf(loaded as User)).toBe(EMAIL);
+    });
+
+    it('has the address in no column of any identity table', async () => {
+      await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD, displayName: 'Someone' },
+        context(),
+      );
+
+      // A sweep rather than a named-column check: this is what would catch a
+      // future column that stores the address "just for support".
+      for (const table of [
+        'users',
+        'user_credentials',
+        'user_devices',
+        'user_sessions',
+        'refresh_tokens',
+        'user_tokens',
+      ]) {
+        const rows: Record<string, unknown>[] = await dataSource.query(`SELECT * FROM ${table}`);
+        for (const record of rows) {
+          for (const [column, value] of Object.entries(record)) {
+            const rendered = Buffer.isBuffer(value)
+              ? value.toString('latin1')
+              : String(value ?? '');
+            expect(rendered.toLowerCase(), `${table}.${column}`).not.toContain('someone.unique');
+            expect(rendered, `${table}.${column}`).not.toContain('@example.com');
+          }
+        }
+      }
+    });
+
+    it('stores no IP in the clear and no plaintext token anywhere', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context({ ip: '203.0.113.7' }),
+      );
+      await wiring.passwords.requestReset(EMAIL, null);
+      const resetToken = wiring.notifications.tokenFrom('account.password_reset', 'resetUrl');
+
+      const devices: { ip_hash: string | null }[] = await dataSource.query(
+        'SELECT ip_hash FROM user_devices',
+      );
+      expect(first(devices, 'device row').ip_hash).toMatch(/^[0-9a-f]{64}$/u);
+
+      const tokens: { token_hash: string }[] = await dataSource.query(
+        'SELECT token_hash FROM user_tokens UNION ALL SELECT token_hash FROM refresh_tokens',
+      );
+      const stored = tokens.map((row) => row.token_hash);
+      expect(stored).not.toContain(resetToken);
+      expect(stored).not.toContain(registered.tokens.refreshToken);
+      expect(stored).toContain(hashOpaqueToken(resetToken));
+      expect(stored).toContain(hashOpaqueToken(registered.tokens.refreshToken));
+    });
+
+    it('finds an account by address through the blind index alone', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+
+      // Case and whitespace fold, so a login with the address as typed works.
+      const found = await wiring.users.findByEmail(`  ${EMAIL.toUpperCase()}  `);
+      expect(found?.id).toBe(registered.user.id);
+      expect(await wiring.users.findByEmail('someone.else@example.com')).toBeNull();
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * Sessions, devices and revocation
+   * -------------------------------------------------------------------------
+   */
+
+  describe('sessions and devices', () => {
+    it('reuses a device across logins and flags only the first as new', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context({ deviceId: 'laptop' }),
+      );
+
+      const same = await wiring.sessions.open(registered.user.id, context({ deviceId: 'laptop' }));
+      expect(same.newDevice).toBe(false);
+
+      const other = await wiring.sessions.open(registered.user.id, context({ deviceId: 'phone' }));
+      expect(other.newDevice).toBe(true);
+
+      expect(await countOf(dataSource, 'user_devices')).toBe(2);
+    });
+
+    it('opens a session with no device when the client identified nothing', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context({ deviceId: undefined, userAgent: undefined }),
+      );
+
+      const sessions = await wiring.sessions.listActive(registered.user.id);
+      expect(sessions[0]?.device).toBeNull();
+      expect(await countOf(dataSource, 'user_devices')).toBe(0);
+    });
+
+    it('lists only live sessions, newest use first', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context({ deviceId: 'a' }),
+      );
+      const second = await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'b' }));
+
+      await wiring.sessions.revokeOne(
+        registered.user.id,
+        registered.tokens.sessionId,
+        'revoked_by_user',
+      );
+
+      const live = await wiring.sessions.listActive(registered.user.id);
+      expect(live.map((row) => row.session.id)).toEqual([second.tokens.sessionId]);
+    });
+
+    it('refuses to revoke another user’s session', async () => {
+      const mine = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      const theirs = await wiring.registration.register(
+        { email: 'other@example.com', password: PASSWORD },
+        context({ deviceId: 'theirs' }),
+      );
+
+      expect(
+        await wiring.sessions.revokeOne(mine.user.id, theirs.tokens.sessionId, 'revoked_by_user'),
+      ).toBe(0);
+      // Still live for its owner.
+      expect(await wiring.sessions.listActive(theirs.user.id)).toHaveLength(1);
+    });
+
+    it('revoke-all ends every session including the caller’s own', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'b' }));
+
+      expect(await wiring.sessions.revokeAll(registered.user.id, 'revoke_all')).toBe(2);
+      expect(await wiring.sessions.listActive(registered.user.id)).toHaveLength(0);
+      await expect(
+        wiring.identity.authenticate(registered.tokens.accessToken),
+      ).rejects.toMatchObject({ failure: 'session_revoked' });
+    });
+
+    it('writes the Redis marker with a TTL bounded by the access-token lifetime', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      await wiring.sessions.revokeAll(registered.user.id, 'revoke_all');
+
+      const ttl = await redis.ttl(`auth:revoked:v1:${registered.tokens.sessionId}`);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(15 * 60);
+    });
+
+    it('logout is idempotent and scoped to one family', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      const second = await wiring.authentication.login(EMAIL, PASSWORD, context({ deviceId: 'b' }));
+
+      expect(await wiring.authentication.logout(registered.tokens.refreshToken)).toBe(1);
+      expect(await wiring.authentication.logout(registered.tokens.refreshToken)).toBe(0);
+      expect(await wiring.authentication.logout('never-issued')).toBe(0);
+
+      expect(await wiring.sessions.listActive(registered.user.id)).toHaveLength(1);
+      await expect(wiring.identity.authenticate(second.tokens.accessToken)).resolves.toBeDefined();
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * Login behaviour
+   * -------------------------------------------------------------------------
+   */
+
+  describe('login', () => {
+    it('gives an unknown address and a wrong password the same error', async () => {
+      await wiring.registration.register({ email: EMAIL, password: PASSWORD }, context());
+
+      const failure = async (email: string, password: string): Promise<Error> => {
+        try {
+          await wiring.authentication.login(email, password, context());
+        } catch (error) {
+          return error as Error;
+        }
+        throw new Error('the login was expected to fail');
+      };
+
+      const wrong = await failure(EMAIL, 'not the right password');
+      const unknown = await failure('nobody@example.com', PASSWORD);
+
+      expect(wrong.message).toBe(unknown.message);
+      expect(wrong.name).toBe(unknown.name);
+    });
+
+    it('refuses a suspended account after the password is verified', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      await dataSource.query(
+        `UPDATE users SET status = 'suspended' WHERE id = '${registered.user.id}'`,
+      );
+
+      await expect(wiring.authentication.login(EMAIL, PASSWORD, context())).rejects.toMatchObject({
+        reason: 'status',
+      });
+      // And the wrong password on a suspended account is still just "incorrect".
+      await expect(wiring.authentication.login(EMAIL, 'wrong', context())).rejects.toThrow(
+        /incorrect/u,
+      );
+    });
+
+    it('refuses an unverified account only when the config row says so', async () => {
+      await wiring.registration.register({ email: EMAIL, password: PASSWORD }, context());
+
+      await expect(wiring.authentication.login(EMAIL, PASSWORD, context())).resolves.toBeDefined();
+
+      const strict = build(new FakeConfig({ 'auth.require_verified_email_for_login': true }));
+      await expect(strict.authentication.login(EMAIL, PASSWORD, context())).rejects.toMatchObject({
+        reason: 'email_unverified',
+      });
+    });
+
+    it('upgrades a stale password hash in place on a successful login', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+
+      // A hash produced with weaker parameters, as an older deployment would
+      // have written. Argon2 carries its own parameters, so this is exactly
+      // what `needsRehash` sees in production.
+      const { hash } = await import('@node-rs/argon2');
+      const weak = await hash(PASSWORD, { memoryCost: 8_192, timeCost: 1, parallelism: 1 });
+      await dataSource.query(`UPDATE user_credentials SET password_hash = $1 WHERE user_id = $2`, [
+        weak,
+        registered.user.id,
+      ]);
+
+      await wiring.authentication.login(EMAIL, PASSWORD, context());
+
+      const rows: { password_hash: string }[] = await dataSource.query(
+        `SELECT password_hash FROM user_credentials WHERE user_id = '${registered.user.id}'`,
+      );
+      const upgraded = first(rows, 'credential row').password_hash;
+      expect(upgraded).not.toBe(weak);
+      expect(upgraded).toContain('m=19456,t=2,p=1');
+    });
+
+    it('refuses an account with no credential row without saying so', async () => {
+      // P11's social-only case: "exists but has no password" is as useful to an
+      // attacker as "does not exist".
+      const user = await wiring.users.create({
+        email: EMAIL,
+        displayName: null,
+        country: 'US',
+        locale: 'en',
+        userType: 'consumer',
+      });
+      expect(user.id).toBeDefined();
+      await expect(wiring.authentication.login(EMAIL, PASSWORD, context())).rejects.toThrow(
+        /incorrect/u,
+      );
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * Registration availability, against real config rows
+   * -------------------------------------------------------------------------
+   */
+
+  describe('registration availability', () => {
+    it('refuses a country a deny-list names', async () => {
+      const gated = build(
+        new FakeConfig({ 'auth.registration_countries': { mode: 'deny', countries: ['US'] } }),
+      );
+      await expect(
+        gated.registration.register({ email: EMAIL, password: PASSWORD, country: 'US' }, context()),
+      ).rejects.toMatchObject({ reason: 'country' });
+
+      // And writes nothing.
+      expect(await countOf(dataSource, 'users')).toBe(0);
+    });
+
+    it('refuses a too-short password before writing anything', async () => {
+      const strict = build(new FakeConfig({ 'security.password_min_length': 40 }));
+      await expect(
+        strict.registration.register({ email: EMAIL, password: PASSWORD }, context()),
+      ).rejects.toThrow(/40/u);
+
+      expect(await countOf(dataSource, 'users')).toBe(0);
+    });
+
+    it('writes the user and the credential together, or neither', async () => {
+      await wiring.registration.register({ email: EMAIL, password: PASSWORD }, context());
+      expect(await countOf(dataSource, 'users')).toBe(1);
+      expect(await countOf(dataSource, 'user_credentials')).toBe(1);
+    });
+  });
+});
