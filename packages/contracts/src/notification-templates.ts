@@ -150,6 +150,33 @@ const accountTemplates = [
     placeholder: false,
   }),
   define({
+    key: 'account.data_export_ready',
+    category: 'account',
+    description:
+      'A requested GDPR/CCPA data export has been built and can be downloaded until it expires ' +
+      '(AUTH-6).',
+    // Feature map §32 does not list it, and PRD AUTH-6 requires "a signed,
+    // expiring download" — a download nobody is told about is not one. Added by
+    // P12, the prompt that fires it.
+    source: 'PRD AUTH-6 ("GDPR/CCPA data export"); P12 prompt ("signed, expiring download")',
+    channels: ['email'],
+    variables: ['displayName', 'downloadUrl', 'expiresAt'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.recovery_request',
+    category: 'account',
+    description:
+      'Acknowledges a support-assisted account recovery request, without confirming whether the ' +
+      'identifier matched an account.',
+    source: 'Feature map §1 ("Account recovery via support"); P12 prompt',
+    channels: ['email'],
+    variables: ['referenceId'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
     key: 'account.billing_failure',
     category: 'account',
     description: 'A subscription payment was declined and the plan is at risk.',

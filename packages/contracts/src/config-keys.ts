@@ -36,6 +36,7 @@ import {
   PASSWORD_MIN_LENGTH_FLOOR,
   RegistrationCountryRuleSchema,
 } from './identity.js';
+import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { CurrencyCodeSchema } from './primitives.js';
@@ -1229,6 +1230,185 @@ const securityKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Second factors — `AUTH-4`, feature map §1 ("Two-factor authentication",
+ * "Passkeys / biometric"). P12.
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The WebAuthn relying party.
+ *
+ * Three values, and every one of them has to match what the browser sees.
+ * `rpId` is the *registrable domain* a passkey is scoped to; `origins` is the
+ * exact set of origins an assertion may come from. Both are left **empty by
+ * default and derived from `notification.web_base_url`**, which is the origin
+ * every other user-facing link is already built on — so a fresh deployment and
+ * a preview environment work with no extra configuration, and a deployment that
+ * serves the app from a second domain (or from a mobile app with an
+ * `android:apk-key-hash:` origin) states it here.
+ *
+ * Changing `rpId` after passkeys exist **invalidates every one of them** — a
+ * credential is bound to the domain that created it and no authenticator will
+ * release it to another. That is why it is one field with one meaning rather
+ * than something inferred per request, and why the description says so out loud.
+ */
+const WebAuthnConfigSchema = z
+  .object({
+    /** What the authenticator's prompt calls this site. Empty → `site.name`. */
+    rpName: z.string().max(100),
+    /** Registrable domain, no scheme and no port. Empty → derived. */
+    rpId: z.string().max(253),
+    /** Exact origins an assertion may come from. Empty → derived. */
+    origins: z.array(z.string().min(1).max(2_048)).max(20),
+  })
+  .strict();
+
+const mfaKeys = [
+  define({
+    key: 'auth.business_2fa',
+    schema: TwoFactorPolicySchema,
+    // `optional`. PRD AUTH-4 offers both and names neither as the default, and
+    // this is the reversible one: turning it on later prompts every business
+    // account to enrol at its next sign-in, while shipping `required` would
+    // lock out every business account created before anyone could enrol.
+    // Recorded as PRD §12 question 24.
+    default: 'optional' as const,
+    scope: 'brand',
+    source:
+      'PRD AUTH-4 ("optional or enforced for business accounts"); P12 prompt names the key — ADR-019 working default',
+    description:
+      'Whether business and organizer accounts must hold a second factor. Consumer accounts ' +
+      'are always optional (PRD AUTH-4); internal admin roles are governed by ' +
+      'security.mfa_required_for_internal_roles.',
+  }),
+  define({
+    key: 'auth.passkeys_enabled',
+    schema: z.boolean(),
+    // On. Unlike a CAPTCHA or an OAuth provider, a passkey needs no key
+    // material, no vendor account and no client-side secret — the relying party
+    // below is derived — so an enabled default is a capability that works, not
+    // a broken button. Feature map §1's "Enable passkey providers" is the
+    // switch that turns it *off*, which is what this row is for.
+    default: true,
+    scope: 'brand',
+    source: 'PRD AUTH-4 ("passkeys/biometrics"); feature map §1 ("Enable passkey providers")',
+    description: 'Offer WebAuthn passkeys for sign-in and as a second factor.',
+  }),
+  define({
+    key: 'auth.webauthn',
+    schema: WebAuthnConfigSchema,
+    default: { rpName: '', rpId: '', origins: [] },
+    scope: 'brand',
+    source: 'PRD AUTH-4; W3C WebAuthn Level 3 §5.4.2 (relying-party identifier)',
+    description:
+      'WebAuthn relying-party identity. Empty values are derived from notification.web_base_url ' +
+      'and site.name. Changing rpId invalidates every passkey already registered.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Privacy, retention and erasure — `AUTH-6`, `AUTH-8`, PDD §15 Compliance.
+ * Feature map §1 ("Deletion queue, retention config, erasure console"). P12.
+ * ---------------------------------------------------------------------------
+ */
+
+const privacyKeys = [
+  define({
+    key: 'privacy.deletion_restore_window_days',
+    schema: z.int().positive().max(90),
+    // 28, which is the one number in this group the documents actually state
+    // (PRD AUTH-6, PDD §15, CLAUDE.md). It is a row rather than a constant
+    // because retention periods are the thing a regulator changes, and capped
+    // at 90 because "deleted" has to keep meaning something.
+    default: 28,
+    scope: 'region',
+    source: 'PRD AUTH-6 ("28-day restore window"); PDD §15; CLAUDE.md (28-day soft-delete job)',
+    description:
+      'How long a deleted account can still be restored before it is erased from every store.',
+  }),
+  define({
+    key: 'privacy.erasure_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // 03:00 UTC daily. "Nightly" is what CLAUDE.md says and no document gives
+    // an hour; three in the morning is the quietest part of the day in every
+    // region JEIGER launches in and does not collide with the notification
+    // engine's own digest windows. Recorded as PRD §12 question 25.
+    default: '0 3 * * *',
+    scope: 'global',
+    source: 'CLAUDE.md (Background work: nightly soft-delete → hard erasure) — ADR-019 default',
+    description: 'When the erasure sweep runs, as a cron pattern in privacy.erasure_sweep_timezone.',
+  }),
+  define({
+    key: 'privacy.erasure_sweep_timezone',
+    schema: z.string().min(3).max(64),
+    default: 'UTC',
+    scope: 'global',
+    source: 'ADR-019; the timezone half of privacy.erasure_sweep_cron',
+    description: 'IANA timezone the erasure sweep pattern is interpreted in.',
+  }),
+  define({
+    key: 'privacy.erasure_batch_size',
+    schema: z.int().min(1).max(1_000),
+    // 100 accounts per sweep run. An erasure touches four stores per account,
+    // so an unbounded batch is a job that holds a Cassandra and an OpenSearch
+    // connection for as long as the backlog takes; the sweep re-enqueues
+    // itself while there is more, so the only thing this bounds is one run.
+    default: 100,
+    scope: 'global',
+    source: 'ADR-019; PDD §15 (erasure across four stores)',
+    description: 'How many past-window accounts one erasure sweep run erases before rescheduling.',
+  }),
+  define({
+    key: 'privacy.export_download_ttl_hours',
+    schema: z.int().positive().max(720),
+    // 72. The export is the whole account in one file, so its link is the most
+    // valuable URL JEIGER ever emails; three days is long enough to survive a
+    // weekend and a delayed mail queue, and short enough that a link left in an
+    // inbox is not a standing copy of somebody's life. Recorded as PRD §12
+    // question 25.
+    default: 72,
+    scope: 'region',
+    source: 'PRD AUTH-6 ("signed, expiring download") — ADR-019 working default',
+    description: 'How long a completed data export stays downloadable before it is deleted.',
+  }),
+  define({
+    key: 'privacy.export_cooldown_hours',
+    schema: z.int().nonnegative().max(8_760),
+    // 24. GDPR Art. 12(5) permits refusing "manifestly unfounded or excessive"
+    // repeat requests, and an export is a full read of every store for one
+    // account — cheap to ask for, expensive to serve. A day between requests
+    // is invisible to a real subject-access request and stops the endpoint
+    // being an amplifier. Zero disables it.
+    default: 24,
+    scope: 'region',
+    source: 'GDPR Art. 12(5) (repetitive requests); PRD AUTH-6 — ADR-019 working default',
+    description: 'Minimum gap between two data-export requests from one account. 0 means none.',
+  }),
+  define({
+    key: 'privacy.location_history_lawful_basis',
+    schema: z.boolean(),
+    // **False, and this is the important default in this file.** PRD AUTH-8 is
+    // "login/device/location history *where lawful*" and PDD §15 makes it a
+    // per-country flag. Off is the only safe starting point: a country whose
+    // rules nobody has checked yet must not have its users' locations recorded
+    // while somebody checks. It is region-scoped, so enabling it is a decision
+    // taken one jurisdiction at a time — which is what "lawful basis" means.
+    default: false,
+    scope: 'region',
+    source: 'PRD AUTH-8 ("where lawful"); PDD §15 ("lawful-basis flags for location history")',
+    description:
+      'Whether an approximate location (country, region, city) may be stored on this country’s ' +
+      'activity-trail rows. Off means no location is recorded at all, and the row says so.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 export const CONFIG_KEYS = [
   ...rpsKeys,
@@ -1252,6 +1432,8 @@ export const CONFIG_KEYS = [
   ...notificationKeys,
   ...authKeys,
   ...securityKeys,
+  ...mfaKeys,
+  ...privacyKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

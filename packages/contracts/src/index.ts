@@ -22,6 +22,8 @@ export * from './config-keys.js';
 export * from './flags.js';
 export * from './flag-keys.js';
 export * from './identity.js';
+export * from './mfa.js';
+export * from './account-data.js';
 export * from './profile.js';
 export * from './notifications.js';
 export * from './notification-templates.js';

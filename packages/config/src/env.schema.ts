@@ -321,7 +321,7 @@ export const apiEnvSchema = z.object({
   ...gameClientEnv,
 });
 
-/** `api-worker` and `notification-worker`: no HTTP surface, no CORS. */
+/** `notification-worker`: no HTTP surface, no CORS. */
 export const workerEnvSchema = z.object({
   ...serviceEnv,
   ...postgresEnv,
@@ -331,6 +331,31 @@ export const workerEnvSchema = z.object({
   ...paymentsEnv,
   ...messagingEnv,
   ...aiEnv,
+});
+
+/**
+ * `api-worker`: `workerEnvSchema` plus the two groups its jobs actually need.
+ *
+ * A superset rather than a second list, because the two workers are the same
+ * process shape and only their *work* differs. `api-worker` drains the
+ * `AUTH-6` erasure and export queues (P12), and those two jobs are the reason
+ * for both additions:
+ *
+ *  - `authEnv` — a GDPR export contains the subject's own address and number,
+ *    so the job has to *decrypt* the `users` PII columns. That needs
+ *    `PII_ENCRYPTION_KEY_PATH`, and `KeyMaterial` reads the Ed25519 pair
+ *    alongside it at boot.
+ *  - `opensearchEnv` — PDD §15's erasure is "across Postgres, Cassandra, search
+ *    and object store", and a worker that cannot reach the search cluster
+ *    cannot finish the fourth of those.
+ *
+ * `notification-worker` keeps `workerEnvSchema` untouched: it indexes nothing
+ * and decrypts nothing, and demanding a signing key of it would be exactly the
+ * "validating the wrong contract" mistake `worker-entrypoint.ts` warns about.
+ */
+export const apiWorkerEnvSchema = workerEnvSchema.extend({
+  ...authEnv,
+  ...opensearchEnv,
 });
 
 /** `indexer`: reads the stores, writes OpenSearch, touches no money. */
@@ -373,7 +398,7 @@ export const mobileEnvSchema = z.object({
 /** Every deployable's schema, keyed by the name used in infra and CI. */
 export const ENV_SCHEMAS = {
   'api-core': apiEnvSchema,
-  'api-worker': workerEnvSchema,
+  'api-worker': apiWorkerEnvSchema,
   'notification-worker': workerEnvSchema,
   indexer: indexerEnvSchema,
   colyseus: gameEnvSchema,
@@ -387,6 +412,7 @@ export type Deployable = keyof typeof ENV_SCHEMAS;
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+export type ApiWorkerEnv = z.infer<typeof apiWorkerEnvSchema>;
 export type IndexerEnv = z.infer<typeof indexerEnvSchema>;
 export type GameEnv = z.infer<typeof gameEnvSchema>;
 export type WebEnv = z.infer<typeof webEnvSchema>;

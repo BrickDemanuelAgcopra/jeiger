@@ -17,7 +17,10 @@ import {
 /**
  * The Account family in catalogue order: the seven the P09 prompt names, plus
  * `account.password_reset`, which P10 added because PRD AUTH-3 requires a reset
- * and feature map §32's example list happens not to mention it.
+ * and feature map §32's example list happens not to mention it, plus the two
+ * P12 added — `AUTH-6`'s export needs a link to be sent somewhere, and feature
+ * map §1's "Account recovery via support" needs an acknowledgement that does
+ * not confirm whether the identifier matched.
  */
 const ACCOUNT_KEYS = [
   'account.registration',
@@ -26,6 +29,8 @@ const ACCOUNT_KEYS = [
   'account.otp',
   'account.security_alert',
   'account.deletion',
+  'account.data_export_ready',
+  'account.recovery_request',
   'account.billing_failure',
   'account.renewal',
 ];
