@@ -6,6 +6,12 @@
  * communicate through service interfaces or domain events on Redis Streams and
  * never import one another's repositories (CLAUDE.md, Backend).
  *
+ * `InfraModule` comes before `HealthModule` because the readiness probe checks
+ * the store indicators the infra modules provide, and it is the only import
+ * here that reaches outside the process. It registers the global
+ * `IdempotencyInterceptor` as well — the mutating-request protection has to be
+ * in place before any controller that charges a card exists, not after.
+ *
  * Both global guards are registered here rather than in `main.ts` because they
  * have dependencies (`Reflector`, the throttler storage) and so must come from
  * the container. Order matters: Nest runs `APP_GUARD` providers in declaration
@@ -21,11 +27,12 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { EnvModule } from './env/env.module.js';
 import { HealthModule } from './health/health.module.js';
+import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
 @Module({
-  imports: [EnvModule, LoggingModule, ThrottlingModule, HealthModule],
+  imports: [EnvModule, LoggingModule, ThrottlingModule, InfraModule, HealthModule],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },

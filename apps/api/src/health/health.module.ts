@@ -1,5 +1,9 @@
 /**
- * Terminus health checks. Store indicators are added in TASK-005 (P05).
+ * Terminus health checks.
+ *
+ * The four store indicators are provided by their own `@Global()` modules in
+ * `src/infra`, so this module only has to import `TerminusModule` for the
+ * `HealthCheckService` the controller composes them with.
  */
 
 import { Module } from '@nestjs/common';

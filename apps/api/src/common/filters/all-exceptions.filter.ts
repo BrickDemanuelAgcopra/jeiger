@@ -33,6 +33,7 @@ import { ThrottlerException } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 
+import { IdempotencyConflictException } from '../exceptions/idempotency-conflict.exception.js';
 import { ValidationFailedException } from '../exceptions/validation-failed.exception.js';
 
 /** HTTP status → machine-readable code. Anything unlisted is an `internal_error`. */
@@ -54,6 +55,77 @@ const CODE_BY_STATUS: ReadonlyMap<number, ErrorCode> = new Map([
 
 /** What a client is told when the cause must not be disclosed. */
 const OPAQUE_MESSAGE = 'An unexpected error occurred.';
+
+/**
+ * The envelope Terminus produces, `{ status, info, error, details }`.
+ *
+ * A failing `/health/ready` must answer with *this*, not with `ErrorEnvelope`:
+ * the kubelet only reads the status code, but every dashboard and every person
+ * debugging a rolling deploy reads `details` to see which store is down. Losing
+ * that to the generic error mapping would make a readiness failure say only
+ * "service_unavailable".
+ */
+export interface HealthEnvelope {
+  status: string;
+  info: Record<string, { status: string }>;
+  error: Record<string, { status: string }>;
+  details: Record<string, { status: string }>;
+}
+
+function isIndicatorMap(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Recognises a Terminus health result inside a 503, by its four-key shape.
+ *
+ * Exported so the redaction it performs is asserted directly — the thing that
+ * must not regress is that an indicator's failure *message* never reaches a
+ * public endpoint, and that is easier to state as a unit than to provoke by
+ * taking a store down mid-suite.
+ */
+export function healthCheckPayload(exception: unknown): HealthEnvelope | undefined {
+  if (!(exception instanceof HttpException)) return undefined;
+  if (exception.getStatus() !== HttpStatus.SERVICE_UNAVAILABLE) return undefined;
+
+  const payload = exception.getResponse();
+  if (typeof payload !== 'object' || payload === null) return undefined;
+
+  const { status, info, error, details } = payload as Record<string, unknown>;
+  if (typeof status !== 'string') return undefined;
+  if (!isIndicatorMap(info) || !isIndicatorMap(error) || !isIndicatorMap(details)) return undefined;
+
+  return {
+    status,
+    info: statusesOnly(info),
+    error: statusesOnly(error),
+    details: statusesOnly(details),
+  };
+}
+
+/**
+ * Keeps each indicator's `status` and drops everything else.
+ *
+ * `/health/ready` is `@Public()` — the kubelet carries no bearer token — so
+ * whatever it returns is readable by anyone who can reach the ingress. An
+ * indicator's failure message is the driver's, and a driver says things like
+ * `connect ECONNREFUSED 10.0.3.14:5432`. Which store is down is the operational
+ * fact worth publishing; why it is down belongs in the log line this filter
+ * writes alongside.
+ */
+function statusesOnly(indicators: Record<string, unknown>): Record<string, { status: string }> {
+  const result: Record<string, { status: string }> = {};
+  for (const [key, value] of Object.entries(indicators)) {
+    const status =
+      typeof value === 'object' &&
+      value !== null &&
+      typeof (value as { status?: unknown }).status === 'string'
+        ? (value as { status: string }).status
+        : 'down';
+    result[key] = { status };
+  }
+  return result;
+}
 
 interface Mapped {
   status: number;
@@ -127,6 +199,17 @@ function map(exception: unknown): Mapped {
     };
   }
 
+  // A 409 that means "your Idempotency-Key is being used for something else",
+  // not "your write lost a race". Both are 409s, and clients branch on `code`.
+  if (exception instanceof IdempotencyConflictException) {
+    return {
+      status: HttpStatus.CONFLICT,
+      code: 'idempotency_conflict',
+      message: exception.message,
+      fieldErrors: [],
+    };
+  }
+
   if (exception instanceof ThrottlerException) {
     return {
       status: HttpStatus.TOO_MANY_REQUESTS,
@@ -192,6 +275,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = http.getResponse<Response>();
 
     const requestId = typeof request.id === 'string' ? request.id : undefined;
+
+    // A failing readiness probe keeps Terminus's own envelope (see above). The
+    // unredacted result — with each indicator's reason — goes to the log, where
+    // it is correlated by request id and not world-readable.
+    const health = healthCheckPayload(exception);
+    if (health) {
+      this.logger.warn(
+        { health: (exception as HttpException).getResponse(), requestId },
+        'Readiness check failed',
+      );
+      response.status(HttpStatus.SERVICE_UNAVAILABLE).json(health);
+      return;
+    }
+
     const { status, body } = toErrorResponse(exception, requestId);
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {

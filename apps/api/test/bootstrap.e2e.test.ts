@@ -16,6 +16,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApp, SWAGGER_PATH } from '../src/bootstrap.js';
+import type { HealthEnvelope } from '../src/common/filters/all-exceptions.filter.js';
 import { ProbeAppModule } from './support/probe.module.js';
 
 describe('apps/api global configuration', () => {
@@ -39,13 +40,26 @@ describe('apps/api global configuration', () => {
       expect(response.body).toEqual({ status: 'ok' });
     });
 
-    it('answers readiness with the Terminus envelope', async () => {
+    it('reports all four stores and maps their statuses onto the response code', async () => {
+      // Whether the four stores answer depends on whether the developer has
+      // `pnpm infra:up` running, so the assertion is on the two things that are
+      // true either way: every store is named, and a single `down` is what
+      // takes the pod out of the Service. That the app *booted at all* without
+      // its stores is the other half — a store outage must not crash-loop a
+      // pod. The integration suite asserts all four come back `up`.
       const response = await request(server).get('/api/v1/health/ready');
+      const body = response.body as HealthEnvelope;
 
-      expect(response.status).toBe(200);
-      // Empty until the store indicators land in TASK-005; the shape is what
-      // the probe and the dashboards parse, so it is asserted now.
-      expect(response.body).toMatchObject({ status: 'ok', info: {}, error: {}, details: {} });
+      expect(Object.keys(body.details).toSorted()).toEqual([
+        'cassandra',
+        'opensearch',
+        'postgres',
+        'redis',
+      ]);
+
+      const anyDown = Object.values(body.details).some(({ status }) => status === 'down');
+      expect(response.status).toBe(anyDown ? 503 : 200);
+      expect(body.status).toBe(anyDown ? 'error' : 'ok');
     });
   });
 

@@ -10,6 +10,7 @@
  * `development`, so nothing here can enable a development-only affordance.
  */
 
+import { Logger } from '@nestjs/common';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,3 +31,10 @@ process.env['NODE_ENV'] = 'test';
 // logger wired — so its configuration is still exercised — while emitting
 // nothing for a passing run.
 process.env['LOG_LEVEL'] = 'fatal';
+
+// Silence Nest's default console logger for classes constructed outside an
+// application — the infra services log connection state and dead letters, and a
+// passing run would otherwise bury its own assertions. `createApp` immediately
+// calls `app.useLogger(pino)`, which replaces this, so the e2e suites still
+// exercise the real logging configuration.
+Logger.overrideLogger(false);
