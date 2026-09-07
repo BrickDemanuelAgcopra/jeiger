@@ -27,6 +27,7 @@ import { Module } from '@nestjs/common';
 
 import { WorkerEnvModule } from './env/worker-env.module.js';
 import { CassandraModule } from './infra/cassandra/cassandra.module.js';
+import { DataRightsModule } from './infra/data-rights/data-rights.module.js';
 import { DatabaseModule } from './infra/database/database.module.js';
 import { EventBusModule } from './infra/event-bus/event-bus.module.js';
 import { QueueModule } from './infra/queue/queue.module.js';
@@ -47,6 +48,11 @@ import { NotificationModule } from './modules/notification/notification.module.j
     CassandraModule,
     QueueModule,
     EventBusModule,
+    // `AUTH-6`. `NotificationModule` registers a data-rights contributor in its
+    // own `onModuleInit`, so every process that instantiates the module needs
+    // the registry — including this one, which never runs an erasure. Leaving it
+    // out is not a missing capability, it is a container that will not start.
+    DataRightsModule,
     // `ConfigStore` — the worker reads `notification.*`, `site.name` and the
     // provider order through it — and `AuditService`, which nothing here writes
     // but which comes with the module.

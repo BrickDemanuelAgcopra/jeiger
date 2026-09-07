@@ -13,9 +13,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runWorkerPlaceholder, type WorkerRole } from '../src/worker-entrypoint.js';
 
-// `notification-worker` has left this list: P09 gave it a real Nest bootstrap
-// (`src/notification.ts`), so it no longer runs the placeholder at all.
-const ROLES: WorkerRole[] = ['api-worker', 'indexer'];
+// Two roles have left this list: P09 gave `notification-worker` a real Nest
+// bootstrap (`src/notification.ts`) and P12 gave `api-worker` one
+// (`src/worker.ts`), so neither runs the placeholder at all. `indexer` is the
+// last one, until P21.
+const ROLES: WorkerRole[] = ['indexer'];
 
 afterEach(() => {
   vi.useRealTimers();
@@ -37,7 +39,7 @@ describe('runWorkerPlaceholder', () => {
     expect(start.msg).toMatch(/placeholder started/u);
     // The point of the line: whoever finds this process running knows it is
     // deliberate and knows what finishes it.
-    expect(start.msg).toMatch(/TASK-0\d\d|each module registers its own processors/u);
+    expect(start.msg).toMatch(/TASK-0\d\d/u);
 
     // Node passes the signal name as the listener's argument; `process.emit`
     // only does so if it is given one.
@@ -47,13 +49,13 @@ describe('runWorkerPlaceholder', () => {
 
   it.each(['SIGTERM', 'SIGINT'] as const)('resolves on %s and says so', async (signal) => {
     const lines: string[] = [];
-    const running = runWorkerPlaceholder('api-worker', (line) => lines.push(line));
+    const running = runWorkerPlaceholder('indexer', (line) => lines.push(line));
 
     process.emit(signal, signal);
     await expect(running).resolves.toBeUndefined();
 
     const last = JSON.parse(lines.at(-1) ?? '{}') as Record<string, unknown>;
-    expect(last.msg).toBe(`api-worker received ${signal}; exiting.`);
+    expect(last.msg).toBe(`indexer received ${signal}; exiting.`);
   });
 
   it('holds the event loop open until it is signalled, then lets go', async () => {
@@ -73,7 +75,7 @@ describe('runWorkerPlaceholder', () => {
   });
 
   it('leaves a second signal to Node, rather than swallowing it', async () => {
-    const running = runWorkerPlaceholder('api-worker', () => {});
+    const running = runWorkerPlaceholder('indexer', () => {});
     expect(process.listenerCount('SIGTERM')).toBe(1);
 
     process.emit('SIGTERM', 'SIGTERM');

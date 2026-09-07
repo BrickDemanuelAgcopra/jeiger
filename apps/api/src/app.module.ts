@@ -41,6 +41,13 @@
  * from this composition root — which is also why the guard is no longer a
  * placeholder as of P10.
  *
+ * It is imported with `processors: false`, for the same reason
+ * `NotificationModule` is. `api-core` *enqueues* the `AUTH-6` erasure and export
+ * jobs — one `add()` inside the request that caused them — and PDD §16 makes
+ * `api-worker` the deployable that runs them, so an API replica holds neither
+ * BullMQ worker and does not register the nightly schedule for work it would
+ * not drain. `api-worker.module.ts` is the other half.
+ *
  * `ProfileModule` (PDD §4 `profile`) is last, and holds one thing until P18:
  * the `AUTH-5` Date Mode toggle, whose precondition is `Principal.phoneVerified`
  * — a field `IdentityModule` puts on `request.user`, which is why it comes after
@@ -85,7 +92,7 @@ import { ThrottlingModule } from './security/throttling.module.js';
     FlagsModule,
     NotificationModule.forRoot({ processors: false }),
     EntitlementModule,
-    IdentityModule,
+    IdentityModule.forRoot({ processors: false }),
     ProfileModule,
     HealthModule,
   ],

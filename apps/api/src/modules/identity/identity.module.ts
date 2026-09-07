@@ -1,6 +1,6 @@
 /**
- * `modules/identity` — accounts, credentials, sessions (`AUTH-1` email path,
- * `AUTH-3`).
+ * `modules/identity` — accounts, credentials, sessions, second factors and the
+ * `AUTH-6` data rights.
  *
  * `@Global()` for the reason `ConfigModule`, `FlagsModule` and
  * `NotificationModule` are, and more strongly than any of them: the global
@@ -11,9 +11,9 @@
  * from this folder at all.
  *
  * It exports *ports*, not stores. `IdentityService` answers "who is this token"
- * and nothing else; `UserStore`, `SessionService`, the OTP services and the two
- * token services stay inside, because a module that could read `users` would
- * eventually decrypt an address or trust a session row it did not verify.
+ * and nothing else; `UserStore`, `SessionService`, the OTP and MFA services and
+ * the token services stay inside, because a module that could read `users`
+ * would eventually decrypt an address or trust a session row it did not verify.
  * CLAUDE.md, Backend: modules communicate through service interfaces, never
  * another module's repository.
  *
@@ -25,7 +25,32 @@
  * account data: its whole surface is a config lookup and an HTTP POST to a
  * vendor.
  *
- * **Placed after `NotificationModule` in `app.module.ts`.** It triggers four
+ * **`forRoot({ processors })` is the split between two deployables** (P12), and
+ * it is the same arrangement `NotificationModule` uses one layer down. PDD §16
+ * makes `api-worker` a deployable of its own, and CLAUDE.md's background-work
+ * list puts the "28-day soft-delete → hard erasure" sweep there:
+ *
+ *  - `AppModule` imports it with `processors: false` — the services and the
+ *    controllers, where `DataRequestService` and `DeletionService` only
+ *    *enqueue*;
+ *  - `ApiWorkerModule` imports it with `processors: true` — the same graph plus
+ *    the two `@Processor()` classes, the `BullModule.registerQueue` that makes
+ *    them run, and `ErasureScheduler`, which registers the nightly pattern.
+ *
+ * That `registerQueue` is load-bearing and easy to miss: `BullModule.forRootAsync`
+ * registers only the *shared configuration*, while `registerQueue` is what pulls
+ * in the explorer that discovers `@Processor()` classes and constructs a BullMQ
+ * `Worker` for each. Without it the processors are ordinary providers, every job
+ * stays `waiting` forever, and nothing says so.
+ *
+ * **The controllers are registered in both**, and that is deliberate rather
+ * than an oversight: `NestFactory.createApplicationContext` binds no HTTP
+ * server, so a worker instantiates the classes and serves nothing — while
+ * splitting the list would mean two arrays that have to be kept in step by
+ * hand, and the failure mode of getting that wrong is a route that quietly
+ * disappears from `api-core`.
+ *
+ * **Placed after `NotificationModule` in `app.module.ts`.** It triggers seven
  * templates through `NotificationsService`, and both that module and
  * `ConfigModule` (for `ConfigStore`) are `@Global()`, so this one imports
  * neither — the same arrangement one layer down.
@@ -38,9 +63,21 @@
  * outage — it is a deployment that can never work.
  */
 
-import { Global, Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { Global, Module, type DynamicModule, type Provider } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { AdminDataRequestsController } from './account/admin-data-requests.controller.js';
+import { AccountExportService } from './account/account-export.service.js';
+import { DataRequestService } from './account/data-request.service.js';
+import { DeletionService } from './account/deletion.service.js';
+import { ErasureScheduler } from './account/erasure-scheduler.js';
+import { ErasureService } from './account/erasure.service.js';
+import { MeAccountController } from './account/me-account.controller.js';
+import { DataExportProcessor } from './account/processors/data-export.processor.js';
+import { ErasureProcessor } from './account/processors/erasure.processor.js';
+import { ActivityTrailService } from './activity/activity-trail.service.js';
+import { MeActivityController } from './activity/me-activity.controller.js';
 import { AuthController } from './auth.controller.js';
 import { CaptchaGuard } from './captcha/captcha.guard.js';
 import { CaptchaService } from './captcha/captcha.service.js';
@@ -52,15 +89,27 @@ import { PasswordHasher } from './crypto/password-hasher.js';
 import { PiiCipher } from './crypto/pii-cipher.js';
 import { RequestFingerprint } from './crypto/request-fingerprint.js';
 import { EmailVerificationService } from './email-verification.service.js';
+import { DataRequest } from './entities/data-request.entity.js';
 import { UserIdentity } from './entities/user-identity.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { UserCredential } from './entities/user-credential.entity.js';
 import { UserDevice } from './entities/user-device.entity.js';
+import { UserPasskey } from './entities/user-passkey.entity.js';
+import { UserRecoveryCode } from './entities/user-recovery-code.entity.js';
 import { UserSession } from './entities/user-session.entity.js';
 import { UserToken } from './entities/user-token.entity.js';
+import { UserTotp } from './entities/user-totp.entity.js';
 import { User } from './entities/user.entity.js';
 import { IdentityNotifications } from './identity-notifications.service.js';
 import { IdentityService } from './identity.service.js';
+import { MeMfaController } from './mfa/me-mfa.controller.js';
+import { MfaChallengeStore } from './mfa/mfa-challenge.store.js';
+import { MfaController } from './mfa/mfa.controller.js';
+import { MfaService } from './mfa/mfa.service.js';
+import { PasskeyService } from './mfa/passkey.service.js';
+import { RecoveryCodesService } from './mfa/recovery-codes.service.js';
+import { TotpService } from './mfa/totp.service.js';
+import { WebAuthnRelyingParty } from './mfa/webauthn-relying-party.js';
 import { OtpService } from './otp/otp.service.js';
 import { OtpStore } from './otp/otp-store.js';
 import { OtpThrottle } from './otp/otp-throttle.js';
@@ -83,54 +132,117 @@ import { AccessTokenService } from './tokens/access-token.service.js';
 import { SingleUseTokenService } from './tokens/single-use-token.service.js';
 import { UserStore } from './user-store.service.js';
 
+/** The two queues this module drains, and therefore what `api-worker` registers. */
+export const IDENTITY_QUEUE_NAMES = ['erasure', 'data-export'] as const;
+
+/** The classes only the worker instantiates. */
+const PROCESSORS: Provider[] = [ErasureProcessor, DataExportProcessor, ErasureScheduler];
+
+export interface IdentityModuleOptions {
+  /**
+   * Whether this process *drains* the erasure and export queues, or only
+   * enqueues onto them.
+   *
+   * True in `api-worker`; false in `api-core`, which must not hold two BullMQ
+   * workers open — and must not register the nightly schedule for work it does
+   * not drain.
+   */
+  readonly processors: boolean;
+}
+
 @Global()
-@Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      User,
-      UserCredential,
-      UserDevice,
-      UserSession,
-      RefreshToken,
-      UserToken,
-      UserIdentity,
-    ]),
-  ],
-  controllers: [AuthController, PhoneController, OauthController, SessionsController],
-  providers: [
-    KeyMaterial,
-    PiiCipher,
-    BlindIndex,
-    RequestFingerprint,
-    PasswordHasher,
-    AccessTokenService,
-    SingleUseTokenService,
-    RevocationCache,
-    SessionService,
-    UserStore,
-    AuthResponseFactory,
-    IdentityNotifications,
-    RegistrationAvailability,
-    RegistrationService,
-    CaptchaService,
-    CaptchaGuard,
-    OtpStore,
-    OtpThrottle,
-    OtpService,
-    PhoneService,
-    OauthProviderRegistry,
-    OauthStateStore,
-    IdentityLinkStore,
-    OpenIdClientAdapter,
-    // The port, not the class: `OauthService` depends on `OidcClient` so the
-    // linking rules can be tested without a discovery document or a network.
-    { provide: OIDC_CLIENT, useExisting: OpenIdClientAdapter },
-    OauthService,
-    AuthenticationService,
-    EmailVerificationService,
-    PasswordService,
-    IdentityService,
-  ],
-  exports: [IdentityService, CaptchaService],
-})
-export class IdentityModule {}
+@Module({})
+export class IdentityModule {
+  static forRoot(options: IdentityModuleOptions): DynamicModule {
+    return {
+      module: IdentityModule,
+      imports: [
+        TypeOrmModule.forFeature([
+          User,
+          UserCredential,
+          UserDevice,
+          UserSession,
+          RefreshToken,
+          UserToken,
+          UserIdentity,
+          UserTotp,
+          UserPasskey,
+          UserRecoveryCode,
+          DataRequest,
+        ]),
+        // See the header: this is what registers BullModule's explorer, and the
+        // explorer is what turns a `@Processor()` provider into a running worker.
+        ...(options.processors
+          ? [BullModule.registerQueue(...IDENTITY_QUEUE_NAMES.map((name) => ({ name })))]
+          : []),
+      ],
+      controllers: [
+        AuthController,
+        PhoneController,
+        OauthController,
+        SessionsController,
+        MfaController,
+        MeMfaController,
+        MeAccountController,
+        MeActivityController,
+        AdminDataRequestsController,
+      ],
+      providers: [
+        KeyMaterial,
+        PiiCipher,
+        BlindIndex,
+        RequestFingerprint,
+        PasswordHasher,
+        AccessTokenService,
+        SingleUseTokenService,
+        RevocationCache,
+        SessionService,
+        UserStore,
+        AuthResponseFactory,
+        IdentityNotifications,
+        RegistrationAvailability,
+        RegistrationService,
+        CaptchaService,
+        CaptchaGuard,
+        OtpStore,
+        OtpThrottle,
+        OtpService,
+        PhoneService,
+        OauthProviderRegistry,
+        OauthStateStore,
+        IdentityLinkStore,
+        OpenIdClientAdapter,
+        // The port, not the class: `OauthService` depends on `OidcClient` so the
+        // linking rules can be tested without a discovery document or a network.
+        { provide: OIDC_CLIENT, useExisting: OpenIdClientAdapter },
+        OauthService,
+
+        // `AUTH-4`.
+        WebAuthnRelyingParty,
+        MfaChallengeStore,
+        TotpService,
+        PasskeyService,
+        RecoveryCodesService,
+        MfaService,
+
+        // `AUTH-8`, and a dependency of almost everything below it: every
+        // security-relevant path in this module records a line.
+        ActivityTrailService,
+
+        // `AUTH-6`.
+        DeletionService,
+        DataRequestService,
+        AccountExportService,
+        ErasureService,
+
+        AuthenticationService,
+        EmailVerificationService,
+        PasswordService,
+        IdentityService,
+
+        ...(options.processors ? PROCESSORS : []),
+      ],
+      exports: [IdentityService, CaptchaService],
+    };
+  }
+}

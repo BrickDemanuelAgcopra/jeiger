@@ -45,6 +45,8 @@ import { FakeConfig, fakeEnv, realKeyMaterial } from './support/fakes.js';
 
 const USER_ID = '11111111-2222-4333-8444-555555555555';
 const SESSION_ID = '99999999-2222-4333-8444-555555555555';
+/** A `data_requests` row id, for the P12 routes on `AuthController`. */
+const REQUEST_ID = '77777777-2222-4333-8444-555555555555';
 const OTHER_SESSION = '88888888-2222-4333-8444-555555555555';
 const DEVICE_ID = '77777777-2222-4333-8444-555555555555';
 const EMAIL = 'someone@example.com';
@@ -314,6 +316,11 @@ describe('AuthenticationService', () => {
       { build: () => Promise.resolve({ user: {}, tokens: {} }) } as never,
       (options.config ?? new FakeConfig()) as never,
       { sendSecurityAlert } as never,
+      // P12: the MFA gate and the `AUTH-8` trail. `challengeFor` answering null
+      // is "no second factor enrolled", which is what every case in this file
+      // is about — the step-up itself is `mfa.test.ts`.
+      { challengeFor: () => Promise.resolve(null) } as never,
+      { record: () => Promise.resolve() } as never,
     );
 
     return { service, revokeAll, sendSecurityAlert, open };
@@ -400,6 +407,11 @@ describe('AuthenticationService', () => {
       { build: () => Promise.resolve({ user: {}, tokens: {} }) } as never,
       new FakeConfig() as never,
       { sendSecurityAlert } as never,
+      // P12: the MFA gate and the `AUTH-8` trail. `challengeFor` answering null
+      // is "no second factor enrolled", which is what every case in this file
+      // is about — the step-up itself is `mfa.test.ts`.
+      { challengeFor: () => Promise.resolve(null) } as never,
+      { record: () => Promise.resolve() } as never,
     );
 
     await service.login(EMAIL, PASSWORD, context());
@@ -431,6 +443,8 @@ describe('AuthenticationService', () => {
       { build: () => Promise.resolve({ user: {}, tokens: {} }) } as never,
       new FakeConfig() as never,
       { sendSecurityAlert: () => Promise.resolve() } as never,
+      { challengeFor: () => Promise.resolve(null) } as never,
+      { record: () => Promise.resolve() } as never,
     );
 
     // The old hash still verifies; the next sign-in tries the upgrade again.
@@ -466,6 +480,19 @@ describe('AuthController', () => {
         requestReset: vi.fn((_email: string, _ipHash: string | null) => Promise.resolve()),
         reset: vi.fn(() => Promise.resolve(3)),
       },
+      // P12: `AUTH-6`'s restore and recovery routes live on this controller
+      // because both are reached without a session.
+      deletion: {
+        restore: vi.fn(() => Promise.resolve({ userId: USER_ID })),
+      },
+      requests: {
+        recordRecoveryRequest: vi.fn(() => Promise.resolve({ id: REQUEST_ID })),
+      },
+      notifications: {
+        sendRecoveryAcknowledgement: vi.fn((_email: string, _reference: string) =>
+          Promise.resolve(),
+        ),
+      },
       ...overrides,
     };
 
@@ -476,6 +503,9 @@ describe('AuthController', () => {
       services.passwords as never,
       new UserStore({} as never, cipher, blindIndex),
       fingerprint,
+      services.deletion as never,
+      services.requests as never,
+      services.notifications as never,
     );
     return { controller, services };
   };
@@ -521,7 +551,9 @@ describe('AuthController', () => {
     expect(await controller.resetPassword({ token: 't', password: PASSWORD } as never)).toEqual({
       revoked: 3,
     });
-    expect(await controller.logout({ refreshToken: 'r' } as never)).toEqual({ revoked: 1 });
+    expect(await controller.logout(httpRequest, { refreshToken: 'r' } as never)).toEqual({
+      revoked: 1,
+    });
   });
 
   it('maps every domain failure to its documented status', async () => {

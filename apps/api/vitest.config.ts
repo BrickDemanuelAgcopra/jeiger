@@ -113,10 +113,11 @@ export default defineConfig({
         'src/notification.ts',
         'src/indexer.ts',
         'src/telemetry/otel.ts',
-        // The notification worker's composition root and its one-`await`
-        // entrypoint, for the same reason as `main.ts`: what they wire up is
-        // covered, and what they add is framework assembly.
+        // The two worker composition roots and their one-`await` entrypoints,
+        // for the same reason as `main.ts`: what they wire up is covered, and
+        // what they add is framework assembly.
         'src/notification-worker.module.ts',
+        'src/api-worker.module.ts',
         'src/**/*.module.ts',
         // CLI entrypoints. Like `main.ts` they are a `await run(...)` at module
         // scope; their behaviour is `runDatabaseCli` plus the guard, both of

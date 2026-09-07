@@ -1,0 +1,63 @@
+/**
+ * The composition root of the `api-worker` deployable (PDD §16).
+ *
+ * `worker-entrypoint.ts` said the placeholder would go when "P07-onward's
+ * processors give `api-worker` something to drain". P12 is that prompt: the
+ * `AUTH-6` nightly erasure sweep and the subject-access export builder are work
+ * that must not run inside `api-core` — an erasure deletes across four stores
+ * and an export reads all of them, and neither belongs on the thread that is
+ * meant to be answering a request.
+ *
+ * `AppModule` minus everything a worker must not be, exactly as
+ * `NotificationWorkerModule` is:
+ *
+ *  - **No `AppModule`, and therefore no global guards or throttler.**
+ *    `NestFactory.createApplicationContext` binds no port, so the controllers
+ *    `IdentityModule` registers are instantiated and serve nothing.
+ *  - **No `HealthModule`.** `infra/docker/images.json` gives this image no port;
+ *    liveness for a queue worker is BullMQ's own connection, which P38's Helm
+ *    chart watches through queue depth.
+ *  - **`InfraModule` in full, unlike the notification worker.** That one could
+ *    skip OpenSearch and take four store modules individually; this one erases
+ *    *across* the stores, so it needs every client the API has — which is also
+ *    why it has an environment schema of its own.
+ *
+ * `ProfileModule` is here for one reason and it is not the Date Mode toggle: it
+ * registers `ProfileDataRightsContributor`, and the erasure registry is built
+ * from whatever *this process* instantiated. A module whose contributor is not
+ * registered here is a module whose rows survive an erasure — silently. That is
+ * the one thing to check when adding a module to `AppModule`: if it holds data
+ * about a person, it belongs in this list too.
+ */
+
+import { Module } from '@nestjs/common';
+
+import { ApiWorkerEnvModule } from './env/api-worker-env.module.js';
+import { InfraModule } from './infra/infra.module.js';
+import { LoggingModule } from './logging/logging.module.js';
+import { ConfigModule } from './modules/config/config.module.js';
+import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
+import { FlagsModule } from './modules/flags/flags.module.js';
+import { IdentityModule } from './modules/identity/identity.module.js';
+import { NotificationModule } from './modules/notification/notification.module.js';
+import { ProfileModule } from './modules/profile/profile.module.js';
+
+@Module({
+  imports: [
+    ApiWorkerEnvModule,
+    LoggingModule,
+    InfraModule,
+    ConfigModule,
+    FlagsModule,
+    // `processors: false`: this worker *triggers* the "your export is ready"
+    // email and `notification-worker` delivers it. Two processes draining the
+    // same channel queues would be two SMTP pools for no gain.
+    NotificationModule.forRoot({ processors: false }),
+    EntitlementModule,
+    // `processors: true` is what makes this process a worker rather than a
+    // second copy of the API's service layer.
+    IdentityModule.forRoot({ processors: true }),
+    ProfileModule,
+  ],
+})
+export class ApiWorkerModule {}
