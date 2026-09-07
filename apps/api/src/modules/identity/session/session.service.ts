@@ -63,6 +63,19 @@ export interface RotatedSession {
   readonly refreshTokenExpiresAt: Date;
 }
 
+/**
+ * What revoking by a presented token yields.
+ *
+ * The user id comes back as well as the count because `AUTH-8`'s activity trail
+ * has to attribute the logout to somebody, and a token is the only thing the
+ * caller holds. `null` means the token matched nothing at all — which is also
+ * `revoked: 0`, and deliberately indistinguishable to the caller.
+ */
+export interface RevocationByToken {
+  readonly revoked: number;
+  readonly userId: string | null;
+}
+
 /** One row of the device list (feature map §1). */
 export interface SessionWithDevice {
   readonly session: UserSession;
@@ -270,17 +283,21 @@ export class SessionService {
   async revokeByRefreshToken(
     presentedToken: string,
     reason: SessionRevocationReason,
-  ): Promise<number> {
+  ): Promise<RevocationByToken> {
     const token = await this.tokens.findOne({
       where: { tokenHash: hashOpaqueToken(presentedToken) },
     });
-    if (token === null) return 0;
+    if (token === null) return { revoked: 0, userId: null };
 
     const session = await this.sessions.findOne({ where: { id: token.sessionId } });
-    if (session === null || session.revokedAt !== null) return 0;
+    if (session === null) return { revoked: 0, userId: null };
+    // The account is still named on an already-revoked session: a second logout
+    // is not an error, and `AUTH-8`'s trail is more useful for recording that
+    // somebody pressed the button than for counting how many families died.
+    if (session.revokedAt !== null) return { revoked: 0, userId: session.userId };
 
     await this.revokeFamily(session.id, reason);
-    return 1;
+    return { revoked: 1, userId: session.userId };
   }
 
   /** Revoke one session the user picked out of their device list. */

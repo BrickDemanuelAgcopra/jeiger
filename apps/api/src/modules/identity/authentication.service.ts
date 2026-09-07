@@ -22,11 +22,18 @@
  * detection lives in `session/session.service.ts`; this file only re-reads the
  * user (so a suspension takes effect on the next refresh at the latest) and
  * mints the new access token.
+ *
+ * **A login that needs a second factor produces no session at all** (`AUTH-4`,
+ * P12). `login()` answers a `LoginResult`: either the token pair, or an
+ * `MfaChallengeResponse` and nothing else. Issuing tokens alongside a "please
+ * also enter a code" flag would make the second factor a screen the client can
+ * skip; `completeMfa()` is the only other way a session is opened here, and it
+ * re-runs every account-state check before it does.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { AuthSessionResponse } from '@jeiger/contracts';
+import type { AuthSessionResponse, LoginResult } from '@jeiger/contracts';
 import { Repository } from 'typeorm';
 
 import { ConfigStore } from '../config/config-store.service.js';
@@ -41,6 +48,9 @@ import {
   RefreshRejectedError,
   type RequestContext,
 } from './identity.types.js';
+import { ActivityTrailService } from './activity/activity-trail.service.js';
+import type { PendingLogin } from './mfa/mfa-challenge.store.js';
+import { MfaService } from './mfa/mfa.service.js';
 import { SessionService } from './session/session.service.js';
 import { UserStore } from './user-store.service.js';
 
@@ -56,13 +66,11 @@ export class AuthenticationService {
     private readonly responses: AuthResponseFactory,
     private readonly config: ConfigStore,
     private readonly notifications: IdentityNotifications,
+    private readonly mfa: MfaService,
+    private readonly activity: ActivityTrailService,
   ) {}
 
-  async login(
-    email: string,
-    password: string,
-    context: RequestContext,
-  ): Promise<AuthSessionResponse> {
+  async login(email: string, password: string, context: RequestContext): Promise<LoginResult> {
     const user = await this.users.findByEmail(email);
     if (user === null) {
       await this.passwords.verifyAgainstDummy(password);
@@ -85,6 +93,65 @@ export class AuthenticationService {
     await this.assertCanSignIn(user);
     await this.upgradeHashIfStale(credential, password);
 
+    // `AUTH-4`. Between the password and the session, and returning instead of
+    // continuing: see the file header.
+    const challenge = await this.mfa.challengeFor(user, context);
+    if (challenge !== null) {
+      this.logger.log(`user ${user.id} passed the password step; a second factor is required`);
+      await this.activity.record({ userId: user.id, action: 'login_mfa_challenged', context });
+      return this.mfa.describeChallenge(challenge);
+    }
+
+    return this.openSession(user, context);
+  }
+
+  /**
+   * Turn a proved second factor into a session (`AUTH-4`).
+   *
+   * The account is re-read and re-checked rather than trusted from the pending
+   * record: a suspension between the password step and the code step must take
+   * effect, and the pending record is five minutes old by construction.
+   *
+   * The **request context comes from the pending login**, not from the request
+   * that submitted the code, so the device list records where the sign-in
+   * started. They are the same client in every normal flow, and keeping them
+   * the same is what makes "signed in from a new device" mean something.
+   */
+  async completeMfa(pending: PendingLogin): Promise<AuthSessionResponse> {
+    const user = await this.users.findById(pending.userId);
+    if (user === null) throw new InvalidCredentialsError();
+    await this.assertCanSignIn(user);
+
+    return this.openSession(user, {
+      ip: pending.ip,
+      userAgent: pending.userAgent,
+      deviceId: pending.deviceId,
+      platform: pending.platform,
+      country: pending.country,
+      locale: pending.locale,
+    });
+  }
+
+  /**
+   * Open a session for an account that has already proved itself another way.
+   *
+   * The passwordless passkey sign-in: the assertion *is* the authentication, so
+   * there is no password step to run and no second factor to demand on top of a
+   * credential that is bound to the origin and cannot be phished. Public so that
+   * `MfaController` can reach it — and a method rather than a copy of the four
+   * lines below, so "signing in" keeps meaning one thing.
+   */
+  async openSessionFor(user: User, context: RequestContext): Promise<AuthSessionResponse> {
+    await this.assertCanSignIn(user);
+    return this.openSession(user, context, 'passkey');
+  }
+
+  /** Open the session and announce an unfamiliar device. The one place either happens. */
+  private async openSession(
+    user: User,
+    context: RequestContext,
+    method = 'password',
+  ): Promise<AuthSessionResponse> {
     const session = await this.sessions.open(user.id, context);
 
     if (session.newDevice) {
@@ -93,6 +160,24 @@ export class AuthenticationService {
         'Your account was signed in to from a device you have not used before.',
         new Date(),
       );
+    }
+
+    // `AUTH-8`. One place, so every way into an account produces one line —
+    // password, second factor and passkey alike — and the `detail` says which.
+    await this.activity.record({
+      userId: user.id,
+      action: 'login',
+      context,
+      sessionId: session.sessionId,
+      detail: method,
+    });
+    if (session.newDevice) {
+      await this.activity.record({
+        userId: user.id,
+        action: 'device_added',
+        context,
+        sessionId: session.sessionId,
+      });
     }
 
     this.logger.log(`user ${user.id} signed in${session.newDevice ? ' from a new device' : ''}`);
@@ -123,8 +208,12 @@ export class AuthenticationService {
   }
 
   /** Revoke the family the presented token belongs to. Idempotent. */
-  async logout(refreshToken: string): Promise<number> {
-    return this.sessions.revokeByRefreshToken(refreshToken, 'logout');
+  async logout(refreshToken: string, context: RequestContext): Promise<number> {
+    const outcome = await this.sessions.revokeByRefreshToken(refreshToken, 'logout');
+    if (outcome.userId !== null) {
+      await this.activity.record({ userId: outcome.userId, action: 'logout', context });
+    }
+    return outcome.revoked;
   }
 
   /**
