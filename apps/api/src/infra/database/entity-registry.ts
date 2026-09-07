@@ -15,6 +15,12 @@
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
 import { FeatureFlag } from '../../modules/flags/entities/feature-flag.entity.js';
+import { RefreshToken } from '../../modules/identity/entities/refresh-token.entity.js';
+import { UserCredential } from '../../modules/identity/entities/user-credential.entity.js';
+import { UserDevice } from '../../modules/identity/entities/user-device.entity.js';
+import { UserSession } from '../../modules/identity/entities/user-session.entity.js';
+import { UserToken } from '../../modules/identity/entities/user-token.entity.js';
+import { User } from '../../modules/identity/entities/user.entity.js';
 import { InboxItemRow } from '../../modules/notification/entities/inbox-item.entity.js';
 import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
 import { NotificationTemplate } from '../../modules/notification/entities/notification-template.entity.js';
@@ -28,4 +34,10 @@ export const ENTITIES = [
   NotificationPreferenceRow,
   SuppressionEntry,
   InboxItemRow,
+  User,
+  UserCredential,
+  UserDevice,
+  UserSession,
+  RefreshToken,
+  UserToken,
 ] as const;
