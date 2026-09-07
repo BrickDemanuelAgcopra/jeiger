@@ -1,22 +1,26 @@
 /**
  * The shared shell behind `worker.ts`, `notification.ts` and `indexer.ts`.
  *
- * **This is a placeholder.** PDD §16 lists `api-worker`, `notification-worker`
- * and `indexer` as deployables of their own, and P06 · TASK-006 builds their
- * images — but the work they run does not exist yet: the notification pipeline
- * arrives in P09 and the OpenSearch indexer in P21. Until then each entrypoint
- * is a process that starts, says which role it is, and idles until Kubernetes
- * stops it.
+ * **This is a placeholder for the two roles that still use it.** PDD §16 lists
+ * `api-worker`, `notification-worker` and `indexer` as deployables of their own,
+ * and P06 · TASK-006 built their images — but the work two of them run does not
+ * exist yet. `notification-worker` has left: P09 gave it the PDD §12 pipeline
+ * and `src/notification.ts` is now a real Nest application context over
+ * `NotificationWorkerModule`. `api-worker` and `indexer` still idle here until
+ * their own prompts.
  *
  * It is here rather than absent because the alternative is three images whose
  * `CMD` names a file that is not in them — an image that builds green and fails
  * on `docker run`. A process that starts and reports itself is honest about
  * having nothing to do; a missing entrypoint is not.
  *
- * **What replaces it.** P09 and P21 give each role a real Nest bootstrap: an
- * application context over the modules that register its BullMQ processors,
- * plus the readiness surface those pods are probed on. When the last of them
- * lands, this file goes.
+ * **What replaces it**, as P09 has already shown: a real Nest bootstrap — an
+ * application context over the modules that register that role's BullMQ
+ * processors, with `enableShutdownHooks()` so a rolling deploy drains rather
+ * than drops the job in flight. `src/notification.ts` and
+ * `src/notification-worker.module.ts` are the worked example. When P21 does the
+ * same for the indexer and P07-onward's processors give `api-worker` something
+ * to drain, this file goes.
  *
  * Deliberately absent until then:
  *   · no `AppModule` — a worker pod must not serve the API's routes;
@@ -29,8 +33,8 @@
  *     in by the prompt that gives the role something to configure.
  */
 
-/** The roles this shell stands in for, as named in `infra/docker/images.json`. */
-export type WorkerRole = 'api-worker' | 'notification-worker' | 'indexer';
+/** The roles this shell still stands in for, as named in `infra/docker/images.json`. */
+export type WorkerRole = 'api-worker' | 'indexer';
 
 /** How often the keep-alive timer fires. Nothing depends on the period. */
 const KEEP_ALIVE_INTERVAL_MS = 60_000;
@@ -38,7 +42,6 @@ const KEEP_ALIVE_INTERVAL_MS = 60_000;
 /** Which prompt replaces the placeholder for each role. */
 const IMPLEMENTED_BY: Record<WorkerRole, string> = {
   'api-worker': 'P07 onward (each module registers its own processors)',
-  'notification-worker': 'P09 · TASK-009',
   indexer: 'P21 · TASK-021',
 };
 

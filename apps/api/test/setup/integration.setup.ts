@@ -61,3 +61,12 @@ process.env['OPENSEARCH_TLS_REJECT_UNAUTHORIZED'] = 'true';
 // A prefix per worker, so two test files indexing at the same time cannot see
 // each other's documents.
 process.env['OPENSEARCH_INDEX_PREFIX'] = `jeiger_test_${process.pid}`;
+
+// Mailpit stands in for the SMTP relay. `EMAIL_PROVIDER=smtp` is already what
+// `.env.example` says, and the two SaaS keys stay unset — which is exactly the
+// state `EmailProviderRegistry` falls back on, so the suite exercises the same
+// resolution a developer's machine does.
+process.env['SMTP_URL'] = stores.mailpit.smtpUrl;
+process.env['MAILPIT_API_URL'] = stores.mailpit.apiUrl;
+delete process.env['SENDGRID_API_KEY'];
+delete process.env['BREVO_API_KEY'];

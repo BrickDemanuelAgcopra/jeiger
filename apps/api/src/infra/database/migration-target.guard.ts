@@ -26,7 +26,10 @@ const LOCAL_HOSTS = new Set([
   '[::1]',
   'host.docker.internal',
   'docker.for.mac.localhost',
+  // The compose and Helm service names, which is how a migration job inside
+  // the same network reaches its store.
   'postgres',
+  'cassandra',
 ]);
 
 /** Thrown instead of a generic Error so a caller can tell this apart from a connection failure. */

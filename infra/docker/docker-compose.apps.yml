@@ -116,6 +116,7 @@ x-third-party-env: &third-party-env
   EMAIL_FROM_ADDRESS: no-reply@jeiger.local
   EMAIL_FROM_NAME: JEIGER
   SMTP_URL: smtp://jeiger:local@mailpit:1025
+  NOTIFICATION_UNSUBSCRIBE_SECRET: local_unsubscribe_secret_replace_me
   AI_PROVIDER: anthropic
   AI_DEFAULT_MODEL: claude-opus-5
   MAPS_PROVIDER: google

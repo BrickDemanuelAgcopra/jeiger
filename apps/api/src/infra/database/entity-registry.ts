@@ -15,5 +15,17 @@
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
 import { FeatureFlag } from '../../modules/flags/entities/feature-flag.entity.js';
+import { InboxItemRow } from '../../modules/notification/entities/inbox-item.entity.js';
+import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
+import { NotificationTemplate } from '../../modules/notification/entities/notification-template.entity.js';
+import { SuppressionEntry } from '../../modules/notification/entities/suppression-entry.entity.js';
 
-export const ENTITIES = [ConfigSetting, AdminAudit, FeatureFlag] as const;
+export const ENTITIES = [
+  ConfigSetting,
+  AdminAudit,
+  FeatureFlag,
+  NotificationTemplate,
+  NotificationPreferenceRow,
+  SuppressionEntry,
+  InboxItemRow,
+] as const;

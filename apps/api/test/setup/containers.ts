@@ -7,7 +7,9 @@
  * Real stores rather than mocks, because what the integration tests exist to
  * prove cannot be mocked: that a TypeORM migration actually round-trips, that a
  * Redis consumer group actually redelivers an unacknowledged entry, that a
- * `SET NX` actually loses the race it is supposed to lose.
+ * `SET NX` actually loses the race it is supposed to lose — and, from P09,
+ * that an email sent through the PDD §12 pipeline actually arrives in an
+ * inbox.
  *
  * Images are pinned by digest and are the *same* digests as
  * `infra/local/docker-compose.yml`, so a developer who has run `pnpm infra:up`
@@ -18,6 +20,7 @@
  */
 
 import { CassandraContainer, type StartedCassandraContainer } from '@testcontainers/cassandra';
+import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { OpenSearchContainer, type StartedOpenSearchContainer } from '@testcontainers/opensearch';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer, type StartedRedisContainer } from '@testcontainers/redis';
@@ -32,6 +35,10 @@ export const CONTAINER_IMAGES = {
   redis: 'redis:8.10.1@sha256:298e5b3bc566bade82f46ad5511777a4a07a294097ce16ada2f6a42be5239df5',
   opensearch:
     'opensearchproject/opensearch:3.8.0@sha256:bcc1797519726ceb6d651d4a3e60b7c30da91793914a8dfe75fd441d4f641509',
+  // P09's acceptance criterion is an email that actually arrives, and the only
+  // way to assert that is a real SMTP server with a queryable inbox.
+  mailpit:
+    'axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365',
 } as const;
 
 /** The four keyspaces `CassandraService` opens a client for (ADR-002). */
@@ -59,6 +66,12 @@ export interface StoreConnections {
     readonly username: string;
     readonly password: string;
   };
+  readonly mailpit: {
+    /** `smtp://…`, for `SMTP_URL`. */
+    readonly smtpUrl: string;
+    /** The HTTP API root, which is how a test reads what was delivered. */
+    readonly apiUrl: string;
+  };
 }
 
 export interface StartedStores {
@@ -68,11 +81,11 @@ export interface StartedStores {
 
 /**
  * Cassandra containers take the longest to become healthy — gossip settling
- * plus the schema agreement wait — so the four start concurrently rather than
+ * plus the schema agreement wait — so the five start concurrently rather than
  * in sequence. The wall-clock difference is minutes, not seconds.
  */
 export async function startStores(): Promise<StartedStores> {
-  const [postgres, redis, cassandra, opensearch] = await Promise.all([
+  const [postgres, redis, cassandra, opensearch, mailpit] = await Promise.all([
     new PostgreSqlContainer(CONTAINER_IMAGES.postgres)
       .withDatabase('jeiger_test')
       .withUsername('jeiger_test')
@@ -84,6 +97,15 @@ export async function startStores(): Promise<StartedStores> {
     // are worth exercising in `infra/local`, but here they would only make the
     // suite slower and its failures harder to read.
     new OpenSearchContainer(CONTAINER_IMAGES.opensearch).withSecurityEnabled(false).start(),
+    // `MP_SMTP_AUTH_ACCEPT_ANY` so the path the suite exercises is the
+    // *authenticated* one, exactly as `infra/local/docker-compose.yml` does —
+    // an integration test that only proved anonymous submission works would
+    // not prove the credentials in `SMTP_URL` are used.
+    new GenericContainer(CONTAINER_IMAGES.mailpit)
+      .withEnvironment({ MP_SMTP_AUTH_ACCEPT_ANY: '1', MP_SMTP_AUTH_ALLOW_INSECURE: '1' })
+      .withExposedPorts(1025, 8025)
+      .withWaitStrategy(Wait.forHttp('/readyz', 8025))
+      .start(),
   ]);
 
   await createKeyspaces(cassandra);
@@ -104,6 +126,10 @@ export async function startStores(): Promise<StartedStores> {
       username: opensearch.getUsername(),
       password: opensearch.getPassword(),
     },
+    mailpit: {
+      smtpUrl: `smtp://jeiger:local@${mailpit.getHost()}:${String(mailpit.getMappedPort(1025))}`,
+      apiUrl: `http://${mailpit.getHost()}:${String(mailpit.getMappedPort(8025))}`,
+    },
   };
 
   return {
@@ -114,6 +140,7 @@ export async function startStores(): Promise<StartedStores> {
         redis.stop(),
         cassandra.stop(),
         opensearch.stop(),
+        mailpit.stop(),
       ]);
     },
   };
@@ -158,4 +185,5 @@ export type {
   StartedOpenSearchContainer,
   StartedPostgreSqlContainer,
   StartedRedisContainer,
+  StartedTestContainer,
 };

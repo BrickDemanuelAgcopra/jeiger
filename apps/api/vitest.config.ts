@@ -83,6 +83,10 @@ export default defineConfig({
         'src/notification.ts',
         'src/indexer.ts',
         'src/telemetry/otel.ts',
+        // The notification worker's composition root and its one-`await`
+        // entrypoint, for the same reason as `main.ts`: what they wire up is
+        // covered, and what they add is framework assembly.
+        'src/notification-worker.module.ts',
         'src/**/*.module.ts',
         // CLI entrypoints. Like `main.ts` they are a `await run(...)` at module
         // scope; their behaviour is `runDatabaseCli` plus the guard, both of
@@ -90,14 +94,20 @@ export default defineConfig({
         // and the migration integration test.
         'src/infra/database/scripts/**',
         'src/infra/database/data-source.cli.ts',
+        // `db:migrate:cql`, for the same reason: its body is a Cassandra client
+        // and a loop, and the part with a decision in it —
+        // `cql-migration-target.guard.ts` — is a module of its own and is
+        // covered. The wiring is proved by running the command.
+        'src/infra/cassandra/scripts/migrate-cql.ts',
         // Migrations are SQL. They are applied, asserted and reverted against a
         // real PostgreSQL in `test/integration/`, which is the only place the
         // statements mean anything; counting them here would measure whether a
         // file was imported, not whether the schema is right.
         'src/migrations/**',
         // Domain module folders are empty stubs until their own prompts.
-        // `config` (P07) and `flags` (P08) are implemented and are measured;
-        // the rest are removed from this list by the prompt that fills them.
+        // `config` (P07), `flags` (P08) and `notification` (P09) are implemented
+        // and are measured; the rest are removed from this list by the prompt
+        // that fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',
@@ -115,7 +125,6 @@ export default defineConfig({
         'src/modules/group/**',
         'src/modules/identity/**',
         'src/modules/monetization/**',
-        'src/modules/notification/**',
         'src/modules/profile/**',
         'src/modules/restaurant/**',
         'src/modules/rsvp/**',

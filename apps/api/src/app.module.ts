@@ -18,7 +18,16 @@
  * `@Global()`, so none of them has to import it. `FlagsModule` (PDD §4 `flags`)
  * follows it for the same two reasons one layer up: it writes `admin_audit`
  * through `ConfigModule`'s `AuditService`, and every gated action reads it as
- * step 1 of the PDD §6 pipeline.
+ * step 1 of the PDD §6 pipeline. `NotificationModule` (PDD §4 `notification`,
+ * §12) follows both: it reads its rules through `ConfigStore`, audits template
+ * edits through `AuditService`, and is `@Global()` because every module from
+ * P10 onward announces something through it.
+ *
+ * `NotificationModule` is imported with `processors: false`. `api-core`
+ * *triggers* notifications — one enqueue, inside the request that caused them —
+ * and PDD §16 makes `notification-worker` the deployable that delivers them, so
+ * an API replica has no reason to hold an SMTP pool and five BullMQ workers
+ * open. `notification-worker.module.ts` is the other half.
  *
  * Both global guards are registered here rather than in `main.ts` because they
  * have dependencies (`Reflector`, the throttler storage) and so must come from
@@ -39,6 +48,7 @@ import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
+import { NotificationModule } from './modules/notification/notification.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
 @Module({
@@ -49,6 +59,7 @@ import { ThrottlingModule } from './security/throttling.module.js';
     InfraModule,
     ConfigModule,
     FlagsModule,
+    NotificationModule.forRoot({ processors: false }),
     HealthModule,
   ],
   providers: [

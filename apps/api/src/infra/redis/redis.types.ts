@@ -61,6 +61,24 @@ export interface RedisMultiKeyValue {
   del(...keys: string[]): Promise<number>;
 }
 
+/**
+ * Fixed-window counters — the notification engine's throttle and frequency cap
+ * (PDD §12, "throttle (Redis)").
+ *
+ * `incr` then `expire` rather than a Lua script: the two commands are pipelined
+ * on one connection and the only interleaving that matters is two callers
+ * racing on the *first* increment of a window, where both see a value that is
+ * not 1 only if one of them already set the TTL. `pttl` is what lets a caller
+ * tell a client how long it is throttled for without recomputing the window.
+ */
+export interface RedisCounter {
+  incr(key: string): Promise<number>;
+  /** @returns 1 when the TTL was set, 0 when the key no longer exists. */
+  expire(key: string, seconds: number): Promise<number>;
+  /** Milliseconds remaining, `-1` when unset and `-2` when the key is gone. */
+  pttl(key: string): Promise<number>;
+}
+
 /** One entry read back from a stream: its id and its flat field/value list. */
 export type RedisStreamEntry = [id: string, fields: string[] | null];
 
@@ -139,5 +157,6 @@ export interface RedisDisconnectable {
 export type RedisLike = RedisPinger &
   RedisKeyValue &
   RedisMultiKeyValue &
+  RedisCounter &
   RedisStreams &
   RedisDisconnectable;

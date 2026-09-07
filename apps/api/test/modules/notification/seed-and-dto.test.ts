@@ -1,0 +1,294 @@
+/**
+ * The seeded rows and the DTO validators.
+ *
+ * The seed is worth its own test because it is what the migration writes and
+ * `pnpm db:seed` re-applies: the two properties that matter are that the seven
+ * Account templates arrive with copy and enabled, and that every other
+ * catalogued template arrives empty and **off** — a template that has never been
+ * fired must not start sending because a migration created it.
+ */
+
+import { NOTIFICATION_TEMPLATES, templateChannelPairs } from '@jeiger/contracts';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
+import { describe, expect, it } from 'vitest';
+
+import { ACCOUNT_COPY } from '../../../src/modules/notification/seed/account-copy.js';
+import {
+  insertTemplateDefaults,
+  SEED_LOCALE,
+  TEMPLATE_COUNT,
+  templateDefaultRows,
+} from '../../../src/modules/notification/seed/notification-template-defaults.js';
+import {
+  SetTemplateDto,
+  TemplateAddressParamDto,
+  UnsubscribeBodyDto,
+} from '../../../src/modules/notification/dto/notifications.dto.js';
+import { looksLikeMjml, renderBody } from '../../../src/modules/notification/pipeline/renderer.js';
+
+describe('templateDefaultRows', () => {
+  const rows = templateDefaultRows();
+
+  it('is one row per catalogued (key, channel) pair', () => {
+    expect(rows).toHaveLength(templateChannelPairs().length);
+    expect(TEMPLATE_COUNT).toBe(NOTIFICATION_TEMPLATES.length);
+  });
+
+  it('seeds everything at the default locale', () => {
+    expect(new Set(rows.map((row) => row.locale))).toEqual(new Set([SEED_LOCALE]));
+    expect(SEED_LOCALE).toBe('en');
+  });
+
+  it('enables exactly the Account family, and only where copy exists', () => {
+    const enabled = rows.filter((candidate) => candidate.enabled);
+    expect(new Set(enabled.map((candidate) => candidate.key.split('.')[0]))).toEqual(
+      new Set(['account']),
+    );
+    for (const candidate of enabled) {
+      expect(candidate.body.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('ships every other template empty *and* disabled', () => {
+    // Either alone would be worse than both: an enabled empty template sends
+    // blank messages, and a disabled one carrying copy looks ready.
+    for (const candidate of rows.filter((entry) => !entry.key.startsWith('account.'))) {
+      expect(candidate.body).toBe('');
+      expect(candidate.subject).toBe('');
+      expect(candidate.enabled).toBe(false);
+      expect(candidate.deepLinkTpl).toBeNull();
+    }
+  });
+
+  it('covers every channel the Account catalogue entries declare', () => {
+    for (const definition of NOTIFICATION_TEMPLATES.filter((d) => d.category === 'account')) {
+      for (const channel of definition.channels) {
+        const seeded = rows.find(
+          (candidate) => candidate.key === definition.key && candidate.channel === channel,
+        );
+        expect(seeded, `${definition.key}/${channel}`).toBeDefined();
+        expect(seeded?.enabled).toBe(true);
+      }
+    }
+  });
+
+  it('writes one statement with an unnest rather than one per row', async () => {
+    const queries: { sql: string; params: unknown[] }[] = [];
+    await insertTemplateDefaults({
+      query: async (sql: string, params: unknown[]) => {
+        queries.push({ sql, params });
+        return [];
+      },
+    } as never);
+
+    expect(queries).toHaveLength(1);
+    expect(queries[0]?.sql).toContain('unnest(');
+    // `DO NOTHING`, not an upsert: a seeder that restored defaults every deploy
+    // would overwrite copy the marketing team had just edited.
+    expect(queries[0]?.sql).toContain('ON CONFLICT (key, channel, locale) DO NOTHING');
+    expect((queries[0]?.params ?? [])[0]).toHaveLength(rows.length);
+  });
+});
+
+describe('the Account copy', () => {
+  it('has an entry for every enabled seeded row', () => {
+    for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
+      expect(
+        ACCOUNT_COPY[seeded.key]?.[seeded.channel],
+        `${seeded.key}/${seeded.channel}`,
+      ).toBeDefined();
+    }
+  });
+
+  it('writes every email body as MJML and every SMS body as plain text', async () => {
+    for (const [key, channels] of Object.entries(ACCOUNT_COPY)) {
+      for (const [channel, copy] of Object.entries(channels)) {
+        if (channel === 'email') expect(looksLikeMjml(copy.body), key).toBe(true);
+        else expect(looksLikeMjml(copy.body), key).toBe(false);
+      }
+    }
+  });
+
+  it('compiles: every email body is valid MJML once its values are supplied', async () => {
+    const values = {
+      siteName: 'JEIGER',
+      displayName: 'Ada',
+      subject: 'Subject',
+      deepLink: 'https://jeiger.app/x',
+      deepLinkApp: 'jeiger://x',
+      unsubscribeUrl: '',
+      verifyUrl: 'https://jeiger.app/verify',
+      restoreUrl: 'https://jeiger.app/restore',
+      billingUrl: 'https://jeiger.app/billing',
+      expiresInHours: 24,
+      expiresInMinutes: 5,
+      code: '123456',
+      eventDescription: 'A new sign-in',
+      occurredAt: '2026-09-07 10:00 UTC',
+      ipCity: 'Toronto',
+      restoreUntil: '2026-10-05',
+      planName: 'Plus',
+      amount: '$9.99',
+      retryOn: '2026-09-10',
+      renewsOn: '2026-10-07',
+    };
+
+    const rendered = await Promise.all(
+      Object.entries(ACCOUNT_COPY).flatMap(([key, channels]) =>
+        Object.entries(channels).map(async ([channel, copy]) => ({
+          id: `${key}/${channel}`,
+          result: await renderBody(`${key}:${channel}:seed`, copy.body, values, channel),
+        })),
+      ),
+    );
+
+    for (const { id, result } of rendered) {
+      expect(result.body.length, id).toBeGreaterThan(0);
+      expect(result.body, id).not.toContain('{{');
+    }
+  });
+
+  it('keeps the OTP SMS inside one GSM-7 segment for a six-digit code', async () => {
+    // A concatenated message is billed per segment.
+    const rendered = await renderBody(
+      'account.otp:sms:seed',
+      ACCOUNT_COPY['account.otp']?.['sms']?.body ?? '',
+      { siteName: 'JEIGER', code: '123456', expiresInMinutes: 5 },
+      'sms',
+    );
+    expect(rendered.body.length).toBeLessThanOrEqual(160);
+  });
+
+  it('puts no link in the OTP SMS, because that is what every phishing kit sends', () => {
+    expect(ACCOUNT_COPY['account.otp']?.['sms']?.body).not.toMatch(/https?:\/\//u);
+  });
+
+  it('declares a deep link only as a path', () => {
+    for (const channels of Object.values(ACCOUNT_COPY)) {
+      for (const copy of Object.values(channels)) {
+        if (copy.deepLinkTpl !== undefined) expect(copy.deepLinkTpl).toMatch(/^\/(?!\/)/u);
+      }
+    }
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * DTO validation
+ * ---------------------------------------------------------------------------
+ */
+
+async function errorsOf<T extends object>(
+  cls: new () => T,
+  payload: Record<string, unknown>,
+): Promise<string[]> {
+  const instance = plainToInstance(cls, payload);
+  const errors = await validate(instance, { whitelist: true, forbidNonWhitelisted: true });
+  return errors.flatMap((error) => Object.values(error.constraints ?? {}));
+}
+
+describe('TemplateAddressParamDto', () => {
+  it('accepts a catalogued address', async () => {
+    expect(
+      await errorsOf(TemplateAddressParamDto, {
+        key: 'account.otp',
+        channel: 'sms',
+        locale: 'en-GB',
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuses an uncatalogued key', async () => {
+    // A template no code fires is a manager entry that looks like it is doing
+    // something and is not.
+    const errors = await errorsOf(TemplateAddressParamDto, {
+      key: 'account.nope',
+      channel: 'sms',
+      locale: 'en',
+    });
+    expect(errors.join(' ')).toMatch(/catalogued notification template/u);
+  });
+
+  it('refuses a channel outside the four and a locale that is not BCP-47', async () => {
+    expect(
+      (
+        await errorsOf(TemplateAddressParamDto, {
+          key: 'account.otp',
+          channel: 'voice',
+          locale: 'en',
+        })
+      ).join(' '),
+    ).toMatch(/channel/u);
+    expect(
+      (
+        await errorsOf(TemplateAddressParamDto, {
+          key: 'account.otp',
+          channel: 'sms',
+          locale: 'en_GB',
+        })
+      ).join(' '),
+    ).toMatch(/BCP-47/u);
+  });
+});
+
+describe('SetTemplateDto', () => {
+  it('accepts a minimal write', async () => {
+    expect(await errorsOf(SetTemplateDto, { body: 'Hi', enabled: false })).toEqual([]);
+  });
+
+  it('accepts the three admin-editable JSON objects', async () => {
+    expect(
+      await errorsOf(SetTemplateDto, {
+        body: 'Hi',
+        enabled: true,
+        delayPolicy: { kind: 'batched', windowMinutes: 30 },
+        audienceRule: { countries: ['CA'], userTypes: ['consumer'] },
+        frequencyCap: { max: 1, windowMinutes: 1_440 },
+        throttle: { maxPerWindow: 100, windowMinutes: 60 },
+      }),
+    ).toEqual([]);
+  });
+
+  it('reports the zod issue path, so a form can highlight the right field', async () => {
+    const errors = await errorsOf(SetTemplateDto, {
+      body: 'Hi',
+      enabled: true,
+      delayPolicy: { kind: 'scheduled', delayMinutes: -1 },
+    });
+    expect(errors.join(' ')).toMatch(/delayPolicy\./u);
+  });
+
+  it('refuses an audience dimension that does not exist', async () => {
+    // A rule an administrator believes restricts to Canada but does not is the
+    // worst failure this object has.
+    const errors = await errorsOf(SetTemplateDto, {
+      body: 'Hi',
+      enabled: true,
+      audienceRule: { contries: ['CA'] },
+    });
+    expect(errors.join(' ')).toMatch(/audienceRule/u);
+  });
+
+  it('refuses an unknown property outright', async () => {
+    expect(
+      (await errorsOf(SetTemplateDto, { body: 'Hi', enabled: true, isAdmin: true })).join(' '),
+    ).toMatch(/isAdmin/u);
+  });
+});
+
+describe('UnsubscribeBodyDto', () => {
+  it('accepts the RFC 8058 form body a mail client posts', async () => {
+    // Without this field, `forbidNonWhitelisted` would answer 400 to every Gmail
+    // and Yahoo one-click unsubscribe.
+    expect(await errorsOf(UnsubscribeBodyDto, { 'List-Unsubscribe': 'One-Click' })).toEqual([]);
+  });
+
+  it('accepts an empty body, which is what the confirmation page posts', async () => {
+    expect(await errorsOf(UnsubscribeBodyDto, {})).toEqual([]);
+  });
+
+  it('still refuses anything else', async () => {
+    expect((await errorsOf(UnsubscribeBodyDto, { userId: 'u1' })).join(' ')).toMatch(/userId/u);
+  });
+});

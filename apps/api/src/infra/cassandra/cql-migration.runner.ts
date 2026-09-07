@@ -52,6 +52,28 @@ export function splitCqlStatements(source: string): string[] {
     .filter((statement) => statement.length > 0);
 }
 
+/**
+ * A migration written as TypeScript rather than as a `.cql` file.
+ *
+ * Both forms exist because both are right in different places. A `.cql` file is
+ * the natural thing to hand a DBA, and {@link loadCqlMigrations} reads a
+ * directory of them. But `infra/docker/api.Dockerfile` copies only `dist`, so a
+ * `.cql` file next to the source would not be in the image — and a migration
+ * the production container cannot apply is not a migration. The relational side
+ * already resolves this the same way: TypeORM migrations are `.ts`.
+ */
+export interface CqlMigrationSource {
+  /** Sort key and identity, e.g. `0001-notification-log`. */
+  readonly id: string;
+  /** CQL statements separated by `;`, split by {@link splitCqlStatements}. */
+  readonly cql: string;
+}
+
+/** Turn the TypeScript form into the form the runner applies. */
+export function toCqlMigrationFile(source: CqlMigrationSource): CqlMigrationFile {
+  return { id: source.id, statements: splitCqlStatements(source.cql) };
+}
+
 /** Reads and orders the `.cql` files in a directory. Missing directory means no migrations. */
 export async function loadCqlMigrations(directory: string): Promise<CqlMigrationFile[]> {
   let entries: string[];
@@ -77,12 +99,15 @@ export class CqlMigrationRunner {
   constructor(private readonly client: CassandraDriverClient) {}
 
   /**
-   * Apply every migration in `directory` that this keyspace has not seen.
+   * Apply every migration this keyspace has not seen.
    *
+   * @param source either a directory of `.cql` files or the migrations
+   * themselves; see {@link CqlMigrationSource} for why both exist.
    * @returns the ids applied by this call, in order.
    */
-  async run(keyspace: string, directory: string): Promise<string[]> {
-    const migrations = await loadCqlMigrations(directory);
+  async run(keyspace: string, source: string | readonly CqlMigrationFile[]): Promise<string[]> {
+    const migrations =
+      typeof source === 'string' ? await loadCqlMigrations(source) : [...source].toSorted(byId);
     if (migrations.length === 0) return [];
 
     await this.ensureBookkeepingTable(keyspace);
@@ -119,4 +144,9 @@ export class CqlMigrationRunner {
     );
     return new Set((result.rows ?? []).map((row) => String(row['id'])));
   }
+}
+
+/** Migrations apply in id order whichever form they arrived in. */
+function byId(left: CqlMigrationFile, right: CqlMigrationFile): number {
+  return left.id.localeCompare(right.id);
 }

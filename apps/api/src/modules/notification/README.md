@@ -1,18 +1,109 @@
 # `notification` module
 
-**PRD areas:** `NOT-*` · **Implemented by:** P09 · TASK-009 · **Source of truth:** PDD §4
+**PRD areas:** `NOT-1` · **Implemented by:** P09 · TASK-009 ·
+**Source of truth:** PDD §4, §12 · Feature map §32 · `docs/adr/ADR-016-notification-engine.md`
 
-Template pipeline, channel adapters, preferences, throttling, retries
+The one way JEIGER tells anyone anything. Every module from P10 onward — a verification link, an
+invitation, an RPS result, a gift — announces it through `NotificationsService.trigger()`, and
+everything after that is this module's: which channels, which locale, whether the user opted out,
+which provider, when.
 
-## Status
+## The pipeline (PDD §12, in order)
 
-Empty. Scaffolded by **P04 · TASK-004** so the module boundary exists before any code does — a module
-that appears only when someone needs it is a module that gets folded into its neighbour.
+```
+trigger()  ──▶ [notification] ──▶ DispatchProcessor
+                                    │ 2  template lookup      TemplateStore.resolve
+                                    │ 3  audience             matchesAudience
+                                    │ 4a preference           PreferencesService.allows
+                                    │ 4b suppression          SuppressionService.isSuppressed
+                                    │ 5  localization         the locale ladder, inside resolve
+                                    │ 6  render               Handlebars → MJML
+                                    │ 7  channel fan-out
+                                    ▼ 8  delay                planDelay
+                        [notification-email|sms|push|inbox] ──▶ ChannelProcessor
+                                                                │ 9  throttle    ThrottleGate
+                                                                │ 10 provider    the registries
+                                                                │ 11 delivery log Cassandra
+                                                                ▼ 12 retry       BullMQ
+```
+
+`trigger()` does **one** thing synchronously: validate against the catalogue and enqueue. The caller
+is usually inside a request or a transaction, and resolving templates or opening an SMTP connection
+there is how a checkout times out.
+
+## What it owns
+
+| File                          | Role                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| `notifications.service.ts`    | `trigger()` — the whole public surface (`NotificationSender`)                 |
+| `template-store.service.ts`   | lookup, the locale ladder, and the audited admin writes                       |
+| `preferences.service.ts`      | per-category channel toggles; transactional templates bypass them             |
+| `suppression.service.ts`      | bounces, complaints, unsubscribes — nothing overrides these                   |
+| `inbox.service.ts`            | the in-app channel, and the API behind `/me/notifications`                    |
+| `notification-log.service.ts` | the two Cassandra delivery-log tables                                         |
+| `notification-metrics.ts`     | delivery success by provider (PDD §17)                                        |
+| `address.ts`                  | address normalisation, hashing, and the recipient key                         |
+| `unsubscribe-token.ts`        | the signed, non-expiring, address-free one-click token                        |
+| `pipeline/audience.ts`        | AND across dimensions, OR within one, unknown does not match                  |
+| `pipeline/renderer.ts`        | Handlebars in an isolated environment, then MJML; the compiled-template cache |
+| `pipeline/deep-links.ts`      | one stored path → `jeiger://…` and `https://jeiger.app/…`                     |
+| `pipeline/delay-policy.ts`    | immediate / scheduled / batched, and the job id that makes batching real      |
+| `pipeline/throttle.ts`        | the two Redis fixed-window counters                                           |
+| `providers/`                  | SMTP, SendGrid, Brevo, Twilio (SMS + voice), the console sink, push, inbox    |
+| `processors/`                 | the dispatch processor and the four channel processors                        |
+| `seed/`                       | the catalogue as rows: Account with copy and enabled, everything else off     |
+
+The **catalogue** — which templates exist, which family each belongs to, which channels it fans out
+to, which variables a trigger must supply, and whether it is transactional — lives in
+`packages/contracts/src/notification-templates.ts`, with the channel/category/policy vocabulary in
+`notifications.ts`, because the Super Admin template editor validates the same shapes.
+
+## Triggering a notification
+
+```ts
+constructor(private readonly notifications: NotificationsService) {}
+
+await this.notifications.trigger({
+  templateKey: 'account.verification',
+  recipients: [{ userId, email, displayName, locale }],
+  variables: { displayName, verifyUrl, expiresInHours: 24 },
+  // Strongly recommended, and required in practice by anything reacting to a
+  // domain event: ADR-003 makes every consumer at-least-once.
+  idempotencyKey: `verify:${userId}`,
+});
+```
+
+Nothing is imported — `NotificationModule` is `@Global()`. Adding a _new_ trigger means adding a
+catalogue entry first, then seeding the row (`db:seed`), then writing the copy through
+`/admin/notifications/templates`. A key that is not catalogued is refused synchronously.
+
+## Rules worth knowing before changing anything here
+
+- **Suppression always wins; preferences win except for a transactional template.** The seven
+  Account templates are the only transactional ones, and they are transactional because a
+  verification link the user cannot receive makes the account unverifiable. See ADR-016 and PRD §12
+  question 14.
+- **A refusal is logged, not dropped.** `suppressed`, `throttled`, `capped`, `opted_out`,
+  `no_template`, `no_address`, `out_of_audience` are all rows in `notification_log`, because "why did
+  this user not get the email?" is the question the log exists to answer.
+- **Rendering happens at dispatch, not at delivery.** What lands on a channel queue is finished text,
+  so an administrator editing copy cannot change a message already promised to a user.
+- **The delivery log never holds an address.** `address_hash` is a SHA-256; a Cassandra keyspace has
+  no column encryption.
+- **A processor only runs where `forRoot({ processors: true })` says so.** `api-core` triggers;
+  `notification-worker` delivers. That flag also controls the `BullModule.registerQueue` without
+  which BullMQ never builds a worker and every job waits forever — silently.
+- **An idempotency key may contain colons; a BullMQ job id may not.** `jobIdFor` in
+  `infra/queue/job-options.ts` is what reconciles the two, and the comment there says why it is not
+  optional.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Everything lives under this folder: `notification.module.ts`, controllers, services, DTOs, entities, repositories.
-- Other modules reach this one through an exported **service interface** or a **domain event** on Redis
-  Streams. They never import this module's repository and never read its tables.
-- Every mutating endpoint carries `@Requires('<feature.key>')` (PDD §6) and emits a domain event.
-- Product rules belong in the `config` table (PDD §21), never as constants here.
+- Everything lives under this folder; other modules reach it through `NotificationsService`, which is
+  one method and exposes no template row, preference or provider.
+- Product rules — the provider order, the default locale, the deep-link origins, inbox retention —
+  are `config` keys (`notification.*`), never constants here.
+- Admin writes are audited inside their own transaction through `AuditService`, and
+  `/admin/notifications/templates` carries `@AdminOnly()`.
+- **No `@Requires()`**: PDD §6's `can()` decorator is P14's, and there is no feature key to decorate
+  with — reading your own notifications is not a plan capability.

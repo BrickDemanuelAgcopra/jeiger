@@ -10,9 +10,12 @@
  * typo in `OTEL_EXPORTER_OTLP_ENDPOINT` fails here rather than silently
  * exporting nowhere.
  *
- * Traces go to the local OTLP collector (`infra/local/otel/collector.yaml`),
- * never straight to Jaeger, so the local topology matches staging and prod
- * where the collector is also where sampling and PII redaction live.
+ * Traces *and metrics* go to the local OTLP collector
+ * (`infra/local/otel/collector.yaml`), never straight to Jaeger, so the local
+ * topology matches staging and prod where the collector is also where sampling
+ * and PII redaction live. The metric pipeline arrived with P09, which needs
+ * "delivery success by provider" (`NOT-1`); P40 adds the Prometheus exporter
+ * behind the collector and the dashboards that read it.
  *
  * `@nestjs/observe` — named in the original task prompt — is not used: it is
  * Nest's hosted APM, it speaks its own wire contract to observe.nestjs.com and
@@ -22,11 +25,13 @@
 import { register } from 'node:module';
 
 import { serviceEnv, parseEnv } from '@jeiger/config';
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { PinoInstrumentation } from '@opentelemetry/instrumentation-pino';
 import { defaultResource, resourceFromAttributes } from '@opentelemetry/resources';
+import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import {
   ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
@@ -54,11 +59,15 @@ const telemetryEnvSchema = z.object({
  * traffic in the backend and costs money in staging and prod, so they are
  * dropped at the source rather than sampled away later.
  */
+/** How often metrics are pushed to the collector. See the reader below. */
+const METRIC_EXPORT_INTERVAL_MS = 30_000;
+
 const isHealthProbe = (url: string | undefined): boolean =>
   url !== undefined && url.startsWith('/api/v1/health');
 
 function start(): void {
   const env = parseEnv(telemetryEnvSchema);
+  const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT.replace(/\/$/u, '');
 
   const sdk = new NodeSDK({
     resource: defaultResource().merge(
@@ -68,7 +77,19 @@ function start(): void {
       }),
     ),
     traceExporter: new OTLPTraceExporter({
-      url: `${env.OTEL_EXPORTER_OTLP_ENDPOINT.replace(/\/$/u, '')}/v1/traces`,
+      url: `${endpoint}/v1/traces`,
+    }),
+    // Metrics as well as traces since P09: `NOT-1` asks for delivery success by
+    // provider, and `@opentelemetry/api`'s meter is a no-op until a provider is
+    // registered here. `infra/local/otel/collector.yaml` already has a metrics
+    // pipeline, so the counters are visible locally the moment they are emitted.
+    //
+    // 30s rather than the SDK's 60s default: a delivery counter that lags a
+    // minute is a counter nobody watches during an incident, and the volume is
+    // a handful of series.
+    metricReader: new PeriodicExportingMetricReader({
+      exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics` }),
+      exportIntervalMillis: METRIC_EXPORT_INTERVAL_MS,
     }),
     instrumentations: [
       new HttpInstrumentation({

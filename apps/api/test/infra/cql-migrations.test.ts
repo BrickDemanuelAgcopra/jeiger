@@ -1,0 +1,205 @@
+/**
+ * The CQL migration registry and the script's own refusal.
+ *
+ * `src/migrations/cql/index.ts` is a composition root, like
+ * `entity-registry.ts`: a migration written but not listed there is never
+ * applied, and the failure shows up as a `table does not exist` on the first
+ * write rather than at boot. These assertions are what make that list checkable
+ * without a Cassandra.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  CQL_MIGRATION_SOURCES,
+  cqlMigrationsFor,
+  keyspacesWithCqlMigrations,
+} from '../../src/migrations/cql/index.js';
+import {
+  assertCqlTargetAllowed,
+  RemoteCqlMigrationRefusedError,
+} from '../../src/infra/cassandra/scripts/cql-migration-target.guard.js';
+import {
+  CqlMigrationRunner,
+  splitCqlStatements,
+  toCqlMigrationFile,
+} from '../../src/infra/cassandra/cql-migration.runner.js';
+
+describe('CQL_MIGRATION_SOURCES', () => {
+  it('registers the notification log against the core keyspace', () => {
+    // ADR-002 assigns `notification_log` to Cassandra; `core` is the slice that
+    // is neither social, game nor analytics.
+    expect(keyspacesWithCqlMigrations()).toEqual(['core']);
+    expect(cqlMigrationsFor('core').map((migration) => migration.id)).toEqual([
+      '0001-notification-log',
+    ]);
+  });
+
+  it('has no keyspace with an empty list — an absent keyspace says the same thing', () => {
+    for (const [keyspace, sources] of Object.entries(CQL_MIGRATION_SOURCES)) {
+      expect(sources?.length, keyspace).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives every migration a unique, sortable id', () => {
+    for (const sources of Object.values(CQL_MIGRATION_SOURCES)) {
+      const ids = (sources ?? []).map((source) => source.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) expect(id).toMatch(/^\d{4}-[a-z0-9-]+$/u);
+    }
+  });
+
+  it('splits into statements a runner can apply one at a time', () => {
+    const statements = cqlMigrationsFor('core')[0]?.statements ?? [];
+    expect(statements).toHaveLength(2);
+    expect(statements[0]).toContain('CREATE TABLE IF NOT EXISTS notification_log');
+    expect(statements[1]).toContain('CREATE TABLE IF NOT EXISTS notification_log_by_id');
+  });
+
+  it('creates every table idempotently, because there is no revert', () => {
+    for (const sources of Object.values(CQL_MIGRATION_SOURCES)) {
+      for (const source of sources ?? []) {
+        for (const statement of splitCqlStatements(source.cql)) {
+          expect(statement, source.id).toMatch(/^CREATE TABLE IF NOT EXISTS/u);
+        }
+      }
+    }
+  });
+
+  it('never stores a raw address in the delivery log', () => {
+    // The whole point of `address_hash`: a Cassandra keyspace has no column
+    // encryption, so an email address in one is an address in every backup.
+    const cql = (CQL_MIGRATION_SOURCES.core ?? [])[0]?.cql ?? '';
+    expect(cql).toContain('address_hash');
+    expect(cql).not.toMatch(/\bemail\b|\bphone\b/u);
+  });
+});
+
+function fakeClient(execute: (query: string) => Promise<{ rows?: { id: string }[] }>) {
+  return {
+    execute: async (query: string) => (await execute(query)) as never,
+    batch: async () => ({}) as never,
+    connect: async () => undefined,
+    shutdown: async () => undefined,
+  };
+}
+
+describe('CqlMigrationRunner with migrations passed directly', () => {
+  it('applies an in-memory migration and records it', async () => {
+    // The `.ts` form exists because `api.Dockerfile` copies only `dist`: a
+    // `.cql` file next to the source would not be in the image.
+    const executed: string[] = [];
+    const runner = new CqlMigrationRunner(
+      fakeClient(async (query) => {
+        executed.push(query);
+        return { rows: [] };
+      }),
+    );
+
+    const applied = await runner.run('jeiger_core', [
+      toCqlMigrationFile({
+        id: '0001-x',
+        cql: 'CREATE TABLE IF NOT EXISTS x (id text PRIMARY KEY)',
+      }),
+    ]);
+
+    expect(applied).toEqual(['0001-x']);
+    expect(executed.some((query) => query.includes('CREATE TABLE IF NOT EXISTS x'))).toBe(true);
+    expect(executed.some((query) => query.includes('cql_migrations'))).toBe(true);
+  });
+
+  it('applies nothing when the list is empty', async () => {
+    let called = 0;
+    const runner = new CqlMigrationRunner(
+      fakeClient(async () => {
+        called += 1;
+        return { rows: [] };
+      }),
+    );
+    expect(await runner.run('jeiger_core', [])).toEqual([]);
+    expect(called).toBe(0);
+  });
+
+  it('applies in id order however the list was written', async () => {
+    const executed: string[] = [];
+    const runner = new CqlMigrationRunner(
+      fakeClient(async (query) => {
+        executed.push(query);
+        return { rows: [] };
+      }),
+    );
+
+    await runner.run('jeiger_core', [
+      toCqlMigrationFile({
+        id: '0002-b',
+        cql: 'CREATE TABLE IF NOT EXISTS b (id text PRIMARY KEY)',
+      }),
+      toCqlMigrationFile({
+        id: '0001-a',
+        cql: 'CREATE TABLE IF NOT EXISTS a (id text PRIMARY KEY)',
+      }),
+    ]);
+
+    const tables = executed.filter(
+      (query) => query.startsWith('CREATE TABLE') && !query.includes('cql_migrations'),
+    );
+    expect(tables[0]).toContain(' a ');
+    expect(tables[1]).toContain(' b ');
+  });
+
+  it('skips a migration this keyspace has already applied', async () => {
+    const executed: string[] = [];
+    const runner = new CqlMigrationRunner(
+      fakeClient(async (query) => {
+        executed.push(query);
+        return query.startsWith('SELECT id') ? { rows: [{ id: '0001-a' }] } : { rows: [] };
+      }),
+    );
+
+    expect(
+      await runner.run('jeiger_core', [
+        toCqlMigrationFile({
+          id: '0001-a',
+          cql: 'CREATE TABLE IF NOT EXISTS a (id text PRIMARY KEY)',
+        }),
+      ]),
+    ).toEqual([]);
+    expect(executed.some((query) => query.startsWith('CREATE TABLE IF NOT EXISTS a'))).toBe(false);
+  });
+});
+
+describe('assertCqlTargetAllowed', () => {
+  it('allows a local cluster', () => {
+    expect(() => assertCqlTargetAllowed(['127.0.0.1', 'localhost'])).not.toThrow();
+    expect(() => assertCqlTargetAllowed(['cassandra'])).not.toThrow();
+  });
+
+  it('refuses a remote one', () => {
+    // CLAUDE.md: "Never run e2e/migrations against non-local DBs."
+    expect(() => assertCqlTargetAllowed(['cassandra.prod.example'])).toThrow(
+      RemoteCqlMigrationRefusedError,
+    );
+  });
+
+  it('refuses a mixed list, because the safe reading of it is the remote one', () => {
+    expect(() => assertCqlTargetAllowed(['127.0.0.1', 'cassandra.prod.example'])).toThrow(
+      RemoteCqlMigrationRefusedError,
+    );
+  });
+
+  it('names the remote hosts, so an operator can see what it refused', () => {
+    expect(() => assertCqlTargetAllowed(['a.example', 'b.example'])).toThrow(
+      /a\.example, b\.example/u,
+    );
+  });
+
+  it('honours the deliberate override', () => {
+    // An operator setting it is stating an intention; a developer with a stale
+    // shell is not.
+    expect(() => assertCqlTargetAllowed(['cassandra.prod.example'], true)).not.toThrow();
+  });
+
+  it('is case-insensitive about the host', () => {
+    expect(() => assertCqlTargetAllowed(['LOCALHOST'])).not.toThrow();
+  });
+});

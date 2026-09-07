@@ -1,0 +1,130 @@
+/**
+ * The catalogue as `notification_templates` rows.
+ *
+ * One row per `(key, channel)` at the default locale, exactly as
+ * `templateChannelPairs()` enumerates them. Two shapes come out of it:
+ *
+ *  - the seven **Account** templates, with the English copy from
+ *    `account-copy.ts` and `enabled: true` — they are what P09 ships;
+ *  - every other catalogued key, as an **empty, disabled** row. The template is
+ *    visible in the admin console and the preference screen from day one, and it
+ *    cannot send anything, because its copy belongs to the prompt that builds
+ *    the feature it announces.
+ *
+ * One function with two callers, as `insertConfigDefaults` and
+ * `insertFlagDefaults` have:
+ *
+ *  - the **migration** that creates the table seeds it, so a freshly migrated
+ *    database has the whole catalogue;
+ *  - **`pnpm db:seed`** applies it again, so a template added to the catalogue
+ *    after that migration reaches existing databases without a migration.
+ *
+ * Both are idempotent through `ON CONFLICT DO NOTHING`, and `DO NOTHING` rather
+ * than an upsert for the reason `insertFlagDefaults` states: a seeder that
+ * "restored defaults" every deploy would silently overwrite copy the marketing
+ * team had just edited, and switch off a template they had just enabled.
+ */
+
+import {
+  DEFAULT_AUDIENCE_RULE,
+  DEFAULT_DELAY_POLICY,
+  NOTIFICATION_TEMPLATES,
+  templateChannelPairs,
+  type NotificationChannel,
+} from '@jeiger/contracts';
+
+import type { ParameterisedQuery } from '../../config/seed/config-defaults.js';
+import { ACCOUNT_COPY } from './account-copy.js';
+
+/**
+ * The locale every seeded row is written at.
+ *
+ * A constant rather than `ConfigStore.get('notification.default_locale')`: the
+ * seeder runs inside a migration, where there is no DI container and no config
+ * row to read yet. The config key is what *resolution* falls back to; this is
+ * what the shipped rows are written as, and the two say `en` for the same
+ * reason — the P09 prompt seeds the Account family in `en`.
+ */
+export const SEED_LOCALE = 'en';
+
+export interface TemplateDefaultRow {
+  readonly key: string;
+  readonly channel: NotificationChannel;
+  readonly locale: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly deepLinkTpl: string | null;
+  readonly enabled: boolean;
+}
+
+/** Every catalogued `(key, channel)` pair at its shipped default. */
+export function templateDefaultRows(): TemplateDefaultRow[] {
+  return templateChannelPairs().map(({ definition, channel }) => {
+    const copy = ACCOUNT_COPY[definition.key]?.[channel];
+
+    // A placeholder is empty *and* disabled. Either alone would be worse than
+    // both: an enabled empty template sends blank messages, and a disabled one
+    // carrying copy looks ready to someone who only checks the body.
+    if (copy === undefined) {
+      return {
+        key: definition.key,
+        channel,
+        locale: SEED_LOCALE,
+        subject: '',
+        body: '',
+        deepLinkTpl: null,
+        enabled: false,
+      };
+    }
+
+    return {
+      key: definition.key,
+      channel,
+      locale: SEED_LOCALE,
+      subject: copy.subject ?? '',
+      body: copy.body,
+      deepLinkTpl: copy.deepLinkTpl ?? null,
+      enabled: true,
+    };
+  });
+}
+
+/**
+ * Insert the defaults, leaving any existing row alone.
+ *
+ * One statement with an `unnest`, like the config and flag seeders: the
+ * catalogue is already 52 templates across 150-odd rows, and that many
+ * round-trips inside a migration's transaction is that many chances for a
+ * pre-deploy job to time out on a slow link.
+ */
+export async function insertTemplateDefaults(executor: ParameterisedQuery): Promise<void> {
+  const rows = templateDefaultRows();
+  /* c8 ignore next -- unreachable while the catalogue is non-empty; kept so the
+     function stays total if it is ever emptied. */
+  if (rows.length === 0) return;
+
+  await executor.query(
+    `INSERT INTO notification_templates
+       (key, channel, locale, subject, body, deep_link_tpl, enabled, sender,
+        delay_policy, audience_rule, frequency_cap, throttle_json, version, updated_by, updated_at)
+     SELECT key, channel, locale, subject, body, deep_link_tpl, enabled, NULL,
+            $8::jsonb, $9::jsonb, NULL, NULL, 0, NULL, now()
+       FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[])
+              AS t(key, channel, locale, subject, body, deep_link_tpl, enabled)
+     ON CONFLICT (key, channel, locale) DO NOTHING`,
+    [
+      rows.map((row) => row.key),
+      rows.map((row) => row.channel),
+      rows.map((row) => row.locale),
+      rows.map((row) => row.subject),
+      rows.map((row) => row.body),
+      rows.map((row) => row.deepLinkTpl),
+      rows.map((row) => row.enabled),
+      JSON.stringify(DEFAULT_DELAY_POLICY),
+      JSON.stringify(DEFAULT_AUDIENCE_RULE),
+    ],
+  );
+}
+
+/** How many templates the catalogue holds — for the seeder's log line. */
+export const TEMPLATE_COUNT = NOTIFICATION_TEMPLATES.length;

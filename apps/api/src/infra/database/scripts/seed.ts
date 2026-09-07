@@ -22,6 +22,10 @@ import type { DataSource } from 'typeorm';
 
 import { insertConfigDefaults } from '../../../modules/config/seed/config-defaults.js';
 import { insertFlagDefaults } from '../../../modules/flags/seed/flag-defaults.js';
+import {
+  insertTemplateDefaults,
+  TEMPLATE_COUNT,
+} from '../../../modules/notification/seed/notification-template-defaults.js';
 import { runDatabaseCli } from './run-cli.js';
 
 export interface Seeder {
@@ -40,6 +44,12 @@ export const SEEDERS: readonly Seeder[] = [
     name: 'feature flags, all off (FLAG-1)',
     run: async (dataSource) => {
       await insertFlagDefaults(dataSource.manager);
+    },
+  },
+  {
+    name: `notification templates, ${TEMPLATE_COUNT} catalogued (NOT-1)`,
+    run: async (dataSource) => {
+      await insertTemplateDefaults(dataSource.manager);
     },
   },
 ];

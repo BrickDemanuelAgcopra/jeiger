@@ -13,7 +13,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runWorkerPlaceholder, type WorkerRole } from '../src/worker-entrypoint.js';
 
-const ROLES: WorkerRole[] = ['api-worker', 'notification-worker', 'indexer'];
+// `notification-worker` has left this list: P09 gave it a real Nest bootstrap
+// (`src/notification.ts`), so it no longer runs the placeholder at all.
+const ROLES: WorkerRole[] = ['api-worker', 'indexer'];
 
 afterEach(() => {
   vi.useRealTimers();

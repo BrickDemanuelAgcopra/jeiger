@@ -14,8 +14,22 @@
 export const QUEUE_NAMES = [
   /** Cost-share and RPS-loser settlement, T-24h scheduling (CS-8, PAY-3). */
   'settlement',
-  /** Notification delivery across channels (PDD §12). */
+  /**
+   * The PDD §12 pipeline's first stage: one job per trigger, which resolves the
+   * template, the audience and each recipient's preferences and then fans out
+   * onto the four channel queues below.
+   */
   'notification',
+  /*
+   * One queue per channel, as PDD §12 requires ("BullMQ queues per channel").
+   * Not one queue with a `channel` field: the channels have incompatible
+   * failure profiles — an SMTP relay that is slow must not hold up a push, and
+   * an SMS provider outage should drain its own backlog and nobody else's.
+   */
+  'notification-email',
+  'notification-sms',
+  'notification-push',
+  'notification-inbox',
   /** Event, RSVP and RPS-cycle reminders (NOT-2, RPS-4). */
   'reminder',
   /** RPS cycle deadlines resolved with no client connected (PDD §9.2). */

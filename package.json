@@ -19,6 +19,7 @@
     "test:integration": "turbo run test:integration",
     "test:e2e": "turbo run test:e2e",
     "db:migrate": "turbo run db:migrate",
+    "db:migrate:cql": "turbo run db:migrate:cql",
     "db:seed": "turbo run db:seed",
     "infra:up": "node infra/local/scripts/infra.mjs up",
     "infra:down": "node infra/local/scripts/infra.mjs down",

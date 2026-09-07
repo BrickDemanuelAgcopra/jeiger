@@ -34,10 +34,18 @@ describe('production mode', () => {
     swaggerPath = bootstrap.SWAGGER_PATH;
     app = await bootstrap.createApp();
     server = app.getHttpServer() as Parameters<typeof request>[0];
-  });
+    // Vitest's 10s hook default is not a budget this hook can meet: `createApp`
+    // attempts four store connections and none of them is running here, so the
+    // boot costs each client's connect timeout before `/health/live` can answer.
+    // Alone it lands around eight seconds; under the parallelism of the full
+    // suite it does not. The assertions are about what production mode *serves*,
+    // not about how fast it starts.
+  }, 60_000);
 
   afterAll(async () => {
-    await app.close();
+    // Optional-chained so a hook that timed out reports *that* rather than a
+    // `Cannot read properties of undefined` on top of it.
+    await app?.close();
     process.env['NODE_ENV'] = 'test';
   });
 
