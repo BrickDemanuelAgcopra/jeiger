@@ -64,6 +64,13 @@ import { IdentityService } from './identity.service.js';
 import { OtpService } from './otp/otp.service.js';
 import { OtpStore } from './otp/otp-store.js';
 import { OtpThrottle } from './otp/otp-throttle.js';
+import { IdentityLinkStore } from './oauth/identity-link.store.js';
+import { OauthController } from './oauth/oauth.controller.js';
+import { OauthProviderRegistry } from './oauth/oauth-provider.registry.js';
+import { OauthService } from './oauth/oauth.service.js';
+import { OauthStateStore } from './oauth/oauth-state.store.js';
+import { OIDC_CLIENT } from './oauth/oidc.types.js';
+import { OpenIdClientAdapter } from './oauth/openid-client.adapter.js';
 import { PasswordService } from './password.service.js';
 import { PhoneController } from './phone.controller.js';
 import { PhoneService } from './phone.service.js';
@@ -89,7 +96,7 @@ import { UserStore } from './user-store.service.js';
       UserIdentity,
     ]),
   ],
-  controllers: [AuthController, PhoneController, SessionsController],
+  controllers: [AuthController, PhoneController, OauthController, SessionsController],
   providers: [
     KeyMaterial,
     PiiCipher,
@@ -111,6 +118,14 @@ import { UserStore } from './user-store.service.js';
     OtpThrottle,
     OtpService,
     PhoneService,
+    OauthProviderRegistry,
+    OauthStateStore,
+    IdentityLinkStore,
+    OpenIdClientAdapter,
+    // The port, not the class: `OauthService` depends on `OidcClient` so the
+    // linking rules can be tested without a discovery document or a network.
+    { provide: OIDC_CLIENT, useExisting: OpenIdClientAdapter },
+    OauthService,
     AuthenticationService,
     EmailVerificationService,
     PasswordService,

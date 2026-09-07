@@ -53,6 +53,30 @@ const PUBLIC_ROUTES = [
   '/api/v1/auth/verify-email/resend',
   '/api/v1/auth/password/forgot',
   '/api/v1/auth/password/reset',
+  // P11: the routes that establish a session by phone or by a provider.
+  '/api/v1/auth/phone/start',
+  '/api/v1/auth/phone/resend',
+  '/api/v1/auth/register/phone',
+  '/api/v1/auth/oauth/{provider}/start',
+  '/api/v1/auth/oauth/{provider}/callback',
+];
+
+/**
+ * P11's authenticated routes: attaching a phone number, connecting a provider,
+ * and the Date Mode toggle.
+ *
+ * They are here for the same reason the session routes are — the one thing a
+ * unit test cannot see is whether the global guard actually closes them.
+ */
+const AUTHENTICATED_ROUTES: [method: 'get' | 'post' | 'put' | 'delete', path: string][] = [
+  ['post', '/api/v1/auth/phone/verify/start'],
+  ['post', '/api/v1/auth/phone/verify'],
+  ['post', '/api/v1/me/identities/google/start'],
+  ['post', '/api/v1/me/identities/google/callback'],
+  ['get', '/api/v1/me/identities'],
+  ['delete', '/api/v1/me/identities/google'],
+  ['get', '/api/v1/me/mode/dating'],
+  ['put', '/api/v1/me/mode/dating'],
 ];
 
 const PASSWORD = 'correct horse battery staple';
@@ -100,6 +124,8 @@ describe('auth routes', () => {
           '/api/v1/auth/sessions',
           '/api/v1/auth/sessions/{id}',
           '/api/v1/auth/sessions/revoke-all',
+          '/api/v1/auth/oauth/providers',
+          ...AUTHENTICATED_ROUTES.map(([, path]) => path.replace('/google', '/{provider}')),
         ]),
       );
     });
@@ -156,10 +182,18 @@ describe('auth routes', () => {
   describe('reachability', () => {
     it('lets an unauthenticated caller reach every session-establishing route', async () => {
       // A 401 here would mean the global guard is refusing a route that has to
-      // be public; anything else means the request got past it.
+      // be public; anything else means the request got past it. The `{provider}`
+      // placeholders are filled in, because a path template is not a URL.
       for (const path of PUBLIC_ROUTES) {
-        const response = await request(server).post(path).send({});
+        const response = await request(server).post(path.replace('{provider}', 'google')).send({});
         expect(response.status, path).not.toBe(401);
+      }
+    });
+
+    it('refuses every P11 account route without a token', async () => {
+      for (const [method, path] of AUTHENTICATED_ROUTES) {
+        const response = await request(server)[method](path).send({});
+        expect(response.status, path).toBe(401);
       }
     });
 

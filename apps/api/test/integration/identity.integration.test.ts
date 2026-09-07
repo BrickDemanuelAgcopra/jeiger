@@ -33,6 +33,7 @@ import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/178
 import { CreateFeatureFlagsAndExperiments1789000100000 } from '../../src/migrations/1789000100000-CreateFeatureFlagsAndExperiments.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateIdentityTables1789000300000 } from '../../src/migrations/1789000300000-CreateIdentityTables.js';
+import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1789000400000-CreatePhoneOauthAndProfiles.js';
 import { AuthResponseFactory } from '../../src/modules/identity/auth-response.factory.js';
 import { AuthenticationService } from '../../src/modules/identity/authentication.service.js';
 import { BlindIndex } from '../../src/modules/identity/crypto/blind-index.js';
@@ -51,7 +52,16 @@ import { IdentityNotifications } from '../../src/modules/identity/identity-notif
 import { IdentityService } from '../../src/modules/identity/identity.service.js';
 import type { RequestContext } from '../../src/modules/identity/identity.types.js';
 import { PasswordService } from '../../src/modules/identity/password.service.js';
+import { OtpService } from '../../src/modules/identity/otp/otp.service.js';
+import { OtpStore } from '../../src/modules/identity/otp/otp-store.js';
+import { OtpThrottle } from '../../src/modules/identity/otp/otp-throttle.js';
+import { PhoneService } from '../../src/modules/identity/phone.service.js';
+import { RegistrationAvailability } from '../../src/modules/identity/registration-availability.service.js';
 import { RegistrationService } from '../../src/modules/identity/registration.service.js';
+import { ModeEligibilityRegistry } from '../../src/modules/entitlement/mode/mode-eligibility.registry.js';
+import { DatingModeService } from '../../src/modules/profile/dating-mode.service.js';
+import { Profile } from '../../src/modules/profile/entities/profile.entity.js';
+import { DatingModeHook } from '../../src/modules/profile/mode/dating-mode.hook.js';
 import { RevocationCache } from '../../src/modules/identity/session/revocation-cache.js';
 import { SessionService } from '../../src/modules/identity/session/session.service.js';
 import { AccessTokenService } from '../../src/modules/identity/tokens/access-token.service.js';
@@ -62,6 +72,7 @@ import { EnvService } from '../../src/env/env.service.js';
 import { FakeConfig } from '../modules/identity/support/fakes.js';
 
 const EMAIL = 'someone.unique@example.com';
+const PHONE = '+14155550123';
 const PASSWORD = 'correct horse battery staple';
 
 const env = {
@@ -139,6 +150,11 @@ interface Wiring {
   config: FakeConfig;
   cipher: PiiCipher;
   blindIndex: BlindIndex;
+  /** P11 · TASK-011. */
+  otp: OtpService;
+  phones: PhoneService;
+  datingMode: DatingModeService;
+  modes: ModeEligibilityRegistry;
 }
 
 describe('identity', () => {
@@ -178,6 +194,7 @@ describe('identity', () => {
       await new CreateFeatureFlagsAndExperiments1789000100000().up(runner);
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateIdentityTables1789000300000().up(runner);
+      await new CreatePhoneOauthAndProfiles1789000400000().up(runner);
     } finally {
       await runner.release();
     }
@@ -223,7 +240,46 @@ describe('identity', () => {
     );
     const verification = new EmailVerificationService(singleUse, users, identityNotifications);
 
+    // P11. The voice fallback is stubbed as unavailable: whether Twilio places
+    // a call is not a claim a database can settle, and `otp.test.ts` covers
+    // both branches. What this suite is for is that the code survives Redis and
+    // that a verified number reaches the `users` row.
+    const availability = new RegistrationAvailability(config as never);
+    const otpStore = new OtpStore(redis, keys, cipher);
+    const otp = new OtpService(
+      config as never,
+      otpStore,
+      new OtpThrottle(redis),
+      blindIndex,
+      notifications as never,
+      {
+        available: () => false,
+        call: async () => ({ placed: false, reason: 'no_caller_id' }),
+      } as never,
+    );
+    const phones = new PhoneService(
+      dataSource,
+      availability,
+      users,
+      otp,
+      passwordHasher,
+      sessions,
+      responses,
+    );
+
+    const modes = new ModeEligibilityRegistry();
+    const datingMode = new DatingModeService(
+      dataSource.getRepository(Profile),
+      config as never,
+      { publish: async () => ({ envelope: {}, streamId: '1-0' }) } as never,
+    );
+    new DatingModeHook(modes, datingMode).onModuleInit();
+
     return {
+      otp,
+      phones,
+      datingMode,
+      modes,
       users,
       sessions,
       revocations,
@@ -233,7 +289,7 @@ describe('identity', () => {
       blindIndex,
       registration: new RegistrationService(
         dataSource,
-        config as never,
+        availability,
         users,
         passwordHasher,
         sessions,
@@ -269,7 +325,19 @@ describe('identity', () => {
    */
 
   describe('migration', () => {
-    it('creates the six tables and reverts cleanly', async () => {
+    /** Every table the two identity migrations create, in creation order. */
+    const IDENTITY_TABLES = [
+      'users',
+      'user_credentials',
+      'user_devices',
+      'user_sessions',
+      'refresh_tokens',
+      'user_tokens',
+      'user_identities',
+      'profiles',
+    ];
+
+    it('creates the eight tables and reverts cleanly, newest migration first', async () => {
       const names = async (): Promise<string[]> => {
         const rows: { table_name: string }[] = await dataSource.query(
           "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
@@ -277,34 +345,43 @@ describe('identity', () => {
         return rows.map((row) => row.table_name);
       };
 
-      expect(await names()).toEqual(
-        expect.arrayContaining([
-          'refresh_tokens',
-          'user_credentials',
-          'user_devices',
-          'user_sessions',
-          'user_tokens',
-          'users',
-        ]),
-      );
+      expect(await names()).toEqual(expect.arrayContaining(IDENTITY_TABLES));
 
       const runner = dataSource.createQueryRunner();
       try {
+        // Reverse order, which is the order `db:migrate:revert` uses — and the
+        // order the foreign keys require: `user_identities` and `profiles`
+        // reference `users`, so P10's `down()` cannot run first.
+        await new CreatePhoneOauthAndProfiles1789000400000().down(runner);
         await new CreateIdentityTables1789000300000().down(runner);
       } finally {
         await runner.release();
       }
 
       const remaining = await names();
-      for (const table of [
-        'refresh_tokens',
-        'user_credentials',
-        'user_devices',
-        'user_sessions',
-        'user_tokens',
-        'users',
-      ]) {
-        expect(remaining).not.toContain(table);
+      for (const table of IDENTITY_TABLES) expect(remaining).not.toContain(table);
+    });
+
+    it('refuses to revert while an account has no email address', async () => {
+      // `users.email_index` becomes NOT NULL again, and deleting accounts to
+      // make that possible is not a decision a migration may take. The revert
+      // says so instead of silently failing halfway.
+      const challenge = await wiring.phones.startRegistration(
+        { phone: PHONE, ipHash: null },
+        context(),
+      );
+      await wiring.phones.registerWithPhone(
+        { challengeId: challenge.challengeId, code: sentCode(), password: PASSWORD },
+        context(),
+      );
+
+      const runner = dataSource.createQueryRunner();
+      try {
+        await expect(new CreatePhoneOauthAndProfiles1789000400000().down(runner)).rejects.toThrow(
+          /no email address/u,
+        );
+      } finally {
+        await runner.release();
       }
     });
 
@@ -986,6 +1063,264 @@ describe('identity', () => {
       await wiring.registration.register({ email: EMAIL, password: PASSWORD }, context());
       expect(await countOf(dataSource, 'users')).toBe(1);
       expect(await countOf(dataSource, 'user_credentials')).toBe(1);
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * P11 · TASK-011 — registration by phone, and Date Mode
+   * -------------------------------------------------------------------------
+   */
+
+  /** The code that was actually sent, read out of the recorded SMS trigger. */
+  function sentCode(): string {
+    const trigger = wiring.notifications.triggers.findLast(
+      (entry) => entry.templateKey === 'account.otp',
+    );
+    const code = trigger?.variables['code'];
+    if (typeof code !== 'string') throw new Error('no OTP was sent');
+    return code;
+  }
+
+  describe('acceptance: register by phone → OTP → a verified account (AUTH-1, AUTH-2)', () => {
+    it('creates an account with a number, no address, and phone_verified_at set', async () => {
+      const challenge = await wiring.phones.startRegistration(
+        { phone: PHONE, ipHash: null },
+        context(),
+      );
+
+      const session = await wiring.phones.registerWithPhone(
+        { challengeId: challenge.challengeId, code: sentCode(), password: PASSWORD },
+        context(),
+      );
+
+      expect(session.user.phone).toBe(PHONE);
+      expect(session.user.phoneVerified).toBe(true);
+      // No address, and the CHECK that allows that is what makes AUTH-1's "or"
+      // real rather than a service's promise.
+      expect(session.user.email).toBeNull();
+      expect(session.user.emailVerified).toBe(false);
+
+      const row = first(
+        await dataSource.query<{ phone_verified_at: Date | null; email_index: string | null }[]>(
+          'SELECT phone_verified_at, email_index FROM users WHERE id = $1',
+          [session.user.id],
+        ),
+        'the new user',
+      );
+      expect(row.phone_verified_at).not.toBeNull();
+      expect(row.email_index).toBeNull();
+
+      // The session is real: the access token authenticates on the next request.
+      const principal = await wiring.identity.authenticate(session.tokens.accessToken);
+      expect(principal.id).toBe(session.user.id);
+      expect(principal.phoneVerified).toBe(true);
+    });
+
+    it('refuses an account with neither an address nor a number, in the database', async () => {
+      // `users_identifier_check`. The type system says the same thing on the way
+      // in; this is the half that holds for a restored dump.
+      await expect(
+        dataSource.query("INSERT INTO users (status, user_type) VALUES ('active', 'consumer')"),
+      ).rejects.toThrow(/users_identifier_check/u);
+    });
+
+    it('will not let one number belong to two accounts, even across a race', async () => {
+      // The challenge for the *second* registration is opened first, so it
+      // predates the account the first one creates — which is exactly the
+      // window `startRegistration`'s pre-flight check cannot close, and the one
+      // `users_phone_index_key` exists for.
+      const racing = await wiring.phones.startRegistration(
+        { phone: PHONE, ipHash: null },
+        context(),
+      );
+      const racingCode = sentCode();
+
+      const winner = await wiring.phones.startRegistration(
+        { phone: PHONE, ipHash: null },
+        context(),
+      );
+      await wiring.phones.registerWithPhone(
+        { challengeId: winner.challengeId, code: sentCode(), password: PASSWORD },
+        context(),
+      );
+
+      await expect(
+        wiring.phones.registerWithPhone(
+          { challengeId: racing.challengeId, code: racingCode, password: PASSWORD },
+          context(),
+        ),
+      ).rejects.toMatchObject({ name: 'PhoneAlreadyRegisteredError' });
+      expect(await countOf(dataSource, 'users')).toBe(1);
+
+      // And the cheap check refuses a fresh attempt before an SMS is paid for.
+      await expect(
+        wiring.phones.startRegistration({ phone: PHONE, ipHash: null }, context()),
+      ).rejects.toMatchObject({ name: 'PhoneAlreadyRegisteredError' });
+    });
+
+    it('attaches a verified number to an account that registered by email', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+
+      const challenge = await wiring.phones.startVerification(
+        registered.user.id,
+        PHONE,
+        context(),
+        null,
+      );
+      const user = await wiring.phones.confirmPhone(
+        registered.user.id,
+        challenge.challengeId,
+        sentCode(),
+      );
+
+      expect(user.phone).toBe(PHONE);
+      expect(user.phoneVerified).toBe(true);
+      expect(user.email).toBe(EMAIL);
+    });
+
+    it('never writes a readable number, in any column of any identity table', async () => {
+      const challenge = await wiring.phones.startRegistration(
+        { phone: PHONE, ipHash: null },
+        context(),
+      );
+      await wiring.phones.registerWithPhone(
+        { challengeId: challenge.challengeId, code: sentCode(), password: PASSWORD },
+        context(),
+      );
+
+      // The same sweep P10 runs for the address: every column, cast to text,
+      // searched for the plaintext. `psql` would print exactly this.
+      const columns: { table_name: string; column_name: string }[] = await dataSource.query(
+        `SELECT table_name, column_name FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name IN ('users', 'user_credentials', 'user_devices', 'user_sessions',
+                               'refresh_tokens', 'user_tokens', 'user_identities')`,
+      );
+
+      for (const { table_name: table, column_name: column } of columns) {
+        const hits: { hits: string }[] = await dataSource.query(
+          `SELECT count(*)::text AS hits FROM "${table}" WHERE "${column}"::text LIKE $1`,
+          [`%${PHONE.slice(1)}%`],
+        );
+        expect(Number(first(hits, 'the sweep').hits), `${table}.${column}`).toBe(0);
+      }
+    });
+
+    it('leaves nothing readable in Redis either', async () => {
+      await wiring.phones.startRegistration({ phone: PHONE, ipHash: null }, context());
+      const code = sentCode();
+
+      const keysInRedis = await redis.keys('auth:otp:*');
+      expect(keysInRedis.length).toBeGreaterThan(0);
+      for (const key of keysInRedis) {
+        expect(key).not.toContain(PHONE.slice(1));
+        const value = await redis.get(key);
+        expect(value ?? '', key).not.toContain(code);
+        expect(value ?? '', key).not.toContain(PHONE.slice(1));
+      }
+    });
+
+    it('spends the challenge, so the same code cannot register twice', async () => {
+      const challenge = await wiring.phones.startRegistration(
+        { phone: PHONE, ipHash: null },
+        context(),
+      );
+      const code = sentCode();
+
+      await wiring.phones.registerWithPhone(
+        { challengeId: challenge.challengeId, code, password: PASSWORD },
+        context(),
+      );
+      await expect(
+        wiring.phones.registerWithPhone(
+          { challengeId: challenge.challengeId, code, password: PASSWORD },
+          context(),
+        ),
+      ).rejects.toMatchObject({ reason: 'expired' });
+
+      expect(await countOf(dataSource, 'users')).toBe(1);
+    });
+  });
+
+  describe('acceptance: Date Mode needs a verified phone (AUTH-5)', () => {
+    it('refuses the toggle for an account whose number is not verified', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      const principal = await wiring.identity.authenticate(registered.tokens.accessToken);
+      expect(principal.phoneVerified).toBe(false);
+
+      await expect(
+        wiring.datingMode.set(
+          { userId: principal.id, phoneVerified: principal.phoneVerified },
+          true,
+        ),
+      ).rejects.toMatchObject({ name: 'ModeUnavailableError', blockedReason: 'phone_unverified' });
+
+      // Nothing was written: no profile row, and the can() hook still denies.
+      expect(await countOf(dataSource, 'profiles')).toBe(0);
+      expect(await wiring.modes.eligible('event.create.date', { userId: principal.id })).toEqual({
+        eligible: false,
+        mode: 'dating',
+      });
+    });
+
+    it('allows it once the number is verified, and the hook follows', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+
+      const challenge = await wiring.phones.startVerification(
+        registered.user.id,
+        PHONE,
+        context(),
+        null,
+      );
+      await wiring.phones.confirmPhone(registered.user.id, challenge.challengeId, sentCode());
+
+      // The principal on the *next* request carries the new fact — which is the
+      // whole reason `phoneVerified` is on the principal rather than cached.
+      const principal = await wiring.identity.authenticate(registered.tokens.accessToken);
+      expect(principal.phoneVerified).toBe(true);
+
+      const mode = await wiring.datingMode.set(
+        { userId: principal.id, phoneVerified: principal.phoneVerified },
+        true,
+      );
+      expect(mode).toMatchObject({ enabled: true, canEnable: true, blockedReason: null });
+
+      for (const key of ['event.create.date', 'rps.challenge', 'dating.superswipe'] as const) {
+        expect(await wiring.modes.eligible(key, { userId: principal.id }), key).toEqual({
+          eligible: true,
+        });
+      }
+
+      // …and turning it off is never blocked, even by a lost verification.
+      await wiring.datingMode.set({ userId: principal.id, phoneVerified: false }, false);
+      expect(await wiring.modes.eligible('rps.challenge', { userId: principal.id })).toMatchObject({
+        eligible: false,
+      });
+    });
+
+    it('creates exactly one profile row however many times the toggle moves', async () => {
+      const registered = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      const actor = { userId: registered.user.id, phoneVerified: true };
+
+      await wiring.datingMode.set(actor, true);
+      await wiring.datingMode.set(actor, false);
+      await wiring.datingMode.set(actor, true);
+
+      expect(await countOf(dataSource, 'profiles')).toBe(1);
+      expect(await wiring.datingMode.isEnabled(actor.userId)).toBe(true);
     });
   });
 });
