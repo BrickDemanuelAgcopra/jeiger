@@ -500,14 +500,41 @@ Add/claim business → verify → add products → mark "available as venue" wit
    administrator who disagrees turns the provider off, which is a config write.)*
 
 23. `AUTH-2` makes a verified phone the precondition for Date Mode, and nothing says what happens
-   when a user wants to **remove** their number. *(Raised by TASK-011. No working answer and no
-   endpoint: removing a number has effects on the mode that owns it, and P12 — which owns account
-   deletion and erasure — is where the question belongs. Changing a number is supported today: the
-   new one is verified before the old one is replaced.)*
+   when a user wants to **remove** their number. *(Raised by TASK-011, revisited by TASK-012 and
+   **still open**. Deleting an account is not the same as removing one identifier from a live one:
+   an account holds an address, a number, or both (`users_identifier_check`), and the endpoint that
+   removes one has to decide what happens to Date Mode and to any match it is holding open. P12
+   built deletion and erasure and deliberately did not answer this. Changing a number is supported
+   today: the new one is verified before the old one is replaced.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018)
+24. PRD `AUTH-4` says business accounts may have 2FA "optional or enforced" and names neither as the
+   default. Which ships? *(Raised by TASK-012. Working answer in ADR-019: `optional`. It is the
+   reversible direction — turning it on later prompts every business account to enrol at its next
+   sign-in, while shipping `required` would lock out every business account created before anyone
+   could enrol. For the same reason a `required` policy does not refuse an account that has enrolled
+   nothing: refusing it would lock somebody out of the very screen where they would enrol.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) and `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23); keys are the PDD §21 configuration keys.
+25. `AUTH-6` names the 28-day restore window and nothing else, and `AUTH-4` names no number at all.
+   How many recovery codes? How long does a data-export download live, and how often may one be
+   asked for? When does the erasure sweep run? *(Raised by TASK-012. Working answers in ADR-019, all
+   configuration: ten recovery codes and the RFC 6238 TOTP parameters as constants — they are a
+   security control and every authenticator app implements them identically —
+   `privacy.export_download_ttl_hours = 72`, `privacy.export_cooldown_hours = 24` (GDPR Art. 12(5)'s
+   allowance for manifestly excessive repeat requests), `privacy.erasure_sweep_cron = '0 3 * * *'`
+   in UTC, and `privacy.erasure_batch_size = 100`.)*
+
+26. `AUTH-8` is "location history **where lawful**" and PDD §15 makes it a per-country flag, but no
+   document says which countries, or what a row should look like where there is no basis. *(Raised
+   by TASK-012. Working answer in ADR-019: `privacy.location_history_lawful_basis` is region-scoped
+   and defaults **false** — no country on the request, no row for it, or a config store that cannot
+   answer all record no location — so enabling it is a decision taken one jurisdiction at a time.
+   The flag is written on every row either way, so an empty location is a recorded decision rather
+   than a gap that looks like a bug. **Still open:** which jurisdictions get a `true` row, which is
+   a legal decision rather than an engineering one.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) and `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -534,7 +561,10 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 20 | **The `sub` is the identity; an unverified address may not adopt an account.** `user_identities(provider, subject)` UNIQUE, with the provider's asserted address stored as a blind index only. Six rules, two of them refusals (`link_requires_password`, `email_required`), plus a third that stops an unlink leaving an account with no way in (`last_credential`). | `user_identities`; `OAUTH_DENY_REASONS` + ADR-018 |
 | 21 | **Readable, not writable.** `dating.mode_off_effects = {hiddenFromCandidates: true, pauseMatchTimers: true, chatsReadable: true, chatsWritable: false}` — the first three stated by the P11 prompt, the fourth the reversible reading of "readable". | `dating.mode_off_effects` + ADR-018 |
 | 22 | **Yes, and it is a provider switch away from being reversed.** Facebook's `email` field is populated only for a confirmed address; treating it as unverified would refuse every Facebook sign-in whose address already has an account. | `oauth.providers.facebook.enabled` + ADR-018 |
-| 23 | **Open, and deliberately unimplemented.** A phone number can be *changed* (the new one is verified before the old is replaced) but not removed. P12 owns deletion and erasure and is where "remove my number, and what happens to Date Mode" belongs. | — (P12 · TASK-012) |
+| 23 | **Still open after P12.** A phone number can be *changed* (the new one is verified before the old is replaced) but not removed. P12 built deletion and erasure and did not answer this: deleting an account and removing one identifier from a live one are different questions, and the second has to decide what happens to Date Mode and to any open match. | — |
+| 24 | **`optional`, and it is the reversible direction.** `auth.business_2fa = 'optional'`, tunable per brand and region. A `required` policy demands a factor at sign-in only from an account that *has* one; an account with none is let through and told to enrol (`MfaStatusResponse.setupRequired`), because refusing it would lock somebody out of the enrolment screen. Consumers are always optional — `AUTH-4` says so, and the key is named for the audience it governs. | `auth.business_2fa` + ADR-019 |
+| 25 | **Five catalogued rows, plus two security constants.** `privacy.deletion_restore_window_days = 28` (the one number the documents state), `privacy.export_download_ttl_hours = 72`, `privacy.export_cooldown_hours = 24`, `privacy.erasure_sweep_cron = '0 3 * * *'` in `privacy.erasure_sweep_timezone = 'UTC'`, `privacy.erasure_batch_size = 100`. Ten recovery codes and the RFC 6238 parameters (SHA-1, 6 digits, 30s, ±1 step) are **constants**: they are what every authenticator app implements, both ends must agree exactly, and changing one breaks every enrolled device at once. | `privacy.*` + ADR-019 |
+| 26 | **Off everywhere, region by region, and the decision is on every row.** `privacy.location_history_lawful_basis = false`, region-scoped. It fails closed for an unknown country, an absent row and an unreachable config store alike, and `user_audit_trail.lawful_basis` is written whether it is true or false — so "we did not record where you were" is a fact rather than a gap. **Still open:** which jurisdictions get a `true` row, which is a legal decision. | `privacy.location_history_lawful_basis` + ADR-019 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 

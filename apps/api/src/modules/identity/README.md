@@ -1,11 +1,13 @@
 # `identity` module
 
-**PRD areas:** `AUTH-*` · **Implemented by:** P10 · TASK-010 (email path), P11 · TASK-011 (phone, OTP, social, CAPTCHA) · **Source of truth:** PDD §5.2, §15 · **Decisions:** [ADR-017](../../../../../docs/adr/ADR-017-identity-and-sessions.md), [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md)
+**PRD areas:** `AUTH-*` · **Implemented by:** P10 · TASK-010 (email path), P11 · TASK-011 (phone, OTP, social, CAPTCHA), P12 · TASK-012 (2FA, passkeys, deletion, erasure, export, activity trail) · **Source of truth:** PDD §5.2, §15 · **Decisions:** [ADR-017](../../../../../docs/adr/ADR-017-identity-and-sessions.md), [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md), [ADR-019](../../../../../docs/adr/ADR-019-account-security-and-data-rights.md)
 
-Accounts, credentials, sessions, devices, one-time codes and social identities.
-P10 shipped the email half of `AUTH-1` and all of `AUTH-3`; P11 adds the phone
-half, `AUTH-2` in full, social login and `AUTH-4`'s CAPTCHA; P12 adds 2FA,
-passkeys, deletion and the GDPR export; P13 adds roles and impersonation.
+Accounts, credentials, sessions, devices, one-time codes, social identities,
+second factors, and what happens when somebody asks for or deletes their data.
+P10 shipped the email half of `AUTH-1` and all of `AUTH-3`; P11 added the phone
+half, `AUTH-2` in full, social login and `AUTH-4`'s CAPTCHA; P12 added `AUTH-4`'s
+2FA and passkeys, all of `AUTH-6` and all of `AUTH-8`; P13 adds roles and
+impersonation.
 
 ## The exported surface is two ports
 
@@ -32,7 +34,7 @@ Nothing outside this folder reads `users`, `user_credentials`, `user_sessions`,
 (CLAUDE.md, Backend). `Principal.phoneVerified` exists for exactly that reason:
 the `profile` module gates Date Mode on it and must not read `users`.
 
-## Six things worth knowing before changing anything here
+## Nine things worth knowing before changing anything here
 
 **Email and phone are a column pair, and an account has at least one.** An
 AES-256-GCM `*_encrypted bytea` that nobody can read, plus a keyed `*_index`
@@ -75,6 +77,35 @@ lasts. A notification failure never fails the thing it announces. An unknown
 address and a wrong password produce the same error _and_ comparable time. The
 two acknowledgement routes answer 202 for every input.
 
+**A pending second factor is not a session** (`AUTH-4`). `POST /auth/login`
+answers either the token pair or an `MfaChallengeResponse`, never both: when a
+factor is required there is no access token, no refresh token and no
+`user_sessions` row until it is proved. That is the difference between 2FA and a
+screen a client can skip — there is nothing to skip *to*. The TOTP secret is the
+one credential here that is **encrypted rather than hashed**, because the server
+has to recompute codes from it; a recovery code carries 125 bits, so a plain
+`sha256` is enough. A code works exactly once (`last_used_counter`), and a
+passkey whose non-zero signature counter fails to advance is refused as a clone.
+
+**The platform will not help somebody make their own account unrecoverable.**
+Removing a factor is refused when the policy requires one and it is the last, and
+removing a passkey is refused when it is the account's *only* credential — no
+password, no linked provider, no other passkey. That second rule is where
+`AUTH-4`'s biometric-fallback semantics live: `user_passkeys.device_type` and
+`backed_up` are the authenticator's own BE/BS flags, and a `single_device`
+credential is one dropped phone away from an account nobody can get into.
+
+**Erasure and export are a registry, not a list of tables** (`AUTH-6`).
+`DataRightsRegistry` in `infra/data-rights` is what lets PDD §15's "across
+Postgres, Cassandra, search and object store" happen without this module naming
+another module's tables — a contributor registers in its own `onModuleInit`, and
+erase and export are one interface so a module cannot implement one and forget
+the other. PostgreSQL is deleted **last** and the `admin_audit` receipt is
+written **before** it, so a failure leaves an account that is still findable and
+a crash leaves evidence the retry completes. The registry is built from whatever
+*the process* instantiated: a module missing from `api-worker.module.ts` is a
+module whose rows survive an erasure, silently.
+
 **The OTP reason is the one refusal this module explains.** A refresh token, a
 verification link and a social callback all answer without saying why, because
 "expired" told apart from "never existed" is a probe for valid values. A
@@ -94,6 +125,16 @@ session/                     session.service (families, rotation, devices) · re
 user-store.service.ts        the only code that encrypts, decrypts or indexes an identifier
 otp/                         otp-store (Redis, hashed) · otp-throttle (per phone, per IP) · otp.service
 captcha/                     captcha.service (config-selected, fails closed) · siteverify.adapter · @RequiresCaptcha
+mfa/                         totp.service (RFC 6238, replay-blocked) · recovery-codes.service
+                             passkey.service (@simplewebauthn) · webauthn-relying-party (rpId from config)
+                             mfa-challenge.store (Redis: the pending login and the challenge, both single-use)
+                             mfa.service (the policy, the step-up, the last-factor rules)
+                             mfa.controller (@Public, finishes a login) · me-mfa.controller (manage your own)
+account/                     deletion.service (window, restore, immediate erasure) · data-request.service
+                             account-export.service (the document) · erasure.service (four stores + receipt)
+                             erasure-scheduler (the nightly pattern) · processors/ (the two jobs)
+                             me-account.controller · admin-data-requests.controller (@AdminOnly, audited)
+activity/                    activity-trail.service (Cassandra) · lawful-basis (fails closed) · me-activity.controller
 oauth/                       oidc.types (the port) · openid-client.adapter · oauth-provider.registry
                              oauth-state.store (PKCE + nonce, single-use) · identity-link.store
                              oauth.service (the linking rules) · oauth.controller
@@ -116,3 +157,7 @@ endpoint (nothing verifies out-of-process until `apps/game` in P59).
 Date Mode is not here either, though its precondition is. `AUTH-5`'s toggle
 lives on `profiles.dating_enabled` and therefore in `modules/profile`, because a
 table two modules write is what the boundary rule forbids.
+
+And **removing** a phone number: PRD §12 question 23, still open after P12.
+Deleting an account and removing one identifier from a live one are different
+questions, and the second has to decide what happens to Date Mode.

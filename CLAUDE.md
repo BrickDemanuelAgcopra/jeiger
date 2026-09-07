@@ -27,7 +27,8 @@ if a behaviour is not in these docs, ask or record it under PRD §12 Open Questi
 ## Monorepo (Turborepo + pnpm) — mirrors PDD §16 deployables
 
 ```
-apps/api         NestJS 12 modular monolith → images api-core, api-worker, notification-worker, indexer
+apps/api         NestJS 12 modular monolith → images api-core, api-worker (erasure + export jobs),
+                 notification-worker, indexer
 apps/game        Colyseus RPS server (`RpsRoom`)             apps/mobile     React Native (Expo) iOS + Android
 apps/web         Next.js 16 consumer (web-consumer)          apps/business   Next.js 16 dashboard (web-business)
 apps/admin       Next.js 16 Super Admin (web-admin)          packages/contracts  zod schemas, feature keys, DTO types
@@ -158,6 +159,25 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   whose secret is not deployed resolves **disabled** rather than broken. The CAPTCHA is
   `@RequiresCaptcha('<action>')` plus `security.captcha_required_on`, and it **fails closed** — the
   escape hatch is one config write to `security.captcha_provider = 'none'`.
+- **Second factors, deletion and data rights (`modules/identity`, `infra/data-rights`, TASK-012).**
+  A login that needs a second factor answers a **challenge and no tokens** — `POST /auth/login`
+  returns `AuthSessionResponse` *or* `MfaChallengeResponse`, never both, so 2FA is not a screen a
+  client can skip. The TOTP secret is the one credential that is **encrypted rather than hashed**
+  (`PiiCipher`, AAD `user_totp.secret`) because the server recomputes codes from it; a code works
+  once (`last_used_counter`), and a passkey whose *non-zero* signature counter fails to advance is
+  refused as a clone. `auth.business_2fa` governs business accounts, consumers are always optional,
+  and the platform **refuses to remove an account's last credential** — that is where `AUTH-4`'s
+  biometric-fallback semantics live (`user_passkeys.device_type`/`backed_up`).
+  **Erasure and export go through `DataRightsRegistry`** (`infra/data-rights`, `@Global()`), not
+  through a service that knows every table: a module holding personal data calls
+  `register({name, erase, exportFor})` in its own `onModuleInit`, and the two methods are one
+  interface so a module cannot implement one and forget the other. Erasure deletes PostgreSQL
+  **last** and writes the append-only `admin_audit` receipt **before** it, so a failure leaves an
+  account that is still findable. **The registry is built from whatever the process instantiated:
+  a module absent from `api-worker.module.ts` is a module whose rows survive an erasure, silently.**
+  `AUTH-8`'s activity trail is `user_audit_trail` in Cassandra, written best-effort so a history
+  failure never fails the thing it records; `privacy.location_history_lawful_basis` is region-scoped,
+  **fails closed**, and its decision is written on every row — never an IP address, in any form.
 - **Modes and the `can()` mode step (`modules/profile`, `modules/entitlement`, TASK-011).** Date Mode
   is `profiles.dating_enabled` and therefore lives in `profile`, not `identity`: a table two modules
   write is what the module rule forbids. Its precondition arrives as `Principal.phoneVerified`, so
