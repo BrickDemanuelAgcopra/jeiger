@@ -28,6 +28,8 @@ export const HKDF_INFO = {
   blindIndex: 'jeiger:pii:blind-index:v1',
   ipHash: 'jeiger:pii:ip-hash:v1',
   deviceHash: 'jeiger:pii:device-hash:v1',
+  /** P11: hashes the one-time code held in Redis, never the code itself. */
+  otpHash: 'jeiger:otp:code-hash:v1',
 } as const;
 
 /** Every derived subkey is 32 bytes: AES-256 needs it and HMAC-SHA256 wants it. */
@@ -92,6 +94,54 @@ export const KEY_ID_LENGTH = 22;
  */
 export const REVOCATION_PREFIX = 'auth:revoked:v1';
 
+/**
+ * One-time codes and their counters (PDD §5.1 assigns `otp_codes` to Redis).
+ *
+ * Four prefixes rather than one hash per challenge, because they expire on
+ * different clocks and that is the whole reason they are separate keys:
+ *
+ * - `challenge` — the code, its attempt counter and its resend counter, under
+ *   the challenge id. TTL is `auth.otp_expiry_minutes`, so an abandoned
+ *   challenge disappears without anything sweeping it.
+ * - `cooldown` — a presence marker between two sends of one challenge. TTL is
+ *   `auth.otp_resend_cooldown_seconds`.
+ * - `phone` / `ip` — fixed-window counters that outlive any single challenge,
+ *   which is exactly what makes them a throttle rather than a per-challenge
+ *   limit: starting a fresh challenge must not reset them (PDD §15, "OTP
+ *   rate-limited per phone/IP").
+ *
+ * The phone counter is keyed by the **blind index**, never the number: Redis
+ * has no column encryption, and a key named after a phone number is a phone
+ * number in every RDB snapshot of that instance.
+ */
+export const OTP_PREFIX = {
+  challenge: 'auth:otp:v1',
+  cooldown: 'auth:otp:cooldown:v1',
+  phone: 'auth:otp:phone:v1',
+  ip: 'auth:otp:ip:v1',
+} as const;
+
+/**
+ * A social-login authorization request in flight (`AUTH-1`).
+ *
+ * Holds the PKCE verifier, the nonce and what the request was for, keyed by the
+ * `state` handed to the browser. In Redis rather than a signed cookie because
+ * the mobile clients complete this flow without a cookie jar, and because a
+ * server-side record is what makes the state single-use: the callback deletes
+ * it, so a replayed authorization response finds nothing.
+ */
+export const OAUTH_STATE_PREFIX = 'auth:oauth:state:v1';
+
+/**
+ * How long an authorization request stays valid, in seconds.
+ *
+ * Ten minutes: long enough to create an account at the provider mid-flow, short
+ * enough that a `state` left in a browser's history is not a standing entry
+ * point. A constant rather than a config row for the reason the throttle
+ * buckets are — it is a security bound, not a product rule.
+ */
+export const OAUTH_STATE_TTL_SECONDS = 600;
+
 /*
  * ---------------------------------------------------------------------------
  * Links
@@ -123,6 +173,18 @@ export const AUTH_LINK_PATHS = {
   verifyEmail: '/auth/verify-email',
   resetPassword: '/auth/reset-password',
 } as const;
+
+/**
+ * Where a provider sends the browser back to, when `oauth.providers` does not
+ * name a `redirectUri` of its own.
+ *
+ * `<notification.web_base_url>/auth/oauth/<provider>/callback`. Derived rather
+ * than required so that a local checkout and a preview environment work with no
+ * extra configuration — and overridable per provider because the value has to
+ * match, character for character, what was registered at the provider's
+ * console, which is not something this repository can know.
+ */
+export const OAUTH_CALLBACK_PATH = '/auth/oauth';
 
 /*
  * ---------------------------------------------------------------------------

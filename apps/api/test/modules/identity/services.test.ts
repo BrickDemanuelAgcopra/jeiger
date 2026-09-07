@@ -202,9 +202,16 @@ interface TriggerCall {
 const triggerSpy = () =>
   vi.fn((_trigger: TriggerCall) => Promise.resolve({ notificationId: 'n', enqueued: 1 }));
 
-const notifications = (trigger = triggerSpy()) => ({
+/**
+ * `IdentityNotifications` resolves both identifiers through `UserStore`, which
+ * is the only thing allowed to decrypt them. The fake is the two accessors.
+ */
+const userStore = (email: string | null = 'someone@example.com', phone: string | null = null) =>
+  ({ emailOf: () => email, phoneOf: () => phone }) as never;
+
+const notifications = (trigger = triggerSpy(), store = userStore()) => ({
   trigger,
-  service: new IdentityNotifications({ trigger } as never, new FakeConfig() as never),
+  service: new IdentityNotifications({ trigger } as never, new FakeConfig() as never, store),
 });
 
 /** The first (and in these tests only) trigger, or a failure if there was none. */
@@ -217,11 +224,7 @@ function firstCall(trigger: ReturnType<typeof triggerSpy>): TriggerCall {
 describe('IdentityNotifications', () => {
   it('builds the verification link on the configured web origin', async () => {
     const { trigger, service } = notifications();
-    await service.sendEmailVerification(
-      { user: user(), email: 'someone@example.com' },
-      'tok',
-      1_440,
-    );
+    await service.sendEmailVerification(user(), 'tok', 1_440);
 
     const call = firstCall(trigger);
     expect(call.templateKey).toBe('account.verification');
@@ -233,7 +236,7 @@ describe('IdentityNotifications', () => {
 
   it('never renders "0 hours" for a link that lasts less than one', async () => {
     const { trigger, service } = notifications();
-    await service.sendEmailVerification({ user: user(), email: 'a@b.com' }, 'tok', 20);
+    await service.sendEmailVerification(user(), 'tok', 20);
     expect(firstCall(trigger).variables['expiresInHours']).toBe(1);
   });
 
@@ -241,7 +244,7 @@ describe('IdentityNotifications', () => {
     // A caller-supplied `?token=…` comes out of Handlebars as `?token&#x3D;…`,
     // which an HTML parser decodes but a plain-text alternative does not.
     const { trigger, service } = notifications();
-    await service.sendEmailVerification({ user: user(), email: 'a@b.com' }, 'tok-43-chars', 60);
+    await service.sendEmailVerification(user(), 'tok-43-chars', 60);
 
     const url = String(firstCall(trigger).variables['verifyUrl']);
     expect(url).not.toContain('?');
@@ -251,7 +254,7 @@ describe('IdentityNotifications', () => {
 
   it('builds the reset link and reports its lifetime in minutes', async () => {
     const { trigger, service } = notifications();
-    await service.sendPasswordReset({ user: user(), email: 'a@b.com' }, 'tok', 60);
+    await service.sendPasswordReset(user(), 'tok', 60);
 
     const call = firstCall(trigger);
     expect(call.templateKey).toBe('account.password_reset');
@@ -267,14 +270,10 @@ describe('IdentityNotifications', () => {
     const { NOTIFICATION_TEMPLATES } = await import('@jeiger/contracts');
     const { trigger, service } = notifications();
 
-    await service.sendEmailVerification({ user: user(), email: 'a@b.com' }, 'tok', 60);
-    await service.sendPasswordReset({ user: user(), email: 'a@b.com' }, 'tok', 60);
-    await service.sendWelcome({ user: user(), email: 'a@b.com' });
-    await service.sendSecurityAlert(
-      { user: user(), email: 'a@b.com' },
-      'A new sign-in',
-      new Date(),
-    );
+    await service.sendEmailVerification(user(), 'tok', 60);
+    await service.sendPasswordReset(user(), 'tok', 60);
+    await service.sendWelcome(user());
+    await service.sendSecurityAlert(user(), 'A new sign-in', new Date());
 
     for (const [{ templateKey, variables }] of trigger.mock.calls) {
       const definition = NOTIFICATION_TEMPLATES.find((entry) => entry.key === templateKey);
@@ -287,19 +286,38 @@ describe('IdentityNotifications', () => {
   });
 
   it('falls back to the address when the account has no display name', async () => {
-    const { trigger, service } = notifications();
-    await service.sendWelcome({ user: user({ displayName: null }), email: 'a@b.com' });
+    const { trigger, service } = notifications(triggerSpy(), userStore('a@b.com'));
+    await service.sendWelcome(user({ displayName: null }));
     expect(firstCall(trigger).variables['displayName']).toBe('a@b.com');
+  });
+
+  it('offers both identifiers and lets the engine pick per channel', async () => {
+    // An account registered by phone has no address at all (`AUTH-1`), so the
+    // engine logs `no_address` for the email row and still reaches the inbox.
+    const { trigger, service } = notifications(triggerSpy(), userStore(null, '+14155550123'));
+    await service.sendWelcome(user({ displayName: null }));
+
+    const recipient = firstCall(trigger).recipients[0] as {
+      email?: string;
+      phone?: string;
+      displayName?: string;
+    };
+    expect(recipient.email).toBeUndefined();
+    expect(recipient.phone).toBe('+14155550123');
+    // Neither a name nor an address to greet by: a neutral word, never "null".
+    expect(recipient.displayName).toBe('there');
   });
 
   it('never fails the thing it is announcing', async () => {
     // A registration whose welcome could not be enqueued is still a
     // registration; a reset whose alert failed is still a completed reset.
     const trigger = vi.fn(() => Promise.reject(new Error('redis is down')));
-    const service = new IdentityNotifications({ trigger } as never, new FakeConfig() as never);
-    await expect(
-      service.sendEmailVerification({ user: user(), email: 'a@b.com' }, 'tok', 60),
-    ).resolves.toBeUndefined();
+    const service = new IdentityNotifications(
+      { trigger } as never,
+      new FakeConfig() as never,
+      userStore(),
+    );
+    await expect(service.sendEmailVerification(user(), 'tok', 60)).resolves.toBeUndefined();
   });
 });
 

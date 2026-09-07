@@ -116,3 +116,84 @@ export function fakeEnv(paths: {
     isProduction: false,
   } as unknown as EnvService;
 }
+
+/**
+ * A Redis that supports what the OTP store and throttle actually issue:
+ * `GET`/`SET [EX] [NX]`/`DEL`, and `INCR`/`EXPIRE`/`PTTL`.
+ *
+ * TTLs are tracked as absolute instants and enforced on read, so a test can
+ * assert expiry by moving the clock (`vi.setSystemTime`) rather than by waiting
+ * ten minutes. That is the whole reason this is not `FakeCache`: the config
+ * cache never had to expire anything for a test to be true.
+ */
+export class FakeOtpRedis {
+  readonly store = new Map<string, { value: string; expiresAt: number | undefined }>();
+  /** Set to make every command throw, standing in for a Redis outage. */
+  failing = false;
+
+  async get(key: string): Promise<string | null> {
+    this.guard();
+    return this.live(key)?.value ?? null;
+  }
+
+  async set(
+    key: string,
+    value: string,
+    _ex: 'EX',
+    seconds: number,
+    nx?: 'NX',
+  ): Promise<'OK' | null> {
+    this.guard();
+    if (nx === 'NX' && this.live(key) !== undefined) return null;
+    this.store.set(key, { value, expiresAt: Date.now() + seconds * 1_000 });
+    return 'OK';
+  }
+
+  async del(...keys: string[]): Promise<number> {
+    this.guard();
+    let removed = 0;
+    for (const key of keys) if (this.store.delete(key)) removed += 1;
+    return removed;
+  }
+
+  async incr(key: string): Promise<number> {
+    this.guard();
+    const next = Number.parseInt(this.live(key)?.value ?? '0', 10) + 1;
+    this.store.set(key, { value: String(next), expiresAt: this.live(key)?.expiresAt });
+    return next;
+  }
+
+  async expire(key: string, seconds: number): Promise<number> {
+    this.guard();
+    const entry = this.live(key);
+    if (entry === undefined) return 0;
+    this.store.set(key, { value: entry.value, expiresAt: Date.now() + seconds * 1_000 });
+    return 1;
+  }
+
+  async pttl(key: string): Promise<number> {
+    this.guard();
+    const entry = this.live(key);
+    if (entry === undefined) return -2;
+    return entry.expiresAt === undefined ? -1 : entry.expiresAt - Date.now();
+  }
+
+  /** Keys currently holding a value, for asserting that a challenge was cleared. */
+  liveKeys(): string[] {
+    return [...this.store.keys()].filter((key) => this.live(key) !== undefined);
+  }
+
+  private live(key: string): { value: string; expiresAt: number | undefined } | undefined {
+    const entry = this.store.get(key);
+    if (entry === undefined) return undefined;
+    if (entry.expiresAt !== undefined && entry.expiresAt <= Date.now()) {
+      this.store.delete(key);
+      return undefined;
+    }
+    return entry;
+  }
+
+  private guard(): void {
+    if (this.failing) throw new Error('redis is down');
+  }
+}

@@ -89,7 +89,7 @@ export class AuthenticationService {
 
     if (session.newDevice) {
       await this.notifications.sendSecurityAlert(
-        { user, email: this.users.emailOf(user) },
+        user,
         'Your account was signed in to from a device you have not used before.',
         new Date(),
       );

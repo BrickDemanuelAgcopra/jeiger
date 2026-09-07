@@ -9,10 +9,11 @@
  * remount rather than a redeploy of an image with a new environment.
  *
  * **Everything is derived, nothing is stored twice.** One 32-byte master key
- * produces four subkeys through HKDF-SHA256, each with its own `info` label,
- * so the key that encrypts an email address cannot compute a blind index and
- * the key that hashes an IP cannot decrypt anything. One file to mount, one
- * file to rotate, and no way to accidentally reuse a key across purposes.
+ * produces five subkeys through HKDF-SHA256, each with its own `info` label,
+ * so the key that encrypts an email address cannot compute a blind index, the
+ * key that hashes an IP cannot decrypt anything, and the key that hashes a
+ * one-time code cannot do either. One file to mount, one file to rotate, and no
+ * way to accidentally reuse a key across purposes.
  *
  * **Failure is at boot, loudly.** A missing or malformed key file throws here,
  * during module initialisation, rather than on the first registration — the
@@ -108,6 +109,7 @@ export class KeyMaterial implements OnModuleInit {
   private blindIndexKey?: Buffer;
   private ipHashKey?: Buffer;
   private deviceHashKey?: Buffer;
+  private otpHashKey?: Buffer;
   private signingKeyPem?: string;
   private verificationKeys: readonly VerificationKey[] = [];
 
@@ -120,6 +122,7 @@ export class KeyMaterial implements OnModuleInit {
     this.blindIndexKey = derive(master, HKDF_INFO.blindIndex);
     this.ipHashKey = derive(master, HKDF_INFO.ipHash);
     this.deviceHashKey = derive(master, HKDF_INFO.deviceHash);
+    this.otpHashKey = derive(master, HKDF_INFO.otpHash);
     // The master key itself is not retained: nothing needs it after derivation,
     // and a buffer that is not held cannot be read out of a heap dump.
     master.fill(0);
@@ -151,6 +154,18 @@ export class KeyMaterial implements OnModuleInit {
   /** HMAC-SHA256 key for the device binding fingerprint. */
   get deviceHash(): Buffer {
     return this.require(this.deviceHashKey, 'device hash');
+  }
+
+  /**
+   * HMAC-SHA256 key for one-time codes (`AUTH-2`).
+   *
+   * A six-digit code has a million possible values, so an unkeyed hash of one
+   * is reversed by a laptop instantly and a Redis dump would hand over every
+   * live code. Keyed, and with its own subkey so that the key which can confirm
+   * a code cannot also compute the blind index that finds the account.
+   */
+  get otpHash(): Buffer {
+    return this.require(this.otpHashKey, 'OTP hash');
   }
 
   /** The private key every access token is signed with, PEM (PKCS#8). */

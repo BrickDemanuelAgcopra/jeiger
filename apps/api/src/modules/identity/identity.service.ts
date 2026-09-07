@@ -84,6 +84,9 @@ export class IdentityService {
       userType: user.userType,
       status: user.status,
       emailVerified: user.emailVerifiedAt !== null,
+      // `AUTH-2`. Read from the row this method already loaded, so the
+      // `profile` module can gate Date Mode on it without reading `users`.
+      phoneVerified: user.phoneVerifiedAt !== null,
       sessionId: claims.sessionId,
       // P13 fills this from `user_roles`. Empty is the honest answer today, and
       // `AdminGuard` has treated empty as "no admin" since P07 — so every

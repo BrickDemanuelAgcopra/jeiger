@@ -57,6 +57,7 @@ const principal = {
   userType: 'consumer' as const,
   status: 'active' as const,
   emailVerified: true,
+  phoneVerified: false,
   sessionId: SESSION_ID,
   roles: [],
 };
@@ -180,6 +181,7 @@ describe('UserStore', () => {
     expect(serialised).toEqual({
       id: USER_ID,
       email: EMAIL,
+      phone: null,
       displayName: 'Someone',
       userType: 'consumer',
       status: 'active',

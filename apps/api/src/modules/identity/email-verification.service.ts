@@ -44,11 +44,7 @@ export class EmailVerificationService {
   /** Issue a link and send it. Called by registration and by resend. */
   async send(user: User, ipHash: string | null = null): Promise<void> {
     const issued = await this.tokens.issue(user.id, 'email_verification', ipHash);
-    await this.notifications.sendEmailVerification(
-      { user, email: this.users.emailOf(user) },
-      issued.token,
-      issued.ttlMinutes,
-    );
+    await this.notifications.sendEmailVerification(user, issued.token, issued.ttlMinutes);
   }
 
   /**
@@ -93,7 +89,7 @@ export class EmailVerificationService {
     if (user.emailVerifiedAt === null) {
       await this.users.markEmailVerified(user.id);
       user.emailVerifiedAt = new Date();
-      await this.notifications.sendWelcome({ user, email: this.users.emailOf(user) });
+      await this.notifications.sendWelcome(user);
       this.logger.log(`verified the email address of user ${user.id}`);
     }
 

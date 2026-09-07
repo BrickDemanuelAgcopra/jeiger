@@ -17,6 +17,7 @@ import {
   RegistrationClosedError,
   type RequestContext,
 } from '../../../src/modules/identity/identity.types.js';
+import { RegistrationAvailability } from '../../../src/modules/identity/registration-availability.service.js';
 import { RegistrationService } from '../../../src/modules/identity/registration.service.js';
 import {
   DEVICE_HEADER,
@@ -50,10 +51,22 @@ const unreachable = (): never => {
   throw new Error('the gate let a refused registration through');
 };
 
+/**
+ * The gate itself, over a fake config.
+ *
+ * P11 moved it out of `RegistrationService` into `RegistrationAvailability`,
+ * because there are now two ways to create an account and a rule only one path
+ * consults is a rule with a bypass. The *real* service is built here rather than
+ * stubbed: these tests are about the three config rows, and asserting against a
+ * stub of the thing under test would assert nothing.
+ */
+const availability = (config: FakeConfig): RegistrationAvailability =>
+  new RegistrationAvailability(config as never);
+
 const gateOnly = (config: FakeConfig): RegistrationService =>
   new RegistrationService(
     { transaction: unreachable } as never,
-    config as never,
+    availability(config),
     { create: unreachable } as never,
     { assertPolicy: () => Promise.resolve(), hash: unreachable } as never,
     { open: unreachable } as never,
@@ -274,7 +287,7 @@ describe('the audience a registration produces', () => {
         transaction: (work: (m: unknown) => unknown) =>
           work({ create: (_entity: unknown, row: unknown) => row, save: (row: unknown) => row }),
       } as never,
-      new FakeConfig() as never,
+      availability(new FakeConfig()),
       { create } as never,
       {
         assertPolicy: () => Promise.resolve(),

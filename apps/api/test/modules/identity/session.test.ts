@@ -155,12 +155,15 @@ describe('IdentityService.authenticate', () => {
     const principal = await service.authenticate('token');
 
     // `AdminGuard` reads roles, `buildFlagContext` reads id and userType,
-    // `current-user.ts` reads id.
+    // `current-user.ts` reads id, and P11's `profile` module reads
+    // `phoneVerified` — which is why it is on the principal rather than behind a
+    // second query into `users`.
     expect(principal).toEqual({
       id: USER,
       userType: 'consumer',
       status: 'active',
       emailVerified: true,
+      phoneVerified: true,
       sessionId: SESSION,
       roles: [],
     });

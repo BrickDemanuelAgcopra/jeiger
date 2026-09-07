@@ -12,7 +12,10 @@
 
 import type {
   ClientPlatform,
+  OauthDenyReason,
+  OtpDenyReason,
   RegistrationDenyReason,
+  UserMode,
   UserStatus,
   UserType,
 } from '@jeiger/contracts';
@@ -38,6 +41,21 @@ export interface Principal {
   readonly userType: UserType;
   readonly status: UserStatus;
   readonly emailVerified: boolean;
+  /**
+   * `AUTH-2`'s precondition for Date Mode, on the principal rather than behind
+   * a lookup.
+   *
+   * It is here because the `profile` module owns the toggle and must not read
+   * `users` (CLAUDE.md, Backend). Putting the fact on `request.user` — which
+   * the guard already builds from the row it already read — is the service
+   * interface, and costs nothing: the guard loads the account on every
+   * authenticated request regardless.
+   *
+   * It shares the property every other field here has: it cannot go stale
+   * invisibly. Verifying a phone is a mutation on this account, so the very
+   * next request carries the new value.
+   */
+  readonly phoneVerified: boolean;
   /** The session this request authenticated with; what `revoke` acts on. */
   readonly sessionId: string;
   /** P13. Empty until then, and `AdminGuard` treats empty as "no admin". */
@@ -89,6 +107,23 @@ export class EmailAlreadyRegisteredError extends Error {
 }
 
 /**
+ * The number is already registered (`AUTH-1` phone path, `AUTH-2`).
+ *
+ * A separate error rather than a shared "identifier taken" so the client can
+ * highlight the field the user must change. It is reached from two places — a
+ * phone registration and adding a number to an existing account — and both are
+ * behind either a completed OTP or a session, so unlike the email 409 it is not
+ * a cheap enumeration oracle: proving you can receive the code is the price of
+ * asking the question.
+ */
+export class PhoneAlreadyRegisteredError extends Error {
+  constructor() {
+    super('That phone number is already registered.');
+    this.name = 'PhoneAlreadyRegisteredError';
+  }
+}
+
+/**
  * Login failed.
  *
  * One error for "no such account" and for "wrong password", carrying no
@@ -136,5 +171,72 @@ export class SingleUseTokenRejectedError extends Error {
   constructor(readonly reason: 'unknown' | 'expired' | 'consumed') {
     super('That link is no longer valid.');
     this.name = 'SingleUseTokenRejectedError';
+  }
+}
+
+/**
+ * A one-time code was refused (`AUTH-2`).
+ *
+ * One error type for seven reasons, and the reason *is* returned to the caller
+ * — unlike a refresh token or a verification link, where telling "expired" from
+ * "never existed" would confirm a guess. Here the caller already proved they
+ * asked for this challenge (they hold its id), and the difference between "the
+ * digits are wrong", "it expired" and "you are out of attempts" decides whether
+ * the right next action is to retype, to resend or to start again. Withholding
+ * it would produce a UI that can only say "something went wrong".
+ *
+ * `retryAfterSeconds` is present exactly for `cooldown` and `throttled`.
+ */
+export class OtpRejectedError extends Error {
+  constructor(
+    readonly reason: OtpDenyReason,
+    message: string,
+    readonly retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = 'OtpRejectedError';
+  }
+}
+
+/**
+ * A CAPTCHA was required and was not satisfied (`AUTH-4`).
+ *
+ * `unavailable` is the provider being unreachable or misconfigured, and it is
+ * still a refusal — see `captcha/captcha.service.ts` for why this fails closed.
+ */
+export class CaptchaRejectedError extends Error {
+  constructor(readonly reason: 'missing' | 'invalid' | 'unavailable') {
+    super('The bot check was not completed.');
+    this.name = 'CaptchaRejectedError';
+  }
+}
+
+/** A social sign-in, link or unlink was refused. See `OAUTH_DENY_REASONS`. */
+export class OauthRejectedError extends Error {
+  constructor(
+    readonly reason: OauthDenyReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'OauthRejectedError';
+  }
+}
+
+/**
+ * Date Mode cannot be turned on yet (`AUTH-5`).
+ *
+ * Declared here rather than in `modules/profile` because it maps to the PDD §6
+ * `mode` deny reason, and `auth-error.mapper.ts` is the single place this
+ * codebase decides which domain failure is which HTTP status. The `profile`
+ * module throws it; nothing about that makes it identity's *data*.
+ */
+export class ModeUnavailableError extends Error {
+  constructor(
+    readonly mode: UserMode,
+    readonly blockedReason: 'phone_unverified',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ModeUnavailableError';
   }
 }

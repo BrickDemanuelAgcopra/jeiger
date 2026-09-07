@@ -28,6 +28,7 @@ const principal: Principal = {
   userType: 'consumer',
   status: 'active',
   emailVerified: true,
+  phoneVerified: false,
   sessionId: '99999999-2222-4333-8444-555555555555',
   roles: [],
 };

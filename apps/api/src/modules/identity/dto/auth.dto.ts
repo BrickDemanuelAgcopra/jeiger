@@ -175,7 +175,15 @@ export class ResetPasswordDto {
 
 export class AuthenticatedUserDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() id!: string;
-  @ApiProperty({ format: 'email' }) @IsEmail() email!: string;
+  /**
+   * Null on an account registered by phone, and vice versa for `phone`.
+   * `AUTH-1` is "register via email **or** phone"; `users_identifier_check`
+   * guarantees at least one of the pair is set, which is not something a
+   * property-level annotation can express.
+   */
+  @ApiProperty({ format: 'email', nullable: true, type: String }) email!: string | null;
+  @ApiProperty({ example: '+14155550123', nullable: true, type: String })
+  phone!: string | null;
   @ApiProperty({ nullable: true, type: String }) displayName!: string | null;
   @ApiProperty({ enum: USER_TYPES }) userType!: UserType;
   @ApiProperty({ enum: USER_STATUSES }) status!: UserStatus;

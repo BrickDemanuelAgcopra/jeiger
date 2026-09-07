@@ -25,9 +25,8 @@
  * - `updated_at` — the same argument `feature_flags` made: the first question
  *   about an account during an incident is "when did this change".
  *
- * `phone_*` is written but unused: P11 owns registration and OTP by phone. The
- * columns ship now so that adding the phone flow is a service, not a migration
- * against a populated `users` table.
+ * P11 filled the `phone_*` pair in (`AUTH-1` phone path, `AUTH-2`) and made the
+ * `email_*` pair nullable to match, under a CHECK requiring one or the other.
  */
 
 import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColumn } from 'typeorm';
@@ -44,24 +43,33 @@ export class User {
   @PrimaryColumn({ type: 'uuid', default: () => 'gen_random_uuid()' })
   id!: string;
 
-  /** AES-256-GCM envelope, AAD `users.email`. Unreadable without the key file. */
-  @Column({ name: 'email_encrypted', type: 'bytea' })
-  emailEncrypted!: Buffer;
+  /**
+   * AES-256-GCM envelope, AAD `users.email`. Unreadable without the key file.
+   *
+   * Nullable as of P11: `AUTH-1` is "register via email **or** phone", so an
+   * account created through the phone path has no address at all. The
+   * either-or rule is `users_identifier_check` in the database — one of the two
+   * pairs is always present.
+   */
+  @Column({ name: 'email_encrypted', type: 'bytea', nullable: true })
+  emailEncrypted!: Buffer | null;
 
   /**
    * `HMAC-SHA256(indexKey, 'email:' || lower(trim(email)))`, hex.
    *
    * UNIQUE — this is what makes "one account per address" a database rule
-   * rather than a race between two concurrent registrations.
+   * rather than a race between two concurrent registrations. Phone-only
+   * accounts leave it NULL, which the unique index tolerates because
+   * PostgreSQL treats NULLs as distinct.
    */
   @Index('users_email_index_key', { unique: true })
-  @Column({ name: 'email_index', type: 'text' })
-  emailIndex!: string;
+  @Column({ name: 'email_index', type: 'text', nullable: true })
+  emailIndex!: string | null;
 
   @Column({ name: 'email_verified_at', type: 'timestamptz', nullable: true })
   emailVerifiedAt!: Date | null;
 
-  /** P11. Nullable because the email path is the only one that exists today. */
+  /** AES-256-GCM envelope, AAD `users.phone`. `AUTH-1` phone path, `AUTH-2`. */
   @Column({ name: 'phone_encrypted', type: 'bytea', nullable: true })
   phoneEncrypted!: Buffer | null;
 

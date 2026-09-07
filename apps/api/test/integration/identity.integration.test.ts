@@ -219,6 +219,7 @@ describe('identity', () => {
     const identityNotifications = new IdentityNotifications(
       notifications as never,
       config as never,
+      users,
     );
     const verification = new EmailVerificationService(singleUse, users, identityNotifications);
 

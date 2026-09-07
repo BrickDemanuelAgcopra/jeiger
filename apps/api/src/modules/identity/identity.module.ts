@@ -10,12 +10,20 @@
  * `request.user`, which the guard puts there — none of them injects anything
  * from this folder at all.
  *
- * It exports the *port*, not the stores. `IdentityService` answers "who is this
- * token" and nothing else; `UserStore`, `SessionService` and the two token
- * services stay inside, because a module that could read `users` would
+ * It exports *ports*, not stores. `IdentityService` answers "who is this token"
+ * and nothing else; `UserStore`, `SessionService`, the OTP services and the two
+ * token services stay inside, because a module that could read `users` would
  * eventually decrypt an address or trust a session row it did not verify.
  * CLAUDE.md, Backend: modules communicate through service interfaces, never
  * another module's repository.
+ *
+ * P11 added a second export, and only because the composition root needs it:
+ * `CaptchaService` (`AUTH-4`) answers "was the bot check satisfied", and the
+ * global `CaptchaGuard` behind `@RequiresCaptcha()` is registered as an
+ * `APP_GUARD` in `app.module.ts` — so it resolves from *that* module's
+ * injector, exactly as `JwtAuthGuard` resolves `IdentityService`. It reaches no
+ * account data: its whole surface is a config lookup and an HTTP POST to a
+ * vendor.
  *
  * **Placed after `NotificationModule` in `app.module.ts`.** It triggers four
  * templates through `NotificationsService`, and both that module and
@@ -34,6 +42,8 @@ import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AuthController } from './auth.controller.js';
+import { CaptchaGuard } from './captcha/captcha.guard.js';
+import { CaptchaService } from './captcha/captcha.service.js';
 import { AuthResponseFactory } from './auth-response.factory.js';
 import { AuthenticationService } from './authentication.service.js';
 import { BlindIndex } from './crypto/blind-index.js';
@@ -42,6 +52,7 @@ import { PasswordHasher } from './crypto/password-hasher.js';
 import { PiiCipher } from './crypto/pii-cipher.js';
 import { RequestFingerprint } from './crypto/request-fingerprint.js';
 import { EmailVerificationService } from './email-verification.service.js';
+import { UserIdentity } from './entities/user-identity.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { UserCredential } from './entities/user-credential.entity.js';
 import { UserDevice } from './entities/user-device.entity.js';
@@ -50,7 +61,13 @@ import { UserToken } from './entities/user-token.entity.js';
 import { User } from './entities/user.entity.js';
 import { IdentityNotifications } from './identity-notifications.service.js';
 import { IdentityService } from './identity.service.js';
+import { OtpService } from './otp/otp.service.js';
+import { OtpStore } from './otp/otp-store.js';
+import { OtpThrottle } from './otp/otp-throttle.js';
 import { PasswordService } from './password.service.js';
+import { PhoneController } from './phone.controller.js';
+import { PhoneService } from './phone.service.js';
+import { RegistrationAvailability } from './registration-availability.service.js';
 import { RegistrationService } from './registration.service.js';
 import { RevocationCache } from './session/revocation-cache.js';
 import { SessionService } from './session/session.service.js';
@@ -69,9 +86,10 @@ import { UserStore } from './user-store.service.js';
       UserSession,
       RefreshToken,
       UserToken,
+      UserIdentity,
     ]),
   ],
-  controllers: [AuthController, SessionsController],
+  controllers: [AuthController, PhoneController, SessionsController],
   providers: [
     KeyMaterial,
     PiiCipher,
@@ -85,12 +103,19 @@ import { UserStore } from './user-store.service.js';
     UserStore,
     AuthResponseFactory,
     IdentityNotifications,
+    RegistrationAvailability,
     RegistrationService,
+    CaptchaService,
+    CaptchaGuard,
+    OtpStore,
+    OtpThrottle,
+    OtpService,
+    PhoneService,
     AuthenticationService,
     EmailVerificationService,
     PasswordService,
     IdentityService,
   ],
-  exports: [IdentityService],
+  exports: [IdentityService, CaptchaService],
 })
 export class IdentityModule {}

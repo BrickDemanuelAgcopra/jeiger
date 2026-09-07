@@ -31,12 +31,7 @@ import { ConfigStore } from '../config/config-store.service.js';
 import { NotificationsService } from '../notification/notifications.service.js';
 import { AUTH_LINK_PATHS } from './identity.constants.js';
 import type { User } from './entities/user.entity.js';
-
-/** Everything a recipient needs, assembled once by the caller that has the row. */
-export interface IdentityRecipient {
-  readonly user: User;
-  readonly email: string;
-}
+import { UserStore } from './user-store.service.js';
 
 @Injectable()
 export class IdentityNotifications {
@@ -45,15 +40,12 @@ export class IdentityNotifications {
   constructor(
     private readonly notifications: NotificationsService,
     private readonly config: ConfigStore,
+    private readonly users: UserStore,
   ) {}
 
   /** `account.verification` — the link, and how long it lasts. */
-  async sendEmailVerification(
-    recipient: IdentityRecipient,
-    token: string,
-    ttlMinutes: number,
-  ): Promise<void> {
-    await this.send('account.verification', recipient, {
+  async sendEmailVerification(user: User, token: string, ttlMinutes: number): Promise<void> {
+    await this.send('account.verification', user, {
       verifyUrl: await this.link(AUTH_LINK_PATHS.verifyEmail, token),
       // The template's variable is named in hours; a TTL under an hour would
       // render "0 hours", so it is rounded up to the smallest honest number.
@@ -62,20 +54,16 @@ export class IdentityNotifications {
   }
 
   /** `account.password_reset` — added to the catalogue by this prompt. */
-  async sendPasswordReset(
-    recipient: IdentityRecipient,
-    token: string,
-    ttlMinutes: number,
-  ): Promise<void> {
-    await this.send('account.password_reset', recipient, {
+  async sendPasswordReset(user: User, token: string, ttlMinutes: number): Promise<void> {
+    await this.send('account.password_reset', user, {
       resetUrl: await this.link(AUTH_LINK_PATHS.resetPassword, token),
       expiresInMinutes: ttlMinutes,
     });
   }
 
   /** `account.registration` — the welcome, sent once the address is confirmed. */
-  async sendWelcome(recipient: IdentityRecipient): Promise<void> {
-    await this.send('account.registration', recipient, {});
+  async sendWelcome(user: User): Promise<void> {
+    await this.send('account.registration', user, {});
   }
 
   /**
@@ -88,12 +76,8 @@ export class IdentityNotifications {
    * declared variable — correctly, since "Signed in from ." is worse than a
    * failed job. An honest placeholder beats both.
    */
-  async sendSecurityAlert(
-    recipient: IdentityRecipient,
-    eventDescription: string,
-    occurredAt: Date,
-  ): Promise<void> {
-    await this.send('account.security_alert', recipient, {
+  async sendSecurityAlert(user: User, eventDescription: string, occurredAt: Date): Promise<void> {
+    await this.send('account.security_alert', user, {
       eventDescription,
       occurredAt: occurredAt.toISOString(),
       ipCity: 'an unknown location',
@@ -102,24 +86,33 @@ export class IdentityNotifications {
 
   private async send(
     templateKey: string,
-    recipient: IdentityRecipient,
+    user: User,
     variables: Record<string, unknown>,
   ): Promise<void> {
-    const { user, email } = recipient;
+    // Both identifiers are offered and the engine picks per channel. An account
+    // registered by phone has no address, and every one of these templates has
+    // an email row — so the engine logs `no_address` for that channel and, where
+    // the template also has an `inbox` row, still reaches the user in the app.
+    // That is the correct outcome and the one the delivery log can explain.
+    const email = this.users.emailOf(user);
+    const phone = this.users.phoneOf(user);
+    const displayName = user.displayName ?? email ?? 'there';
+
     try {
       await this.notifications.trigger({
         templateKey,
         recipients: [
           {
             userId: user.id,
-            email,
-            displayName: user.displayName ?? email,
+            ...(email === null ? {} : { email }),
+            ...(phone === null ? {} : { phone }),
+            displayName,
             ...(user.locale === null ? {} : { locale: user.locale }),
             ...(user.country === null ? {} : { country: user.country }),
             userType: user.userType,
           },
         ],
-        variables: { displayName: user.displayName ?? email, ...variables },
+        variables: { displayName, ...variables },
       });
     } catch (error) {
       this.logger.error(

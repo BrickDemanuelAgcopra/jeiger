@@ -74,15 +74,27 @@ export class SmsProviderRegistry {
   }
 
   /**
-   * The voice OTP fallback (`AUTH-1`).
+   * Whether a voice call can be placed at all.
    *
-   * Not on the delivery path: P11 calls it when an SMS OTP was not received, so
-   * it is a deliberate second attempt by a user pressing a button, never an
-   * automatic escalation. Returns `undefined` when no caller id is configured,
-   * so P11 can offer "resend" instead of failing.
+   * Asked *before* offering the button, so a deployment with no
+   * `TWILIO_VOICE_FROM_NUMBER` renders "resend the text" rather than a control
+   * that fails when pressed. `call()` re-checks, because the two questions are
+   * separated by however long a user takes to read the screen.
+   */
+  canCall(): boolean {
+    return this.twilio.canCall();
+  }
+
+  /**
+   * The voice OTP fallback (`AUTH-1`, `AUTH-2`).
+   *
+   * Not on the delivery path: `VoiceOtpService` calls it when an SMS OTP was
+   * not received, so it is a deliberate second attempt by a user pressing a
+   * button, never an automatic escalation. Returns `undefined` when no caller id
+   * is configured, so the caller can offer "resend" instead of failing.
    */
   async call(message: OutboundVoice): Promise<SmsSendOutcome | undefined> {
-    if (!this.twilio.canCall()) {
+    if (!this.canCall()) {
       this.logger.warn('voice OTP requested but TWILIO_VOICE_FROM_NUMBER is not set');
       return undefined;
     }

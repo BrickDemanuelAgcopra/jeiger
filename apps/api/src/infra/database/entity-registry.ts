@@ -18,6 +18,7 @@ import { FeatureFlag } from '../../modules/flags/entities/feature-flag.entity.js
 import { RefreshToken } from '../../modules/identity/entities/refresh-token.entity.js';
 import { UserCredential } from '../../modules/identity/entities/user-credential.entity.js';
 import { UserDevice } from '../../modules/identity/entities/user-device.entity.js';
+import { UserIdentity } from '../../modules/identity/entities/user-identity.entity.js';
 import { UserSession } from '../../modules/identity/entities/user-session.entity.js';
 import { UserToken } from '../../modules/identity/entities/user-token.entity.js';
 import { User } from '../../modules/identity/entities/user.entity.js';
@@ -25,6 +26,7 @@ import { InboxItemRow } from '../../modules/notification/entities/inbox-item.ent
 import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
 import { NotificationTemplate } from '../../modules/notification/entities/notification-template.entity.js';
 import { SuppressionEntry } from '../../modules/notification/entities/suppression-entry.entity.js';
+import { Profile } from '../../modules/profile/entities/profile.entity.js';
 
 export const ENTITIES = [
   ConfigSetting,
@@ -40,4 +42,6 @@ export const ENTITIES = [
   UserSession,
   RefreshToken,
   UserToken,
+  UserIdentity,
+  Profile,
 ] as const;

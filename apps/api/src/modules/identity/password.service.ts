@@ -68,11 +68,7 @@ export class PasswordService {
     }
 
     const issued = await this.tokens.issue(user.id, 'password_reset', ipHash);
-    await this.notifications.sendPasswordReset(
-      { user, email: this.users.emailOf(user) },
-      issued.token,
-      issued.ttlMinutes,
-    );
+    await this.notifications.sendPasswordReset(user, issued.token, issued.ttlMinutes);
   }
 
   /**
@@ -99,7 +95,7 @@ export class PasswordService {
     const revoked = await this.sessions.revokeAll(userId, 'password_reset');
 
     await this.notifications.sendSecurityAlert(
-      { user, email: this.users.emailOf(user) },
+      user,
       'Your password was changed and every signed-in device was signed out.',
       new Date(),
     );

@@ -4,9 +4,15 @@
  * `@Global()` for the reason `ConfigModule` and `FlagsModule` are: every module
  * from P10 onward announces something, and making each of them import this one
  * would be twenty-seven identical import lines expressing nothing. It exports
- * `NotificationsService` and nothing else — the one-method `NotificationSender`
- * port — so a module can trigger a notification and cannot reach a template row,
- * a preference or a provider.
+ * two ports and nothing else — the one-method `NotificationSender`
+ * (`NotificationsService`), and `VoiceOtpService`, whose single method places
+ * the `AUTH-2` spoken-code call. Neither lets a module reach a template row, a
+ * preference or a provider.
+ *
+ * `VoiceOtpService` is the one synchronous thing this module offers, and it is
+ * deliberate rather than an exception being made: a user pressing "call me
+ * instead" is waiting for the answer, so a queued job would tell them nothing.
+ * Its file explains why it is not a fifth channel.
  *
  * **`forRoot({ processors })` is the split between the two deployables.** PDD
  * §16 makes `notification-worker` a deployable of its own precisely so that
@@ -79,6 +85,7 @@ import { SmsProviderRegistry } from './providers/sms-provider.registry.js';
 import { SmtpEmailAdapter } from './providers/smtp-email.adapter.js';
 import { TwilioAdapter } from './providers/twilio-sms.adapter.js';
 import { TemplateStore } from './template-store.service.js';
+import { VoiceOtpService } from './providers/voice-otp.service.js';
 import { UnsubscribeController } from './unsubscribe.controller.js';
 
 /** The dispatch queue plus the four channel queues, in the order they are used. */
@@ -171,6 +178,7 @@ export class NotificationModule {
           ) => new EmailProviderRegistry(env, config, metrics, [smtp, sendgrid, brevo]),
         },
         SmsProviderRegistry,
+        VoiceOtpService,
 
         ...(options.processors ? PROCESSORS : []),
 
@@ -183,7 +191,7 @@ export class NotificationModule {
         IsFrequencyCapConstraint,
         IsThrottleRuleConstraint,
       ],
-      exports: [NotificationsService],
+      exports: [NotificationsService, VoiceOtpService],
     };
   }
 }
