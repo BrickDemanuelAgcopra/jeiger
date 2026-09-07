@@ -1,0 +1,118 @@
+import { describe, expect, expectTypeOf, it } from 'vitest';
+
+import { FEATURE_KEYS, isFeatureKey, type FeatureKey } from '../src/feature-keys.js';
+import {
+  FLAG_GATED_FEATURE_KEYS,
+  FLAG_KEYS,
+  FlagKeySchema,
+  flagKeyDefinition,
+  flagsGating,
+  isFlagKey,
+  type FlagKey,
+} from '../src/flag-keys.js';
+
+/** The twenty keys `docs/IMPLEMENTATION_PLAN.md` P08 names, in its order. */
+const P08_FLAG_KEYS = [
+  'date_events',
+  'rps_challenge',
+  'gift_this',
+  'masonry_home_v2',
+  'ai_assistant',
+  'menu_vision',
+  'friends_enabled',
+  'qr_checkin',
+  'hybrid_events',
+  'event_reviews',
+  'member_dues',
+  'opening_moves',
+  'ai_photo_feedback',
+  'travel_mode',
+  'suggest_a_date',
+  'bee_pilot',
+  'calls',
+  'virtual_goods',
+  'talk_forum',
+  'fundraising',
+];
+
+describe('FLAG_KEYS', () => {
+  it('contains no duplicate keys', () => {
+    const keys = FLAG_KEYS.map((definition) => definition.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('is exactly the twenty keys P08 seeds, and no more', () => {
+    // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
+    // and an *extra* one is a flag nobody agreed to ship behind.
+    expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
+      P08_FLAG_KEYS.toSorted(),
+    );
+  });
+
+  it('sources every key', () => {
+    for (const definition of FLAG_KEYS) {
+      expect(definition.source, `${definition.key} has no source`).not.toBe('');
+      expect(definition.description, `${definition.key} has no description`).not.toBe('');
+    }
+  });
+
+  it('gates only real feature keys', () => {
+    // The `gates` field is typed `readonly FeatureKey[]`, so this is a runtime
+    // restatement of a compile-time rule — worth keeping because the catalogue
+    // is also read by the admin console through JSON, where the type is gone.
+    for (const definition of FLAG_KEYS) {
+      for (const gated of definition.gates) {
+        expect(isFeatureKey(gated), `${definition.key} gates unknown ${gated}`).toBe(true);
+      }
+    }
+  });
+
+  it('maps the three PDD §19 Phase 1 flags to their entitlement keys', () => {
+    expect(flagsGating('event.create.date')).toEqual(['date_events']);
+    expect(flagsGating('rps.challenge')).toEqual(['rps_challenge']);
+    expect(flagsGating('gift.send')).toEqual(['gift_this']);
+  });
+
+  it('returns no flags for a feature key nothing gates', () => {
+    // Most capabilities are governed by a plan alone; PDD §6 step 1 must not
+    // invent a flag for them.
+    expect(flagsGating('badges')).toEqual([]);
+  });
+
+  it('lists every gated feature key once', () => {
+    expect(new Set(FLAG_GATED_FEATURE_KEYS).size).toBe(FLAG_GATED_FEATURE_KEYS.length);
+
+    const gatedFromCatalogue = FLAG_KEYS.flatMap((definition) => definition.gates);
+    expect(FLAG_GATED_FEATURE_KEYS.toSorted()).toEqual([...new Set(gatedFromCatalogue)].toSorted());
+  });
+
+  it('leaves most feature keys unflagged', () => {
+    // A sanity floor rather than an exact number: if a later prompt wires every
+    // feature key to a flag, `can()` step 1 becomes a lookup on every request
+    // and this should be a deliberate decision, not a drift.
+    expect(FLAG_GATED_FEATURE_KEYS.length).toBeLessThan(FEATURE_KEYS.length / 2);
+  });
+});
+
+describe('flagKeyDefinition / isFlagKey', () => {
+  it('finds a catalogued key', () => {
+    expect(flagKeyDefinition('masonry_home_v2')?.gates).toEqual([]);
+    expect(isFlagKey('masonry_home_v2')).toBe(true);
+  });
+
+  it('rejects an uncatalogued key', () => {
+    // `ai_photo_feedback.US` is how feature map §37 writes it; the region is
+    // targeting, so the suffixed form must not resolve.
+    expect(flagKeyDefinition('ai_photo_feedback.US')).toBeUndefined();
+    expect(isFlagKey('ai_photo_feedback.US')).toBe(false);
+    expect(FlagKeySchema.safeParse('ai_photo_feedback.US').success).toBe(false);
+  });
+});
+
+describe('types', () => {
+  it('closes FlagKey over the catalogue', () => {
+    expectTypeOf<'date_events'>().toExtend<FlagKey>();
+    expectTypeOf<FlagKey>().toExtend<string>();
+    expectTypeOf<(typeof FLAG_KEYS)[number]['gates'][number]>().toExtend<FeatureKey>();
+  });
+});

@@ -19,4 +19,6 @@ export * from './event.js';
 export * from './domain-events.js';
 export * from './config-scope.js';
 export * from './config-keys.js';
+export * from './flags.js';
+export * from './flag-keys.js';
 export * from './standard-schema.js';

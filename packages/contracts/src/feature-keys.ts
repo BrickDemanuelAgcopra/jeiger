@@ -106,8 +106,17 @@ export type FeatureKey = z.infer<typeof FeatureKeySchema>;
  */
 export type FeatureKind = 'boolean' | 'limit' | 'quota';
 
-/** Which surface's plans can grant the key (feature map §29 splits the builder by audience). */
-export type FeatureAudience = 'consumer' | 'business' | 'organizer';
+/**
+ * Which surface's plans can grant the key (feature map §29 splits the builder by
+ * audience).
+ *
+ * A tuple rather than a bare union because it is also the "user type" a feature
+ * flag targets (`FLAG_USER_TYPES` in `./flags.ts`): a flag aimed at business
+ * users and a plan sold to business users have to mean the same thing, and two
+ * hand-written lists would eventually disagree.
+ */
+export const FEATURE_AUDIENCES = ['consumer', 'business', 'organizer'] as const;
+export type FeatureAudience = (typeof FEATURE_AUDIENCES)[number];
 
 export interface FeatureKeyMeta {
   readonly kind: FeatureKind;

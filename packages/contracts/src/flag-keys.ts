@@ -1,0 +1,269 @@
+/**
+ * The feature-flag catalogue (`FLAG-1`).
+ *
+ * The same arrangement as `CONFIG_KEYS`: this file is not the `feature_flags`
+ * table, it is the *set of keys that table may hold*. A flag exists because
+ * code reads it, so the key ships with that code and the Super Admin drives its
+ * **state** — `disabled` → `rollout 10%` → `enabled` — without a deploy. An
+ * uncatalogued key is refused by `/admin/flags`, which is what stops a typo
+ * from creating a flag that looks configured and gates nothing.
+ *
+ * Every entry names its source. The twenty keys below are exactly the twenty
+ * `docs/IMPLEMENTATION_PLAN.md` P08 lists; sixteen of them appear verbatim in
+ * feature map §37 or PRD `FLAG-1`, and the remaining four name a capability the
+ * feature map marks as flag-gated in its own section.
+ *
+ * **`gates` is derived, not stated.** PDD §6 step 1 calls
+ * `flags.isOn(key, ctx)` with a *`FeatureKey`* (`event.create.date`) while
+ * `FLAG-1` names flags in a different vocabulary (`date_events`), and nothing
+ * in the design documents maps one to the other. `gates` is that mapping,
+ * filled in only where the two names correspond unambiguously and left empty
+ * otherwise — see PRD §12 question 12 and `docs/adr/ADR-015-feature-flags.md`.
+ * A feature key that no flag gates is simply not flag-denied.
+ */
+
+import { z } from 'zod';
+import type { FeatureKey } from './feature-keys.js';
+
+export interface FlagKeyDefinition {
+  /** The flag key as written in the design documents. */
+  readonly key: string;
+  readonly description: string;
+  /** Where the key comes from — checked by review, not decoration. */
+  readonly source: string;
+  /**
+   * The entitlement feature keys this flag gates in PDD §6 step 1. Empty where
+   * the flag governs a capability that has no `FeatureKey` of its own (a home
+   * feed variant, a moderation surface, an experiment cohort).
+   */
+  readonly gates: readonly FeatureKey[];
+}
+
+/** Identity, pinning the literal key so `FlagKey` is a closed union. */
+function define<const TKey extends string>(
+  definition: FlagKeyDefinition & { readonly key: TKey },
+): FlagKeyDefinition & { readonly key: TKey } {
+  return definition;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * PDD §19 step 1 — the four flags Phase 1 ships with off
+ * ---------------------------------------------------------------------------
+ */
+
+const phaseOneKeys = [
+  define({
+    key: 'date_events',
+    description: 'Date Events: the product-driven two-person event type and its cost-share form.',
+    source: 'PRD FLAG-1; PDD §19 step 1; feature map §37',
+    gates: ['event.create.date'],
+  }),
+  define({
+    key: 'rps_challenge',
+    description: 'The Rock-Paper-Scissors challenge that decides who pays a Date Event.',
+    source: 'PRD FLAG-1; PDD §19 step 1; feature map §37',
+    gates: ['rps.challenge'],
+  }),
+  define({
+    key: 'gift_this',
+    description: 'Gift this: sending a product as a gift from a masonry card or a wishlist.',
+    source: 'PRD FLAG-1; PDD §19 step 1; feature map §6, §37',
+    gates: ['gift.send'],
+  }),
+  define({
+    key: 'masonry_home_v2',
+    description:
+      'The Pinterest-style product masonry home feed. PDD §19 rolls it out 10% → 100%, so this ' +
+      'is the key the `rollout` state exists for.',
+    source: 'PRD FLAG-1; PDD §19 step 1; feature map §6, §37',
+    // The masonry feed is the home page, not a plan entitlement — feature map
+    // §29 grants `masonry.featured.buy` (a business buying placement), which is
+    // a different capability and is not gated by this flag.
+    gates: [],
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Feature map §37 — the remaining named examples
+ * ---------------------------------------------------------------------------
+ */
+
+const featureMapExampleKeys = [
+  define({
+    key: 'ai_assistant',
+    description: 'The business/organizer AI assistant in the dashboard.',
+    source: 'Feature map §37 (named example); §33',
+    gates: ['ai.assistant'],
+  }),
+  define({
+    key: 'menu_vision',
+    description: 'Menu Vision: importing a restaurant menu from a photograph.',
+    source: 'Feature map §37 (named example); §22',
+    gates: ['menu_vision'],
+  }),
+  define({
+    key: 'friends_enabled',
+    description:
+      'Friends: requests, lists, friends’ event activity and nearby discovery. Feature map §19 ' +
+      'lists “disable” as an administrator control for exactly this.',
+    source: 'Feature map §37 (named example); §19',
+    gates: [],
+  }),
+  define({
+    key: 'qr_checkin',
+    description: 'QR tickets and the organizer check-in scanner.',
+    source: 'Feature map §37 (named example); §14',
+    // `event.ticketing` is the *paid* ticketing entitlement; QR check-in also
+    // covers free RSVPs, so the two are not the same capability.
+    gates: [],
+  }),
+  define({
+    key: 'hybrid_events',
+    description: 'Hybrid events: an in-person event with an online joining option.',
+    source: 'Feature map §37 (named example); §11',
+    gates: ['event.hybrid'],
+  }),
+  define({
+    key: 'event_reviews',
+    description: 'Reviews on events, as distinct from reviews on businesses and products.',
+    source: 'Feature map §37 (named example); §16',
+    gates: [],
+  }),
+  define({
+    key: 'member_dues',
+    description: 'Membership dues: recurring group membership payments and their renewals.',
+    source: 'Feature map §37 (named example); §14',
+    gates: ['group.dues'],
+  }),
+  define({
+    key: 'opening_moves',
+    description:
+      'Opening Moves on the dating profile. Mandatory in some regions (PRD §8, feature map §2), ' +
+      'which is expressed as targeting on this flag rather than as a branch in code.',
+    source: 'Feature map §37 (named example); §2',
+    gates: [],
+  }),
+  define({
+    key: 'ai_photo_feedback',
+    description:
+      'AI photo feedback / Best Photo on the dating profile. Feature map §37 writes this key as ' +
+      '`ai_photo_feedback.US`; the region is `targeting.countries`, not part of the key — a ' +
+      'key per country cannot express a rollout and multiplies with every new market.',
+    source: 'Feature map §37 (named example, `ai_photo_feedback.US`); §2, §33; PRD PROF-4',
+    gates: ['photo.insights'],
+  }),
+  define({
+    key: 'travel_mode',
+    description: 'Travel Mode: browsing and matching in a city the user is not currently in.',
+    source: 'Feature map §37 (named example); §4, §15',
+    gates: ['geo.travel_mode'],
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Capabilities the feature map marks flag-gated in their own sections
+ * ---------------------------------------------------------------------------
+ */
+
+const sectionGatedKeys = [
+  define({
+    key: 'suggest_a_date',
+    description:
+      'Suggest a Date, which routes a match into the Date Event form. Feature map §15 marks it ' +
+      '“experimental” with a “geo experiment, eligibility, rollback” admin control.',
+    source: 'Feature map §15, §37 (A/B tests & cohorts row); PRD DATE-6',
+    gates: [],
+  }),
+  define({
+    key: 'bee_pilot',
+    description:
+      'The Bee AI dating assistant pilot — invite-only, so it is the key the `beta` state and ' +
+      'its cohort list exist for. The experiment itself arrives with P105.',
+    source: 'Feature map §37 (A/B tests & cohorts row); §15, §33; PRD DATE-7',
+    gates: [],
+  }),
+  define({
+    key: 'calls',
+    description:
+      'Voice and video calls between matches. Feature map §19 lists “geo flags” as the ' +
+      'administrator control, so availability is targeting on this flag.',
+    source: 'Feature map §19; PRD SOC-3',
+    gates: [],
+  }),
+  define({
+    key: 'virtual_goods',
+    description:
+      'The RPS virtual-goods catalogue and coin economy. PDD §19 step 3 requires legal sign-off ' +
+      'before coins go live, which is what keeping this off until then means.',
+    source: 'PDD §9.4, §19 step 3; PRD RPS-8',
+    gates: [],
+  }),
+  define({
+    key: 'talk_forum',
+    description: 'The Talk forum: categories and cities, threads, replies and reporting.',
+    source: 'Feature map §19; PRD SOC-4',
+    gates: [],
+  }),
+  define({
+    key: 'fundraising',
+    description:
+      'Fundraising campaigns on events. Feature map §14 gives the administrator control for this ' +
+      'row as, literally, “feature flag, provider integration”.',
+    source: 'Feature map §14; PRD RSVP-5',
+    gates: [],
+  }),
+] as const;
+
+/** Every feature flag JEIGER knows about. */
+export const FLAG_KEYS = [
+  ...phaseOneKeys,
+  ...featureMapExampleKeys,
+  ...sectionGatedKeys,
+] as const satisfies readonly FlagKeyDefinition[];
+
+export type FlagKey = (typeof FLAG_KEYS)[number]['key'];
+
+export const FlagKeySchema = z.enum(
+  FLAG_KEYS.map((definition) => definition.key) as unknown as readonly [FlagKey, ...FlagKey[]],
+);
+
+const byKey = new Map<string, FlagKeyDefinition>(
+  FLAG_KEYS.map((definition) => [definition.key, definition]),
+);
+
+/** Look up a flag's definition, or `undefined` if it is not catalogued. */
+export function flagKeyDefinition(key: string): FlagKeyDefinition | undefined {
+  return byKey.get(key);
+}
+
+/** Narrow an arbitrary string to a `FlagKey` without throwing. */
+export function isFlagKey(value: string): value is FlagKey {
+  return byKey.has(value);
+}
+
+/**
+ * Every flag that gates one entitlement feature key.
+ *
+ * PDD §6 step 1 in one call: `can()` denies with reason `flag` when any of
+ * these is off. An empty result means the capability is not flag-gated, which
+ * is the common case — most feature keys are governed by a plan alone.
+ */
+export function flagsGating(featureKey: FeatureKey): FlagKey[] {
+  return FLAG_KEYS.filter((definition) =>
+    (definition.gates as readonly string[]).includes(featureKey),
+  ).map((definition) => definition.key);
+}
+
+/**
+ * Every feature key that at least one flag gates, deduplicated.
+ *
+ * For the Super Admin console — "switching this off removes these
+ * capabilities" — and for P14, which needs to know that everything *not* in
+ * this list skips step 1 entirely rather than looking a flag up per request.
+ */
+export const FLAG_GATED_FEATURE_KEYS: readonly FeatureKey[] = [
+  ...new Set(FLAG_KEYS.flatMap((definition) => definition.gates)),
+];
