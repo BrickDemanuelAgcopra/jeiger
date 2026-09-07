@@ -136,7 +136,11 @@ export class OtpService {
    * cooldown, and both hourly ceilings — because a message is a message however
    * it was asked for.
    */
-  async resend(challengeId: string, channel: OtpChannel): Promise<OtpChallengeResponse> {
+  async resend(
+    challengeId: string,
+    channel: OtpChannel,
+    ipHash: string | null,
+  ): Promise<OtpChallengeResponse> {
     const record = await this.requireChallenge(challengeId);
     const policy = await this.policy(record.country);
 
@@ -161,7 +165,11 @@ export class OtpService {
       throw new OtpRejectedError('resend_limit', 'Too many codes were sent for this attempt.');
     }
 
-    await this.assertWithinThrottles(record.phoneIndex, null, policy);
+    // Both ceilings, not just the per-phone one: a resend is a message, and
+    // an origin that starts a challenge and then resends it three times has
+    // sent four. Passing `null` here would have made the per-IP ceiling
+    // bypassable by anyone willing to press "resend" instead of "start".
+    await this.assertWithinThrottles(record.phoneIndex, ipHash, policy);
 
     const code = await this.store.replaceCode(challengeId, record, policy.length, channel);
     if (code === null) throw new OtpRejectedError('expired', 'That code has expired.');

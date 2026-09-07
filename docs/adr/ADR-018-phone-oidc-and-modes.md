@@ -100,7 +100,11 @@ check here costs real money to an attacker's benefit.
 
 A resend never moves the expiry. It is a second copy of the same challenge, not
 a new one; extending the window would make `auth.otp_expiry_minutes` mean "ten
-minutes after the last of however many resends", which is not a limit.
+minutes after the last of however many resends", which is not a limit. It is
+checked against **both** hourly ceilings as well as the per-challenge cap and
+cooldown: a resend is a message, and leaving the origin out would make the
+per-IP ceiling bypassable by anyone willing to press "resend" instead of
+"start".
 
 The numbers are working defaults (PRD §12 question 19), chosen against one
 criterion: the tightest a person entering a code they actually received will

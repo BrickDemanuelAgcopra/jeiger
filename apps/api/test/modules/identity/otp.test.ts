@@ -227,7 +227,7 @@ describe('resending', () => {
     const { service } = await build({ 'auth.otp_resend_cooldown_seconds': 60 });
     const challenge = await service.start({ phone: PHONE, purpose: 'register', ipHash: IP_HASH });
 
-    await expect(service.resend(challenge.challengeId, 'sms')).rejects.toMatchObject({
+    await expect(service.resend(challenge.challengeId, 'sms', IP_HASH)).rejects.toMatchObject({
       reason: 'cooldown',
       retryAfterSeconds: 60,
     });
@@ -247,13 +247,13 @@ describe('resending', () => {
       // Sequential by design: each resend has to observe the counter the
       // previous one incremented.
       // oxlint-disable-next-line no-await-in-loop
-      await expect(service.resend(challenge.challengeId, 'sms')).resolves.toMatchObject({
+      await expect(service.resend(challenge.challengeId, 'sms', IP_HASH)).resolves.toMatchObject({
         channel: 'sms',
       });
     }
 
     vi.advanceTimersByTime(2_000);
-    await expect(service.resend(challenge.challengeId, 'sms')).rejects.toMatchObject({
+    await expect(service.resend(challenge.challengeId, 'sms', IP_HASH)).rejects.toMatchObject({
       reason: 'resend_limit',
     });
   });
@@ -266,7 +266,7 @@ describe('resending', () => {
     const challenge = await service.start({ phone: PHONE, purpose: 'register', ipHash: IP_HASH });
 
     vi.advanceTimersByTime(9 * 60 * 1_000);
-    const resent = await service.resend(challenge.challengeId, 'sms');
+    const resent = await service.resend(challenge.challengeId, 'sms', IP_HASH);
     expect(resent.expiresAt).toBe(challenge.expiresAt);
 
     vi.advanceTimersByTime(61 * 1_000);
@@ -281,7 +281,7 @@ describe('resending', () => {
     const first = sentCode(trigger);
 
     vi.advanceTimersByTime(2_000);
-    await service.resend(challenge.challengeId, 'sms');
+    await service.resend(challenge.challengeId, 'sms', IP_HASH);
     const second = sentCode(trigger);
     expect(second).not.toBe(first);
 
@@ -300,7 +300,7 @@ describe('the voice fallback (AUTH-2)', () => {
     const challenge = await service.start({ phone: PHONE, purpose: 'register', ipHash: IP_HASH });
 
     vi.advanceTimersByTime(2_000);
-    const resent = await service.resend(challenge.challengeId, 'voice');
+    const resent = await service.resend(challenge.challengeId, 'voice', IP_HASH);
 
     expect(resent.channel).toBe('voice');
     expect(call).toHaveBeenCalledTimes(1);
@@ -319,7 +319,7 @@ describe('the voice fallback (AUTH-2)', () => {
     const challenge = await service.start({ phone: PHONE, purpose: 'register', ipHash: IP_HASH });
 
     vi.advanceTimersByTime(2_000);
-    const resent = await service.resend(challenge.challengeId, 'voice');
+    const resent = await service.resend(challenge.challengeId, 'voice', IP_HASH);
 
     expect(call).toHaveBeenCalledTimes(1);
     expect(resent.channel).toBe('sms');
@@ -337,7 +337,7 @@ describe('the voice fallback (AUTH-2)', () => {
     expect(challenge.voiceAvailable).toBe(false);
 
     vi.advanceTimersByTime(2_000);
-    await expect(service.resend(challenge.challengeId, 'voice')).rejects.toMatchObject({
+    await expect(service.resend(challenge.challengeId, 'voice', IP_HASH)).rejects.toMatchObject({
       reason: 'unavailable',
     });
   });
@@ -351,7 +351,7 @@ describe('the voice fallback (AUTH-2)', () => {
     expect(challenge.voiceAvailable).toBe(false);
 
     vi.advanceTimersByTime(2_000);
-    await expect(service.resend(challenge.challengeId, 'voice')).rejects.toMatchObject({
+    await expect(service.resend(challenge.challengeId, 'voice', IP_HASH)).rejects.toMatchObject({
       reason: 'unavailable',
     });
   });
@@ -398,6 +398,26 @@ describe('the per-phone and per-IP ceilings (PDD §15)', () => {
     await expect(
       service.start({ phone: '+14155550003', purpose: 'register', ipHash: IP_HASH }),
     ).rejects.toMatchObject({ reason: 'throttled' });
+  });
+
+  it('counts a resend against both ceilings, not just the number', async () => {
+    // A resend *is* a message. Leaving the origin out would make the per-IP
+    // ceiling bypassable by anyone willing to press "resend" instead of "start".
+    const { service } = await build({
+      'auth.otp_max_per_ip_per_hour': 2,
+      'auth.otp_max_per_phone_per_hour': 50,
+      'auth.otp_resend_cooldown_seconds': 1,
+      'auth.otp_resend_limit': 5,
+    });
+    const challenge = await service.start({ phone: PHONE, purpose: 'register', ipHash: IP_HASH });
+
+    vi.advanceTimersByTime(2_000);
+    await service.resend(challenge.challengeId, 'sms', IP_HASH);
+
+    vi.advanceTimersByTime(2_000);
+    await expect(service.resend(challenge.challengeId, 'sms', IP_HASH)).rejects.toMatchObject({
+      reason: 'throttled',
+    });
   });
 
   it('lets a caller whose origin is unknown through, and still counts the number', async () => {

@@ -288,12 +288,17 @@ describe('PhoneController', () => {
   });
 
   it('defaults a resend to SMS, so voice is never automatic', async () => {
-    const resend = vi.fn(async () => ({ channel: 'sms' }));
-    await controller({}, { resend }).resend({ challengeId: 'c' } as never);
-    expect(resend).toHaveBeenCalledWith('c', 'sms');
+    const resend = vi.fn(async (_id: string, _channel: string, _ipHash: string | null) => ({
+      channel: 'sms',
+    }));
+    await controller({}, { resend }).resend(httpRequest, { challengeId: 'c' } as never);
+    expect(resend).toHaveBeenCalledWith('c', 'sms', 'a'.repeat(64));
 
-    await controller({}, { resend }).resend({ challengeId: 'c', channel: 'voice' } as never);
-    expect(resend).toHaveBeenLastCalledWith('c', 'voice');
+    await controller({}, { resend }).resend(httpRequest, {
+      challengeId: 'c',
+      channel: 'voice',
+    } as never);
+    expect(resend).toHaveBeenLastCalledWith('c', 'voice', 'a'.repeat(64));
   });
 
   it('passes the hashed IP down, never the address itself', async () => {

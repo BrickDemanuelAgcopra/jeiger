@@ -156,16 +156,24 @@ export class PhoneController {
     description:
       'Bounded by four separate limits: `auth.otp_resend_limit` per challenge, ' +
       '`auth.otp_resend_cooldown_seconds` between copies, and the per-phone and per-IP hourly ' +
-      'ceilings. `channel: "voice"` places a call with the code spoken twice; when no caller id ' +
+      'ceilings — a resend is a message, so it counts against the origin as well as the number. ' +
+      '`channel: "voice"` places a call with the code spoken twice; when no caller id ' +
       'is deployed, or the call fails, the code goes out by SMS instead and the response says ' +
       'which channel was used. Public, because the challenge id is the only thing it acts on and ' +
       'both flows — registration and verification — have to be able to call it.',
   })
   @ApiOkResponse({ type: OtpChallengeDto })
   @ApiBadRequestResponse({ description: 'The challenge expired, or the resend limit was reached.' })
-  async resend(@Body() body: PhoneOtpResendDto): Promise<OtpChallengeDto> {
+  async resend(
+    @Req() request: ContextualRequest,
+    @Body() body: PhoneOtpResendDto,
+  ): Promise<OtpChallengeDto> {
     try {
-      return await this.otp.resend(body.challengeId, body.channel ?? 'sms');
+      return await this.otp.resend(
+        body.challengeId,
+        body.channel ?? 'sms',
+        this.fingerprint.hashIp(request.ip),
+      );
     } catch (error) {
       rethrowAsHttp(error);
     }
