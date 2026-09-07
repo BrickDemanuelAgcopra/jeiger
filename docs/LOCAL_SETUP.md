@@ -100,6 +100,14 @@ group- or world-readable, and a Windows or macOS bind mount always presents `075
 root:root`. `infra/local/postgres/entrypoint.sh` installs it as `0600
 postgres:postgres` before the real entrypoint runs.
 
+The CA is minted with `openssl req -x509`, which emits `basicConstraints` on its
+own. Adding a second copy with `-addext` produced a certificate carrying the
+extension **twice**, which X.509 forbids — so OpenSSL and Node both rejected the CA
+outright (`unable to verify the first certificate`) and `sslmode=verify-full` could
+not work against `infra/local` at all. Fixed in P05 · TASK-005. Certificates minted
+before that fix must be regenerated: delete `infra/local/certs/`, run
+`pnpm infra:up`, then `docker restart jeiger-local-postgres`.
+
 Connect by hand:
 
 ```bash
@@ -201,7 +209,12 @@ Every JEIGER container here is prefixed `jeiger-local-`; if that still collides,
 limit, or lower `OPENSEARCH_JAVA_OPTS` in `infra/local/.env`.
 
 **Postgres will not start after editing certificates** — delete `infra/local/certs/`
-and run `pnpm infra:up`; the pair is regenerated.
+and run `pnpm infra:up`; the pair is regenerated. The running container keeps the old
+certificate until it is restarted, so follow with `docker restart jeiger-local-postgres`.
+
+**`unable to verify the first certificate` from an app** — the CA predates the P05
+fix described above. Regenerate it the same way. `openssl verify -CAfile
+infra/local/certs/ca.crt infra/local/certs/server.crt` should print `OK`.
 
 **Cassandra is slow to become healthy** — it is: the healthcheck allows a 90 s start
 period, and the bootstrap container waits a further five minutes for the auth tables.

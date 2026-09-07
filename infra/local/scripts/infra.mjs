@@ -120,9 +120,15 @@ function ensureCertificates() {
   const script = [
     'set -euo pipefail',
     'cd /out',
+    // No `-addext basicConstraints`: `openssl req -x509` already emits
+    // `basicConstraints=critical,CA:TRUE`, and adding a second copy produces a
+    // certificate with two `basicConstraints` extensions. X.509 forbids that,
+    // so OpenSSL and Node both reject the CA outright ("unable to verify the
+    // first certificate") — which silently made `sslmode=verify-full`
+    // impossible against infra/local, the very thing these certificates exist
+    // for. `keyUsage` is added because `req -x509` does not supply one.
     'openssl req -x509 -newkey rsa:4096 -sha256 -days 825 -nodes -keyout ca.key -out ca.crt' +
       ' -subj "/CN=JEIGER local development CA"' +
-      ' -addext "basicConstraints=critical,CA:TRUE,pathlen:0"' +
       ' -addext "keyUsage=critical,keyCertSign,cRLSign"',
     'openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=postgres"',
     'printf "subjectAltName=DNS:postgres,DNS:localhost,IP:127.0.0.1\\n' +
