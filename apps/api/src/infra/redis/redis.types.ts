@@ -1,0 +1,120 @@
+/**
+ * The slices of the Redis command surface this codebase actually uses.
+ *
+ * `ioredis`'s `Redis` type carries every command Redis has ever had. Depending
+ * on it directly means a unit test has to construct — or cast to — that whole
+ * surface just to assert that the event bus acknowledges a message. These
+ * narrow ports are what the infra services declare, so a test supplies a
+ * six-method fake and the compiler still checks the call sites.
+ *
+ * `test/infra/redis.types.test.ts` asserts that the real `Redis` satisfies
+ * every port, so narrowing can never drift into "an interface nothing
+ * implements".
+ */
+
+import type { Redis } from 'ioredis';
+
+/** The full client. Only BullMQ, which takes ownership of a connection, needs it. */
+export type RedisConnection = Redis;
+
+/** Liveness. */
+export interface RedisPinger {
+  ping(): Promise<string>;
+}
+
+/**
+ * The idempotency record store (`SET ... EX ... [NX]`, `GET`, `DEL`).
+ *
+ * One signature rather than two overloads: Redis answers `nil` instead of `OK`
+ * when `NX` loses, and a caller that omits `NX` simply never sees the `null`.
+ * Splitting them would make the interface impossible for a single-method fake
+ * to implement, for no gain at the two call sites.
+ */
+export interface RedisKeyValue {
+  get(key: string): Promise<string | null>;
+  set(
+    key: string,
+    value: string,
+    secondsToken: 'EX',
+    seconds: number,
+    nx?: 'NX',
+  ): Promise<'OK' | null>;
+  del(key: string): Promise<number>;
+}
+
+/** One entry read back from a stream: its id and its flat field/value list. */
+export type RedisStreamEntry = [id: string, fields: string[] | null];
+
+/** What `XREADGROUP` returns under RESP2: one tuple per stream that had entries. */
+export type RedisStreamReadReply = [key: string, entries: RedisStreamEntry[]][] | null;
+
+/**
+ * The stream commands the event bus issues (ADR-003).
+ *
+ * `xadd`, `xgroup` and `xautoclaim` are variadic in `ioredis` because Redis
+ * accepts many optional tokens; they are declared here with the exact argument
+ * lists the bus uses, which is stricter than the library's own typing.
+ */
+export interface RedisStreams {
+  xadd(
+    key: string,
+    maxlenToken: 'MAXLEN',
+    approximate: '~',
+    count: number,
+    id: '*',
+    ...fieldsAndValues: string[]
+  ): Promise<string | null>;
+  xgroup(
+    subcommand: 'CREATE',
+    key: string,
+    group: string,
+    id: '$' | '0',
+    mkstream: 'MKSTREAM',
+  ): Promise<unknown>;
+  xreadgroup(
+    groupToken: 'GROUP',
+    group: string,
+    consumer: string,
+    countToken: 'COUNT',
+    count: number,
+    blockToken: 'BLOCK',
+    milliseconds: number,
+    streamsToken: 'STREAMS',
+    ...keysAndIds: string[]
+  ): Promise<RedisStreamReadReply>;
+  xack(key: string, group: string, id: string): Promise<number>;
+  /**
+   * Extended form: `XPENDING key group IDLE ms - + count`.
+   * Each entry is `[id, consumer, idleMs, deliveryCount]`, which is the only
+   * place Redis exposes a delivery count — and therefore the only way to tell a
+   * message that is merely slow from one that is poison.
+   */
+  xpending(
+    key: string,
+    group: string,
+    idleToken: 'IDLE',
+    minIdleTime: number,
+    start: '-',
+    end: '+',
+    count: number,
+  ): Promise<unknown[]>;
+  /** `XCLAIM key group consumer min-idle-time id` — takes ownership of one entry. */
+  xclaim(
+    key: string,
+    group: string,
+    consumer: string,
+    minIdleTime: number,
+    id: string,
+  ): Promise<unknown[]>;
+}
+
+/** Everything the event bus needs from one connection. */
+export type RedisEventBusClient = RedisStreams;
+
+/** Ends the blocking read loop on shutdown without waiting for `BLOCK` to expire. */
+export interface RedisDisconnectable {
+  disconnect(): void;
+}
+
+/** A structural view of `Redis` wide enough for the bits of the codebase above. */
+export type RedisLike = RedisPinger & RedisKeyValue & RedisStreams & RedisDisconnectable;
