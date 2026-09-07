@@ -27,6 +27,10 @@
     "./tailwind-preset": {
       "types": "./dist/tailwind-preset.d.ts",
       "default": "./dist/tailwind-preset.js"
+    },
+    "./color": {
+      "types": "./dist/color.d.ts",
+      "default": "./dist/color.js"
     }
   },
   "files": [

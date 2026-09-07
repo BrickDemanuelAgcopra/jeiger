@@ -15,3 +15,4 @@
 export * from './env.schema.js';
 export * from './env.js';
 export * from './tailwind-preset.js';
+export * from './color.js';
