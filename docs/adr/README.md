@@ -24,6 +24,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-019](ADR-019-account-security-and-data-rights.md) | Second factors, deletion and erasure, and the data-rights registry           | Accepted |
 | [ADR-020](ADR-020-rbac-and-impersonation.md)           | RBAC catalogue, derived Read-only Auditor, eligibility rules, impersonation  | Accepted |
 | [ADR-021](ADR-021-entitlements-and-quotas.md)          | Plans, an empty-by-design matrix, period-keyed quotas, and the `can()` order | Accepted |
+| [ADR-022](ADR-022-geo-hierarchy-and-providers.md)      | A ranked location hierarchy, credential-free provider defaults, place-scoped availability | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 

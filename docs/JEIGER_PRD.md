@@ -633,9 +633,56 @@ Add/claim business → verify → add products → mark "available as venue" wit
    nothing beyond the ungated. Inventing a free organizer tier to make the shape symmetrical would
    be inventing a product.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021)
+36. Feature map §4 gives the Super Admin "Geolocation & IP provider settings" and names **no vendor**;
+   no other document names one either. Which IP-geolocation service does JEIGER integrate with, and
+   what happens to a request it cannot place? *(Raised by TASK-015 while implementing `modules/geo`.
+   Working answer in ADR-022: **none is integrated**, and that is a decision rather than an omission —
+   writing a response contract for a service nobody chose would be inventing a requirement. What ships
+   is a port (`IpGeolocationProvider`) with two adapters: `header`, the default, which reads the geo
+   headers an edge such as Cloudflare already adds — no vendor, no credential, no outbound call, and no
+   IP address ever in JEIGER's hands, which is what ADR-019's "never an IP address, in any form" needs —
+   and `none`. A request the adapter cannot place resolves to **nothing**, which `evaluateGeoFeatureRules`
+   and `evaluateEligibility` both treat as a denial for any restricted capability: a misconfigured edge
+   makes restricted features unavailable rather than available everywhere. **Still open:** whether a
+   commercial vendor is wanted, and which.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35); keys are the PDD §21 configuration keys.
+37. Feature map §4 gives the Super Admin "Geocoder/map provider config" and `GEO-2` requires geocoding,
+   but no document says **which vendor**, what happens when none is configured, or how long an answer
+   may be reused. *(Raised by TASK-015. Working answer in ADR-022: `geo.geocoder_provider = 'none'`,
+   mirroring `security.captcha_provider` — a vendor is a deployment decision with a credential attached,
+   and Nominatim, the one that needs none, caps an application at a request a second and would mean using
+   donated infrastructure without asking. Adapters for Google, Mapbox v6 and Nominatim all ship.
+   `GET /geo/geocode` answers **503** rather than an empty result set, because "switched off" and "no
+   such address" are different things. Nothing else degrades: point-in-polygon, radius search and
+   `resolveLocation({gps})` read the hierarchy and need no vendor. The cache TTL is
+   `geo.geocode_cache_ttl_seconds = 2592000` (30 days) — three orders of magnitude above every decision
+   cache in the platform, because an address is a *fact* and every provider bills per request.
+   **Still open:** which vendor a launch region buys.)*
+
+38. Feature map §4 lists "Radius values, distance algorithm" as a Super Admin setting and names **no
+   algorithm**. *(Raised by TASK-015. Working answer in ADR-022: `geo.distance_algorithm = 'geodesic'`,
+   region-scoped — `ST_Distance(…, use_spheroid := true)`, the WGS-84 ellipsoid and PostGIS's own
+   default, accurate to millimetres. `spherical` is the other option PostGIS offers and is wrong by up
+   to ~0.3%, which is 300m over 100km; it is available for an operator whose radius queries dominate a
+   hot path. The radius *values* are not new keys — `search.default_radius_km` and
+   `search.max_radius_km` were catalogued by ADR-014 and are reused, with a per-location exception in
+   `locations.override_json` for the case a region scope cannot express.)*
+
+39. `GEO-1` requires a country/state/county/city hierarchy and the P15 prompt requires an import job for
+   "an initial country/state/city dataset (document source + licence)", but no document names the
+   dataset. *(Raised by TASK-015. Working answer in ADR-022 and `docs/geo/LOCATION_DATASET.md`:
+   **GeoNames, CC BY 4.0** — the only openly licensed source carrying all four tiers in one identifier
+   space. The attribution obligation is real and is recorded against the surfaces that must carry it.
+   `countryInfo.txt`, `admin1CodesASCII.txt`, `admin2Codes.txt` and `cities15000.zip` are imported;
+   the `postcode` tier is **not** — GeoNames publishes it as a separate multi-hundred-megabyte dump with
+   different columns — and neither is `neighborhood`, which is not in the gazetteer. Both tiers exist in
+   the schema and arrive by admin upload, as feature map §4's "neighborhood polygons" implies. The
+   gazetteer is points and no boundaries at all, which is why the GPS resolver falls back to the nearest
+   city centroid.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -678,6 +725,11 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 33 | **Nothing is seeded.** Fourteen plan rows, zero `entitlements` rows: a cell is an administrator decision, like a `config` or `feature_flags` row and unlike `roles`. On a fresh database every gated capability denies with reason `plan`, which is the reversible direction and is asserted by a test. **Still open:** every cell, every allowance, every price. | `entitlements` (empty) + ADR-021 |
 | 34 | **The cadence is per cell; the boundary is configured, not local.** A grant carries its own `daily \| weekly \| monthly` period. Boundaries are computed in `quota.reset_timezone = 'UTC'` and weeks begin on `quota.week_starts_on = 'monday'`, both region-scoped, so a market that wants local midnight or a Sunday week gets one without a deploy. | `quota.reset_timezone`, `quota.week_starts_on` + ADR-021 |
 | 35 | **A column, and only two audiences have one.** `plans.is_default` with a partial unique index per audience; consumers get "Free", businesses get "Free page", **organizers get none** because the documents name none. An organizer with no subscription is entitled to nothing beyond the ungated. | `plans.is_default` + ADR-021 |
+
+| 36 | **No vendor is integrated, and the default reads what the edge already knows.** `geo.ip_provider = 'header'` over a port with a `none` sibling; the five header names are `geo.ip_headers`, defaulting to Cloudflare's. Cloudflare's `XX` and `T1` are filtered, because "unknown wearing a two-letter code" is what must not look located. A request that cannot be placed resolves to nothing, which every restricted capability treats as a denial. | `geo.ip_provider`, `geo.ip_headers` + ADR-022 |
+| 37 | **`none`, and it refuses rather than answering empty.** `geo.geocoder_provider = 'none'` mirroring `security.captcha_provider`; Google, Mapbox v6 and Nominatim adapters all ship. `GET /geo/geocode` is a 503 until an administrator picks one, and nothing else in the module degrades. Answers are cached for `geo.geocode_cache_ttl_seconds = 2592000` — an address is a fact, not a decision. | `geo.geocoder_provider`, `geo.geocode_cache_ttl_seconds` + ADR-022 |
+| 38 | **Geodesic, region-scoped.** `geo.distance_algorithm = 'geodesic'` — the WGS-84 ellipsoid, PostGIS's own default; `spherical` trades ~0.3% accuracy for speed. The radius values reuse `search.default_radius_km` / `search.max_radius_km`, with a per-location exception in `locations.override_json`. | `geo.distance_algorithm` + ADR-022 |
+| 39 | **GeoNames, CC BY 4.0**, with the attribution obligation recorded against the surfaces that must carry it. Countries, admin1, admin2 and `cities15000` are imported; `postcode` and `neighborhood` are not, and arrive by admin upload. The import is idempotent on `external_ref` and never overwrites `featured`, `supported` or `override_json`. | `geo.import_source_url`; `docs/geo/LOCATION_DATASET.md` + ADR-022 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 
