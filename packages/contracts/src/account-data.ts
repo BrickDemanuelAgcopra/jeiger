@@ -513,6 +513,27 @@ export const ACTIVITY_ACTIONS = [
   'erasure_requested',
   'export_requested',
   'export_downloaded',
+  /*
+   * `AUTH-7`, added by P13.
+   *
+   * Every one of these is something an administrator did *to* this account, and
+   * that is precisely why they belong in the account owner's own trail as well
+   * as in `admin_audit`: the two logs answer different questions. `admin_audit`
+   * answers "what has this operator been doing"; this one answers "what has
+   * been done to me", which is the question a suspended user asks support and
+   * the question a data-subject request has to be able to answer.
+   *
+   * The `detail` on these rows carries the operator's reason. It never carries
+   * the operator's identity — `admin_audit` holds that, and a user's own
+   * activity export is not the place to name a member of staff.
+   */
+  'account_suspended',
+  'account_banned',
+  'account_unbanned',
+  'account_reinstated',
+  'impersonation_started',
+  'impersonation_ended',
+  'role_changed',
 ] as const;
 export const ActivityActionSchema = z.enum(ACTIVITY_ACTIONS);
 export type ActivityAction = z.infer<typeof ActivityActionSchema>;

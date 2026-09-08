@@ -36,6 +36,7 @@ import {
   PASSWORD_MIN_LENGTH_FLOOR,
   RegistrationCountryRuleSchema,
 } from './identity.js';
+import { ADMIN_REASON_MIN_LENGTH } from './admin-users.js';
 import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
@@ -1227,6 +1228,35 @@ const securityKeys = [
     scope: 'brand',
     source: 'PRD AUTH-3 (password reset); PDD §15 (single-use, expiring) — ADR-017 working default',
     description: 'How long a password-reset link stays valid.',
+  }),
+  define({
+    key: 'security.impersonation_ttl_minutes',
+    schema: z.int().positive().max(120),
+    // 15. Long enough for a support agent to reproduce what a caller is seeing,
+    // short enough that a window left open on a shared desk closes itself. It
+    // is not the operator's to choose — an agent asked how long they need will
+    // always answer "longer" — which is why it is a row rather than a request
+    // field. Capped at two hours so no administrator can turn an impersonation
+    // into a standing session.
+    default: 15,
+    scope: 'brand',
+    source:
+      'PRD AUTH-7 ("impersonate (audited)"); feature map §1 ("Secure admin impersonation with audit") — ADR-020 working default',
+    description: 'How long an administrative impersonation session lasts before it expires.',
+  }),
+  define({
+    key: 'security.impersonation_reason_min_length',
+    schema: z.int().min(ADMIN_REASON_MIN_LENGTH).max(200),
+    // The schema floor is `ADMIN_REASON_MIN_LENGTH` and the row may only raise
+    // it — the same "a config row may tighten a control, never loosen it" rule
+    // `security.password_min_length` follows (ADR-014, PRD §12 question 9). So
+    // the 400 that P13's acceptance criterion demands cannot be configured away.
+    default: ADMIN_REASON_MIN_LENGTH,
+    scope: 'brand',
+    source: 'PRD AUTH-7; P13 acceptance ("impersonation without reason → 400") — ADR-020',
+    description:
+      'Minimum length of the reason an administrator must give for an impersonation or an ' +
+      'enforcement action. May be raised above the schema floor, never lowered.',
   }),
 ] as const;
 

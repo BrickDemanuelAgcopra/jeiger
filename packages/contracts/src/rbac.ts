@@ -1,0 +1,1384 @@
+/**
+ * The role and permission catalogue (`CFG-2`, `AUTH-7`).
+ *
+ * The same arrangement as `CONFIG_KEYS` and `FLAG_KEYS`: this file is not the
+ * `roles` / `permissions` / `role_permissions` tables, it is the **set of rows
+ * those tables may hold**. A permission exists because a route asks for it, so
+ * it ships with that route; a role exists because feature map §38 or §10 names
+ * it, so the list is fixed here and seeded from here. An uncatalogued key is
+ * refused by `/admin/roles`, which is what stops a typo from creating a role
+ * that looks granted and permits nothing.
+ *
+ * Three rules keep it honest.
+ *
+ * 1. **Nothing here is unsourced.** Every role is named verbatim by feature map
+ *    §38 (the sixteen internal roles, the eight-step business ladder) or §10
+ *    (the six organizer roles), and every permission names the feature-map row
+ *    whose verb it is. The two the P13 prompt writes out —
+ *    `permission.group.edit` and `permission.event.cancel` — are here under
+ *    those exact names.
+ *
+ * 2. **`mutating` is the whole of the Read-only Auditor.** §38's last internal
+ *    role is "Read-only Auditor", and the acceptance criterion is that it
+ *    cannot mutate anything. Rather than hand-listing what it may hold — a list
+ *    that would go stale the first time somebody adds a permission and forgets
+ *    it — the role is **derived**: every internal-scoped permission whose
+ *    `mutating` flag is false, and nothing else. A new mutating permission is
+ *    therefore outside the auditor's grant the moment it is catalogued, with
+ *    nothing to remember.
+ *
+ * 3. **`gates` is derived, and only where it is unambiguous.** PDD §6 step 5 is
+ *    `rbac.allows(ctx.roles, key)` — it takes a *`FeatureKey`* — while roles are
+ *    written in a different vocabulary, and nothing in the design documents
+ *    maps one to the other. This is the same gap `FLAG_KEYS.gates` closes for
+ *    step 1, and it is closed the same way: a permission lists the feature keys
+ *    it governs, populated only where the key's audience is **exclusively
+ *    `business`** and feature map §38's ladder plainly says which team member
+ *    may act. Every consumer- or organizer-reachable key is left ungated,
+ *    because JEIGER consumers hold no roles at all and a gate nobody can
+ *    satisfy is a capability nobody can use. See PRD §12 question 30 and
+ *    `docs/adr/ADR-020-rbac-and-impersonation.md`.
+ *
+ * **Scope.** A role is granted at a scope: an internal role platform-wide, a
+ * business role on one business, an organizer role on one group, a network role
+ * on one network — `user_roles(user_id, role_id, scope_id NULL)`. A NULL
+ * `scope_id` means *every* scope, which is what makes the Super Admin work
+ * everywhere without a special case in the resolver.
+ */
+
+import { z } from 'zod';
+import { FEATURE_KEY_META, type FeatureKey } from './feature-keys.js';
+import { IdSchema, IsoDateTimeSchema } from './primitives.js';
+
+/*
+ * ---------------------------------------------------------------------------
+ * Scopes
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `roles.scope` — the four the P13 prompt names.
+ *
+ * `internal` is the platform's own staff (feature map §38), `business` a
+ * business account's team (§38's ladder, §27 multi-location), `group` a
+ * Meetup-style group's organizers (§10) and `network` a Pro Network's admins
+ * (§27). They are separate rather than one list because the *subject* of the
+ * grant differs: a business role is meaningless without a business id, and an
+ * internal role is meaningless with one.
+ */
+export const ROLE_SCOPES = ['internal', 'business', 'group', 'network'] as const;
+export const RoleScopeSchema = z.enum(ROLE_SCOPES);
+export type RoleScope = z.infer<typeof RoleScopeSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Permissions
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The dashboard sections a business team member's access can be narrowed to —
+ * feature map §38's "per-module access".
+ *
+ * A closed list, because it is rendered as a set of checkboxes and a string
+ * invented at a call site would name a module nothing checks. Each entry is
+ * exactly one business-scoped permission's `module`, asserted by the matrix
+ * test, so a module and the permission it narrows cannot drift apart.
+ */
+export const BUSINESS_MODULES = [
+  'listing',
+  'products',
+  'inbox',
+  'reservations',
+  'menu',
+  'marketing',
+  'analytics',
+  'billing',
+  'team',
+] as const;
+export const BusinessModuleSchema = z.enum(BUSINESS_MODULES);
+export type BusinessModule = z.infer<typeof BusinessModuleSchema>;
+
+export interface PermissionDefinition<TKey extends string = string> {
+  /** `permission.<domain>.<verb>`, as the P13 prompt writes them. */
+  readonly key: TKey;
+  readonly label: string;
+  readonly description: string;
+  /**
+   * Whether holding this permission lets the holder *change* something.
+   *
+   * The Read-only Auditor is every internal permission with this false, so the
+   * flag is load-bearing rather than documentation: getting it wrong on a new
+   * permission grants the auditor a mutation, and the matrix test says so.
+   */
+  readonly mutating: boolean;
+  /** Which role scopes may hold it. A role may hold nothing outside its scope. */
+  readonly scopes: readonly RoleScope[];
+  /**
+   * The `FeatureKey`s this permission governs in PDD §6 step 5. Empty for every
+   * permission that governs a surface with no feature key of its own — which is
+   * most of them. See rule 3 in the header.
+   */
+  readonly gates: readonly FeatureKey[];
+  /**
+   * The dashboard section this permission is reached through, for a
+   * business-scoped permission and nothing else.
+   *
+   * It is what makes feature map §38's "per-module access" enforceable rather
+   * than decorative: a grant listing `['inbox']` narrows the role to the
+   * permissions whose module is `inbox`, and a permission with no module — every
+   * internal and group one — cannot be narrowed because there is no section to
+   * tick.
+   */
+  readonly module?: BusinessModule;
+  /** Which feature-map row the verb comes from — checked by review. */
+  readonly source: string;
+}
+
+/** Identity, pinning the literal key so `PermissionKey` is a closed union. */
+function permission<const TKey extends string>(
+  definition: PermissionDefinition<TKey>,
+): PermissionDefinition<TKey> {
+  return definition;
+}
+
+const INTERNAL: readonly RoleScope[] = ['internal'];
+const BUSINESS: readonly RoleScope[] = ['business'];
+const GROUPS: readonly RoleScope[] = ['group', 'network'];
+
+/*
+ * The platform's own consoles — feature map §38 and §1, one permission per
+ * console verb. Read and write are separate keys throughout, because that split
+ * *is* the Read-only Auditor.
+ */
+const internalPermissions = [
+  permission({
+    key: 'permission.admin.access',
+    label: 'Open the admin console',
+    description: 'Reach the Super Admin surface at all. Every internal role holds it.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 (internal admin roles); §40 Super Admin navigation',
+  }),
+  permission({
+    key: 'permission.config.read',
+    label: 'Read central settings',
+    description: 'View the configuration catalogue and every stored override.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 ("Central settings")',
+  }),
+  permission({
+    key: 'permission.config.edit',
+    label: 'Change central settings',
+    description: 'Set or clear a configuration override at any scope.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 ("Central settings")',
+  }),
+  permission({
+    key: 'permission.flag.read',
+    label: 'Read feature flags',
+    description: 'View flag states, rollout percentages and targeting rules.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §37 ("Feature flags & experiments"); §38',
+  }),
+  permission({
+    key: 'permission.flag.edit',
+    label: 'Change feature flags',
+    description: 'Enable, disable, roll out or target a feature flag.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §37; §38',
+  }),
+  permission({
+    key: 'permission.role.read',
+    label: 'Read roles and grants',
+    description: 'View the role catalogue, the permission matrix and who holds what.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 ("Roles & permissions")',
+  }),
+  permission({
+    key: 'permission.role.assign',
+    label: 'Grant and revoke roles',
+    description: 'Give a user a role at a scope, or take one away.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 ("Roles & permissions"); PRD CFG-2',
+  }),
+  permission({
+    key: 'permission.audit.read',
+    label: 'Read the admin audit log',
+    description: 'Search the append-only record of every administrative action.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 ("Immutable audit log of every admin action")',
+  }),
+  permission({
+    key: 'permission.eligibility.read',
+    label: 'Read eligibility rules',
+    description: 'View the country and age rules that gate capabilities.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1 ("Geo availability manager; age & eligibility rules engine")',
+  }),
+  permission({
+    key: 'permission.eligibility.edit',
+    label: 'Change eligibility rules',
+    description: 'Create, amend or remove a country or age eligibility rule.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1; PRD AUTH-7 ("set country/age eligibility")',
+  }),
+  permission({
+    key: 'permission.notification.read',
+    label: 'Read notification templates',
+    description: 'View the template catalogue and every stored version.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §32 (template manager); §38',
+  }),
+  permission({
+    key: 'permission.notification.edit',
+    label: 'Edit notification templates',
+    description: 'Write or retire a template version for a channel and locale.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §32; §38',
+  }),
+  permission({
+    key: 'permission.user.read',
+    label: 'Search and view accounts',
+    description: 'The support console: find an account by id, phone or address and read its state.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 ("Customer support console: user search (ID/phone/email)")',
+  }),
+  permission({
+    key: 'permission.user.suspend',
+    label: 'Suspend and lift a suspension',
+    description: 'Put an account out of use temporarily, with a reason, and reverse it.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1 ("Suspend, ban, unban, reinstate"); PRD AUTH-7',
+  }),
+  permission({
+    key: 'permission.user.ban',
+    label: 'Ban and unban',
+    description: 'End an account’s access, with a reason, and reverse it.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1; PRD AUTH-7',
+  }),
+  permission({
+    key: 'permission.user.reinstate',
+    label: 'Reinstate an account',
+    description: 'Return a suspended or banned account to active, with a reason.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1; PRD AUTH-7',
+  }),
+  permission({
+    key: 'permission.user.impersonate',
+    label: 'Impersonate a user',
+    description:
+      'Open a short-lived, banner-flagged session as another account. Requires a reason and is ' +
+      'audited at both ends.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1 ("Secure admin impersonation with audit"); PRD AUTH-7',
+  }),
+  permission({
+    key: 'permission.user.data_request',
+    label: 'Handle data-subject requests',
+    description: 'Work the export, erasure and account-recovery queue.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1 ("Subject-access-request manager"); §38 support console',
+  }),
+  permission({
+    key: 'permission.business.verify',
+    label: 'Verify businesses',
+    description: 'Approve or reject business claims, submissions and licence verification.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §8 (add/claim/verification); §38 role "Business Verification"',
+  }),
+  permission({
+    key: 'permission.content.moderate',
+    label: 'Moderate content',
+    description: 'Work the content moderation queue and act on reported media and posts.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §31 (Trust, Safety & Moderation); §38 role "Content Moderator"',
+  }),
+  permission({
+    key: 'permission.review.moderate',
+    label: 'Moderate reviews',
+    description: 'Act on reported reviews, recommendations and ratings.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §16, §31; §38 role "Review Moderator"',
+  }),
+  permission({
+    key: 'permission.case.manage',
+    label: 'Work Trust & Safety cases',
+    description: 'Own reports, cases, enforcement actions and appeals.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §31; §38 role "Trust & Safety"',
+  }),
+  permission({
+    key: 'permission.ad.manage',
+    label: 'Administer advertising',
+    description: 'Campaigns, placements, pacing and invalid-click review.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §26; §38 role "Advertising"',
+  }),
+  permission({
+    key: 'permission.restaurant.manage',
+    label: 'Administer the restaurant suite',
+    description: 'Reservation, waitlist, guest-manager and kiosk configuration platform-wide.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §22; §38 role "Restaurant"',
+  }),
+  permission({
+    key: 'permission.finance.manage',
+    label: 'Administer finance',
+    description: 'Fee schedules, payouts, settlements, disputes and the ledger’s read models.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §28, §39; §38 role "Finance/Billing"',
+  }),
+  permission({
+    key: 'permission.refund.issue',
+    label: 'Issue a refund',
+    description: 'Return money on a transaction from the support or finance console.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §38 (support console: "refunds"); §28',
+  }),
+  permission({
+    key: 'permission.community.manage',
+    label: 'Administer communities',
+    description: 'Official groups and events, organizer relations and platform broadcasts.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §19, §10; §38 role "Community Manager"',
+  }),
+  permission({
+    key: 'permission.ai.manage',
+    label: 'Administer AI',
+    description: 'Models, prompts, guardrails, the kill switch and usage or cost review.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §33; §38 role "AI"',
+  }),
+  permission({
+    key: 'permission.analytics.view',
+    label: 'View platform analytics',
+    description: 'Read the super-admin dashboards and reports.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §34; §38 role "Analytics"',
+  }),
+  permission({
+    key: 'permission.enterprise.manage',
+    label: 'Administer enterprise accounts',
+    description: 'Parent-child hierarchies, bulk imports, lead routing and data feeds.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §27; §38 role "Enterprise Account Manager"',
+  }),
+  permission({
+    key: 'permission.api.manage',
+    label: 'Administer integrations and the public API',
+    description: 'Integration console, webhooks, API tiers, keys and metering.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §36; §38 role "Developer/API"',
+  }),
+  permission({
+    key: 'permission.security.manage',
+    label: 'Administer security',
+    description: 'Auth and security policy, session and device administration, key rotation.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §1 (session & device administration); §38 ("security"), role "Security"',
+  }),
+] as const;
+
+/*
+ * Groups, networks and their events — feature map §10's own verbs. The P13
+ * prompt names two of these keys directly.
+ */
+const groupPermissions = [
+  permission({
+    key: 'permission.group.edit',
+    label: 'Edit a group',
+    description: 'Name, description, cover, location, topics, category and links.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("RBAC permission matrix (`permission.group.edit` …)")',
+  }),
+  permission({
+    key: 'permission.group.close',
+    label: 'Close, restore or delete a group',
+    description: 'End a group’s life, or bring it back.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("close/restore/delete")',
+  }),
+  permission({
+    key: 'permission.group.transfer',
+    label: 'Transfer a group',
+    description: 'Hand primary organizership to somebody else.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("transfer; force transfer")',
+  }),
+  permission({
+    key: 'permission.group.privacy',
+    label: 'Change group privacy',
+    description: 'Public or private, and what a private group hides. Permanent once narrowed.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("Public vs private groups … permanent privacy change")',
+  }),
+  permission({
+    key: 'permission.membership.manage',
+    label: 'Manage membership',
+    description: 'Approve joins, remove, ban, reinstate, set custom titles.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("Membership: … remove/ban/reinstate, custom titles")',
+  }),
+  permission({
+    key: 'permission.discussion.moderate',
+    label: 'Moderate discussions',
+    description: 'Delete, lock and act on reported group discussions.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("Group discussions: … delete, lock, report")',
+  }),
+  permission({
+    key: 'permission.group.analytics',
+    label: 'View group statistics',
+    description: 'Read a group’s own membership and event analytics.',
+    mutating: false,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("Group statistics")',
+  }),
+  permission({
+    key: 'permission.event.create',
+    label: 'Create an event',
+    description: 'Draft and publish an event in this group or network.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §11 (unified event engine); §10 role "Event Organizer"',
+  }),
+  permission({
+    key: 'permission.event.edit',
+    label: 'Edit an event',
+    description: 'Change an event’s details after it exists.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §11; §10 role "Event Organizer"',
+  }),
+  permission({
+    key: 'permission.event.cancel',
+    label: 'Cancel an event',
+    description: 'End a scheduled event and notify everyone holding a place.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 ("RBAC permission matrix (… `permission.event.cancel`)")',
+  }),
+  permission({
+    key: 'permission.event.host',
+    label: 'Host an event',
+    description: 'Run the day: attendee list, check-in, on-the-day messages.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 (role "Event Host"); §14 (check-in)',
+  }),
+  permission({
+    key: 'permission.network.manage',
+    label: 'Administer a Pro Network',
+    description: 'Network profile, its groups, its admins and cross-group events.',
+    mutating: true,
+    scopes: ['network'],
+    gates: [],
+    source: 'Feature map §27 ("Pro Network: … network admins"); §10 role "Network Admin"',
+  }),
+] as const;
+
+/*
+ * A business account's team — feature map §38's ladder, §7, §22, §24, §25, §34.
+ *
+ * These are the ten permissions that carry `gates`, and the rule is stated once
+ * in the header: a feature key is role-gated only where its audience is
+ * exclusively `business`, because those are the capabilities exercised from a
+ * dashboard by a named team member rather than by a person on their own account.
+ */
+const businessPermissions = [
+  permission({
+    key: 'permission.business.edit',
+    label: 'Edit the listing',
+    description: 'Name, category, hours, location, photos, attributes and highlights.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: ['licenses', 'highlights'],
+    module: 'listing',
+    source: 'Feature map §7 (business listing management); §38 ladder',
+  }),
+  permission({
+    key: 'permission.product.manage',
+    label: 'Manage products',
+    description: 'The catalogue behind the masonry feed: create, price, feature, retire.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: [],
+    module: 'products',
+    source: 'Feature map §7, §6 (product masonry); PRD BIZ-3',
+  }),
+  permission({
+    key: 'permission.team.manage',
+    label: 'Manage the team',
+    description: 'Invite and remove team members, set job title, locations and module access.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: [],
+    module: 'team',
+    source: 'Feature map §38 ("team invite/remove, location access, job title, per-module access")',
+  }),
+  permission({
+    key: 'permission.billing.manage',
+    label: 'Manage billing',
+    description: 'Plans, payment methods, invoices and payout details.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: [],
+    module: 'billing',
+    source: 'Feature map §28, §29; §38 role "Billing Only"',
+  }),
+  permission({
+    key: 'permission.inbox.manage',
+    label: 'Work the inbox',
+    description: 'Business messages, leads and quote requests.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: ['raq'],
+    module: 'inbox',
+    source: 'Feature map §24 (business messaging & lead inbox), §21 (Request a Quote)',
+  }),
+  permission({
+    key: 'permission.marketing.manage',
+    label: 'Run marketing',
+    description: 'Posts, portfolio, branding, sponsors, ads and featured placement.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: ['masonry.featured.buy', 'ads.campaigns', 'portfolio'],
+    module: 'marketing',
+    source: 'Feature map §25 (page upgrades, posts, portfolio, branding), §26 (advertising)',
+  }),
+  permission({
+    key: 'permission.reservation.manage',
+    label: 'Run front of house',
+    description: 'Reservations, waitlist, guest manager, kiosk and the AI host.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: ['reservations', 'kiosk', 'receptionist'],
+    module: 'reservations',
+    source:
+      'Feature map §22 (restaurant suite), §23 (AI phone systems); §38 role "Restaurant Host"',
+  }),
+  permission({
+    key: 'permission.menu.manage',
+    label: 'Manage the menu',
+    description: 'Menu items, sections, availability and Menu Vision imports.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: ['menu_vision'],
+    module: 'menu',
+    source: 'Feature map §22 ("Menu & ordering", "Menu Vision")',
+  }),
+  permission({
+    key: 'permission.business.analytics',
+    label: 'View business analytics',
+    description: 'Read this business’s own dashboards and exports.',
+    mutating: false,
+    scopes: BUSINESS,
+    gates: [],
+    module: 'analytics',
+    source: 'Feature map §34; §38 role "Analyst"',
+  }),
+] as const;
+
+/** Every permission, in one list. */
+export const PERMISSIONS = [
+  ...internalPermissions,
+  ...groupPermissions,
+  ...businessPermissions,
+] as const;
+
+export type PermissionKey =
+  | (typeof internalPermissions)[number]['key']
+  | (typeof groupPermissions)[number]['key']
+  | (typeof businessPermissions)[number]['key'];
+
+export const PermissionKeySchema = z.enum(
+  PERMISSIONS.map((entry) => entry.key) as [PermissionKey, ...PermissionKey[]],
+);
+
+/** Look one up. `undefined` for an uncatalogued key — callers refuse those. */
+export function permissionDefinition(key: string): PermissionDefinition<PermissionKey> | undefined {
+  return PERMISSIONS.find((entry) => entry.key === key) as
+    PermissionDefinition<PermissionKey> | undefined;
+}
+
+export function isPermissionKey(value: string): value is PermissionKey {
+  return PERMISSIONS.some((entry) => entry.key === value);
+}
+
+/** Every permission that changes nothing. The Read-only Auditor is derived from it. */
+export const READ_ONLY_PERMISSIONS: readonly PermissionKey[] = PERMISSIONS.filter(
+  (entry) => !entry.mutating,
+).map((entry) => entry.key);
+
+/** Every permission that changes something — what a mutating admin route may ask for. */
+export const MUTATING_PERMISSIONS: readonly PermissionKey[] = PERMISSIONS.filter(
+  (entry) => entry.mutating,
+).map((entry) => entry.key);
+
+/**
+ * Feature key → the permissions that gate it, for PDD §6 step 5.
+ *
+ * Built from `gates` rather than written twice, so a permission and the keys it
+ * governs cannot drift apart. A key absent from this map is gated by nothing.
+ */
+export const PERMISSIONS_GATING: ReadonlyMap<FeatureKey, readonly PermissionKey[]> = (() => {
+  const map = new Map<FeatureKey, PermissionKey[]>();
+  for (const entry of PERMISSIONS) {
+    for (const featureKey of entry.gates) {
+      const existing = map.get(featureKey);
+      if (existing === undefined) map.set(featureKey, [entry.key]);
+      else existing.push(entry.key);
+    }
+  }
+  return map;
+})();
+
+/*
+ * ---------------------------------------------------------------------------
+ * Roles
+ * ---------------------------------------------------------------------------
+ */
+
+export interface RoleDefinition<TKey extends string = string> {
+  /** Internal roles are bare (`super_admin`); every other scope is prefixed. */
+  readonly key: TKey;
+  readonly scope: RoleScope;
+  readonly label: string;
+  readonly description: string;
+  readonly permissions: readonly PermissionKey[];
+  readonly source: string;
+}
+
+function role<const TKey extends string>(definition: RoleDefinition<TKey>): RoleDefinition<TKey> {
+  return definition;
+}
+
+const ALL_PERMISSIONS: readonly PermissionKey[] = PERMISSIONS.map((entry) => entry.key);
+
+/** Every internal permission that changes nothing — the Read-only Auditor's grant. */
+const READ_ONLY_INTERNAL: readonly PermissionKey[] = PERMISSIONS.filter(
+  (entry) => !entry.mutating && entry.scopes.includes('internal'),
+).map((entry) => entry.key);
+
+/**
+ * The sixteen internal roles of feature map §38, in the order §38 lists them.
+ *
+ * Two are derived rather than enumerated, and that is the point of both:
+ * `super_admin` holds everything (so a permission added later is already
+ * theirs), and `readonly_auditor` holds every internal permission that changes
+ * nothing (so a *mutating* permission added later is already not theirs).
+ */
+const internalRoles = [
+  role({
+    key: 'super_admin',
+    scope: 'internal',
+    label: 'Super Admin',
+    description: 'Everything, at every scope. Grants are `scope_id NULL`, which means every scope.',
+    permissions: ALL_PERMISSIONS,
+    source: 'Feature map §38 ("Internal admin roles: Super Admin, …")',
+  }),
+  role({
+    key: 'business_verification',
+    scope: 'internal',
+    label: 'Business Verification',
+    description: 'Works the claim, submission and licence-verification queues.',
+    permissions: ['permission.admin.access', 'permission.user.read', 'permission.business.verify'],
+    source: 'Feature map §38; §8',
+  }),
+  role({
+    key: 'content_moderator',
+    scope: 'internal',
+    label: 'Content Moderator',
+    description: 'Works the content moderation queue.',
+    permissions: ['permission.admin.access', 'permission.user.read', 'permission.content.moderate'],
+    source: 'Feature map §38; §31',
+  }),
+  role({
+    key: 'review_moderator',
+    scope: 'internal',
+    label: 'Review Moderator',
+    description: 'Works reported reviews and recommendations.',
+    permissions: ['permission.admin.access', 'permission.user.read', 'permission.review.moderate'],
+    source: 'Feature map §38; §16, §31',
+  }),
+  role({
+    key: 'customer_support',
+    scope: 'internal',
+    label: 'Customer Support',
+    description:
+      'The support console: find an account, read its state, suspend it and lift that suspension, ' +
+      'impersonate it with a reason, work its data requests and issue a refund. Banning is Trust & ' +
+      'Safety’s — an enforcement decision rather than a support one.',
+    permissions: [
+      'permission.admin.access',
+      'permission.user.read',
+      'permission.user.suspend',
+      // The other half of a suspension. A role that can suspend and cannot undo
+      // it turns every mistaken suspension into a Trust & Safety ticket.
+      'permission.user.reinstate',
+      'permission.user.impersonate',
+      'permission.user.data_request',
+      'permission.refund.issue',
+    ],
+    source: 'Feature map §38 ("Customer support console"); §1 ("Support impersonation")',
+  }),
+  role({
+    key: 'advertising',
+    scope: 'internal',
+    label: 'Advertising',
+    description: 'Campaigns, placements, pacing and invalid-click review.',
+    permissions: ['permission.admin.access', 'permission.ad.manage', 'permission.analytics.view'],
+    source: 'Feature map §38; §26',
+  }),
+  role({
+    key: 'restaurant',
+    scope: 'internal',
+    label: 'Restaurant',
+    description: 'Platform-wide restaurant-suite configuration and support.',
+    permissions: ['permission.admin.access', 'permission.restaurant.manage'],
+    source: 'Feature map §38; §22',
+  }),
+  role({
+    key: 'finance_billing',
+    scope: 'internal',
+    label: 'Finance/Billing',
+    description: 'Fee schedules, payouts, settlements, disputes and refunds.',
+    permissions: [
+      'permission.admin.access',
+      'permission.finance.manage',
+      'permission.refund.issue',
+      'permission.analytics.view',
+    ],
+    source: 'Feature map §38; §28, §39',
+  }),
+  role({
+    key: 'community_manager',
+    scope: 'internal',
+    label: 'Community Manager',
+    description: 'Official groups and events, organizer relations, platform broadcasts.',
+    permissions: [
+      'permission.admin.access',
+      'permission.community.manage',
+      'permission.content.moderate',
+    ],
+    source: 'Feature map §38; §19, §10',
+  }),
+  role({
+    key: 'ai',
+    scope: 'internal',
+    label: 'AI',
+    description: 'Models, prompts, guardrails, the kill switch, usage and cost.',
+    permissions: ['permission.admin.access', 'permission.ai.manage'],
+    source: 'Feature map §38; §33',
+  }),
+  role({
+    key: 'analytics',
+    scope: 'internal',
+    label: 'Analytics',
+    description: 'Reads every platform dashboard and changes nothing.',
+    permissions: ['permission.admin.access', 'permission.analytics.view'],
+    source: 'Feature map §38; §34',
+  }),
+  role({
+    key: 'enterprise_account_manager',
+    scope: 'internal',
+    label: 'Enterprise Account Manager',
+    description: 'Multi-location hierarchies, bulk imports, lead routing, data feeds.',
+    permissions: [
+      'permission.admin.access',
+      'permission.enterprise.manage',
+      'permission.user.read',
+      'permission.analytics.view',
+    ],
+    source: 'Feature map §38; §27',
+  }),
+  role({
+    key: 'developer_api',
+    scope: 'internal',
+    label: 'Developer/API',
+    description: 'Integration console, webhooks, API tiers, keys and metering.',
+    permissions: ['permission.admin.access', 'permission.api.manage'],
+    source: 'Feature map §38; §36',
+  }),
+  role({
+    key: 'security',
+    scope: 'internal',
+    label: 'Security',
+    description:
+      'Auth and security policy, session and device administration, the audit log. May suspend an ' +
+      'account under attack and lift that suspension; may not ban, which is an enforcement decision.',
+    permissions: [
+      'permission.admin.access',
+      'permission.security.manage',
+      'permission.audit.read',
+      'permission.user.read',
+      'permission.user.suspend',
+      'permission.user.reinstate',
+    ],
+    source: 'Feature map §38 ("security"); §1 (session & device administration)',
+  }),
+  role({
+    key: 'trust_safety',
+    scope: 'internal',
+    label: 'Trust & Safety',
+    description: 'Reports, cases, enforcement and appeals — the whole enforcement ladder.',
+    permissions: [
+      'permission.admin.access',
+      'permission.user.read',
+      'permission.user.suspend',
+      'permission.user.ban',
+      'permission.user.reinstate',
+      'permission.case.manage',
+      'permission.content.moderate',
+      'permission.review.moderate',
+    ],
+    source: 'Feature map §38; §31',
+  }),
+  role({
+    key: 'readonly_auditor',
+    scope: 'internal',
+    label: 'Read-only Auditor',
+    description:
+      'Reads every internal console and changes nothing. Derived from the catalogue, so a ' +
+      'mutating permission added later is already outside this grant.',
+    permissions: READ_ONLY_INTERNAL,
+    source: 'Feature map §38 ("… Security, Trust & Safety, Read-only Auditor")',
+  }),
+] as const;
+
+/**
+ * Feature map §38's business ladder, "Owner → Administrator → Manager →
+ * Marketing → Customer Service → Restaurant Host → Analyst → Billing Only".
+ *
+ * The arrow is a *privilege* ordering and not a total one: reading it as
+ * strictly nested would give a Restaurant Host the billing screen, which is
+ * plainly not what a list ending in a role called "Billing Only" means. So the
+ * first three nest — Owner ⊇ Administrator ⊇ Manager — and the last five are
+ * specialists. Owner is a superset of every other business role, which is the
+ * invariant the matrix test asserts.
+ *
+ * Billing is the axis that separates Owner from Administrator: money belongs to
+ * whoever owns the account, and §38 giving "Billing Only" its own rung is the
+ * document saying billing is separable.
+ */
+const businessRoles = [
+  role({
+    key: 'business.owner',
+    scope: 'business',
+    label: 'Owner',
+    description: 'Everything about this business, billing included.',
+    permissions: businessPermissions.map((entry) => entry.key),
+    source: 'Feature map §38 ("Business-side RBAC: Owner → …")',
+  }),
+  role({
+    key: 'business.administrator',
+    scope: 'business',
+    label: 'Administrator',
+    description: 'Everything except billing.',
+    permissions: businessPermissions
+      .map((entry) => entry.key)
+      .filter((key) => key !== 'permission.billing.manage'),
+    source: 'Feature map §38',
+  }),
+  role({
+    key: 'business.manager',
+    scope: 'business',
+    label: 'Manager',
+    description: 'Runs the business day to day; cannot change the team or the billing.',
+    permissions: [
+      'permission.business.edit',
+      'permission.product.manage',
+      'permission.inbox.manage',
+      'permission.marketing.manage',
+      'permission.reservation.manage',
+      'permission.menu.manage',
+      'permission.business.analytics',
+    ],
+    source: 'Feature map §38',
+  }),
+  role({
+    key: 'business.marketing',
+    scope: 'business',
+    label: 'Marketing',
+    description: 'Posts, portfolio, branding, ads, featured placement and the product catalogue.',
+    permissions: [
+      'permission.marketing.manage',
+      'permission.product.manage',
+      'permission.business.analytics',
+    ],
+    source: 'Feature map §38; §25, §26',
+  }),
+  role({
+    key: 'business.customer_service',
+    scope: 'business',
+    label: 'Customer Service',
+    description: 'The inbox and the booking book.',
+    permissions: ['permission.inbox.manage', 'permission.reservation.manage'],
+    source: 'Feature map §38; §24',
+  }),
+  role({
+    key: 'business.restaurant_host',
+    scope: 'business',
+    label: 'Restaurant Host',
+    description: 'Front of house: reservations, waitlist, guest manager, kiosk and the menu.',
+    permissions: ['permission.reservation.manage', 'permission.menu.manage'],
+    source: 'Feature map §38; §22',
+  }),
+  role({
+    key: 'business.analyst',
+    scope: 'business',
+    label: 'Analyst',
+    description: 'Reads this business’s dashboards and changes nothing.',
+    permissions: ['permission.business.analytics'],
+    source: 'Feature map §38; §34',
+  }),
+  role({
+    key: 'business.billing_only',
+    scope: 'business',
+    label: 'Billing Only',
+    description: 'Plans, invoices and payout details, and nothing else.',
+    permissions: ['permission.billing.manage'],
+    source: 'Feature map §38 ("… → Billing Only")',
+  }),
+] as const;
+
+/**
+ * Feature map §10's six: "Primary Organizer, Co-Organizer, Assistant Organizer,
+ * Event Organizer, Event Host, Network Admin".
+ *
+ * Five are `group`-scoped and the sixth is `network`-scoped, because §27's Pro
+ * Network spans groups — a network admin's grant names the network, not one of
+ * its groups.
+ */
+const organizerRoles = [
+  role({
+    key: 'group.primary_organizer',
+    scope: 'group',
+    label: 'Primary Organizer',
+    description: 'The group’s owner: everything, including closing it and handing it on.',
+    permissions: groupPermissions
+      .map((entry) => entry.key)
+      .filter((key) => key !== 'permission.network.manage'),
+    source: 'Feature map §10 ("Roles: Primary Organizer, …")',
+  }),
+  role({
+    key: 'group.co_organizer',
+    scope: 'group',
+    label: 'Co-Organizer',
+    description:
+      'Runs the group alongside the Primary Organizer. Cannot close it, hand it on, or make its ' +
+      'privacy change — §10 calls that change permanent, so it stays with the owner.',
+    permissions: [
+      'permission.group.edit',
+      'permission.membership.manage',
+      'permission.discussion.moderate',
+      'permission.group.analytics',
+      'permission.event.create',
+      'permission.event.edit',
+      'permission.event.cancel',
+      'permission.event.host',
+    ],
+    source: 'Feature map §10',
+  }),
+  role({
+    key: 'group.assistant_organizer',
+    scope: 'group',
+    label: 'Assistant Organizer',
+    description: 'Helps run members and events; cannot edit the group or cancel an event.',
+    permissions: [
+      'permission.membership.manage',
+      'permission.discussion.moderate',
+      'permission.group.analytics',
+      'permission.event.create',
+      'permission.event.edit',
+      'permission.event.host',
+    ],
+    source: 'Feature map §10',
+  }),
+  role({
+    key: 'group.event_organizer',
+    scope: 'group',
+    label: 'Event Organizer',
+    description: 'Owns events and nothing else about the group.',
+    permissions: [
+      'permission.event.create',
+      'permission.event.edit',
+      'permission.event.cancel',
+      'permission.event.host',
+    ],
+    source: 'Feature map §10',
+  }),
+  role({
+    key: 'group.event_host',
+    scope: 'group',
+    label: 'Event Host',
+    description: 'Runs the day: attendee list, check-in, on-the-day messages.',
+    permissions: ['permission.event.host'],
+    source: 'Feature map §10; §14 (check-in)',
+  }),
+  role({
+    key: 'network.admin',
+    scope: 'network',
+    label: 'Network Admin',
+    description: 'Administers a Pro Network, its groups and its cross-group events.',
+    permissions: [
+      'permission.network.manage',
+      'permission.group.edit',
+      'permission.group.analytics',
+      'permission.membership.manage',
+      'permission.discussion.moderate',
+      'permission.event.create',
+      'permission.event.edit',
+      'permission.event.cancel',
+      'permission.event.host',
+    ],
+    source: 'Feature map §10 ("Network Admin"); §27 ("network admins")',
+  }),
+] as const;
+
+/** Every role JEIGER ships with. */
+export const ROLES = [...internalRoles, ...businessRoles, ...organizerRoles] as const;
+
+export type RoleKey =
+  | (typeof internalRoles)[number]['key']
+  | (typeof businessRoles)[number]['key']
+  | (typeof organizerRoles)[number]['key'];
+
+export const RoleKeySchema = z.enum(ROLES.map((entry) => entry.key) as [RoleKey, ...RoleKey[]]);
+
+/** The role that holds everything; `AdminGuard` has compared against it since P07. */
+export const SUPER_ADMIN_ROLE = 'super_admin' satisfies RoleKey;
+
+/** Every internal role key — what "does this principal work here" means. */
+export const INTERNAL_ROLE_KEYS: readonly RoleKey[] = ROLES.filter(
+  (entry) => entry.scope === 'internal',
+).map((entry) => entry.key);
+
+export function roleDefinition(key: string): RoleDefinition<RoleKey> | undefined {
+  return ROLES.find((entry) => entry.key === key) as RoleDefinition<RoleKey> | undefined;
+}
+
+export function isRoleKey(value: string): value is RoleKey {
+  return ROLES.some((entry) => entry.key === value);
+}
+
+/** Every role at one scope, for the admin console's grouped picker. */
+export function rolesInScope(scope: RoleScope): readonly RoleDefinition<RoleKey>[] {
+  return ROLES.filter((entry) => entry.scope === scope) as readonly RoleDefinition<RoleKey>[];
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Resolution
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The union of what these roles grant.
+ *
+ * Pure and catalogue-only, so the matrix is testable with no database and the
+ * API's cache can be checked against it. An unknown role key contributes
+ * nothing rather than throwing: a row for a role removed from a later release
+ * must not take an authenticated request down with it.
+ */
+export function permissionsForRoles(roleKeys: readonly string[]): readonly PermissionKey[] {
+  const granted = new Set<PermissionKey>();
+  for (const key of roleKeys) {
+    const definition = roleDefinition(key);
+    if (definition === undefined) continue;
+    for (const entry of definition.permissions) granted.add(entry);
+  }
+  return [...granted];
+}
+
+/** Does this set of roles carry this permission? */
+export function rolesHavePermission(
+  roleKeys: readonly string[],
+  permissionKey: PermissionKey,
+): boolean {
+  return permissionsForRoles(roleKeys).includes(permissionKey);
+}
+
+/**
+ * One `user_roles` row, as the resolver needs it.
+ *
+ * Deliberately not the entity: the pure functions below are what the API's
+ * cache, its guard and its unit tests all share, and none of them should have
+ * to know about a database column.
+ */
+export interface RoleGrant {
+  readonly role: string;
+  /** `null` means every scope — see the catalogue header. */
+  readonly scopeId: string | null;
+  /** Feature map §38's per-module access. Empty means everything the role allows. */
+  readonly modules?: readonly string[];
+}
+
+/** Which dashboard section a permission is reached through, if any. */
+export function moduleOf(permissionKey: string): BusinessModule | undefined {
+  return permissionDefinition(permissionKey)?.module;
+}
+
+/**
+ * Does one grant confer this permission, here?
+ *
+ * Three conditions, and the order is the cheap one first: the role has to carry
+ * the permission, the grant has to cover this scope, and the module narrowing
+ * has to admit it.
+ *
+ * `scopeId` is what the caller is asking *about* — a business id on a dashboard
+ * route. Omitting it asks the platform-wide question, which only a `null` grant
+ * can answer; passing one is satisfied by a `null` grant too, because a
+ * platform-wide grant covers every scope.
+ */
+export function grantAllows(
+  grant: RoleGrant,
+  permissionKey: PermissionKey,
+  scopeId?: string,
+): boolean {
+  const definition = roleDefinition(grant.role);
+  if (definition === undefined) return false;
+  if (!definition.permissions.includes(permissionKey)) return false;
+
+  if (grant.scopeId !== null && grant.scopeId !== scopeId) return false;
+
+  // A narrowed grant takes away; an empty list takes away nothing. A permission
+  // with no module — every internal and group one — has no section to tick and
+  // so cannot be narrowed.
+  const narrowed = grant.modules ?? [];
+  if (narrowed.length === 0) return true;
+
+  const module = moduleOf(permissionKey);
+  return module === undefined || narrowed.includes(module);
+}
+
+/** Does any of these grants confer this permission, at this scope? */
+export function grantsAllow(
+  grants: readonly RoleGrant[],
+  permissionKey: PermissionKey,
+  scopeId?: string,
+): boolean {
+  return grants.some((grant) => grantAllows(grant, permissionKey, scopeId));
+}
+
+/**
+ * Everything these grants confer anywhere, module narrowing applied.
+ *
+ * The scope-blind answer, which is what an admin route needs: `/admin/config`
+ * is not about a business, so "does this person hold `permission.config.edit`
+ * at all" is the whole question.
+ */
+export function permissionsForGrants(grants: readonly RoleGrant[]): readonly PermissionKey[] {
+  const granted = new Set<PermissionKey>();
+  for (const grant of grants) {
+    for (const key of roleDefinition(grant.role)?.permissions ?? []) {
+      if (grantAllows(grant, key, grant.scopeId ?? undefined)) granted.add(key);
+    }
+  }
+  return [...granted];
+}
+
+/**
+ * PDD §6 step 5 — `rbac.allows(ctx.roles, key)`.
+ *
+ * **A feature key that no permission gates is allowed.** That is the ordinary
+ * case: most of JEIGER's capabilities are governed by a plan, and a consumer
+ * holds no roles at all, so a default of "deny" would refuse every user every
+ * feature. Where a key *is* gated, holding **any one** of its gating
+ * permissions is enough — OR within a key, the same shape flag targeting uses
+ * within a dimension — because two permissions gating one key means two
+ * different roles legitimately reach it.
+ *
+ * This is a platform-wide answer and deliberately ignores scope: `can()` is
+ * asked "may this person do this at all", and *which* business or group is a
+ * question the controller answers with `RbacService.can(userId, permission,
+ * scopeId)`.
+ */
+export function rbacAllows(roleKeys: readonly string[], featureKey: FeatureKey): boolean {
+  const gating = PERMISSIONS_GATING.get(featureKey);
+  if (gating === undefined || gating.length === 0) return true;
+
+  const held = new Set(permissionsForRoles(roleKeys));
+  return gating.some((entry) => held.has(entry));
+}
+
+/** True when any of these roles is one of the sixteen internal roles. */
+export function hasInternalRole(roleKeys: readonly string[]): boolean {
+  return roleKeys.some((key) => roleDefinition(key)?.scope === 'internal');
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire shapes — `/admin/roles` and `/admin/users/:id/roles`
+ * ---------------------------------------------------------------------------
+ */
+
+export const PermissionSummarySchema = z
+  .object({
+    key: PermissionKeySchema,
+    label: z.string(),
+    description: z.string(),
+    mutating: z.boolean(),
+    scopes: z.array(RoleScopeSchema),
+  })
+  .strict();
+export type PermissionSummary = z.infer<typeof PermissionSummarySchema>;
+
+export const RoleSummarySchema = z
+  .object({
+    key: RoleKeySchema,
+    scope: RoleScopeSchema,
+    label: z.string(),
+    description: z.string(),
+    permissions: z.array(PermissionKeySchema),
+  })
+  .strict();
+export type RoleSummary = z.infer<typeof RoleSummarySchema>;
+
+/**
+ * One row of `user_roles`, as the console renders it.
+ *
+ * `scopeId` is `null` for a platform-wide grant. `jobTitle`, `locationIds` and
+ * `modules` are feature map §38's business-team columns and are null or empty
+ * for every other scope.
+ */
+export const RoleAssignmentSchema = z
+  .object({
+    id: IdSchema,
+    userId: IdSchema,
+    role: RoleKeySchema,
+    scope: RoleScopeSchema,
+    scopeId: IdSchema.nullable(),
+    jobTitle: z.string().nullable(),
+    locationIds: z.array(IdSchema),
+    modules: z.array(z.string()),
+    grantedBy: IdSchema.nullable(),
+    grantedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type RoleAssignment = z.infer<typeof RoleAssignmentSchema>;
+
+/** The body of a grant. `scopeId` is required for every scope but `internal`. */
+export const GrantRoleSchema = z
+  .object({
+    role: RoleKeySchema,
+    scopeId: IdSchema.optional(),
+    jobTitle: z.string().trim().min(1).max(80).optional(),
+    locationIds: z.array(IdSchema).max(200).optional(),
+    modules: z.array(z.string().trim().min(1).max(64)).max(64).optional(),
+  })
+  .strict()
+  .refine(
+    (value) => (roleDefinition(value.role)?.scope === 'internal') === (value.scopeId === undefined),
+    {
+      message: 'An internal role is granted platform-wide; every other scope needs a scopeId.',
+      path: ['scopeId'],
+    },
+  );
+export type GrantRole = z.infer<typeof GrantRoleSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Counts, so a miscount is a failing test rather than a silent omission
+ * ---------------------------------------------------------------------------
+ */
+
+/** Feature map §38 names sixteen internal roles. */
+export const INTERNAL_ROLE_COUNT = 16;
+/** Feature map §38's business ladder has eight rungs. */
+export const BUSINESS_ROLE_COUNT = 8;
+/** Feature map §10 names six organizer roles, one of them network-scoped. */
+export const ORGANIZER_ROLE_COUNT = 6;
+
+/** Only keys whose audience is exactly `business` may be role-gated — see the header. */
+export function gatedFeatureKeys(): readonly FeatureKey[] {
+  return [...PERMISSIONS_GATING.keys()];
+}
+
+/** True when a key's plan audience is business and nothing else. */
+export function isBusinessOnlyFeature(key: FeatureKey): boolean {
+  const audience = FEATURE_KEY_META[key].audience;
+  return audience.length === 1 && audience[0] === 'business';
+}
