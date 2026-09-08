@@ -559,9 +559,44 @@ Add/claim business → verify → add products → mark "available as venue" wit
    the one the design's own "Settle another way" button implies. **Still open:** the event-side
    behaviour, which P44's event state machine owns.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019)
+30. PDD §6 step 5 is `rbac.allows(ctx.roles, key)` and takes a **`FeatureKey`**, while feature map §10
+   and §38 write roles and permissions in a different vocabulary (`permission.group.edit`,
+   "Owner → Billing Only"). Nothing states the mapping — which capabilities is a role actually
+   required for? *(Raised by TASK-013 while implementing the RBAC engine. Working answer in
+   `docs/adr/ADR-020-rbac-and-impersonation.md`: the same `gates` mechanism ADR-015 uses for step 1,
+   filled in only where the key's plan audience is **exclusively `business`** — the ten dashboard
+   capabilities a named team member exercises. Every consumer- or organizer-reachable key is left
+   ungated, because JEIGER consumers hold no roles at all and a gate nobody can satisfy is a
+   capability nobody can use. **Still open:** whether an organizer capability inside a group —
+   `event.online`, `event.ticketing`, `group.dues`, `registration.forms` — should be gated on
+   `permission.event.create`, which P42/P43 will be able to answer once events have a group.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29); keys are the PDD §21 configuration keys.
+31. `AUTH-7` gives the Super Admin "country/age eligibility", but PDD §6 fixes the deny reasons at
+   `flag | geo | mode | plan | role | quota` and its step 2 is `geo.eligible(key, country, city)`.
+   Which reason does an **age** denial carry, and where does the age come from? *(Raised by
+   TASK-013. Working answer in ADR-020: `geo`, because an age restriction is a pre-plan
+   availability rule exactly like a country one — nothing the user can buy or turn on changes the
+   answer, which is what the client renders `geo` as. Inventing a seventh reason would change a
+   contract PDD §6 fixes and P14's client SDK is built against. The age comes from the profile's
+   birthdate, which P18 stores; until then every age rule **denies**, which is the fail-closed
+   reading CLAUDE.md's "age gating enforced server-side" requires. **Still open:** nothing about
+   the mechanism; the open part is which jurisdictions get a rule, which is a legal decision.)*
+
+32. Feature map §38 writes the business ladder as "Owner → Administrator → Manager → Marketing →
+   Customer Service → Restaurant Host → Analyst → Billing Only" and gives no permissions for any
+   rung. Is the arrow a strict nesting? *(Raised by TASK-013. Working answer in ADR-020: **no**, and
+   it cannot be — a strictly nested reading gives a Restaurant Host the billing screen, which is
+   plainly not what a list ending in a role called "Billing Only" means. The first three nest
+   (Owner ⊇ Administrator ⊇ Manager) and the last five are specialists, each a subset of Manager
+   except Billing Only which is a subset of Owner. Billing is the axis that separates Owner from
+   Administrator, because §38 giving "Billing Only" its own rung is the document saying billing is
+   separable. **Still open:** the per-rung permission sets are derived from the feature map's own
+   section verbs rather than stated anywhere, so a business owner reviewing them may want to move
+   individual cells.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29) and `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -596,6 +631,10 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 27 | **Both states are drawn, and `closesAt` tells them apart.** A grace clock still running says "play is paused for up to `rps.outage_grace_minutes`"; a null one says "the cost is split fifty-fifty". One field rather than a second boolean, because two ways of saying the same thing can disagree. | `rps.outage_grace_minutes` + ADR-012 §5 |
 | 28 | **Nothing new appears in-app at T-10 or T-1.** `CountdownRing` turns danger inside the last tenth of the window regardless, and `RpsHud` renders the configured offsets as a static strip so a player can see what is coming. The reminders themselves are notifications (P60). | `rps.reminders` + ADR-012 §5 |
 | 29 | **A cancelled match decides nothing and returns the event to its organizer.** The least destructive reading, and the one the design's own "Settle another way" button implies. **Still open:** the event-side behaviour, which P44 owns. | `rps.double_no_pick` + ADR-012 §5 |
+
+| 30 | **Derived, and only where the key's audience is exclusively `business`.** Each permission carries `gates: FeatureKey[]`, populated for the ten dashboard capabilities a named team member exercises (`ads.campaigns`, `masonry.featured.buy`, `portfolio`, `raq`, `reservations`, `kiosk`, `receptionist`, `menu_vision`, `licenses`, `highlights`) and empty everywhere else. `can()` step 5 allows any key no permission gates, and holding **any one** gating permission is enough. | `PERMISSIONS[].gates` (`packages/contracts/src/rbac.ts`) + ADR-020 |
+| 31 | **`geo`, and the age fails closed until P18.** An age restriction is a pre-plan availability rule, which is what the client renders `geo` as — hide the control rather than offer an upgrade. `eligibility_rules` ships **empty**, a `deny` rule wins over an `allow` one, and a `deny` rule whose dimension the caller cannot answer still denies. | `eligibility_rules`; `GeoEligibilityRegistry` + ADR-020 |
+| 32 | **Not a strict nesting.** Owner ⊇ Administrator ⊇ Manager, with Marketing, Customer Service, Restaurant Host and Analyst as specialists below Manager, and Billing Only as a subset of Owner alone. Billing separates Owner from Administrator, because §38 gives "Billing Only" its own rung. The Read-only Auditor is **derived** as every internal permission that changes nothing, so a mutating permission added later is already outside it. | `ROLES` (`packages/contracts/src/rbac.ts`) + ADR-020 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 

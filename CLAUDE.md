@@ -178,6 +178,24 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   `AUTH-8`'s activity trail is `user_audit_trail` in Cassandra, written best-effort so a history
   failure never fails the thing it records; `privacy.location_history_lawful_basis` is region-scoped,
   **fails closed**, and its decision is written on every row — never an IP address, in any form.
+- **Roles, admin enforcement and impersonation (`modules/config/rbac`, `modules/identity/admin`,
+  TASK-013).** Who may do what is one question with one answer: `RbacService` — `@Global()`, so inject
+  it and import nothing. The catalogue (`packages/contracts/src/rbac.ts`) is the only place a role,
+  a permission or a cell of the matrix exists; `roles`/`permissions`/`role_permissions` are **upserted**
+  from it on every deploy (unlike `config` and `feature_flags`, whose rows are administrator decisions)
+  so an auditor with `psql` reads the same matrix the code enforces, and `/admin/roles` offers no write.
+  Never read `roles`, `role_permissions`, `user_roles` or `eligibility_rules` from another module.
+  **Every admin route carries `@AdminOnly()` *and* names its permission** —
+  `@RequiresPermission('permission.config.edit')`, or `{ scopeParam: 'businessId' }` for a business,
+  group or network — because `@AdminOnly()` alone is sixteen roles wide, and because the Read-only
+  Auditor is **derived** as every internal permission whose `mutating` flag is false, so a mutating
+  permission added later is already outside its grant. `test/admin-routes.e2e.test.ts` sweeps the
+  shipped router and fails a route that forgot either. A permission is always asked *at a scope*:
+  `scope_id NULL` means every scope, which is how the Super Admin works with no special case.
+  `Principal.roles` is read per request and **fails closed**, never stamped into a token. Impersonation
+  is a real `user_sessions` row with **no refresh token**, needs a reason (400 without one), refuses an
+  internal-role holder, and cannot reach a gated route — its `imp`/`act` claims are the banner, and
+  `DELETE /me/impersonation` is deliberately outside `@AdminOnly()`.
 - **Modes and the `can()` mode step (`modules/profile`, `modules/entitlement`, TASK-011).** Date Mode
   is `profiles.dating_enabled` and therefore lives in `profile`, not `identity`: a table two modules
   write is what the module rule forbids. Its precondition arrives as `Principal.phoneVerified`, so
@@ -186,7 +204,10 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   that react. PDD §6 step 3 is a **registry** — `ModeEligibilityRegistry` in `modules/entitlement` —
   because "Date Mode on? category venue-capable?" spans two modules; a contributor calls
   `register({mode, gates, eligible})` in its own `onModuleInit`, a key nothing claims is eligible,
-  every claiming hook must pass, and a hook that cannot answer **denies**.
+  every claiming hook must pass, and a hook that cannot answer **denies**. **Step 2 is the same shape**
+  (`GeoEligibilityRegistry`, TASK-013) and carries **age** as well as country, because `DENY_REASONS` is
+  closed by PDD §6 — an age denial is a `geo` denial. `eligibility_rules` ships empty, `deny` wins over
+  `allow`, and a `deny` rule whose dimension the context cannot answer still denies.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
