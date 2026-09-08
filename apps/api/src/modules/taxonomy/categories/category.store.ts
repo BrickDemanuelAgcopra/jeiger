@@ -10,7 +10,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, IsNull, type EntityManager } from 'typeorm';
 import type { CategoryKind, TaxonomyStatus } from '@jeiger/contracts';
 
 import { CategoryRow } from '../entities/category.entity.js';
@@ -68,15 +68,20 @@ export class CategoryStore {
     return query.getMany();
   }
 
+  /**
+   * The sibling that already holds this slug, if there is one.
+   *
+   * `IsNull()` rather than `null` for a root: TypeORM refuses a bare `null` in
+   * a `where` — it cannot tell "match SQL NULL" from "this value was undefined
+   * by mistake" — and the integration suite is what caught it, because the unit
+   * fakes matched on `===` and were happy either way.
+   */
   async findBySlug(
     kind: CategoryKind,
     parentId: string | null,
     slug: string,
   ): Promise<CategoryRow | undefined> {
-    const where =
-      parentId === null
-        ? { kind, slug, parentId: null as unknown as string }
-        : { kind, slug, parentId };
+    const where = { kind, slug, parentId: parentId === null ? IsNull() : parentId };
     return (await this.repository().findOne({ where })) ?? undefined;
   }
 

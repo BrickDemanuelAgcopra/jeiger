@@ -293,12 +293,14 @@ export class TopicService {
     entityId: string,
     topicIds: readonly string[],
   ): Promise<Topic[]> {
-    const limit = await this.limitFor(entityType);
-    if (topicIds.length > limit) throw new TopicLimitExceededError(entityType, limit);
-
-    // Resolve through any merge first, then de-duplicate: two ids that merged
-    // into one topic are one topic, and counting them twice would refuse a set
-    // that is within the limit.
+    /*
+     * Resolve through any merge and de-duplicate **before** counting. Two ids
+     * that merged into one topic are one topic, and checking the raw list would
+     * refuse a set that is within the limit — which is the failure a client
+     * holding a pre-merge id would hit and could not explain. The raw list is
+     * bounded by `TopicAssignDto`'s `@ArrayMaxSize`, so the lookups below are
+     * bounded whatever the limit is.
+     */
     const resolved: TopicRow[] = [];
     for (const id of topicIds) {
       // oxlint-disable-next-line no-await-in-loop -- ordered, and the list is at most `limit` long
@@ -306,6 +308,9 @@ export class TopicService {
       if (topic.status !== 'active') throw new TopicNotAssignableError(topic.id, topic.status);
       if (!resolved.some((existing) => existing.id === topic.id)) resolved.push(topic);
     }
+
+    const limit = await this.limitFor(entityType);
+    if (resolved.length > limit) throw new TopicLimitExceededError(entityType, limit);
 
     await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(TopicAssignmentRow);

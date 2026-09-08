@@ -248,6 +248,10 @@ export class TopicAssignDto {
 
   @ApiProperty({ type: [String], format: 'uuid', description: 'Replaces the whole set.' })
   @IsArray()
+  // The configured limit is checked on the *resolved* set, after merges are
+  // followed and duplicates dropped; this is the bound on how much work that
+  // resolution can be asked to do.
+  @ArrayMaxSize(50)
   @IsUUID('4', { each: true })
   topicIds!: string[];
 }
@@ -312,8 +316,12 @@ export class AttributeGroupUpdateDto extends AttributeGroupWriteDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 120) declare label: string;
 }
 
+/**
+ * Creating an attribute. No `groupId`: the path names the group, and a body
+ * that could name a different one would be a payload able to contradict its own
+ * URL.
+ */
 export class AttributeWriteDto {
-  @ApiProperty({ format: 'uuid' }) @IsUUID('4') groupId!: string;
   @ApiProperty({ example: 'wifi' }) @IsString() @Length(1, 80) key!: string;
   @ApiProperty() @IsString() @Length(1, 120) label!: string;
 
@@ -336,7 +344,8 @@ export class AttributeWriteDto {
 }
 
 export class AttributeUpdateDto extends AttributeWriteDto {
-  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID('4') declare groupId: string;
+  /** Present only here: moving an attribute between families is an edit. */
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID('4') groupId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 80) declare key: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 120) declare label: string;
 

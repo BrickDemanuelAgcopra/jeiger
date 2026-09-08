@@ -138,10 +138,10 @@ export default defineConfig({
         // Domain module folders are empty stubs until their own prompts.
         // `config` (P07, plus P13's RBAC engine and eligibility rules), `flags`
         // (P08), `notification` (P09), `identity` (P10–P13), `entitlement`
-        // (P14, in full), `profile` (P11's Date Mode slice), `business`
-        // (P13's team surface) and `geo` (P15, in full) are implemented and are
-        // measured; the rest are removed from this list by the prompt that
-        // fills them.
+        // (P14, in full), `profile` (P11's Date Mode slice plus P16's field
+        // catalogue), `business` (P13's team surface), `geo` (P15, in full) and
+        // `taxonomy` (P16, in full) are implemented and are measured; the rest
+        // are removed from this list by the prompt that fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',
@@ -160,7 +160,6 @@ export default defineConfig({
         'src/modules/search/**',
         'src/modules/services/**',
         'src/modules/social/**',
-        'src/modules/taxonomy/**',
         'src/modules/trust/**',
       ],
       // CLAUDE.md, Testing & quality gates: coverage floor 80% on apps/api.

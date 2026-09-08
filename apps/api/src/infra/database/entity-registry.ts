@@ -42,7 +42,17 @@ import { InboxItemRow } from '../../modules/notification/entities/inbox-item.ent
 import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
 import { NotificationTemplate } from '../../modules/notification/entities/notification-template.entity.js';
 import { SuppressionEntry } from '../../modules/notification/entities/suppression-entry.entity.js';
+import { ProfileFieldRow } from '../../modules/profile/entities/profile-field.entity.js';
 import { Profile } from '../../modules/profile/entities/profile.entity.js';
+import { AttributeGroupRow } from '../../modules/taxonomy/entities/attribute-group.entity.js';
+import { AttributeOptionRow } from '../../modules/taxonomy/entities/attribute-option.entity.js';
+import { AttributeRow } from '../../modules/taxonomy/entities/attribute.entity.js';
+import { CatalogItemRow } from '../../modules/taxonomy/entities/catalog-item.entity.js';
+import { CategoryAttributeGroupRow } from '../../modules/taxonomy/entities/category-attribute-group.entity.js';
+import { CategoryFeatureEligibilityRow } from '../../modules/taxonomy/entities/category-feature-eligibility.entity.js';
+import { CategoryRow } from '../../modules/taxonomy/entities/category.entity.js';
+import { TopicAssignmentRow } from '../../modules/taxonomy/entities/topic-assignment.entity.js';
+import { TopicRow } from '../../modules/taxonomy/entities/topic.entity.js';
 
 export const ENTITIES = [
   ConfigSetting,
@@ -76,4 +86,14 @@ export const ENTITIES = [
   UserRecoveryCode,
   DataRequest,
   Profile,
+  ProfileFieldRow,
+  CategoryRow,
+  TopicRow,
+  TopicAssignmentRow,
+  AttributeGroupRow,
+  AttributeRow,
+  AttributeOptionRow,
+  CategoryAttributeGroupRow,
+  CategoryFeatureEligibilityRow,
+  CatalogItemRow,
 ] as const;
