@@ -37,6 +37,11 @@ export interface EntitlementContext {
   readonly city?: string | undefined;
   /** Whole years, when the platform knows the caller's date of birth (P18). */
   readonly ageYears?: number | undefined;
+  /**
+   * The taxonomy categories the *subject* of the request is filed under
+   * (`TAX-4`). Step 3 reads them; P19 establishes them.
+   */
+  readonly categoryIds?: readonly string[] | undefined;
 }
 
 /**
@@ -61,6 +66,18 @@ export interface EntitlementRequest {
   geo?: { country?: string; city?: string };
   /** Attached by P18 once a birthdate is stored. */
   ageYears?: number;
+  /**
+   * The categories of whatever this request is *about* — a business being
+   * edited, a venue being booked (`TAX-4`, PDD §6 step 3's second example).
+   *
+   * Attached by the module that owns the subject once it has looked it up
+   * (P19), exactly as `request.geo` is written by `GeoContextMiddleware`. It is
+   * emphatically **not** a query parameter: the first rule of this file is that
+   * pipeline input comes from the server, and a caller who could name their own
+   * category could unlock a category-gated capability by claiming to be a
+   * restaurant.
+   */
+  categoryIds?: readonly string[];
 }
 
 /** Merge a request into the context the pipeline reads. */
@@ -74,6 +91,7 @@ export function buildEntitlementContext(request: EntitlementRequest): Entitlemen
   if (geo?.country !== undefined) context.country = geo.country;
   if (geo?.city !== undefined) context.city = geo.city;
   if (request.ageYears !== undefined) context.ageYears = request.ageYears;
+  if (request.categoryIds !== undefined) context.categoryIds = request.categoryIds;
 
   return context;
 }

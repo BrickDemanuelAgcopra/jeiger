@@ -56,7 +56,8 @@ export class DatingModeHook implements ModeEligibilityHook, OnModuleInit {
     this.registry.register(this);
   }
 
-  async eligible(context: ModeEligibilityContext): Promise<boolean> {
+  /** `featureKey` is unused: every key this hook claims asks the same question. */
+  async eligible(_featureKey: FeatureKey, context: ModeEligibilityContext): Promise<boolean> {
     if (context.userId === undefined) return false;
     return this.datingMode.isEnabled(context.userId);
   }

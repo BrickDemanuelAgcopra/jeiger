@@ -460,7 +460,7 @@ export type AttributeGroupWrite = z.infer<typeof AttributeGroupWriteSchema>;
  * both nonsense P21 would discover at query time; refusing them here means the
  * console says so while the administrator is still looking at the form.
  */
-export const AttributeWriteSchema = z
+const attributeWriteShape = z
   .object({
     groupId: IdSchema,
     key: TaxonomyKeySchema,
@@ -470,15 +470,39 @@ export const AttributeWriteSchema = z
     position: z.int().min(0).optional(),
     status: TaxonomyStatusSchema.optional(),
   })
-  .strict()
-  .refine(
-    (value) => value.filterMapping == null || filterKindSuits(value.type, value.filterMapping.kind),
-    {
-      message: 'The filter kind does not suit the attribute type',
-      path: ['filterMapping', 'kind'],
-    },
-  );
+  .strict();
+
+const FILTER_KIND_MESSAGE = {
+  message: 'The filter kind does not suit the attribute type',
+  path: ['filterMapping', 'kind'],
+};
+
+export const AttributeWriteSchema = attributeWriteShape.refine(
+  (value) => value.filterMapping == null || filterKindSuits(value.type, value.filterMapping.kind),
+  FILTER_KIND_MESSAGE,
+);
 export type AttributeWrite = z.infer<typeof AttributeWriteSchema>;
+
+/**
+ * Editing an attribute — every field optional, and the cross-field rule applied
+ * only when the payload states both halves of it.
+ *
+ * A patch that changes the mapping and leaves the type alone cannot be checked
+ * here, because the schema does not know the stored type. `AttributeService`
+ * re-checks the *merged* attribute, which is the only place both halves are
+ * known — this catches the common case at the boundary and the service catches
+ * the rest.
+ */
+export const AttributeUpdateSchema = attributeWriteShape
+  .partial()
+  .refine(
+    (value) =>
+      value.filterMapping == null ||
+      value.type === undefined ||
+      filterKindSuits(value.type, value.filterMapping.kind),
+    FILTER_KIND_MESSAGE,
+  );
+export type AttributeUpdate = z.infer<typeof AttributeUpdateSchema>;
 
 /** Which filter kinds an attribute type can be queried with. */
 export function filterKindSuits(type: AttributeType, kind: AttributeFilterKind): boolean {

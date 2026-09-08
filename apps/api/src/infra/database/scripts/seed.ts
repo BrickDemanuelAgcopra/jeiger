@@ -3,9 +3,11 @@
 /**
  * `pnpm --filter api db:seed` — insert reference data.
  *
- * Seed data belongs to the module that owns the table, so the taxonomy catalogs
- * (P16) add their seeder here when they add their schema. Seeding rows for
- * tables that do not exist yet would be inventing requirements.
+ * Seed data belongs to the module that owns the table. P16 added the two the
+ * requirements actually enumerate — `TAX-3`'s eleven attribute families and
+ * `PROF-3`'s thirty profile fields — and deliberately did **not** add the nine
+ * content catalogs, because no design document names a single prompt, interest
+ * or report reason and seeding one would be shipping product copy as behaviour.
  *
  * Every seeder must be idempotent — `db:seed` is run repeatedly against the
  * same local database and as a post-deploy step in staging.
@@ -30,6 +32,14 @@ import {
   insertPlanDefaults,
 } from '../../../modules/entitlement/plans/seed/plan-defaults.js';
 import { insertFlagDefaults } from '../../../modules/flags/seed/flag-defaults.js';
+import {
+  PROFILE_FIELD_SEED_COUNT,
+  insertProfileFieldDefaults,
+} from '../../../modules/profile/seed/profile-field-defaults.js';
+import {
+  ATTRIBUTE_GROUP_COUNT,
+  insertAttributeGroupDefaults,
+} from '../../../modules/taxonomy/seed/attribute-group-defaults.js';
 import {
   insertTemplateDefaults,
   TEMPLATE_COUNT,
@@ -79,6 +89,22 @@ export const SEEDERS: readonly Seeder[] = [
     name: `notification templates, ${TEMPLATE_COUNT} catalogued (NOT-1)`,
     run: async (dataSource) => {
       await insertTemplateDefaults(dataSource.manager);
+    },
+  },
+  {
+    // The eleven families TAX-3 enumerates. Their attributes and options are
+    // not seeded — "Amenities" is a requirement, "Outdoor seating" is copy.
+    name: `attribute groups, ${ATTRIBUTE_GROUP_COUNT} families (TAX-3)`,
+    run: async (dataSource) => {
+      await insertAttributeGroupDefaults(dataSource.manager);
+    },
+  },
+  {
+    // Thirty rows carrying PROF-2's four stated limits. Their option lists
+    // arrive empty, for the reason in the file header.
+    name: `profile fields, ${PROFILE_FIELD_SEED_COUNT} catalogued (PROF-3)`,
+    run: async (dataSource) => {
+      await insertProfileFieldDefaults(dataSource.manager);
     },
   },
 ];

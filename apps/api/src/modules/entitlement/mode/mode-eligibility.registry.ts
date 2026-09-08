@@ -79,7 +79,7 @@ export class ModeEligibilityRegistry {
       let allowed: boolean;
       try {
         // oxlint-disable-next-line no-await-in-loop
-        allowed = await hook.eligible(context);
+        allowed = await hook.eligible(featureKey, context);
       } catch (error) {
         this.logger.error(
           `the "${hook.mode}" mode hook could not answer for ${featureKey}, so the capability ` +

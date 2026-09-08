@@ -35,6 +35,11 @@
  * thousands of upserts, which is precisely the shape of work PDD §16 keeps out
  * of `api-core`.
  *
+ * `TaxonomyModule` is here for neither reason: it holds no personal data and
+ * drains no queue. It is in the list because `ProfileModule` and the erasure
+ * jobs resolve services that reach it, and because a `@Global()` module absent
+ * from one root is the exact failure `test/composition-roots` was written for.
+ *
  * `ConfigModule` is now one of those modules: P13 puts `user_roles` behind it,
  * and `RbacDataRightsContributor` is what erases and exports a person's role
  * grants. It was already in this list for `ConfigStore`, which is the sort of
@@ -54,6 +59,7 @@ import { GeoModule } from './modules/geo/geo.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
+import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
   imports: [
@@ -76,6 +82,7 @@ import { ProfileModule } from './modules/profile/profile.module.js';
     // second copy of the API's service layer.
     IdentityModule.forRoot({ processors: true }),
     ProfileModule,
+    TaxonomyModule,
     // `processors: true`: this worker drains the `geo-import` queue. Like the
     // quota sweeps, nothing depends on it having run — an empty hierarchy
     // resolves every request to "unlocated", which the `can()` pipeline treats

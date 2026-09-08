@@ -20,6 +20,13 @@
  * P12 adds one more registration of the same shape: `ProfileDataRightsContributor`
  * is how `profiles` is erased and exported without `modules/identity` — which
  * runs both jobs — ever naming this table.
+ *
+ * **P16 adds the `PROF-3` field catalogue**, `profile_fields`, and it is here
+ * rather than in `modules/taxonomy` because PDD §4 gives the `profile` row
+ * "field catalog" in words — and because P18's `profile_field_values` validates
+ * against it, which would otherwise be a table two modules read. It is the
+ * first thing this module exports: `ProfileFieldService` is what P18 and P65
+ * ask "what fields are there, and which are filterable here".
  */
 
 import { Module } from '@nestjs/common';
@@ -27,13 +34,18 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { DatingModeService } from './dating-mode.service.js';
 import { Profile } from './entities/profile.entity.js';
+import { ProfileFieldRow } from './entities/profile-field.entity.js';
+import { AdminProfileFieldsController } from './fields/admin-profile-fields.controller.js';
+import { ProfileFieldsController } from './fields/profile-fields.controller.js';
+import { ProfileFieldService } from './fields/profile-field.service.js';
 import { MeDatingModeController } from './me-dating-mode.controller.js';
 import { DatingModeHook } from './mode/dating-mode.hook.js';
 import { ProfileDataRightsContributor } from './profile-data-rights.contributor.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Profile])],
-  controllers: [MeDatingModeController],
-  providers: [DatingModeService, DatingModeHook, ProfileDataRightsContributor],
+  imports: [TypeOrmModule.forFeature([Profile, ProfileFieldRow])],
+  controllers: [MeDatingModeController, ProfileFieldsController, AdminProfileFieldsController],
+  providers: [DatingModeService, DatingModeHook, ProfileDataRightsContributor, ProfileFieldService],
+  exports: [ProfileFieldService],
 })
 export class ProfileModule {}

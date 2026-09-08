@@ -72,6 +72,15 @@
  * `geo_feature_rules`. It is imported with `processors: false`: `api-core`
  * *enqueues* the GeoNames import and `api-worker` runs it (PDD §16).
  *
+ * `TaxonomyModule` (PDD §4 `taxonomy`) is the vocabulary every module from P19
+ * onward files something under, and it contributes the *second* hook to
+ * `ModeEligibilityRegistry` (PDD §6 step 3) — `TAX-4`'s per-category feature
+ * eligibility, which is the other example PDD §6 gives for that step. It comes
+ * after `ProfileModule` because both register into that registry and the order
+ * a console lists them in should read the way the pipeline does. It ships with
+ * `category_feature_eligibility` empty, so nothing it adds changes a single
+ * `can()` answer until an administrator writes a rule.
+ *
  * All three global guards are registered here rather than in `main.ts` because
  * they have dependencies (`Reflector`, the throttler storage, `CaptchaService`)
  * and so must come from the container. Order matters: Nest runs `APP_GUARD`
@@ -101,6 +110,7 @@ import { CaptchaGuard } from './modules/identity/captcha/captcha.guard.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
+import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
 @Module({
@@ -115,6 +125,7 @@ import { ThrottlingModule } from './security/throttling.module.js';
     NotificationModule.forRoot({ processors: false }),
     IdentityModule.forRoot({ processors: false }),
     ProfileModule,
+    TaxonomyModule,
     GeoModule.forRoot({ processors: false }),
     BusinessModule,
     HealthModule,

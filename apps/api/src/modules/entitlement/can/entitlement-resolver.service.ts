@@ -159,7 +159,10 @@ export class EntitlementResolver {
 
     // Step 3 — mode.
     const inMode = await this.step('mode', async () => {
-      const decision = await this.modes.eligible(featureKey, { userId: context.userId });
+      const decision = await this.modes.eligible(featureKey, {
+        userId: context.userId,
+        categoryIds: context.categoryIds,
+      });
       return decision.eligible;
     });
     if (!inMode) return { decision: deny('mode') };

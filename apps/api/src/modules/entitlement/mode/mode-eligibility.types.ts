@@ -25,7 +25,7 @@
 
 import type { FeatureKey, UserMode } from '@jeiger/contracts';
 
-/** What a hook is told about the caller. */
+/** What a hook is told about the caller and the subject of the request. */
 export interface ModeEligibilityContext {
   /**
    * The account being asked about.
@@ -37,6 +37,20 @@ export interface ModeEligibilityContext {
    * anyone can pass by declining to identify themselves is not a check.
    */
   readonly userId?: string | undefined;
+
+  /**
+   * The taxonomy categories the *subject* of this request is filed under
+   * (`TAX-4`), established by the server and never sent by the caller — see
+   * `EntitlementRequest`.
+   *
+   * This is the half of the step that is not about the account at all. PDD §6's
+   * own example is "category venue-capable?", which is a question about the
+   * business being edited or the venue being booked, and P19 attaches the
+   * answer once it has a listing to look up. Absent means the request
+   * established no category, which `CategoryEligibilityHook` refuses whenever a
+   * rule exists for the key.
+   */
+  readonly categoryIds?: readonly string[] | undefined;
 }
 
 /**
@@ -48,7 +62,14 @@ export interface ModeEligibilityContext {
 export interface ModeEligibilityHook {
   readonly mode: UserMode;
   readonly gates: readonly FeatureKey[];
-  eligible(context: ModeEligibilityContext): Promise<boolean>;
+  /**
+   * `featureKey` is passed as well as `gates` being declared, and both are
+   * needed: `gates` is what lets the registry skip a hook without calling it,
+   * and the argument is what lets a hook that claims several keys answer
+   * differently for each — which `CategoryEligibilityHook` does, because a rule
+   * is written per capability. `GeoEligibilityHook` takes the same pair.
+   */
+  eligible(featureKey: FeatureKey, context: ModeEligibilityContext): Promise<boolean>;
 }
 
 /** Why the step said no — carried so `can()` can log which mode blocked. */

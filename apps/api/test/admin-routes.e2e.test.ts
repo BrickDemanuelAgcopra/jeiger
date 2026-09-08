@@ -145,6 +145,15 @@ describe('the admin surface', () => {
         'AdminLocationsController',
         'AdminGeoRulesController',
         'AdminServiceAreasController',
+        // P16 · the taxonomy and catalog consoles.
+        'AdminCategoriesController',
+        'AdminTopicsController',
+        'AdminAttributesController',
+        'AdminAttributeItemsController',
+        'AdminAttributeOptionsController',
+        'AdminCategoryEligibilityController',
+        'AdminCatalogsController',
+        'AdminProfileFieldsController',
       ]),
     );
   });

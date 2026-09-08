@@ -20,10 +20,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import {
-  ProfileExportSectionSchema,
-  type ProfileExportSection,
-} from '@jeiger/contracts';
+import { ProfileExportSectionSchema, type ProfileExportSection } from '@jeiger/contracts';
 
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
