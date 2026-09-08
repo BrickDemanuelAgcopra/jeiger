@@ -680,9 +680,51 @@ Add/claim business → verify → add products → mark "available as venue" wit
    gazetteer is points and no boundaries at all, which is why the GPS resolver falls back to the nearest
    city centroid.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022)
+40. `TAX-2` says "Topics (event max 5)" and feature map §3 adds "group topics" and "trending/popular
+   topics, merge, disable" with **no number for either**. How many topics may a group carry, and what
+   makes a topic trending? *(Raised by TASK-016. Working answer in ADR-023:
+   `taxonomy.max_topics_per_group = 10` — a group is a standing community rather than one evening, so
+   it describes itself more broadly than an event does, and twice the event limit is the smallest
+   defensible reading of "more". Trending is `taxonomy.trending_window_days = 7`,
+   `taxonomy.trending_min_assignments = 3` and `taxonomy.trending_limit = 20`: a week is long enough
+   that a quiet Tuesday does not empty the list and short enough that "trending" means this week, and
+   three is the smallest count one organiser cannot produce alone. All five are config rows, so product
+   can change any of them without a deploy.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39); keys are the PDD §21 configuration keys.
+41. Feature map §2 names thirty profile fields, §3 names eleven attribute families and §35 names nine
+   content catalogs — and **not one of them enumerates a single option, prompt, interest, quality,
+   cause, snooze status or report reason**. What are the items? *(Raised by TASK-016. Working answer in
+   ADR-023: **nothing is seeded**. The catalogue of catalogues is code and is reviewed — thirty
+   `profile_fields` rows, eleven `attribute_groups` rows, nine catalogue names — and the items inside
+   them are administrator content written through `/admin/catalogs`,
+   `/admin/attribute-groups/:id/attributes` and `/admin/profile-fields`. That is the posture
+   `notification_templates` already takes, and it matters more here than there: several of these lists
+   — gender, ethnicity, religion, political views — are decisions a jurisdiction may constrain, and a
+   seeder that invented one would ship a legal decision as behaviour. **Still open:** every item.)*
+
+42. Feature map §2 writes "Opening Moves (max 3, text/photo, **mandatory in CA**)" and gives no other
+   regional rule anywhere. Is `CA` Canada or California? *(Raised by TASK-016. Working answer in
+   ADR-023: read as **ISO-3166-1 alpha-2 — Canada**, because that is the only alphabet
+   `profile_fields.region_rules_json` speaks, and every other regional rule in the platform
+   (`auth.registration_countries`, `eligibility_rules`, `privacy.location_history_lawful_basis`) is
+   keyed the same way. It is one administrator edit to change if California was meant; a sub-national
+   rule would need `region_rules_json` to carry a second dimension, which no other requirement asks
+   for.)*
+
+43. `PROF-3` asks for "premium/filterable flags" and "required/optional" on every profile field, and no
+   document says **which** fields carry them. *(Raised by TASK-016. Working answer in ADR-023:
+   `premium` ships **false on every field**, on the `entitlements` precedent (question 33) — which
+   fields cost money to filter on is a pricing decision, and a catalogue that guessed would be a price
+   nobody agreed. `required` ships true on **`birthdate` alone**, because age gating is enforced
+   server-side (CLAUDE.md) and `can()` step 2 reads the age it establishes; every other requiredness is
+   an administrator decision, except the one feature map §2 states (Opening Moves in `CA`, question 42
+   above). `filterable` is **derived** from the field's type rather than chosen, and `rec_signal` marks
+   the fields that express taste or intent — never a demographic one, and deliberately never ethnicity.
+   **Still open:** the premium set and the required set.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39) and `docs/adr/ADR-023-taxonomy-and-catalogs.md` (questions 40–43); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -730,6 +772,10 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 37 | **`none`, and it refuses rather than answering empty.** `geo.geocoder_provider = 'none'` mirroring `security.captcha_provider`; Google, Mapbox v6 and Nominatim adapters all ship. `GET /geo/geocode` is a 503 until an administrator picks one, and nothing else in the module degrades. Answers are cached for `geo.geocode_cache_ttl_seconds = 2592000` — an address is a fact, not a decision. | `geo.geocoder_provider`, `geo.geocode_cache_ttl_seconds` + ADR-022 |
 | 38 | **Geodesic, region-scoped.** `geo.distance_algorithm = 'geodesic'` — the WGS-84 ellipsoid, PostGIS's own default; `spherical` trades ~0.3% accuracy for speed. The radius values reuse `search.default_radius_km` / `search.max_radius_km`, with a per-location exception in `locations.override_json`. | `geo.distance_algorithm` + ADR-022 |
 | 39 | **GeoNames, CC BY 4.0**, with the attribution obligation recorded against the surfaces that must carry it. Countries, admin1, admin2 and `cities15000` are imported; `postcode` and `neighborhood` are not, and arrive by admin upload. The import is idempotent on `external_ref` and never overwrites `featured`, `supported` or `override_json`. | `geo.import_source_url`; `docs/geo/LOCATION_DATASET.md` + ADR-022 |
+| 40 | **Ten group topics, and trending is a 7-day window with a floor of three and a cap of twenty.** Five config rows, so product changes any of them without a deploy. | `taxonomy.max_topics_per_group`, `taxonomy.trending_*` + ADR-023 |
+| 41 | **Nothing is seeded.** Thirty `profile_fields`, eleven `attribute_groups` and nine catalogue *names* are code; every item in them is administrator content, like notification copy. Several of these lists are decisions a jurisdiction may constrain. **Still open:** every item. | `/admin/catalogs`, `/admin/profile-fields`, `/admin/attribute-groups` + ADR-023 |
+| 42 | **Canada.** `region_rules_json` speaks ISO-3166-1 alpha-2 and so does every other regional rule in the platform; one administrator edit changes it if California was meant. | `profile_fields.region_rules_json` (`opening_moves`) + ADR-023 |
+| 43 | **`premium` false everywhere, `required` on `birthdate` alone**, on the question-33 precedent; `filterable` derived from the field's type and `rec_signal` never set on a demographic field. **Still open:** the premium and required sets. | `PROFILE_FIELDS` (`packages/contracts/src/profile-fields.ts`) + ADR-023 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 
