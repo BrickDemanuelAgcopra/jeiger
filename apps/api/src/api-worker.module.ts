@@ -29,6 +29,12 @@
  * the one thing to check when adding a module to `AppModule`: if it holds data
  * about a person, it belongs in this list too.
  *
+ * `GeoModule` is in this list for the queue rather than for the registry: it
+ * holds no personal data, so it contributes nothing to `DataRightsRegistry`, and
+ * what it drains is the GeoNames import — minutes of downloading and tens of
+ * thousands of upserts, which is precisely the shape of work PDD §16 keeps out
+ * of `api-core`.
+ *
  * `ConfigModule` is now one of those modules: P13 puts `user_roles` behind it,
  * and `RbacDataRightsContributor` is what erases and exports a person's role
  * grants. It was already in this list for `ConfigStore`, which is the sort of
@@ -44,6 +50,7 @@ import { LoggingModule } from './logging/logging.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
+import { GeoModule } from './modules/geo/geo.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
@@ -69,6 +76,12 @@ import { ProfileModule } from './modules/profile/profile.module.js';
     // second copy of the API's service layer.
     IdentityModule.forRoot({ processors: true }),
     ProfileModule,
+    // `processors: true`: this worker drains the `geo-import` queue. Like the
+    // quota sweeps, nothing depends on it having run — an empty hierarchy
+    // resolves every request to "unlocated", which the `can()` pipeline treats
+    // as a denial for any geo-restricted capability — so a failed import is a
+    // platform with no locations rather than a broken one.
+    GeoModule.forRoot({ processors: true }),
   ],
 })
 export class ApiWorkerModule {}

@@ -43,6 +43,14 @@ export const QUEUE_NAMES = [
   /** 28-day soft-delete → hard erasure across every store (AUTH-6, PDD §15). */
   'erasure',
   /**
+   * Building the location hierarchy from a GeoNames dump (`GEO-1`, P15).
+   *
+   * Its own queue rather than a job name on an existing one: it downloads
+   * several megabytes and writes tens of thousands of rows over minutes, and a
+   * run of it must not sit in front of a reminder or a settlement.
+   */
+  'geo-import',
+  /**
    * Building a GDPR/CCPA subject-access export (`AUTH-6`).
    *
    * Its own queue rather than a job name on `erasure`, for the reason the four

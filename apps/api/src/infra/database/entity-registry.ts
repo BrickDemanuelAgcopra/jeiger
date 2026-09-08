@@ -24,6 +24,9 @@ import { Plan } from '../../modules/entitlement/entities/plan.entity.js';
 import { QuotaRowEntity } from '../../modules/entitlement/entities/quota.entity.js';
 import { UserSubscriptionRow } from '../../modules/entitlement/entities/user-subscription.entity.js';
 import { FeatureFlag } from '../../modules/flags/entities/feature-flag.entity.js';
+import { GeoFeatureRuleRow } from '../../modules/geo/entities/geo-feature-rule.entity.js';
+import { LocationRow } from '../../modules/geo/entities/location.entity.js';
+import { ServiceAreaRow } from '../../modules/geo/entities/service-area.entity.js';
 import { DataRequest } from '../../modules/identity/entities/data-request.entity.js';
 import { RefreshToken } from '../../modules/identity/entities/refresh-token.entity.js';
 import { UserCredential } from '../../modules/identity/entities/user-credential.entity.js';
@@ -54,6 +57,9 @@ export const ENTITIES = [
   PlanEntitlementRow,
   UserSubscriptionRow,
   QuotaRowEntity,
+  LocationRow,
+  GeoFeatureRuleRow,
+  ServiceAreaRow,
   NotificationTemplate,
   NotificationPreferenceRow,
   SuppressionEntry,

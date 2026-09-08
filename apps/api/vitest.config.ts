@@ -138,9 +138,10 @@ export default defineConfig({
         // Domain module folders are empty stubs until their own prompts.
         // `config` (P07, plus P13's RBAC engine and eligibility rules), `flags`
         // (P08), `notification` (P09), `identity` (P10–P13), `entitlement`
-        // (P14, in full), `profile` (P11's Date Mode slice) and `business`
-        // (P13's team surface) are implemented and are measured; the rest are
-        // removed from this list by the prompt that fills them.
+        // (P14, in full), `profile` (P11's Date Mode slice), `business`
+        // (P13's team surface) and `geo` (P15, in full) are implemented and are
+        // measured; the rest are removed from this list by the prompt that
+        // fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',
@@ -152,7 +153,6 @@ export default defineConfig({
         'src/modules/event/**',
         'src/modules/feed/**',
         'src/modules/game/**',
-        'src/modules/geo/**',
         'src/modules/group/**',
         'src/modules/monetization/**',
         'src/modules/restaurant/**',

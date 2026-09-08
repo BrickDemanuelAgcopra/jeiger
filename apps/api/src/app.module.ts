@@ -63,6 +63,15 @@
  * — a field `IdentityModule` puts on `request.user`, which is why it comes after
  * it and reads `users` never.
  *
+ * `GeoModule` (PDD §4 `geo`) is what finally writes `request.geo`, which
+ * `buildEntitlementContext` and `buildFlagContext` have read since P08 and which
+ * nothing populated until now — so `ctx.country` was always `undefined` and every
+ * country-scoped flag target and eligibility rule resolved against an unlocatable
+ * caller. It registers `GeoContextMiddleware` on every route but the probes, and
+ * contributes a second hook to `GeoEligibilityRegistry` (PDD §6 step 2) for
+ * `geo_feature_rules`. It is imported with `processors: false`: `api-core`
+ * *enqueues* the GeoNames import and `api-worker` runs it (PDD §16).
+ *
  * All three global guards are registered here rather than in `main.ts` because
  * they have dependencies (`Reflector`, the throttler storage, `CaptchaService`)
  * and so must come from the container. Order matters: Nest runs `APP_GUARD`
@@ -87,6 +96,7 @@ import { BusinessModule } from './modules/business/business.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
+import { GeoModule } from './modules/geo/geo.module.js';
 import { CaptchaGuard } from './modules/identity/captcha/captcha.guard.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
@@ -105,6 +115,7 @@ import { ThrottlingModule } from './security/throttling.module.js';
     NotificationModule.forRoot({ processors: false }),
     IdentityModule.forRoot({ processors: false }),
     ProfileModule,
+    GeoModule.forRoot({ processors: false }),
     BusinessModule,
     HealthModule,
   ],
