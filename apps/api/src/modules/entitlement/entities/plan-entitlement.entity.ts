@@ -24,7 +24,15 @@
  * codebase.
  */
 
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import type { EntitlementValue } from '@jeiger/contracts';
 
 import { Plan } from './plan.entity.js';

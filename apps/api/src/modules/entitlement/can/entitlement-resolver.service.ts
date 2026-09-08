@@ -272,11 +272,7 @@ export class EntitlementResolver {
    * access, and having one function makes that impossible to get wrong in a
    * later edit.
    */
-  private async stepOr<T>(
-    reason: DenyReason,
-    fallback: T,
-    run: () => Promise<T>,
-  ): Promise<T> {
+  private async stepOr<T>(reason: DenyReason, fallback: T, run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (error) {

@@ -60,11 +60,7 @@ import { ConfigStore } from '../../config/config-store.service.js';
 import { PlanEntitlementRow } from '../entities/plan-entitlement.entity.js';
 import { Plan } from '../entities/plan.entity.js';
 import { UserSubscriptionRow } from '../entities/user-subscription.entity.js';
-import {
-  decodeMatrixEntry,
-  encodeMatrixEntry,
-  entitlementCacheKey,
-} from './entitlement-cache.js';
+import { decodeMatrixEntry, encodeMatrixEntry, entitlementCacheKey } from './entitlement-cache.js';
 import { chooseUpgradePath, type UpgradeCandidate } from './upgrade-path.js';
 
 /** One row of the upgrade-path query. */
@@ -262,10 +258,7 @@ export class EntitlementMatrixService {
    * union is a union — a Free tier grant the paid tier happens not to restate
    * must not disappear when somebody upgrades.
    */
-  private async activePlanIds(
-    userId: string,
-    audience: FeatureAudience,
-  ): Promise<string[]> {
+  private async activePlanIds(userId: string, audience: FeatureAudience): Promise<string[]> {
     const [subscribed, fallback] = await Promise.all([
       // `ends_at > now()` is evaluated by PostgreSQL rather than against a
       // JavaScript clock, so two replicas whose system time has drifted still

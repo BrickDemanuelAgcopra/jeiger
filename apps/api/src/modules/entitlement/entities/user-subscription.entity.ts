@@ -28,7 +28,16 @@
  * *read* them correctly and to invalidate a cache when they change.
  */
 
-import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import type { SubscriptionStatus, SubscriptionStore } from '@jeiger/contracts';
 
 import { Plan } from './plan.entity.js';

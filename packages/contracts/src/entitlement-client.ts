@@ -89,7 +89,11 @@ export function gateOutcome(decision: Decision): GateOutcome {
 export interface EntitlementFetch {
   (
     url: string,
-    init?: { readonly method?: string; readonly headers?: Record<string, string>; readonly signal?: unknown },
+    init?: {
+      readonly method?: string;
+      readonly headers?: Record<string, string>;
+      readonly signal?: unknown;
+    },
   ): Promise<{
     readonly ok: boolean;
     readonly status: number;

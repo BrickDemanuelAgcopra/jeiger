@@ -73,7 +73,8 @@ export interface SubscriptionInput {
 /** A refusal the controller turns into a 400 or a 409. */
 export class PlanRejectedError extends Error {
   constructor(
-    readonly reason: 'unknown_plan' | 'slug_taken' | 'bad_addon' | 'bad_cell' | 'already_subscribed',
+    readonly reason:
+      'unknown_plan' | 'slug_taken' | 'bad_addon' | 'bad_cell' | 'already_subscribed',
     message: string,
   ) {
     super(message);
@@ -398,10 +399,7 @@ export class PlanService {
     }
   }
 
-  private async announceSubscriptionChanged(
-    userId: string,
-    actorId: string | null,
-  ): Promise<void> {
+  private async announceSubscriptionChanged(userId: string, actorId: string | null): Promise<void> {
     await this.publish({ type: 'user', id: userId }, { userId }, actorId);
   }
 

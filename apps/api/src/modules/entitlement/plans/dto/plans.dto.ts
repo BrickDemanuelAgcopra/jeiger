@@ -46,7 +46,12 @@ import {
 
 /** Turns a zod failure into the field errors the envelope carries. */
 function issuesOf(
-  schema: { safeParse(value: unknown): { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } } },
+  schema: {
+    safeParse(value: unknown): {
+      success: boolean;
+      error?: { issues: { path: PropertyKey[]; message: string }[] };
+    };
+  },
   property: string,
   value: unknown,
 ): string {

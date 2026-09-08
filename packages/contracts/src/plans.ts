@@ -251,16 +251,18 @@ export function mergeEntitlementValues(
   }
 
   // `null` is unlimited and beats every number; otherwise the larger allowance.
-  const limit = left.limit === null || right.limit === null ? null : Math.max(left.limit, right.limit);
+  const limit =
+    left.limit === null || right.limit === null ? null : Math.max(left.limit, right.limit);
 
   if ('period' in left && 'period' in right) {
     // Two quota grants for one key with different periods: the *shorter* period
     // wins, because it is the one that refills sooner and therefore the more
     // generous of the two at equal limits. Ties are impossible — the periods
     // are ordered.
-    const period = QUOTA_PERIODS.indexOf(left.period) <= QUOTA_PERIODS.indexOf(right.period)
-      ? left.period
-      : right.period;
+    const period =
+      QUOTA_PERIODS.indexOf(left.period) <= QUOTA_PERIODS.indexOf(right.period)
+        ? left.period
+        : right.period;
     return { limit, period };
   }
   if ('period' in left || 'period' in right) return left;

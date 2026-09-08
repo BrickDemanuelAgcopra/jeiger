@@ -16,7 +16,11 @@
  * arrangement `@CurrentUser()` uses.
  */
 
-import { InternalServerErrorException, createParamDecorator, type ExecutionContext } from '@nestjs/common';
+import {
+  InternalServerErrorException,
+  createParamDecorator,
+  type ExecutionContext,
+} from '@nestjs/common';
 import type { Decision } from '@jeiger/contracts';
 
 import { ENTITLEMENT_DECISION, type GatedRequest } from './requires.guard.js';

@@ -149,7 +149,9 @@ describe('mergeEntitlementValues', () => {
   it('is commutative and associative over a mixed set of limits', () => {
     const values: EntitlementValue[] = [{ limit: 2 }, { limit: 7 }, { limit: 4 }];
     const forwards = values.reduce((left, right) => mergeEntitlementValues(left, right));
-    const backwards = values.toReversed().reduce((left, right) => mergeEntitlementValues(left, right));
+    const backwards = values
+      .toReversed()
+      .reduce((left, right) => mergeEntitlementValues(left, right));
     expect(forwards).toEqual(backwards);
     expect(forwards).toEqual({ limit: 7 });
   });

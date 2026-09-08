@@ -48,11 +48,7 @@ import {
 import { catchError, tap, throwError, type Observable } from 'rxjs';
 
 import { EntitlementResolver } from './entitlement-resolver.service.js';
-import {
-  ENTITLEMENT_CONSUMED,
-  ENTITLEMENT_DECISION,
-  type GatedRequest,
-} from './requires.guard.js';
+import { ENTITLEMENT_CONSUMED, ENTITLEMENT_DECISION, type GatedRequest } from './requires.guard.js';
 
 /** The slice of the response this writes to. */
 interface HeaderWriter {

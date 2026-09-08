@@ -1373,7 +1373,8 @@ const privacyKeys = [
     default: '0 3 * * *',
     scope: 'global',
     source: 'CLAUDE.md (Background work: nightly soft-delete → hard erasure) — ADR-019 default',
-    description: 'When the erasure sweep runs, as a cron pattern in privacy.erasure_sweep_timezone.',
+    description:
+      'When the erasure sweep runs, as a cron pattern in privacy.erasure_sweep_timezone.',
   }),
   define({
     key: 'privacy.erasure_sweep_timezone',
@@ -1493,8 +1494,7 @@ const entitlementKeys = [
     default: 'UTC',
     scope: 'region',
     source: 'ADR-021; the timezone half of every quota period boundary',
-    description:
-      'IANA timezone the daily, weekly and monthly quota boundaries are computed in.',
+    description: 'IANA timezone the daily, weekly and monthly quota boundaries are computed in.',
   }),
   define({
     key: 'quota.reset_cron',

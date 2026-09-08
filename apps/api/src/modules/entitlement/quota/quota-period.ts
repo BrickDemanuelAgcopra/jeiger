@@ -111,25 +111,44 @@ function partsIn(instant: Date, timeZone: string): ZonedParts {
 }
 
 /**
- * The instant at which `timeZone`'s wall clock reads the given local time.
+ * The instant at which `timeZone`'s wall clock reads midnight on the given
+ * local date.
  *
- * The offset is measured by asking what that zone reads at a first guess and
- * correcting by the difference — twice, because a guess that lands inside a DST
- * transition can be an hour out and the second pass converges. Ambiguous local
- * times (the repeated hour when clocks go back) resolve to the earlier of the
- * two, which is the right direction: a period that starts earlier is never
- * shorter than it should be.
+ * Solved by iteration rather than by looking an offset up, because there is no
+ * API that gives a zone's offset at an instant — only `Intl`, which formats an
+ * instant *into* a zone. So: guess that the local time is UTC, ask what the
+ * zone actually reads at that guess, and shift by how far that is from the
+ * target. Two passes, because the first correction can land inside a DST
+ * transition and be an hour out; the second converges, and a third would have
+ * nothing to do.
+ *
+ * The drift is measured against the **target**, not against the guess. Against
+ * the guess it is the zone's offset every time, so the second pass would apply
+ * the offset twice — which is a four-hour error in New York and an hour in
+ * Berlin, in the direction that hands somebody an extra period.
+ *
+ * Ambiguous local times — the repeated hour when clocks go back — resolve to
+ * the earlier of the two, which is the right direction: a period that starts
+ * earlier is never shorter than it should be.
  */
 function instantOfLocal(
   local: { year: number; month: number; day: number },
   timeZone: string,
 ): Date {
-  let guess = Date.UTC(local.year, local.month - 1, local.day, 0, 0, 0);
+  const target = Date.UTC(local.year, local.month - 1, local.day, 0, 0, 0);
+  let guess = target;
 
   for (let pass = 0; pass < 2; pass += 1) {
     const seen = partsIn(new Date(guess), timeZone);
-    const seenAsUtc = Date.UTC(seen.year, seen.month - 1, seen.day, seen.hour, seen.minute, seen.second);
-    const drift = seenAsUtc - guess;
+    const seenAsUtc = Date.UTC(
+      seen.year,
+      seen.month - 1,
+      seen.day,
+      seen.hour,
+      seen.minute,
+      seen.second,
+    );
+    const drift = seenAsUtc - target;
     if (drift === 0) break;
     guess -= drift;
   }

@@ -1203,24 +1203,24 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
 
   **What shipped**
 
-  - **`AUTH-4` — second factors.** TOTP (RFC 6238) with two-step enrolment, replay-blocked by `user_totp.last_used_counter`; WebAuthn passkeys as a second factor *and* as passwordless sign-in; ten Crockford-base32 recovery codes; `auth.business_2fa` as the policy and `auth.passkeys_enabled`/`auth.webauthn` as the brand switches. `POST /auth/login` now answers `AuthSessionResponse` **or** `MfaChallengeResponse` and never both.
+  - **`AUTH-4` — second factors.** TOTP (RFC 6238) with two-step enrolment, replay-blocked by `user_totp.last_used_counter`; WebAuthn passkeys as a second factor _and_ as passwordless sign-in; ten Crockford-base32 recovery codes; `auth.business_2fa` as the policy and `auth.passkeys_enabled`/`auth.webauthn` as the brand switches. `POST /auth/login` now answers `AuthSessionResponse` **or** `MfaChallengeResponse` and never both.
   - **`AUTH-6` — deletion and data rights.** Deletion with a stamped `restore_until`, a restore link (`user_tokens` gains an `account_restore` purpose), an immediate-erasure request, business account closure through the same path, support-assisted recovery (`@Public()`, always 202), a GDPR/CCPA export with a signed expiring download, and a nightly BullMQ sweep that erases across PostgreSQL, Cassandra, OpenSearch and object storage with an append-only `admin_audit` receipt.
   - **`AUTH-8` — the activity trail.** `user_audit_trail` in Cassandra, written from every security-relevant path, with `privacy.location_history_lawful_basis` region-scoped and failing closed; `GET /me/activity`, cursor-paginated on Cassandra's own page state.
   - **`api-worker` becomes a real deployable.** PDD §16 has listed it since P06 and `worker-entrypoint.ts` stood in for it; the erasure sweep and the export builder are the work it was waiting for.
 
   **Decisions worth keeping** (full reasoning in `docs/adr/ADR-019-account-security-and-data-rights.md`)
 
-  - **A pending second factor is not a session.** No access token, no refresh token, no `user_sessions` row until the factor is proved. Issuing the session with a "please also enter a code" flag makes 2FA a *screen*, and a screen is something a client can skip.
+  - **A pending second factor is not a session.** No access token, no refresh token, no `user_sessions` row until the factor is proved. Issuing the session with a "please also enter a code" flag makes 2FA a _screen_, and a screen is something a client can skip.
   - **The TOTP secret is the one credential here that is encrypted rather than hashed**, because the server has to recompute codes from it. A recovery code carries 125 bits, so a plain `sha256` is right for it and `KeyMaterial.otpHash` is not needed.
-  - **A *non-zero* signature counter must advance.** Refusing zero would refuse Apple's passkeys and most synced credentials — which is most of what the feature exists to support.
-  - **`requireUserVerification: false` on both WebAuthn paths.** That is the "biometric *fallback*" half of `AUTH-4`: a platform authenticator falls back to the device passcode, and demanding UV would turn "add a passkey" into "add a passkey if your hardware is new enough".
-  - **The platform refuses to remove an account's last credential.** `user_passkeys.device_type`/`backed_up` are the authenticator's own BE/BS flags, and a `single_device` passkey is one dropped phone away from an unrecoverable account. The policy check runs *before* the proof, so a refusal never costs a recovery code.
+  - **A _non-zero_ signature counter must advance.** Refusing zero would refuse Apple's passkeys and most synced credentials — which is most of what the feature exists to support.
+  - **`requireUserVerification: false` on both WebAuthn paths.** That is the "biometric _fallback_" half of `AUTH-4`: a platform authenticator falls back to the device passcode, and demanding UV would turn "add a passkey" into "add a passkey if your hardware is new enough".
+  - **The platform refuses to remove an account's last credential.** `user_passkeys.device_type`/`backed_up` are the authenticator's own BE/BS flags, and a `single_device` passkey is one dropped phone away from an unrecoverable account. The policy check runs _before_ the proof, so a refusal never costs a recovery code.
   - **Erasure and export are one registry with one interface.** A module that could implement erase and forget export would be a gap nobody notices — an export that omits its rows and an erasure that leaves them are the same bug from two sides. The registry lives in `infra/` because both halves depend on that layer already.
-  - **PostgreSQL is deleted last; the receipt is written before it.** A failure anywhere earlier leaves an account that is still findable and still due. The id would be in the job payload either way; what deleting first destroys is any way to tell an operator *which* account failed.
+  - **PostgreSQL is deleted last; the receipt is written before it.** A failure anywhere earlier leaves an account that is still findable and still due. The id would be in the job payload either way; what deleting first destroys is any way to tell an operator _which_ account failed.
   - **The download is an application token, not a signed URL.** `StorageService`'s one-hour ceiling is never widened, revoking is one `UPDATE` where an emailed signed URL cannot be recalled, and the object store only ever sees a five-minute signature.
   - **Lawful basis fails closed, and the decision is on the row.** A null country beside `lawful_basis = false` is "we deliberately did not record this"; a null country alone is indistinguishable from a failed lookup, and the two call for opposite answers when a user asks why their history is empty.
   - **No IP address on the trail, in any form.** `user_sessions` already holds a keyed hash for the one support question that needs one; repeating it per action builds the location history the flag governs, in a store with no column encryption.
-  - **`suppression_list` is deliberately not erased.** Its rows are facts about an *address* — a bounce, a complaint — and deleting one resumes mailing somebody who asked to stop.
+  - **`suppression_list` is deliberately not erased.** Its rows are facts about an _address_ — a bounce, a complaint — and deleting one resumes mailing somebody who asked to stop.
 
   **The bugs the tests caught**
 
@@ -1265,13 +1265,13 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
   - **"integration test proves erasure removes rows in every store"** — `account-erasure.integration.test.ts` seeds an account with rows in all four (nine PostgreSQL tables, two Cassandra ones, an OpenSearch document, two bucket objects), asserts each is present, erases, and asserts each is gone. The harness gained a MinIO container for the fourth. A bystander account is untouched; a second run is a no-op.
   - **"export job produces valid JSON"** — the built document is parsed against `DataExportManifestSchema` in both the unit and the integration suite, and the serialised bytes are asserted to contain no hash, no ciphertext, no public key and no credential id.
   - **"2FA + passkey flows pass"** — 29 tests on the policy and step-up, 9 on TOTP against codes `otpauth` itself generates, 14 on passkeys (relying-party derivation, challenge single-use, counter regression, cross-account credential), 8 on recovery codes.
-  - **"lawful-basis off → no location stored"** — `activity-trail.test.ts` asserts the written row has null country, region and city *and* `lawful_basis = false`, plus three ways the flag fails closed (unknown country, absent country, unreachable config store).
+  - **"lawful-basis off → no location stored"** — `activity-trail.test.ts` asserts the written row has null country, region and city _and_ `lawful_basis = false`, plus three ways the flag fails closed (unknown country, absent country, unreachable config store).
 
   **Known limitations, recorded rather than hidden**
 
   - **A `recovery` data request is never swept.** Its `user_id` is null by design — the claimant could not sign in — so nothing cascades it away, and it holds an encrypted identifier until an operator closes it. No retention rule exists for the support queue; P13 owns the support console and is where one belongs.
   - **The OpenSearch erasure is a `delete_by_query` over three clauses** (`_id`, `user_id`, `owner_user_id`) because `INDEX_TEMPLATES` is still empty — P21 owns the mappings. A clause naming a field an index does not have simply matches nothing, so this is correct today and grows with the mappings; the integration test indexes a real document and asserts it is gone.
-  - **The media manifest's `sha256` is over the object *key*, not its bytes**, and the field says so. Computing a content digest would mean downloading every object into the worker — gigabytes for a gallery — to produce a number JEIGER does not itself hold. P17 stores a real content hash at upload and the manifest reads it from there when it exists.
+  - **The media manifest's `sha256` is over the object _key_, not its bytes**, and the field says so. Computing a content digest would mean downloading every object into the worker — gigabytes for a gallery — to produce a number JEIGER does not itself hold. P17 stores a real content hash at upload and the manifest reads it from there when it exists.
   - **`@AdminOnly()` still grants nothing.** `/admin/data-requests` answers 403 to everyone until P13 fills `Principal.roles`, which is the posture P07 chose deliberately.
   - **PRD §12 question 23 — "remove my phone number" — is still open.** Deleting an account and removing one identifier from a live one are different questions; the second has to decide what happens to Date Mode and to any open match, and guessing would ship an answer to a product question as behaviour.
   - **Two dependencies added, latest stable and exactly pinned:** `@simplewebauthn/server` 14.0.1 and `otpauth` 9.5.2. Both APIs were read from the installed types before use — which is how v14's rename of `authenticator` to `credential` on `verifyAuthenticationResponse` was found, and how the `Secret({size})` constructor was preferred over slicing a pooled `Buffer`'s backing `ArrayBuffer`.
@@ -1300,19 +1300,19 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
 
   **The state mapping** (full table in `packages/ui-native/DESIGN.md` §7)
 
-  | Design screen | PDD §9.1 state | `phase` | Component |
-  |---|---|---|---|
-  | Play dashboard · challenge row | Created | `challenge` | `RpsChallengeCard` |
-  | Waiting room | Created | `waiting` | `RpsArena2D` + `RpsHud` |
-  | Cycle pick | InProgress | `commit` | `RpsArena2D` + `CountdownRing` |
-  | Tap-to-reveal | InProgress | `reveal` | `RpsArena2D` |
-  | Round result | InProgress | `cycle_result` | `RpsResultSheet` |
-  | Forfeit · no pick | InProgress | `cycle_result` | `RpsResultSheet` (`forfeit`) |
-  | Forfeit · both no-pick | InProgress | `cycle_result` | `RpsResultSheet` (`double_no_pick`) |
-  | Match result | Finished | `match_result` | `RpsResultSheet` |
-  | Forfeit · outage grace | Fallback | `fallback` | `RpsFallbackNotice` |
-  | History & leaderboard | — | terminal | `RpsHistoryRow` |
-  | Arena skins | — | — | `skins.arena`; P102 owns the picker |
+  | Design screen                  | PDD §9.1 state | `phase`        | Component                           |
+  | ------------------------------ | -------------- | -------------- | ----------------------------------- |
+  | Play dashboard · challenge row | Created        | `challenge`    | `RpsChallengeCard`                  |
+  | Waiting room                   | Created        | `waiting`      | `RpsArena2D` + `RpsHud`             |
+  | Cycle pick                     | InProgress     | `commit`       | `RpsArena2D` + `CountdownRing`      |
+  | Tap-to-reveal                  | InProgress     | `reveal`       | `RpsArena2D`                        |
+  | Round result                   | InProgress     | `cycle_result` | `RpsResultSheet`                    |
+  | Forfeit · no pick              | InProgress     | `cycle_result` | `RpsResultSheet` (`forfeit`)        |
+  | Forfeit · both no-pick         | InProgress     | `cycle_result` | `RpsResultSheet` (`double_no_pick`) |
+  | Match result                   | Finished       | `match_result` | `RpsResultSheet`                    |
+  | Forfeit · outage grace         | Fallback       | `fallback`     | `RpsFallbackNotice`                 |
+  | History & leaderboard          | —              | terminal       | `RpsHistoryRow`                     |
+  | Arena skins                    | —              | —              | `skins.arena`; P102 owns the picker |
 
   Covered without a screen of their own: the best-of scoreboard (`RpsHud`), opponent
   disconnected/reconnecting (the player status line and the connection badge), and
@@ -1321,7 +1321,7 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
   **Decisions worth keeping** (full reasoning in `docs/adr/ADR-012-design-system.md` §5)
 
   - **The layer renders; it does not decide.** `lastCycleResult` and `finalResult` arrive decided,
-    and the winning hand is *identified* from `outcome` — never by comparing the two picks. There is
+    and the winning hand is _identified_ from `outcome` — never by comparing the two picks. There is
     no beats-table anywhere in either folder. `RPS-6` makes picks server-authoritative precisely so
     there is one answer; a client rule is a second one, and the disagreement decides who pays.
   - **`RPS-5`'s 0 % / 100 % is data, not arithmetic.** The sheet reads `finalResult.myPercent` and
@@ -1354,12 +1354,12 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
 
   **Where the two platforms deliberately differ**
 
-  | Piece | Native | Web |
-  |---|---|---|
-  | `ArenaFloor` | perspective computed, drawn as SVG lines | the kit's own CSS: repeating gradients under `perspective() rotateX()`, masked — in `styles/tokens.css` beside `.jg-card-scrim` |
-  | Pick tiles | a `Pressable` per hand | `<input type="radio">` in a `<fieldset>`, so the browser owns arrow-key roving focus |
-  | Reduced motion | `useReducedMotion()` and a `reducedMotion` prop | nothing — the preset zeroes the duration tokens under `prefers-reduced-motion` |
-  | Result sheet | `Sheet` (a `Modal`) | Radix dialog, `side="bottom"` |
+  | Piece          | Native                                          | Web                                                                                                                             |
+  | -------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+  | `ArenaFloor`   | perspective computed, drawn as SVG lines        | the kit's own CSS: repeating gradients under `perspective() rotateX()`, masked — in `styles/tokens.css` beside `.jg-card-scrim` |
+  | Pick tiles     | a `Pressable` per hand                          | `<input type="radio">` in a `<fieldset>`, so the browser owns arrow-key roving focus                                            |
+  | Reduced motion | `useReducedMotion()` and a `reducedMotion` prop | nothing — the preset zeroes the duration tokens under `prefers-reduced-motion`                                                  |
+  | Result sheet   | `Sheet` (a `Modal`)                             | Radix dialog, `side="bottom"`                                                                                                   |
 
   **The bugs the self-review caught**
 
@@ -1420,7 +1420,7 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
   - **"every state in the inventory has a story in both packages"** — `RPS_FIXTURES` holds seventeen
     states covering all nine `RPS_PHASES`; `rps-story-screen.test.tsx` (native) and
     `rps-game.test.tsx` (web) each fail if a phase is uncovered, and each also asserts that all three
-    cycle reasons, both match outcomes, and *both* fallback states (grace running / applied) are
+    cycle reasons, both match outcomes, and _both_ fallback states (grace running / applied) are
     renderable. The web has 19 stories, every one snapshotted and axe-audited by `stories.test.tsx`.
   - **"`RpsViewState` schema tests pass"** — `packages/contracts/test/rps-view-state.test.ts`, 29
     tests: the five game states, the phase → state map's completeness, strictness, a refused naive
@@ -1429,7 +1429,7 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
     commit-reveal.
   - **"no component imports networking or computes winners (grep/lint test)"** —
     `test/rps-purity.test.ts` in both packages reads `src/game/**` and fails on six networking
-    patterns, on a hand mapped to a *different* hand, on a comparison of `myPick` with
+    patterns, on a hand mapped to a _different_ hand, on a comparison of `myPick` with
     `opponentPick`, on four decider function names, and on `setInterval`/`setTimeout`. It also
     asserts it found the files it is checking, so a rename cannot turn it green by emptying the list.
   - **"`Completed_Tasks.md` lists imported files and the state mapping"** — above.
@@ -1485,8 +1485,8 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
     how the Super Admin works with **no special case in the resolver**.
   - **Roles are read per request and fail closed.** Not a token claim — a revoked role has to stop
     working on the next request, not at the next expiry. The asymmetry with `RevocationCache` (which
-    fails *open*) is deliberate and asserted: an unreachable revocation marker that refused everything
-    would turn a Redis blip into an outage; an unreachable role store that *granted* roles would hand
+    fails _open_) is deliberate and asserted: an unreachable revocation marker that refused everything
+    would turn a Redis blip into an outage; an unreachable role store that _granted_ roles would hand
     out administrative power during that same incident.
   - **An impersonation is a real, revocable session** with no refresh token, carrying `act`/`imp`
     (`AUTH-7`'s "banner flag in JWT"). Five refusals: a reason is mandatory, an internal-role holder may
@@ -1510,12 +1510,12 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
     Organizer may close, transfer or change privacy; only the Super Admin may assign roles; no role
     holds a permission outside its own scope (Super Admin excepted, by name); every gated feature key's
     audience is exactly `['business']`. `test/modules/config/rbac/rbac-defaults.test.ts` proves the
-    seeder sends the same matrix, and `test/integration/rbac.integration.test.ts` proves the *database*
+    seeder sends the same matrix, and `test/integration/rbac.integration.test.ts` proves the _database_
     agrees cell for cell.
   - **"impersonation without reason → 400"** — three levels. `ImpersonationStartDto` requires a reason
     of at least 10 characters, so the global `ValidationPipe` refuses before a handler runs
     (`test/modules/identity/admin-users.test.ts`); `ImpersonationService.requireReasonLength` applies
-    `security.impersonation_reason_min_length`, which may only *raise* the floor; and
+    `security.impersonation_reason_min_length`, which may only _raise_ the floor; and
     `test/admin-routes.e2e.test.ts` asserts the published OpenAPI schema marks `reason` required with
     `minLength: 10`.
   - **"every admin mutation writes `admin_audit`"** — `RbacService.grant`/`revoke`,
@@ -1625,3 +1625,111 @@ sizes or storage outside src/theme.ts`. The guard was proved to fire by injectin
     code and tests.
   - Local Node is v22.20.0 against the pinned 24.20.0; `pnpm install` warns and succeeds. Unchanged
     since TASK-001.
+
+- [x] TASK-014 · 2026-09-08 · PLAN-1, PLAN-2 · 43 files (contracts, `modules/entitlement`, migration, docs) · unit 1826/1826 · integration 188/188 · coverage 91.26% statements / 82.21% branches
+
+  **Prompt:** P14 · **Commits:** `39eb9b8` feat(contracts): plans, the entitlement matrix and the can() client SDK, `d1476d6` feat(entitlement): plan tables, the can() resolver, @Requires and /me/can, plus the test and docs commits below.
+
+  **What shipped**
+
+  PDD §6's pipeline had five of its six steps already built and nothing calling
+  them in order. This prompt adds step 4 (the plan matrix), step 6 (quotas) and
+  `EntitlementResolver`, which runs the six — `flag → geo → mode → plan → role →
+quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
+  client SDK.
+
+  **Files touched**
+
+  - `packages/contracts/src/` — **new** `plans.ts` (the four PDD §5.2 tables' shapes,
+    `entitlementValueSchemaFor`, `mergeEntitlementValues`, `PLAN_CATALOGUE`),
+    **new** `entitlement-client.ts` (the SDK); edited `entitlement.ts`
+    (`ResolvedEntitlement`, `ResolvedMatrix`), `rbac.ts` (`permission.plan.read`
+    / `permission.plan.edit`), `config-keys.ts` (six `entitlement.*` / `quota.*`
+    keys), `index.ts`
+  - `packages/contracts/test/` — **new** `plans.test.ts`, `entitlement-client.test.ts`
+  - `apps/api/src/modules/entitlement/` — **new** `entitlement.constants.ts`,
+    `eligibility-registries.module.ts`, `entities/{plan,plan-entitlement,user-subscription,quota}.entity.ts`,
+    `matrix/{entitlement-cache,upgrade-path,entitlement-matrix.service,subscription-changed.listener}.ts`,
+    `quota/{quota-period,quota.service,quota.jobs,quota.scheduler,quota.processor}.ts`,
+    `can/{entitlement-context,entitlement-resolver.service,requires.guard,requires.decorator,entitlement.interceptor,entitlement.decorator,me-can.controller,dto/can.dto}.ts`,
+    `plans/{plan.service,admin-plans.controller,dto/plans.dto,seed/plan-defaults}.ts`;
+    rewritten `entitlement.module.ts` (now `forRoot({processors})`) and `README.md`
+  - `apps/api/src/` — **new** `migrations/1789000700000-CreatePlansAndQuotas.ts`;
+    edited `app.module.ts`, `api-worker.module.ts`, `infra/database/entity-registry.ts`,
+    `infra/database/scripts/seed.ts`, `infra/redis/redis.types.ts` (`RedisQuotaCounter`),
+    `modules/config/config.module.ts` (imports the registries module, not the dynamic one)
+  - `apps/api/test/` — **new** `modules/entitlement/{support/fakes,entitlement-resolver,entitlement-matrix,upgrade-path,quota-period,quota.service,quota.processor,requires.guard,me-can.controller,plan.service,plans.dto,admin-plans.controller,plan-defaults}.test.ts`
+    and `integration/entitlement.integration.test.ts`; edited `admin-routes.e2e.test.ts`,
+    `infra/port-compatibility.test.ts`, `vitest.config.ts`
+  - Docs — **new** `docs/adr/ADR-021-entitlements-and-quotas.md`; edited `docs/adr/README.md`,
+    `docs/JEIGER_PRD.md` (§12 questions 33–35 and their §12.1 rows)
+
+  **Acceptance criteria, executed**
+
+  ```
+  pnpm lint          10 tasks successful · oxlint 0 warnings 0 errors on 445 api files
+  pnpm typecheck     12 tasks successful
+  pnpm test          12 tasks successful · api 1826/1826 in 106 files · contracts 411/411 in 20
+  pnpm --filter api test:integration
+                     13 files, 188/188 under Testcontainers (Postgres, Redis, Cassandra,
+                     OpenSearch, MinIO); `entitlement.integration.test.ts` 29/29
+  pnpm --filter api test:cov
+                     Statements 91.26% · Branches 82.21% · Functions 92.39% · Lines 92.18%
+  ```
+
+  - **every deny reason and their order** — `entitlement-resolver.test.ts`, 29 tests. Each of the
+    six steps is made to fail together with every step below it; the test asserts both that the
+    earlier reason wins and that no later step was consulted, which is what makes step 6's position
+    load-bearing rather than incidental.
+  - **quota reset with fake timers** — `quota.service.test.ts`. `vi.setSystemTime` across a weekly
+    boundary refills the allowance with no job having run, because the period start is in the Redis
+    key; a second test asserts unused credit does _not_ carry over.
+  - **cache invalidation** — `entitlement-matrix.test.ts` (unit) and
+    `entitlement.integration.test.ts` (against a real Redis): a purchase made while the entry is
+    warm is invisible until `subscription.changed` drops it, and the entry carries a TTL ≤ 60s.
+  - **403 `{reason:'plan', upgradePath}` for a Free user** — `requires.guard.test.ts`, through a
+    real Nest router, the real exception filter and the real interceptor.
+
+  **Things worth knowing**
+
+  - **The entitlement matrix ships empty, and that is the decision of this prompt.** Feature map §29
+    names the fourteen plans and lists roughly forty capabilities the matrix must _cover_; it states
+    no cell, no allowance and no price. So `plans` seeds fourteen rows and `entitlements` seeds
+    **zero**, and every gated capability on a fresh database denies with reason `plan`. The
+    alternative — deriving six hundred cells from the tier ordering the plan names imply — would
+    ship answers to a product question as behaviour. Recorded as PRD §12 question 33, asserted by a
+    test in both the unit and the integration suite.
+  - **Consumers and businesses get a free tier; organizers do not.** `PLAN-1` names "Free" and
+    "Free page" and names no free organizer rung, so `defaultPlanSlug('organizer')` is `undefined`
+    and an organizer with no subscription resolves against no plan. Inventing one to make the shape
+    symmetrical would be inventing a product (PRD §12 question 35).
+  - **`EntitlementModule` becoming `forRoot({processors})` broke `ConfigModule`'s static import,
+    and `composition-roots.test.ts` is what would have caught it.** `ConfigModule` imported the
+    class for `GeoEligibilityRegistry`, and importing a dynamic module's bare class provides
+    nothing — `notification-worker`, which loads `ConfigModule` for `ConfigStore` alone, would not
+    have started. The registries now live in their own `@Global()` static
+    `EligibilityRegistriesModule`. This is the second time that exact failure mode has appeared;
+    the first was P12.
+  - **The DST arithmetic was wrong on the first draft and the tests caught it.**
+    `instantOfLocal` measured its correction against the _guess_ rather than the _target_, so the
+    second convergence pass applied the zone offset twice — four hours in New York, one in Berlin,
+    both in the direction that hands somebody an extra period. Four tests failed; the fix is one
+    line and the reason is now in the function's header.
+  - **`RolesGuard`'s refusal names nothing and `RequiresGuard`'s names its reason**, which is a
+    deliberate asymmetry rather than an inconsistency: an admin route's refusal is a map of the
+    internal surface to somebody who should not have one, while a consumer's `plan` denial is a
+    thing the product wants to tell them.
+  - **`consume` fails closed and `peek` fails open.** A consume is the mutation's gate — a quota
+    that stops applying during a Redis blip is not a quota. A peek only decides what a screen
+    renders, and the mutation behind the button re-runs the whole pipeline, so hiding every metered
+    control during a cache blip would be the worse outage.
+  - **`pnpm -r outdated` reported nothing at session start**, so no dependency was added or
+    upgraded; the module uses only packages already pinned.
+  - **`pnpm format:check` was already failing before this task and still is.** At `deac342` — P13's
+    final commit — Prettier reported **74** unformatted files, so CI's `quality` job (`ci.yml:108`)
+    has been red on that step since before P14. Every file this task touched is now formatted,
+    which happened to fix seventeen of them; **57 files it did not touch remain**, all from earlier
+    prompts. Reformatting them is one `pnpm format` away but is a 57-file diff unrelated to
+    `PLAN-1`/`PLAN-2`, so it is left for a commit of its own rather than folded in here.
+  - Local Node is v22.20.0 against the pinned 24.20.0; `pnpm install` warns and succeeds.
+    Unchanged since TASK-001.

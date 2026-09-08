@@ -594,9 +594,48 @@ Add/claim business → verify → add products → mark "available as venue" wit
    section verbs rather than stated anywhere, so a business owner reviewing them may want to move
    individual cells.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020)
+33. `PLAN-1` names fourteen plans and feature map §29 lists roughly forty capabilities the
+   entitlement matrix must cover — "unlimited likes, SuperSwipes/wk, Spotlights/wk, … Date Event,
+   RPS challenge, gifts, events per month". Neither states **which plan grants which capability**,
+   nor a single quota allowance, nor a price. What is the matrix? *(Raised by TASK-014 while
+   implementing `modules/entitlement`. Working answer in ADR-021: the seed writes the fourteen plan
+   rows and **zero `entitlements` rows**. A cell is an administrator decision written through the
+   plan builder — like `config` and `feature_flags` rows and unlike `roles`, which are upserted
+   from a catalogue because a role's permissions are a statement about the code rather than about
+   the business. The consequence is deliberate and asserted by a test: on a freshly migrated
+   database every gated capability denies with reason `plan`. Deriving six hundred cells from the
+   tier ordering the plan names imply, and inventing a dozen allowances, would ship answers to a
+   product question as behaviour — in the one table nobody re-reads once the product looks like it
+   works. **Still open:** every cell, every allowance and every price.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29) and `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32); keys are the PDD §21 configuration keys.
+34. Feature map §29 writes "SuperSwipes/**wk**" beside "events per **month**" and PDD §6 says
+   "quotas live in Redis with a weekly/daily reset scheduler", but no document says **when a period
+   begins** — which day a week starts on, or in whose timezone midnight falls. *(Raised by
+   TASK-014. Working answer in ADR-021: the cadence travels in the entitlement cell rather than
+   being global, so one key can be weekly and another monthly; the boundary is computed in
+   `quota.reset_timezone` (UTC, region-scoped) rather than the account's own zone, because two
+   replicas resolving one request must agree to the second and the account's local midnight is not
+   knowable without a profile read on every gated action; and the week begins on
+   `quota.week_starts_on` (Monday, region-scoped), which ISO-8601 fixes and `locale.date_format`
+   already follows. Both are config rows, so a market that wants local midnight or a Sunday week
+   gets one without a deploy.)*
+
+35. `PLAN-1` names a "Free" consumer plan and a "Free page" business plan, and PDD §5.3 makes
+   effective entitlements "the union of active plans + add-ons" — but a free tier is not something
+   anybody subscribes to, so what does an account with no `user_subscriptions` row hold? And the
+   organizer ladder is "Starter/Standard/Pro" with no free rung: what does an organizer with no
+   subscription hold? *(Raised by TASK-014. Working answer in ADR-021: `plans.is_default` marks the
+   tier every account of an audience holds without a row, with a partial unique index allowing
+   exactly one per audience — a column rather than a magic slug, because "Free" is a name product
+   may change, and a column rather than a row per user, because a row per user for a plan nobody
+   bought is millions of rows encoding a constant. Consumers and businesses get one; **organizers
+   get none**, because the documents name none, so an organizer with no subscription is entitled to
+   nothing beyond the ungated. Inventing a free organizer tier to make the shape symmetrical would
+   be inventing a product.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -635,6 +674,10 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 30 | **Derived, and only where the key's audience is exclusively `business`.** Each permission carries `gates: FeatureKey[]`, populated for the ten dashboard capabilities a named team member exercises (`ads.campaigns`, `masonry.featured.buy`, `portfolio`, `raq`, `reservations`, `kiosk`, `receptionist`, `menu_vision`, `licenses`, `highlights`) and empty everywhere else. `can()` step 5 allows any key no permission gates, and holding **any one** gating permission is enough. | `PERMISSIONS[].gates` (`packages/contracts/src/rbac.ts`) + ADR-020 |
 | 31 | **`geo`, and the age fails closed until P18.** An age restriction is a pre-plan availability rule, which is what the client renders `geo` as — hide the control rather than offer an upgrade. `eligibility_rules` ships **empty**, a `deny` rule wins over an `allow` one, and a `deny` rule whose dimension the caller cannot answer still denies. | `eligibility_rules`; `GeoEligibilityRegistry` + ADR-020 |
 | 32 | **Not a strict nesting.** Owner ⊇ Administrator ⊇ Manager, with Marketing, Customer Service, Restaurant Host and Analyst as specialists below Manager, and Billing Only as a subset of Owner alone. Billing separates Owner from Administrator, because §38 gives "Billing Only" its own rung. The Read-only Auditor is **derived** as every internal permission that changes nothing, so a mutating permission added later is already outside it. | `ROLES` (`packages/contracts/src/rbac.ts`) + ADR-020 |
+
+| 33 | **Nothing is seeded.** Fourteen plan rows, zero `entitlements` rows: a cell is an administrator decision, like a `config` or `feature_flags` row and unlike `roles`. On a fresh database every gated capability denies with reason `plan`, which is the reversible direction and is asserted by a test. **Still open:** every cell, every allowance, every price. | `entitlements` (empty) + ADR-021 |
+| 34 | **The cadence is per cell; the boundary is configured, not local.** A grant carries its own `daily \| weekly \| monthly` period. Boundaries are computed in `quota.reset_timezone = 'UTC'` and weeks begin on `quota.week_starts_on = 'monday'`, both region-scoped, so a market that wants local midnight or a Sunday week gets one without a deploy. | `quota.reset_timezone`, `quota.week_starts_on` + ADR-021 |
+| 35 | **A column, and only two audiences have one.** `plans.is_default` with a partial unique index per audience; consumers get "Free", businesses get "Free page", **organizers get none** because the documents name none. An organizer with no subscription is entitled to nothing beyond the ungated. | `plans.is_default` + ADR-021 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 

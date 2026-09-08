@@ -138,10 +138,9 @@ export default defineConfig({
         // Domain module folders are empty stubs until their own prompts.
         // `config` (P07, plus P13's RBAC engine and eligibility rules), `flags`
         // (P08), `notification` (P09), `identity` (P10–P13), `entitlement`
-        // (P11's mode registry and P13's geo registry), `profile` (P11's Date
-        // Mode slice) and `business` (P13's team surface) are implemented and
-        // are measured; the rest are removed from this list by the prompt that
-        // fills them.
+        // (P14, in full), `profile` (P11's Date Mode slice) and `business`
+        // (P13's team surface) are implemented and are measured; the rest are
+        // removed from this list by the prompt that fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',

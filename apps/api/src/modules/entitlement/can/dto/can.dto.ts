@@ -28,7 +28,9 @@ import {
 @ValidatorConstraint({ name: 'isFeatureKeyList' })
 export class IsFeatureKeyListConstraint implements ValidatorConstraintInterface {
   validate(value: unknown): boolean {
-    return Array.isArray(value) && value.every((key) => typeof key === 'string' && isFeatureKey(key));
+    return (
+      Array.isArray(value) && value.every((key) => typeof key === 'string' && isFeatureKey(key))
+    );
   }
 
   defaultMessage(args: ValidationArguments): string {

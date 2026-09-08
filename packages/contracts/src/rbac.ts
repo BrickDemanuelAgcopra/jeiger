@@ -399,12 +399,12 @@ const internalPermissions = [
      * decides who may reach a capability at all, so the two answer to different
      * consoles and a later prompt may well split the roles that hold them.
      */
-    description:
-      'Create and edit plans, write the entitlement matrix, and set quota allowances.',
+    description: 'Create and edit plans, write the entitlement matrix, and set quota allowances.',
     mutating: true,
     scopes: INTERNAL,
     gates: [],
-    source: 'Feature map §29 ("Plan builder … Feature-to-plan mapping, quotas"); PRD PLAN-1, PLAN-2',
+    source:
+      'Feature map §29 ("Plan builder … Feature-to-plan mapping, quotas"); PRD PLAN-1, PLAN-2',
   }),
   permission({
     key: 'permission.refund.issue',
