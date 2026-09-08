@@ -9,7 +9,8 @@
 
 import { z } from 'zod';
 import { FeatureKeySchema } from './feature-keys.js';
-import { IsoDateTimeSchema } from './primitives.js';
+import { QuotaPeriodSchema } from './plans.js';
+import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /**
  * Why a capability was denied — the six pipeline stages of PDD §6, in the
@@ -103,3 +104,57 @@ export const CanResponseSchema = z
   })
   .strict();
 export type CanResponse = z.infer<typeof CanResponseSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Step 4's own answer — what `entitlements.resolve(userId, key)` returns
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * One capability, resolved against every plan the account holds.
+ *
+ * This is the *input* to steps 5 and 6, not the wire contract: PDD §6 writes
+ * `const ent = await entitlements.resolve(…)` and then reads `ent.granted`,
+ * `ent.upgradePath`, `ent.limit` and `ent.resetsAt` from it. `Decision` above
+ * is what the caller finally sees.
+ *
+ * It is a schema rather than a bare interface because the resolved *matrix* is
+ * what the Redis cache holds, and a cache entry written by an older deployment
+ * is a wire contract between two versions of this codebase — re-validated on
+ * read, exactly as `FlagRecord` is.
+ *
+ * `limit` is `null` for an unmetered grant and for a `boolean` key; `period` is
+ * non-null only for a `quota` key, which is what tells step 6 whether there is
+ * anything to consume.
+ */
+export const ResolvedEntitlementSchema = z
+  .object({
+    granted: z.boolean(),
+    limit: z.int().nonnegative().nullable(),
+    period: QuotaPeriodSchema.nullable(),
+    /** The plans that contributed the grant. Carried for the admin console and the logs. */
+    planIds: z.array(IdSchema),
+  })
+  .strict();
+export type ResolvedEntitlement = z.infer<typeof ResolvedEntitlementSchema>;
+
+/**
+ * Every capability an account holds, as one cached object.
+ *
+ * The *matrix* is cached, never a `Decision`: a decision also depends on the
+ * caller's country, mode and quota state, so caching it would be one entry per
+ * (user, country, mode, …) shape and impossible to invalidate precisely. The
+ * same reasoning `flag-cache.ts` gives for caching a flag's record rather than
+ * its evaluation.
+ *
+ * Keys the account has no grant for are absent rather than present-and-false,
+ * so an entry stays small for the overwhelming majority of accounts.
+ */
+export const ResolvedMatrixSchema = z
+  .object({
+    planIds: z.array(IdSchema),
+    grants: z.partialRecord(FeatureKeySchema, ResolvedEntitlementSchema),
+  })
+  .strict();
+export type ResolvedMatrix = z.infer<typeof ResolvedMatrixSchema>;

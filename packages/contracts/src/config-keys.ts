@@ -1439,6 +1439,113 @@ const privacyKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * PLAN-2 — the entitlement pipeline's own rules (P14 · TASK-014)
+ *
+ * None of these is a *product* decision: they are the operational knobs of the
+ * PDD §6 pipeline — how long a resolved matrix may be stale, when the quota
+ * period boundary falls, and when the two maintenance jobs run. The product
+ * decisions (which plan grants what, how many SuperSwipes a week) are
+ * `entitlements` rows an administrator writes, not keys, which is why nothing
+ * of that kind appears here. See PRD §12 question 33.
+ * ---------------------------------------------------------------------------
+ */
+
+const entitlementKeys = [
+  define({
+    key: 'entitlement.cache_ttl_seconds',
+    schema: z.int().min(1).max(60),
+    // PDD §6 says the resolved entitlement is "cached in Redis, invalidated on
+    // plan change", and the P14 prompt caps it at 60 seconds. The cap is in the
+    // *schema* rather than only in the default: invalidation on
+    // `subscription.changed` is the mechanism that matters, and this TTL is the
+    // bound on how wrong the cache can be when that message is lost. An
+    // administrator may shorten it; nobody may lengthen it past the ceiling the
+    // design document sets.
+    default: 60,
+    scope: 'global',
+    source: 'PDD §6 ("cached in Redis, invalidated on plan change"); P14 prompt ("TTL ≤60s")',
+    description:
+      'How long a resolved entitlement matrix is reused before it is read again. The ceiling on ' +
+      'how stale a capability can be when a subscription.changed message is lost.',
+  }),
+  define({
+    key: 'quota.week_starts_on',
+    schema: z.enum(['monday', 'sunday']),
+    // Monday. ISO-8601 says so, `date_format` already defaults to the ISO form,
+    // and a "SuperSwipes/wk" allowance has to refill on a day both the server
+    // and the screen that shows "resets Monday" agree on. Region-scoped,
+    // because the answer genuinely differs by market. Recorded as PRD §12
+    // question 34.
+    default: 'monday',
+    scope: 'region',
+    source: 'Feature map §29 ("SuperSwipes/wk"); ISO-8601 — ADR-021 default',
+    description: 'Which day a weekly quota period begins on, in the account’s region.',
+  }),
+  define({
+    key: 'quota.reset_timezone',
+    schema: z.string().min(3).max(64),
+    // UTC, and it is the *boundary* timezone rather than a display one: two
+    // replicas computing a period start must agree to the second, and the
+    // account's local midnight is not something the resolver can know without
+    // a profile read on every gated action.
+    default: 'UTC',
+    scope: 'region',
+    source: 'ADR-021; the timezone half of every quota period boundary',
+    description:
+      'IANA timezone the daily, weekly and monthly quota boundaries are computed in.',
+  }),
+  define({
+    key: 'quota.reset_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Ten past midnight, so the sweep runs *after* the boundary it is rolling
+    // rather than racing it. It rolls the durable `quotas` rows; the Redis
+    // counters need no sweep at all, because their key embeds the period start
+    // and a new period is a key that does not exist yet. This job is therefore
+    // never on the correctness path — which is the property that lets it run
+    // once a day rather than at every timezone's midnight.
+    default: '10 0 * * *',
+    scope: 'global',
+    source: 'PDD §6 ("quotas live in Redis with a weekly/daily reset scheduler") — ADR-021 default',
+    description:
+      'When the quota reset sweep rolls expired quotas rows to the next period, as a cron ' +
+      'pattern in quota.reset_timezone.',
+  }),
+  define({
+    key: 'quota.reconcile_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // 03:30 UTC — nightly, as CLAUDE.md requires, and half an hour after the
+    // erasure sweep so the two heaviest scheduled jobs do not contend for the
+    // same connections.
+    default: '30 3 * * *',
+    scope: 'global',
+    source: 'PDD §6 ("the durable copy in quotas is reconciled nightly"); CLAUDE.md — ADR-021',
+    description:
+      'When the nightly reconciliation copies Redis quota counters into the quotas table.',
+  }),
+  define({
+    key: 'quota.reconcile_batch_size',
+    schema: z.int().min(1).max(10_000),
+    // 500 rows per run, re-enqueuing while there is more — the shape
+    // `privacy.erasure_batch_size` uses, at a larger number because a
+    // reconciliation row is one Redis GET and one upsert rather than a delete
+    // across four stores.
+    default: 500,
+    scope: 'global',
+    source: 'ADR-021; mirrors privacy.erasure_batch_size',
+    description: 'How many quotas rows one reconciliation run processes before re-enqueuing.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 export const CONFIG_KEYS = [
   ...rpsKeys,
@@ -1464,6 +1571,7 @@ export const CONFIG_KEYS = [
   ...securityKeys,
   ...mfaKeys,
   ...privacyKeys,
+  ...entitlementKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

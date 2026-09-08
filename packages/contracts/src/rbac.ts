@@ -380,6 +380,33 @@ const internalPermissions = [
     source: 'Feature map §28, §39; §38 role "Finance/Billing"',
   }),
   permission({
+    key: 'permission.plan.read',
+    label: 'Read the plan builder',
+    description:
+      'Plans, the entitlement matrix, quotas and pricing, read-only — feature map §40 ' +
+      '"Subscriptions → Plans / Entitlements / Quotas".',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §29, §40; PRD PLAN-1',
+  }),
+  permission({
+    key: 'permission.plan.edit',
+    label: 'Edit plans and entitlements',
+    /*
+     * Separate from `permission.finance.manage` even though Finance/Billing
+     * holds both. A fee schedule prices one transaction; an entitlement cell
+     * decides who may reach a capability at all, so the two answer to different
+     * consoles and a later prompt may well split the roles that hold them.
+     */
+    description:
+      'Create and edit plans, write the entitlement matrix, and set quota allowances.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §29 ("Plan builder … Feature-to-plan mapping, quotas"); PRD PLAN-1, PLAN-2',
+  }),
+  permission({
     key: 'permission.refund.issue',
     label: 'Issue a refund',
     description: 'Return money on a transaction from the support or finance console.',
@@ -829,9 +856,11 @@ const internalRoles = [
       'permission.admin.access',
       'permission.finance.manage',
       'permission.refund.issue',
+      'permission.plan.read',
+      'permission.plan.edit',
       'permission.analytics.view',
     ],
-    source: 'Feature map §38; §28, §39',
+    source: 'Feature map §38; §28, §39; §29 (the plan builder)',
   }),
   role({
     key: 'community_manager',
