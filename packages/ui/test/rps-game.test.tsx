@@ -258,7 +258,9 @@ describe('RpsArena2D — the pick window (RPS-3)', () => {
   it('counts down to the server deadline, not from a local start', () => {
     // `cycleClosing` closes sixty seconds after RPS_NOW.
     render(arena(cycleClosing));
-    expect(screen.getByRole('timer')).toHaveAccessibleName('01:00 remaining in the to commit');
+    // The caption is a verb phrase, so the announcement is its own sentence
+    // rather than "remaining in the to commit".
+    expect(screen.getByRole('timer')).toHaveAccessibleName('01:00 left to commit your pick');
   });
 
   it('starts no timer of its own', () => {

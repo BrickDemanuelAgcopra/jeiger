@@ -12970,7 +12970,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
         class="relative flex flex-1 flex-col items-center justify-center gap-5 p-4"
       >
         <div
-          aria-label="25:20 remaining in the to commit"
+          aria-label="25:20 left to commit your pick"
           aria-live="polite"
           class="relative grid place-items-center"
           data-slot="countdown-ring"
@@ -13475,7 +13475,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
         class="relative flex flex-1 flex-col items-center justify-center gap-5 p-4"
       >
         <div
-          aria-label="01:00 remaining in the to commit"
+          aria-label="01:00 left to commit your pick"
           aria-live="polite"
           class="relative grid place-items-center"
           data-slot="countdown-ring"
@@ -13995,7 +13995,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
         class="relative flex flex-1 flex-col items-center justify-center gap-5 p-4"
       >
         <div
-          aria-label="25:20 remaining in the to commit"
+          aria-label="25:20 left to commit your pick"
           aria-live="polite"
           class="relative grid place-items-center"
           data-slot="countdown-ring"
@@ -17136,7 +17136,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
         class="relative flex flex-1 flex-col items-center justify-center gap-5 p-4"
       >
         <div
-          aria-label="25:20 remaining in the to commit"
+          aria-label="25:20 left to commit your pick"
           aria-live="polite"
           class="relative grid place-items-center"
           data-slot="countdown-ring"

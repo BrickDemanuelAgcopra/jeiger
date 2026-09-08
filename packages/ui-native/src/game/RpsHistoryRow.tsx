@@ -1,5 +1,5 @@
 import type { RpsCycleResult, RpsViewState } from '@jeiger/contracts';
-import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
 import { Avatar } from '../core/Avatar';
@@ -38,13 +38,19 @@ export function RpsHistoryRow({ state, when, onPress, style, testID }: RpsHistor
   const outcome = outcomeOf(state);
   const money = moneyLine(state, outcome);
 
+  // A `Pressable` rather than a `View` with `onTouchEnd`: a raw touch handler
+  // fires on any lift inside the row, does not respond to a screen reader's
+  // activation, and gives no pressed state. `Pressable` is the only thing that
+  // makes `accessibilityRole="button"` true.
+  const Row = onPress ? Pressable : View;
+
   return (
-    <View
+    <Row
       testID={testID}
       accessible
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={accessibleLabel(state, outcome, money, when)}
-      onTouchEnd={onPress}
+      onPress={onPress}
       style={[
         {
           flexDirection: 'row',
@@ -113,7 +119,7 @@ export function RpsHistoryRow({ state, when, onPress, style, testID }: RpsHistor
           {outcome}
         </Badge>
       </View>
-    </View>
+    </Row>
   );
 }
 

@@ -138,6 +138,7 @@ export function RpsArena2D({
               total={cycleSeconds}
               remaining={remaining ?? 0}
               label="to commit"
+              announce="left to commit your pick"
               data-testid="rps-ring"
             />
             <fieldset className="m-0 flex gap-3 border-0 p-0">

@@ -150,6 +150,7 @@ export function RpsArena2D({
               total={cycleSeconds}
               remaining={remaining ?? 0}
               label="to commit"
+              announce="left to commit your pick"
               testID={id('ring')}
             />
             <View style={{ flexDirection: 'row', gap: theme.space[3] }}>

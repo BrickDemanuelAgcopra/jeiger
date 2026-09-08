@@ -10,6 +10,15 @@ export interface CountdownRingProps extends Omit<React.ComponentProps<'div'>, 'c
   tone?: 'ember' | 'uv';
   /** Caption under the clock. `null` hides it. */
   label?: string | null;
+  /**
+   * What the timer announces, if the caption does not compose into a sentence.
+   *
+   * The default is "{clock} remaining in the {label}", which reads correctly for
+   * a noun phrase ("the pick window", "the grace period") and badly for the
+   * design's own verb-phrase captions ("in the to commit"). The clock is
+   * prepended either way, so a caller supplies only the tail.
+   */
+  announce?: string;
 }
 
 /** Below this fraction the ring turns danger — the last tenth of the window. */
@@ -37,6 +46,7 @@ export function CountdownRing({
   stroke = 8,
   tone = 'ember',
   label = 'pick window',
+  announce,
   className,
   ...props
 }: CountdownRingProps) {
@@ -56,7 +66,7 @@ export function CountdownRing({
       data-slot="countdown-ring"
       role="timer"
       aria-live="polite"
-      aria-label={`${clock} remaining${label ? ` in the ${label}` : ''}`}
+      aria-label={`${clock} ${announce ?? (label ? `remaining in the ${label}` : 'remaining')}`}
       className={cn('relative grid place-items-center', className)}
       style={{ width: size, height: size }}
       {...props}

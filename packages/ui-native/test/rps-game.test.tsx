@@ -238,7 +238,9 @@ describe('RpsArena2D — the pick window (RPS-3)', () => {
         now={RPS_NOW}
       />,
     );
-    expect(screen.getByTestId('rps-ring').props.accessibilityLabel).toContain('01:00');
+    expect(screen.getByTestId('rps-ring').props.accessibilityLabel).toBe(
+      '01:00 left to commit your pick',
+    );
   });
 
   it('starts no timer of its own', async () => {
@@ -542,6 +544,22 @@ describe('RpsHistoryRow (RPS-7)', () => {
     await renderThemed(<RpsHistoryRow state={cancelled} testID="row" />);
     expect(screen.queryByText('+$72.00')).toBeNull();
     expect(screen.queryByText('−$72.00')).toBeNull();
+  });
+
+  it('is a real Pressable when it has an action, so a reader can activate it', async () => {
+    const opened: string[] = [];
+    await renderThemed(
+      <RpsHistoryRow
+        state={matchWon}
+        when="18 Sep"
+        onPress={() => opened.push('open')}
+        testID="row"
+      />,
+    );
+    const row = screen.getByTestId('row');
+    expect(row.props.accessibilityRole).toBe('button');
+    await fireEvent.press(row);
+    expect(opened).toStrictEqual(['open']);
   });
 
   it('puts the whole row in one accessible name', async () => {

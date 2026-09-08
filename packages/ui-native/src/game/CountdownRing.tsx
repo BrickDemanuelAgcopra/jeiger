@@ -13,6 +13,15 @@ export interface CountdownRingProps {
   tone?: 'ember' | 'uv';
   /** Caption under the clock. `null` hides it. */
   label?: string | null;
+  /**
+   * What the timer announces, if the caption does not compose into a sentence.
+   *
+   * The default is "{clock} remaining in the {label}", which reads correctly for
+   * a noun phrase ("the pick window", "the grace period") and badly for the
+   * design's own verb-phrase captions ("in the to commit"). The clock is
+   * prepended either way, so a caller supplies only the tail.
+   */
+  announce?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -39,6 +48,7 @@ export function CountdownRing({
   stroke = 8,
   tone = 'ember',
   label = 'pick window',
+  announce,
   style,
   testID,
 }: CountdownRingProps) {
@@ -65,7 +75,7 @@ export function CountdownRing({
       accessible
       accessibilityRole="timer"
       accessibilityLiveRegion="polite"
-      accessibilityLabel={`${clock} remaining${label ? ` in the ${label}` : ''}`}
+      accessibilityLabel={`${clock} ${announce ?? (label ? `remaining in the ${label}` : 'remaining')}`}
       style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}
     >
       <Svg
