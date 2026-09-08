@@ -53,11 +53,24 @@ export class CreateProbeTable1788000000000 {
 }
 `;
 
+/**
+ * PostGIS's own catalogue, which lives in `public` alongside the application's
+ * tables.
+ *
+ * Excluded because these assertions are about what a *migration* creates, and
+ * the extension is installed by the superuser at database init
+ * (`infra/local/init/postgres/01-extensions.sql`) — it is present on every real
+ * deployment and on any test run that has already touched
+ * `geo.integration.test.ts`, and absent otherwise. Counting it would make the
+ * suite's answer depend on file order.
+ */
+const POSTGIS_CATALOGUE = new Set(['geography_columns', 'geometry_columns', 'spatial_ref_sys']);
+
 async function tableNames(dataSource: DataSource): Promise<string[]> {
   const rows: { table_name: string }[] = await dataSource.query(
     "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
   );
-  return rows.map((row) => row.table_name);
+  return rows.map((row) => row.table_name).filter((name) => !POSTGIS_CATALOGUE.has(name));
 }
 
 describe('database migrations', () => {

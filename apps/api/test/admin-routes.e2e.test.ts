@@ -142,6 +142,9 @@ describe('the admin surface', () => {
         'AdminDataRequestsController',
         'AdminUsersController',
         'AdminPlansController',
+        'AdminLocationsController',
+        'AdminGeoRulesController',
+        'AdminServiceAreasController',
       ]),
     );
   });
