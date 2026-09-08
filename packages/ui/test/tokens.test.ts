@@ -111,6 +111,10 @@ describe('every utility the source names resolves', () => {
       'jg-tilt',
       'jg-aspect',
       'jg-card-scrim',
+      'jg-arena-grid',
+      'jg-arena-horizon',
+      'jg-arena-uv',
+      'jg-tile-shadow',
       'jg-placeholder',
       'jg-price',
       'jg-stretched',
@@ -140,10 +144,19 @@ describe('every utility the source names resolves', () => {
 
     /**
      * Kebab-case string literals that are domain vocabulary, not classes. Each
-     * is a member of a typed union, so a typo in one of these is a compile
-     * error already — a stronger guarantee than this test gives.
+     * is a member of a typed union or a declared prop name, so a typo in one of
+     * these is a compile error already — a stronger guarantee than this test
+     * gives. `wifi-off` is an `IconName`, `fifty-fifty` an RPS history outcome,
+     * and `data-testid` a prop key that the optional-marker `?:` keeps out of
+     * the object-key lookahead above.
      */
-    const DOMAIN_LITERALS = new Set(['create-meetup-event', 'create-date-event']);
+    const DOMAIN_LITERALS = new Set([
+      'create-meetup-event',
+      'create-date-event',
+      'wifi-off',
+      'fifty-fifty',
+      'data-testid',
+    ]);
 
     const candidates = new Set<string>();
     const utilityish =

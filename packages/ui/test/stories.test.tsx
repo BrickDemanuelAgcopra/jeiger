@@ -9,6 +9,7 @@ import * as core from '../src/stories/core.stories.js';
 import * as events from '../src/stories/events.stories.js';
 import * as feed from '../src/stories/feed.stories.js';
 import * as forms from '../src/stories/forms.stories.js';
+import * as rps from '../src/stories/rps.stories.js';
 import * as tokens from '../src/stories/tokens.stories.js';
 
 /**
@@ -33,6 +34,7 @@ const suites = {
   'Core/Forms': forms,
   'Feed/Discovery': feed,
   'Events/Cost sharing and invitations': events,
+  'Game/Rock-Paper-Scissors': rps,
   'Kits/Consumer web': consumerWebKit,
 } as const;
 

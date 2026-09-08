@@ -17,6 +17,10 @@
       "types": "./dist/fixtures/consumer-kit.d.ts",
       "default": "./dist/fixtures/consumer-kit.js"
     },
+    "./fixtures/rps": {
+      "types": "./dist/fixtures/rps.d.ts",
+      "default": "./dist/fixtures/rps.js"
+    },
     "./styles.css": "./src/styles/tokens.css",
     "./package.json": "./package.json"
   },

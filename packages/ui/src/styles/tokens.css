@@ -294,6 +294,58 @@ a:hover {
   outline-offset: 2px;
 }
 
+/* --- RPS arena (PDD §9.3) --------------------------------------------------
+ * The recession is the one effect in the system that cannot be a utility on an
+ * element: it is two repeating gradients under a 3D transform, masked into the
+ * horizon. The imported kit writes it inline at every call site; here it is one
+ * rule per tone, and its colours are still `--color-brand` / `--color-uv`, so
+ * it flips with the theme like everything else.
+ *
+ * `packages/ui-native/src/game/ArenaFloor.tsx` draws the same floor as SVG
+ * lines, because React Native has no background image, no repeating gradient
+ * and no mask.
+ */
+.jg-arena-grid {
+  --jg-arena-line: var(--color-brand);
+  background-image:
+    linear-gradient(color-mix(in oklch, var(--jg-arena-line) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      color-mix(in oklch, var(--jg-arena-line) 20%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 3rem 3rem;
+  transform: perspective(31.25rem) rotateX(62deg);
+  transform-origin: top;
+  mask-image: linear-gradient(180deg, oklch(0 0 0 / 0.8), transparent);
+}
+
+.jg-arena-horizon {
+  --jg-arena-line: var(--color-brand);
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--jg-arena-line) 70%, transparent),
+    transparent
+  );
+}
+
+/* The UV skin. One custom property, so a third tone is one more rule. */
+.jg-arena-uv {
+  --jg-arena-line: var(--color-uv);
+}
+
+/*
+ * The extruded shadow face under an RPS tile.
+ *
+ * Theme-independent black, like `.jg-card-scrim`: the tile is lit by the arena,
+ * not by the surface it sits on. `packages/ui-native/src/theme.ts` carries the
+ * same value as `tileShadowFace`.
+ */
+.jg-tile-shadow {
+  background: oklch(0 0 0 / 0.45);
+}
+
 /* --- Focus ----------------------------------------------------------------
  * A visible focus indicator on anything focusable that has not styled its own
  * (WCAG 2.4.7). Components use `focus-visible:ring-*`; this is the floor.

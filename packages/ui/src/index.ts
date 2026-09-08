@@ -182,6 +182,25 @@ export {
 } from './components/counter-proposal-panel.js';
 export { InvitationOutcome, type InvitationOutcomeProps } from './components/invitation-outcome.js';
 
+/* --- Game — Rock-Paper-Scissors (PDD §9, feature map §13) ----------------- */
+
+export { CountdownRing, type CountdownRingProps } from './game/countdown-ring.js';
+export { RpsHand, type RpsHandProps } from './game/rps-hand.js';
+export { MechGlyph, type MechGlyphProps } from './game/mech-glyph.js';
+export { ArenaFloor, type ArenaFloorProps, type ArenaTone } from './game/arena-floor.js';
+export { RpsHud, type RpsHudProps } from './game/rps-hud.js';
+export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/rps-arena-2d.js';
+export { RpsChallengeCard, type RpsChallengeCardProps } from './game/rps-challenge-card.js';
+export { RpsResultSheet, type RpsResultSheetProps } from './game/rps-result-sheet.js';
+export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/rps-fallback-notice.js';
+export { RpsHistoryRow, type RpsHistoryRowProps } from './game/rps-history-row.js';
+export {
+  useRpsSender,
+  type RpsIntent,
+  type RpsMessageComposer,
+  type RpsSender,
+} from './game/messages.js';
+
 /* --- Data display -------------------------------------------------------- */
 
 export {
