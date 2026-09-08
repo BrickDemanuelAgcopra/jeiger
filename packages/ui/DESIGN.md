@@ -182,14 +182,15 @@ that hid a control based on a plan would be the client-side plan conditional CLA
 
 ### Feature-map surfaces
 
-| Section                               | Components                                                                                                                                      |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **§5** Search & discovery             | `SearchBar` `FilterBar` `Tag` `BusinessCard`                                                                                                    |
-| **§6** Masonry home feed              | `MasonryGrid` `ProductCard` (Share · Visit Site · meatball → Like, Wishlist, Rate, Gift this, Create Event ▸ Meetup / Date) `AppHeader` `Badge` |
-| **§9** Business detail & result cards | `BusinessCard` `Card` `Badge` `Avatar`                                                                                                          |
-| **§11** Unified event engine          | `EventCard` `Badge state=` (the six-state machine) `Tabs` (Meetup / Date)                                                                       |
-| **§12** Cost sharing & invitations    | `CostShareTable` `RadioGroup` `InvitationSummary` `InvitationDecisionBar` `CounterProposalPanel` `InvitationOutcome`                            |
-| **§38** Central Settings              | the `--jeiger-*` override layer; `Wordmark`                                                                                                     |
+| Section                               | Components                                                                                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **§5** Search & discovery             | `SearchBar` `FilterBar` `Tag` `BusinessCard`                                                                                                                         |
+| **§6** Masonry home feed              | `MasonryGrid` `ProductCard` (Share · Visit Site · meatball → Like, Wishlist, Rate, Gift this, Create Event ▸ Meetup / Date) `AppHeader` `Badge`                      |
+| **§9** Business detail & result cards | `BusinessCard` `Card` `Badge` `Avatar`                                                                                                                               |
+| **§11** Unified event engine          | `EventCard` `Badge state=` (the six-state machine) `Tabs` (Meetup / Date)                                                                                            |
+| **§12** Cost sharing & invitations    | `CostShareTable` `RadioGroup` `InvitationSummary` `InvitationDecisionBar` `CounterProposalPanel` `InvitationOutcome`                                                 |
+| **§13** Rock-Paper-Scissors           | `src/game/*` — `RpsHud` `RpsArena2D` `RpsHand` `CountdownRing` `MechGlyph` `ArenaFloor` `RpsChallengeCard` `RpsResultSheet` `RpsFallbackNotice` `RpsHistoryRow` (§7) |
+| **§38** Central Settings              | the `--jeiger-*` override layer; `Wordmark`                                                                                                                          |
 
 ---
 
@@ -247,3 +248,47 @@ addon, which runs against the compiled CSS.
 
 `build-storybook` is the only place this package's CSS is actually compiled — `packages/ui` ships source
 and the consuming app runs Tailwind — so it is the check that the stories' own classes resolve.
+
+---
+
+## 7. The game layer (P12b · TASK-012b)
+
+`src/game/` is the Rock-Paper-Scissors design (PDD §9, feature map §13), imported from
+`ui_kits/rps-flow` and `ui_kits/rps-game` in the Claude Design project. It is the web half of
+`packages/ui-native/src/game/`: **the same component names and the same props**, so P62's
+`rps.render_mode = "2d"` fallback and P63's are one design rather than two.
+
+`packages/ui-native/DESIGN.md` §7 carries the full screen → state-machine mapping, the three states
+the imported design does not contain (PRD §12 questions 27–29), and the table of deliberate
+platform differences. What follows is only what is specific to the web.
+
+### It renders; it does not decide
+
+Every component takes an `RpsViewState` from `@jeiger/contracts` and emits only an
+`RpsClientMessage`. `test/rps-purity.test.ts` reads the source and fails on any networking import,
+any map from one hand to another, and any comparison of the two picks — the `RPS-6` rule, which no
+type and no per-component test can express. `now` is a prop and nothing here starts a timer.
+
+### Three web-specific choices
+
+- **The pick tiles are real radios.** `<input type="radio" class="sr-only">` inside a `<fieldset>`,
+  the tile art as the label. One choice among three is what a radio group _is_, and using the real
+  control means the browser supplies arrow-key roving focus, the "3 of 3" announcement and the
+  tab-stop semantics rather than this package reimplementing them and getting one subtly wrong.
+  (jsdom does not implement radio arrow-key navigation, so the unit tests cover focus and selection;
+  the arrow keys themselves are exercised in P62's Playwright run.)
+- **The arena floor lives in `styles/tokens.css`.** `.jg-arena-grid` and `.jg-arena-horizon` are two
+  repeating gradients under a `perspective() rotateX()` with a mask — the imported kit's own
+  recipe, and a multi-declaration effect rather than a utility, so it sits beside `.jg-card-scrim`
+  for the same reason. Writing it inline would put a length and a colour back into a component and
+  fail `tokens.test.ts`. Its colours are still `--color-brand` / `--color-uv`; `.jg-arena-uv` swaps
+  which. `.jg-tile-shadow` is theme-independent black, like the card scrim.
+- **Reduced motion needs no prop.** The preset zeroes every duration token inside
+  `prefers-reduced-motion`, and the orbit carries `motion-reduce:animate-none`. The native side
+  takes a `reducedMotion` prop only because React Native has no media queries.
+
+### Stories
+
+`src/stories/rps.stories.tsx` has one story per state in the inventory, driven by
+`src/fixtures/rps.ts` — fixed timestamps, never `Date.now()`, so a countdown snapshot is
+reproducible. `stories.test.tsx` snapshots and axe-audits all of them.

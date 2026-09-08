@@ -308,7 +308,10 @@ a:hover {
 .jg-arena-grid {
   --jg-arena-line: var(--color-brand);
   background-image:
-    linear-gradient(color-mix(in oklch, var(--jg-arena-line) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(
+      color-mix(in oklch, var(--jg-arena-line) 20%, transparent) 1px,
+      transparent 1px
+    ),
     linear-gradient(
       90deg,
       color-mix(in oklch, var(--jg-arena-line) 20%, transparent) 1px,

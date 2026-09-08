@@ -532,9 +532,36 @@ Add/claim business → verify → add products → mark "available as venue" wit
    than a gap that looks like a bug. **Still open:** which jurisdictions get a `true` row, which is
    a legal decision rather than an engineering one.)*
 
+27. PDD §9.2 says that when the game server is unavailable for `rps.outage_grace_minutes` the event
+   falls back to scheme `FIFTY_FIFTY` "so event confirmation never blocks", but no document says what
+   the players are shown once that has happened, or whether either of them can dispute it. The
+   imported design draws only the *grace period* — "paused for 60 minutes, resumes automatically" —
+   and has no screen for the fallback having actually been applied. *(Raised by TASK-012b while
+   importing the RPS design. Working answer in ADR-012 §5: `RpsFallbackNotice` renders both states,
+   keyed on whether `closesAt` is still set, with PDD §9.2's own wording — a running clock says "hold
+   on", a null one says "the cost is split fifty-fifty". **Still open:** whether a player may contest
+   an applied fallback, which is the same question as §12 question 2 for a disputed RPS charge.)*
+
+28. `RPS-4` requires "countdown reminders (e.g., T-10, T-1)" and PDD §21 catalogues
+   `rps.reminders = [10, 1]`, but both describe **outbound** notifications. No document says whether
+   the game surface itself changes at those offsets — a banner, a colour, a sound — or only the
+   ring's own countdown. *(Raised by TASK-012b. Working answer: nothing new appears in-app.
+   `CountdownRing` already turns danger inside the last tenth of the window, and `RpsHud` renders the
+   configured offsets as a static strip so a player can see what will be sent. P60 owns the
+   notification templates and is where an in-app reminder would be added if one is wanted.)*
+
+29. `rps.double_no_pick` defaults to `'replay'` once and then `'cancel'` (PDD §9.1), but no document
+   says what happens to the *event* when the game is cancelled — whether the organizer is returned to
+   the cost-share form, whether the event is cancelled with it, or whether it falls back the way an
+   outage does. The imported design draws the replay and not the cancel. *(Raised by TASK-012b.
+   Working answer: `RpsFallbackNotice` says the match ended without deciding the cost share and that
+   the event goes back to its organizer to settle another way — the least destructive reading, and
+   the one the design's own "Settle another way" button implies. **Still open:** the event-side
+   behaviour, which P44's event state machine owns.)*
+
 ### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019)
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) and `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26); keys are the PDD §21 configuration keys.
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -565,6 +592,10 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 24 | **`optional`, and it is the reversible direction.** `auth.business_2fa = 'optional'`, tunable per brand and region. A `required` policy demands a factor at sign-in only from an account that *has* one; an account with none is let through and told to enrol (`MfaStatusResponse.setupRequired`), because refusing it would lock somebody out of the enrolment screen. Consumers are always optional — `AUTH-4` says so, and the key is named for the audience it governs. | `auth.business_2fa` + ADR-019 |
 | 25 | **Five catalogued rows, plus two security constants.** `privacy.deletion_restore_window_days = 28` (the one number the documents state), `privacy.export_download_ttl_hours = 72`, `privacy.export_cooldown_hours = 24`, `privacy.erasure_sweep_cron = '0 3 * * *'` in `privacy.erasure_sweep_timezone = 'UTC'`, `privacy.erasure_batch_size = 100`. Ten recovery codes and the RFC 6238 parameters (SHA-1, 6 digits, 30s, ±1 step) are **constants**: they are what every authenticator app implements, both ends must agree exactly, and changing one breaks every enrolled device at once. | `privacy.*` + ADR-019 |
 | 26 | **Off everywhere, region by region, and the decision is on every row.** `privacy.location_history_lawful_basis = false`, region-scoped. It fails closed for an unknown country, an absent row and an unreachable config store alike, and `user_audit_trail.lawful_basis` is written whether it is true or false — so "we did not record where you were" is a fact rather than a gap. **Still open:** which jurisdictions get a `true` row, which is a legal decision. | `privacy.location_history_lawful_basis` + ADR-019 |
+
+| 27 | **Both states are drawn, and `closesAt` tells them apart.** A grace clock still running says "play is paused for up to `rps.outage_grace_minutes`"; a null one says "the cost is split fifty-fifty". One field rather than a second boolean, because two ways of saying the same thing can disagree. | `rps.outage_grace_minutes` + ADR-012 §5 |
+| 28 | **Nothing new appears in-app at T-10 or T-1.** `CountdownRing` turns danger inside the last tenth of the window regardless, and `RpsHud` renders the configured offsets as a static strip so a player can see what is coming. The reminders themselves are notifications (P60). | `rps.reminders` + ADR-012 §5 |
+| 29 | **A cancelled match decides nothing and returns the event to its organizer.** The least destructive reading, and the one the design's own "Settle another way" button implies. **Still open:** the event-side behaviour, which P44 owns. | `rps.double_no_pick` + ADR-012 §5 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 

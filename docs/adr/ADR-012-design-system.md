@@ -107,6 +107,55 @@ Two things RN needs that CSS does not, and that therefore live in `packages/conf
   writing custom properties into a `:root` block; there is no equivalent at runtime in RN. A configured
   brand reaches the app through the token source at build time until a mobile mechanism exists.
 
+### 5. The game layer is presentational only, over a server-authoritative view-state
+
+**Added by TASK-012b.** The Rock-Paper-Scissors design lives in `packages/ui/src/game/` and
+`packages/ui-native/src/game/`, and it is the first part of the design system where getting the
+boundary wrong costs money rather than pixels: `RPS-5` binds the match result to the cost share, so a
+component that formed its own opinion about a result would be a component that could charge the wrong
+person.
+
+So the game layer is defined by a contract rather than by convention.
+`packages/contracts/src/rps-view-state.ts` declares `RpsViewState` — everything a surface renders —
+and `RpsClientMessage` — the three things a surface may emit (`commit`, `reveal`, `emote`). Every
+component in both folders takes the first and emits only the second. P58's DTOs and P59's Colyseus
+room schema exist to satisfy it.
+
+Four rules follow, and each is enforced by something other than review:
+
+- **No component computes an outcome.** `lastCycleResult` and `finalResult` arrive decided, and the
+  winning hand is _identified_ from `outcome`, never by comparing the two picks. `RPS-6` makes picks
+  server-authoritative with commit-reveal precisely so there is one answer; a beats-table on the
+  client is a second one. `test/rps-purity.test.ts` in both packages reads the source and fails on a
+  hand-to-hand map, on a pick comparison, and on any networking import — a rule no type can express.
+- **`RPS-5`'s 0 % / 100 % is data, not arithmetic.** The percentages come from `finalResult`, because
+  PDD §8.3 apportionment is what charges a card and a screen must not show a figure the ledger might
+  not agree with. The sheet renders them with the same `shareOf` the apportionment table uses, so the
+  two cannot round differently.
+- **The clock is the server's, and the package starts none of its own.** `closesAt` is an absolute
+  instant; `now` is a prop. The deadline lives in Postgres `rps_cycles` with a Redis TTL and a BullMQ
+  delayed job resolves the forfeit whether or not any client is connected (PDD §9.2) — the room is a
+  view, not the truth. A component that owned an interval would also keep ticking in a background tab
+  and in every unmounted test, and a fixture whose deadline moved with the wall clock would give a
+  different snapshot on every CI run.
+- **No crypto crosses the boundary.** A commit is `sha256(pick ‖ nonce)`, and the nonce has to survive
+  until the reveal — which means the app's secure storage (`expo-secure-store` on mobile), not a
+  component that unmounts on navigation. `RpsMessageComposer` is the seam: the component decides
+  _when_ to ask for a message, the app decides what it contains.
+
+Product rules stay props for the same reason they stay config rows everywhere else: `rps.best_of`,
+`rps.cycle_minutes`, `rps.reminders` and `rps.outage_grace_minutes` are all passed in, and nothing in
+either folder assumes best-of-three or a thirty-minute window.
+
+One shape is worth naming because P63 depends on it: **`RpsHud` is an overlay, not a header.** It is
+absolutely positioned over a transparent parent and lets pointer events through, so the same HUD sits
+above the 2D fallback and above a React Three Fiber `GLView` when `rps.render_mode = "3d"`. Without
+that, the 3D mode would need a second HUD, and the two would drift.
+
+Where the design was silent, the working default is PDD §9.2's own wording and the question is
+recorded rather than answered in code: PRD §12 questions 27–29 cover the terminal `FIFTY_FIFTY`
+fallback, the in-app countdown reminders, and the cancelled and expired states.
+
 ## Consequences
 
 - **`apps/web`, `apps/business` and `apps/admin` add no design layer of their own.** Each imports
@@ -141,6 +190,11 @@ Two things RN needs that CSS does not, and that therefore live in `packages/conf
   run in CI without a simulator. `StoryScreen` is a plain exported component instead: P34 mounts it
   under a dev route, and `test/story-screen.test.tsx` renders every section of it in both themes on
   every CI run.
+- **The RPS design layer renders a server-authoritative view-state and nothing else.** `RpsViewState`
+  and `RpsClientMessage` in `@jeiger/contracts` are the boundary; `test/rps-purity.test.ts` in both
+  UI packages reads the source and fails on a networking import, a hand-to-hand map or a comparison of
+  the two picks. `RpsHud` is a transparent overlay so P63 can reuse it above a `GLView` for
+  `rps.render_mode = "3d"`. See §5.
 - **A design value can now be wrong in a way review would not catch, and a test will.** The imported
   kit's hand-converted palette was off by up to 48/255 per channel and its display type had drifted by
   a full step; both were found by deriving rather than by reading. `packages/ui-native/DESIGN.md` §5

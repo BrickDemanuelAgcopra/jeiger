@@ -111,14 +111,14 @@ is a platform expression of the same intent; its _colours_ still come from token
 Every component is presentation and accessibility only. **None decides whether the user may do
 something** — that is the `can()` Decision from `@jeiger/contracts`, resolved by the caller.
 
-| Group    | Components                                                                 |
-| -------- | -------------------------------------------------------------------------- |
-| Core     | `Icon` `Wordmark` `Button` `IconButton` `Badge` `Tag` `Avatar`             |
-| Forms    | `Input` `Select` `Checkbox` `Radio` `Switch` `Tabs`                        |
-| Overlay  | `Sheet` `Toast`                                                            |
-| Commerce | `Card` `ProductCard` `MasonryFeed` `CostShareTable`                        |
-| Game     | `CountdownRing` `RpsHand` — the `rps.render_mode="2d"` fallback (PDD §9.3) |
-| Theme    | `ThemeProvider` `useTheme` `useThemeScheme`                                |
+| Group    | Components                                                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core     | `Icon` `Wordmark` `Button` `IconButton` `Badge` `Tag` `Avatar`                                                                                        |
+| Forms    | `Input` `Select` `Checkbox` `Radio` `Switch` `Tabs`                                                                                                   |
+| Overlay  | `Sheet` `Toast`                                                                                                                                       |
+| Commerce | `Card` `ProductCard` `MasonryFeed` `CostShareTable`                                                                                                   |
+| Game     | `CountdownRing` `RpsHand` `MechGlyph` `ArenaFloor` `RpsHud` `RpsArena2D` `RpsChallengeCard` `RpsResultSheet` `RpsFallbackNotice` `RpsHistoryRow` — §7 |
+| Theme    | `ThemeProvider` `useTheme` `useThemeScheme`                                                                                                           |
 
 ### Feature-map surfaces
 
@@ -126,7 +126,7 @@ something** — that is the `can()` Decision from `@jeiger/contracts`, resolved 
 | ---------------------------------- | --------------------------------------------------------------------------------------------- |
 | **§6** Masonry home feed           | `MasonryFeed` `ProductCard` (Share · Visit Site · meatball → the actions sheet) `Tag` `Input` |
 | **§12** Cost sharing & invitations | `CostShareTable` `Radio` `Sheet` `Badge state=`                                               |
-| **§13** RPS                        | `CountdownRing` `RpsHand` `Toast tone="uv"`                                                   |
+| **§13** RPS                        | The whole `src/game/` folder — §7 maps every screen to the PDD §9.1 state machine             |
 | **§11** Event engine               | `Badge state=` — the six-state machine from PDD §8.1                                          |
 
 ### Contract alignment
@@ -231,3 +231,100 @@ literal font property, no magic spacing outside `src/theme.ts`, and no `AsyncSto
 
 `@shopify/flash-list` is stood in for by a plain view in `test/setup.ts` — the list's _layout_ is not
 what these tests assert, the cards it renders are.
+
+---
+
+## 7. Rock-Paper-Scissors (P12b · TASK-012b)
+
+Imported from `ui_kits/rps-mobile` in the Claude Design project, read together with `ui_kits/rps-flow`
+(the same nine screens at desktop width) and `ui_kits/rps-game` (the corner-bracket HUD).
+`packages/ui/src/game/` is the web half: same component names, same props.
+
+### The rule the whole folder exists to keep
+
+**It renders; it does not decide.** Every component takes an `RpsViewState` and emits only an
+`RpsClientMessage`, both from `@jeiger/contracts`. Three consequences, each enforced by a test rather
+than by review (`test/rps-purity.test.ts`, and the same file in `packages/ui`):
+
+- **No networking.** A component that could open a socket would be a second client for the room, with
+  its own idea of the state — and PDD §9.2 makes the room a view over Postgres and Redis precisely so
+  there is only one.
+- **No winner rule.** `RPS-6` makes picks server-authoritative with commit-reveal. A beats-table on
+  the client is an answer that can disagree with the server's, and the disagreement decides who pays.
+  The winning hand is _identified_ from `lastCycleResult.outcome`, never by comparing the two picks.
+- **No timers.** `now` is a prop. A design-system component owning an interval would tick in a
+  backgrounded app and in every unmounted test, and the deadline it counts to is `closesAt` — the
+  server's, held in `rps_cycles` with a Redis TTL and enforced by a BullMQ job whether or not anyone
+  is connected.
+
+`rps.best_of`, `rps.cycle_minutes`, `rps.reminders` and `rps.outage_grace_minutes` all arrive as
+props. Nothing here assumes best-of-three or a thirty-minute window; they are PDD §21 config rows.
+
+### Screen → state machine
+
+Nine screens in `RpsMobileApp.jsx`, mapped to PDD §9.1:
+
+| Design screen                  | PDD §9.1 state | `phase`        | Component                                |
+| ------------------------------ | -------------- | -------------- | ---------------------------------------- |
+| Play dashboard · challenge row | Created        | `challenge`    | `RpsChallengeCard`                       |
+| Waiting room                   | Created        | `waiting`      | `RpsArena2D` + `RpsHud`                  |
+| Cycle pick                     | InProgress     | `commit`       | `RpsArena2D` + `CountdownRing`           |
+| Tap-to-reveal                  | InProgress     | `reveal`       | `RpsArena2D`                             |
+| Round result                   | InProgress     | `cycle_result` | `RpsResultSheet`                         |
+| Forfeit · no pick              | InProgress     | `cycle_result` | `RpsResultSheet` (`forfeit`)             |
+| Forfeit · both no-pick         | InProgress     | `cycle_result` | `RpsResultSheet` (`double_no_pick`)      |
+| Match result                   | Finished       | `match_result` | `RpsResultSheet`                         |
+| Forfeit · outage grace         | Fallback       | `fallback`     | `RpsFallbackNotice`                      |
+| History & leaderboard          | —              | terminal       | `RpsHistoryRow`                          |
+| Arena skins                    | —              | —              | `skins.arena` only; P102 owns the picker |
+
+Three states the design covers without a screen of their own: the **best-of scoreboard** (the arena
+header, in `RpsHud`), **opponent disconnected / reconnecting** (the player status line and the
+connection badge), and **cancelled / expired** (the dashboard row's "64h left").
+
+### Three states the design does not contain
+
+Recorded as PRD §12 questions 27–29, answered with the PDD §21 default rather than invented:
+
+1. **The terminal `FIFTY_FIFTY` fallback.** The mock draws the _grace period_ — "paused for 60
+   minutes, resumes automatically" — and stops. PDD §9.2 says that after `rps.outage_grace_minutes`
+   the cost share falls back to `FIFTY_FIFTY` so event confirmation never blocks. `RpsFallbackNotice`
+   renders both, and **`closesAt` is what separates them**: a clock still running means "hold on", a
+   null one means "it is settled, and not by the game". A separate boolean would be a second way to
+   say the same thing, and the two could disagree.
+2. **T-10 / T-1 countdown reminders.** `RpsGameApp.jsx` lists them as _outbound_ channels, not as an
+   in-app state. `CountdownRing` already turns danger inside the last tenth of the window, and
+   `RpsHud` renders whatever `rps.reminders` it is handed. The notification copy is P60's.
+3. **Cancelled and expired.** `rps.double_no_pick` defaults to `replay` once and then `cancel`; the
+   mock draws the replay and not the cancel, and nothing draws an unanswered challenge.
+   `RpsFallbackNotice` covers both with the terminal copy pattern the "both no-pick" screen sets.
+
+### Where the two platforms deliberately differ
+
+| Piece          | Native                                              | Web                                                                         | Why                                                                                                |
+| -------------- | --------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `ArenaFloor`   | perspective computed, drawn as SVG lines            | two repeating gradients under `perspective() rotateX()`, masked             | React Native has no background image, no repeating gradient and no mask                            |
+| Pick tiles     | a `Pressable` per hand                              | `<input type="radio">` in a `<fieldset>`                                    | the browser then owns arrow-key roving focus and the "3 of 3" announcement; RN has no such control |
+| Reduced motion | `useReducedMotion()` and a `reducedMotion` prop     | nothing — `prefers-reduced-motion` zeroes the duration tokens in the preset | RN has no media queries and no cascade                                                             |
+| Result sheet   | `Sheet` (a `Modal`)                                 | Radix dialog, `side="bottom"`                                               | each platform's own focus and dismissal behaviour                                                  |
+| `colors.rps.*` | `theme.colors.rpsRock` / `rpsPaper` / `rpsScissors` | `bg-rps-rock` / `text-rps-scissors`                                         | the camelCase rule §2 sets out; the same token either way                                          |
+
+### Two shapes that are not obvious from the props
+
+- **`RpsHud` is an overlay, not a header.** It is absolutely positioned over a transparent parent,
+  paints no background, and sets `pointerEvents="box-none"` (`pointer-events-none` on the web). That
+  is what lets P63 stack `<GLView/>` and then `<RpsHud/>` for `rps.render_mode = "3d"` and reuse the
+  identical HUD above the React Three Fiber scene. Without it the HUD would swallow every tap on a 3D
+  hand.
+- **A commit is composed by the caller.** This package holds no crypto and never sees a nonce:
+  `sha256(pick ‖ nonce)` needs the nonce to survive until the reveal, which means secure storage owned
+  by the app, not a component that unmounts on navigation. `RpsMessageComposer` is the seam, and
+  `useRpsSender` supplies the in-flight state the design draws ("Sealing…") plus the guard that makes a
+  double-tap produce one commit rather than two nonces the server cannot both hold.
+
+### Story chrome
+
+`src/stories/RpsStoryScreen.tsx` renders every fixture, and `src/stories/IosFrame.tsx` is the device
+frame from the design's `ios-frame.jsx`, cut down to what a native story needs. **Neither is exported
+from the package barrel** — `test/rps-story-screen.test.tsx` asserts it. Shipping a fake iPhone inside
+a React Native design system would invite somebody to render a real screen in one.
