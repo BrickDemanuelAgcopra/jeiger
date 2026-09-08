@@ -79,6 +79,36 @@ export interface RedisCounter {
   pttl(key: string): Promise<number>;
 }
 
+/**
+ * The quota counter (`PLAN-2`, PDD §6: "quotas live in Redis").
+ *
+ * Wider than `RedisCounter` by exactly two commands, and both are load-bearing.
+ * `decr` is what the entitlement interceptor calls when a handler throws after
+ * its quota was consumed — the guard spends the allowance before the handler
+ * runs, so a failed request must hand it back. `get` is what the nightly
+ * reconciliation reads to write the durable `quotas` row.
+ *
+ * Not folded into `RedisCounter`: the notification throttle's fake would grow
+ * two methods it never calls, which is the drift these narrow ports exist to
+ * prevent.
+ */
+export interface RedisQuotaCounter extends RedisCounter {
+  get(key: string): Promise<string | null>;
+  decr(key: string): Promise<number>;
+  /**
+   * The dirty set. `sadd` on the first increment of a period, `spop` by the
+   * nightly reconciliation.
+   *
+   * This is what lets the reconciliation write only the counters that actually
+   * moved, rather than `SCAN`-ning a keyspace it shares with sessions, queues
+   * and four other caches. The set is self-clearing: popping a member is what
+   * marks it done.
+   */
+  sadd(key: string, ...members: string[]): Promise<number>;
+  spop(key: string, count: number): Promise<string[]>;
+  scard(key: string): Promise<number>;
+}
+
 /** One entry read back from a stream: its id and its flat field/value list. */
 export type RedisStreamEntry = [id: string, fields: string[] | null];
 
@@ -158,5 +188,6 @@ export type RedisLike = RedisPinger &
   RedisKeyValue &
   RedisMultiKeyValue &
   RedisCounter &
+  RedisQuotaCounter &
   RedisStreams &
   RedisDisconnectable;

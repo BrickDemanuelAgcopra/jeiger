@@ -99,7 +99,7 @@ import { ThrottlingModule } from './security/throttling.module.js';
     LoggingModule,
     ThrottlingModule,
     InfraModule,
-    EntitlementModule,
+    EntitlementModule.forRoot({ processors: false }),
     ConfigModule,
     FlagsModule,
     NotificationModule.forRoot({ processors: false }),

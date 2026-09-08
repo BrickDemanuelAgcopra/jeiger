@@ -1,0 +1,323 @@
+/**
+ * `EntitlementResolver` — the PDD §6 pipeline, in one place (`PLAN-2`).
+ *
+ * PRD §5.3 calls it the universal design rule and PDD §6 writes it out:
+ *
+ * ```ts
+ * async function can(ctx: Ctx, key: FeatureKey): Promise<Decision> {
+ *   if (!flags.isOn(key, ctx))                              return deny('flag');
+ *   if (!geo.eligible(key, ctx.country, ctx.city))          return deny('geo');
+ *   if (!mode.eligible(key, ctx))                           return deny('mode');
+ *   const ent = await entitlements.resolve(ctx.userId, key);
+ *   if (!ent.granted)                                       return deny('plan', ent.upgradePath);
+ *   if (!rbac.allows(ctx.roles, key))                       return deny('role');
+ *   if (!(await quotas.consume(ctx.userId, key, ent.limit))) return deny('quota', ent.resetsAt);
+ *   return allow(ent);
+ * }
+ * ```
+ *
+ * This class is that function and nothing else. Every step is somebody else's
+ * service — `FlagsService` (P08), `GeoEligibilityRegistry` (P13),
+ * `ModeEligibilityRegistry` (P11), `EntitlementMatrixService`, `RbacService`
+ * (P13), `QuotaService` — so what lives here is *the order*, and the order is
+ * the contract.
+ *
+ * ## The order is not an implementation detail
+ *
+ * It runs cheapest-and-most-absolute first, and each step answers a question
+ * the next one would otherwise ask pointlessly:
+ *
+ * 1. **`flag`** — does this capability exist in this build, for this caller?
+ *    Nothing below matters if it does not, and a flag is one Redis `MGET`.
+ * 2. **`geo`** — is it available here, and is this caller old enough? A
+ *    jurisdictional refusal outranks a plan: selling somebody an upgrade that
+ *    a regulator forbids them to use is worse than not showing the button.
+ * 3. **`mode`** — has the caller turned the relevant mode on? Before the plan,
+ *    because "you have not enabled Date Mode" is not an upselling opportunity.
+ * 4. **`plan`** — the first step whose answer a user can change by paying, and
+ *    therefore the first that produces an `upgradePath`.
+ * 5. **`role`** — a business team member's narrowing. *After* the plan, because
+ *    the plan belongs to the business and the role to the person: telling a
+ *    Marketing user "your business needs the Ads plan" is more useful than
+ *    telling them they lack a permission for a capability nobody has bought.
+ * 6. **`quota`** — last, because it is the only step with a *side effect*.
+ *    Consuming an allowance for a request some earlier step was going to refuse
+ *    would charge people for capabilities they never got.
+ *
+ * That last point is what the deny-order tests assert: each of the six is made
+ * to fail together with every step below it, and the earlier reason must win.
+ *
+ * ## Peek versus consume
+ *
+ * `GET /me/can` resolves a dozen keys to decide what a screen renders and must
+ * not spend a SuperSwipe doing it, so step 6 takes a mode. `@Requires()`
+ * consumes; the batch endpoint peeks. The five steps above are identical in
+ * both, which is what makes the client gate and the API guard agree.
+ *
+ * ## Every failure denies
+ *
+ * A throw anywhere in the pipeline is a denial, attributed to the step that
+ * threw, and logged at `error`. That is uniform and it is the direction the
+ * whole module leans: a capability that becomes reachable because a store was
+ * briefly unreachable is a security failure, and a capability that becomes
+ * unreachable for the same reason is an outage. The two are not equally bad.
+ */
+
+import {
+  allow,
+  deny,
+  isFeatureKey,
+  type Decision,
+  type DenyReason,
+  type Entitlement,
+  type FeatureAudience,
+  type FeatureKey,
+} from '@jeiger/contracts';
+import { Injectable, Logger } from '@nestjs/common';
+
+import { RbacService } from '../../config/rbac/rbac.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
+import { buildFlagContext } from '../../flags/flag-context.js';
+import { GeoEligibilityRegistry } from '../geo/geo-eligibility.registry.js';
+import { ModeEligibilityRegistry } from '../mode/mode-eligibility.registry.js';
+import { EntitlementMatrixService } from '../matrix/entitlement-matrix.service.js';
+import { QuotaService, type QuotaOutcome, type QuotaRequest } from '../quota/quota.service.js';
+import type { EntitlementContext } from './entitlement-context.js';
+
+export interface ResolveOptions {
+  /**
+   * Whether step 6 spends the allowance.
+   *
+   * `false` for `GET /me/can`, `true` for `@Requires()`. Defaults to `false`,
+   * so a caller that forgets gets the harmless behaviour rather than a silent
+   * charge.
+   */
+  readonly consume?: boolean;
+}
+
+/** A decision plus what the interceptor needs to undo step 6. */
+export interface ResolvedDecision {
+  readonly decision: Decision;
+  /**
+   * Present only when a quota was actually spent, so the interceptor can
+   * release it if the handler then throws. Absent for a peek, for an unmetered
+   * grant, and for every denial.
+   */
+  readonly consumed?: QuotaRequest;
+}
+
+@Injectable()
+export class EntitlementResolver {
+  private readonly logger = new Logger(EntitlementResolver.name);
+
+  constructor(
+    private readonly flags: FlagsService,
+    private readonly geo: GeoEligibilityRegistry,
+    private readonly modes: ModeEligibilityRegistry,
+    private readonly matrix: EntitlementMatrixService,
+    private readonly rbac: RbacService,
+    private readonly quotas: QuotaService,
+  ) {}
+
+  /** PDD §6's `can()`, for one key. */
+  async can(
+    context: EntitlementContext,
+    featureKey: FeatureKey,
+    options: ResolveOptions = {},
+  ): Promise<Decision> {
+    return (await this.decide(context, featureKey, options)).decision;
+  }
+
+  /**
+   * `can()`, plus the receipt for a consumed quota.
+   *
+   * The guard uses this rather than `can` so the interceptor has something to
+   * release when the handler it guarded fails.
+   */
+  async decide(
+    context: EntitlementContext,
+    featureKey: FeatureKey,
+    options: ResolveOptions = {},
+  ): Promise<ResolvedDecision> {
+    // Step 1 — flag.
+    const flagged = await this.step('flag', () =>
+      this.flags.allowsFeature(featureKey, buildFlagContext(flagRequestOf(context))),
+    );
+    if (!flagged) return { decision: deny('flag') };
+
+    // Step 2 — geo (and age; see `geo-eligibility.types.ts`).
+    const available = await this.step('geo', async () => {
+      const decision = await this.geo.eligible(featureKey, {
+        userId: context.userId,
+        country: context.country,
+        city: context.city,
+        ageYears: context.ageYears,
+      });
+      return decision.eligible;
+    });
+    if (!available) return { decision: deny('geo') };
+
+    // Step 3 — mode.
+    const inMode = await this.step('mode', async () => {
+      const decision = await this.modes.eligible(featureKey, { userId: context.userId });
+      return decision.eligible;
+    });
+    if (!inMode) return { decision: deny('mode') };
+
+    /*
+     * Step 4 — plan.
+     *
+     * An anonymous caller holds no plans and cannot hold one, so it is refused
+     * here without a query. `upgradePath` is deliberately absent: pointing a
+     * logged-out visitor at a plan invites them to buy something they cannot be
+     * subscribed to, and the sign-in prompt is the client's job.
+     */
+    if (context.userId === undefined || context.audience === undefined) {
+      return { decision: deny('plan') };
+    }
+
+    const audience: FeatureAudience = context.audience;
+    const userId = context.userId;
+
+    const entitlement = await this.stepOr('plan', undefined, () =>
+      this.matrix.resolveKey(userId, audience, featureKey),
+    );
+    if (entitlement === undefined || !entitlement.granted) {
+      const upgradePath = entitlement?.upgradePath;
+      return {
+        decision: upgradePath === undefined ? deny('plan') : deny('plan', { upgradePath }),
+      };
+    }
+
+    // Step 5 — role. Pure and synchronous: `rbacAllows` is a lookup in the
+    // catalogue, and a key no permission gates is allowed for everybody.
+    if (!this.rbac.allows(context.roles ?? [], featureKey)) return { decision: deny('role') };
+
+    // Step 6 — quota. Only `quota`-kind keys have a period, so a boolean or a
+    // standing limit stops here.
+    if (entitlement.period === null) {
+      return { decision: allow(entitlementOf(entitlement.limit, entitlement.limit, null)) };
+    }
+
+    const request: QuotaRequest = {
+      userId,
+      featureKey,
+      limit: entitlement.limit,
+      period: entitlement.period,
+      region: context.country,
+    };
+
+    let outcome: QuotaOutcome;
+    try {
+      outcome =
+        options.consume === true
+          ? await this.quotas.consume(request)
+          : await this.quotas.peek(request);
+    } catch (error) {
+      // `QuotaService.consume` fails closed and throws; this is where that
+      // becomes the `quota` denial the client renders.
+      this.logger.error(`step "quota" could not answer for ${featureKey}: ${messageOf(error)}`);
+      return { decision: deny('quota') };
+    }
+
+    if (!outcome.allowed) {
+      return { decision: deny('quota', { resetsAt: outcome.resetsAt }) };
+    }
+
+    const decision = allow(entitlementOf(outcome.limit, outcome.remaining, outcome.resetsAt));
+    return options.consume === true && outcome.limit !== null
+      ? { decision, consumed: request }
+      : { decision };
+  }
+
+  /**
+   * Several keys at once — `GET /me/can?keys=…`.
+   *
+   * Sequential rather than `Promise.all`. The steps share a Redis connection
+   * and a matrix cache entry, so the first key warms what the rest read; firing
+   * twenty in parallel would multiply the cold-cache round trips rather than
+   * hide them. It never consumes, whatever the caller asks for — that is not an
+   * option this method takes, so a screen cannot spend an allowance by
+   * rendering.
+   */
+  async canAll(
+    context: EntitlementContext,
+    featureKeys: readonly FeatureKey[],
+  ): Promise<Partial<Record<FeatureKey, Decision>>> {
+    const decisions: Partial<Record<FeatureKey, Decision>> = {};
+
+    for (const key of featureKeys) {
+      if (!isFeatureKey(key)) continue;
+      // oxlint-disable-next-line no-await-in-loop
+      decisions[key] = await this.can(context, key, { consume: false });
+    }
+    return decisions;
+  }
+
+  /** Release a quota a guarded handler failed to earn. */
+  async release(request: QuotaRequest): Promise<void> {
+    await this.quotas.release(request);
+  }
+
+  /** Run one boolean step; a throw is a refusal, attributed and logged. */
+  private async step(reason: DenyReason, run: () => Promise<boolean>): Promise<boolean> {
+    return (await this.stepOr(reason, false, run)) ?? false;
+  }
+
+  /**
+   * Run one step, substituting `fallback` if it throws.
+   *
+   * Every caller passes a fallback that *denies*. The uniformity is the point:
+   * there is no step of this pipeline where an unreachable store should widen
+   * access, and having one function makes that impossible to get wrong in a
+   * later edit.
+   */
+  private async stepOr<T>(
+    reason: DenyReason,
+    fallback: T,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      this.logger.error(
+        `step "${reason}" could not answer, so the capability is denied: ${messageOf(error)}`,
+      );
+      return fallback;
+    }
+  }
+}
+
+/** The `Entitlement` a client renders beside an allowed decision. */
+function entitlementOf(
+  limit: number | null,
+  remaining: number | null,
+  resetsAt: string | null,
+): Entitlement {
+  return { limit, remaining, resetsAt };
+}
+
+/**
+ * The shape `buildFlagContext` reads.
+ *
+ * `planId`, `groupIds`, `networkIds` and `businessCategory` are left unset: a
+ * flag targeted at one of them is answered by whatever attaches those to the
+ * request, and inventing a plan id here from the matrix would make step 1
+ * depend on step 4.
+ */
+function flagRequestOf(context: EntitlementContext) {
+  return {
+    user: {
+      ...(context.userId === undefined ? {} : { id: context.userId }),
+      ...(context.audience === undefined ? {} : { userType: context.audience }),
+    },
+    geo: {
+      ...(context.country === undefined ? {} : { country: context.country }),
+      ...(context.city === undefined ? {} : { city: context.city }),
+    },
+  };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

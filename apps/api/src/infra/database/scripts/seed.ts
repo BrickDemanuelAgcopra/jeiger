@@ -3,10 +3,9 @@
 /**
  * `pnpm --filter api db:seed` — insert reference data.
  *
- * Seed data belongs to the module that owns the table, so the feature-key
- * matrix (P14) and the taxonomy catalogs (P16) add their seeder here when they
- * add their schema. Seeding rows for tables that do not exist yet would be
- * inventing requirements.
+ * Seed data belongs to the module that owns the table, so the taxonomy catalogs
+ * (P16) add their seeder here when they add their schema. Seeding rows for
+ * tables that do not exist yet would be inventing requirements.
  *
  * Every seeder must be idempotent — `db:seed` is run repeatedly against the
  * same local database and as a post-deploy step in staging.
@@ -26,6 +25,10 @@ import {
   RBAC_ROLE_COUNT,
   insertRbacDefaults,
 } from '../../../modules/config/rbac/seed/rbac-defaults.js';
+import {
+  PLAN_COUNT,
+  insertPlanDefaults,
+} from '../../../modules/entitlement/plans/seed/plan-defaults.js';
 import { insertFlagDefaults } from '../../../modules/flags/seed/flag-defaults.js';
 import {
   insertTemplateDefaults,
@@ -59,6 +62,17 @@ export const SEEDERS: readonly Seeder[] = [
     name: 'feature flags, all off (FLAG-1)',
     run: async (dataSource) => {
       await insertFlagDefaults(dataSource.manager);
+    },
+  },
+  {
+    // `DO NOTHING`, like config and flags and unlike RBAC: a plan's price,
+    // status and eligibility are commercial decisions, and a seeder that
+    // restored the catalogue's blanks on every deploy would un-sell a product.
+    // It writes no `entitlements` rows at all — the matrix is an administrator
+    // decision (PRD §12 question 33).
+    name: `plans, ${PLAN_COUNT} catalogued and unpriced (PLAN-1)`,
+    run: async (dataSource) => {
+      await insertPlanDefaults(dataSource.manager);
     },
   },
   {

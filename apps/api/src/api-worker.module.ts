@@ -53,7 +53,12 @@ import { ProfileModule } from './modules/profile/profile.module.js';
     ApiWorkerEnvModule,
     LoggingModule,
     InfraModule,
-    EntitlementModule,
+    // `processors: true`: this worker drains the `quota` queue and registers
+    // the reset and reconciliation schedules. Neither is on the correctness
+    // path — a quota counter's Redis key embeds its period start, so allowances
+    // refill whether or not this runs — but the durable `quotas` table the
+    // admin console reads goes stale without it.
+    EntitlementModule.forRoot({ processors: true }),
     ConfigModule,
     FlagsModule,
     // `processors: false`: this worker *triggers* the "your export is ready"

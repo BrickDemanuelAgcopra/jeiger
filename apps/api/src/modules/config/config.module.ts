@@ -32,7 +32,7 @@
 import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { EntitlementModule } from '../entitlement/entitlement.module.js';
+import { EligibilityRegistriesModule } from '../entitlement/eligibility-registries.module.js';
 import { AdminConfigController } from './admin-config.controller.js';
 import { AuditService } from './audit.service.js';
 import { ConfigStore } from './config-store.service.js';
@@ -63,7 +63,11 @@ import { RolesGuard } from './rbac/roles.guard.js';
     // of the module, and `notification-worker` (which loads `ConfigModule` for
     // `ConfigStore` and nothing else) would fail to start with a resolution
     // error naming a module it has no reason to know about.
-    EntitlementModule,
+    //
+    // The *registries* rather than `EntitlementModule` since P14: that module
+    // became `forRoot({ processors })`, and importing a dynamic module's bare
+    // class provides nothing.
+    EligibilityRegistriesModule,
     TypeOrmModule.forFeature([
       ConfigSetting,
       AdminAudit,

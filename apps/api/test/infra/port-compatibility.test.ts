@@ -25,6 +25,7 @@ import type {
   RedisKeyValue,
   RedisMultiKeyValue,
   RedisPinger,
+  RedisQuotaCounter,
   RedisStreams,
 } from '../../src/infra/redis/redis.types.js';
 import type { S3Sender } from '../../src/infra/storage/storage.types.js';
@@ -39,6 +40,7 @@ type RedisSatisfiesPorts = AssertAssignable<
     RedisKeyValue &
     RedisMultiKeyValue &
     RedisCounter &
+    RedisQuotaCounter &
     RedisStreams &
     RedisDisconnectable,
   Redis

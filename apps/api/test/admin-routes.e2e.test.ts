@@ -141,6 +141,7 @@ describe('the admin surface', () => {
         'AdminNotificationTemplatesController',
         'AdminDataRequestsController',
         'AdminUsersController',
+        'AdminPlansController',
       ]),
     );
   });

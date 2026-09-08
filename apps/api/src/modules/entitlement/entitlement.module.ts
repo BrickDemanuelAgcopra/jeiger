@@ -1,38 +1,145 @@
 /**
- * `modules/entitlement` — the PDD §6 pipeline's home (`PLAN-1`, `PLAN-2`).
+ * `modules/entitlement` — the PDD §6 pipeline (`PLAN-1`, `PLAN-2`).
  *
- * **Opened by P11 with one piece of it, and given a second by P13.** P14 ·
- * TASK-014 owns this module: the plan builder, the entitlement matrix, quotas,
- * the `can()` resolver and `@Requires()`. What ships here are two of the six
- * steps, and only their *registries*:
+ * PRD §5.3 calls it the universal design rule:
  *
- *  - step 2, `GeoEligibilityRegistry` (P13), which `AUTH-7`'s country and age
- *    rules register into and which P15's `geo` module will join;
- *  - step 3, `ModeEligibilityRegistry` (P11), which `AUTH-5`'s Date Mode
- *    registers into.
+ * ```
+ * feature flag → geo eligibility → category/mode eligibility →
+ * subscription entitlement → role permission → quota
+ * ```
  *
- * Both exist early for the same reason: a hook has to have somewhere to
- * register, and the only alternative would be for `can()` to import `config`,
- * `profile`, `geo` and later `business` — the dependency direction CLAUDE.md's
- * module rule exists to prevent.
+ * Five of the six steps live in other modules and were built by earlier
+ * prompts. What this module owns is **step 4** (`EntitlementMatrixService` over
+ * `plans`, `entitlements` and `user_subscriptions`), **step 6**
+ * (`QuotaService`), the two registries that let other modules contribute to
+ * steps 2 and 3 without anybody importing anybody, and — the point of all of it
+ * — `EntitlementResolver`, which runs the six in order.
  *
- * `@Global()` for the reason `ConfigModule` and `FlagsModule` are: every module
- * that contributes a mode hook or asks a `can()` question would otherwise import
- * it, and the list is eventually all of them.
+ * ## What it exports, and what it deliberately does not
  *
- * It exports the two registries and nothing else. A module can add a hook and
- * ask the question; it cannot enumerate other modules' hooks or reach a plan
- * row.
+ * `EntitlementResolver` and `QuotaService`, plus the two registries. A module
+ * asks `can()` and registers a hook; it cannot reach a plan row, a subscription
+ * or the matrix service, because a module that could see *which plan* somebody
+ * holds would end up branching on a plan name — which is the thing CLAUDE.md's
+ * absolute prohibitions and PRD §5.3 both forbid in the same words.
+ *
+ * `@Global()`, for the reason `ConfigModule` and `FlagsModule` are: every
+ * module from P15 onward carries `@Requires()` on its mutating endpoints, and
+ * the alternative is every one of them importing this.
+ *
+ * ## `forRoot({ processors })` is the split between two deployables
+ *
+ * The arrangement `IdentityModule` and `NotificationModule` use, for the same
+ * reason (PDD §16):
+ *
+ *  - `AppModule` imports it with `processors: false` — the resolver, the guard,
+ *    the endpoints and the builder, where nothing drains a queue;
+ *  - `ApiWorkerModule` imports it with `processors: true` — the same graph plus
+ *    `QuotaProcessor`, the `BullModule.registerQueue` that makes it run, and
+ *    `QuotaScheduler`, which registers the two cron patterns.
+ *
+ * That `registerQueue` is load-bearing and easy to miss: `BullModule.forRootAsync`
+ * registers only the shared configuration, while `registerQueue` pulls in the
+ * explorer that discovers `@Processor()` classes and constructs a BullMQ
+ * `Worker` for each. Without it the processor is an ordinary provider, every job
+ * stays `waiting` forever, and nothing says so.
+ *
+ * **Neither job is on the correctness path**, which is worth knowing before
+ * reasoning about a worker outage: a quota counter's Redis key embeds its
+ * period start, so allowances refill whether or not the worker ever runs. What
+ * stops is the durable `quotas` table the admin console reads.
+ *
+ * ## Ordering in the composition root
+ *
+ * It stays first among the domain modules, as it was when it held only the two
+ * registries, because `ConfigModule` and `ProfileModule` each register a hook
+ * into it at boot. It now depends on `ConfigModule` in turn — `ConfigStore` for
+ * the TTL and the quota schedules, `AuditService` for the builder's audit rows,
+ * `RbacService` for step 5 — and takes all three through `@Global()` rather
+ * than an explicit import, which is what keeps the cycle from being a real one.
  */
 
-import { Global, Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { Global, Module, type DynamicModule, type Provider } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { GeoEligibilityRegistry } from './geo/geo-eligibility.registry.js';
-import { ModeEligibilityRegistry } from './mode/mode-eligibility.registry.js';
+import { EligibilityRegistriesModule } from './eligibility-registries.module.js';
+import { EntitlementInterceptor } from './can/entitlement.interceptor.js';
+import { EntitlementResolver } from './can/entitlement-resolver.service.js';
+import { MeCanController } from './can/me-can.controller.js';
+import { RequiresGuard } from './can/requires.guard.js';
+import { PlanEntitlementRow } from './entities/plan-entitlement.entity.js';
+import { Plan } from './entities/plan.entity.js';
+import { QuotaRowEntity } from './entities/quota.entity.js';
+import { UserSubscriptionRow } from './entities/user-subscription.entity.js';
+import { EntitlementMatrixService } from './matrix/entitlement-matrix.service.js';
+import { SubscriptionChangedListener } from './matrix/subscription-changed.listener.js';
+import { AdminPlansController } from './plans/admin-plans.controller.js';
+import { PlanService } from './plans/plan.service.js';
+import { QuotaProcessor } from './quota/quota.processor.js';
+import { QuotaScheduler } from './quota/quota.scheduler.js';
+import { QuotaService } from './quota/quota.service.js';
+
+/** The queue this module drains, and therefore what `api-worker` registers. */
+export const ENTITLEMENT_QUEUE_NAMES = ['quota'] as const;
+
+/** The classes only the worker instantiates. */
+const PROCESSORS: Provider[] = [QuotaProcessor, QuotaScheduler];
+
+export interface EntitlementModuleOptions {
+  /**
+   * Whether this process *drains* the quota queue, or only enqueues onto it.
+   *
+   * True in `api-worker`; false in `api-core`, which must not hold a BullMQ
+   * worker open — and must not register the two schedules for work it does not
+   * drain.
+   */
+  readonly processors: boolean;
+}
 
 @Global()
-@Module({
-  providers: [GeoEligibilityRegistry, ModeEligibilityRegistry],
-  exports: [GeoEligibilityRegistry, ModeEligibilityRegistry],
-})
-export class EntitlementModule {}
+@Module({})
+export class EntitlementModule {
+  static forRoot(options: EntitlementModuleOptions): DynamicModule {
+    return {
+      module: EntitlementModule,
+      imports: [
+        // The registries other modules contribute hooks to. A module of their
+        // own so `ConfigModule` — which registers the `AUTH-7` eligibility hook
+        // and is loaded by `notification-worker` for `ConfigStore` alone — can
+        // import them without importing this dynamic module; see that file.
+        EligibilityRegistriesModule,
+        TypeOrmModule.forFeature([Plan, PlanEntitlementRow, UserSubscriptionRow, QuotaRowEntity]),
+        // See the header: this is what registers BullModule's explorer, and the
+        // explorer is what turns a `@Processor()` provider into a running worker.
+        ...(options.processors
+          ? [BullModule.registerQueue(...ENTITLEMENT_QUEUE_NAMES.map((name) => ({ name })))]
+          : []),
+      ],
+      controllers: [MeCanController, AdminPlansController],
+      providers: [
+        EntitlementMatrixService,
+        SubscriptionChangedListener,
+        QuotaService,
+        EntitlementResolver,
+        // Registered as providers, not only referenced by the decorator: Nest
+        // constructs a `UseGuards`/`UseInterceptors` class from the container,
+        // so both need their dependencies resolvable from this module.
+        RequiresGuard,
+        EntitlementInterceptor,
+        PlanService,
+        ...(options.processors ? PROCESSORS : []),
+      ],
+      exports: [
+        EligibilityRegistriesModule,
+        EntitlementResolver,
+        QuotaService,
+        // The guard and the interceptor are exported because `@Requires()` puts
+        // them on controllers in *other* modules, and Nest resolves a guard
+        // class from the module that declares the controller.
+        RequiresGuard,
+        EntitlementInterceptor,
+      ],
+    };
+  }
+}

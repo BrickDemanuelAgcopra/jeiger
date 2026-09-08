@@ -19,6 +19,10 @@ import { Permission } from '../../modules/config/rbac/entities/permission.entity
 import { RolePermission } from '../../modules/config/rbac/entities/role-permission.entity.js';
 import { Role } from '../../modules/config/rbac/entities/role.entity.js';
 import { UserRole } from '../../modules/config/rbac/entities/user-role.entity.js';
+import { PlanEntitlementRow } from '../../modules/entitlement/entities/plan-entitlement.entity.js';
+import { Plan } from '../../modules/entitlement/entities/plan.entity.js';
+import { QuotaRowEntity } from '../../modules/entitlement/entities/quota.entity.js';
+import { UserSubscriptionRow } from '../../modules/entitlement/entities/user-subscription.entity.js';
 import { FeatureFlag } from '../../modules/flags/entities/feature-flag.entity.js';
 import { DataRequest } from '../../modules/identity/entities/data-request.entity.js';
 import { RefreshToken } from '../../modules/identity/entities/refresh-token.entity.js';
@@ -46,6 +50,10 @@ export const ENTITIES = [
   UserRole,
   EligibilityRuleRow,
   FeatureFlag,
+  Plan,
+  PlanEntitlementRow,
+  UserSubscriptionRow,
+  QuotaRowEntity,
   NotificationTemplate,
   NotificationPreferenceRow,
   SuppressionEntry,
