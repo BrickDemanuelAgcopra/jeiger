@@ -276,6 +276,65 @@ const internalPermissions = [
       'Feature map §4 ("neighborhood polygons, featured cities, unsupported locations, overrides"); PRD GEO-1',
   }),
   permission({
+    key: 'permission.taxonomy.read',
+    label: 'Read the taxonomy',
+    description:
+      'View the category hierarchy, topics, the attribute schema and the per-category feature ' +
+      'eligibility rules.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §3 ("Category CRUD …", "Topic CRUD …"); §40 "Businesses ▸ Categories"',
+  }),
+  permission({
+    key: 'permission.taxonomy.edit',
+    /*
+     * One permission for four tables, unlike location/eligibility which are
+     * deliberately split. The split there exists because a market decision and
+     * a legal decision are made by different desks; a category, its attributes,
+     * its topics and what it is eligible for are one desk's work and one
+     * console's screen, and separating them would produce a role that can add a
+     * category but not the attributes that make it usable.
+     */
+    label: 'Change the taxonomy',
+    description:
+      'Create, amend, disable or merge a category, topic, attribute group, attribute or option, ' +
+      'and set which capabilities a category is eligible for.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD TAX-1, TAX-2, TAX-3, TAX-4; feature map §3, §40',
+  }),
+  permission({
+    key: 'permission.catalog.read',
+    label: 'Read the content catalogs',
+    description:
+      'View the profile field catalogue and the curated lists — prompts, interests, Opening ' +
+      'Moves, qualities, causes, "Looking to", Question Game, snooze statuses, report reasons.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §3 (profile field catalog manager), §35 (Content CMS); §40 "Profiles"',
+  }),
+  permission({
+    key: 'permission.catalog.edit',
+    /*
+     * Separate from `permission.taxonomy.edit` because §40 puts them under
+     * different consoles — "Profiles ▸ Field Catalog / Prompts & Opening Moves"
+     * against "Businesses ▸ Categories/Attributes" — and because the copy in
+     * these rows is user-facing product writing, which is a content desk's job
+     * rather than a taxonomy one.
+     */
+    label: 'Change the content catalogs',
+    description:
+      'Edit a profile field’s options, visibility, limits, region rules and premium flag, and ' +
+      'write or retire an item in any content catalogue.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD PROF-3; feature map §2, §3, §35, §40',
+  }),
+  permission({
     key: 'permission.notification.read',
     label: 'Read notification templates',
     description: 'View the template catalogue and every stored version.',

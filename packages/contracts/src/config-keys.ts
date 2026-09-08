@@ -774,6 +774,67 @@ const catalogLimitKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Taxonomy — TAX-2 (topic limits and trending), P16
+ * ---------------------------------------------------------------------------
+ */
+
+const taxonomyKeys = [
+  define({
+    key: 'taxonomy.max_topics_per_event',
+    schema: z.int().positive(),
+    // The one number `TAX-2` states outright: "Topics (event max 5)".
+    default: 5,
+    scope: 'global',
+    source: 'PRD TAX-2; feature map §3 ("Topics (event max 5, group topics)")',
+    description: 'Topics one event may be tagged with.',
+  }),
+  define({
+    key: 'taxonomy.max_topics_per_group',
+    schema: z.int().positive(),
+    /*
+     * Feature map §3 says "group topics" and gives no number. A group is a
+     * standing community rather than one evening, so it describes itself more
+     * broadly than an event does; ten is twice the event limit and is a working
+     * default (PRD §12 question 40), not a product decision. It is a config row
+     * precisely so product can change it without a deploy.
+     */
+    default: 10,
+    scope: 'global',
+    source: 'Feature map §3 ("group topics"); no value stated — ADR-023 working default',
+    description: 'Topics one group may be tagged with.',
+  }),
+  define({
+    key: 'taxonomy.trending_window_days',
+    schema: z.int().min(1).max(365),
+    // Seven days: long enough that a quiet Tuesday does not empty the list,
+    // short enough that "trending" means this week rather than this quarter.
+    default: 7,
+    scope: 'global',
+    source: 'Feature map §3 ("trending/popular topics", "trending config") — ADR-023',
+    description: 'How far back the trending-topic count looks.',
+  }),
+  define({
+    key: 'taxonomy.trending_min_assignments',
+    schema: z.int().min(1),
+    // Below this a topic is not trending, it is one person's tag. Three is the
+    // smallest number that cannot be produced by a single organiser twice.
+    default: 3,
+    scope: 'global',
+    source: 'Feature map §3 ("trending config") — ADR-023 working default',
+    description: 'Assignments inside the window before a topic counts as trending.',
+  }),
+  define({
+    key: 'taxonomy.trending_limit',
+    schema: z.int().min(1).max(200),
+    default: 20,
+    scope: 'global',
+    source: 'Feature map §3 ("trending config") — ADR-023 working default',
+    description: 'How many trending topics are returned.',
+  }),
+] as const;
+
 const commerceOperationsKeys = [
   define({
     key: 'quote.expiry_days',
@@ -1752,6 +1813,7 @@ export const CONFIG_KEYS = [
   ...mediaKeys,
   ...uploadKeys,
   ...catalogLimitKeys,
+  ...taxonomyKeys,
   ...commerceOperationsKeys,
   ...messagingKeys,
   ...throttleKeys,

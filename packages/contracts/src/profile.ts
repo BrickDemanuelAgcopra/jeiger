@@ -68,11 +68,17 @@ export type DatingModeUpdateRequest = z.infer<typeof DatingModeUpdateRequestSche
 /**
  * The modes a `can()` decision can be gated on (PDD §6 step 3).
  *
- * One value today. It is an enum rather than a bare string because PDD §6's
+ * Two values. It is an enum rather than a bare string because PDD §6's
  * `mode.eligible` covers more than Date Mode — "category venue-capable?" is the
  * other example it gives — and a closed set is what stops the second
  * contributor inventing a name the client has never heard of.
+ *
+ * `category` is that second example, contributed by `modules/taxonomy` (`TAX-4`)
+ * as `category_feature_eligibility`. It is a *mode* in the same sense Date Mode
+ * is: a property of the subject that decides whether a capability applies at
+ * all, asked before the plan because "restaurants do not have a portfolio" is
+ * not an upselling opportunity.
  */
-export const USER_MODES = ['dating'] as const;
+export const USER_MODES = ['dating', 'category'] as const;
 export const UserModeSchema = z.enum(USER_MODES);
 export type UserMode = z.infer<typeof UserModeSchema>;

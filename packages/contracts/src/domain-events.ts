@@ -27,6 +27,7 @@
  * | `subscription.changed`         | PDD §6 (cache invalidation) |
  * | `flag.updated`                 | PRD `FLAG-1`    |
  * | `user.mode_changed`            | PRD `AUTH-5`; P11 prompt |
+ * | `taxonomy.updated`             | `docs/IMPLEMENTATION_PLAN.md` P16 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -69,6 +70,17 @@ export const DOMAIN_EVENT_NAMES = [
 
   // Dating (PDD §10)
   'match.created',
+
+  /*
+   * The vocabulary changed (`TAX-1`..`TAX-4`, `PROF-3`).
+   *
+   * One name for every taxonomy write — a category, a topic, an attribute, a
+   * category's feature eligibility, a catalogue item, a profile field — because
+   * every consumer of it reacts the same way: P21 reindexes what the change
+   * touched, and P28's cached navigation revalidates. Six names would mean six
+   * subscriptions doing one thing. `subject.type` says which table moved.
+   */
+  'taxonomy.updated',
 
   // Commerce, entitlement and flags
   'gift.redeemed',

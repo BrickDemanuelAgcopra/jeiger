@@ -65,7 +65,9 @@ describe('Date Mode (AUTH-5)', () => {
 
 describe('modes and the can() pipeline', () => {
   it('is a closed set, matching the PDD §6 "mode" step it feeds', () => {
-    expect(USER_MODES).toEqual(['dating']);
+    // Two, since P16 added `category` for TAX-4's per-category eligibility —
+    // the other example PDD §6 gives for this step.
+    expect(USER_MODES).toEqual(['dating', 'category']);
     expect(UserModeSchema.safeParse('venue').success).toBe(false);
     expect(DENY_REASONS).toContain('mode');
   });
