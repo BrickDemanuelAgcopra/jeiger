@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowRight,
   Bell,
   Bookmark,
   Building2,
@@ -13,6 +14,7 @@ import {
   Divide,
   Ellipsis,
   ExternalLink,
+  Eye,
   Gamepad2,
   Gift,
   Grab,
@@ -20,6 +22,7 @@ import {
   HandCoins,
   Heart,
   LayoutGrid,
+  Lock,
   MapPin,
   MessageCircle,
   Moon,
@@ -36,6 +39,7 @@ import {
   Star,
   Sun,
   Users,
+  WifiOff,
   X,
   type LucideProps,
 } from 'lucide-react-native';
@@ -66,6 +70,7 @@ import { useTheme } from '../ThemeProvider';
  */
 const ICONS = {
   'arrow-left': ArrowLeft,
+  'arrow-right': ArrowRight,
   bell: Bell,
   bookmark: Bookmark,
   'building-2': Building2,
@@ -78,6 +83,7 @@ const ICONS = {
   clock: Clock,
   divide: Divide,
   'external-link': ExternalLink,
+  eye: Eye,
   'gamepad-2': Gamepad2,
   gift: Gift,
   grab: Grab,
@@ -85,6 +91,7 @@ const ICONS = {
   'hand-coins': HandCoins,
   heart: Heart,
   'layout-grid': LayoutGrid,
+  lock: Lock,
   'map-pin': MapPin,
   'message-circle': MessageCircle,
   moon: Moon,
@@ -102,6 +109,7 @@ const ICONS = {
   star: Star,
   sun: Sun,
   users: Users,
+  'wifi-off': WifiOff,
   x: X,
 } as const;
 

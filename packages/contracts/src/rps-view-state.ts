@@ -399,9 +399,7 @@ export const RpsNonceSchema = z
 export const RpsClientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('commit'), hash: RpsCommitHashSchema }).strict(),
   z.object({ type: z.literal('reveal'), pick: RpsHandSchema, nonce: RpsNonceSchema }).strict(),
-  z
-    .object({ type: z.literal('emote'), emote: z.string().min(1).max(64) })
-    .strict(),
+  z.object({ type: z.literal('emote'), emote: z.string().min(1).max(64) }).strict(),
 ]);
 export type RpsClientMessage = z.infer<typeof RpsClientMessageSchema>;
 

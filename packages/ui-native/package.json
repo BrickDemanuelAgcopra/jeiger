@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./theme": "./src/theme.ts",
     "./stories": "./src/stories/StoryScreen.tsx",
+    "./stories/rps": "./src/stories/RpsStoryScreen.tsx",
     "./package.json": "./package.json"
   },
   "files": [
@@ -38,6 +39,7 @@
     "@react-native/assets-registry": "0.87.1",
     "@testing-library/react-native": "14.0.1",
     "@types/jest": "30.0.0",
+    "@types/node": "26.5.0",
     "@types/react": "19.2.18",
     "@types/react-test-renderer": "19.1.0",
     "babel-preset-expo": "57.0.10",

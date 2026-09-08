@@ -6,7 +6,7 @@
     "jsx": "react-jsx",
     "module": "preserve",
     "moduleResolution": "bundler",
-    "types": ["jest", "react", "react-native"],
+    "types": ["jest", "node", "react", "react-native"],
     "tsBuildInfoFile": "./tsconfig.tsbuildinfo"
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx"]

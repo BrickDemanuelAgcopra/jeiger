@@ -111,10 +111,28 @@ export {
   type CostShareTableProps,
 } from './commerce/CostShareTable';
 
-/* --- Game — the rps.render_mode="2d" fallback (PDD §9.3) ------------------ */
+/* --- Game — Rock-Paper-Scissors (PDD §9, feature map §13) ----------------- */
 
 export { CountdownRing, type CountdownRingProps } from './game/CountdownRing';
 export { RpsHand, type Hand, type RpsHandProps } from './game/RpsHand';
+export { MechGlyph, type MechGlyphProps } from './game/MechGlyph';
+export { ArenaFloor, type ArenaFloorProps, type ArenaTone } from './game/ArenaFloor';
+export { RpsHud, type RpsHudProps } from './game/RpsHud';
+export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/RpsArena2D';
+export { RpsChallengeCard, type RpsChallengeCardProps } from './game/RpsChallengeCard';
+export { RpsResultSheet, type RpsResultSheetProps } from './game/RpsResultSheet';
+export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/RpsFallbackNotice';
+export { RpsHistoryRow, type RpsHistoryRowProps } from './game/RpsHistoryRow';
+export {
+  useRpsSender,
+  type RpsIntent,
+  type RpsMessageComposer,
+  type RpsSender,
+} from './game/messages';
+
+/* --- Accessibility ------------------------------------------------------- */
+
+export { useReducedMotion } from './lib/useReducedMotion';
 
 /* --- Money --------------------------------------------------------------- */
 

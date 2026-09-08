@@ -124,12 +124,12 @@ describe('RpsViewState', () => {
   });
 
   it('carries money as integer minor units', () => {
-    expect(RpsViewStateSchema.safeParse({ ...BASE, stake: { amount: 72.5, currency: 'USD' } }).success).toBe(
-      false,
-    );
-    expect(RpsViewStateSchema.safeParse({ ...BASE, stake: { amount: 7200, currency: 'usd' } }).success).toBe(
-      false,
-    );
+    expect(
+      RpsViewStateSchema.safeParse({ ...BASE, stake: { amount: 72.5, currency: 'USD' } }).success,
+    ).toBe(false);
+    expect(
+      RpsViewStateSchema.safeParse({ ...BASE, stake: { amount: 7200, currency: 'usd' } }).success,
+    ).toBe(false);
   });
 
   it('makes the stake optional, since a venue may not have quoted one', () => {
@@ -203,7 +203,8 @@ describe('results arrive decided (RPS-5, RPS-6)', () => {
       RpsFinalResultSchema.parse({ outcome: 'win', myPercent: 0, opponentPercent: 100 }).myPercent,
     ).toBe(0);
     expect(
-      RpsFinalResultSchema.safeParse({ outcome: 'win', myPercent: 0, opponentPercent: 101 }).success,
+      RpsFinalResultSchema.safeParse({ outcome: 'win', myPercent: 0, opponentPercent: 101 })
+        .success,
     ).toBe(false);
     expect(
       RpsFinalResultSchema.safeParse({ outcome: 'draw', myPercent: 50, opponentPercent: 50 })
@@ -226,7 +227,13 @@ describe('results arrive decided (RPS-5, RPS-6)', () => {
       finalResult: { outcome: 'win', myPercent: 0, opponentPercent: 100 },
       cycles: [
         { cycleNo: 1, myPick: 'rock', opponentPick: 'scissors', outcome: 'win', reason: 'played' },
-        { cycleNo: 2, myPick: 'paper', opponentPick: 'scissors', outcome: 'loss', reason: 'played' },
+        {
+          cycleNo: 2,
+          myPick: 'paper',
+          opponentPick: 'scissors',
+          outcome: 'loss',
+          reason: 'played',
+        },
         { cycleNo: 3, myPick: 'rock', opponentPick: 'scissors', outcome: 'win', reason: 'played' },
       ],
     };
@@ -249,9 +256,9 @@ describe('RpsClientMessage', () => {
 
   it('refuses a commit that is not a full digest, or is upper case', () => {
     expect(RpsClientMessageSchema.safeParse({ type: 'commit', hash: 'abc' }).success).toBe(false);
-    expect(
-      RpsClientMessageSchema.safeParse({ type: 'commit', hash: 'A'.repeat(64) }).success,
-    ).toBe(false);
+    expect(RpsClientMessageSchema.safeParse({ type: 'commit', hash: 'A'.repeat(64) }).success).toBe(
+      false,
+    );
   });
 
   it('refuses a commit that carries the pick as well', () => {
@@ -275,9 +282,9 @@ describe('RpsClientMessage', () => {
 
   it('refuses anything outside the three', () => {
     expect(RpsClientMessageSchema.safeParse({ type: 'resign' }).success).toBe(false);
-    expect(
-      RpsClientMessageSchema.safeParse({ type: 'result', outcome: 'win' }).success,
-    ).toBe(false);
+    expect(RpsClientMessageSchema.safeParse({ type: 'result', outcome: 'win' }).success).toBe(
+      false,
+    );
   });
 });
 
