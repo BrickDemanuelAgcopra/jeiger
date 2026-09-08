@@ -19,6 +19,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 
+import { RbacService } from '../config/rbac/rbac.service.js';
 import { AccessTokenService } from './tokens/access-token.service.js';
 import type { Principal } from './identity.types.js';
 import { RevocationCache } from './session/revocation-cache.js';
@@ -46,6 +47,7 @@ export class IdentityService {
     private readonly accessTokens: AccessTokenService,
     private readonly revocations: RevocationCache,
     private readonly users: UserStore,
+    private readonly rbac: RbacService,
   ) {}
 
   /**
@@ -88,11 +90,35 @@ export class IdentityService {
       // `profile` module can gate Date Mode on it without reading `users`.
       phoneVerified: user.phoneVerifiedAt !== null,
       sessionId: claims.sessionId,
-      // P13 fills this from `user_roles`. Empty is the honest answer today, and
-      // `AdminGuard` has treated empty as "no admin" since P07 — so every
-      // `@AdminOnly()` route keeps answering 403 rather than silently opening
-      // the moment authentication starts working.
-      roles: [],
+      // `CFG-2`, P13. One Redis `GET` for the overwhelming majority of accounts
+      // that hold nothing, and read per request rather than stamped into the
+      // token so a revoked role stops working on the next call.
+      roles: await this.rolesOf(user.id),
+      // `AUTH-7`. Straight off the token, because an impersonation's operator is
+      // the one fact there is nothing server-side to look up from.
+      impersonatedBy: claims.impersonatedBy,
     };
+  }
+
+  /**
+   * The account's roles, or none.
+   *
+   * **Fails closed**, unlike the revocation marker one call above it. The two
+   * are asymmetric on purpose: an unreachable revocation cache that refused
+   * every request would turn a Redis blip into a total outage, whereas an
+   * unreachable role store that *granted* roles would hand out administrative
+   * power during exactly the incident when nobody is watching. So one fails
+   * open and the other fails closed, and both are logged.
+   */
+  private async rolesOf(userId: string): Promise<readonly string[]> {
+    try {
+      return await this.rbac.rolesOf(userId);
+    } catch (error) {
+      this.logger.error(
+        `could not resolve roles for ${userId}; treating the request as holding none: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return [];
+    }
   }
 }

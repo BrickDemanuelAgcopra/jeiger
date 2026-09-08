@@ -21,6 +21,11 @@
 import type { DataSource } from 'typeorm';
 
 import { insertConfigDefaults } from '../../../modules/config/seed/config-defaults.js';
+import {
+  RBAC_PERMISSION_COUNT,
+  RBAC_ROLE_COUNT,
+  insertRbacDefaults,
+} from '../../../modules/config/rbac/seed/rbac-defaults.js';
 import { insertFlagDefaults } from '../../../modules/flags/seed/flag-defaults.js';
 import {
   insertTemplateDefaults,
@@ -38,6 +43,16 @@ export const SEEDERS: readonly Seeder[] = [
     name: 'config defaults (CFG-1)',
     run: async (dataSource) => {
       await insertConfigDefaults(dataSource.manager);
+    },
+  },
+  {
+    // Unlike the other three, this one is an **upsert**: the catalogue is the
+    // truth and the tables exist so an auditor with `psql` can read the matrix.
+    // What it never touches is `user_roles` — who holds a role is the
+    // administrator decision here, and the one `admin_audit` records.
+    name: `RBAC: ${RBAC_ROLE_COUNT} roles, ${RBAC_PERMISSION_COUNT} permissions (CFG-2)`,
+    run: async (dataSource) => {
+      await insertRbacDefaults(dataSource.manager);
     },
   },
   {

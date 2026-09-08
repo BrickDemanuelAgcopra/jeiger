@@ -12,8 +12,13 @@
  * its first query (`EntityMetadataNotFoundError`), not silently.
  */
 
+import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
+import { Permission } from '../../modules/config/rbac/entities/permission.entity.js';
+import { RolePermission } from '../../modules/config/rbac/entities/role-permission.entity.js';
+import { Role } from '../../modules/config/rbac/entities/role.entity.js';
+import { UserRole } from '../../modules/config/rbac/entities/user-role.entity.js';
 import { FeatureFlag } from '../../modules/flags/entities/feature-flag.entity.js';
 import { DataRequest } from '../../modules/identity/entities/data-request.entity.js';
 import { RefreshToken } from '../../modules/identity/entities/refresh-token.entity.js';
@@ -35,6 +40,11 @@ import { Profile } from '../../modules/profile/entities/profile.entity.js';
 export const ENTITIES = [
   ConfigSetting,
   AdminAudit,
+  Role,
+  Permission,
+  RolePermission,
+  UserRole,
+  EligibilityRuleRow,
   FeatureFlag,
   NotificationTemplate,
   NotificationPreferenceRow,

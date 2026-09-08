@@ -120,6 +120,7 @@ describe('IdentityService.authenticate', () => {
     userType: 'consumer',
     emailVerified: true,
     tokenId: 'jti',
+    impersonatedBy: null,
     expiresAt: new Date(Date.now() + 900_000),
   };
 
@@ -134,6 +135,8 @@ describe('IdentityService.authenticate', () => {
     verify?: () => Promise<AccessTokenClaims>;
     revoked?: boolean;
     user?: User | null;
+    /** P13: what `RbacService.rolesOf` answers, or a rejection. */
+    roles?: () => Promise<readonly string[]>;
   }) => {
     const verify = vi.fn(options.verify ?? (() => Promise.resolve(claims)));
     const isRevoked = vi.fn(() => Promise.resolve(options.revoked ?? false));
@@ -142,12 +145,15 @@ describe('IdentityService.authenticate', () => {
     // live account.
     const findById = vi.fn(() => Promise.resolve('user' in options ? options.user : activeUser));
 
+    const rolesOf = vi.fn(options.roles ?? (() => Promise.resolve([] as readonly string[])));
+
     const service = new IdentityService(
       { verify } as never,
       { isRevoked } as never,
       { findById } as never,
+      { rolesOf } as never,
     );
-    return { service, verify, isRevoked, findById };
+    return { service, verify, isRevoked, findById, rolesOf };
   };
 
   it('returns a principal shaped for every reader written before P10', async () => {
@@ -166,12 +172,32 @@ describe('IdentityService.authenticate', () => {
       phoneVerified: true,
       sessionId: SESSION,
       roles: [],
+      impersonatedBy: null,
     });
   });
 
-  it('gives an empty roles list, so @AdminOnly() keeps answering 403 until P13', async () => {
-    const { service } = build({});
+  it('carries the roles the RBAC engine answers with (P13)', async () => {
+    const { service, rolesOf } = build({
+      roles: () => Promise.resolve(['trust_safety'] as readonly string[]),
+    });
+    expect((await service.authenticate('token')).roles).toEqual(['trust_safety']);
+    expect(rolesOf).toHaveBeenCalledWith(USER);
+  });
+
+  it('fails closed to no roles when the role store cannot be reached', async () => {
+    // The asymmetry with `RevocationCache`, which fails *open*: an unreachable
+    // revocation marker that refused every request would turn a Redis blip into
+    // an outage, whereas an unreachable role store that granted roles would hand
+    // out administrative power during exactly that incident.
+    const { service } = build({ roles: () => Promise.reject(new Error('redis is down')) });
     expect((await service.authenticate('token')).roles).toEqual([]);
+  });
+
+  it('carries the impersonating operator straight off the token', async () => {
+    const { service } = build({
+      verify: () => Promise.resolve({ ...claims, impersonatedBy: 'operator-1' }),
+    });
+    expect((await service.authenticate('token')).impersonatedBy).toBe('operator-1');
   });
 
   it('checks the signature before spending a Redis round trip or a query', async () => {

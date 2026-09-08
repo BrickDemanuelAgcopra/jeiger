@@ -136,14 +136,15 @@ export default defineConfig({
         // file was imported, not whether the schema is right.
         'src/migrations/**',
         // Domain module folders are empty stubs until their own prompts.
-        // `config` (P07), `flags` (P08), `notification` (P09), `identity`
-        // (P10, P11), `entitlement` (P11's mode registry) and `profile` (P11's
-        // Date Mode slice) are implemented and are measured; the rest are
-        // removed from this list by the prompt that fills them.
+        // `config` (P07, plus P13's RBAC engine and eligibility rules), `flags`
+        // (P08), `notification` (P09), `identity` (P10–P13), `entitlement`
+        // (P11's mode registry and P13's geo registry), `profile` (P11's Date
+        // Mode slice) and `business` (P13's team surface) are implemented and
+        // are measured; the rest are removed from this list by the prompt that
+        // fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',
-        'src/modules/business/**',
         'src/modules/cms/**',
         'src/modules/commerce/**',
         'src/modules/content/**',

@@ -21,6 +21,18 @@ import type { FlagRow } from '../../../src/modules/flags/flags.types.js';
 
 const ADMIN = 'a2f1c9d4-0000-4000-8000-000000000001';
 
+/** The acting administrator, as P13's `JwtAuthGuard` puts it on the request. */
+const PRINCIPAL = {
+  id: ADMIN,
+  userType: 'consumer' as const,
+  status: 'active' as const,
+  emailVerified: true,
+  phoneVerified: true,
+  sessionId: '5e551000-0000-4000-8000-00000000000f',
+  roles: ['super_admin'],
+  impersonatedBy: null,
+};
+
 const STORED: FlagRow = {
   key: 'masonry_home_v2',
   state: 'rollout',
@@ -126,16 +138,18 @@ describe('set', () => {
     // "Turn this off" must not be a two-field request whose second field is
     // ignored.
     const { controller, writes } = controllerWith();
-    await controller.set({ key: 'date_events' }, { state: 'enabled' });
+    await controller.set(PRINCIPAL, { key: 'date_events' }, { state: 'enabled' });
 
+    // P13: the acting administrator's real id reaches `admin_audit`.
     expect(writes).toEqual([
-      ['set', 'date_events', { state: 'enabled', rolloutPct: 0, targeting: {} }, null],
+      ['set', 'date_events', { state: 'enabled', rolloutPct: 0, targeting: {} }, PRINCIPAL.id],
     ]);
   });
 
   it('passes the rule through untouched', async () => {
     const { controller, writes } = controllerWith();
     await controller.set(
+      PRINCIPAL,
       { key: 'masonry_home_v2' },
       { state: 'rollout', rolloutPct: 25, targeting: { countries: ['US'] } },
     );
@@ -149,7 +163,7 @@ describe('set', () => {
 
   it('answers with the flag as it now stands', async () => {
     const { controller } = controllerWith();
-    const response = await controller.set({ key: 'masonry_home_v2' }, { state: 'enabled' });
+    const response = await controller.set(PRINCIPAL, { key: 'masonry_home_v2' }, { state: 'enabled' });
 
     expect(response.key).toBe('masonry_home_v2');
   });
@@ -158,15 +172,15 @@ describe('set', () => {
 describe('remove', () => {
   it('removes a stored row', async () => {
     const { controller, writes } = controllerWith();
-    await expect(controller.remove({ key: 'masonry_home_v2' })).resolves.toBeUndefined();
-    expect(writes).toEqual([['remove', 'masonry_home_v2', null]]);
+    await expect(controller.remove(PRINCIPAL, { key: 'masonry_home_v2' })).resolves.toBeUndefined();
+    expect(writes).toEqual([['remove', 'masonry_home_v2', PRINCIPAL.id]]);
   });
 
   it('404s when there was nothing to remove', async () => {
     // A silent success would tell an administrator they had reverted a flag
     // that was never overridden in the first place.
     const { controller } = controllerWith();
-    await expect(controller.remove({ key: 'date_events' })).rejects.toBeInstanceOf(
+    await expect(controller.remove(PRINCIPAL, { key: 'date_events' })).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });

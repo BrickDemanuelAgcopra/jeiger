@@ -2,9 +2,9 @@
  * `AdminConfigController`'s response shaping.
  *
  * The routes themselves and their Swagger document are covered by
- * `admin-config.e2e.test.ts`; what cannot be reached through HTTP until P13
- * grants a role is the controller's own logic — merging the code-owned
- * catalogue with the database-owned rows. That merge is what the Central
+ * `admin-config.e2e.test.ts`; what that suite cannot reach without a seeded
+ * role is the controller's own logic — merging the code-owned catalogue with
+ * the database-owned rows. That merge is what the Central
  * Settings screen renders, and it has two properties worth pinning: a key with
  * no default must be *marked* as needing an administrator value rather than
  * shown with a blank one, and the rows for one key must not leak into another.
@@ -17,6 +17,18 @@ import { describe, expect, it } from 'vitest';
 import { AdminConfigController } from '../../../src/modules/config/admin-config.controller.js';
 import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
 import type { ConfigRow } from '../../../src/modules/config/config-store.types.js';
+
+/** The acting administrator. P13 puts a real principal on `request.user`. */
+const ADMIN = {
+  id: 'ad000000-0000-4000-8000-00000000000a',
+  userType: 'consumer' as const,
+  status: 'active' as const,
+  emailVerified: true,
+  phoneVerified: true,
+  sessionId: '5e551000-0000-4000-8000-00000000000a',
+  roles: ['super_admin'],
+  impersonatedBy: null,
+};
 
 const ROWS: ConfigRow[] = [
   {
@@ -128,11 +140,15 @@ describe('GET /admin/config/:key', () => {
 describe('PUT /admin/config/:key', () => {
   it('writes the value at the given scope and returns the key’s new state', async () => {
     const { controller, writes } = controllerWith();
-    const entry = await controller.set({ key: 'rps.best_of' }, { scope: 'region:US', value: 5 });
+    const entry = await controller.set(
+      ADMIN,
+      { key: 'rps.best_of' },
+      { scope: 'region:US', value: 5 },
+    );
 
-    // `null` actor until P13 attaches a role; `AdminGuard` refuses every
-    // request until then, so nothing reaches here with a null actor in practice.
-    expect(writes).toEqual([['rps.best_of', 'region:US', 5, null]]);
+    // P13: the acting administrator's real id reaches `admin_audit`. It was
+    // `null` until roles existed, because `AdminGuard` refused every request.
+    expect(writes).toEqual([['rps.best_of', 'region:US', 5, ADMIN.id]]);
     expect(entry.key).toBe('rps.best_of');
   });
 });
@@ -141,15 +157,15 @@ describe('DELETE /admin/config/:key', () => {
   it('removes the override', async () => {
     const { controller, writes } = controllerWith();
     await expect(
-      controller.remove({ key: 'rps.best_of' }, { scope: 'region:US' }),
+      controller.remove(ADMIN, { key: 'rps.best_of' }, { scope: 'region:US' }),
     ).resolves.toBeUndefined();
-    expect(writes).toEqual([['rps.best_of', 'region:US', null]]);
+    expect(writes).toEqual([['rps.best_of', 'region:US', ADMIN.id]]);
   });
 
   it('answers 404 when there was no row, rather than a silent success', async () => {
     const { controller } = controllerWith();
-    await expect(controller.remove({ key: 'rps.best_of' }, { scope: 'region:GB' })).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      controller.remove(ADMIN, { key: 'rps.best_of' }, { scope: 'region:GB' }),
+    ).rejects.toThrow(NotFoundException);
   });
 });

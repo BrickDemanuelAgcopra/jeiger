@@ -43,6 +43,8 @@ export const SESSION_REVOCATION_REASONS = [
   'password_reset',
   /** P13's suspend/ban, and P12's deletion. Written by them, not here. */
   'account_status',
+  /** P13: the operator stopped impersonating, or the window closed. */
+  'impersonation_ended',
 ] as const;
 export type SessionRevocationReason = (typeof SESSION_REVOCATION_REASONS)[number];
 
@@ -82,4 +84,21 @@ export class UserSession {
 
   @Column({ name: 'revoked_reason', type: 'text', nullable: true })
   revokedReason!: SessionRevocationReason | null;
+
+  /**
+   * The administrator acting as this account (`AUTH-7`, P13); null for every
+   * ordinary session.
+   *
+   * An impersonation is a **real session row** and not a free-floating token,
+   * and this column is why. A token nothing recorded could not be stopped, could
+   * not be listed beside the account's other sessions, and could not be revoked
+   * when the operator closed the tab — so "stop impersonating" would be an act
+   * of faith. With a row, stopping is `revokeFamily`, exactly like a logout.
+   *
+   * The session carries no refresh token that can be rotated, so its lifetime is
+   * the access token's `security.impersonation_ttl_minutes` and nothing extends
+   * it.
+   */
+  @Column({ name: 'impersonated_by', type: 'uuid', nullable: true })
+  impersonatedBy!: string | null;
 }

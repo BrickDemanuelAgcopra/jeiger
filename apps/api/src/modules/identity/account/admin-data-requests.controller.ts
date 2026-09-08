@@ -35,7 +35,7 @@ import { DataSource, Repository, type FindOptionsWhere } from 'typeorm';
 import { DEFAULT_PAGE_SIZE, decodeCursor, encodeCursor } from '@jeiger/contracts';
 import { z } from 'zod';
 
-import { AdminOnly } from '../../config/guards/admin.guard.js';
+import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { AuditService } from '../../config/audit.service.js';
 import { rethrowAsHttp } from '../auth-error.mapper.js';
 import { BlindIndex } from '../crypto/blind-index.js';
@@ -70,6 +70,7 @@ export class AdminDataRequestsController {
   ) {}
 
   @Get()
+  @RequiresPermission('permission.user.read')
   @ApiOperation({
     summary: 'The outstanding data-subject requests (feature map §1, §38).',
     description:
@@ -114,6 +115,7 @@ export class AdminDataRequestsController {
   }
 
   @Patch(':id')
+  @RequiresPermission('permission.user.data_request')
   @ApiOperation({
     summary: 'Close a data-subject request (feature map §38).',
     description:

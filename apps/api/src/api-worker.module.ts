@@ -28,6 +28,12 @@
  * registered here is a module whose rows survive an erasure — silently. That is
  * the one thing to check when adding a module to `AppModule`: if it holds data
  * about a person, it belongs in this list too.
+ *
+ * `ConfigModule` is now one of those modules: P13 puts `user_roles` behind it,
+ * and `RbacDataRightsContributor` is what erases and exports a person's role
+ * grants. It was already in this list for `ConfigStore`, which is the sort of
+ * accident the rule above exists to stop relying on — `test/composition-roots`
+ * asserts the two roots agree.
  */
 
 import { Module } from '@nestjs/common';
@@ -47,13 +53,13 @@ import { ProfileModule } from './modules/profile/profile.module.js';
     ApiWorkerEnvModule,
     LoggingModule,
     InfraModule,
+    EntitlementModule,
     ConfigModule,
     FlagsModule,
     // `processors: false`: this worker *triggers* the "your export is ready"
     // email and `notification-worker` delivers it. Two processes draining the
     // same channel queues would be two SMTP pools for no gain.
     NotificationModule.forRoot({ processors: false }),
-    EntitlementModule,
     // `processors: true` is what makes this process a worker rather than a
     // second copy of the API's service layer.
     IdentityModule.forRoot({ processors: true }),

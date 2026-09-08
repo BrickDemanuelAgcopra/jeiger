@@ -1,29 +1,37 @@
 # `entitlement` module
 
-**PRD areas:** `PLAN-*` · **Implemented by:** P11 · TASK-011 (the `mode` step), P14 · TASK-014 (the rest) · **Source of truth:** PDD §4, §6 · **Decisions:** [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md)
+**PRD areas:** `PLAN-*` · **Implemented by:** P11 · TASK-011 (the `mode` step), P13 · TASK-013 (the `geo` step), P14 · TASK-014 (the rest) · **Source of truth:** PDD §4, §6 · **Decisions:** [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md), [ADR-020](../../../../../docs/adr/ADR-020-rbac-and-impersonation.md)
 
 Plan builder, entitlement matrix, quotas, weekly reset, the `can()` resolver.
 
-## Status: one piece, and it is step 3
+## Status: two pieces, and both are registries
 
-**P14 · TASK-014 owns this module.** What P11 shipped is `ModeEligibilityRegistry`
-alone — step 3 of the PDD §6 pipeline:
+**P14 · TASK-014 owns this module.** What has shipped so far is
+`GeoEligibilityRegistry` (P13, step 2) and `ModeEligibilityRegistry` (P11,
+step 3) of the PDD §6 pipeline:
 
 ```ts
 if (!flags.isOn(key, ctx))                     return deny('flag');
-if (!geo.eligible(key, ctx.country, ctx.city)) return deny('geo');
-if (!mode.eligible(key, ctx))                  return deny('mode');   // ← here
+if (!geo.eligible(key, ctx.country, ctx.city)) return deny('geo');    // ← P13
+if (!mode.eligible(key, ctx))                  return deny('mode');   // ← P11
 const ent = await entitlements.resolve(ctx.userId, key);
 if (!ent.granted)                              return deny('plan', ent.upgradePath);
 if (!rbac.allows(ctx.roles, key))              return deny('role');
 if (!(await quotas.consume(...)))              return deny('quota', ent.resetsAt);
 ```
 
-It arrived early because `AUTH-5`'s Date Mode had to register somewhere, and the
-only alternative was for `can()` to import `profile` — and later `business`, and
-later still whatever else contributes a mode. That is the dependency direction
-CLAUDE.md's module rule exists to prevent: a resolver that imported every
-contributing module would import half the application.
+Both arrived early for the same reason. `AUTH-5`'s Date Mode and `AUTH-7`'s
+country and age rules had to register somewhere, and the only alternative was for
+`can()` to import `profile` and `config` — and later `geo`, and later still
+whatever else contributes. That is the dependency direction CLAUDE.md's module
+rule exists to prevent: a resolver that imported every contributing module would
+import half the application.
+
+Step 2 carries **age** as well as country, even though it is called `geo`.
+`DENY_REASONS` is closed by PDD §6, and an age restriction is a pre-plan
+availability rule exactly like a country one — nothing the user can buy or turn
+on changes the answer, which is what the client renders `geo` as. See PRD §12
+question 31 and ADR-020 §8.
 
 ## Why a registry and not a service
 
@@ -33,12 +41,18 @@ service would mean the second contributor changing the first.
 
 ```ts
 // In a contributing module's own onModuleInit:
-registry.register({ mode: 'dating', gates: DATE_MODE_GATED_KEYS, eligible });
+modes.register({ mode: 'dating', gates: DATE_MODE_GATED_KEYS, eligible });
+geo.register({ name: 'eligibility_rules', eligible });   // no `gates`: every key
 
 // In P14's can():
-const decision = await registry.eligible(featureKey, { userId });
-if (!decision.eligible) return deny('mode');
+if (!(await geo.eligible(featureKey, ctx)).eligible) return deny('geo');
+if (!(await modes.eligible(featureKey, ctx)).eligible) return deny('mode');
 ```
+
+A `geo` hook may omit `gates` and claim **every** key, which the mode registry
+does not allow. A rules engine whose rows name their own capabilities cannot
+enumerate them at boot, and making it try would mean a jurisdictional
+restriction written at noon did not apply until the next deploy.
 
 Registration is a call rather than a decorator scan, so the wiring is visible in
 the module that does it, and a module that is not loaded contributes nothing

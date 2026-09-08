@@ -14,9 +14,10 @@
  *
  * **No `@Requires()` here.** PDD §6's `can()` pipeline gates *user
  * entitlements* — plans, quotas, geo — and arrives with its decorator in P14.
- * Admin routes are gated by internal RBAC instead (`@AdminOnly()` now, P13's
- * `RolesGuard` later). Decorating these with a `@Requires` that has no resolver
- * behind it would read as enforcement while enforcing nothing.
+ * Admin routes are gated by internal RBAC instead, which as of P13 is the real
+ * thing: `@RequiresPermission('permission.config.read')` on the two reads and
+ * `permission.config.edit` on the two writes, so the Read-only Auditor can see
+ * every setting and change none of them.
  */
 
 import {
@@ -48,7 +49,9 @@ import {
   DeleteConfigQueryDto,
   SetConfigValueDto,
 } from './dto/config.dto.js';
-import { AdminOnly } from './guards/admin.guard.js';
+import { CurrentUser } from '../identity/current-user.decorator.js';
+import type { Principal } from '../identity/identity.types.js';
+import { AdminOnly, RequiresPermission } from './rbac/roles.guard.js';
 
 @ApiTags('admin/config')
 @ApiBearerAuth()
@@ -58,6 +61,7 @@ export class AdminConfigController {
   constructor(private readonly store: ConfigStore) {}
 
   @Get()
+  @RequiresPermission('permission.config.read')
   @ApiOperation({
     summary: 'List every configuration key with its catalogue entry and stored rows.',
   })
@@ -72,6 +76,7 @@ export class AdminConfigController {
   }
 
   @Get(':key')
+  @RequiresPermission('permission.config.read')
   @ApiOperation({ summary: 'One configuration key: its catalogue entry and every stored scope.' })
   @ApiOkResponse({ type: ConfigSettingResponse })
   async findOne(@Param() params: ConfigKeyParamDto): Promise<ConfigSettingResponse> {
@@ -84,6 +89,7 @@ export class AdminConfigController {
   }
 
   @Put(':key')
+  @RequiresPermission('permission.config.edit')
   @ApiOperation({
     summary: 'Set a key’s value at one scope.',
     description:
@@ -92,15 +98,17 @@ export class AdminConfigController {
   })
   @ApiOkResponse({ type: ConfigSettingResponse })
   async set(
+    @CurrentUser() principal: Principal,
     @Param() params: ConfigKeyParamDto,
     @Body() body: SetConfigValueDto,
   ): Promise<ConfigSettingResponse> {
-    await this.store.set(params.key, body.scope, body.value, actorId());
+    await this.store.set(params.key, body.scope, body.value, principal.id);
 
     return this.findOne(params);
   }
 
   @Delete(':key')
+  @RequiresPermission('permission.config.edit')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Remove one stored override.',
@@ -110,26 +118,15 @@ export class AdminConfigController {
   })
   @ApiNoContentResponse()
   async remove(
+    @CurrentUser() principal: Principal,
     @Param() params: ConfigKeyParamDto,
     @Query() query: DeleteConfigQueryDto,
   ): Promise<void> {
-    const removed = await this.store.remove(params.key, query.scope, actorId());
+    const removed = await this.store.remove(params.key, query.scope, principal.id);
     if (!removed) {
       throw new NotFoundException(`No configuration row for that key at that scope.`);
     }
   }
-}
-
-/**
- * The acting administrator's id.
- *
- * `null` until P10 authenticates and P13 attaches roles — and `AdminGuard`
- * refuses every request until then, so nothing actually reaches here with a
- * null actor. Written as a named function rather than an inline `null` so the
- * one line P13 has to change is obvious.
- */
-function actorId(): string | null {
-  return null;
 }
 
 function groupByKey(rows: readonly ConfigRow[]): Map<string, ConfigRow[]> {

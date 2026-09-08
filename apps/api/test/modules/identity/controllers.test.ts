@@ -62,6 +62,7 @@ const principal = {
   phoneVerified: false,
   sessionId: SESSION_ID,
   roles: [],
+  impersonatedBy: null,
 };
 
 const httpRequest = { ip: '203.0.113.7', headers: { 'user-agent': 'Mozilla/5.0' } };

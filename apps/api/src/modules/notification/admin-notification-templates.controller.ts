@@ -21,7 +21,8 @@
  *
  * **No `@Requires()` here.** PDD §6's `can()` pipeline gates *user*
  * entitlements and arrives with its decorator in P14; admin routes are gated by
- * internal RBAC — `@AdminOnly()` now, P13's `RolesGuard` later.
+ * internal RBAC — `@AdminOnly()` plus
+ * `@RequiresPermission('permission.notification.read'|'…edit')` as of P13.
  */
 
 import {
@@ -50,7 +51,9 @@ import {
   type NotificationTemplateDefinition,
 } from '@jeiger/contracts';
 
-import { AdminOnly } from '../config/guards/admin.guard.js';
+import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
+import { CurrentUser } from '../identity/current-user.decorator.js';
+import type { Principal } from '../identity/identity.types.js';
 import {
   AdminTemplateResponse,
   SetTemplateDto,
@@ -68,6 +71,7 @@ export class AdminNotificationTemplatesController {
   constructor(private readonly templates: TemplateStore) {}
 
   @Get()
+  @RequiresPermission('permission.notification.read')
   @ApiOperation({
     summary: 'Every template row, joined to its catalogue entry.',
     description:
@@ -99,6 +103,7 @@ export class AdminNotificationTemplatesController {
   }
 
   @Get(':key')
+  @RequiresPermission('permission.notification.read')
   @ApiOperation({ summary: 'Every stored row for one template, across channels and locales.' })
   @ApiOkResponse({ type: [AdminTemplateResponse] })
   async findOne(@Param() params: TemplateKeyParamDto): Promise<AdminTemplateResponse[]> {
@@ -113,6 +118,7 @@ export class AdminNotificationTemplatesController {
   }
 
   @Put(':key/:channel/:locale')
+  @RequiresPermission('permission.notification.edit')
   @ApiOperation({
     summary: 'Write one template row.',
     description:
@@ -121,6 +127,7 @@ export class AdminNotificationTemplatesController {
   })
   @ApiOkResponse({ type: AdminTemplateResponse })
   async set(
+    @CurrentUser() principal: Principal,
     @Param() params: TemplateAddressParamDto,
     @Body() body: SetTemplateDto,
   ): Promise<AdminTemplateResponse> {
@@ -141,7 +148,7 @@ export class AdminNotificationTemplatesController {
         frequencyCap: body.frequencyCap ?? null,
         throttle: body.throttle ?? null,
       },
-      actorId(),
+      principal.id,
     );
 
     const stored = await this.templates.rowFor(params.key, params.channel, params.locale);
@@ -149,6 +156,7 @@ export class AdminNotificationTemplatesController {
   }
 
   @Delete(':key/:channel/:locale')
+  @RequiresPermission('permission.notification.edit')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Remove one template row.',
@@ -157,22 +165,13 @@ export class AdminNotificationTemplatesController {
       'have no copy". The next send falls back down the locale ladder, or logs `no_template`.',
   })
   @ApiNoContentResponse()
-  async remove(@Param() params: TemplateAddressParamDto): Promise<void> {
-    const removed = await this.templates.remove(params, actorId());
+  async remove(
+    @CurrentUser() principal: Principal,
+    @Param() params: TemplateAddressParamDto,
+  ): Promise<void> {
+    const removed = await this.templates.remove(params, principal.id);
     if (!removed) throw new NotFoundException('That template has no stored row.');
   }
-}
-
-/**
- * The acting administrator's id.
- *
- * `null` until P10 authenticates and P13 attaches roles — and `AdminGuard`
- * refuses every request until then, so nothing actually reaches here with a null
- * actor. Written as a named function, as in `AdminConfigController` and
- * `AdminFlagsController`, so the one line P13 has to change is obvious.
- */
-function actorId(): string | null {
-  return null;
 }
 
 function keyChannelOf(row: TemplateRow): string {

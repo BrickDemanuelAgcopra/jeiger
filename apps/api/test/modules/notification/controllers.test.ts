@@ -210,6 +210,18 @@ const STORED: TemplateRow = {
   updatedAt: '2026-09-07T10:00:00.000Z',
 };
 
+/** The acting administrator, as P13's `JwtAuthGuard` puts it on the request. */
+const TEMPLATE_ADMIN = {
+  id: 'ad000000-0000-4000-8000-00000000000b',
+  userType: 'consumer' as const,
+  status: 'active' as const,
+  emailVerified: true,
+  phoneVerified: true,
+  sessionId: '5e551000-0000-4000-8000-00000000000b',
+  roles: ['super_admin'],
+  impersonatedBy: null,
+};
+
 function adminController(rows: TemplateRow[] = [STORED], removed = true) {
   const writes: unknown[][] = [];
   const store = {
@@ -283,6 +295,7 @@ describe('AdminNotificationTemplatesController', () => {
   it('fills in the defaults for a write that omits the optional fields', async () => {
     const { controller, writes } = adminController();
     await controller.set(
+      TEMPLATE_ADMIN,
       { key: 'account.verification', channel: 'email', locale: 'en' },
       { body: 'New', enabled: true },
     );
@@ -303,14 +316,22 @@ describe('AdminNotificationTemplatesController', () => {
   it('answers 404 when deleting a row that does not exist', async () => {
     const { controller } = adminController([], false);
     await expect(
-      controller.remove({ key: 'account.verification', channel: 'sms', locale: 'en' }),
+      controller.remove(TEMPLATE_ADMIN, {
+        key: 'account.verification',
+        channel: 'sms',
+        locale: 'en',
+      }),
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('passes a null actor until P13 attaches one', async () => {
+  it('passes the acting administrator through to the audit row (P13)', async () => {
     const { controller, writes } = adminController();
-    await controller.remove({ key: 'account.verification', channel: 'email', locale: 'en' });
-    expect(writes[0]?.[2]).toBeNull();
+    await controller.remove(TEMPLATE_ADMIN, {
+      key: 'account.verification',
+      channel: 'email',
+      locale: 'en',
+    });
+    expect(writes[0]?.[2]).toBe(TEMPLATE_ADMIN.id);
   });
 });
 

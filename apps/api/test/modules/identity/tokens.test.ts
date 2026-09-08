@@ -199,8 +199,9 @@ describe('AccessTokenService.verify', () => {
   });
 
   it('refuses a token signed by our own key for another purpose', async () => {
-    // The reason `typ` exists: P59's room JWT and P13's impersonation token are
-    // signed by this key and must not open the API's front door.
+    // The reason `typ` exists: P59's room JWT is signed by this key and must not
+    // open the API's front door. An impersonation token deliberately *is* an
+    // access token — see the impersonation tests below.
     const now = Math.floor(Date.now() / 1000);
     const roomToken = await signRaw(
       { typ: 'room', sid: subject.sessionId, uty: 'consumer' },
@@ -259,6 +260,75 @@ describe('AccessTokenService.verify', () => {
   it('refuses a structurally invalid token', async () => {
     await expect(service.verify('not.a.jwt')).rejects.toThrow(AccessTokenInvalidError);
     await expect(service.verify('')).rejects.toThrow(AccessTokenInvalidError);
+  });
+});
+
+describe('impersonation claims (AUTH-7)', () => {
+  it('carries the operator and the banner flag when asked, and neither otherwise', async () => {
+    const plain = await service.verify((await service.mint(subject)).token);
+    expect(plain.impersonatedBy).toBeNull();
+
+    const impersonated = await service.verify(
+      (await service.mint({ ...subject, impersonatedBy: 'operator-1', ttlMinutesOverride: 15 }))
+        .token,
+    );
+    expect(impersonated.impersonatedBy).toBe('operator-1');
+  });
+
+  it('omits the claims entirely on an ordinary token rather than sending null', async () => {
+    // A JWT is readable by anyone holding it and is copied into logs by clients
+    // this codebase does not control; a claim that is absent cannot be misread.
+    const { token } = await service.mint(subject);
+    const payload = JSON.parse(
+      Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'),
+    ) as Record<string, unknown>;
+
+    expect(payload).not.toHaveProperty('imp');
+    expect(payload).not.toHaveProperty('act');
+  });
+
+  it('honours the explicit lifetime an impersonation asks for', async () => {
+    // `security.impersonation_ttl_minutes` is a different rule from the ordinary
+    // access-token lifetime, and the token is the only thing bounding it —
+    // there is no refresh token to expire.
+    const minted = await service.mint({
+      ...subject,
+      impersonatedBy: 'operator-1',
+      ttlMinutesOverride: 15,
+    });
+    const seconds = Math.round((minted.expiresAt.getTime() - Date.now()) / 1000);
+    expect(seconds).toBeGreaterThan(14 * 60);
+    expect(seconds).toBeLessThanOrEqual(15 * 60);
+  });
+
+  it('refuses a token carrying `imp` without a usable actor', async () => {
+    // Neither reading is safe: as an ordinary session it would lose the banner
+    // and the guard's refusal, and as an impersonation it would put an unusable
+    // actor id in `admin_audit`. So it is refused, exactly as a wrong `typ` is.
+    const now = Math.floor(Date.now() / 1000);
+    const base = { issuedAt: now, expiresAt: now + 600 };
+
+    const malformed = [
+      { imp: true },
+      { imp: true, act: 42 },
+      { imp: true, act: '' },
+      { imp: 'yes', act: 'operator-1' },
+    ];
+
+    const tokens = await Promise.all(
+      malformed.map((claims) =>
+        signRaw({ typ: ACCESS_TOKEN_TYPE, sid: subject.sessionId, uty: 'consumer', ...claims }, base),
+      ),
+    );
+    const outcomes = await Promise.all(
+      tokens.map((token) =>
+        service.verify(token).then(
+          () => 'accepted',
+          (error: unknown) => (error as Error).message,
+        ),
+      ),
+    );
+    for (const outcome of outcomes) expect(outcome).toMatch(/malformed impersonation claims/u);
   });
 });
 

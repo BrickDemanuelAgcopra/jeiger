@@ -43,6 +43,8 @@ interface Options {
   readonly hasPassword?: boolean;
   readonly socialIdentities?: number;
   readonly config?: FakeConfig;
+  /** P13: the role keys `RbacService.rolesOf` answers with for this account. */
+  readonly internalRoles?: readonly string[];
 }
 
 const build = (options: Options = {}) => {
@@ -142,6 +144,9 @@ const build = (options: Options = {}) => {
     } as never,
     { emailOf: () => 'someone@example.com', phoneOf: () => null } as never,
     (options.config ?? new FakeConfig()) as never,
+    // P13's `RbacService`: whether the account holds an internal role, which is
+    // what `security.mfa_required_for_internal_roles` governs.
+    { rolesOf: async () => options.internalRoles ?? [] } as never,
     { record: vi.fn(async () => {}) } as never,
   );
 

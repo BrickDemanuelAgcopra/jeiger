@@ -35,6 +35,7 @@ import { CreateFeatureFlagsAndExperiments1789000100000 } from '../../src/migrati
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateIdentityTables1789000300000 } from '../../src/migrations/1789000300000-CreateIdentityTables.js';
 import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1789000400000-CreatePhoneOauthAndProfiles.js';
+import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { AuthResponseFactory } from '../../src/modules/identity/auth-response.factory.js';
 import { AuthenticationService } from '../../src/modules/identity/authentication.service.js';
 import { BlindIndex } from '../../src/modules/identity/crypto/blind-index.js';
@@ -211,6 +212,8 @@ describe('identity', () => {
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateIdentityTables1789000300000().up(runner);
       await new CreatePhoneOauthAndProfiles1789000400000().up(runner);
+      // P13 adds `user_sessions.impersonated_by`, which the entity now declares.
+      await new CreateRbacAndEligibility1789000600000().up(runner);
     } finally {
       await runner.release();
     }
@@ -337,7 +340,12 @@ describe('identity', () => {
         sessions,
         identityNotifications,
       ),
-      identity: new IdentityService(accessTokens, revocations, users),
+      // P13's `RbacService` stands in as the port it exports: this suite has no
+      // `roles` rows, and what it is testing is the session lifecycle rather
+      // than the matrix (`rbac.integration.test.ts` covers that end).
+      identity: new IdentityService(accessTokens, revocations, users, {
+        rolesOf: () => Promise.resolve([]),
+      } as never),
     };
   }
 

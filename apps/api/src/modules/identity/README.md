@@ -1,13 +1,19 @@
 # `identity` module
 
-**PRD areas:** `AUTH-*` · **Implemented by:** P10 · TASK-010 (email path), P11 · TASK-011 (phone, OTP, social, CAPTCHA), P12 · TASK-012 (2FA, passkeys, deletion, erasure, export, activity trail) · **Source of truth:** PDD §5.2, §15 · **Decisions:** [ADR-017](../../../../../docs/adr/ADR-017-identity-and-sessions.md), [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md), [ADR-019](../../../../../docs/adr/ADR-019-account-security-and-data-rights.md)
+**PRD areas:** `AUTH-*` · **Implemented by:** P10 · TASK-010 (email path), P11 · TASK-011 (phone, OTP, social, CAPTCHA), P12 · TASK-012 (2FA, passkeys, deletion, erasure, export, activity trail), P13 · TASK-013 (the support console and impersonation) · **Source of truth:** PDD §5.2, §15 · **Decisions:** [ADR-017](../../../../../docs/adr/ADR-017-identity-and-sessions.md), [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md), [ADR-019](../../../../../docs/adr/ADR-019-account-security-and-data-rights.md), [ADR-020](../../../../../docs/adr/ADR-020-rbac-and-impersonation.md)
 
 Accounts, credentials, sessions, devices, one-time codes, social identities,
 second factors, and what happens when somebody asks for or deletes their data.
 P10 shipped the email half of `AUTH-1` and all of `AUTH-3`; P11 added the phone
 half, `AUTH-2` in full, social login and `AUTH-4`'s CAPTCHA; P12 added `AUTH-4`'s
-2FA and passkeys, all of `AUTH-6` and all of `AUTH-8`; P13 adds roles and
-impersonation.
+2FA and passkeys, all of `AUTH-6` and all of `AUTH-8`; P13 added `AUTH-7`'s
+support console and impersonation, and filled `Principal.roles` in.
+
+`AUTH-7`'s console lives here rather than in `modules/config` because it reads
+and writes `users`, and the boundary rule forbids a module touching another
+module's tables. The RBAC engine that decides *who may call it* is `config`'s;
+the two meet at `@RequiresPermission()` on the controller and at `RbacService`'s
+exported port, never at a join.
 
 ## The exported surface is two ports
 
@@ -149,7 +155,7 @@ sessions.controller.ts       /auth/sessions* — the device list and revocation
 ## Deliberately absent
 
 `@Requires()` (P14 owns the `can()` decorator, and `FEATURE_KEYS` has no entry
-for signing in or for proving you own a phone), roles on the principal (P13), a
+for signing in or for proving you own a phone), a
 "remove my phone number" endpoint (PRD §12 question 23 — removing one has
 effects on the mode that requires it, and P12 owns deletion), and a JWKS
 endpoint (nothing verifies out-of-process until `apps/game` in P59).

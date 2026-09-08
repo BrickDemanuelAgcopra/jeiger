@@ -12,10 +12,20 @@
  * `IdempotencyInterceptor` as well — the mutating-request protection has to be
  * in place before any controller that charges a card exists, not after.
  *
+ * `EntitlementModule` (PDD §4 `entitlement`, §6) comes first among the domain
+ * modules and holds only registries until P14: `GeoEligibilityRegistry` for
+ * PDD §6 step 2 and `ModeEligibilityRegistry` for step 3. It is listed before
+ * `ConfigModule` and `ProfileModule` because both of them register a hook into
+ * it at boot, and a composition root that reads in dependency order is one
+ * fewer thing to reason about during an incident.
+ *
  * `ConfigModule` (PDD §4 `config`) comes after `InfraModule` because it takes a
  * repository and a Redis connection from it, and before every other domain
  * module because they read their product rules through its `ConfigStore` —
- * `@Global()`, so none of them has to import it. `FlagsModule` (PDD §4 `flags`)
+ * `@Global()`, so none of them has to import it. As of P13 it also carries the
+ * RBAC engine (`CFG-2`) and the eligibility rules (`AUTH-7`), which is why
+ * `IdentityModule` below it can build `Principal.roles` and why every
+ * `@AdminOnly()` route is now gated by something real. `FlagsModule` (PDD §4 `flags`)
  * follows it for the same two reasons one layer up: it writes `admin_audit`
  * through `ConfigModule`'s `AuditService`, and every gated action reads it as
  * step 1 of the PDD §6 pipeline. `NotificationModule` (PDD §4 `notification`,
@@ -28,11 +38,6 @@
  * and PDD §16 makes `notification-worker` the deployable that delivers them, so
  * an API replica has no reason to hold an SMTP pool and five BullMQ workers
  * open. `notification-worker.module.ts` is the other half.
- *
- * `EntitlementModule` (PDD §4 `entitlement`, §6) comes next, and holds one
- * thing until P14: the `ModeEligibilityRegistry` that step 3 of the `can()`
- * pipeline is built on. It is before `ProfileModule` because that module
- * registers a hook into it at boot.
  *
  * `IdentityModule` (PDD §4 `identity`, §15) depends on all three above it:
  * product rules through `ConfigStore`, the Account templates through
@@ -48,7 +53,12 @@
  * BullMQ worker and does not register the nightly schedule for work it would
  * not drain. `api-worker.module.ts` is the other half.
  *
- * `ProfileModule` (PDD §4 `profile`) is last, and holds one thing until P18:
+ * `BusinessModule` (PDD §4 `business`) is opened by P13 with one slice: feature
+ * map §38's business team, which is a `user_roles` surface rather than a
+ * business one. P19 fills it in. It injects `RbacService` from `ConfigModule`
+ * and holds no table of its own.
+ *
+ * `ProfileModule` (PDD §4 `profile`) holds one thing until P18:
  * the `AUTH-5` Date Mode toggle, whose precondition is `Principal.phoneVerified`
  * — a field `IdentityModule` puts on `request.user`, which is why it comes after
  * it and reads `users` never.
@@ -73,6 +83,7 @@ import { EnvModule } from './env/env.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
+import { BusinessModule } from './modules/business/business.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
@@ -88,12 +99,13 @@ import { ThrottlingModule } from './security/throttling.module.js';
     LoggingModule,
     ThrottlingModule,
     InfraModule,
+    EntitlementModule,
     ConfigModule,
     FlagsModule,
     NotificationModule.forRoot({ processors: false }),
-    EntitlementModule,
     IdentityModule.forRoot({ processors: false }),
     ProfileModule,
+    BusinessModule,
     HealthModule,
   ],
   providers: [

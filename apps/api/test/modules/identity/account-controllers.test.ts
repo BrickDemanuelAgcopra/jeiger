@@ -50,6 +50,7 @@ const principal: Principal = {
   phoneVerified: true,
   sessionId: '99999999-2222-4333-8444-555555555555',
   roles: [],
+  impersonatedBy: null,
 };
 
 const httpRequest = { ip: '203.0.113.7', headers: { 'user-agent': 'vitest' } };

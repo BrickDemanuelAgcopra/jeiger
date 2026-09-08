@@ -1,5 +1,6 @@
 /**
- * `modules/config` — central settings and the admin audit log (`CFG-1`, `CFG-2`).
+ * `modules/config` — central settings, the admin audit log, the RBAC engine and
+ * the eligibility rules (`CFG-1`, `CFG-2`, `AUTH-7`).
  *
  * `@Global()` because `ConfigStore` is the only legal way to read a product
  * rule, and every module from P08 onward needs one. Making each of them import
@@ -10,6 +11,19 @@
  * has to write `admin_audit`, and a module that had to import this one to do so
  * would eventually skip it.
  *
+ * `RbacService` joins them in P13. It is exported because three things outside
+ * this folder need it and none of them should reach a table to get it: the
+ * global `JwtAuthGuard`'s `IdentityService` builds `Principal.roles` from it,
+ * `RolesGuard` asks it whether a permission is held, and P14's `can()` calls
+ * `allows()` as PDD §6 step 5. What is *not* exported is any repository — a
+ * module able to read `role_permissions` would eventually branch on a role name
+ * inside itself, which is the same prohibition CLAUDE.md states for plan names.
+ *
+ * `EligibilityService` is deliberately **not** exported. Nothing asks it a
+ * question directly: `EligibilityHook` registers it into
+ * `GeoEligibilityRegistry` at boot, and P14's `can()` reaches it through that —
+ * the same arrangement `DatingModeHook` has for step 3, and for the same reason.
+ *
  * Note that this exports *services*, not repositories — the P08 flags module
  * reads config through `ConfigStore.get`, never through `config`'s tables
  * (CLAUDE.md, Backend).
@@ -18,29 +32,62 @@
 import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { EntitlementModule } from '../entitlement/entitlement.module.js';
 import { AdminConfigController } from './admin-config.controller.js';
 import { AuditService } from './audit.service.js';
 import { ConfigStore } from './config-store.service.js';
 import { IsConfigKeyConstraint, IsConfigScopeConstraint } from './dto/config.dto.js';
+import { AdminEligibilityController } from './eligibility/admin-eligibility.controller.js';
+import { EligibilityHook } from './eligibility/eligibility.hook.js';
+import { EligibilityService } from './eligibility/eligibility.service.js';
+import { EligibilityRuleRow } from './eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from './entities/admin-audit.entity.js';
 import { ConfigSetting } from './entities/config-setting.entity.js';
-import { AdminGuard } from './guards/admin.guard.js';
+import { AdminRolesController } from './rbac/admin-roles.controller.js';
+import { IsRoleKeyConstraint } from './rbac/dto/rbac.dto.js';
+import { Permission } from './rbac/entities/permission.entity.js';
+import { RolePermission } from './rbac/entities/role-permission.entity.js';
+import { Role } from './rbac/entities/role.entity.js';
+import { UserRole } from './rbac/entities/user-role.entity.js';
+import { RbacDataRightsContributor } from './rbac/rbac-data-rights.contributor.js';
+import { RbacService } from './rbac/rbac.service.js';
+import { RolesGuard } from './rbac/roles.guard.js';
 
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([ConfigSetting, AdminAudit])],
-  controllers: [AdminConfigController],
+  imports: [
+    // Imported explicitly even though it is `@Global()`, because
+    // `EligibilityHook` — a provider *of this module* — takes
+    // `GeoEligibilityRegistry` from it. Relying on globality would make the
+    // dependency a property of each composition root's import order rather than
+    // of the module, and `notification-worker` (which loads `ConfigModule` for
+    // `ConfigStore` and nothing else) would fail to start with a resolution
+    // error naming a module it has no reason to know about.
+    EntitlementModule,
+    TypeOrmModule.forFeature([
+      ConfigSetting,
+      AdminAudit,
+      Role,
+      Permission,
+      RolePermission,
+      UserRole,
+      EligibilityRuleRow,
+    ]),
+  ],
+  controllers: [AdminConfigController, AdminRolesController, AdminEligibilityController],
   providers: [
     ConfigStore,
     AuditService,
-    AdminGuard,
-    // Registered as providers so `class-validator`'s container can resolve them
-    // and so `AdminGuard.onModuleInit` runs — a guard attached only through
-    // `@UseGuards` is instantiated by Nest but never registered as a provider,
-    // and its lifecycle hooks would not fire.
+    RbacService,
+    RolesGuard,
+    RbacDataRightsContributor,
+    EligibilityService,
+    EligibilityHook,
+    // Registered as providers so `class-validator`'s container can resolve them.
     IsConfigKeyConstraint,
     IsConfigScopeConstraint,
+    IsRoleKeyConstraint,
   ],
-  exports: [ConfigStore, AuditService],
+  exports: [ConfigStore, AuditService, RbacService],
 })
 export class ConfigModule {}

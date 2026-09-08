@@ -60,8 +60,28 @@ export interface Principal {
   readonly phoneVerified: boolean;
   /** The session this request authenticated with; what `revoke` acts on. */
   readonly sessionId: string;
-  /** P13. Empty until then, and `AdminGuard` treats empty as "no admin". */
+  /**
+   * The role keys this account holds, at every scope (`CFG-2`, P13).
+   *
+   * Read per request from `RbacService`, which answers from Redis for the
+   * overwhelming majority of accounts that hold none. It is *not* a token claim
+   * for the reason no other authorisation fact is one: a revoked role has to
+   * take effect on the next request, not when an access token happens to lapse.
+   *
+   * A lookup that fails resolves to an empty list — fail closed, because a role
+   * grants power and an unreachable store must not hand any out.
+   */
   readonly roles: readonly string[];
+  /**
+   * The administrator acting as this account, when the session is an
+   * impersonation (`AUTH-7`); `null` for every ordinary session.
+   *
+   * On the principal because three things need it and none of them should have
+   * to look it up: `RolesGuard` refuses every gated route to an impersonated
+   * session, the activity trail attributes what happens next, and a client
+   * renders the banner feature map §1 requires.
+   */
+  readonly impersonatedBy: string | null;
 }
 
 /**

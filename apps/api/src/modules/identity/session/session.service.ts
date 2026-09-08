@@ -159,6 +159,48 @@ export class SessionService {
   }
 
   /**
+   * Open an impersonation session (`AUTH-7`).
+   *
+   * Everything about it is deliberately smaller than a login.
+   *
+   * **No refresh token.** A family with no tokens in it cannot be rotated, so
+   * the impersonation's whole lifetime is the access token's — there is nothing
+   * that can extend it, and `security.impersonation_ttl_minutes` is therefore a
+   * ceiling rather than a suggestion. `rotate()` needs no special case: it looks
+   * a presented token up and there is none to find.
+   *
+   * **No device row.** The operator's browser is not a device belonging to the
+   * account being impersonated, and recording it as one would put a stranger's
+   * user agent in the subject's own device list — a list they are shown, and
+   * shown so they can spot exactly that.
+   *
+   * It *is* a real `user_sessions` row, which is what makes stopping it a
+   * revocation rather than a promise: `revokeFamily(sessionId,
+   * 'impersonation_ended')` kills it immediately, through the same Redis marker
+   * the guard already checks on every request.
+   */
+  async openImpersonation(
+    userId: string,
+    operatorId: string,
+    ttlMinutes: number,
+  ): Promise<{ sessionId: string; expiresAt: Date }> {
+    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+
+    const session = await this.sessions.save(
+      this.sessions.create({
+        userId,
+        deviceId: null,
+        expiresAt,
+        lastUsedAt: new Date(),
+        impersonatedBy: operatorId,
+      }),
+    );
+
+    await this.revocations.clear(session.id);
+    return { sessionId: session.id, expiresAt };
+  }
+
+  /**
    * Exchange a refresh token for the next one.
    *
    * Throws {@link RefreshRejectedError} for every failure, and revokes the

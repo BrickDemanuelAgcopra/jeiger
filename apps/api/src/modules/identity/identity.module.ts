@@ -78,6 +78,10 @@ import { DataExportProcessor } from './account/processors/data-export.processor.
 import { ErasureProcessor } from './account/processors/erasure.processor.js';
 import { ActivityTrailService } from './activity/activity-trail.service.js';
 import { MeActivityController } from './activity/me-activity.controller.js';
+import { AdminUsersController } from './admin/admin-users.controller.js';
+import { AdminUsersService } from './admin/admin-users.service.js';
+import { ImpersonationService } from './admin/impersonation.service.js';
+import { MeImpersonationController } from './admin/me-impersonation.controller.js';
 import { AuthController } from './auth.controller.js';
 import { CaptchaGuard } from './captcha/captcha.guard.js';
 import { CaptchaService } from './captcha/captcha.service.js';
@@ -186,6 +190,8 @@ export class IdentityModule {
         MeAccountController,
         MeActivityController,
         AdminDataRequestsController,
+        AdminUsersController,
+        MeImpersonationController,
       ],
       providers: [
         KeyMaterial,
@@ -234,6 +240,13 @@ export class IdentityModule {
         DataRequestService,
         AccountExportService,
         ErasureService,
+
+        // `AUTH-7`. The support console and impersonation live here rather than
+        // in `modules/config` because they read and write `users`; the RBAC
+        // engine that decides who may call them is `config`'s, and the two meet
+        // at `@RequiresPermission()` on the controllers.
+        AdminUsersService,
+        ImpersonationService,
 
         AuthenticationService,
         EmailVerificationService,

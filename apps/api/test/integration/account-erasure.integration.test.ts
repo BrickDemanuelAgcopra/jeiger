@@ -45,6 +45,7 @@ import { CreateFeatureFlagsAndExperiments1789000100000 } from '../../src/migrati
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateIdentityTables1789000300000 } from '../../src/migrations/1789000300000-CreateIdentityTables.js';
 import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1789000400000-CreatePhoneOauthAndProfiles.js';
+import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { CreateMfaAndDataRequests1789000500000 } from '../../src/migrations/1789000500000-CreateMfaAndDataRequests.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
@@ -207,6 +208,8 @@ describe('account erasure across every store (AUTH-6)', () => {
       await new CreateIdentityTables1789000300000().up(runner);
       await new CreatePhoneOauthAndProfiles1789000400000().up(runner);
       await new CreateMfaAndDataRequests1789000500000().up(runner);
+      // P13 adds `user_sessions.impersonated_by`, which the entity now declares.
+      await new CreateRbacAndEligibility1789000600000().up(runner);
     } finally {
       await runner.release();
     }

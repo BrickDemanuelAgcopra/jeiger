@@ -13,10 +13,13 @@
  *
  * **The policy is a config row read per account, not a branch on user type.**
  * `auth.business_2fa` (`optional | required`) governs business and organizer
- * accounts, `AUTH-4` makes consumers always optional, and internal roles are
- * `security.mfa_required_for_internal_roles` — which P13 wires up when roles
- * exist, and which is deliberately *not* guessed at here. No code in this file
- * mentions a plan or a region (CLAUDE.md).
+ * accounts, `AUTH-4` makes consumers always optional, and anybody holding one
+ * of feature map §38's sixteen internal roles is governed by
+ * `security.mfa_required_for_internal_roles` — wired up by P13, now that roles
+ * exist. The internal check comes **first** and is the strictest of the three:
+ * the admin surface reaches every user record, so an operator who also happens
+ * to hold a consumer account does not inherit the consumer policy. No code in
+ * this file mentions a plan or a region (CLAUDE.md).
  *
  * **Removing a factor can be refused, and the refusal is the point.** Two
  * situations produce `last_factor`:
@@ -39,14 +42,16 @@ import type {
   AuthenticationResponseJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
-import type {
-  MfaChallengeResponse,
-  MfaFactorType,
-  MfaStatusResponse,
-  TwoFactorPolicy,
+import {
+  hasInternalRole,
+  type MfaChallengeResponse,
+  type MfaFactorType,
+  type MfaStatusResponse,
+  type TwoFactorPolicy,
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import { RbacService } from '../../config/rbac/rbac.service.js';
 import { ActivityTrailService } from '../activity/activity-trail.service.js';
 import { UserCredential } from '../entities/user-credential.entity.js';
 import type { User } from '../entities/user.entity.js';
@@ -89,6 +94,7 @@ export class MfaService {
     private readonly identityLinks: IdentityLinkStore,
     private readonly users: UserStore,
     private readonly config: ConfigStore,
+    private readonly rbac: RbacService,
     private readonly activity: ActivityTrailService,
   ) {}
 
@@ -100,12 +106,42 @@ export class MfaService {
    * Consumers are always `optional` — `AUTH-4` says so in as many words, and
    * `auth.business_2fa` is named for the audience it governs.
    */
-  async policyFor(user: Pick<User, 'userType' | 'country'>): Promise<TwoFactorPolicy> {
+  async policyFor(user: Pick<User, 'id' | 'userType' | 'country'>): Promise<TwoFactorPolicy> {
+    const region = user.country === null ? {} : { region: user.country };
+
+    // The internal check is first, and it is asked of every account rather than
+    // only of business ones: an operator's own account is very often a consumer
+    // account, and running the consumer rule first would let the strictest
+    // policy on the platform be avoided by holding the commonest kind of login.
+    if (await this.holdsInternalRole(user.id)) {
+      if (await this.config.get('security.mfa_required_for_internal_roles', region)) {
+        return 'required';
+      }
+    }
+
     if (user.userType === 'consumer') return 'optional';
-    return this.config.get(
-      'auth.business_2fa',
-      user.country === null ? {} : { region: user.country },
-    );
+    return this.config.get('auth.business_2fa', region);
+  }
+
+  /**
+   * Whether this account holds one of the sixteen internal roles (`CFG-2`).
+   *
+   * **Fails closed onto the stricter answer.** An unreachable role store makes
+   * this `false`, which drops the account back to its ordinary policy rather
+   * than locking an operator out of the enrolment screen during an incident —
+   * the same trade `MfaService` already makes by letting a `required` account
+   * with nothing enrolled sign in and be told to enrol.
+   */
+  private async holdsInternalRole(userId: string): Promise<boolean> {
+    try {
+      return hasInternalRole(await this.rbac.rolesOf(userId));
+    } catch (error) {
+      this.logger.warn(
+        `could not resolve roles for ${userId} while deciding its 2FA policy: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return false;
+    }
   }
 
   async passkeysEnabled(country: string | null): Promise<boolean> {

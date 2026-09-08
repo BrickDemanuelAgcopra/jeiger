@@ -17,8 +17,9 @@
  * **No `@Requires()` here.** PDD §6's `can()` pipeline gates *user*
  * entitlements and arrives with its decorator in P14 — and this module is step 1
  * of that pipeline, so decorating it with `@Requires` would be circular as well
- * as premature. Admin routes are gated by internal RBAC: `@AdminOnly()` now,
- * P13's `RolesGuard` later.
+ * as premature. Admin routes are gated by internal RBAC: `@AdminOnly()` plus
+ * `@RequiresPermission('permission.flag.read'|'permission.flag.edit')`, which
+ * is what lets the Read-only Auditor see every flag and change none of them.
  */
 
 import {
@@ -46,7 +47,9 @@ import {
   type FlagKeyDefinition,
 } from '@jeiger/contracts';
 
-import { AdminOnly } from '../config/guards/admin.guard.js';
+import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
+import { CurrentUser } from '../identity/current-user.decorator.js';
+import type { Principal } from '../identity/identity.types.js';
 import { AdminFlagResponse, FlagKeyParamDto, SetFlagDto } from './dto/flags.dto.js';
 import { FlagsService } from './flags.service.js';
 import type { FlagRow } from './flags.types.js';
@@ -59,6 +62,7 @@ export class AdminFlagsController {
   constructor(private readonly flags: FlagsService) {}
 
   @Get()
+  @RequiresPermission('permission.flag.read')
   @ApiOperation({
     summary: 'Every feature flag: its catalogue entry and its stored state.',
     description:
@@ -72,6 +76,7 @@ export class AdminFlagsController {
   }
 
   @Get(':key')
+  @RequiresPermission('permission.flag.read')
   @ApiOperation({ summary: 'One feature flag.' })
   @ApiOkResponse({ type: AdminFlagResponse })
   async findOne(@Param() params: FlagKeyParamDto): Promise<AdminFlagResponse> {
@@ -84,6 +89,7 @@ export class AdminFlagsController {
   }
 
   @Put(':key')
+  @RequiresPermission('permission.flag.edit')
   @ApiOperation({
     summary: 'Set a flag’s state, rollout percentage and targeting.',
     description:
@@ -92,6 +98,7 @@ export class AdminFlagsController {
   })
   @ApiOkResponse({ type: AdminFlagResponse })
   async set(
+    @CurrentUser() principal: Principal,
     @Param() params: FlagKeyParamDto,
     @Body() body: SetFlagDto,
   ): Promise<AdminFlagResponse> {
@@ -102,13 +109,14 @@ export class AdminFlagsController {
         rolloutPct: body.rolloutPct ?? FLAG_DEFAULT_RECORD.rolloutPct,
         targeting: body.targeting ?? FLAG_DEFAULT_RECORD.targeting,
       },
-      actorId(),
+      principal.id,
     );
 
     return this.findOne(params);
   }
 
   @Delete(':key')
+  @RequiresPermission('permission.flag.edit')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Return a flag to its shipped default.',
@@ -117,22 +125,13 @@ export class AdminFlagsController {
       'flag ships as. Audited like any other admin mutation.',
   })
   @ApiNoContentResponse()
-  async remove(@Param() params: FlagKeyParamDto): Promise<void> {
-    const removed = await this.flags.remove(params.key, actorId());
+  async remove(
+    @CurrentUser() principal: Principal,
+    @Param() params: FlagKeyParamDto,
+  ): Promise<void> {
+    const removed = await this.flags.remove(params.key, principal.id);
     if (!removed) throw new NotFoundException('That flag has no stored row.');
   }
-}
-
-/**
- * The acting administrator's id.
- *
- * `null` until P10 authenticates and P13 attaches roles — and `AdminGuard`
- * refuses every request until then, so nothing actually reaches here with a null
- * actor. Written as a named function, as in `AdminConfigController`, so the one
- * line P13 has to change is obvious.
- */
-function actorId(): string | null {
-  return null;
 }
 
 function toResponse(definition: FlagKeyDefinition, row: FlagRow | undefined): AdminFlagResponse {
