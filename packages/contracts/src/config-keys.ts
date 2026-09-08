@@ -41,6 +41,14 @@ import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { CurrencyCodeSchema } from './primitives.js';
+import {
+  DistanceAlgorithmSchema,
+  GeocoderProviderSchema,
+  IpGeolocationProviderNameSchema,
+  IpHeaderMapSchema,
+  LanguageTagSchema,
+  TimezoneSchema,
+} from './geo.js';
 
 /**
  * The finest scope a key is *meant* to be overridden at.
@@ -431,6 +439,190 @@ const localeKeys = [
     scope: 'region',
     source: 'Feature map §38 ("date/time formats") — ADR-014 working default (24-hour)',
     description: 'Display pattern for a time of day.',
+  }),
+  define({
+    key: 'locale.default_timezone',
+    schema: TimezoneSchema,
+    // UTC, and the same argument `quota.reset_timezone` makes: this is the end
+    // of the fallback chain, reached only when neither the location nor any of
+    // its ancestors states a zone. Guessing a populous one would put every
+    // unimported market several hours out; UTC is at least visibly a default.
+    default: 'UTC',
+    scope: 'region',
+    source: 'Feature map §4 ("Timezones … per region"), §38 ("date/time formats") — ADR-022',
+    description:
+      'Time zone used when neither the resolved location nor any of its ancestors states one.',
+  }),
+  define({
+    key: 'locale.default_language',
+    schema: LanguageTagSchema,
+    // `en`, matching `notification.default_locale` — two fallbacks that
+    // disagreed would render a page in one language and its confirmation email
+    // in another.
+    default: 'en',
+    scope: 'region',
+    source: 'Feature map §4 ("… language per region"); mirrors notification.default_locale',
+    description:
+      'Language used when neither the resolved location nor any of its ancestors states one.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Feature map §4 — Location & Geography (`GEO-1`, `GEO-2`)
+ *
+ * §4's Super Admin column names five settings by description: "Geolocation & IP
+ * provider settings", "Geocoder/map provider config", "Radius values, distance
+ * algorithm", the geo database itself and the geo feature flags. The last two
+ * are tables rather than settings (`locations`, `geo_feature_rules`), and the
+ * radius *values* are already catalogued as `search.default_radius_km` /
+ * `search.max_radius_km` above — reused rather than restated, so the search
+ * module and the geo module cannot disagree about how far "nearby" is.
+ *
+ * What is left is here, and **ADR-022** records why each default points the way
+ * it does. The short version: the two provider selections behave like
+ * `security.captcha_provider` — a vendor is a deployment decision with a
+ * credential attached, so the catalogue ships the option that needs neither.
+ * ---------------------------------------------------------------------------
+ */
+
+const geoKeys = [
+  define({
+    key: 'geo.geocoder_provider',
+    schema: GeocoderProviderSchema,
+    // `none`, exactly as `security.captcha_provider` ships `none`. Google and
+    // Mapbox need a key in the deployment; Nominatim needs none but its usage
+    // policy caps an application at one request a second and requires an
+    // identifying User-Agent, so selecting it silently for every JEIGER
+    // installation would be using somebody's donated infrastructure without
+    // asking. Nothing else degrades: point-in-polygon and radius search read
+    // the hierarchy and work with no provider at all. PRD §12 question 37.
+    default: 'none' as const,
+    scope: 'brand',
+    source: 'Feature map §4 ("Geocoder/map provider config"); PRD GEO-2 — ADR-022 default',
+    description:
+      'Which vendor answers forward and reverse geocoding: Google, Mapbox, Nominatim, or none.',
+  }),
+  define({
+    key: 'geo.geocode_cache_ttl_seconds',
+    schema: z.int().min(60).max(31_536_000),
+    // Thirty days. An address does not move, so the only thing a long TTL
+    // risks is a stale *formatting* — and the thing a short one costs is money,
+    // because every provider bills per request. Far above the 60s ceiling the
+    // caches that hold *decisions* take (roles, entitlements, eligibility);
+    // this one holds a fact about the world.
+    default: 30 * 24 * 60 * 60,
+    scope: 'global',
+    source: 'PRD GEO-2 ("geocoding … Redis-cached", P15 prompt) — ADR-022 default',
+    description:
+      'How long a forward or reverse geocoding answer is reused before it is re-fetched.',
+  }),
+  define({
+    key: 'geo.geocode_timeout_ms',
+    schema: z.int().min(200).max(30_000),
+    // Five seconds, the same bound `SITEVERIFY_TIMEOUT_MS` takes and for the
+    // same reason: Node's `fetch` has no timeout of its own, so a provider that
+    // accepts a connection and never answers would hold a request open until
+    // the client gave up.
+    default: 5_000,
+    scope: 'global',
+    source: 'ADR-022; mirrors SITEVERIFY_TIMEOUT_MS (apps/api captcha adapter)',
+    description: 'How long a geocoding provider may take before the request is abandoned.',
+  }),
+  define({
+    key: 'geo.nominatim_base_url',
+    schema: z.url(),
+    default: 'https://nominatim.openstreetmap.org',
+    scope: 'global',
+    source:
+      'Nominatim usage policy (the public endpoint); only read when the provider is nominatim',
+    description:
+      'Root of the Nominatim instance to query. Point it at a self-hosted instance in production.',
+  }),
+  define({
+    key: 'geo.nominatim_user_agent',
+    schema: z.string().min(8).max(200),
+    // Nominatim's usage policy requires an identifying User-Agent and refuses
+    // requests without one. A default that identifies the product is the only
+    // way the shipped adapter can work at all; an operator running their own
+    // instance overrides it with their own contact.
+    default: 'JEIGER/1.0 (+https://jeiger.app)',
+    scope: 'brand',
+    source: 'Nominatim usage policy ("provide a valid HTTP Referer or User-Agent")',
+    description:
+      'User-Agent sent to Nominatim; the policy requires one that identifies the caller.',
+  }),
+  define({
+    key: 'geo.ip_provider',
+    schema: IpGeolocationProviderNameSchema,
+    // `header`, and unlike the geocoder this one is safe to ship on: it reads
+    // request headers an edge already adds, makes no outbound call, needs no
+    // credential and costs nothing. When the headers are absent it resolves
+    // *nothing* — which the `can()` pipeline treats as an unlocatable caller and
+    // therefore denies any geo-restricted capability, the fail-closed direction.
+    // No document names an IP-geolocation vendor; PRD §12 question 36.
+    default: 'header' as const,
+    scope: 'global',
+    source: 'Feature map §4 ("Geolocation & IP provider settings"); PRD GEO-2 — ADR-022 default',
+    description:
+      'How the platform turns a request into a country and city: edge headers, or not at all.',
+  }),
+  define({
+    key: 'geo.ip_headers',
+    schema: IpHeaderMapSchema,
+    // Cloudflare's names. `CF-IPCountry` is on by default; the other four are
+    // the "Add visitor location headers" managed transform. An operator behind
+    // a different edge renames all five in one write.
+    default: {
+      country: 'cf-ipcountry',
+      region: 'cf-region-code',
+      city: 'cf-ipcity',
+      latitude: 'cf-iplatitude',
+      longitude: 'cf-iplongitude',
+    },
+    scope: 'global',
+    source:
+      'Feature map §4 ("IP provider settings"); Cloudflare visitor-location headers — ADR-022',
+    description: 'Request headers the edge geolocation adapter reads, lower-cased.',
+  }),
+  define({
+    key: 'geo.distance_algorithm',
+    schema: DistanceAlgorithmSchema,
+    // Geodesic — `ST_Distance(…, use_spheroid := true)`, PostGIS's own default.
+    // Accurate to millimetres on the WGS-84 ellipsoid; `spherical` is cheaper
+    // and wrong by up to ~0.3%, which is 300m over 100km. Nothing documents a
+    // choice, so the catalogue takes the correct one and leaves the trade
+    // available. PRD §12 question 38.
+    default: 'geodesic' as const,
+    scope: 'region',
+    source: 'Feature map §4 ("Radius values, distance algorithm") — ADR-022 default',
+    description: 'How distance between two points is measured: on the ellipsoid, or on a sphere.',
+  }),
+  define({
+    key: 'geo.max_polygon_points',
+    schema: z.int().min(4).max(2_000_000),
+    // 250k positions — roughly a country boundary at full national-mapping
+    // resolution, and well under what would make a GIST index or a JSON parse
+    // painful. The guard exists because an administrator uploading an
+    // unsimplified coastline is the geo equivalent of the image bomb MED-1
+    // guards against: a legitimate file that costs a table scan every query.
+    default: 250_000,
+    scope: 'global',
+    source: 'ADR-022; the polygon analogue of upload.max_image_bytes',
+    description: 'Most coordinate positions a single uploaded boundary may contain.',
+  }),
+  define({
+    key: 'geo.import_source_url',
+    schema: z.url(),
+    // GeoNames' published dump root. The dataset, its licence (CC BY 4.0) and
+    // the attribution obligation are recorded in docs/geo/LOCATION_DATASET.md;
+    // PRD §12 question 39. A row rather than an environment variable because an
+    // operator mirroring the dump internally is changing an operational
+    // setting, not deploying a secret.
+    default: 'https://download.geonames.org/export/dump',
+    scope: 'global',
+    source: 'P15 prompt ("import job for an initial country/state/city dataset") — ADR-022',
+    description: 'Root URL the location import job downloads the GeoNames dump files from.',
   }),
 ] as const;
 
@@ -1555,6 +1747,7 @@ export const CONFIG_KEYS = [
   ...brandingKeys,
   ...localeKeys,
   ...searchSettingsKeys,
+  ...geoKeys,
   ...reviewKeys,
   ...mediaKeys,
   ...uploadKeys,

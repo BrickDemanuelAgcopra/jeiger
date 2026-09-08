@@ -243,6 +243,39 @@ const internalPermissions = [
     source: 'Feature map §1; PRD AUTH-7 ("set country/age eligibility")',
   }),
   permission({
+    key: 'permission.location.read',
+    label: 'Read the geo database',
+    description:
+      'View the location hierarchy, boundaries, featured cities, unsupported locations, ' +
+      'service areas and the regional availability rules.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §4 ("Geo database CRUD …"); §40 "Locations"',
+  }),
+  permission({
+    key: 'permission.location.edit',
+    /*
+     * Separate from `permission.eligibility.edit` even though both write PDD §6
+     * step 2. An eligibility rule is a legal or age decision about *people*; a
+     * geo feature rule is a market-availability decision about a *place*, and
+     * the two are written by different desks — the first by whoever answers to
+     * a regulator, the second by whoever launches a city. Neither is held by
+     * any of feature map §38's sixteen named roles beyond Super Admin, so both
+     * reach the console the same way and the Read-only Auditor gets the read
+     * half by derivation.
+     */
+    description:
+      'Create, amend or remove a location, upload a boundary, mark a city featured or a ' +
+      'location unsupported, edit a service area, and set regional feature availability.',
+    label: 'Change the geo database',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source:
+      'Feature map §4 ("neighborhood polygons, featured cities, unsupported locations, overrides"); PRD GEO-1',
+  }),
+  permission({
     key: 'permission.notification.read',
     label: 'Read notification templates',
     description: 'View the template catalogue and every stored version.',

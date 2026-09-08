@@ -27,6 +27,7 @@ export * from './identity.js';
 export * from './rbac.js';
 export * from './admin-users.js';
 export * from './eligibility.js';
+export * from './geo.js';
 export * from './mfa.js';
 export * from './account-data.js';
 export * from './profile.js';
