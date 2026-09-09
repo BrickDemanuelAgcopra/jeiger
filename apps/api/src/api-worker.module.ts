@@ -53,6 +53,7 @@ import { ApiWorkerEnvModule } from './env/api-worker-env.module.js';
 import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
+import { ContentModule } from './modules/content/content.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
@@ -89,6 +90,14 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
     // as a denial for any geo-restricted capability — so a failed import is a
     // platform with no locations rather than a broken one.
     GeoModule.forRoot({ processors: true }),
+    // `processors: true` for two independent reasons, and both matter. This is
+    // the only image that ships ffmpeg, so it is the only one that may drain
+    // the `media` queue — a transcode is minutes of CPU that PDD §16 keeps out
+    // of `api-core`. And `media` holds personal data, so
+    // `MediaDataRightsContributor` must exist *in this process*: the erasure
+    // registry is built from whatever this root instantiated, and a module
+    // absent from it is a module whose photos survive an erasure, silently.
+    ContentModule.forRoot({ processors: true }),
   ],
 })
 export class ApiWorkerModule {}

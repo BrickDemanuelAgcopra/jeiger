@@ -218,9 +218,6 @@ importers:
       '@types/mjml':
         specifier: 5.0.0
         version: 5.0.0
-      '@types/multer':
-        specifier: 2.2.0
-        version: 2.2.0
       '@types/node':
         specifier: 26.5.0
         version: 26.5.0
@@ -4119,9 +4116,6 @@ packages:
 
   '@types/mjml@5.0.0':
     resolution: {integrity: sha512-z6P0yjEOVOz6cZVyD3vkPSifzVH0fa9M8BFM8Jl9HtpeFkBJyCZHRLPx1uFnkZijgAYmtO/JfSbp4EF1fNwsXQ==}
-
-  '@types/multer@2.2.0':
-    resolution: {integrity: sha512-3U1troeqGV8Ntp7Q3klwf4zr23VEoqYVocYXaswm9+8z3O9UHDYAqLxjJ/h550iRADTjKdOdhhasXw6gD6kYtg==}
 
   '@types/node@18.19.130':
     resolution: {integrity: sha512-GRaXQx6jGfL8sKfaIDD6OupbIHBr9jv7Jnaml9tB7l4v068PAOXqfcujMMo5PhbIs6ggR1XODELqahT2R8v0fg==}
@@ -12901,10 +12895,6 @@ snapshots:
   '@types/mjml@5.0.0':
     dependencies:
       '@types/mjml-core': 5.1.0
-
-  '@types/multer@2.2.0':
-    dependencies:
-      '@types/express': 5.0.6
 
   '@types/node@18.19.130':
     dependencies:

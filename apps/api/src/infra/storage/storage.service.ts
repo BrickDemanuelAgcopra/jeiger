@@ -17,7 +17,7 @@
  *    of a chat message" is the expiry.
  */
 
-import { createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
 
@@ -171,6 +171,36 @@ export class StorageService implements OnApplicationBootstrap {
         Key: assertValidObjectKey(key),
         Body: body,
         ContentType: contentType,
+      }),
+    );
+  }
+
+  /**
+   * Write one object by streaming a local file (`MED-1`, P17).
+   *
+   * The counterpart to {@link getObjectToFile}, and the reason {@link putObject}
+   * is not enough: an uploaded video is bounded by `upload.max_video_bytes`,
+   * which defaults to 512 MB, and `readFile`-ing that into a `Buffer` to hand
+   * to the SDK is half a gigabyte of heap per concurrent upload.
+   *
+   * `ContentLength` is passed explicitly because it must be: the SDK cannot
+   * measure a stream, and a `PutObject` with an unknown length falls back to
+   * chunked transfer, which several S3-compatible implementations reject.
+   */
+  async putObjectFromFile(
+    kind: BucketKind,
+    key: string,
+    filePath: string,
+    contentType: string,
+    contentLength: number,
+  ): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucketFor(kind),
+        Key: assertValidObjectKey(key),
+        Body: createReadStream(filePath),
+        ContentType: contentType,
+        ContentLength: contentLength,
       }),
     );
   }

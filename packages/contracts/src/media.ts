@@ -129,8 +129,16 @@ export const MediaVariantSchema = z
   .strict();
 export type MediaVariant = z.infer<typeof MediaVariantSchema>;
 
-/** `variants_json` — the produced files, keyed by variant name. */
-export const MediaVariantsSchema = z.record(MediaVariantNameSchema, MediaVariantSchema);
+/**
+ * `variants_json` — the produced files, keyed by variant name.
+ *
+ * `partialRecord`, not `record`: the set is *never* complete. An image has no
+ * `mp4` and a video has no `thumb`; a pending video has nothing at all until
+ * the transcode finishes; and a small upload produces fewer rungs than a large
+ * one, because the ladder clamps rather than upscales. A total record would
+ * make every one of those a type error at the only place that builds it.
+ */
+export const MediaVariantsSchema = z.partialRecord(MediaVariantNameSchema, MediaVariantSchema);
 export type MediaVariants = z.infer<typeof MediaVariantsSchema>;
 
 /**
@@ -229,7 +237,7 @@ export type MediaVariantLink = z.infer<typeof MediaVariantLinkSchema>;
 
 /** What `GET /media/:id` and every gallery route return. */
 export const MediaViewSchema = MediaSchema.extend({
-  variants: z.record(MediaVariantNameSchema, MediaVariantLinkSchema),
+  variants: z.partialRecord(MediaVariantNameSchema, MediaVariantLinkSchema),
 }).strict();
 export type MediaView = z.infer<typeof MediaViewSchema>;
 

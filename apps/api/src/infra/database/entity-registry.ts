@@ -12,6 +12,8 @@
  * its first query (`EntityMetadataNotFoundError`), not silently.
  */
 
+import { MediaReportRow } from '../../modules/content/media/entities/media-report.entity.js';
+import { MediaRow } from '../../modules/content/media/entities/media.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
@@ -96,4 +98,6 @@ export const ENTITIES = [
   CategoryAttributeGroupRow,
   CategoryFeatureEligibilityRow,
   CatalogItemRow,
+  MediaRow,
+  MediaReportRow,
 ] as const;

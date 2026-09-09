@@ -154,6 +154,8 @@ describe('the admin surface', () => {
         'AdminCategoryEligibilityController',
         'AdminCatalogsController',
         'AdminProfileFieldsController',
+        // P17 · the media moderation queue.
+        'AdminMediaController',
       ]),
     );
   });

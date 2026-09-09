@@ -87,7 +87,6 @@
     "@testcontainers/redis": "12.1.0",
     "@types/express": "5.0.6",
     "@types/mjml": "5.0.0",
-    "@types/multer": "2.2.0",
     "@types/node": "26.5.0",
     "@types/supertest": "7.2.1",
     "@vitest/coverage-v8": "5.0.0",

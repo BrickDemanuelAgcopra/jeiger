@@ -1,0 +1,138 @@
+/**
+ * Feature map §17's read side: browse, full-screen, popular photos, slideshow.
+ *
+ * Four questions, one visibility rule, and it is the rule that makes this a
+ * service rather than four controller methods:
+ *
+ * > **A viewer who cannot manage the entity sees `approved` items only. The
+ * > manager sees everything, because a photo held for moderation that vanished
+ * > from its owner's own gallery looks like a lost upload.**
+ *
+ * "Can manage" and "can see the entity at all" are both the owning module's
+ * answers (`MediaOwnerRegistry`), so a private group's gallery is a 404 for a
+ * non-member without this file knowing what a group is.
+ */
+
+import { Injectable } from '@nestjs/common';
+import type { GalleryOrder, MediaOwnerType, MediaView } from '@jeiger/contracts';
+
+import { ConfigStore } from '../../config/config-store.service.js';
+import type { Principal } from '../../identity/identity.types.js';
+import type { MediaRow } from './entities/media.entity.js';
+import { GALLERY_MAX_PAGE_SIZE } from './media.constants.js';
+import { MediaStore } from './media.store.js';
+import { MediaOwnerRegistry } from './owners/media-owner.registry.js';
+import { MediaPublicationService } from './publication.service.js';
+
+export class GalleryNotVisibleError extends Error {
+  constructor(readonly ownerType: MediaOwnerType) {
+    super(`No such ${ownerType}, or it is not visible to you.`);
+    this.name = 'GalleryNotVisibleError';
+  }
+}
+
+export interface GalleryRequest {
+  readonly ownerType: MediaOwnerType;
+  readonly ownerId: string;
+  readonly order: GalleryOrder;
+  readonly limit?: number | undefined;
+}
+
+@Injectable()
+export class GalleryService {
+  constructor(
+    private readonly store: MediaStore,
+    private readonly owners: MediaOwnerRegistry,
+    private readonly publication: MediaPublicationService,
+    private readonly config: ConfigStore,
+  ) {}
+
+  /**
+   * One entity's gallery.
+   *
+   * `position` and `recent` are the browse and the slideshow; `popular` is
+   * §17's ranking and is always `approved`-only regardless of the viewer,
+   * because "the most viewed photo here" is a public statement and a pending
+   * item has not earned one.
+   */
+  async gallery(principal: Principal | null, request: GalleryRequest): Promise<MediaView[]> {
+    if (!(await this.owners.isVisible(request.ownerType, request.ownerId, principal))) {
+      throw new GalleryNotVisibleError(request.ownerType);
+    }
+
+    const manager =
+      principal !== null &&
+      (await this.owners.canManage(request.ownerType, request.ownerId, principal));
+    const limit = Math.min(request.limit ?? GALLERY_MAX_PAGE_SIZE, GALLERY_MAX_PAGE_SIZE);
+
+    const rows =
+      request.order === 'popular'
+        ? await this.store.popular(
+            request.ownerType,
+            request.ownerId,
+            await this.popularWindowStart(),
+            limit,
+          )
+        : await this.store.gallery({
+            ownerType: request.ownerType,
+            ownerId: request.ownerId,
+            ...(manager ? {} : { status: 'approved' as const }),
+            limit,
+          });
+
+    const ordered = request.order === 'recent' ? sortByRecency(rows) : rows;
+    return Promise.all(ordered.map(async (row) => this.view(row)));
+  }
+
+  /**
+   * The full-screen viewer's payload for one item.
+   *
+   * The view is *not* counted here. Counting on a read would make a gallery
+   * browse twenty writes and would let anyone inflate a ranking by refreshing;
+   * the count is an explicit call from the viewer (`POST /media/:id/view`),
+   * which is at least a deliberate action by a signed-in person.
+   */
+  async item(principal: Principal | null, mediaId: string): Promise<MediaView> {
+    const row = await this.store.require(mediaId);
+    if (!(await this.owners.isVisible(row.ownerType, row.ownerId, principal))) {
+      throw new GalleryNotVisibleError(row.ownerType);
+    }
+
+    if (row.status !== 'approved') {
+      const manager =
+        principal !== null && (await this.owners.canManage(row.ownerType, row.ownerId, principal));
+      if (!manager) throw new GalleryNotVisibleError(row.ownerType);
+    }
+
+    return this.view(row);
+  }
+
+  /** Turn a row into the wire shape, minting a URL per variant. */
+  async view(row: MediaRow): Promise<MediaView> {
+    return {
+      id: row.id,
+      ownerType: row.ownerType,
+      ownerId: row.ownerId,
+      kind: row.kind,
+      status: row.status,
+      variants: await this.publication.linksFor(row),
+      caption: row.caption,
+      label: row.label,
+      beforeAfter: row.beforeAfter,
+      position: row.position,
+      viewCount: row.viewCount,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  private async popularWindowStart(): Promise<Date> {
+    const days = await this.config.get('media.popular_window_days');
+    return new Date(Date.now() - days * 24 * 60 * 60 * 1_000);
+  }
+}
+
+/** Newest first. Kept out of SQL so `position` stays the store's one ordering. */
+function sortByRecency(rows: readonly MediaRow[]): MediaRow[] {
+  return rows.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}

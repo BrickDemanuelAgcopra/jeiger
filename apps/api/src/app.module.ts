@@ -103,6 +103,7 @@ import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
+import { ContentModule } from './modules/content/content.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
@@ -127,6 +128,9 @@ import { ThrottlingModule } from './security/throttling.module.js';
     ProfileModule,
     TaxonomyModule,
     GeoModule.forRoot({ processors: false }),
+    // `processors: false`: `api-core` accepts a video and enqueues it. Only
+    // `api-worker` ships ffmpeg and drains the queue.
+    ContentModule.forRoot({ processors: false }),
     BusinessModule,
     HealthModule,
   ],
