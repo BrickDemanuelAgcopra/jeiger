@@ -740,9 +740,51 @@ Add/claim business → verify → add products → mark "available as venue" wit
     visible immediately or wait for a human?** Feature map §17 gives the Super Admin a "Moderation queue"
     and states no posture. *(Raised by TASK-017.)*
 
+48. Feature map §2's Business/Organizer column for the public-profile row reads "Owner/rep profile",
+    and **no document enumerates a single field specific to a business owner or representative**. Is
+    the rep profile the same unified profile, or does it carry fields of its own — a role at the
+    business, a contact preference, working hours? *(Raised by TASK-018. Working answer in ADR-025:
+    the **same** profile. `/me/profile` serves every `userType`, `PROF-1` calls the profile
+    "unified", and the dating extension is simply unanswered on an account that does not use it.
+    A rep-only field would be a `profile_fields` row with an audience the catalogue has no column
+    for — which is a schema change, and therefore a decision somebody should make on purpose.)*
+
+49. `PROF-5` and feature map §16 both give the Super Admin an "approve/revoke" badge console, and
+    §16 additionally asks for a "Rule engine, thresholds". **Which badges are ever automatic, and on
+    what thresholds?** *(Raised by TASK-018. Working answer in ADR-025: **none are, yet**. P18 builds
+    the console half only; `BadgeDefinition.awardedBy` records where each badge is expected to come
+    from — `earned` for the recognitions (P22), `plan` for Meetup+ (P26), `verification` for the two
+    identity badges (P70) — so those prompts claim their rows rather than inventing a second table.
+    **Still open:** every threshold. Feature map §16 also names "RPS badges", which are not
+    catalogued: §13 describes those as cosmetics bought with coins, which is a different table.)*
+
+50. `PROF-2` gives a profile "Spotify artists (max 10)" and feature map §2 gives the Super Admin a
+    "Third-party integration". **Does the list refresh itself, and what should disconnecting do at
+    Spotify's end?** *(Raised by TASK-018. Working answer in ADR-025: **no refresh, and nothing**.
+    The authorization code is exchanged, the top artists are read once and both tokens are discarded
+    — so there is no credential to refresh with and none to revoke. Re-connecting is the refresh, and
+    withdrawing JEIGER's access is done in the user's own Spotify settings. Keeping a refresh token
+    would mean a new encrypted column, a rotation story and a revocation story for a display list.
+    **Still open:** whether product wants the list to stay current on its own.)*
+
+51. `PROF-1` calls the profile a "unified **public** profile" and feature map §2's Consumer column is
+    "Edit". **May a logged-out visitor read one?** *(Raised by TASK-018; the same question question
+    46 asks of the photos. Working answer in ADR-025: **no** — `GET /profiles/:userId` requires
+    authentication. The profile carries dating answers, and shipping it open is the direction that
+    cannot be taken back. Opening it later is one route decorator and, if it should be regional, one
+    config row.)*
+
+52. `PROF-5` asks for "field-level privacy" with three values (`public | matches | hidden`) and
+    feature map §2 asks for "DM controls" with four audiences, one of which is `friends`. **Should
+    field-level privacy have a `friends` audience too?** *(Raised by TASK-018. Working answer in
+    ADR-025: **no**. `ViewerRelation` has three values because that is exactly what the visibility
+    column can distinguish, and adding an audience no stored value can name would create a question
+    nothing answers. The DM control is enforced by `modules/social` (P24), which knows what a friend
+    is; this module only stores the setting.)*
+
 ### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024)
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39) and `docs/adr/ADR-023-taxonomy-and-catalogs.md` (questions 40–43) and `docs/adr/ADR-024-media-pipeline-and-moderation.md` (questions 44–47); keys are the PDD §21 configuration keys.
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39) and `docs/adr/ADR-023-taxonomy-and-catalogs.md` (questions 40–43) and `docs/adr/ADR-024-media-pipeline-and-moderation.md` (questions 44–47) and `docs/adr/ADR-025-profile-privacy-and-completion.md` (questions 48–52); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -777,6 +819,13 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 27 | **Both states are drawn, and `closesAt` tells them apart.** A grace clock still running says "play is paused for up to `rps.outage_grace_minutes`"; a null one says "the cost is split fifty-fifty". One field rather than a second boolean, because two ways of saying the same thing can disagree. | `rps.outage_grace_minutes` + ADR-012 §5 |
 | 28 | **Nothing new appears in-app at T-10 or T-1.** `CountdownRing` turns danger inside the last tenth of the window regardless, and `RpsHud` renders the configured offsets as a static strip so a player can see what is coming. The reminders themselves are notifications (P60). | `rps.reminders` + ADR-012 §5 |
 | 29 | **A cancelled match decides nothing and returns the event to its organizer.** The least destructive reading, and the one the design's own "Settle another way" button implies. **Still open:** the event-side behaviour, which P44 owns. | `rps.double_no_pick` + ADR-012 §5 |
+
+| 44–47 | **Raised by P17 and unanswered.** The label vocabulary, the popular-photo ranking weights, whether profile media is ever public, and the default moderation posture. | ADR-024 |
+| 48 | **The same unified profile.** `/me/profile` serves every `userType` and `PROF-1` says "unified"; a rep-only field would need an audience column `profile_fields` does not have, which is a schema change somebody should make on purpose. | `profiles` + ADR-025 |
+| 49 | **No badge is automatic yet.** P18 builds §16's "approve/revoke" half; `BADGES[].awardedBy` records which later prompt owns each one (`earned` → P22, `plan` → P26, `verification` → P70). **Still open:** every threshold. | `BADGES` (`packages/contracts/src/badges.ts`) + ADR-025 |
+| 50 | **No refresh, and nothing to revoke.** The artists are read once and both Spotify tokens are discarded, so there is no credential to keep current or withdraw; re-connecting is the refresh. **Still open:** whether the list should stay current on its own. | `spotify.integration` + ADR-025 |
+| 51 | **Signed-in accounts only.** The profile carries dating answers and no document says a logged-out visitor may read one, so the irreversible direction is not shipped. Opening it is one decorator away. | `GET /profiles/:userId` + ADR-025 |
+| 52 | **Three audiences, not four.** `ViewerRelation` is exactly what `profile_field_values.visibility` can express; the four-way DM control is a *setting* this module stores and `modules/social` (P24) enforces. | `VIEWER_RELATIONS`, `DM_CONTROLS` + ADR-025 |
 
 | 30 | **Derived, and only where the key's audience is exclusively `business`.** Each permission carries `gates: FeatureKey[]`, populated for the ten dashboard capabilities a named team member exercises (`ads.campaigns`, `masonry.featured.buy`, `portfolio`, `raq`, `reservations`, `kiosk`, `receptionist`, `menu_vision`, `licenses`, `highlights`) and empty everywhere else. `can()` step 5 allows any key no permission gates, and holding **any one** gating permission is enough. | `PERMISSIONS[].gates` (`packages/contracts/src/rbac.ts`) + ADR-020 |
 | 31 | **`geo`, and the age fails closed until P18.** An age restriction is a pre-plan availability rule, which is what the client renders `geo` as — hide the control rather than offer an upgrade. `eligibility_rules` ships **empty**, a `deny` rule wins over an `allow` one, and a `deny` rule whose dimension the caller cannot answer still denies. | `eligibility_rules`; `GeoEligibilityRegistry` + ADR-020 |

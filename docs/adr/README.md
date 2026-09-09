@@ -27,6 +27,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-022](ADR-022-geo-hierarchy-and-providers.md)      | A ranked location hierarchy, credential-free provider defaults, place-scoped availability                     | Accepted |
 | [ADR-023](ADR-023-taxonomy-and-catalogs.md)            | One kinded category tree, a merge that preserves references, category-scoped eligibility, empty catalogues    | Accepted |
 | [ADR-024](ADR-024-media-pipeline-and-moderation.md)    | Magic-byte ingest, re-encode over inspection, publication as a promotion, a moderation seam with no detectors | Accepted |
+| [ADR-025](ADR-025-profile-privacy-and-completion.md)   | Columns vs catalogue, derived sensitivity, field-level privacy, a completion engine that weighs nothing       | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 
