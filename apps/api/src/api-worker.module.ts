@@ -59,6 +59,7 @@ import { FlagsModule } from './modules/flags/flags.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
+import { BusinessModule } from './modules/business/business.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
@@ -101,6 +102,14 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
     // interfaces, and `ProfileMediaOwnerContributor` registers into
     // `MediaOwnerRegistry` at init.
     ProfileModule,
+    /*
+     * Here for the reason `ProfileModule` is, and it is the rule CLAUDE.md
+     * states rather than a preference: `BusinessDataRightsContributor` answers
+     * for `businesses`, `business_submissions`, `business_reports` and
+     * `verifications`, and a module absent from this list is a module whose
+     * rows survive an erasure — silently. It drains no queue of its own.
+     */
+    BusinessModule,
   ],
 })
 export class ApiWorkerModule {}

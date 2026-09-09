@@ -4,8 +4,10 @@
  * One row per `(key, channel)` at the default locale, exactly as
  * `templateChannelPairs()` enumerates them. Two shapes come out of it:
  *
- *  - the seven **Account** templates, with the English copy from
- *    `account-copy.ts` and `enabled: true` — they are what P09 ships;
+ *  - the ten **Account** templates, with the English copy from
+ *    `account-copy.ts`, and P19's `business.submission_verify` from
+ *    `business-copy.ts` — both `enabled: true`, because both are fired by code
+ *    that exists;
  *  - every other catalogued key, as an **empty, disabled** row. The template is
  *    visible in the admin console and the preference screen from day one, and it
  *    cannot send anything, because its copy belongs to the prompt that builds
@@ -35,6 +37,17 @@ import {
 
 import type { ParameterisedQuery } from '../../config/seed/config-defaults.js';
 import { ACCOUNT_COPY } from './account-copy.js';
+import { BUSINESS_COPY } from './business-copy.js';
+
+/**
+ * The templates that ship with copy.
+ *
+ * P09's ten Account keys, plus `business.submission_verify` from P19 — the
+ * prompt that fires it. The rule is "copy ships with the prompt that fires the
+ * trigger", not "only the Account family has copy", and this is where the two
+ * readings diverge. Everything not in this map is seeded empty and disabled.
+ */
+const SEEDED_COPY = { ...ACCOUNT_COPY, ...BUSINESS_COPY };
 
 /**
  * The locale every seeded row is written at.
@@ -60,7 +73,7 @@ export interface TemplateDefaultRow {
 /** Every catalogued `(key, channel)` pair at its shipped default. */
 export function templateDefaultRows(): TemplateDefaultRow[] {
   return templateChannelPairs().map(({ definition, channel }) => {
-    const copy = ACCOUNT_COPY[definition.key]?.[channel];
+    const copy = SEEDED_COPY[definition.key]?.[channel];
 
     // A placeholder is empty *and* disabled. Either alone would be worse than
     // both: an enabled empty template sends blank messages, and a disabled one

@@ -55,6 +55,12 @@ export interface ErasureReceipt {
   readonly userId: string;
   readonly erasedAt: string;
   readonly removed: Readonly<Record<string, number>>;
+  /**
+   * Rows a module changed rather than removed (P19: a business listing is
+   * unclaimed, not deleted — ADR-026). Empty for an account that owned nothing
+   * of the kind, which is most of them.
+   */
+  readonly retained: Readonly<Record<string, number>>;
   /** Contributors that threw. Empty on a clean run; the job retries otherwise. */
   readonly failures: readonly string[];
 }
@@ -92,10 +98,14 @@ export class ErasureService {
     removed['search_documents'] = await this.eraseSearchDocuments(userId);
     removed['user_audit_trail'] = await this.eraseActivityTrail(userId);
 
+    const retained: Record<string, number> = {};
     const contributorResults = await this.contributors.eraseAll(userId);
     for (const result of contributorResults) {
       for (const [store, count] of Object.entries(result.removed)) {
         removed[store] = (removed[store] ?? 0) + count;
+      }
+      for (const [store, count] of Object.entries(result.retained ?? {})) {
+        retained[store] = (retained[store] ?? 0) + count;
       }
     }
     const failures = contributorResults
@@ -106,6 +116,7 @@ export class ErasureService {
       userId,
       erasedAt: new Date().toISOString(),
       removed,
+      retained,
       failures,
     };
 
@@ -156,9 +167,12 @@ export class ErasureService {
       .getRepository(User)
       .createQueryBuilder('u')
       .select('u.id', 'id')
-      .where('u.deleted_at IS NOT NULL AND u.restore_until IS NOT NULL AND u.restore_until <= :now', {
-        now,
-      })
+      .where(
+        'u.deleted_at IS NOT NULL AND u.restore_until IS NOT NULL AND u.restore_until <= :now',
+        {
+          now,
+        },
+      )
       .orderBy('u.restore_until', 'ASC')
       .limit(limit)
       .getRawMany<{ id: string }>();

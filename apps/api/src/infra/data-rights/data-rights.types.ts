@@ -20,6 +20,20 @@
 export interface ErasureOutcome {
   /** Rows, documents or objects removed, per store. Zero is a legitimate answer. */
   readonly removed: Readonly<Record<string, number>>;
+  /**
+   * Rows this module **changed rather than removed**, per store.
+   *
+   * Added by P19, which is the first module whose honest answer to erasure is
+   * not a deletion: a business listing is a directory entry about a business,
+   * not personal data about whoever claimed it, so erasure unclaims it and the
+   * row stays (ADR-026). Folding that count into `removed` would put a number
+   * under a word that is not true of it, and omitting it would leave the
+   * receipt unable to say "your listings were released, not deleted" — which is
+   * exactly what a subject-access response has to be able to say.
+   *
+   * Optional, so no existing contributor changes.
+   */
+  readonly retained?: Readonly<Record<string, number>>;
 }
 
 /**

@@ -1,0 +1,101 @@
+/**
+ * Feature map §7's badge row — "Hot & New, status badges, Business Highlights,
+ * response-quality badge".
+ *
+ * **Every badge here is derived, and none is stored.** A badge is a fact about
+ * the row — created recently, claimed, verified, licence verified — and a
+ * `business_badges` table would be a second copy of `businesses` that goes
+ * stale the first time a licence expires. `computeBusinessBadges` in
+ * `@jeiger/contracts` is the rule; this service is the two config reads in
+ * front of it.
+ *
+ * That is deliberately unlike `user_badges` (`PROF-5`), which *is* a table:
+ * Elite and Super Organizer are **awarded** by a person or a rule engine and
+ * have to survive whatever made them true, so "was it ever held" is a question
+ * only a row can answer. Nothing here is awarded.
+ *
+ * **The response-quality badge is a placeholder with a real shape.** Its
+ * thresholds are `business.response_quality`; its *inputs* are the business
+ * inbox's reply rate and median reply time, which P24 builds. Until then the
+ * two numbers are `undefined` and the badge is absent — not defaulted to zero,
+ * which would withhold it from everybody, and not defaulted to a hundred,
+ * which would award it to everybody.
+ */
+
+import { Injectable } from '@nestjs/common';
+import { computeBusinessBadges, type BusinessBadge, type ConfigContext } from '@jeiger/contracts';
+
+import { ConfigStore } from '../../config/config-store.service.js';
+
+/** The row fields a badge is derived from — all four already on `businesses`. */
+export interface BadgeSubject {
+  readonly createdAt: Date;
+  readonly claimedAt: Date | null;
+  readonly verifiedAt: Date | null;
+  readonly licenseVerifiedAt: Date | null;
+}
+
+@Injectable()
+export class BusinessBadgeService {
+  constructor(private readonly config: ConfigStore) {}
+
+  /** The badges one listing carries right now. */
+  async badgesOf(
+    subject: BadgeSubject,
+    context: ConfigContext = {},
+    at: Date = new Date(),
+  ): Promise<BusinessBadge[]> {
+    const [hotAndNewDays, responseQuality] = await Promise.all([
+      this.config.get('business.hot_and_new_days', context),
+      this.config.get('business.response_quality', context),
+    ]);
+
+    return computeBusinessBadges(
+      {
+        createdAt: subject.createdAt,
+        claimedAt: subject.claimedAt,
+        verifiedAt: subject.verifiedAt,
+        licenseVerifiedAt: subject.licenseVerifiedAt,
+        hotAndNewDays,
+        responseQuality,
+        // P24's inbox supplies these. Absent means "not measured", which
+        // `computeBusinessBadges` reads as "no badge" — see the header.
+      },
+      at,
+    );
+  }
+
+  /**
+   * The badges for a page of listings, with the config read once.
+   *
+   * The venue search and the §40 console both render badges per row, and
+   * `badgesOf` per row would be two `ConfigStore` reads per result — cached,
+   * but still a round trip each on a cold cache.
+   */
+  async badgesForMany<T extends BadgeSubject>(
+    subjects: readonly T[],
+    context: ConfigContext = {},
+    at: Date = new Date(),
+  ): Promise<BusinessBadge[][]> {
+    if (subjects.length === 0) return [];
+
+    const [hotAndNewDays, responseQuality] = await Promise.all([
+      this.config.get('business.hot_and_new_days', context),
+      this.config.get('business.response_quality', context),
+    ]);
+
+    return subjects.map((subject) =>
+      computeBusinessBadges(
+        {
+          createdAt: subject.createdAt,
+          claimedAt: subject.claimedAt,
+          verifiedAt: subject.verifiedAt,
+          licenseVerifiedAt: subject.licenseVerifiedAt,
+          hotAndNewDays,
+          responseQuality,
+        },
+        at,
+      ),
+    );
+  }
+}

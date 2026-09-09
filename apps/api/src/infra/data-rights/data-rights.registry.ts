@@ -53,6 +53,13 @@ export interface ContributorResult {
   readonly name: string;
   readonly ok: boolean;
   readonly removed: Readonly<Record<string, number>>;
+  /**
+   * Rows a contributor changed rather than removed — P19's unclaimed business
+   * listings. Carried through so the receipt can say "released, not deleted"
+   * rather than reporting a silent zero. Absent for every contributor whose
+   * honest answer is a deletion.
+   */
+  readonly retained?: Readonly<Record<string, number>>;
   readonly error?: string;
 }
 
@@ -100,10 +107,17 @@ export class DataRightsRegistry {
     for (const contributor of this.contributors.values()) {
       try {
         const outcome: ErasureOutcome = await contributor.erase(userId);
-        results.push({ name: contributor.name, ok: true, removed: outcome.removed });
+        results.push({
+          name: contributor.name,
+          ok: true,
+          removed: outcome.removed,
+          ...(outcome.retained === undefined ? {} : { retained: outcome.retained }),
+        });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`data-rights contributor "${contributor.name}" failed to erase: ${message}`);
+        this.logger.error(
+          `data-rights contributor "${contributor.name}" failed to erase: ${message}`,
+        );
         results.push({ name: contributor.name, ok: false, removed: {}, error: message });
       }
     }

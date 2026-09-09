@@ -1,0 +1,1043 @@
+/**
+ * Every statement that touches the nine business tables (`BIZ-*`, `VER-2`).
+ *
+ * The `LocationStore` and `CategoryStore` arrangement: the SQL lives in one
+ * class so the services above it read as rules, audit and events. It is not
+ * exported from the module — a module that could reach this would be writing
+ * `businesses` from outside this folder, which is the thing CLAUDE.md's module
+ * rule forbids.
+ *
+ * **Explicit SQL where the ORM has no expression, the repository where it
+ * does.** The pin is a PostGIS `geometry` written with `ST_SetSRID(ST_MakePoint
+ * (…))` and read as two floats with `ST_Y`/`ST_X`; the venue radius search is
+ * `ST_DWithin` over a `::geography` cast, which is the form PostGIS can answer
+ * from the GIST index. Everything else — a listing by id, a queue page, an
+ * upsert of one attribute answer — is the repository, because writing it by
+ * hand would buy nothing and lose the entity's column mapping.
+ *
+ * **Every value is a bind parameter.** CLAUDE.md: "parameterized queries only".
+ * The only things interpolated into a statement here are `$n` placeholders and
+ * column lists this file wrote itself.
+ *
+ * **Every `UPDATE`/`DELETE … RETURNING` is wrapped in a CTE**, so what TypeORM
+ * executes is a `SELECT`. Its PostgreSQL driver answers `[rows, rowCount]` for
+ * an `UPDATE` and bare `rows` for a `SELECT`, so an unwrapped statement hands
+ * back an array whose first element is an array — which reads as a row until
+ * something touches a field on it. `LocationStore`'s header records the
+ * integration failure that established this.
+ *
+ * The store takes an `EntityManager` per call rather than holding one, so a
+ * write can run inside the same transaction as its `admin_audit` row — the rule
+ * CLAUDE.md states for every admin mutation.
+ */
+
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
+import type {
+  BusinessReportKind,
+  BusinessReportStatus,
+  BusinessStatus,
+  BusinessSubmissionKind,
+  Coordinates,
+  DatedHours,
+  HoursClosure,
+  SubmissionStatus,
+  VerificationKind,
+  VerificationStatus,
+  VerificationSubjectType,
+} from '@jeiger/contracts';
+
+import { BusinessRow } from './entities/business.entity.js';
+import { BusinessAttributeValueRow } from './entities/business-attribute-value.entity.js';
+import { BusinessCategoryRow } from './entities/business-category.entity.js';
+import { BusinessClosureRow } from './entities/business-closure.entity.js';
+import { BusinessReportRow } from './entities/business-report.entity.js';
+import { BusinessSpecialHoursRow } from './entities/business-special-hours.entity.js';
+import { BusinessSubmissionRow } from './entities/business-submission.entity.js';
+import { HolidayTemplateDateRow, HolidayTemplateRow } from './entities/holiday-template.entity.js';
+import { VerificationRow } from './entities/verification.entity.js';
+import { GEO_SRID } from './business.constants.js';
+
+/** A listing plus the pin the ORM never selects. */
+export interface BusinessWithPin {
+  readonly row: BusinessRow;
+  readonly coordinates: Coordinates | null;
+}
+
+/** What a listing search narrows by. Every field is optional and ANDed. */
+export interface BusinessListFilter {
+  readonly status?: BusinessStatus | undefined;
+  readonly ownerUserId?: string | undefined;
+  readonly locationId?: string | undefined;
+  readonly categoryId?: string | undefined;
+  readonly venueCapable?: boolean | undefined;
+  readonly claimed?: boolean | undefined;
+  /** Case-insensitive substring on the name — the trigram index answers it. */
+  readonly query?: string | undefined;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+/** One venue-search hit, before category eligibility filters it. */
+export interface VenueCandidate {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly coordinates: Coordinates | null;
+  readonly distanceM: number | null;
+  readonly venueCapacity: number | null;
+  readonly venuePricing: unknown;
+  readonly priceLevel: number | null;
+  readonly createdAt: Date;
+  readonly claimedAt: Date | null;
+  readonly verifiedAt: Date | null;
+  readonly licenseVerifiedAt: Date | null;
+  readonly categoryIds: string[];
+}
+
+export interface VenueSearchQuery {
+  readonly text?: string | undefined;
+  readonly center?: Coordinates | undefined;
+  readonly radiusM?: number | undefined;
+  readonly minCapacity?: number | undefined;
+  readonly categoryId?: string | undefined;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+/** The half of a listing the duplicate-detection engine compares against. */
+export interface DuplicateRow {
+  readonly id: string;
+  readonly name: string;
+  readonly coordinates: Coordinates | null;
+  readonly phone: string | null;
+}
+
+interface PinRow {
+  lat: number | null;
+  lon: number | null;
+}
+
+@Injectable()
+export class BusinessStore {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  private manager(manager?: EntityManager): EntityManager {
+    return manager ?? this.dataSource.manager;
+  }
+
+  /*
+   * ----------------------------------------------------------------- listings
+   */
+
+  async findById(id: string, manager?: EntityManager): Promise<BusinessRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(BusinessRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  async findBySlug(slug: string, manager?: EntityManager): Promise<BusinessRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(BusinessRow).findOne({ where: { slug } })) ??
+      undefined
+    );
+  }
+
+  /**
+   * The pin, as `{latitude, longitude}`.
+   *
+   * A separate read because `geom` is `select: false` on the entity: every other
+   * query would otherwise carry a WKB blob it never looks at, and decoding it in
+   * JavaScript is exactly what `ST_Y`/`ST_X` exist to avoid.
+   */
+  async coordinatesOf(id: string, manager?: EntityManager): Promise<Coordinates | null> {
+    const rows = await this.manager(manager).query<PinRow[]>(
+      `SELECT ST_Y(geom) AS lat, ST_X(geom) AS lon FROM businesses WHERE id = $1`,
+      [id],
+    );
+    return toCoordinates(rows[0]);
+  }
+
+  /** Whether a slug is taken, ignoring one listing (so a rename can keep its own). */
+  async slugTaken(slug: string, exceptId?: string, manager?: EntityManager): Promise<boolean> {
+    const rows = await this.manager(manager).query<{ id: string }[]>(
+      `SELECT id FROM businesses WHERE slug = $1 AND ($2::uuid IS NULL OR id <> $2) LIMIT 1`,
+      [slug, exceptId ?? null],
+    );
+    return rows.length > 0;
+  }
+
+  async insert(
+    row: Partial<BusinessRow> & { slug: string; name: string },
+    coordinates: Coordinates | null,
+    manager?: EntityManager,
+  ): Promise<BusinessRow> {
+    const entityManager = this.manager(manager);
+    const repository = entityManager.getRepository(BusinessRow);
+    const saved = await repository.save(repository.create(row));
+    if (coordinates !== null) await this.setCoordinates(saved.id, coordinates, entityManager);
+    return saved;
+  }
+
+  async update(
+    id: string,
+    patch: Partial<BusinessRow>,
+    manager?: EntityManager,
+  ): Promise<BusinessRow | undefined> {
+    const entityManager = this.manager(manager);
+    if (Object.keys(patch).length > 0) {
+      await entityManager.getRepository(BusinessRow).update({ id }, patch);
+    }
+    return this.findById(id, entityManager);
+  }
+
+  /**
+   * Write the pin.
+   *
+   * `null` clears it. Separate from `update` because a `geometry` cannot be
+   * expressed as a TypeORM column value without either a WKT string this file
+   * would have to build by hand — the injection risk `ST_MakePoint` removes —
+   * or a driver extension nobody has installed.
+   */
+  async setCoordinates(
+    id: string,
+    coordinates: Coordinates | null,
+    manager?: EntityManager,
+  ): Promise<void> {
+    if (coordinates === null) {
+      await this.manager(manager).query(`UPDATE businesses SET geom = NULL WHERE id = $1`, [id]);
+      return;
+    }
+
+    await this.manager(manager).query(
+      `UPDATE businesses
+          SET geom = ST_SetSRID(ST_MakePoint($2::double precision, $3::double precision), ${GEO_SRID})
+        WHERE id = $1`,
+      [id, coordinates.longitude, coordinates.latitude],
+    );
+  }
+
+  /** One page of listings for the §40 console and the owner's dashboard. */
+  async list(
+    filter: BusinessListFilter,
+    manager?: EntityManager,
+  ): Promise<{ items: BusinessRow[]; total: number }> {
+    const query = this.manager(manager)
+      .getRepository(BusinessRow)
+      .createQueryBuilder('b')
+      .orderBy('b.created_at', 'DESC')
+      .addOrderBy('b.id', 'DESC')
+      .take(filter.limit)
+      .skip(filter.offset);
+
+    if (filter.status !== undefined)
+      query.andWhere('b.status = :status', { status: filter.status });
+    if (filter.ownerUserId !== undefined) {
+      query.andWhere('b.owner_user_id = :ownerUserId', { ownerUserId: filter.ownerUserId });
+    }
+    if (filter.locationId !== undefined) {
+      query.andWhere('b.location_id = :locationId', { locationId: filter.locationId });
+    }
+    if (filter.venueCapable !== undefined) {
+      query.andWhere('b.venue_capable = :venueCapable', { venueCapable: filter.venueCapable });
+    }
+    if (filter.claimed === true) query.andWhere('b.claimed_at IS NOT NULL');
+    if (filter.claimed === false) query.andWhere('b.claimed_at IS NULL');
+    if (filter.query !== undefined) {
+      query.andWhere('b.name ILIKE :pattern', { pattern: `%${filter.query}%` });
+    }
+    if (filter.categoryId !== undefined) {
+      query.andWhere(
+        'EXISTS (SELECT 1 FROM business_categories bc WHERE bc.business_id = b.id AND bc.category_id = :categoryId)',
+        { categoryId: filter.categoryId },
+      );
+    }
+
+    const [items, total] = await query.getManyAndCount();
+    return { items, total };
+  }
+
+  /*
+   * ------------------------------------------------------- duplicate detection
+   */
+
+  /**
+   * The listings a submission might be a duplicate of.
+   *
+   * Deliberately **over-fetches and lets the pure scorer decide**: anything
+   * whose name is similar *or* whose pin is close *or* whose phone matches, and
+   * `scoreBusinessDuplicate` reduces that to a verdict. Encoding the rule in
+   * SQL would mean the thresholds living in two places, and a trigram operator
+   * disagreeing with a Levenshtein ratio about what "similar" means.
+   *
+   * `%` is `pg_trgm`'s similarity operator, answered from
+   * `businesses_name_trgm_idx`. Its cut-off is deliberately loose —
+   * `pg_trgm.similarity_threshold` defaults to 0.3 — because a candidate this
+   * misses is a duplicate nobody ever sees.
+   */
+  async duplicateCandidates(
+    candidate: { name: string; coordinates: Coordinates | null; phone: string | null },
+    radiusM: number,
+    limit: number,
+    manager?: EntityManager,
+  ): Promise<DuplicateRow[]> {
+    const rows = await this.manager(manager).query<
+      { id: string; name: string; phone: string | null; lat: number | null; lon: number | null }[]
+    >(
+      `
+      SELECT id, name, phone_e164 AS phone, ST_Y(geom) AS lat, ST_X(geom) AS lon
+        FROM businesses
+       WHERE status <> 'removed'
+         AND (
+           name % $1
+           OR ($2::text IS NOT NULL AND phone_e164 = $2)
+           OR (
+             $3::double precision IS NOT NULL
+             AND geom IS NOT NULL
+             AND ST_DWithin(
+               geom::geography,
+               ST_SetSRID(ST_MakePoint($3::double precision, $4::double precision), ${GEO_SRID})::geography,
+               $5::double precision
+             )
+           )
+         )
+       LIMIT $6
+      `,
+      [
+        candidate.name,
+        candidate.phone,
+        candidate.coordinates?.longitude ?? null,
+        candidate.coordinates?.latitude ?? null,
+        radiusM,
+        limit,
+      ],
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      phone: row.phone,
+      coordinates: toCoordinates(row),
+    }));
+  }
+
+  /*
+   * -------------------------------------------------------------- venue search
+   */
+
+  /**
+   * `GET /businesses/venues` — `BIZ-4`, `EVT-4`.
+   *
+   * Postgres now, `business_index` in P21/P44. Distance is computed once in the
+   * `SELECT` and reused in the `ORDER BY`, and the `ST_DWithin` in the `WHERE`
+   * is what the GIST index answers — an `ORDER BY ST_Distance` with no
+   * `ST_DWithin` beside it sorts the whole table.
+   *
+   * `category_ids` is aggregated here rather than fetched per row because the
+   * caller needs every result's categories to run the eligibility filter, and a
+   * query per hit would be a page of round trips to answer one question.
+   */
+  async searchVenues(query: VenueSearchQuery, manager?: EntityManager): Promise<VenueCandidate[]> {
+    const rows = await this.manager(manager).query<
+      {
+        id: string;
+        slug: string;
+        name: string;
+        lat: number | null;
+        lon: number | null;
+        distance_m: number | null;
+        venue_capacity: number | null;
+        venue_pricing_json: unknown;
+        price_level: number | null;
+        created_at: Date;
+        claimed_at: Date | null;
+        verified_at: Date | null;
+        license_verified_at: Date | null;
+        category_ids: string[] | null;
+      }[]
+    >(
+      `
+      WITH centre AS (
+        SELECT CASE
+          WHEN $1::double precision IS NULL THEN NULL
+          ELSE ST_SetSRID(ST_MakePoint($1::double precision, $2::double precision), ${GEO_SRID})::geography
+        END AS point
+      )
+      SELECT b.id,
+             b.slug,
+             b.name,
+             ST_Y(b.geom) AS lat,
+             ST_X(b.geom) AS lon,
+             CASE
+               WHEN centre.point IS NULL OR b.geom IS NULL THEN NULL
+               ELSE ST_Distance(b.geom::geography, centre.point)
+             END AS distance_m,
+             b.venue_capacity,
+             b.venue_pricing_json,
+             b.price_level,
+             b.created_at,
+             b.claimed_at,
+             b.verified_at,
+             b.license_verified_at,
+             ARRAY(
+               SELECT bc.category_id::text FROM business_categories bc WHERE bc.business_id = b.id
+             ) AS category_ids
+        FROM businesses b, centre
+       WHERE b.venue_capable
+         AND b.status = 'published'
+         AND ($3::text IS NULL OR b.name ILIKE '%' || $3 || '%')
+         AND ($4::integer IS NULL OR b.venue_capacity >= $4)
+         AND (
+           centre.point IS NULL
+           OR (b.geom IS NOT NULL AND ST_DWithin(b.geom::geography, centre.point, $5::double precision))
+         )
+         AND (
+           $6::uuid IS NULL
+           OR EXISTS (
+             SELECT 1 FROM business_categories bc
+              WHERE bc.business_id = b.id AND bc.category_id = $6
+           )
+         )
+       ORDER BY distance_m ASC NULLS LAST, b.name ASC, b.id ASC
+       LIMIT $7 OFFSET $8
+      `,
+      [
+        query.center?.longitude ?? null,
+        query.center?.latitude ?? null,
+        query.text ?? null,
+        query.minCapacity ?? null,
+        query.radiusM ?? null,
+        query.categoryId ?? null,
+        query.limit,
+        query.offset,
+      ],
+    );
+
+    return rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      coordinates: toCoordinates(row),
+      distanceM: row.distance_m === null ? null : Number(row.distance_m),
+      venueCapacity: row.venue_capacity,
+      venuePricing: row.venue_pricing_json,
+      priceLevel: row.price_level,
+      createdAt: row.created_at,
+      claimedAt: row.claimed_at,
+      verifiedAt: row.verified_at,
+      licenseVerifiedAt: row.license_verified_at,
+      categoryIds: row.category_ids ?? [],
+    }));
+  }
+
+  /*
+   * ----------------------------------------------------------------- categories
+   */
+
+  async categoryIdsOf(businessId: string, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager)
+      .getRepository(BusinessCategoryRow)
+      .find({ where: { businessId }, order: { isPrimary: 'DESC', categoryId: 'ASC' } });
+    return rows.map((row) => row.categoryId);
+  }
+
+  async categoriesOf(businessId: string, manager?: EntityManager): Promise<BusinessCategoryRow[]> {
+    return this.manager(manager)
+      .getRepository(BusinessCategoryRow)
+      .find({ where: { businessId }, order: { isPrimary: 'DESC', categoryId: 'ASC' } });
+  }
+
+  /**
+   * Replace a listing's categories wholesale.
+   *
+   * Delete-then-insert rather than a diff: the set is at most
+   * `catalog.max_categories_per_business` rows, and a diff would have to
+   * reason about which row currently holds `is_primary` — which the partial
+   * unique index would reject halfway through if the order came out wrong.
+   */
+  async setCategories(
+    businessId: string,
+    categories: readonly { categoryId: string; isPrimary: boolean }[],
+    manager?: EntityManager,
+  ): Promise<void> {
+    const entityManager = this.manager(manager);
+    const repository = entityManager.getRepository(BusinessCategoryRow);
+    await repository.delete({ businessId });
+    if (categories.length === 0) return;
+    await repository.insert(
+      categories.map((category) => ({
+        businessId,
+        categoryId: category.categoryId,
+        isPrimary: category.isPrimary,
+      })),
+    );
+  }
+
+  /*
+   * ----------------------------------------------------------------- attributes
+   */
+
+  async attributesOf(
+    businessId: string,
+    manager?: EntityManager,
+  ): Promise<BusinessAttributeValueRow[]> {
+    return this.manager(manager)
+      .getRepository(BusinessAttributeValueRow)
+      .find({ where: { businessId }, order: { attributeId: 'ASC' } });
+  }
+
+  /**
+   * Upsert one answer. The primary key is what makes it one row per attribute.
+   *
+   * Explicit SQL rather than `Repository.upsert`, for the reason
+   * `AuditService` uses `save` rather than `insert`: `value_json` is typed
+   * `unknown` — it holds whatever shape the attribute's `TAX-3` type calls for
+   * — and TypeORM's `QueryDeepPartialEntity` cannot express that. Casting it
+   * away would hide the next mistake as well as this one.
+   */
+  async putAttribute(
+    businessId: string,
+    attributeId: string,
+    value: unknown,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.manager(manager).query(
+      `INSERT INTO business_attribute_values (business_id, attribute_id, value_json)
+            VALUES ($1, $2, $3::jsonb)
+       ON CONFLICT (business_id, attribute_id)
+         DO UPDATE SET value_json = EXCLUDED.value_json, updated_at = now()`,
+      [businessId, attributeId, JSON.stringify(value)],
+    );
+  }
+
+  async deleteAttribute(
+    businessId: string,
+    attributeId: string,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const result = await this.manager(manager)
+      .getRepository(BusinessAttributeValueRow)
+      .delete({ businessId, attributeId });
+    return (result.affected ?? 0) > 0;
+  }
+
+  async countAttributes(businessId: string, manager?: EntityManager): Promise<number> {
+    return this.manager(manager)
+      .getRepository(BusinessAttributeValueRow)
+      .count({ where: { businessId } });
+  }
+
+  /*
+   * ---------------------------------------------------------------------- hours
+   */
+
+  async specialHoursOf(
+    businessId: string,
+    manager?: EntityManager,
+  ): Promise<BusinessSpecialHoursRow[]> {
+    return this.manager(manager)
+      .getRepository(BusinessSpecialHoursRow)
+      .find({ where: { businessId }, order: { date: 'ASC' } });
+  }
+
+  async putSpecialHours(
+    businessId: string,
+    row: DatedHours,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.manager(manager)
+      .getRepository(BusinessSpecialHoursRow)
+      .upsert(
+        {
+          businessId,
+          date: row.date,
+          closed: row.closed,
+          intervals: [...row.intervals],
+          label: row.label,
+        },
+        ['businessId', 'date'],
+      );
+  }
+
+  async deleteSpecialHours(
+    businessId: string,
+    date: string,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const result = await this.manager(manager)
+      .getRepository(BusinessSpecialHoursRow)
+      .delete({ businessId, date });
+    return (result.affected ?? 0) > 0;
+  }
+
+  /** The closures the hours engine reads: approved only. */
+  async approvedClosuresOf(businessId: string, manager?: EntityManager): Promise<HoursClosure[]> {
+    const rows = await this.manager(manager)
+      .getRepository(BusinessClosureRow)
+      .find({ where: { businessId, status: 'approved' }, order: { startsOn: 'ASC' } });
+
+    return rows.map((row) => ({ kind: row.kind, startsOn: row.startsOn, endsOn: row.endsOn }));
+  }
+
+  async closuresOf(businessId: string, manager?: EntityManager): Promise<BusinessClosureRow[]> {
+    return this.manager(manager)
+      .getRepository(BusinessClosureRow)
+      .find({ where: { businessId }, order: { createdAt: 'DESC' } });
+  }
+
+  async findClosure(id: string, manager?: EntityManager): Promise<BusinessClosureRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(BusinessClosureRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  async insertClosure(
+    row: Partial<BusinessClosureRow> & { businessId: string; kind: HoursClosure['kind'] },
+    manager?: EntityManager,
+  ): Promise<BusinessClosureRow> {
+    const repository = this.manager(manager).getRepository(BusinessClosureRow);
+    return repository.save(repository.create(row));
+  }
+
+  async updateClosure(
+    id: string,
+    patch: Partial<BusinessClosureRow>,
+    manager?: EntityManager,
+  ): Promise<BusinessClosureRow | undefined> {
+    const entityManager = this.manager(manager);
+    await entityManager.getRepository(BusinessClosureRow).update({ id }, patch);
+    return this.findClosure(id, entityManager);
+  }
+
+  async listClosures(
+    status: string | undefined,
+    limit: number,
+    offset: number,
+    manager?: EntityManager,
+  ): Promise<{ items: BusinessClosureRow[]; total: number }> {
+    const [items, total] = await this.manager(manager)
+      .getRepository(BusinessClosureRow)
+      .findAndCount({
+        ...(status === undefined ? {} : { where: { status: status as never } }),
+        order: { createdAt: 'ASC' },
+        take: limit,
+        skip: offset,
+      });
+    return { items, total };
+  }
+
+  /*
+   * ------------------------------------------------------------ holiday templates
+   */
+
+  async findTemplate(id: string, manager?: EntityManager): Promise<HolidayTemplateRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(HolidayTemplateRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  async findTemplateByKey(
+    key: string,
+    manager?: EntityManager,
+  ): Promise<HolidayTemplateRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(HolidayTemplateRow).findOne({ where: { key } })) ??
+      undefined
+    );
+  }
+
+  async listTemplates(manager?: EntityManager): Promise<HolidayTemplateRow[]> {
+    return this.manager(manager)
+      .getRepository(HolidayTemplateRow)
+      .find({ order: { name: 'ASC' } });
+  }
+
+  async insertTemplate(
+    row: Partial<HolidayTemplateRow> & { key: string; name: string },
+    manager?: EntityManager,
+  ): Promise<HolidayTemplateRow> {
+    const repository = this.manager(manager).getRepository(HolidayTemplateRow);
+    return repository.save(repository.create(row));
+  }
+
+  async updateTemplate(
+    id: string,
+    patch: Partial<HolidayTemplateRow>,
+    manager?: EntityManager,
+  ): Promise<HolidayTemplateRow | undefined> {
+    const entityManager = this.manager(manager);
+    await entityManager.getRepository(HolidayTemplateRow).update({ id }, patch);
+    return this.findTemplate(id, entityManager);
+  }
+
+  async deleteTemplate(id: string, manager?: EntityManager): Promise<boolean> {
+    const result = await this.manager(manager).getRepository(HolidayTemplateRow).delete({ id });
+    return (result.affected ?? 0) > 0;
+  }
+
+  async templateDates(
+    templateId: string,
+    manager?: EntityManager,
+  ): Promise<HolidayTemplateDateRow[]> {
+    return this.manager(manager)
+      .getRepository(HolidayTemplateDateRow)
+      .find({ where: { templateId }, order: { date: 'ASC' } });
+  }
+
+  /** Replace a template's whole calendar. A template is edited as a set. */
+  async setTemplateDates(
+    templateId: string,
+    dates: readonly DatedHours[],
+    manager?: EntityManager,
+  ): Promise<void> {
+    const repository = this.manager(manager).getRepository(HolidayTemplateDateRow);
+    await repository.delete({ templateId });
+    if (dates.length === 0) return;
+    await repository.insert(
+      dates.map((row) => ({
+        templateId,
+        date: row.date,
+        closed: row.closed,
+        intervals: [...row.intervals],
+        label: row.label,
+      })),
+    );
+  }
+
+  /*
+   * -------------------------------------------------------------- submissions
+   */
+
+  async findSubmission(
+    id: string,
+    manager?: EntityManager,
+  ): Promise<BusinessSubmissionRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(BusinessSubmissionRow)
+        .findOne({ where: { id } })) ?? undefined
+    );
+  }
+
+  async findSubmissionByTokenHash(
+    hash: string,
+    manager?: EntityManager,
+  ): Promise<BusinessSubmissionRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(BusinessSubmissionRow)
+        .findOne({ where: { verifyTokenHash: hash } })) ?? undefined
+    );
+  }
+
+  async insertSubmission(
+    row: Partial<BusinessSubmissionRow> & { kind: BusinessSubmissionKind; payload: unknown },
+    manager?: EntityManager,
+  ): Promise<BusinessSubmissionRow> {
+    const repository = this.manager(manager).getRepository(BusinessSubmissionRow);
+    return repository.save(repository.create(row));
+  }
+
+  /**
+   * `payload` is deliberately not patchable.
+   *
+   * It is what the submitter said, typed `unknown` because its shape is decided
+   * by `kind` — and a queue in which an administrator can edit the request they
+   * are deciding is a queue whose audit trail means nothing. Excluding it from
+   * the parameter type is also what keeps TypeORM's `QueryDeepPartialEntity`
+   * satisfiable without a cast.
+   */
+  async updateSubmission(
+    id: string,
+    patch: Omit<Partial<BusinessSubmissionRow>, 'payload'>,
+    manager?: EntityManager,
+  ): Promise<BusinessSubmissionRow | undefined> {
+    const entityManager = this.manager(manager);
+    await entityManager.getRepository(BusinessSubmissionRow).update({ id }, patch);
+    return this.findSubmission(id, entityManager);
+  }
+
+  async listSubmissions(
+    filter: {
+      status?: SubmissionStatus | undefined;
+      kind?: BusinessSubmissionKind | undefined;
+      submittedBy?: string | undefined;
+      businessId?: string | undefined;
+      limit: number;
+      offset: number;
+    },
+    manager?: EntityManager,
+  ): Promise<{ items: BusinessSubmissionRow[]; total: number }> {
+    const query = this.manager(manager)
+      .getRepository(BusinessSubmissionRow)
+      .createQueryBuilder('s')
+      .orderBy('s.created_at', 'ASC')
+      .addOrderBy('s.id', 'ASC')
+      .take(filter.limit)
+      .skip(filter.offset);
+
+    if (filter.status !== undefined)
+      query.andWhere('s.status = :status', { status: filter.status });
+    if (filter.kind !== undefined) query.andWhere('s.kind = :kind', { kind: filter.kind });
+    if (filter.submittedBy !== undefined) {
+      query.andWhere('s.submitted_by = :submittedBy', { submittedBy: filter.submittedBy });
+    }
+    if (filter.businessId !== undefined) {
+      query.andWhere('s.business_id = :businessId', { businessId: filter.businessId });
+    }
+
+    const [items, total] = await query.getManyAndCount();
+    return { items, total };
+  }
+
+  /** Whether this listing already has an undecided submission of a kind. */
+  async hasOpenSubmission(
+    businessId: string,
+    kinds: readonly BusinessSubmissionKind[],
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const count = await this.manager(manager)
+      .getRepository(BusinessSubmissionRow)
+      .count({
+        where: { businessId, kind: In([...kinds]), status: In(['pending', 'needs_info']) },
+      });
+    return count > 0;
+  }
+
+  /*
+   * ------------------------------------------------------------------ reports
+   */
+
+  async findReport(id: string, manager?: EntityManager): Promise<BusinessReportRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(BusinessReportRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  async insertReport(
+    row: Partial<BusinessReportRow> & {
+      businessId: string;
+      kind: BusinessReportKind;
+      payload: unknown;
+    },
+    manager?: EntityManager,
+  ): Promise<BusinessReportRow> {
+    const repository = this.manager(manager).getRepository(BusinessReportRow);
+    return repository.save(repository.create(row));
+  }
+
+  /** `payload` is not patchable, for the reason `updateSubmission` gives. */
+  async updateReport(
+    id: string,
+    patch: Omit<Partial<BusinessReportRow>, 'payload'>,
+    manager?: EntityManager,
+  ): Promise<BusinessReportRow | undefined> {
+    const entityManager = this.manager(manager);
+    await entityManager.getRepository(BusinessReportRow).update({ id }, patch);
+    return this.findReport(id, entityManager);
+  }
+
+  async listReports(
+    filter: {
+      status?: BusinessReportStatus | undefined;
+      kind?: BusinessReportKind | undefined;
+      businessId?: string | undefined;
+      limit: number;
+      offset: number;
+    },
+    manager?: EntityManager,
+  ): Promise<{ items: BusinessReportRow[]; total: number }> {
+    const query = this.manager(manager)
+      .getRepository(BusinessReportRow)
+      .createQueryBuilder('r')
+      .orderBy('r.created_at', 'ASC')
+      .addOrderBy('r.id', 'ASC')
+      .take(filter.limit)
+      .skip(filter.offset);
+
+    if (filter.status !== undefined)
+      query.andWhere('r.status = :status', { status: filter.status });
+    if (filter.kind !== undefined) query.andWhere('r.kind = :kind', { kind: filter.kind });
+    if (filter.businessId !== undefined) {
+      query.andWhere('r.business_id = :businessId', { businessId: filter.businessId });
+    }
+
+    const [items, total] = await query.getManyAndCount();
+    return { items, total };
+  }
+
+  /** Anti-spam: how many reports this account filed since a moment. */
+  async countReportsBy(
+    reporterUserId: string,
+    since: Date,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const rows = await this.manager(manager).query<{ count: string }[]>(
+      `SELECT count(*)::text AS count FROM business_reports
+        WHERE reporter_user_id = $1 AND created_at >= $2`,
+      [reporterUserId, since],
+    );
+    return Number(rows[0]?.count ?? '0');
+  }
+
+  /*
+   * ------------------------------------------------------------ verifications
+   */
+
+  async findVerification(
+    id: string,
+    manager?: EntityManager,
+  ): Promise<VerificationRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(VerificationRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  async insertVerification(
+    row: Partial<VerificationRow> & {
+      subjectType: VerificationSubjectType;
+      subjectId: string;
+      kind: VerificationKind;
+    },
+    manager?: EntityManager,
+  ): Promise<VerificationRow> {
+    const repository = this.manager(manager).getRepository(VerificationRow);
+    return repository.save(repository.create(row));
+  }
+
+  async updateVerification(
+    id: string,
+    patch: Partial<VerificationRow>,
+    manager?: EntityManager,
+  ): Promise<VerificationRow | undefined> {
+    const entityManager = this.manager(manager);
+    await entityManager.getRepository(VerificationRow).update({ id }, patch);
+    return this.findVerification(id, entityManager);
+  }
+
+  async verificationsFor(
+    subjectType: VerificationSubjectType,
+    subjectId: string,
+    manager?: EntityManager,
+  ): Promise<VerificationRow[]> {
+    return this.manager(manager)
+      .getRepository(VerificationRow)
+      .find({ where: { subjectType, subjectId }, order: { createdAt: 'DESC' } });
+  }
+
+  async listVerifications(
+    filter: {
+      status?: VerificationStatus | undefined;
+      kind?: VerificationKind | undefined;
+      limit: number;
+      offset: number;
+    },
+    manager?: EntityManager,
+  ): Promise<{ items: VerificationRow[]; total: number }> {
+    const query = this.manager(manager)
+      .getRepository(VerificationRow)
+      .createQueryBuilder('v')
+      .orderBy('v.created_at', 'ASC')
+      .addOrderBy('v.id', 'ASC')
+      .take(filter.limit)
+      .skip(filter.offset);
+
+    if (filter.status !== undefined)
+      query.andWhere('v.status = :status', { status: filter.status });
+    if (filter.kind !== undefined) query.andWhere('v.kind = :kind', { kind: filter.kind });
+
+    const [items, total] = await query.getManyAndCount();
+    return { items, total };
+  }
+
+  /**
+   * Expire every approved verification whose document has passed its date, and
+   * clear the badge column it stood behind.
+   *
+   * One statement rather than a read-then-write loop: the sweep runs on a
+   * schedule over rows nobody is looking at, and a loop would race with an
+   * administrator approving a renewal.
+   */
+  async expireVerifications(now: Date, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager).query<{ id: string }[]>(
+      `
+      WITH expired AS (
+        UPDATE verifications
+           SET status = 'expired', updated_at = now()
+         WHERE status = 'approved' AND expires_at IS NOT NULL AND expires_at <= $1
+        RETURNING id, subject_type, subject_id, kind
+      ), cleared AS (
+        UPDATE businesses b
+           SET verified_at = CASE WHEN e.kind = 'business' THEN NULL ELSE b.verified_at END,
+               license_verified_at = CASE WHEN e.kind = 'license' THEN NULL ELSE b.license_verified_at END,
+               updated_at = now()
+          FROM expired e
+         WHERE e.subject_type = 'business' AND b.id = e.subject_id
+        RETURNING b.id
+      )
+      SELECT id FROM expired
+      `,
+      [now],
+    );
+    return rows.map((row) => row.id);
+  }
+
+  /*
+   * -------------------------------------------------------------- data rights
+   */
+
+  /** Every listing this account owns — what erasure unclaims and export lists. */
+  async businessesOwnedBy(userId: string, manager?: EntityManager): Promise<BusinessRow[]> {
+    return this.manager(manager)
+      .getRepository(BusinessRow)
+      .find({ where: { ownerUserId: userId } });
+  }
+
+  async submissionsBy(userId: string, manager?: EntityManager): Promise<BusinessSubmissionRow[]> {
+    return this.manager(manager)
+      .getRepository(BusinessSubmissionRow)
+      .find({ where: { submittedBy: userId }, order: { createdAt: 'ASC' } });
+  }
+
+  async reportsBy(userId: string, manager?: EntityManager): Promise<BusinessReportRow[]> {
+    return this.manager(manager)
+      .getRepository(BusinessReportRow)
+      .find({ where: { reporterUserId: userId }, order: { createdAt: 'ASC' } });
+  }
+
+  /**
+   * `AUTH-6` erasure, as three statements.
+   *
+   * The listing is **unclaimed, not deleted** — ADR-026: a directory entry
+   * belongs to the business, not to the person who happened to claim it, and
+   * deleting it would remove a public record other people review and book on
+   * one individual's request. What *is* deleted is the personal half: the
+   * contact addresses, evidence and statements the person typed into their own
+   * submissions and reports.
+   */
+  async eraseUser(userId: string, manager?: EntityManager): Promise<void> {
+    const entityManager = this.manager(manager);
+
+    await entityManager.query(
+      `UPDATE businesses
+          SET owner_user_id = NULL, claimed_at = NULL, updated_at = now()
+        WHERE owner_user_id = $1`,
+      [userId],
+    );
+    await entityManager.query(`DELETE FROM business_submissions WHERE submitted_by = $1`, [userId]);
+    await entityManager.query(`DELETE FROM business_reports WHERE reporter_user_id = $1`, [userId]);
+    await entityManager.query(`DELETE FROM verifications WHERE submitted_by = $1`, [userId]);
+  }
+}
+
+/** `{lat, lon}` from a projection, or `null` when the row dropped no pin. */
+function toCoordinates(row: PinRow | undefined): Coordinates | null {
+  if (row?.lat == null || row.lon == null) return null;
+  return { latitude: Number(row.lat), longitude: Number(row.lon) };
+}
