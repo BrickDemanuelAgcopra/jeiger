@@ -2309,7 +2309,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
 
 - [x] TASK-019 · 2026-09-09 · BIZ-1, BIZ-2, BIZ-4, BIZ-7, VER-2 (business/licence) · PDD §5.2 `businesses`, §6 step 3 · feature map §7, §8, §30, §40 · 47 files, listed below · `pnpm lint typecheck` clean, 640 contracts + 2 732 API unit tests, 339 integration tests (Testcontainers), all four acceptance criteria asserted
 
-  **Prompt:** P19 · **Commits:** `be8b5e6` feat(contracts): the hours engine, the business vocabulary and its rules · `1d039ec` feat(business): the businesses schema and its nine tables · `fec0b78` feat(business): listings, hours, venue capability and the §8 queue · `2810eec` test(business): DST, duplicates, the claim flow and venue eligibility · `c128652` docs(adr,prd,tasks): ADR-026, the five P19 open questions and the module README.
+  **Prompt:** P19 · **Commits:** `be8b5e6` feat(contracts): the hours engine, the business vocabulary and its rules · `1d039ec` feat(business): the businesses schema and its nine tables · `fec0b78` feat(business): listings, hours, venue capability and the §8 queue · `2810eec` test(business): DST, duplicates, the claim flow and venue eligibility · `7a2b585` docs(adr,prd,tasks): ADR-026, the five P19 open questions and the module README.
 
   **Files touched**
   - Contracts: `packages/contracts/src/business-hours.ts` (new — the engine), `business.ts` (new — vocabularies, duplicate scoring, coordinate validation, badges, attribute answers), `config-keys.ts` (+12 `business.*` keys), `domain-events.ts` (+`business.claimed`), `rbac.ts` (+`permission.business.read`; `permission.business.verify` widened), `notification-templates.ts` (+`business.submission_verify`), `index.ts`
