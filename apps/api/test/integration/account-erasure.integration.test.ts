@@ -45,6 +45,9 @@ import { CreateFeatureFlagsAndExperiments1789000100000 } from '../../src/migrati
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateIdentityTables1789000300000 } from '../../src/migrations/1789000300000-CreateIdentityTables.js';
 import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1789000400000-CreatePhoneOauthAndProfiles.js';
+import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
+import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
+import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { CreateMfaAndDataRequests1789000500000 } from '../../src/migrations/1789000500000-CreateMfaAndDataRequests.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
@@ -210,6 +213,15 @@ describe('account erasure across every store (AUTH-6)', () => {
       await new CreateMfaAndDataRequests1789000500000().up(runner);
       // P13 adds `user_sessions.impersonated_by`, which the entity now declares.
       await new CreateRbacAndEligibility1789000600000().up(runner);
+      // P18 filled `profiles` in (PDD §5.2's remaining five columns, plus
+      // privacy and Spotify), and its two child tables reference `locations`
+      // and `profile_fields` — so the chain this suite builds now reaches geo
+      // and taxonomy. The `Profile` entity declares those columns, so a suite
+      // that stopped at P11's migration would fail on the first `findOne`.
+      await runner.query('CREATE EXTENSION IF NOT EXISTS postgis');
+      await new CreateGeoHierarchy1789000800000().up(runner);
+      await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
+      await new CreateProfileTables1789001100000().up(runner);
     } finally {
       await runner.release();
     }
@@ -246,7 +258,10 @@ describe('account erasure across every store (AUTH-6)', () => {
       keyspaceClient() as never,
       registry,
     ).onModuleInit();
-    new ProfileDataRightsContributor(dataSource.getRepository(Profile), registry).onModuleInit();
+    // P18 widened this contributor to three tables, so it takes the
+    // `DataSource` rather than one repository — which is what lets it delete the
+    // children before the parent.
+    new ProfileDataRightsContributor(dataSource, registry).onModuleInit();
 
     const totp = new TotpService(dataSource.getRepository(UserTotp), cipher);
     const passkeys = new PasskeyService(
@@ -440,7 +455,9 @@ describe('account erasure across every store (AUTH-6)', () => {
     expect(await countFor(dataSource, 'user_sessions', user.id)).toBe(1);
     expect(await countFor(dataSource, 'user_passkeys', user.id)).toBe(1);
     expect(await countFor(dataSource, 'inbox_items', user.id)).toBe(1);
-    expect(await storage.listPrefix('private', `${USER_OBJECT_PREFIX}/${user.id}/`)).toHaveLength(1);
+    expect(await storage.listPrefix('private', `${USER_OBJECT_PREFIX}/${user.id}/`)).toHaveLength(
+      1,
+    );
 
     const receipt = await wiring.erasure.eraseUser(user.id);
 
@@ -513,8 +530,12 @@ describe('account erasure across every store (AUTH-6)', () => {
     const user = await seed(wiring);
     await wiring.erasure.eraseUser(user.id);
 
-    const audit: { action: string; entity_id: string; after_json: unknown; actor_id: string | null }[] =
-      await dataSource.query('SELECT action, entity_id, after_json, actor_id FROM admin_audit');
+    const audit: {
+      action: string;
+      entity_id: string;
+      after_json: unknown;
+      actor_id: string | null;
+    }[] = await dataSource.query('SELECT action, entity_id, after_json, actor_id FROM admin_audit');
 
     expect(audit).toHaveLength(1);
     expect(audit[0]?.action).toBe('user.erase');
@@ -527,9 +548,7 @@ describe('account erasure across every store (AUTH-6)', () => {
     expect(JSON.stringify(audit[0]?.after_json)).not.toContain(PHONE);
 
     // And the trigger holds: "prove you erased me" is a right too.
-    await expect(
-      dataSource.query(`UPDATE admin_audit SET action = 'tampered'`),
-    ).rejects.toThrow();
+    await expect(dataSource.query(`UPDATE admin_audit SET action = 'tampered'`)).rejects.toThrow();
   }, 60_000);
 
   it('is idempotent, so a redelivered job finishes rather than failing', async () => {
@@ -590,26 +609,22 @@ describe('account erasure across every store (AUTH-6)', () => {
       userType: 'consumer',
     });
 
-    await dataSource
-      .getRepository(User)
-      .update(
-        { id: due.id },
-        {
-          status: 'deleted',
-          deletedAt: new Date(Date.now() - 40 * DAY),
-          restoreUntil: new Date(Date.now() - DAY),
-        },
-      );
-    await dataSource
-      .getRepository(User)
-      .update(
-        { id: waiting.id },
-        {
-          status: 'deleted',
-          deletedAt: new Date(),
-          restoreUntil: new Date(Date.now() + 20 * DAY),
-        },
-      );
+    await dataSource.getRepository(User).update(
+      { id: due.id },
+      {
+        status: 'deleted',
+        deletedAt: new Date(Date.now() - 40 * DAY),
+        restoreUntil: new Date(Date.now() - DAY),
+      },
+    );
+    await dataSource.getRepository(User).update(
+      { id: waiting.id },
+      {
+        status: 'deleted',
+        deletedAt: new Date(),
+        restoreUntil: new Date(Date.now() + 20 * DAY),
+      },
+    );
 
     // `restore_until`, never the config row: an account keeps the deadline it
     // was promised even if an operator later shortens the window.
@@ -665,7 +680,12 @@ describe('account erasure across every store (AUTH-6)', () => {
     ]);
 
     const serialised = wiring.exports.serialise(manifest).toString('utf8');
-    for (const secret of ['passwordHash', 'code_hash', 'secretEncrypted', `credential-${user.id}`]) {
+    for (const secret of [
+      'passwordHash',
+      'code_hash',
+      'secretEncrypted',
+      `credential-${user.id}`,
+    ]) {
       expect(serialised).not.toContain(secret);
     }
   }, 60_000);

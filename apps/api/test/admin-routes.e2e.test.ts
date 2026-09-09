@@ -156,6 +156,8 @@ describe('the admin surface', () => {
         'AdminProfileFieldsController',
         // P17 · the media moderation queue.
         'AdminMediaController',
+        // P18 · Users ▸ Elite/Recognitions.
+        'AdminBadgesController',
       ]),
     );
   });

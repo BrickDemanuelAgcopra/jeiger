@@ -35,6 +35,9 @@ import { CreateFeatureFlagsAndExperiments1789000100000 } from '../../src/migrati
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateIdentityTables1789000300000 } from '../../src/migrations/1789000300000-CreateIdentityTables.js';
 import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1789000400000-CreatePhoneOauthAndProfiles.js';
+import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
+import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
+import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { AuthResponseFactory } from '../../src/modules/identity/auth-response.factory.js';
 import { AuthenticationService } from '../../src/modules/identity/authentication.service.js';
@@ -214,6 +217,15 @@ describe('identity', () => {
       await new CreatePhoneOauthAndProfiles1789000400000().up(runner);
       // P13 adds `user_sessions.impersonated_by`, which the entity now declares.
       await new CreateRbacAndEligibility1789000600000().up(runner);
+      // P18 filled `profiles` in (PDD §5.2's remaining five columns, plus
+      // privacy and Spotify), and its two child tables reference `locations`
+      // and `profile_fields` — so the chain this suite builds now reaches geo
+      // and taxonomy. The `Profile` entity declares those columns, so a suite
+      // that stopped at P11's migration would fail on the first `findOne`.
+      await runner.query('CREATE EXTENSION IF NOT EXISTS postgis');
+      await new CreateGeoHierarchy1789000800000().up(runner);
+      await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
+      await new CreateProfileTables1789001100000().up(runner);
     } finally {
       await runner.release();
     }
@@ -381,8 +393,11 @@ describe('identity', () => {
       const runner = dataSource.createQueryRunner();
       try {
         // Reverse order, which is the order `db:migrate:revert` uses — and the
-        // order the foreign keys require: `user_identities` and `profiles`
-        // reference `users`, so P10's `down()` cannot run first.
+        // order the foreign keys require: `profile_field_values` and
+        // `user_badges` reference `profiles`, and `user_identities` and
+        // `profiles` reference `users`, so neither P18's nor P10's `down()` can
+        // run first.
+        await new CreateProfileTables1789001100000().down(runner);
         await new CreatePhoneOauthAndProfiles1789000400000().down(runner);
         await new CreateIdentityTables1789000300000().down(runner);
       } finally {
@@ -408,6 +423,9 @@ describe('identity', () => {
 
       const runner = dataSource.createQueryRunner();
       try {
+        // P18's revert first, for the reason above: `profiles` cannot be
+        // dropped while its two child tables reference it.
+        await new CreateProfileTables1789001100000().down(runner);
         await expect(new CreatePhoneOauthAndProfiles1789000400000().down(runner)).rejects.toThrow(
           /no email address/u,
         );

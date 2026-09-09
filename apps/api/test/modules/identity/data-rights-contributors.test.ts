@@ -143,38 +143,90 @@ describe('NotificationDataRightsContributor', () => {
   });
 });
 
-/** A registered profile contributor over one row (or none). */
-const buildProfile = (profile: unknown) => {
+/**
+ * A registered profile contributor over one row (or none).
+ *
+ * P18 widened it from one table to three, so the fake is a `DataSource` rather
+ * than a repository: the three deletes and the two reads it makes are the
+ * behaviour under test — children before the parent, and a `null` export for an
+ * account that never wrote a profile.
+ */
+const buildProfile = (profile: Record<string, unknown> | null) => {
   const registry = new DataRightsRegistry();
-  const profiles = {
-    delete: vi.fn(async () => ({ affected: profile === null ? 0 : 1 })),
-    findOne: vi.fn(async () => profile),
+
+  const deletes: Record<string, unknown[]> = {};
+  const repository = (name: string) => ({
+    delete: vi.fn(async (where: unknown) => {
+      (deletes[name] ??= []).push(where);
+      // Only `profiles` has a row in this fake: field values and badges cascade
+      // from it and are counted separately, which is what the receipt reports.
+      return { affected: name === 'Profile' && profile !== null ? 1 : 0 };
+    }),
+    findOne: vi.fn(async () => (name === 'Profile' ? profile : null)),
+    find: vi.fn(async () => []),
+    createQueryBuilder: () => ({
+      innerJoin: () => builder,
+      where: () => builder,
+      orderBy: () => builder,
+      select: () => builder,
+      getRawMany: async () => [],
+    }),
+  });
+
+  const builder = {
+    innerJoin: () => builder,
+    where: () => builder,
+    orderBy: () => builder,
+    select: () => builder,
+    getRawMany: async () => [] as unknown[],
   };
-  new ProfileDataRightsContributor(profiles as never, registry).onModuleInit();
-  return { registry, profiles };
+
+  const dataSource = {
+    getRepository: (entity: { name: string }) => repository(entity.name),
+  };
+
+  new ProfileDataRightsContributor(dataSource as never, registry).onModuleInit();
+  return { registry, deletes };
 };
 
 describe('ProfileDataRightsContributor', () => {
-  it('deletes its row explicitly rather than relying on the cascade', async () => {
-    const { registry, profiles } = buildProfile({ datingEnabled: true, datingChangedAt: null });
+  it('deletes all three of its tables explicitly rather than relying on the cascade', async () => {
+    const { registry, deletes } = buildProfile({ datingEnabled: true, datingChangedAt: null });
     const [result] = await registry.eraseAll(USER);
 
     // `ErasureService` deletes the `users` row *last*, so a cascade would make
     // this module's data the one thing that survives a partial erasure.
-    expect(profiles.delete).toHaveBeenCalledWith({ userId: USER });
-    expect(result?.removed).toEqual({ profiles: 1 });
+    expect(deletes['ProfileFieldValueRow']).toEqual([{ userId: USER }]);
+    expect(deletes['UserBadgeRow']).toEqual([{ userId: USER }]);
+    expect(deletes['Profile']).toEqual([{ userId: USER }]);
+    expect(result?.removed).toEqual({
+      profile_field_values: 0,
+      user_badges: 0,
+      profiles: 1,
+    });
   });
 
-  it('exports the Date Mode toggle, and null for an account that has no row', async () => {
+  it('exports the profile, and null for an account that has no row', async () => {
     const withRow = buildProfile({
       datingEnabled: true,
       datingChangedAt: new Date('2026-02-01T00:00:00.000Z'),
+      displayName: 'Ada',
+      bio: null,
+      homeLocationId: null,
+      language: 'en',
+      completionPct: 20,
+      privacy: { hideGroups: false, hideInterests: false, dmControl: 'anyone', hideStats: false },
+      spotifyConnectedAt: null,
     });
     const [section] = await withRow.registry.exportAll(USER);
     expect(ProfileExportSectionSchema.safeParse(section?.data).success).toBe(true);
-    expect(section?.data).toEqual({
+    expect(section?.data).toMatchObject({
       datingEnabled: true,
       datingChangedAt: '2026-02-01T00:00:00.000Z',
+      displayName: 'Ada',
+      completionPct: 20,
+      fields: [],
+      badges: [],
     });
 
     const without = buildProfile(null);
@@ -185,6 +237,9 @@ describe('ProfileDataRightsContributor', () => {
   it('is idempotent: a second erasure removes nothing and succeeds', async () => {
     const { registry } = buildProfile(null);
     const [result] = await registry.eraseAll(USER);
-    expect(result).toMatchObject({ ok: true, removed: { profiles: 0 } });
+    expect(result).toMatchObject({
+      ok: true,
+      removed: { profiles: 0, profile_field_values: 0, user_badges: 0 },
+    });
   });
 });

@@ -16,7 +16,6 @@ import type { EventBusPublisher } from '../../../src/infra/event-bus/event-bus.p
 import { bigintAsNumber } from '../../../src/modules/content/media/entities/media.entity.js';
 import { MediaEvents } from '../../../src/modules/content/media/media.events.js';
 import { MediaOwnerRegistry } from '../../../src/modules/content/media/owners/media-owner.registry.js';
-import { ProfileMediaOwnerContributor } from '../../../src/modules/content/media/owners/profile-owner.contributor.js';
 import {
   mediaPrefix,
   originalKey,
@@ -114,32 +113,14 @@ describe('the owner registry', () => {
   });
 });
 
-describe('the profile contributor', () => {
-  it('registers itself for `profile` and nothing else', () => {
-    const registry = new MediaOwnerRegistry();
-    new ProfileMediaOwnerContributor(registry).onModuleInit();
-
-    expect(registry.claimed()).toEqual(['profile']);
-  });
-
-  it('is self-ownership, which needs no table', async () => {
-    const contributor = new ProfileMediaOwnerContributor(new MediaOwnerRegistry());
-
-    expect(await contributor.canManage(principal(OWNER), OWNER)).toBe(true);
-    expect(await contributor.canManage(principal(OTHER), OWNER)).toBe(false);
-  });
-
-  it('shows a profile album to its owner and to nobody else, for now', async () => {
-    const contributor = new ProfileMediaOwnerContributor(new MediaOwnerRegistry());
-
-    // P18 owns profile privacy and replaces this. Until then the conservative
-    // answer is the correct one: the cost of being wrong the other way is a
-    // dating photo served to someone the user blocked.
-    expect(await contributor.isVisible(principal(OWNER), OWNER)).toBe(true);
-    expect(await contributor.isVisible(principal(OTHER), OWNER)).toBe(false);
-    expect(await contributor.isVisible(null, OWNER)).toBe(false);
-  });
-});
+/*
+ * The `profile` contributor used to live in this module and P18 took it back —
+ * `modules/content` could answer "the owner is the uploader" and could not
+ * answer "who else may see it", which is `PROF-5`. Its tests moved with it, to
+ * `test/modules/profile/profile-media-owner.test.ts`. What stays here is the
+ * property that outlives whoever owns the contributor: an owner type nobody has
+ * claimed denies everything, asserted above.
+ */
 
 describe('the event publisher', () => {
   it('publishes a change with the actor and the owner on it', async () => {
