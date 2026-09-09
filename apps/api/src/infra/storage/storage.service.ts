@@ -17,7 +17,12 @@
  *    of a chat message" is the expiry.
  */
 
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import type { Readable } from 'node:stream';
+
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
@@ -168,6 +173,62 @@ export class StorageService implements OnApplicationBootstrap {
         ContentType: contentType,
       }),
     );
+  }
+
+  /**
+   * Copy one object between buckets, or within one (`MED-1`, P17).
+   *
+   * This is what promotes an **approved** media variant from the private bucket
+   * to the public one. A copy rather than "write it to the public bucket in the
+   * first place", because the moderation pipeline runs *after* the variants
+   * exist and an unapproved object behind a guessable CDN path is the whole
+   * failure this arrangement exists to prevent.
+   *
+   * Server-side: the bytes never come back to this process. A 2 MB photo
+   * promoted by a round trip through the API would be 4 MB of transfer and a
+   * buffer, per variant, per approval.
+   */
+  async copyObject(
+    from: { kind: BucketKind; key: string },
+    to: { kind: BucketKind; key: string },
+    contentType?: string,
+  ): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: this.bucketFor(to.kind),
+        Key: assertValidObjectKey(to.key),
+        // `CopySource` is `<bucket>/<key>` and must be URI-encoded: a key with
+        // a space or a `+` in it otherwise resolves to a different object, or
+        // to none, and S3 answers 404 rather than complaining about the syntax.
+        CopySource: encodeURI(`${this.bucketFor(from.kind)}/${assertValidObjectKey(from.key)}`),
+        ...(contentType === undefined
+          ? {}
+          : { ContentType: contentType, MetadataDirective: 'REPLACE' as const }),
+      }),
+    );
+  }
+
+  /**
+   * Stream one object to a local path (`MED-1`, P17).
+   *
+   * The transcode worker's counterpart to `putObject`: ffmpeg reads a file, not
+   * a buffer, and a 512 MB upload must not become a 512 MB `Buffer` on the way
+   * to it. Streamed rather than buffered for that reason alone.
+   *
+   * The caller owns the file and must unlink it — every caller in this
+   * repository does so in a `finally`, because a worker that dies mid-job would
+   * otherwise leave the pod's scratch space to fill up over weeks.
+   */
+  async getObjectToFile(kind: BucketKind, key: string, destinationPath: string): Promise<number> {
+    const response = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucketFor(kind), Key: assertValidObjectKey(key) }),
+    );
+    if (!response.Body) {
+      throw new Error(`Object "${key}" returned no body.`);
+    }
+
+    await pipeline(response.Body as Readable, createWriteStream(destinationPath));
+    return response.ContentLength ?? 0;
   }
 
   /**

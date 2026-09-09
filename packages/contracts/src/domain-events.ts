@@ -28,6 +28,8 @@
  * | `flag.updated`                 | PRD `FLAG-1`    |
  * | `user.mode_changed`            | PRD `AUTH-5`; P11 prompt |
  * | `taxonomy.updated`             | `docs/IMPLEMENTATION_PLAN.md` P16 |
+ * | `media.updated`                | PDD §11 (CDC); feature map §17  |
+ * | `media.reported`               | Feature map §17 ("Report image/video" → Moderation); `docs/IMPLEMENTATION_PLAN.md` P17 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -81,6 +83,25 @@ export const DOMAIN_EVENT_NAMES = [
    * subscriptions doing one thing. `subject.type` says which table moved.
    */
   'taxonomy.updated',
+
+  /*
+   * Media (`MED-1`, feature map §17).
+   *
+   * `media.updated` is a CDC event of the same kind as the four above: a
+   * business, product, group or event carries its gallery into the search index
+   * and into a cached page, and both have to know when a photo was approved,
+   * rejected, reordered or deleted. One name for every one of those, for the
+   * reason `taxonomy.updated` gives — the consumers all react the same way, and
+   * `subject` says which media item moved.
+   *
+   * `media.reported` is separate because its consumer is not: feature map §17's
+   * Super Admin column routes a reported image into Trust & Safety, and P25
+   * opens a case from it. Folding it into `media.updated` would mean the
+   * indexer waking for every report and the case queue filtering every
+   * reorder.
+   */
+  'media.updated',
+  'media.reported',
 
   // Commerce, entitlement and flags
   'gift.redeemed',

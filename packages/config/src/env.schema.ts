@@ -122,6 +122,35 @@ export const storageEnv = {
   CDN_BASE_URL: z.url(),
 } as const;
 
+/**
+ * The media pipeline's two external tools and its scratch space (`MED-1`, P17).
+ *
+ * All three have defaults, which is why they are here rather than in the
+ * `config` table: they are *deployment* facts (where a binary lives, which
+ * directory is writable), not product rules an administrator tunes. The rules —
+ * sizes, formats, durations, bitrates — are `media.*` and `upload.*` config
+ * keys, and nothing in this group is one.
+ *
+ * The two binaries are resolved from `PATH` by default and are only actually
+ * required by `api-worker`, which is the only image that ships them: `api-core`
+ * accepts a video and enqueues it, and never spawns anything. A path rather
+ * than a bundled npm binary because a downloaded ffmpeg is an unpinned
+ * executable entering the image outside the lockfile's review.
+ */
+export const mediaEnv = {
+  FFMPEG_PATH: z.string().min(1).default('ffmpeg'),
+  FFPROBE_PATH: z.string().min(1).default('ffprobe'),
+  /**
+   * Where multipart uploads and transcodes land before they reach the bucket.
+   *
+   * Disk rather than memory because `upload.max_video_bytes` defaults to 512 MB
+   * and a heap buffer of that size per concurrent upload is an OOM waiting for
+   * traffic. Empty means the platform temporary directory, which is the tmpfs
+   * `--read-only` containers are given.
+   */
+  MEDIA_TMP_DIR: z.string().default(''),
+} as const;
+
 /** Sessions and tokens (CLAUDE.md, Auth). */
 export const authEnv = {
   JWT_ISSUER: z.url(),
@@ -311,6 +340,7 @@ export const apiEnvSchema = z.object({
   ...redisEnv,
   ...opensearchEnv,
   ...storageEnv,
+  ...mediaEnv,
   ...authEnv,
   ...paymentsEnv,
   ...messagingEnv,
@@ -348,6 +378,10 @@ export const workerEnvSchema = z.object({
  *  - `opensearchEnv` — PDD §15's erasure is "across Postgres, Cassandra, search
  *    and object store", and a worker that cannot reach the search cluster
  *    cannot finish the fourth of those.
+ *  - `mediaEnv` (P17) — this is the only image that *spawns* ffmpeg, because
+ *    PDD §16 and the P17 prompt put video transcoding here. `api-core` has the
+ *    group too, for the multipart scratch directory; `notification-worker` has
+ *    neither and must not, for the reason below.
  *
  * `notification-worker` keeps `workerEnvSchema` untouched: it indexes nothing
  * and decrypts nothing, and demanding a signing key of it would be exactly the
@@ -356,6 +390,7 @@ export const workerEnvSchema = z.object({
 export const apiWorkerEnvSchema = workerEnvSchema.extend({
   ...authEnv,
   ...opensearchEnv,
+  ...mediaEnv,
 });
 
 /** `indexer`: reads the stores, writes OpenSearch, touches no money. */

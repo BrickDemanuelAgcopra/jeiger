@@ -40,6 +40,7 @@ import { ADMIN_REASON_MIN_LENGTH } from './admin-users.js';
 import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
+import { MEDIA_OWNER_TYPES } from './media.js';
 import { CurrencyCodeSchema } from './primitives.js';
 import {
   DistanceAlgorithmSchema,
@@ -707,6 +708,127 @@ const mediaKeys = [
     source: 'Feature map §38 ("media limits") — ADR-014 working default',
     description: 'Longest video accepted by the transcode worker.',
   }),
+
+  /*
+   * P17 · `MED-1` — the pipeline's own knobs.
+   *
+   * Every one of these is a *shape* decision (which sizes, which formats, how
+   * long a link lives), not a ranking weight or a detector threshold, so each
+   * carries a documented default under rule 2 of this file's header. The two
+   * things P17 refused to default — what makes a photo "popular" beyond raw
+   * views, and the label vocabulary — are PRD §12 questions and are not keys.
+   */
+  define({
+    key: 'media.image_variants',
+    schema: z
+      .array(
+        z
+          .object({
+            name: z.enum(['thumb', 'small', 'medium', 'large']),
+            width: z.int().positive().max(8_192),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(4)
+      .refine(
+        (variants) => new Set(variants.map((variant) => variant.name)).size === variants.length,
+        'Each variant name may appear once.',
+      ),
+    default: [
+      { name: 'thumb', width: 320 },
+      { name: 'small', width: 640 },
+      { name: 'medium', width: 1280 },
+      { name: 'large', width: 2048 },
+    ],
+    scope: 'global',
+    source:
+      'CLAUDE.md (Media & upload safety) — "re-encode to WebP/AVIF" + a thumbnail set; feature map §17 ("compression"), §38 — ADR-024 working default',
+    description:
+      'The thumbnail ladder produced from every uploaded image, by target width. Images are never upscaled, so a variant wider than the source is skipped.',
+  }),
+  define({
+    key: 'media.image_formats',
+    schema: z.array(z.enum(['webp', 'avif'])).min(1).max(2),
+    default: ['webp'],
+    scope: 'global',
+    source:
+      'CLAUDE.md (Media & upload safety) — "re-encode to WebP/AVIF"; ADR-024 explains why the default is WebP alone',
+    description:
+      'Output formats every image variant is encoded to. AVIF is an order of magnitude more CPU per image, so a deployment opts into it rather than paying for it by default.',
+  }),
+  define({
+    key: 'media.image_quality',
+    schema: z.int().min(1).max(100),
+    default: 82,
+    scope: 'global',
+    source: 'Feature map §38 ("compression"), §17 — ADR-024 working default',
+    description: 'Encoder quality for every produced image variant.',
+  }),
+  define({
+    key: 'media.max_image_dimension',
+    schema: z.int().positive().max(16_384),
+    default: 4_096,
+    scope: 'global',
+    source:
+      'CLAUDE.md (Media & upload safety) — "`sharp` with `limitInputPixels` + dimension cap"; ADR-024 working default',
+    description:
+      'Longest edge any stored image variant may have. Distinct from `upload.max_image_pixels`, which bounds what may be *decoded*; this bounds what is *kept*.',
+  }),
+  define({
+    key: 'media.signed_url_ttl_seconds',
+    schema: z.int().positive().max(3_600),
+    default: 300,
+    scope: 'global',
+    source:
+      'P17 prompt ("signed URL issuance (short TTL)"); the default is `DEFAULT_SIGNED_URL_TTL_SECONDS` in `apps/api`’s StorageService, and `MAX_SIGNED_URL_TTL_SECONDS` is the ceiling the schema mirrors',
+    description:
+      'How long a signed media URL stays valid. A bearer token for the object, so the bound is deliberately minutes.',
+  }),
+  define({
+    key: 'media.public_owner_types',
+    schema: z.array(z.enum(MEDIA_OWNER_TYPES)),
+    default: ['business', 'product', 'group', 'event', 'review'],
+    scope: 'global',
+    source:
+      'Feature map §17 ("CDN/storage") read against §7, §9 and §16 — a business, product, group, event and review gallery is a public page; §2 puts profile media behind the viewer',
+    description:
+      'Owner types whose **approved** media is copied to the public bucket and served from the CDN. Everything else — profile media included — is served through short-TTL signed URLs only.',
+  }),
+  define({
+    key: 'media.popular_window_days',
+    schema: z.int().positive().max(3_650),
+    default: 30,
+    scope: 'global',
+    source: 'Feature map §17 ("popular photos", "Ranking") — ADR-024 working default',
+    description:
+      'How far back the popular-photos ranking looks. The ranking itself is view count then recency; PRD §12 records that no document states a weighting.',
+  }),
+  define({
+    key: 'media.video_max_height',
+    schema: z.int().positive().max(4_320),
+    default: 720,
+    scope: 'global',
+    source: 'P17 prompt ("config-capped duration/bitrate") — ADR-024 working default',
+    description: 'Tallest transcoded video output. Taller sources are scaled down; shorter are left alone.',
+  }),
+  define({
+    key: 'media.video_max_bitrate_kbps',
+    schema: z.int().positive().max(50_000),
+    default: 2_500,
+    scope: 'global',
+    source: 'P17 prompt ("config-capped duration/bitrate") — ADR-024 working default',
+    description: 'Video bitrate ceiling handed to the transcoder, in kbit/s.',
+  }),
+  define({
+    key: 'media.video_poster_second',
+    schema: z.number().nonnegative().max(600),
+    default: 1,
+    scope: 'global',
+    source: 'P17 prompt ("with poster frame") — ADR-024 working default',
+    description:
+      'Offset the poster frame is taken from, in seconds. Clamped to the video’s own duration, so a shorter clip still gets one.',
+  }),
 ] as const;
 
 const uploadKeys = [
@@ -729,10 +851,10 @@ const uploadKeys = [
   define({
     key: 'upload.allowed_image_mime_types',
     schema: z.array(z.string().min(1)).min(1),
-    default: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/heic'],
+    default: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'],
     scope: 'global',
     source:
-      'Feature map §38 ("file uploads"), §17 ("file types"); CLAUDE.md (Media & upload safety) re-encodes to WebP/AVIF',
+      'Feature map §38 ("file uploads"), §17 ("file types"); CLAUDE.md (Media & upload safety) re-encodes to WebP/AVIF. `image/heic` was in this list until P17 and is not: the libvips `sharp` ships decodes AVIF but not HEIC (h265 is not distributable), so a deployment that accepts it would 415 every iPhone upload it promised to take. ADR-024 records what enabling it costs; `image/gif` replaces it because §17 galleries carry animations.',
     description:
       'Image types accepted on upload. Enforced against the file’s **magic bytes**, never its extension or declared header.',
   }),
@@ -976,6 +1098,16 @@ const moderationAndWeightKeys = [
     scope: 'global',
     source: 'Feature map §38 ("moderation thresholds"); PRD TS-3, MED-1 — no documented value',
     description: 'Confidence at or above which each moderation detector acts, keyed by detector.',
+  }),
+  define({
+    key: 'moderation.media_review_required',
+    schema: z.boolean(),
+    default: false,
+    scope: 'global',
+    source:
+      'Feature map §17 ("Moderation queue"), §38 — ADR-024. Unlike `moderation.thresholds` this is a *posture*, not a threshold, so it has a default: P17 ships with no detectors, and holding every photo for a human would make the product unusable rather than safe.',
+    description:
+      'When true, every uploaded media item stays `pending` for the moderation queue whatever the automated pipeline concluded. The switch a deployment throws when it wants humans in front of everything.',
   }),
   define({
     key: 'ranking.weights',

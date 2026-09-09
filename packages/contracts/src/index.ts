@@ -30,6 +30,7 @@ export * from './eligibility.js';
 export * from './geo.js';
 export * from './taxonomy.js';
 export * from './content-catalogs.js';
+export * from './media.js';
 export * from './profile-fields.js';
 export * from './mfa.js';
 export * from './account-data.js';
