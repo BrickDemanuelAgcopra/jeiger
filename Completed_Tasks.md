@@ -2054,7 +2054,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   - Local Node is v22.20.0 against the pinned 24.20.0; `pnpm install` warns and
     succeeds. Unchanged since TASK-001.
 
-- [x] TASK-017 · 2026-09-08 · MED-1 · 58 files (contracts, `packages/config` env, `infra/storage`, `modules/content/media`, migration, Dockerfile, docs) · unit 2430/2430 (1 skipped: real ffmpeg absent locally) · integration 276/276 (16 files; 20 new for media) · coverage 91.18% statements / 81.13% branches · `docker build --target api-worker` verified ffmpeg 5.1.9 present and running as `node`
+- [x] TASK-017 · 2026-09-08 · MED-1 · 58 files (contracts, `packages/config` env, `infra/storage`, `modules/content/media`, migration, Dockerfile, docs) · unit 2434/2434 (1 skipped: real ffmpeg absent locally) · integration 276/276 (16 files; 20 new for media) · coverage 91.25% statements / 81.2% branches · `docker build --target api-worker` verified ffmpeg 5.1.9 present and running as `node`
 
   **Prompt:** P17 · **Commits:** `06fc9a9` chore(deps): the three compatible upgrades pnpm outdated reported, `391e15f` feat(contracts,infra): the media vocabulary, its config keys and object copy, `a7f2fea` feat(content): the media pipeline, galleries and the moderation seam, `b69eabb` test(content): the five P17 acceptance criteria and the module around them, plus the docs commit below.
 
@@ -2078,7 +2078,9 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     (`FFMPEG_PATH`, `FFPROBE_PATH`, `MEDIA_TMP_DIR`), added to `apiEnvSchema` and
     `apiWorkerEnvSchema`; `apps/api/.env.example` documents it
   - `apps/api/src/infra/storage/storage.service.ts` — `copyObject`,
-    `getObjectToFile`, `putObjectFromFile`
+    `getObjectToFile`, `putObjectFromFile`; `test/infra/storage.test.ts` covers
+    all three (and they were round-tripped against local MinIO by hand, since
+    the media integration suite only reaches PostgreSQL)
   - `apps/api/src/migrations/1789001000000-CreateMediaTables.ts` — `media`,
     `media_reports`, six indexes, five constraints
   - `apps/api/src/modules/content/`: `content.module.ts` and `media/` — the
@@ -2104,13 +2106,13 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   ```
   pnpm lint       → 10 tasks successful (oxlint: 0 warnings, 0 errors on 596 files)
   pnpm typecheck  → 12 tasks successful
-  pnpm test       → 12 tasks successful; @jeiger/api 2430 passed | 1 skipped
+  pnpm test       → 12 tasks successful; @jeiger/api 2434 passed | 1 skipped
   pnpm --filter api test:integration
                   → 16 files, 276 passed (real PostgreSQL/Redis/Cassandra/OpenSearch);
                     media.integration.test.ts is 20 of them
   pnpm --filter api test:cov
-                  → Statements 91.18% (6963/7636), Branches 81.13%,
-                    Functions 92.83%, Lines 92.62% — floor 80% on all four
+                  → Statements 91.25%, Branches 81.2%, Functions 92.98%,
+                    Lines 92.69% — floor 80% on all four
                     modules/content/media: 91.52% statements / 81.25% branches
   docker build -f infra/docker/api.Dockerfile --target api-worker
                   → built; `id -un` → node; ffmpeg/ffprobe 5.1.9-0+deb12u1

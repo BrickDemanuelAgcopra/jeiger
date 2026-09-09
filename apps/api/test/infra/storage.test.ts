@@ -8,6 +8,12 @@
  * on a 501 would be worse than no check at all.
  */
 
+import { randomUUID } from 'node:crypto';
+import { ReadStream } from 'node:fs';
+import { rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { checkBucketVisibility } from '../../src/infra/storage/bucket-visibility.js';
@@ -181,7 +187,12 @@ const listing = (keys: string[], next?: string) => ({
 describe('server-side object writes and deletes (AUTH-6)', () => {
   it('writes an object with its content type', async () => {
     const send = vi.fn(async (_command: unknown) => ({}));
-    await storageOver(send).putObject('private', 'users/1/exports/a.json', 'body', 'application/json');
+    await storageOver(send).putObject(
+      'private',
+      'users/1/exports/a.json',
+      'body',
+      'application/json',
+    );
 
     expect(commandInput(send, 0)).toMatchObject({
       Bucket: 'private-bucket',
@@ -196,6 +207,77 @@ describe('server-side object writes and deletes (AUTH-6)', () => {
       storageOver(send).putObject('private', '../escape', 'body', 'text/plain'),
     ).rejects.toThrow(/not a valid object key/u);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('streams a local file rather than buffering it (MED-1)', async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+    const path = join(tmpdir(), `jeiger-storage-${randomUUID()}.bin`);
+    await writeFile(path, Buffer.from('an uploaded video stands in for 512 MB'));
+
+    try {
+      await storageOver(send).putObjectFromFile(
+        'private',
+        'media/a/b/c/original.mp4',
+        path,
+        'video/mp4',
+        38,
+      );
+    } finally {
+      await rm(path, { force: true });
+    }
+
+    const input = commandInput(send, 0);
+    expect(input).toMatchObject({
+      Bucket: 'private-bucket',
+      Key: 'media/a/b/c/original.mp4',
+      ContentType: 'video/mp4',
+      // Explicit, because it must be: the SDK cannot measure a stream, and a
+      // PutObject with an unknown length falls back to chunked transfer, which
+      // several S3-compatible implementations reject.
+      ContentLength: 38,
+    });
+    expect(input['Body']).toBeInstanceOf(ReadStream);
+  });
+
+  it('copies server-side, under an encoded CopySource (MED-1)', async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+
+    await storageOver(send).copyObject(
+      { kind: 'private', key: 'media/a/b/c/thumb.webp' },
+      { kind: 'public', key: 'media/a/b/c/thumb.webp' },
+      'image/webp',
+    );
+
+    // The bytes never come back to this process: a 2 MB photo promoted by a
+    // round trip would be 4 MB of transfer and a buffer, per variant.
+    expect(commandInput(send, 0)).toMatchObject({
+      Bucket: 'public-bucket',
+      Key: 'media/a/b/c/thumb.webp',
+      CopySource: 'private-bucket/media/a/b/c/thumb.webp',
+      ContentType: 'image/webp',
+      // Without REPLACE, S3 keeps the source object's content type and ignores
+      // the one just passed.
+      MetadataDirective: 'REPLACE',
+    });
+  });
+
+  it('leaves the content type alone when the caller does not supply one', async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+
+    await storageOver(send).copyObject(
+      { kind: 'private', key: 'a/b' },
+      { kind: 'private', key: 'a/c' },
+    );
+
+    expect(commandInput(send, 0)).not.toHaveProperty('MetadataDirective');
+  });
+
+  it('refuses to download an object the store answered with no body', async () => {
+    const send = vi.fn(async (_command: unknown) => ({}));
+
+    await expect(
+      storageOver(send).getObjectToFile('private', 'media/a/b/c/original.mp4', 'ignored'),
+    ).rejects.toThrow(/returned no body/u);
   });
 
   it('follows the listing cursor to the end', async () => {
@@ -219,10 +301,7 @@ describe('server-side object writes and deletes (AUTH-6)', () => {
 
   it('deletes a prefix in S3-sized batches and reports the count', async () => {
     const keys = Array.from({ length: 1_500 }, (_value, index) => `users/1/${String(index)}`);
-    const send = vi
-      .fn()
-      .mockResolvedValueOnce(listing(keys))
-      .mockResolvedValue({});
+    const send = vi.fn().mockResolvedValueOnce(listing(keys)).mockResolvedValue({});
 
     // `DeleteObjects` takes at most 1000 keys; firing every chunk at once is how
     // a large prefix becomes a rate-limit error instead of a deletion.
