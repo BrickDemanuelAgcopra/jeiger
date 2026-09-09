@@ -58,10 +58,19 @@
  * business one. P19 fills it in. It injects `RbacService` from `ConfigModule`
  * and holds no table of its own.
  *
- * `ProfileModule` (PDD §4 `profile`) holds one thing until P18:
- * the `AUTH-5` Date Mode toggle, whose precondition is `Principal.phoneVerified`
- * — a field `IdentityModule` puts on `request.user`, which is why it comes after
- * it and reads `users` never.
+ * `ProfileModule` (PDD §4 `profile`) is the unified profile of `PROF-1`, the
+ * dating extension of `PROF-2`, and `PROF-5`'s privacy and badges. **P18 moved
+ * it to the end of this list**, after content, taxonomy and geo: it reaches all
+ * three through an exported interface or port — `MEDIA_LOOKUP`,
+ * `CatalogService`, `LocationService` — and `ProfileMediaOwnerContributor`
+ * registers into `MediaOwnerRegistry` at init, which `modules/content` gave up
+ * claiming in the same prompt. It still comes after `IdentityModule` for P11's
+ * reason: `Principal.phoneVerified` is the Date Mode precondition, and this
+ * module reads `users` never.
+ *
+ * It is also what finally writes `request.ageYears` — see `ProfileAgeGuard`
+ * below — so PDD §6 step 2 can enforce an age band, which until P18 denied
+ * everybody because an unknown age fails closed.
  *
  * `GeoModule` (PDD §4 `geo`) is what finally writes `request.geo`, which
  * `buildEntitlementContext` and `buildFlagContext` have read since P08 and which
@@ -75,14 +84,16 @@
  * `TaxonomyModule` (PDD §4 `taxonomy`) is the vocabulary every module from P19
  * onward files something under, and it contributes the *second* hook to
  * `ModeEligibilityRegistry` (PDD §6 step 3) — `TAX-4`'s per-category feature
- * eligibility, which is the other example PDD §6 gives for that step. It comes
- * after `ProfileModule` because both register into that registry and the order
- * a console lists them in should read the way the pipeline does. It ships with
+ * eligibility, which is the other example PDD §6 gives for that step. Both it
+ * and `ProfileModule` register into that registry; P18 put `ProfileModule`
+ * last for the dependency reason above, so the two are no longer listed in
+ * pipeline order. It ships with
  * `category_feature_eligibility` empty, so nothing it adds changes a single
  * `can()` answer until an administrator writes a rule.
  *
- * All three global guards are registered here rather than in `main.ts` because
- * they have dependencies (`Reflector`, the throttler storage, `CaptchaService`)
+ * All four global guards are registered here rather than in `main.ts` because
+ * they have dependencies (`Reflector`, the throttler storage, `CaptchaService`,
+ * `ProfileAgeService`)
  * and so must come from the container. Order matters: Nest runs `APP_GUARD`
  * providers in declaration order, so the rate limiter answers before the
  * authenticator — an unauthenticated flood is rejected without the cost of a
@@ -110,6 +121,7 @@ import { GeoModule } from './modules/geo/geo.module.js';
 import { CaptchaGuard } from './modules/identity/captcha/captcha.guard.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
+import { ProfileAgeGuard } from './modules/profile/age/profile-age.guard.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
@@ -125,18 +137,28 @@ import { ThrottlingModule } from './security/throttling.module.js';
     FlagsModule,
     NotificationModule.forRoot({ processors: false }),
     IdentityModule.forRoot({ processors: false }),
-    ProfileModule,
     TaxonomyModule,
     GeoModule.forRoot({ processors: false }),
     // `processors: false`: `api-core` accepts a video and enqueues it. Only
     // `api-worker` ships ffmpeg and drains the queue.
     ContentModule.forRoot({ processors: false }),
+    // After all three, because P18 reaches every one of them through an
+    // exported interface or port — `CatalogService`, `LocationService`,
+    // `MEDIA_LOOKUP` — and because `ProfileMediaOwnerContributor` registers
+    // into `MediaOwnerRegistry` in its own `onModuleInit`.
+    ProfileModule,
     BusinessModule,
     HealthModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // After `JwtAuthGuard`, because it needs `request.user`, and before
+    // anything gated, because `RequiresGuard` is attached per route and Nest
+    // runs global guards first. It writes `request.ageYears` and never refuses
+    // — an age it cannot establish is left absent, which PDD §6 step 2 already
+    // treats as a denial for a rule that states an age band.
+    { provide: APP_GUARD, useClass: ProfileAgeGuard },
     { provide: APP_GUARD, useClass: CaptchaGuard },
   ],
 })

@@ -1,51 +1,126 @@
 /**
- * `modules/profile` — the unified profile (PDD §4, `PROF-*`).
+ * `modules/profile` — the unified profile (PDD §4, `PROF-*`, `AUTH-5`).
  *
- * **Opened by P11 with one slice: Date Mode (`AUTH-5`).** P18 · TASK-018 owns
- * this module and adds display name, bio, the field catalogue, media, privacy
- * and completion %. The toggle lives here rather than in `identity` for one
- * reason: PDD §5.2 puts `dating_enabled` on `profiles`, and a table two modules
- * write is exactly what CLAUDE.md's module rule forbids. Putting it in identity
- * would have made `profiles` that table the moment P18 arrived.
+ * Three prompts built it: **P11** the Date Mode toggle (`AUTH-5`), **P16** the
+ * `PROF-3` field catalogue, and **P18** everything else — the `profiles`
+ * columns of PDD §5.2, `profile_field_values`, privacy, badges, statistics,
+ * completion, the preview and the Spotify integration.
  *
- * Not `@Global()`. Nothing injects anything from this folder: the `can()`
- * pipeline reaches Date Mode through `ModeEligibilityRegistry`, which
- * `DatingModeHook` registers into at boot, and the toggle's only other consumer
- * is its own controller. When P65 needs "is Date Mode on", it will get it from
- * `user.mode_changed` on the bus — it is already published — rather than by
- * importing this module.
+ * It is here rather than in `identity` for one reason that has only got
+ * stronger: PDD §5.2 puts `dating_enabled` on `profiles`, and a table two
+ * modules write is exactly what CLAUDE.md's module rule forbids.
  *
- * It reads `Principal.phoneVerified` off `request.user` and reads `users` never.
+ * ## `@Global()` since P18, and for one export
  *
- * P12 adds one more registration of the same shape: `ProfileDataRightsContributor`
- * is how `profiles` is erased and exported without `modules/identity` — which
- * runs both jobs — ever naming this table.
+ * `ProfileStatRegistry`. `modules/identity` registers `member_since` into it,
+ * P22 will register `review_count` and P48 `rsvp_count` — three modules that
+ * would otherwise each need an import line expressing nothing, which is the
+ * graph `ConfigModule`, `FlagsModule`, `GeoModule`, `TaxonomyModule` and
+ * `ContentModule` are all `@Global()` to avoid. `ProfileFieldService` and
+ * `ProfileAgeService` are exported beside it: the first is what P65's candidate
+ * query asks "which fields are filterable", the second is what
+ * `ProfileAgeGuard` needs from the composition root.
  *
- * **P16 adds the `PROF-3` field catalogue**, `profile_fields`, and it is here
- * rather than in `modules/taxonomy` because PDD §4 gives the `profile` row
- * "field catalog" in words — and because P18's `profile_field_values` validates
- * against it, which would otherwise be a table two modules read. It is the
- * first thing this module exports: `ProfileFieldService` is what P18 and P65
- * ask "what fields are there, and which are filterable here".
+ * ## The five registries this module touches
+ *
+ * Everything crossing a module boundary here is a contributor, in both
+ * directions, and none of it is an import of somebody else's repository:
+ *
+ * | Registry | Direction | Why |
+ * |---|---|---|
+ * | `ModeEligibilityRegistry` | out | `DatingModeHook` — PDD §6 step 3 (P11) |
+ * | `DataRightsRegistry` | out | erasure and export of three tables (`AUTH-6`) |
+ * | `MediaOwnerRegistry` | out | `profile` media, whose visibility is `PROF-5` |
+ * | `ProfileStatRegistry` | in | `member_since` from identity, and P22/P48 |
+ * | `ViewerRelationRegistry` | in | `matches` from P65, blocks from P24 |
+ *
+ * **P17 claimed the `profile` media owner and P18 takes it back**, which is the
+ * pattern working rather than a correction: `modules/content` could answer "the
+ * owner is the uploader" and could not answer "who else may see it".
+ *
+ * ## What it reaches for, and how
+ *
+ * `LocationService` (a home location must be a real `locations` row),
+ * `CatalogService` (a catalogue-backed field's legal options) and `MEDIA_LOOKUP`
+ * (has this profile a photo; is this media id the answerer's own) — all three
+ * are exported interfaces or ports from `@Global()` modules, so this module
+ * imports none of them and reads none of their tables.
  */
 
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { ProfileAgeGuard } from './age/profile-age.guard.js';
+import { ProfileAgeService } from './age/profile-age.service.js';
+import { AdminBadgesController } from './badges/admin-badges.controller.js';
+import { BadgeService } from './badges/badge.service.js';
+import { ProfileCompletionService } from './completion/profile-completion.service.js';
 import { DatingModeService } from './dating-mode.service.js';
 import { Profile } from './entities/profile.entity.js';
+import { ProfileFieldValueRow } from './entities/profile-field-value.entity.js';
 import { ProfileFieldRow } from './entities/profile-field.entity.js';
+import { UserBadgeRow } from './entities/user-badge.entity.js';
 import { AdminProfileFieldsController } from './fields/admin-profile-fields.controller.js';
 import { ProfileFieldsController } from './fields/profile-fields.controller.js';
 import { ProfileFieldService } from './fields/profile-field.service.js';
+import { ProfileValueService } from './fields/profile-value.service.js';
 import { MeDatingModeController } from './me-dating-mode.controller.js';
+import { MeProfileController } from './me-profile.controller.js';
+import { ProfileMediaOwnerContributor } from './media/profile-media-owner.contributor.js';
 import { DatingModeHook } from './mode/dating-mode.hook.js';
+import { ProfilePrivacyService } from './privacy/profile-privacy.service.js';
+import { ViewerRelationRegistry } from './privacy/viewer-relation.registry.js';
 import { ProfileDataRightsContributor } from './profile-data-rights.contributor.js';
+import { ProfileEvents } from './profile.events.js';
+import { ProfileService } from './profile.service.js';
+import { ProfileStore } from './profile.store.js';
+import { ProfilesController } from './profiles.controller.js';
+import { MeSpotifyController } from './spotify/me-spotify.controller.js';
+import { SpotifyHttpClient } from './spotify/spotify-http.client.js';
+import { SpotifyService } from './spotify/spotify.service.js';
+import { SPOTIFY_CLIENT } from './spotify/spotify.types.js';
+import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
 
+@Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([Profile, ProfileFieldRow])],
-  controllers: [MeDatingModeController, ProfileFieldsController, AdminProfileFieldsController],
-  providers: [DatingModeService, DatingModeHook, ProfileDataRightsContributor, ProfileFieldService],
-  exports: [ProfileFieldService],
+  imports: [
+    TypeOrmModule.forFeature([Profile, ProfileFieldRow, ProfileFieldValueRow, UserBadgeRow]),
+  ],
+  controllers: [
+    MeDatingModeController,
+    MeProfileController,
+    MeSpotifyController,
+    ProfilesController,
+    ProfileFieldsController,
+    AdminProfileFieldsController,
+    AdminBadgesController,
+  ],
+  providers: [
+    ProfileStore,
+    ProfileEvents,
+    ProfileService,
+    ProfileFieldService,
+    ProfileValueService,
+    ProfileCompletionService,
+    ProfilePrivacyService,
+    ViewerRelationRegistry,
+    ProfileStatRegistry,
+    BadgeService,
+    SpotifyService,
+    ProfileAgeService,
+    ProfileAgeGuard,
+    DatingModeService,
+    // The three registrations this module makes into other modules' registries.
+    // Each is a provider that does its work in `onModuleInit` and is injected by
+    // nothing, which is the point of the pattern.
+    DatingModeHook,
+    ProfileDataRightsContributor,
+    ProfileMediaOwnerContributor,
+    // Bound to a token so a unit test supplies a fake without a network, and so
+    // the service's rules — the cap, the refusal, the fact that no token is
+    // stored — are testable against a Spotify that does not exist.
+    { provide: SPOTIFY_CLIENT, useClass: SpotifyHttpClient },
+  ],
+  exports: [ProfileFieldService, ProfileStatRegistry, ViewerRelationRegistry, ProfileAgeService],
 })
 export class ProfileModule {}

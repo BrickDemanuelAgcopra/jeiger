@@ -30,6 +30,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  isSensitiveProfileField,
   resolveProfileFieldForCountry,
   type ProfileField,
   type ProfileFieldUpdate,
@@ -178,6 +179,11 @@ export function toField(row: ProfileFieldRow): ProfileField {
     filterable: row.filterable,
     premium: row.premium,
     recSignal: row.recSignal,
+    // Derived from the key, never a column — see `SENSITIVE_PROFILE_FIELD_KEYS`.
+    // A stored `rec_signal` or `visibility_default` that disagreed with the
+    // list would be a row an administrator wrote before the rule existed; the
+    // P18 migration corrects those, and this is what a client reads.
+    sensitive: isSensitiveProfileField(row.key),
     visibilityDefault: row.visibilityDefault,
     maxSelections: row.maxSelections,
     unit: row.unit,

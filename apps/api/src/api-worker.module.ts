@@ -82,7 +82,6 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
     // `processors: true` is what makes this process a worker rather than a
     // second copy of the API's service layer.
     IdentityModule.forRoot({ processors: true }),
-    ProfileModule,
     TaxonomyModule,
     // `processors: true`: this worker drains the `geo-import` queue. Like the
     // quota sweeps, nothing depends on it having run — an empty hierarchy
@@ -98,6 +97,10 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
     // registry is built from whatever this root instantiated, and a module
     // absent from it is a module whose photos survive an erasure, silently.
     ContentModule.forRoot({ processors: true }),
+    // After content, taxonomy and geo: P18 reaches all three through exported
+    // interfaces, and `ProfileMediaOwnerContributor` registers into
+    // `MediaOwnerRegistry` at init.
+    ProfileModule,
   ],
 })
 export class ApiWorkerModule {}

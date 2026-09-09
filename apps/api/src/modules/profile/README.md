@@ -1,96 +1,127 @@
 # `profile` module
 
-**PRD areas:** `PROF-*`, `AUTH-5` · **Implemented by:** P11 · TASK-011 (Date Mode), P16 · TASK-016 (the field catalogue), P18 · TASK-018 (the profile proper) · **Source of truth:** PDD §4, §5.2 `profiles`, `profile_fields` · **Decisions:** [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md), [ADR-023](../../../../../docs/adr/ADR-023-taxonomy-and-catalogs.md)
+**PRD areas:** `PROF-*`, `AUTH-5` · **Implemented by:** P11 · TASK-011 (Date Mode), P16 · TASK-016 (the field catalogue), P18 · TASK-018 (the profile proper) · **Source of truth:** PDD §4, §5.2 `profiles`, `profile_field_values`, `profile_fields` · **Decisions:** [ADR-018](../../../../../docs/adr/ADR-018-phone-oidc-and-modes.md), [ADR-023](../../../../../docs/adr/ADR-023-taxonomy-and-catalogs.md), [ADR-025](../../../../../docs/adr/ADR-025-profile-privacy-and-completion.md)
 
-Unified profile, dating extension, field catalog, media library, privacy,
-completion %, badges.
-
-## Status: two slices — Date Mode, and the field catalogue
-
-P11 opened this module with `AUTH-5` alone — the `profiles.dating_enabled`
-toggle, the `AUTH-2` precondition on it, and the hook it registers into the
-PDD §6 `can()` pipeline. **P16 added `PROF-3`'s field catalogue**, `profile_fields`.
-**P18 · TASK-018 owns everything else** and extends this module and this table
-with display name, bio, `profile_field_values`, media, privacy and
-completion %.
-
-The catalogue is here rather than in `modules/taxonomy` because PDD §4 gives the
-`profile` row "field catalog" in words, and because P18's `profile_field_values`
-validates against it — a table two modules read is the thing the module rule
-exists to prevent.
-
-It arrived here rather than in `identity` for one reason: PDD §5.2 puts
-`dating_enabled` on `profiles`, and a table two modules write is exactly what
-CLAUDE.md's module rule forbids. Putting the toggle in `identity` would have made
-`profiles` that table the moment P18 landed.
+The unified public profile (`PROF-1`), the dating extension (`PROF-2`) stored against P16's
+catalogue (`PROF-3`), privacy and badges (`PROF-5`), plus the completion percentage and preview
+`PROF-4` names — and the two things other modules have been waiting for: `request.ageYears` and a
+profile-owned answer to "who may see this photo".
 
 ## What is here
 
 ```
-entities/profile.entity.ts        `profiles`, with P11's columns only
-entities/profile-field.entity.ts  `profile_fields`, PROF-3's catalogue (P16)
-dating-mode.service.ts            the toggle, the precondition, the off-effects
-me-dating-mode.controller.ts      GET/PUT /me/mode/dating
-mode/dating-mode.hook.ts          the capabilities Date Mode gates, and the registration
-fields/profile-field.service.ts   the catalogue, and `forCountry()` (P16)
-fields/profile-fields.controller.ts       GET /profile-fields — what a form renders from
+entities/profile.entity.ts              `profiles` — PDD §5.2's whole row, plus privacy and Spotify
+entities/profile-field-value.entity.ts  `profile_field_values` — one answer per (user, field)
+entities/profile-field.entity.ts        `profile_fields` — PROF-3's catalogue (P16)
+entities/user-badge.entity.ts           `user_badges` — PROF-5
+
+profile.store.ts                        all three tables; the lazy row, the upserts
+profile.service.ts                      read, edit, preview; the naming rules; the recompute
+profile.events.ts                       `profile.updated`, content-free
+me-profile.controller.ts                GET/PATCH /me/profile, the answers, the preview
+profiles.controller.ts                  GET /profiles/:userId — the profile as others see it
+
+fields/profile-field.service.ts         the catalogue, and `forCountry()` (P16)
+fields/profile-value.service.ts         validate an answer, write it, refuse to clear a required one
+fields/profile-fields.controller.ts     GET /profile-fields — what a form renders from
 fields/admin-profile-fields.controller.ts /admin/profile-fields — read and edit, never create
-seed/profile-field-defaults.ts    the thirty rows feature map §2 names
+
+privacy/profile-privacy.service.ts      who may see what — the one place the rule exists
+privacy/viewer-relation.registry.ts     `matches` (P65) and blocks (P24) arrive here
+completion/profile-completion.service.ts the rules engine over `profile.completion_weights`
+stats/profile-stat.registry.ts          member-since (identity), RSVP count (P48), review count (P22)
+badges/badge.service.ts                 grant and revoke, audited inside the transaction
+badges/admin-badges.controller.ts       /admin/users/:id/badges — feature map §40's Recognitions
+spotify/                                connect, read the top artists once, store no token
+media/profile-media-owner.contributor.ts the `profile` gallery's owner rules (taken back from P17)
+age/profile-age.service.ts + .guard.ts  `request.ageYears`, for PDD §6 step 2
+dating-mode.service.ts, me-dating-mode.controller.ts, mode/dating-mode.hook.ts   Date Mode (P11)
+seed/profile-field-defaults.ts          the thirty rows feature map §2 names
 ```
 
-## Six rules
+## Ten rules
 
-**The precondition is read from the principal, never from `users`.**
-`Principal.phoneVerified` is what `JwtAuthGuard` already established from the row
-it already loaded. Reading `users` from here would be the boundary violation
-CLAUDE.md names outright; re-asking identity for it would be a second query for a
-fact the request is already carrying.
+**The unified profile is columns; the dating extension is rows.** PDD §5.2 draws the line.
+`display_name`, `bio`, `home_location_id`, `language` are `profiles`; the twenty-three catalogue
+fields are `PROF-2`'s extension. Adding "star sign" stays an administrator writing a row, not a
+migration. It is also the **business owner/rep profile** — feature map §2's Business column for that
+row reads "Owner/rep profile", which is this one served to a business principal (PRD §12 q48).
 
-**Turning the mode off is never blocked.** The precondition guards _enabling_
-only. A user whose number stopped being verified — a support action, an erasure —
-must still be able to leave, and a toggle that can be entered but not left is not
-a toggle.
+**Requiredness binds while Date Mode is on, and only as a refusal to un-answer.** A required field
+cannot be _cleared_ while the mode is on; a field never answered is reported as
+`completion.missingRequired`. Enforcing it on write would refuse the first edit of every new
+account and leave the profile unfillable.
 
-**The profile row is created lazily**, on the first write, with
-`INSERT … ON CONFLICT DO NOTHING`. Registration does not create one, because that
-would mean `identity` writing this table. Two concurrent first toggles both
-insert; the primary key on `user_id` decides.
+**The four sensitive fields are derived, not a column.** `SENSITIVE_PROFILE_FIELD_KEYS` —
+ethnicity, orientation, religion, political views — forces `visibilityDefault: 'hidden'` and
+`recSignal: false` in the catalogue and enforces the region rules **on write**. A column would be an
+administrator-editable answer to a question that is not an administrator's, and `apps/web` reads
+this list rather than the table.
 
-**The change is announced, not enacted.** `user.mode_changed` goes on the bus;
-candidate generation (P65), match timers (P67) and the search indexer (P21) react
-to it. A toggle that called each of them would grow a dependency every time the
-product added an effect — and the effects are precisely what
-`dating.mode_off_effects` says can change without a deploy.
+**A viewer learns what they may see, never what was hidden.** The preview _drops_ an answer rather
+than flagging it, because "this profile has an ethnicity you cannot see" is itself the disclosure.
+An invisible profile is a **404**, not a 403, for the same reason.
 
-**The field catalogue is edited, never created through.** `key` and `type` fix
-what a stored `profile_field_values.value_json` _means_, so there is no
-`POST /admin/profile-fields` and no `DELETE`: adding a field is a
-`PROFILE_FIELDS` entry and a review, exactly as adding a config key or a
-notification template is, and `status: 'disabled'` is how a field stops being
-offered without orphaning the answers already given.
+**The preview is the public route.** `GET /me/profile/preview?as=stranger` is
+`GET /profiles/:userId` answered with the owner's own id and a forced audience — so "as others see
+it" cannot disagree with what others actually get. `forceRelation` is consulted only for the owner's
+own id, so it can never make a real viewer more privileged than they are.
 
-**A field the caller's region hides is omitted, not flagged.** The country comes
-from `request.geo` — never a query parameter, because a caller who could name
-their own could ask for the field set of a jurisdiction that offers more. Both
-unknowns fail closed and they fail closed _differently_:
-`resolveProfileFieldForCountry` hides an allow-listed field from a caller with
-no country, and still _requires_ a `requiredIn` field of one. The reasoning is
-in that function and in ADR-023 §7.
+**`profile.completion_weights` ships empty, and that is a decision.** An element with no entry weighs
+one, which is the _absence_ of a weighting rather than a guessed one. The elements are derived — the
+five things a profile is, plus every field the caller's country offers them — so a field a
+jurisdiction hides never counts against somebody who cannot answer it.
 
-## Why `/me/mode/dating` carries no `@Requires()`
+**Nothing here counts an RSVP or a review.** `ProfileStatRegistry` is the seam; a statistic nobody
+contributed is absent rather than zero, because "0 reviews" and "reviews do not exist yet" are
+different statements.
 
-It is the one mutation that cannot. `@Requires('dating.*')` runs the `mode` step,
-which asks whether Date Mode is on — so gating the toggle on the mode it sets
-would make the mode impossible to turn on. `FEATURE_KEYS` has no key for "may
-change your own settings" either, and inventing one would be inventing a
-requirement. The gate this route _does_ apply is `AUTH-2`'s verified phone, which
-is the rule the documents actually state.
+**A badge is an administrator's decision with a reason, and a revocation keeps its row.** Nothing is
+awarded automatically until P22, P26 and P70 claim their `awardedBy` classes. `permission.badge.manage`
+is its own permission: a recognition is awarded, not enforced.
+
+**No Spotify token is ever stored.** The port returns artists, so there is no shape on the boundary
+that could carry a credential. `PROF-2`'s ten is the catalogue's `maxSelections`, applied by
+truncating so a user with fifty top artists gets their top ten.
+
+**The age cache holds a birthdate, not an age.** So it is right the morning after a birthday, and the
+TTL is a plain hour. The cache fails open; the value fails closed; the guard never refuses.
+
+## Why `/me/profile` and `/me/mode/dating` carry no `@Requires()`
+
+`FEATURE_KEYS` contains no profile key, because feature map §29's entitlement matrix does not sell
+"editing your own profile" as a plan capability — the reason `/media`, `/me/notifications` and
+`/me/mfa` carry none either. Date Mode is the stronger case: `@Requires('dating.*')` runs the `mode`
+step, which asks whether Date Mode is on, so gating the toggle on the mode it sets would make the
+mode impossible to turn on.
+
+## The five registries
+
+Everything crossing a module boundary here is a contributor, in both directions — no module reads
+another's tables and none imports another's repository.
+
+| Registry                  | Direction | Why                                                 |
+| ------------------------- | --------- | --------------------------------------------------- |
+| `ModeEligibilityRegistry` | out       | `DatingModeHook` — PDD §6 step 3 (P11)              |
+| `DataRightsRegistry`      | out       | erasure and export of all three tables (`AUTH-6`)   |
+| `MediaOwnerRegistry`      | out       | the `profile` gallery, whose visibility is `PROF-5` |
+| `ProfileStatRegistry`     | in        | `member_since` from identity; P22 and P48 next      |
+| `ViewerRelationRegistry`  | in        | `matches` from P65, blocks from P24                 |
+
+**P17 claimed the `profile` media owner and P18 took it back.** That is the pattern working rather
+than a correction: `modules/content` could answer "the owner is the uploader" and could not answer
+"who else may see it".
+
+What this module _reaches for_ is three exported interfaces on `@Global()` modules —
+`LocationService` (a home location must be a real `locations` row), `CatalogService` (a
+catalogue-backed field's legal options) and `MEDIA_LOOKUP` (has this profile a photo; is this media
+id the answerer's own).
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Everything lives under this folder: `profile.module.ts`, controllers, services, DTOs, entities, repositories.
-- Other modules reach this one through an exported **service interface** or a **domain event** on Redis
-  Streams. They never import this module's repository and never read its tables.
-- Every mutating endpoint carries `@Requires('<feature.key>')` (PDD §6) and emits a domain event —
-  with the one documented exception above.
-- Product rules belong in the `config` table (PDD §21), never as constants here.
+- Everything lives under this folder: `profile.module.ts`, controllers, services, DTOs, entities, stores.
+- Other modules reach this one through an exported **service interface**, a **registry** or a
+  **domain event** on Redis Streams. They never import this module's store and never read its tables.
+- Product rules belong in the `config` table (PDD §21) — `profile.*` and `spotify.integration` —
+  never as constants here. What _is_ a constant is the other kind of number: a cache TTL, an OAuth
+  `state` lifetime, a request timeout.

@@ -106,6 +106,14 @@ export class ProfileFieldResponse {
   @ApiProperty() filterable!: boolean;
   @ApiProperty() premium!: boolean;
   @ApiProperty() recSignal!: boolean;
+
+  @ApiProperty({
+    description:
+      'Derived from the key — ethnicity, orientation, religion and political views. A sensitive ' +
+      'field defaults to `hidden` and never feeds recommendations.',
+  })
+  sensitive!: boolean;
+
   @ApiProperty({ enum: PROFILE_FIELD_VISIBILITIES }) visibilityDefault!: ProfileFieldVisibility;
   @ApiProperty({ nullable: true }) maxSelections!: number | null;
   @ApiProperty({ nullable: true }) unit!: string | null;

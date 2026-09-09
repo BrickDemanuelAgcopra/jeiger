@@ -1,35 +1,45 @@
 /**
  * What the `profile` module erases and exports for one person (`AUTH-6`).
  *
- * Two rows today — `AUTH-5`'s Date Mode toggle and when it last changed — and
- * a file whose whole point is that P18 will make it much longer without the
- * identity module's export builder changing at all.
+ * Three tables now — `profiles`, `profile_field_values` and `user_badges` — and
+ * the file is still short, which is what the registry is for: `ErasureService`
+ * and the export builder both live in `modules/identity` and neither of them
+ * has changed to accommodate any of this.
  *
- * **The erasure is explicit even though `profiles` cascades.** The foreign key
- * is `ON DELETE CASCADE`, so deleting the `users` row would take this one with
- * it — but `ErasureService` deletes that row *last*, precisely so a failure
- * elsewhere leaves the account findable, and relying on a cascade that only
- * fires at the end would make this module's data the one thing that survives a
- * partial erasure. It also lets the receipt report a count.
+ * **The erasure is explicit even though both child tables cascade.** The
+ * foreign keys are `ON DELETE CASCADE` from `profiles`, and `profiles` cascades
+ * from `users` — but `ErasureService` deletes the `users` row *last*, precisely
+ * so a failure elsewhere leaves the account findable, and relying on a cascade
+ * that only fires at the end would make this module's data the one thing that
+ * survives a partial erasure. Counting the children before deleting the parent
+ * is also what lets the receipt report three numbers rather than one.
  *
- * The registration is one call in `onModuleInit`, the same shape
- * `DatingModeHook` uses for the `can()` mode registry — and this class sits
- * beside it for that reason.
+ * **The export carries answers, not the catalogue.** A subject asking what the
+ * platform holds about them wants what they said, keyed by the field key they
+ * said it under; the thirty catalogue rows are public
+ * (`GET /profile-fields`) and are not personal data.
+ *
+ * **A revoked badge is exported.** It is a fact the platform still holds, and
+ * an export that omitted it would be an incomplete answer to the only question
+ * the export exists to answer.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { ProfileExportSectionSchema, type ProfileExportSection } from '@jeiger/contracts';
 
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { Profile } from './entities/profile.entity.js';
+import { ProfileFieldValueRow } from './entities/profile-field-value.entity.js';
+import { ProfileFieldRow } from './entities/profile-field.entity.js';
+import { UserBadgeRow } from './entities/user-badge.entity.js';
 
 @Injectable()
 export class ProfileDataRightsContributor implements OnModuleInit {
   constructor(
-    @InjectRepository(Profile) private readonly profiles: Repository<Profile>,
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly registry: DataRightsRegistry,
   ) {}
 
@@ -42,20 +52,73 @@ export class ProfileDataRightsContributor implements OnModuleInit {
   }
 
   private async erase(userId: string): Promise<ErasureOutcome> {
-    const result = await this.profiles.delete({ userId });
-    return { removed: { profiles: result.affected ?? 0 } };
+    // Children first, parent last — the same order `ErasureService` applies to
+    // the stores as a whole, and for the same reason: a failure halfway leaves
+    // rows that are still reachable rather than orphans nothing can find.
+    const values = await this.dataSource.getRepository(ProfileFieldValueRow).delete({ userId });
+    const badges = await this.dataSource.getRepository(UserBadgeRow).delete({ userId });
+    const profiles = await this.dataSource.getRepository(Profile).delete({ userId });
+
+    return {
+      removed: {
+        profile_field_values: values.affected ?? 0,
+        user_badges: badges.affected ?? 0,
+        profiles: profiles.affected ?? 0,
+      },
+    };
   }
 
-  /** `null` for an account that never turned Date Mode on: there is no row. */
+  /** `null` for an account that never wrote a profile: there is no row. */
   private async exportFor(userId: string): Promise<ProfileExportSection> {
-    const profile = await this.profiles.findOne({ where: { userId } });
-    return ProfileExportSectionSchema.parse(
-      profile === null
-        ? null
-        : {
-            datingEnabled: profile.datingEnabled,
-            datingChangedAt: profile.datingChangedAt?.toISOString() ?? null,
-          },
-    );
+    const profile = await this.dataSource.getRepository(Profile).findOne({ where: { userId } });
+    if (profile === null) return ProfileExportSectionSchema.parse(null);
+
+    const values = await this.dataSource
+      .getRepository(ProfileFieldValueRow)
+      .createQueryBuilder('value')
+      .innerJoin(ProfileFieldRow, 'field', 'field.id = value.field_id')
+      .where('value.user_id = :userId', { userId })
+      .orderBy('field.key', 'ASC')
+      .select([
+        'field.key AS field_key',
+        'value.value_json AS value_json',
+        'value.visibility AS visibility',
+        'value.updated_at AS updated_at',
+      ])
+      .getRawMany<{
+        field_key: string;
+        value_json: unknown;
+        visibility: string;
+        updated_at: Date;
+      }>();
+
+    const badges = await this.dataSource
+      .getRepository(UserBadgeRow)
+      .find({ where: { userId }, order: { grantedAt: 'ASC' } });
+
+    return ProfileExportSectionSchema.parse({
+      datingEnabled: profile.datingEnabled,
+      datingChangedAt: profile.datingChangedAt?.toISOString() ?? null,
+      displayName: profile.displayName,
+      bio: profile.bio,
+      homeLocationId: profile.homeLocationId,
+      language: profile.language,
+      completionPct: profile.completionPct,
+      privacy: profile.privacy,
+      spotifyConnectedAt: profile.spotifyConnectedAt?.toISOString() ?? null,
+      fields: values.map((row) => ({
+        fieldKey: row.field_key,
+        value: row.value_json,
+        visibility: row.visibility,
+        updatedAt: new Date(row.updated_at).toISOString(),
+      })),
+      badges: badges.map((row) => ({
+        badgeKey: row.badgeKey,
+        status: row.status,
+        reason: row.reason,
+        grantedAt: row.grantedAt.toISOString(),
+        revokedAt: row.revokedAt?.toISOString() ?? null,
+      })),
+    });
   }
 }
