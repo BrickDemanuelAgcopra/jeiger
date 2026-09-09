@@ -52,7 +52,7 @@ import type {
  * are read by the limit checks, the ranking and the export, so the conversion
  * belongs on the column.
  */
-const bigintAsNumber: ValueTransformer = {
+export const bigintAsNumber: ValueTransformer = {
   to: (value: number | null) => value,
   from: (value: string | number | null): number | null =>
     value === null ? null : typeof value === 'number' ? value : Number(value),

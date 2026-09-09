@@ -1,0 +1,365 @@
+/**
+ * The media tables against a real PostgreSQL (`MED-1`, P17).
+ *
+ * Five of the migration's properties are things only a database can prove,
+ * because a constraint either refuses or it does not:
+ *
+ * 1. **A gallery has one item per position.** `UNIQUE (owner_type, owner_id,
+ *    position)` — and the two-pass reorder is what lets two items swap under
+ *    it. A fake store cannot fail this, which is exactly why the reorder's
+ *    negative first pass is easy to "simplify" away.
+ * 2. **Only an approved item may be published.**
+ *    `CHECK (NOT published OR status = 'approved')` — the whole public/private
+ *    story as a table constraint rather than as a code path.
+ * 3. **The three vocabularies are closed**, written from the contracts
+ *    constants, so a row that reached the table another way still cannot claim
+ *    a status the pipeline has no branch for.
+ * 4. **A report cascades with its media.** A report of a deleted photo is a
+ *    queue item nobody can act on.
+ * 5. **One person reports one item once**, and a second report updates the
+ *    first rather than violating the index.
+ *
+ * The schema is built once and the rows are truncated between tests, the
+ * arrangement `taxonomy.integration.test.ts` explains.
+ */
+
+import { DataSource, type Repository } from 'typeorm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { CreateMediaTables1789001000000 } from '../../src/migrations/1789001000000-CreateMediaTables.js';
+import { MediaReportRow } from '../../src/modules/content/media/entities/media-report.entity.js';
+import { MediaRow } from '../../src/modules/content/media/entities/media.entity.js';
+import { MediaStore, type NewMedia } from '../../src/modules/content/media/media.store.js';
+
+const env = {
+  DATABASE_URL: process.env['DATABASE_URL'] ?? '',
+  DATABASE_POOL_MAX: 5,
+  OTEL_SERVICE_NAME: 'jeiger-api-integration',
+};
+
+const OWNER = 'dddddddd-0000-4000-8000-00000000000a';
+const OTHER_OWNER = 'dddddddd-0000-4000-8000-00000000000b';
+const UPLOADER = 'dddddddd-0000-4000-8000-00000000000c';
+const REPORTER = 'dddddddd-0000-4000-8000-00000000000d';
+
+let seq = 0;
+function newMedia(overrides: Partial<NewMedia> = {}): NewMedia {
+  seq += 1;
+  const id = `eeeeeeee-0000-4000-8000-${String(seq).padStart(12, '0')}`;
+  return {
+    id,
+    ownerType: 'business',
+    ownerId: OWNER,
+    kind: 'image',
+    status: 'approved',
+    variants: {
+      thumb: {
+        name: 'thumb',
+        key: `media/business/${OWNER}/${id}/thumb.webp`,
+        contentType: 'image/webp',
+        bytes: 1_024,
+        width: 320,
+        height: 240,
+      },
+    },
+    caption: null,
+    label: null,
+    beforeAfter: null,
+    moderation: null,
+    originalKey: `media/business/${OWNER}/${id}/original.png`,
+    originalMime: 'image/png',
+    contentHash: `${id}-hash`,
+    byteSize: 51_200,
+    width: 2_048,
+    height: 1_536,
+    durationSeconds: null,
+    published: false,
+    uploadedBy: UPLOADER,
+    ...overrides,
+  };
+}
+
+describe('the media tables', () => {
+  let dataSource: DataSource;
+  let store: MediaStore;
+  let media: Repository<MediaRow>;
+  let reports: Repository<MediaReportRow>;
+
+  beforeAll(async () => {
+    dataSource = new DataSource(dataSourceOptionsFrom(env));
+    await dataSource.initialize();
+  }, 60_000);
+
+  afterAll(async () => {
+    if (dataSource.isInitialized) await dataSource.destroy();
+  });
+
+  beforeAll(async () => {
+    await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    const runner = dataSource.createQueryRunner();
+    try {
+      await new CreateMediaTables1789001000000().up(runner);
+    } finally {
+      await runner.release();
+    }
+  });
+
+  beforeEach(async () => {
+    await dataSource.query('TRUNCATE media CASCADE');
+    media = dataSource.getRepository(MediaRow);
+    reports = dataSource.getRepository(MediaReportRow);
+    store = new MediaStore(media, reports, dataSource);
+  });
+
+  describe('the migration', () => {
+    it('applies and reverts cleanly', async () => {
+      const runner = dataSource.createQueryRunner();
+      try {
+        await new CreateMediaTables1789001000000().down(runner);
+        await expect(dataSource.query("SELECT to_regclass('public.media')")).resolves.toEqual([
+          { to_regclass: null },
+        ]);
+        await new CreateMediaTables1789001000000().up(runner);
+      } finally {
+        await runner.release();
+      }
+
+      await expect(dataSource.query("SELECT to_regclass('public.media')")).resolves.toEqual([
+        { to_regclass: 'media' },
+      ]);
+    });
+
+    it('closes the three vocabularies', async () => {
+      const insert = (column: string, value: string) =>
+        dataSource.query(
+          `INSERT INTO media (owner_type, owner_id, kind, status, original_key, original_mime,
+             content_hash, byte_size, uploaded_by)
+           VALUES ($1, $2, $3, $4, 'k', 'image/png', 'h', 1, $5)`,
+          [
+            column === 'owner_type' ? value : 'business',
+            OWNER,
+            column === 'kind' ? value : 'image',
+            column === 'status' ? value : 'approved',
+            UPLOADER,
+          ],
+        );
+
+      await expect(insert('owner_type', 'invoice')).rejects.toThrow(/owner_type_check/u);
+      await expect(insert('kind', 'audio')).rejects.toThrow(/kind_check/u);
+      await expect(insert('status', 'quarantined')).rejects.toThrow(/status_check/u);
+    });
+
+    it('refuses to publish anything but an approved item', async () => {
+      // The whole public/private story, as a constraint rather than as a code
+      // path every future caller has to remember.
+      await expect(
+        media.save(media.create({ ...newMedia({ status: 'pending', published: true }) })),
+      ).rejects.toThrow(/media_published_check/u);
+    });
+
+    it('refuses a zero-byte upload', async () => {
+      await expect(
+        media.save(media.create({ ...newMedia({ byteSize: 0 }) })),
+      ).rejects.toThrow(/byte_size_check/u);
+    });
+  });
+
+  describe('positions', () => {
+    it('gives each new item the next position in its own gallery', async () => {
+      const first = await store.insertAtEnd(newMedia());
+      const second = await store.insertAtEnd(newMedia());
+      // A different owner starts again at zero.
+      const elsewhere = await store.insertAtEnd(newMedia({ ownerId: OTHER_OWNER }));
+
+      expect([first.position, second.position, elsewhere.position]).toEqual([0, 1, 0]);
+    });
+
+    it('refuses two items at one position', async () => {
+      await store.insertAtEnd(newMedia());
+
+      await expect(
+        media.save(media.create({ ...newMedia(), position: 0 })),
+      ).rejects.toThrow(/media_owner_position_key/u);
+    });
+
+    it('lets two items swap, which is what the two-pass reorder is for', async () => {
+      const first = await store.insertAtEnd(newMedia());
+      const second = await store.insertAtEnd(newMedia());
+
+      // Writing the new indices directly would collide on the unique index the
+      // moment the first UPDATE lands.
+      await store.reorder('business', OWNER, [second.id, first.id]);
+
+      const rows = await store.gallery({ ownerType: 'business', ownerId: OWNER, limit: 10 });
+      expect(rows.map((row) => row.id)).toEqual([second.id, first.id]);
+      expect(rows.map((row) => row.position)).toEqual([0, 1]);
+    });
+
+    it('reverses a whole gallery, which is the worst case for the constraint', async () => {
+      const items = [];
+      for (let index = 0; index < 5; index += 1) {
+        // eslint-disable-next-line no-await-in-loop -- positions must be sequential.
+        items.push(await store.insertAtEnd(newMedia()));
+      }
+
+      await store.reorder(
+        'business',
+        OWNER,
+        items.map((row) => row.id).toReversed(),
+      );
+
+      const rows = await store.gallery({ ownerType: 'business', ownerId: OWNER, limit: 10 });
+      expect(rows.map((row) => row.id)).toEqual(items.map((row) => row.id).toReversed());
+    });
+  });
+
+  describe('the bigint columns', () => {
+    it('come back as numbers, so a size comparison is arithmetic', async () => {
+      const row = await store.insertAtEnd(newMedia({ byteSize: 9 }));
+      const read = await store.require(row.id);
+
+      expect(typeof read.byteSize).toBe('number');
+      expect(read.byteSize > 10).toBe(false);
+      expect(typeof read.viewCount).toBe('number');
+    });
+
+    it('increments a view count atomically', async () => {
+      const row = await store.insertAtEnd(newMedia());
+
+      await Promise.all([store.recordView(row.id), store.recordView(row.id)]);
+
+      expect((await store.require(row.id)).viewCount).toBe(2);
+    });
+  });
+
+  describe('the queries', () => {
+    it('counts pending and approved items against the per-entity limit, not rejected ones', async () => {
+      await store.insertAtEnd(newMedia({ status: 'approved' }));
+      await store.insertAtEnd(newMedia({ status: 'pending' }));
+      await store.insertAtEnd(newMedia({ status: 'rejected' }));
+
+      expect(await store.countFor('business', OWNER, 'image')).toBe(2);
+    });
+
+    it('finds a previously rejected hash, and only a rejected one', async () => {
+      const rejected = await store.insertAtEnd(newMedia({ status: 'rejected' }));
+      const approved = await store.insertAtEnd(newMedia({ status: 'approved' }));
+
+      expect(await store.hasRejected(rejected.contentHash)).toBe(true);
+      expect(await store.hasRejected(approved.contentHash)).toBe(false);
+    });
+
+    it('ranks popular photos by views within the window', async () => {
+      const quiet = await store.insertAtEnd(newMedia());
+      const busy = await store.insertAtEnd(newMedia());
+      await store.recordView(busy.id);
+      await store.recordView(busy.id);
+
+      const ranked = await store.popular(
+        'business',
+        OWNER,
+        new Date(Date.now() - 60_000),
+        10,
+      );
+
+      expect(ranked.map((row) => row.id)).toEqual([busy.id, quiet.id]);
+    });
+
+    it('excludes anything older than the window', async () => {
+      await store.insertAtEnd(newMedia());
+
+      const ranked = await store.popular('business', OWNER, new Date(Date.now() + 60_000), 10);
+
+      expect(ranked).toEqual([]);
+    });
+
+    it('reads the moderation queue oldest first', async () => {
+      const first = await store.insertAtEnd(newMedia({ status: 'pending' }));
+      const second = await store.insertAtEnd(newMedia({ status: 'pending' }));
+
+      const [rows, total] = await store.queue('pending', 10, 0);
+
+      expect(total).toBe(2);
+      expect(rows.map((row) => row.id)).toEqual([first.id, second.id]);
+    });
+  });
+
+  describe('reports', () => {
+    it('records one, and updates it rather than filing a second', async () => {
+      const row = await store.insertAtEnd(newMedia());
+
+      await store.recordReport({
+        mediaId: row.id,
+        reporterId: REPORTER,
+        reason: 'spam',
+        detail: null,
+      });
+      await store.recordReport({
+        mediaId: row.id,
+        reporterId: REPORTER,
+        reason: 'weapon',
+        detail: 'A knife.',
+      });
+
+      expect(await store.countReports(row.id)).toBe(1);
+      const stored = await reports.findOneByOrFail({ mediaId: row.id });
+      expect(stored.reason).toBe('weapon');
+      expect(stored.detail).toBe('A knife.');
+    });
+
+    it('refuses a reason that is prose rather than a key', async () => {
+      const row = await store.insertAtEnd(newMedia());
+
+      await expect(
+        dataSource.query(
+          'INSERT INTO media_reports (media_id, reporter_id, reason) VALUES ($1, $2, $3)',
+          [row.id, REPORTER, 'This is very bad!'],
+        ),
+      ).rejects.toThrow(/media_reports_reason_check/u);
+    });
+
+    it('goes away with the media it is about', async () => {
+      const row = await store.insertAtEnd(newMedia());
+      await store.recordReport({
+        mediaId: row.id,
+        reporterId: REPORTER,
+        reason: 'spam',
+        detail: null,
+      });
+
+      await store.deleteRow(row.id);
+
+      // A report of a deleted photo is a queue item nobody can act on.
+      expect(await reports.count()).toBe(0);
+    });
+  });
+
+  describe('the data-rights reads', () => {
+    it('separates what a person owns from what they uploaded', async () => {
+      const theirAlbum = await store.insertAtEnd(
+        newMedia({ ownerType: 'profile', ownerId: UPLOADER, uploadedBy: UPLOADER }),
+      );
+      const onABusiness = await store.insertAtEnd(newMedia({ uploadedBy: UPLOADER }));
+      await store.insertAtEnd(newMedia({ uploadedBy: REPORTER }));
+
+      expect((await store.ownedByUser(UPLOADER)).map((row) => row.id)).toEqual([theirAlbum.id]);
+      expect((await store.byUploader(UPLOADER)).map((row) => row.id).toSorted()).toEqual(
+        [theirAlbum.id, onABusiness.id].toSorted(),
+      );
+    });
+
+    it('removes every report a person filed, and says how many', async () => {
+      const row = await store.insertAtEnd(newMedia());
+      await store.recordReport({
+        mediaId: row.id,
+        reporterId: REPORTER,
+        reason: 'spam',
+        detail: null,
+      });
+
+      expect(await store.deleteReportsBy(REPORTER)).toBe(1);
+      expect(await store.deleteReportsBy(REPORTER)).toBe(0);
+    });
+  });
+});

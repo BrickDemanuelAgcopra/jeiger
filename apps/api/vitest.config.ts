@@ -139,15 +139,15 @@ export default defineConfig({
         // `config` (P07, plus P13's RBAC engine and eligibility rules), `flags`
         // (P08), `notification` (P09), `identity` (P10–P13), `entitlement`
         // (P14, in full), `profile` (P11's Date Mode slice plus P16's field
-        // catalogue), `business` (P13's team surface), `geo` (P15, in full) and
-        // `taxonomy` (P16, in full) are implemented and are measured; the rest
-        // are removed from this list by the prompt that fills them.
+        // catalogue), `business` (P13's team surface), `geo` (P15, in full),
+        // `taxonomy` (P16, in full) and `content` (P17's media pipeline) are
+        // implemented and are measured; the rest are removed from this list by
+        // the prompt that fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',
         'src/modules/cms/**',
         'src/modules/commerce/**',
-        'src/modules/content/**',
         'src/modules/costshare/**',
         'src/modules/dating/**',
         'src/modules/event/**',

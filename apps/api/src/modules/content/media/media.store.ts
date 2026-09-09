@@ -95,14 +95,34 @@ export class MediaStore {
    * Insert one item at the end of its gallery.
    *
    * The position is `MAX(position) + 1` computed inside the same transaction as
-   * the insert, so two uploads racing cannot both land on the same index. The
-   * unique index on `(owner_type, owner_id, position)` is what makes that a
-   * conflict rather than a silent duplicate; a retry is the caller's, and the
-   * upload endpoint is idempotency-keyed.
+   * the insert, and `(owner_type, owner_id, position)` is unique — so two
+   * uploads racing must not both read the same maximum.
+   *
+   * **The serialisation is a transaction-scoped advisory lock, not
+   * `SELECT … FOR UPDATE`.** Two reasons, and the first was found by
+   * `media.integration.test.ts` rather than by any fake: PostgreSQL rejects
+   * `FOR UPDATE` alongside an aggregate outright ("FOR UPDATE is not allowed
+   * with aggregate functions"). And even where it were allowed, a row lock
+   * locks *rows* — an empty gallery has none, so the very first two uploads to
+   * a new business would still race. An advisory lock keyed on the gallery
+   * locks the thing actually being contended, exists whether or not the
+   * gallery does, and is released when the transaction ends whichever way it
+   * ends.
+   *
+   * `hashtext` is stable within a major version and collisions are harmless
+   * here: two unrelated galleries sharing a lock key serialise two uploads
+   * that would have been fine concurrently, which costs a moment and breaks
+   * nothing.
    */
   async insertAtEnd(input: NewMedia): Promise<MediaRow> {
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(MediaRow);
+
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [
+        input.ownerType,
+        input.ownerId,
+      ]);
+
       const next = await repository
         .createQueryBuilder('media')
         .select('COALESCE(MAX(media.position), -1) + 1', 'position')
@@ -110,9 +130,6 @@ export class MediaStore {
           ownerType: input.ownerType,
           ownerId: input.ownerId,
         })
-        // Serialises concurrent uploads to one gallery. Without it both read
-        // the same MAX and the second insert violates the unique index.
-        .setLock('pessimistic_write')
         .getRawOne<{ position: string }>();
 
       const row = repository.create({ ...input, position: Number(next?.position ?? 0) });
