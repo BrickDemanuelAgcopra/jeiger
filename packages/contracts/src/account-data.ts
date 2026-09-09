@@ -397,15 +397,52 @@ export type DataExportManifest = z.infer<typeof DataExportManifestSchema>;
 /**
  * The `profile` module's export section (`AUTH-6`).
  *
- * `AUTH-5`'s Date Mode toggle and nothing else until P18 fills the profile in.
- * It is a contributed section rather than a field of the manifest for the same
- * reason the notification one is: `profiles` belongs to `modules/profile`, and
- * the export builder lives in `modules/identity`.
+ * A contributed section rather than a field of the manifest for the same reason
+ * the notification one is: `profiles`, `profile_field_values` and `user_badges`
+ * belong to `modules/profile`, and the export builder lives in
+ * `modules/identity`.
+ *
+ * **`fields` carries the answers, not the catalogue.** A subject exporting
+ * their data wants what they said, keyed by the field key they said it under —
+ * not thirty rows of options they never chose. The catalogue is public
+ * (`GET /profile-fields`) and is not personal data.
+ *
+ * **A revoked badge is exported too.** It is a fact about the account that the
+ * platform still holds, and an export that omitted it would be an incomplete
+ * answer to "what do you have about me" — which is the whole obligation.
  */
 export const ProfileExportSectionSchema = z
   .object({
     datingEnabled: z.boolean(),
     datingChangedAt: IsoDateTimeSchema.nullable(),
+    displayName: z.string().nullable(),
+    bio: z.string().nullable(),
+    homeLocationId: z.string().nullable(),
+    language: z.string().nullable(),
+    completionPct: z.int().min(0).max(100),
+    privacy: z.unknown(),
+    spotifyConnectedAt: IsoDateTimeSchema.nullable(),
+    fields: z.array(
+      z
+        .object({
+          fieldKey: z.string(),
+          value: z.unknown(),
+          visibility: z.string(),
+          updatedAt: IsoDateTimeSchema,
+        })
+        .strict(),
+    ),
+    badges: z.array(
+      z
+        .object({
+          badgeKey: z.string(),
+          status: z.string(),
+          reason: z.string(),
+          grantedAt: IsoDateTimeSchema,
+          revokedAt: IsoDateTimeSchema.nullable(),
+        })
+        .strict(),
+    ),
   })
   .strict()
   .nullable();

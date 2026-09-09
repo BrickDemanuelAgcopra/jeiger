@@ -1935,6 +1935,206 @@ const entitlementKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Feature map §2 — User Profiles (`PROF-1`, `PROF-3`, `PROF-5`), P18
+ *
+ * §2's Super Admin column names five settings by description and no value:
+ * "naming/bio rules", "Completion rules engine", "Visibility of activity
+ * stats", "Third-party integration, display limits" (Spotify) and "Privacy
+ * defaults & rule config". The last is `DEFAULT_PROFILE_PRIVACY` in
+ * `profile.ts` rather than a row, because a privacy default that an
+ * administrator could loosen platform-wide would re-publish, retroactively,
+ * what every user who never touched the setting chose by not touching it.
+ *
+ * The rest are here, on ADR-014 rule 8's terms: keys derived from the
+ * description, working defaults given, each sourced.
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The Spotify profile integration (`PROF-2`, feature map §2, §36).
+ *
+ * Shaped like `OauthProviderConfigSchema` above and deliberately not merged
+ * with it: `oauth.providers` is how somebody **signs in**, and this is a
+ * display list attached to a profile that is already signed in. Merging them
+ * would put a provider in the sign-in picker the moment it was enabled for a
+ * profile field.
+ *
+ * `clientSecret` is absent for the same reason it is absent there — it is an
+ * environment value (`SPOTIFY_CLIENT_SECRET`), and a provider whose secret is
+ * not deployed resolves **disabled** rather than broken. `apiBaseUrl` is
+ * additional because, unlike a sign-in, this integration reads a resource
+ * after the exchange.
+ *
+ * There is no `maxArtists` key: `PROF-2`'s limit of ten is `maxSelections` on
+ * the `spotify_artists` catalogue row, and a second place to write it is a
+ * second answer waiting to disagree.
+ */
+const SpotifyIntegrationSchema = z
+  .object({
+    enabled: z.boolean(),
+    /** Public by design — it appears in the authorization URL. */
+    clientId: z.string().max(400),
+    endpoints: z.object({ authorization: z.url(), token: z.url() }).strict(),
+    apiBaseUrl: z.url(),
+    scopes: z.array(z.string().min(1).max(100)).min(1).max(20),
+    redirectUri: z.url().optional(),
+  })
+  .strict();
+
+/** Off, with the endpoints Spotify's Web API documentation publishes. */
+const SPOTIFY_INTEGRATION_DEFAULT = {
+  enabled: false,
+  clientId: '',
+  endpoints: {
+    authorization: 'https://accounts.spotify.com/authorize',
+    token: 'https://accounts.spotify.com/api/token',
+  },
+  apiBaseUrl: 'https://api.spotify.com/v1',
+  // The one scope `GET /me/top/artists` documents. Asking for more would be
+  // asking a user to grant access this platform has no use for.
+  scopes: ['user-top-read'],
+} as const satisfies z.infer<typeof SpotifyIntegrationSchema>;
+
+const profileKeys = [
+  define({
+    key: 'profile.display_name_min_length',
+    schema: z.int().min(1).max(100),
+    // Two. One character is a name in several scripts and refusing it would be
+    // a rule about alphabets rather than about names; zero is the empty string,
+    // which `null` already says.
+    default: 2,
+    scope: 'brand',
+    source: 'Feature map §2 ("naming/bio rules") — ADR-025 working default',
+    description: 'Shortest display name a profile may carry.',
+  }),
+  define({
+    key: 'profile.display_name_max_length',
+    schema: z.int().min(1).max(200),
+    // Fifty. Long enough for a full name with honorifics in any script the
+    // platform serves, short enough that a masonry card and a message header
+    // do not have to truncate every name they render.
+    default: 50,
+    scope: 'brand',
+    source: 'Feature map §2 ("naming/bio rules") — ADR-025 working default',
+    description: 'Longest display name a profile may carry.',
+  }),
+  define({
+    key: 'profile.display_name_pattern',
+    schema: z.string().min(1).max(500),
+    /*
+     * What a name may be *made of*, as a JavaScript regular expression source
+     * compiled with the `u` flag (`checkDisplayName`).
+     *
+     * Letters, marks, digits, spaces and the four punctuation characters names
+     * actually contain — `'` (O'Neill), `-` (Anne-Marie), `.` (Jr.) and `_`.
+     * It is a **shape**, not a wordlist: display-name moderation is Trust &
+     * Safety's (P25), and a config row is the wrong place to keep one.
+     *
+     * `\p{M}` is not decoration: without it every Devanagari and Thai name is
+     * refused, because their vowel signs are combining marks rather than
+     * letters.
+     */
+    default: "^[\\p{L}\\p{M}\\p{N} '\\-._]+$",
+    scope: 'brand',
+    source: 'Feature map §2 ("naming/bio rules") — ADR-025 working default',
+    description:
+      'Characters a display name may contain, as a JavaScript regular expression compiled with ' +
+      'the unicode flag. A shape, not a wordlist — banned words are Trust & Safety.',
+  }),
+  define({
+    key: 'profile.bio_max_length',
+    schema: z.int().min(1).max(10_000),
+    // Five hundred. The same order as a prompt answer (`PromptAnswerSchema`),
+    // which is the other free-text field a profile carries, so the two do not
+    // imply different amounts of writing.
+    default: 500,
+    scope: 'brand',
+    source: 'Feature map §2 ("naming/bio rules") — ADR-025 working default',
+    description: 'Longest bio a profile may carry.',
+  }),
+  define({
+    key: 'profile.field_text_max_length',
+    schema: z.int().min(1).max(2_000),
+    // Two hundred, for a `text` catalogue field — occupation, education. A
+    // fifth of the bio, because these are labels rather than prose.
+    default: 200,
+    scope: 'brand',
+    source: 'Feature map §2 ("Profile field manager") — ADR-025 working default',
+    description: 'Longest answer a free-text profile field accepts.',
+  }),
+  define({
+    key: 'profile.field_number_range',
+    schema: z
+      .object({ min: z.int(), max: z.int() })
+      .strict()
+      .refine((value) => value.min < value.max, {
+        message: 'min must be below max',
+        path: ['min'],
+      }),
+    /*
+     * The bounds a `number` catalogue field accepts. One row rather than two,
+     * because the two are only meaningful together and a pair of keys can be
+     * written into an order that refuses everything.
+     *
+     * `0` to `500` is a range, not a claim about height: the only `number`
+     * field the catalogue ships is height in centimetres, and this is wide
+     * enough that the *field's* plausible values are a question for whoever
+     * writes its options rather than a limit hidden in a shared key.
+     */
+    default: { min: 0, max: 500 },
+    scope: 'global',
+    source: 'Feature map §2 ("Profile field manager", height in cm) — ADR-025 working default',
+    description: 'Inclusive bounds a numeric profile field answer must fall within.',
+  }),
+  define({
+    key: 'profile.completion_weights',
+    schema: z.record(z.string().min(1).max(100), z.number().min(0).max(100)),
+    /*
+     * Empty, and that is not the same as having no answer.
+     *
+     * An element with no weight weighs **one** (`computeProfileCompletion`), so
+     * an empty map means every applicable element counts the same — the only
+     * weighting that expresses no product preference, which is why this key is
+     * not in `CONFIG_KEYS_WITHOUT_DEFAULT` beside the ranking weights of PRD
+     * §12 question 8. Writing `{"photo": 3}` makes a photo worth three
+     * ordinary elements; writing `{"language": 0}` stops language counting.
+     */
+    default: {},
+    scope: 'brand',
+    source: 'Feature map §2 ("Completion rules engine") — ADR-025',
+    description:
+      'Per-element weights for the profile completion percentage. An element with no entry ' +
+      'weighs one; an element weighted zero does not count.',
+  }),
+  define({
+    key: 'profile.visible_stats',
+    schema: z.array(z.string().min(1).max(60)).max(20),
+    // The three feature map §2 names, in the order it names them. A stat listed
+    // here that no module contributed is simply absent — the registry decides
+    // what exists, this decides what is shown.
+    default: ['member_since', 'rsvp_count', 'review_count'],
+    scope: 'brand',
+    source:
+      'Feature map §2 ("Member-since, RSVP count, review count … Visibility of activity stats")',
+    description: 'Which contributed activity statistics a profile displays, in display order.',
+  }),
+  define({
+    key: 'spotify.integration',
+    schema: SpotifyIntegrationSchema,
+    default: SPOTIFY_INTEGRATION_DEFAULT,
+    scope: 'brand',
+    source:
+      'Feature map §2 ("Spotify artists (max 10) … Third-party integration, display limits"), ' +
+      '§36 (Integrations); endpoints from Spotify’s published Web API documentation',
+    description:
+      'Spotify profile integration: enabled, client id, endpoints and scopes. The client secret ' +
+      'is an environment value, never a row — a provider whose secret is not deployed resolves ' +
+      'disabled. How many artists are stored is the catalogue’s maxSelections, not a key here.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 export const CONFIG_KEYS = [
   ...rpsKeys,
@@ -1963,6 +2163,7 @@ export const CONFIG_KEYS = [
   ...mfaKeys,
   ...privacyKeys,
   ...entitlementKeys,
+  ...profileKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

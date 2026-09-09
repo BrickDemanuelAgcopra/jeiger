@@ -427,6 +427,27 @@ const internalPermissions = [
     source: 'Feature map §31 (Trust, Safety & Moderation); §38 role "Content Moderator"',
   }),
   permission({
+    key: 'permission.badge.manage',
+    label: 'Grant and revoke badges',
+    description:
+      'Approve and revoke profile badges — Elite, Meetup+, Super Organizer and the two ' +
+      'verification badges. Every decision carries a reason and writes admin_audit.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    /*
+     * Its own permission rather than `permission.user.*` or
+     * `permission.content.moderate`, because §40 files badges under
+     * **Users ▸ Elite/Recognitions** and §16 gives that console its own
+     * "approve/revoke" — a recognition decision, not an enforcement one. A
+     * moderator who can remove a photo should not thereby be able to hand out
+     * Elite, and support who can suspend an account should not be able to take
+     * a badge off it.
+     */
+    source:
+      'Feature map §2 ("Badge manager"), §16 ("approve/revoke"), §40 (Users ▸ Elite/Recognitions); PROF-5',
+  }),
+  permission({
     key: 'permission.review.moderate',
     label: 'Moderate reviews',
     description: 'Act on reported reviews, recommendations and ratings.',
@@ -958,13 +979,19 @@ const internalRoles = [
     key: 'community_manager',
     scope: 'internal',
     label: 'Community Manager',
-    description: 'Official groups and events, organizer relations, platform broadcasts.',
+    description:
+      'Official groups and events, organizer relations, platform broadcasts, and the ' +
+      'recognitions console — Elite, Meetup+ and Super Organizer are community decisions.',
     permissions: [
       'permission.admin.access',
       'permission.community.manage',
       'permission.content.moderate',
+      // §40's Users ▸ Elite/Recognitions. Granted here rather than to Customer
+      // Support or Content Moderator because a recognition is awarded, not
+      // enforced, and §16 puts its rule engine beside organizer reputation.
+      'permission.badge.manage',
     ],
-    source: 'Feature map §38; §19, §10',
+    source: 'Feature map §38; §19, §10, §16 (recognitions), §40 (Users ▸ Elite/Recognitions)',
   }),
   role({
     key: 'ai',

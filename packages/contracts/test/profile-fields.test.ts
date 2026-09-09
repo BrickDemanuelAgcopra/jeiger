@@ -20,6 +20,8 @@ import {
   PROFILE_FIELD_VISIBILITIES,
   ProfileFieldRegionRulesSchema,
   ProfileFieldUpdateSchema,
+  SENSITIVE_PROFILE_FIELD_KEYS,
+  isSensitiveProfileField,
   profileFieldSeed,
   resolveProfileFieldForCountry,
   type ProfileFieldSeed,
@@ -249,5 +251,42 @@ describe('what an administrator may change', () => {
     });
 
     expect(parsed.success).toBe(true);
+  });
+});
+
+describe('the four sensitive fields (P18)', () => {
+  it('names exactly the four the P18 prompt does', () => {
+    expect([...SENSITIVE_PROFILE_FIELD_KEYS].toSorted()).toEqual([
+      'ethnicity',
+      'orientation',
+      'political_views',
+      'religion',
+    ]);
+  });
+
+  it('is a list every one of whose members is a real catalogue field', () => {
+    // A typo here would be a field that is quietly *not* protected, which is
+    // the failure mode a derived list has instead of a column.
+    for (const key of SENSITIVE_PROFILE_FIELD_KEYS) {
+      expect(profileFieldSeed(key), key).toBeDefined();
+    }
+  });
+
+  it('ships every one of them hidden and off the recommendation signal', () => {
+    // Both are forced by `defineField` after the spread, so a row cannot opt
+    // out by stating its own value — which three of these four did before P18.
+    for (const key of SENSITIVE_PROFILE_FIELD_KEYS) {
+      const entry = profileFieldSeed(key);
+      expect(entry?.visibilityDefault, key).toBe('hidden');
+      expect(entry?.recSignal, key).toBe(false);
+    }
+  });
+
+  it('leaves every other field alone', () => {
+    // The rule applies to four rows, not to a section: `star_sign` and
+    // `children` sit beside religion and political views and are not sensitive.
+    expect(profileFieldSeed('star_sign')?.visibilityDefault).toBe('public');
+    expect(profileFieldSeed('children')?.recSignal).toBe(true);
+    expect(isSensitiveProfileField('star_sign')).toBe(false);
   });
 });

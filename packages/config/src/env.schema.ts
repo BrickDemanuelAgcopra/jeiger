@@ -207,6 +207,20 @@ export const authEnv = {
   APPLE_OAUTH_PRIVATE_KEY_PATH: keyPath().optional(),
 
   /**
+   * The Spotify profile integration's client secret (`PROF-2`, P18).
+   *
+   * Separate from the three above because it is not a sign-in: `oauth.providers`
+   * decides who may *authenticate*, and `spotify.integration` decides whether an
+   * already-signed-in account may attach an artist list to their profile.
+   * Merging the two would put Spotify in the sign-in picker the moment somebody
+   * enabled the profile field.
+   *
+   * Optional, and its absence resolves the integration *disabled* — the same
+   * rule the OAuth providers follow, for the same reason.
+   */
+  SPOTIFY_CLIENT_SECRET: secret().optional(),
+
+  /**
    * The CAPTCHA provider's server-side verification secret (`AUTH-4`).
    *
    * One variable for all three providers because exactly one is selected at a

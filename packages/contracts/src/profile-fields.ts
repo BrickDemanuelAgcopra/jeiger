@@ -94,6 +94,47 @@ export const PROFILE_FIELD_VISIBILITIES = ['public', 'matches', 'hidden'] as con
 export const ProfileFieldVisibilitySchema = z.enum(PROFILE_FIELD_VISIBILITIES);
 export type ProfileFieldVisibility = z.infer<typeof ProfileFieldVisibilitySchema>;
 
+/**
+ * The four fields the platform treats as sensitive (P18 · TASK-018).
+ *
+ * Feature map §2 singles ethnicity out with "(show/hide) … + regional
+ * availability, field privacy" and lists religion and political views among the
+ * lifestyle fields; `PROF-2` names orientation. These four are the ones a
+ * jurisdiction may constrain the collection of, so they are marked here rather
+ * than being a judgement each consumer makes for itself.
+ *
+ * It is **derived, not stored**: there is no `sensitive` column, and
+ * `ProfileField.sensitive` is computed from the key. A column would be an
+ * administrator-editable answer to a question that is not an administrator's —
+ * and the same list has to be true in `apps/web` and `apps/mobile`, which read
+ * this file rather than the table.
+ *
+ * Three things follow from being on this list, all of them enforced elsewhere
+ * in this file or in `modules/profile`:
+ *
+ * 1. `visibilityDefault` is forced to `hidden` — see `defineField`.
+ * 2. `recSignal` is never true. Silently ranking candidates on a protected
+ *    characteristic is not something any document asks for.
+ * 3. A field the caller's country hides is refused **on write**, not merely
+ *    omitted from the form (`resolveProfileFieldForCountry` is the same rule
+ *    both sides read).
+ */
+export const SENSITIVE_PROFILE_FIELD_KEYS = [
+  'ethnicity',
+  'orientation',
+  'religion',
+  'political_views',
+] as const;
+
+export type SensitiveProfileFieldKey = (typeof SENSITIVE_PROFILE_FIELD_KEYS)[number];
+
+const SENSITIVE_KEYS: ReadonlySet<string> = new Set(SENSITIVE_PROFILE_FIELD_KEYS);
+
+/** Whether a catalogue key is one of the four. Pure, so clients ask it too. */
+export function isSensitiveProfileField(key: string): boolean {
+  return SENSITIVE_KEYS.has(key);
+}
+
 /** One option of an inline-optioned field. */
 export const ProfileFieldOptionSchema = z
   .object({
@@ -177,6 +218,13 @@ export const ProfileFieldSchema = z
     premium: z.boolean(),
     /** Whether the answer feeds recommendations (PDD §5.2 `rec_signal`). */
     recSignal: z.boolean(),
+    /**
+     * Derived from the key, never stored — see `SENSITIVE_PROFILE_FIELD_KEYS`.
+     *
+     * On the wire so a client can render the show/hide affordance feature map
+     * §2 asks for without carrying its own copy of the list.
+     */
+    sensitive: z.boolean(),
     visibilityDefault: ProfileFieldVisibilitySchema,
     /** `1` for a single answer, `null` for "no cap the platform states". */
     maxSelections: z.int().positive().nullable(),
@@ -328,12 +376,20 @@ function defineField(
   seed: Omit<ProfileFieldSeed, 'filterable' | 'premium' | 'regionRules'> &
     Partial<Pick<ProfileFieldSeed, 'filterable' | 'premium' | 'regionRules'>>,
 ): ProfileFieldSeed {
+  const sensitive = isSensitiveProfileField(seed.key);
+
   return {
     filterable: FILTERABLE_TYPES.has(seed.type),
     // Rule 4: pricing is an administrator decision and ships off.
     premium: false,
     regionRules: NO_REGION_RULES,
     ...seed,
+    // The two consequences of `SENSITIVE_PROFILE_FIELD_KEYS` that are facts
+    // about the *seed*, applied after the spread so a row cannot opt out of
+    // them by stating its own value. An administrator may still turn a
+    // sensitive field public on their own account's behalf — that is the
+    // "(show/hide)" feature map §2 asks for — but the shipped default is off.
+    ...(sensitive ? { recSignal: false, visibilityDefault: 'hidden' as const } : {}),
   };
 }
 
@@ -521,6 +577,9 @@ export const PROFILE_FIELDS: readonly ProfileFieldSeed[] = [
       label,
       section: SECTION_LIFESTYLE,
       required: false,
+      // `religion` and `political_views` are in `SENSITIVE_PROFILE_FIELD_KEYS`,
+      // so `defineField` overrides both of these to `false` and `hidden` for
+      // those two rows. The other five keep what is written here.
       recSignal: true,
       visibilityDefault: 'public',
       maxSelections: 1,
@@ -538,7 +597,9 @@ export const PROFILE_FIELDS: readonly ProfileFieldSeed[] = [
     section: SECTION_DATING,
     required: false,
     recSignal: false,
-    visibilityDefault: 'public',
+    // One of `SENSITIVE_PROFILE_FIELD_KEYS`, so `defineField` forces this to
+    // `hidden` whatever is written here. Stated to match.
+    visibilityDefault: 'hidden',
     // §2 states a limit for intentions and for nothing else here, so nothing
     // else here has one. An administrator can add one without a deploy.
     maxSelections: null,
