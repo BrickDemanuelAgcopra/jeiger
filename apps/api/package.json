@@ -22,8 +22,8 @@
     "test:cov": "vitest run --project unit --coverage"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1127.0",
-    "@aws-sdk/s3-request-presigner": "3.1127.0",
+    "@aws-sdk/client-s3": "3.1128.0",
+    "@aws-sdk/s3-request-presigner": "3.1128.0",
     "@getbrevo/brevo": "6.0.3",
     "@jeiger/config": "workspace:*",
     "@jeiger/contracts": "workspace:*",
@@ -59,7 +59,7 @@
     "fflate": "0.8.3",
     "handlebars": "4.7.9",
     "helmet": "8.3.0",
-    "import-in-the-middle": "3.4.0",
+    "import-in-the-middle": "3.5.0",
     "ioredis": "6.0.0",
     "jose": "6.2.12",
     "mjml": "5.4.0",
