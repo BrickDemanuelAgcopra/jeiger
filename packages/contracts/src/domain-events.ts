@@ -12,6 +12,7 @@
  * | Event                          | Source          |
  * |--------------------------------|-----------------|
  * | `business.updated`             | PDD §11 (CDC)   |
+ * | `business.claimed`             | `docs/IMPLEMENTATION_PLAN.md` P19 |
  * | `product.updated`              | PDD §11         |
  * | `profile.updated`              | PDD §11         |
  * | `event.published`              | PDD §11         |
@@ -58,6 +59,20 @@ export const DOMAIN_EVENT_NAMES = [
   'product.updated',
   'profile.updated',
   'event.published',
+
+  /*
+   * A listing acquired an owner (`BIZ-2`, feature map §8).
+   *
+   * Separate from `business.updated` because its consumers are not the CDC
+   * ones: a claim starts an onboarding notification, opens the dashboard to a
+   * new account and, from P26, begins a billing relationship — none of which
+   * should wake for an edit to opening hours, and none of which the indexer
+   * cares about. `business.updated` is published beside it for the index.
+   *
+   * Named by the P19 prompt, which lists `business.updated` and
+   * `business.claimed` as this module's two events.
+   */
+  'business.claimed',
 
   // Event and cost-share lifecycle (PDD §8)
   'event.sent',

@@ -409,13 +409,42 @@ const internalPermissions = [
     source: 'Feature map §1 ("Subject-access-request manager"); §38 support console',
   }),
   permission({
+    key: 'permission.business.read',
+    label: 'Read the business console',
+    description:
+      'Read every listing, submission, report, closure request and verification in §40’s ' +
+      'Businesses section, including listings that are not published.',
+    /*
+     * Non-mutating, so the Read-only Auditor holds it by derivation — which is
+     * the reason it exists as its own key rather than being folded into
+     * `permission.business.verify`. §40 gives the Businesses console its own
+     * section, and a console nobody may read without also being able to approve
+     * claims is a console with one audience.
+     */
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §40 ("Businesses ├ All/Pending/Claimed …"); §7, §8',
+  }),
+  permission({
     key: 'permission.business.verify',
-    label: 'Verify businesses',
-    description: 'Approve or reject business claims, submissions and licence verification.',
+    label: 'Verify and administer businesses',
+    /*
+     * P19 widened this description and not the key. Feature map §7 and §8 give
+     * the *same* Super Admin column the claim queue, the submission queue, the
+     * duplicate and edit-review queues, closure approval, name-change approval
+     * and the holiday-template editor, and §38 gives all of it to one role.
+     * A second key would be a second role nobody named.
+     */
+    description:
+      'Approve or reject business claims, submissions, name changes, closures and licence ' +
+      'verification; work the duplicate, fraud and edit-review queues; edit any listing and ' +
+      'maintain the holiday templates the hours engine applies.',
     mutating: true,
     scopes: INTERNAL,
     gates: [],
-    source: 'Feature map §8 (add/claim/verification); §38 role "Business Verification"',
+    source:
+      'Feature map §7 (hours engine, closures, badges), §8 (add/claim/verification/reports); §38 role "Business Verification"',
   }),
   permission({
     key: 'permission.content.moderate',
@@ -903,9 +932,16 @@ const internalRoles = [
     key: 'business_verification',
     scope: 'internal',
     label: 'Business Verification',
-    description: 'Works the claim, submission and licence-verification queues.',
-    permissions: ['permission.admin.access', 'permission.user.read', 'permission.business.verify'],
-    source: 'Feature map §38; §8',
+    description:
+      'Works §40’s Businesses console: the claim, submission, duplicate, edit-review and ' +
+      'licence-verification queues, closure approval and the holiday templates.',
+    permissions: [
+      'permission.admin.access',
+      'permission.user.read',
+      'permission.business.read',
+      'permission.business.verify',
+    ],
+    source: 'Feature map §38; §7, §8, §40',
   }),
   role({
     key: 'content_moderator',

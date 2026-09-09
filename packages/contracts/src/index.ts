@@ -29,6 +29,8 @@ export * from './admin-users.js';
 export * from './eligibility.js';
 export * from './geo.js';
 export * from './taxonomy.js';
+export * from './business-hours.js';
+export * from './business.js';
 export * from './content-catalogs.js';
 export * from './media.js';
 export * from './profile-fields.js';

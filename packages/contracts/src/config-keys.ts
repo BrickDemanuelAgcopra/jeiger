@@ -42,6 +42,7 @@ import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES } from './media.js';
 import { CurrencyCodeSchema } from './primitives.js';
+import { DuplicateThresholdsSchema } from './business.js';
 import {
   DistanceAlgorithmSchema,
   GeocoderProviderSchema,
@@ -2135,6 +2136,187 @@ const profileKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Business listings — BIZ-1, BIZ-2, BIZ-4, BIZ-7, P19
+ * ---------------------------------------------------------------------------
+ */
+
+const businessKeys = [
+  define({
+    key: 'business.slug_max_length',
+    schema: z.int().min(8).max(200),
+    // Eighty. Long enough for "joes-artisan-coffee-roasters-shoreditch", short
+    // enough to stay a URL a person can read out.
+    default: 80,
+    scope: 'brand',
+    source:
+      'Feature map §7 ("Business name, slug/URL … slug management") — ADR-026 working default',
+    description: 'Longest slug a business URL may carry.',
+  }),
+  define({
+    key: 'business.description_max_length',
+    schema: z.int().min(100).max(100_000),
+    // Five thousand. Ten times a profile bio, because §7 puts "description,
+    // specialties, history, meet-the-owner" on one page and a business page is
+    // the long-form surface a profile is not.
+    default: 5_000,
+    scope: 'brand',
+    source: 'Feature map §7 ("description, specialties, history") — ADR-026 working default',
+    description: 'Longest description, history or meet-the-owner biography a listing may carry.',
+  }),
+  define({
+    key: 'business.specialties_max',
+    schema: z.int().min(1).max(100),
+    // Ten. §7 calls specialties a list beside the description; more than ten
+    // stops being a list and starts being the description again.
+    default: 10,
+    scope: 'brand',
+    source: 'Feature map §7 ("specialties") — ADR-026 working default',
+    description: 'How many specialties a listing may name.',
+  }),
+  define({
+    key: 'business.max_attributes_per_business',
+    schema: z.int().min(1).max(500),
+    // A hundred, which is the eleven `TAX-3` families several times over. It is
+    // a ceiling against a scripted write, not a curation rule: which attributes
+    // a category offers is the taxonomy's decision.
+    default: 100,
+    scope: 'global',
+    source:
+      'Feature map §7 ("amenities, services (unlimited) … Taxonomy & validation"); §38 limits — ADR-026',
+    description: 'How many attribute answers one listing may store.',
+  }),
+  define({
+    key: 'business.hot_and_new_days',
+    schema: z.int().min(1).max(365),
+    // Ninety. Feature map §7 names the badge and gives no window; a quarter is
+    // long enough that a seasonal business is still "new" when its season
+    // starts, short enough that the badge means something.
+    default: 90,
+    scope: 'region',
+    source: 'Feature map §7 ("Hot & New … Badge engine") — ADR-026 working default',
+    description: 'How long after creation a listing carries the Hot & New badge.',
+  }),
+  define({
+    key: 'business.duplicate_thresholds',
+    schema: DuplicateThresholdsSchema,
+    /*
+     * Feature map §8 names a "duplicate-detection engine" and gives no numbers.
+     * These four have a default rather than sitting in
+     * `CONFIG_KEYS_WITHOUT_DEFAULT` because, unlike a tax rate or a ranking
+     * weight, the *consequence* of getting them wrong is a queue item rather
+     * than a wrong charge or a shipped ranking: too loose sends a real listing
+     * to a human, too tight lets a duplicate through to be merged later. Both
+     * are recoverable, and refusing to detect duplicates until somebody picks a
+     * number would be worse than either.
+     *
+     * 0.85 similarity is roughly "one typo in a short name"; 150 m is the same
+     * building or the one next door; 0.9 auto-rejects only a near-identical
+     * name at that distance; 0.6 sends the rest to review.
+     */
+    default: { nameSimilarity: 0.85, distanceM: 150, autoRejectScore: 0.9, reviewScore: 0.6 },
+    scope: 'region',
+    source: 'Feature map §8 ("duplicate-detection engine") — ADR-026 working default',
+    description:
+      'Name similarity, proximity and the two score cut-offs the duplicate-detection engine ' +
+      'uses to send an add-a-business submission through, to review, or back.',
+  }),
+  define({
+    key: 'business.submission_verify_ttl_hours',
+    schema: z.int().min(1).max(720),
+    // Forty-eight, the same order as `security.email_verification_ttl_hours`:
+    // it is the same kind of proof about the same kind of address, and two
+    // different windows would be two different answers to one question.
+    default: 48,
+    scope: 'global',
+    source: 'Feature map §8 ("email verify") — ADR-026 working default',
+    description: 'How long the email-verification link on a business submission stays valid.',
+  }),
+  define({
+    key: 'business.claim_auto_approve',
+    schema: z.boolean(),
+    /*
+     * **False, and this is the one default here that is a safety decision.**
+     * A claim hands somebody the dashboard, the inbox and eventually the
+     * billing relationship of a business they may not own. Feature map §8 puts
+     * "Claim approval, ownership review" in the Super Admin column, so a human
+     * decides; the key exists because an operator running a verified-domain
+     * market may reasonably automate it later.
+     */
+    default: false,
+    scope: 'region',
+    source: 'Feature map §8 ("Claim approval, ownership review") — ADR-026 working default',
+    description:
+      'Whether a claim whose email verification passed is approved without a human. Off: a ' +
+      'claim transfers control of a listing, and §8 puts that decision with an administrator.',
+  }),
+  define({
+    key: 'business.venue_capacity_max',
+    schema: z.int().min(1).max(1_000_000),
+    // Fifty thousand — a stadium. A ceiling against a typo, not a statement
+    // about what a venue may be.
+    default: 50_000,
+    scope: 'global',
+    source: 'Feature map §7 ("Mark available as venue, capacity") — ADR-026 working default',
+    description: 'Largest capacity a venue-capable listing may declare.',
+  }),
+  define({
+    key: 'business.highlight_keys',
+    schema: z.array(z.string().trim().min(1).max(60)).max(100),
+    /*
+     * **Empty, and that is the answer rather than the absence of one.**
+     * Feature map §7 gives the Super Admin "highlight definitions" and names
+     * not one highlight. An empty list means the *feature* is live — the
+     * column, the `@Requires('highlights')` gate and the editor all exist — and
+     * nothing is selectable until an administrator writes the vocabulary.
+     * Seeding "Free Wi-Fi" here would be this repository inventing a product
+     * decision and then enforcing it.
+     */
+    default: [],
+    scope: 'brand',
+    source: 'Feature map §7 ("Business Highlights … highlight definitions") — ADR-026',
+    description:
+      'The highlight keys a business may select. Empty until an administrator defines the ' +
+      'vocabulary — the gate is real, the list is theirs.',
+  }),
+  define({
+    key: 'business.response_quality',
+    schema: z
+      .object({
+        minRatePct: z.int().min(0).max(100),
+        maxMedianMinutes: z.int().min(1).max(10_080),
+      })
+      .strict(),
+    // The thresholds feature map §7's response-quality badge would use. They
+    // have a default because they are only ever read once P24 supplies the
+    // inbox statistics, and until then no listing has a response rate at all —
+    // so nothing is awarded or withheld on the strength of this number.
+    default: { minRatePct: 90, maxMedianMinutes: 240 },
+    scope: 'brand',
+    source: 'Feature map §7 ("response-quality badge … AI scoring") — ADR-026 working default',
+    description:
+      'Reply rate and median reply time a listing must reach for the response-quality badge. ' +
+      'Unused until P24’s business inbox measures either.',
+  }),
+  define({
+    key: 'business.api_fields',
+    schema: z.array(z.string().trim().min(1).max(60)).max(200),
+    /*
+     * **Empty, for the reason `business.highlight_keys` is.** Feature map §7's
+     * last row is "Public Places-style API exposure … API field config" with no
+     * field list, and P91 builds the public API. An empty list means nothing is
+     * exposed — the safe end of a decision about what leaves the platform.
+     */
+    default: [],
+    scope: 'global',
+    source: 'Feature map §7 ("Public Places-style API exposure … API field config"); P91 — ADR-026',
+    description:
+      'Which listing fields the public Places-style API exposes. Empty until P91 builds that ' +
+      'API and an administrator opts fields into it.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 export const CONFIG_KEYS = [
   ...rpsKeys,
@@ -2164,6 +2346,7 @@ export const CONFIG_KEYS = [
   ...privacyKeys,
   ...entitlementKeys,
   ...profileKeys,
+  ...businessKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

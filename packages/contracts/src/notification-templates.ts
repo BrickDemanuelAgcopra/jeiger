@@ -31,6 +31,12 @@
  * does not exist would be inventing requirements, and a template that looks
  * ready but has never been fired is worse than one that is visibly pending.
  *
+ * The rule cuts both ways, which is why there is one non-Account key with copy:
+ * **`business.submission_verify`, shipped by P19**, the prompt that fires it. A
+ * catalogued-but-empty template there would mean an add-a-business submission
+ * whose verification link can never be sent — a broken flow rather than a
+ * pending one.
+ *
  * **`transactional` is a legal and functional distinction, not a convenience.**
  * A transactional template ignores the user's category preference: a
  * verification link the user cannot receive because they muted "account" email
@@ -349,6 +355,44 @@ const businessTemplates = [
     source: 'Feature map §32 (Business: "approval"); PRD BIZ-2',
     channels: ['email', 'inbox'],
     ...pending,
+  }),
+  define({
+    key: 'business.submission_verify',
+    category: 'business',
+    description:
+      'The single-use link that proves the submitter controls the contact address on an ' +
+      'add-a-business or claim submission (feature map §8, "email verify").',
+    source: 'Feature map §8 ("Add new business … email verify"); PRD BIZ-2; P19 prompt',
+    // Email only, and that is the whole point of it: an inbox copy would prove
+    // nothing about the address, which is the one thing this trigger exists to
+    // establish.
+    channels: ['email'],
+    /*
+     * Declared even though the copy is a placeholder: the variables are what
+     * the *trigger* supplies, and the dispatcher refuses a render that is
+     * missing one. So writing them now is what makes the copy an administrator
+     * eventually writes checkable against the trigger that fires it.
+     */
+    variables: ['businessName', 'verifyUrl', 'expiresInHours'],
+    /*
+     * Not transactional, and it is the one template in this file where that
+     * costs something. Only the Account family ignores a category preference
+     * (`ADR-016`), so a submitter who has muted "business" email will not
+     * receive this link; the refusal is a `notification_log` row, the
+     * submission stays unverified, and the resend endpoint is how they recover.
+     * Making a business-family template transactional would be a wider change
+     * than P19 should make on its own — recorded as a PRD §12 open question.
+     */
+    transactional: false,
+    /*
+     * **Not a placeholder.** Every other non-Account key is catalogued and left
+     * empty because the prompt that fires it has not been written yet; P19 is
+     * that prompt for this one, so its copy ships beside the trigger. A
+     * catalogued-but-empty template here would mean an add-a-business
+     * submission that can never be verified and a `notification_log` row saying
+     * so, which is a broken flow rather than a pending one.
+     */
+    placeholder: false,
   }),
 ] as const;
 
