@@ -347,6 +347,22 @@ export class MediaStore {
     return this.media.find({ where: { ownerType: 'profile', ownerId: userId } });
   }
 
+  /**
+   * The same album, as ids only — the `MediaLookupPort` half P18 uses to check
+   * that a photo-prompt answer points at the answerer's own photo.
+   *
+   * Ids rather than rows because that is all the port promises, and because a
+   * profile with a hundred photos should not cross a module boundary as a
+   * hundred rows to answer a set-membership question.
+   */
+  async profileMediaIds(userId: string): Promise<string[]> {
+    const rows = await this.media.find({
+      where: { ownerType: 'profile', ownerId: userId },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  }
+
   async reportsBy(userId: string): Promise<MediaReportRow[]> {
     return this.reports.find({ where: { reporterId: userId }, order: { createdAt: 'ASC' } });
   }

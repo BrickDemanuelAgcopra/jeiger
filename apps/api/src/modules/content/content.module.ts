@@ -6,12 +6,23 @@
  * collections and reviews, P85 replaces the moderation pass with AI detectors.
  *
  * `@Global()`, and for exactly one reason: `MediaOwnerRegistry`. Every module
- * that owns an entity with a gallery — `business` (P19), `product` (P20),
- * `review` (P22), `group` (P42), `event` (P43) — has to register a contributor
- * into it, and the alternative is each of them importing this module, which is
- * the import graph `ConfigModule`, `FlagsModule` and `GeoModule` are `@Global()`
- * to avoid. Nothing else here is exported: a module that wants to *attach*
- * media does it over HTTP or through the registry, never by injecting
+ * that owns an entity with a gallery — `profile` (P18), `business` (P19),
+ * `product` (P20), `review` (P22), `group` (P42), `event` (P43) — has to
+ * register a contributor into it, and the alternative is each of them importing
+ * this module, which is the import graph `ConfigModule`, `FlagsModule` and
+ * `GeoModule` are `@Global()` to avoid.
+ *
+ * **P17 claimed `profile` here and P18 took it back**, which is the pattern
+ * working rather than a correction: this module could answer "the owner is the
+ * uploader" and could not answer "who else may see it", and profile privacy is
+ * `PROF-5`. `ProfileMediaOwnerContributor` now lives in `modules/profile` and
+ * asks its own rules.
+ *
+ * Two things are exported and no more: that registry, and `MEDIA_LOOKUP` — a
+ * two-method port over `MediaStore` so P18 can ask whether a profile has a
+ * photo, and whether a media id is the answerer's own, without this module
+ * exporting its store. A module that
+ * wants to *attach* media does it over HTTP, never by injecting
  * `MediaService`.
  *
  * `forRoot({ processors })` is the `api-core` / `api-worker` split, the same
@@ -45,6 +56,7 @@ import { GalleryController } from './media/gallery.controller.js';
 import { GalleryService } from './media/gallery.service.js';
 import { MediaController } from './media/media.controller.js';
 import { MediaDataRightsContributor } from './media/media-data-rights.contributor.js';
+import { MEDIA_LOOKUP } from './media/media-lookup.port.js';
 import { MediaEvents } from './media/media.events.js';
 import { MediaService } from './media/media.service.js';
 import { MediaStore } from './media/media.store.js';
@@ -59,7 +71,6 @@ import {
   RulesOnlyModerationPass,
 } from './media/moderation/rules-only.pass.js';
 import { MediaOwnerRegistry } from './media/owners/media-owner.registry.js';
-import { ProfileMediaOwnerContributor } from './media/owners/profile-owner.contributor.js';
 import { MediaPublicationService } from './media/publication.service.js';
 import { MediaProcessor } from './media/transcode/media.processor.js';
 import { TranscodeService } from './media/transcode/transcode.service.js';
@@ -109,10 +120,8 @@ export class ContentModule {
         MediaService,
         GalleryService,
         TranscodeService,
-        // Registers itself into `MediaOwnerRegistry` in its own `onModuleInit` —
-        // the contributor pattern, so nothing has to know it exists.
-        ProfileMediaOwnerContributor,
-        // Likewise into `DataRightsRegistry`. A module holding personal data
+        // Registers itself into `DataRightsRegistry` in its own `onModuleInit` —
+        // the contributor pattern, so nothing has to know it exists. A module holding personal data
         // that is absent from a composition root is a module whose rows survive
         // an erasure, silently — see `api-worker.module.ts`.
         MediaDataRightsContributor,
@@ -120,11 +129,15 @@ export class ContentModule {
         // The pipeline asks one question of the store and gets one answer, so
         // it cannot end up deciding from an uploader's history.
         { provide: REJECTED_HASH_LOOKUP, useExisting: MediaStore },
+        // The only read another module gets: a count and a list of ids. P18's
+        // completion engine asks whether a profile has a photo, and its value
+        // validator asks whether a photo-prompt answer is the answerer's own.
+        { provide: MEDIA_LOOKUP, useExisting: MediaStore },
         { provide: VIDEO_PROBE, useClass: FfprobeVideoProbe },
         { provide: VIDEO_TRANSCODER, useClass: FfmpegVideoTranscoder },
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [MediaOwnerRegistry],
+      exports: [MediaOwnerRegistry, MEDIA_LOOKUP],
     };
   }
 }

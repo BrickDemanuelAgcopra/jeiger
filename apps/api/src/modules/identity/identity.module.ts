@@ -105,6 +105,7 @@ import { UserToken } from './entities/user-token.entity.js';
 import { UserTotp } from './entities/user-totp.entity.js';
 import { User } from './entities/user.entity.js';
 import { IdentityNotifications } from './identity-notifications.service.js';
+import { MemberSinceContributor } from './activity/member-since.contributor.js';
 import { IdentityService } from './identity.service.js';
 import { MeMfaController } from './mfa/me-mfa.controller.js';
 import { MfaChallengeStore } from './mfa/mfa-challenge.store.js';
@@ -194,6 +195,7 @@ export class IdentityModule {
         MeImpersonationController,
       ],
       providers: [
+        MemberSinceContributor,
         KeyMaterial,
         PiiCipher,
         BlindIndex,
