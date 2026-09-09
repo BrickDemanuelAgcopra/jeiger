@@ -103,9 +103,18 @@ describe('NOTIFICATION_TEMPLATES', () => {
 });
 
 describe('placeholder and transactional flags', () => {
-  it('marks exactly the Account family as implemented', () => {
+  it('marks the Account family and P19’s verification link as implemented', () => {
+    // The rule is "copy ships with the prompt that fires the trigger", not
+    // "only the Account family has copy". P09 shipped the ten Account keys;
+    // P19 shipped `business.submission_verify`, because an add-a-business
+    // submission whose verification link cannot be sent is a broken flow
+    // rather than a pending one. A key added here without copy in
+    // `apps/api`'s seeder fails the next assertion instead.
     const implemented = NOTIFICATION_TEMPLATES.filter((definition) => !definition.placeholder);
-    expect(implemented.map((definition) => definition.key)).toEqual(ACCOUNT_KEYS);
+    expect(implemented.map((definition) => definition.key)).toEqual([
+      ...ACCOUNT_KEYS,
+      'business.submission_verify',
+    ]);
   });
 
   it('marks exactly the Account family transactional', () => {

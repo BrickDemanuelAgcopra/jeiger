@@ -23,6 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'cassandra-driver';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { NOTIFICATION_TEMPLATES } from '@jeiger/contracts';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CqlMigrationRunner } from '../../src/infra/cassandra/cql-migration.runner.js';
@@ -121,18 +122,28 @@ describe('the notification migration', () => {
     expect(count).toBe(templateDefaultRows().length);
   });
 
-  it('seeds the Account family enabled and everything else off', async () => {
+  it('seeds exactly the templates that ship with copy enabled, and the rest off', async () => {
     const [{ enabled }] = (await dataSource.query(
       `SELECT count(*)::int AS enabled FROM notification_templates WHERE enabled = true`,
     )) as [{ enabled: number }];
     const expected = templateDefaultRows().filter((row) => row.enabled).length;
 
     expect(enabled).toBe(expected);
+
+    // The rule is "copy ships with the prompt that fires the trigger", so the
+    // enabled set is derived from the catalogue's `placeholder` flag rather
+    // than pinned to one family: P09 shipped the Account keys and P19 shipped
+    // `business.submission_verify`, whose link an add-a-business submission
+    // cannot be verified without.
     const rows = (await dataSource.query(
-      `SELECT DISTINCT split_part(key, '.', 1) AS family
-         FROM notification_templates WHERE enabled = true`,
-    )) as { family: string }[];
-    expect(rows.map((row) => row.family)).toEqual(['account']);
+      `SELECT key FROM notification_templates WHERE enabled = true ORDER BY key`,
+    )) as { key: string }[];
+    const implemented = new Set(
+      NOTIFICATION_TEMPLATES.filter((definition) => !definition.placeholder).map(
+        (definition) => definition.key,
+      ),
+    );
+    expect(new Set(rows.map((row) => row.key))).toEqual(implemented);
   });
 
   it('reverts cleanly, so a bad deploy can be rolled back', async () => {

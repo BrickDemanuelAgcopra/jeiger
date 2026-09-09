@@ -1,0 +1,546 @@
+/**
+ * The §8 queue, and P19's third acceptance criterion: **claim approval flow
+ * test** (`BIZ-2`, feature map §8).
+ *
+ * The flow end to end is submit → duplicate check → email verify → queue →
+ * approve, and each step is asserted for what it *decides* rather than for what
+ * it writes:
+ *
+ * 1. **A claim on an owned listing never reaches the queue.** Refused at
+ *    submission, because two people cannot both be told to wait for a decision
+ *    on something already decided.
+ * 2. **An unverified claim cannot be approved.** The email proof is a
+ *    precondition of the decision, not decoration beside it — otherwise §8's
+ *    "email verify" is a step somebody can skip by clicking approve.
+ * 3. **Approval grants `business.owner` in the same act.** The module README
+ *    has said since P13 that the first Owner grant comes from the claim flow;
+ *    a listing that ended up claimed by an account that cannot open its
+ *    dashboard is the failure this asserts against.
+ * 4. **Rejection grants nothing and claims nothing.** The negative half, which
+ *    is the one an implementation gets wrong by writing the effect before
+ *    reading the decision.
+ * 5. **`business.claimed` is published, and `business.updated` beside it.**
+ *    Two names because the consumers differ — onboarding and billing on one,
+ *    the search index on the other.
+ * 6. **The token is single-use and hashed.** Redeeming it twice fails, and the
+ *    stored value is never the token.
+ *
+ * Plus the duplicate refusal on `add`, which is where the engine of P19's
+ * *second* acceptance criterion meets the queue — the scoring itself is
+ * asserted in `packages/contracts/test/business.test.ts`.
+ */
+
+import { createHash } from 'node:crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { BusinessEvents } from '../../../src/modules/business/business.events.js';
+import { BUSINESS_AUDIT_ACTIONS } from '../../../src/modules/business/business.constants.js';
+import { DuplicateDetectionService } from '../../../src/modules/business/submissions/duplicate-detection.service.js';
+import {
+  SubmissionRejectedError,
+  SubmissionService,
+} from '../../../src/modules/business/submissions/submission.service.js';
+import { BusinessService } from '../../../src/modules/business/listing/business.service.js';
+import {
+  ADMIN,
+  BUSINESS,
+  CLAIMANT,
+  FakeAttributeService,
+  FakeAudit,
+  FakeBusinessStore,
+  FakeCategoryService,
+  FakeEventBus,
+  FakeLocationService,
+  FakeNotifications,
+  FakeRbac,
+  OWNER,
+  RESTAURANT,
+  businessRow,
+  fakeConfig,
+  fakeDataSource,
+} from './support/fakes.js';
+
+const SHOREDITCH = { latitude: 51.5265, longitude: -0.0785 };
+
+function build(configOverrides: Record<string, unknown> = {}) {
+  const store = new FakeBusinessStore();
+  const audit = new FakeAudit();
+  const bus = new FakeEventBus();
+  const rbac = new FakeRbac();
+  const notifications = new FakeNotifications();
+  const config = fakeConfig(configOverrides);
+  const events = new BusinessEvents(bus as never);
+
+  const businesses = new BusinessService(
+    fakeDataSource(),
+    store as never,
+    config,
+    new FakeCategoryService() as never,
+    new FakeAttributeService() as never,
+    new FakeLocationService() as never,
+    audit as never,
+    events,
+  );
+
+  const submissions = new SubmissionService(
+    fakeDataSource(),
+    store as never,
+    businesses,
+    new DuplicateDetectionService(store as never, config),
+    config,
+    rbac as never,
+    audit as never,
+    events,
+    notifications as never,
+  );
+
+  return { store, audit, bus, rbac, notifications, businesses, submissions };
+}
+
+/** An unclaimed listing, which is what a claim needs to exist. */
+function seedUnclaimed(store: FakeBusinessStore): void {
+  store.put(businessRow({ id: BUSINESS, ownerUserId: null, claimedAt: null }));
+  store.categories.set(BUSINESS, [
+    { businessId: BUSINESS, categoryId: RESTAURANT, isPrimary: true } as never,
+  ]);
+}
+
+const claim = {
+  kind: 'claim' as const,
+  businessId: BUSINESS,
+  contactEmail: 'owner@joesbakery.example',
+  evidenceMediaIds: [],
+  statement: 'I have run this bakery since 2019 and hold the lease.',
+};
+
+describe('claim approval — the whole flow', () => {
+  let harness: ReturnType<typeof build>;
+
+  beforeEach(() => {
+    harness = build();
+    seedUnclaimed(harness.store);
+  });
+
+  it('queues a claim and sends the verification link', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+
+    expect(submission.status).toBe('pending');
+    expect(submission.emailVerifiedAt).toBeNull();
+    expect(harness.notifications.triggers.map((entry) => entry.templateKey)).toEqual([
+      'business.submission_verify',
+    ]);
+    expect(harness.notifications.triggers[0]?.variables).toMatchObject({
+      businessName: "Joe's Bakery",
+      expiresInHours: 48,
+    });
+    expect(verifyToken).toBeDefined();
+  });
+
+  it('stores the token only as a hash', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+
+    expect(submission.verifyTokenHash).not.toBe(verifyToken);
+    expect(submission.verifyTokenHash).toBe(
+      createHash('sha256')
+        .update(verifyToken as string)
+        .digest('hex'),
+    );
+  });
+
+  it('refuses to approve a claim whose address is unverified', async () => {
+    const { submission } = await harness.submissions.submit(claim, CLAIMANT);
+
+    await expect(
+      harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN),
+    ).rejects.toMatchObject({ reason: 'not_verified' });
+
+    expect(harness.store.businesses.get(BUSINESS)?.ownerUserId).toBeNull();
+    expect(harness.rbac.grants).toHaveLength(0);
+  });
+
+  it('claims the listing, grants business.owner and audits the decision', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+
+    const decided = await harness.submissions.decide(
+      submission.id,
+      { status: 'approved', note: 'Lease checked against the register.' },
+      ADMIN,
+    );
+
+    expect(decided.status).toBe('approved');
+    expect(decided.decidedBy).toBe(ADMIN);
+    expect(decided.decidedAt).not.toBeNull();
+
+    const listing = harness.store.businesses.get(BUSINESS);
+    expect(listing?.ownerUserId).toBe(CLAIMANT);
+    expect(listing?.claimedAt).toBeInstanceOf(Date);
+
+    // The whole reason the claim flow exists here rather than in P13.
+    expect(harness.rbac.grants).toEqual([
+      { userId: CLAIMANT, role: 'business.owner', scopeId: BUSINESS },
+    ]);
+
+    expect(
+      harness.audit.records.filter(
+        (record) => record.action === BUSINESS_AUDIT_ACTIONS.submissionDecide,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('publishes business.claimed, and business.updated beside it', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    const names = harness.bus.published.map((event) => event.name);
+    expect(names).toContain('business.claimed');
+    expect(names).toContain('business.updated');
+    expect(
+      harness.bus.published.find((event) => event.name === 'business.claimed')?.payload,
+    ).toEqual({ businessId: BUSINESS, ownerUserId: CLAIMANT });
+  });
+
+  it('tells the submitter what was decided', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    expect(harness.notifications.triggers.map((entry) => entry.templateKey)).toContain(
+      'business.approval',
+    );
+  });
+
+  it('grants nothing and claims nothing on a rejection', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+
+    const decided = await harness.submissions.decide(
+      submission.id,
+      { status: 'rejected', note: 'Could not confirm the lease.' },
+      ADMIN,
+    );
+
+    expect(decided.status).toBe('rejected');
+    expect(harness.store.businesses.get(BUSINESS)?.ownerUserId).toBeNull();
+    expect(harness.rbac.grants).toHaveLength(0);
+    expect(harness.bus.published.map((event) => event.name)).not.toContain('business.claimed');
+  });
+
+  it('refuses a second decision on the same submission', async () => {
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    await expect(
+      harness.submissions.decide(submission.id, { status: 'rejected' }, ADMIN),
+    ).rejects.toMatchObject({ reason: 'decided' });
+  });
+});
+
+describe('the email proof', () => {
+  it('works once and never again', async () => {
+    const harness = build();
+    seedUnclaimed(harness.store);
+
+    const { verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    const verified = await harness.submissions.verifyEmail(verifyToken as string);
+
+    expect(verified.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(verified.verifyTokenHash).toBeNull();
+
+    await expect(harness.submissions.verifyEmail(verifyToken as string)).rejects.toMatchObject({
+      reason: 'token_invalid',
+    });
+  });
+
+  it('refuses an expired link', async () => {
+    const harness = build({ 'business.submission_verify_ttl_hours': 1 });
+    seedUnclaimed(harness.store);
+
+    const { submission, verifyToken } = await harness.submissions.submit(claim, CLAIMANT);
+    await harness.store.updateSubmission(submission.id, {
+      verifyExpiresAt: new Date(Date.now() - 1000),
+    });
+
+    await expect(harness.submissions.verifyEmail(verifyToken as string)).rejects.toMatchObject({
+      reason: 'token_invalid',
+    });
+  });
+
+  it('refuses a token nobody issued', async () => {
+    const harness = build();
+    await expect(harness.submissions.verifyEmail('not-a-real-token')).rejects.toBeInstanceOf(
+      SubmissionRejectedError,
+    );
+  });
+
+  it('auto-approves only when an operator has turned it on', async () => {
+    // The default is `false`, and that is a safety decision: a claim hands
+    // somebody a dashboard, an inbox and eventually a billing relationship.
+    const off = build();
+    seedUnclaimed(off.store);
+    const first = await off.submissions.submit(claim, CLAIMANT);
+    const stillPending = await off.submissions.verifyEmail(first.verifyToken as string);
+    expect(stillPending.status).toBe('pending');
+    expect(off.rbac.grants).toHaveLength(0);
+
+    const on = build({ 'business.claim_auto_approve': true });
+    seedUnclaimed(on.store);
+    const second = await on.submissions.submit(claim, CLAIMANT);
+    const approved = await on.submissions.verifyEmail(second.verifyToken as string);
+    expect(approved.status).toBe('approved');
+    expect(on.store.businesses.get(BUSINESS)?.ownerUserId).toBe(CLAIMANT);
+  });
+});
+
+describe('submission preconditions', () => {
+  it('refuses a claim on a listing somebody already owns', async () => {
+    const harness = build();
+    harness.store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, claimedAt: new Date() }));
+
+    await expect(harness.submissions.submit(claim, CLAIMANT)).rejects.toMatchObject({
+      reason: 'already_claimed',
+    });
+  });
+
+  it('refuses a second open claim on one listing', async () => {
+    const harness = build();
+    seedUnclaimed(harness.store);
+    await harness.submissions.submit(claim, CLAIMANT);
+
+    await expect(harness.submissions.submit(claim, OWNER)).rejects.toMatchObject({
+      reason: 'already_pending',
+    });
+  });
+
+  it('refuses a claim on a listing that does not exist', async () => {
+    const harness = build();
+    await expect(harness.submissions.submit(claim, CLAIMANT)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+
+  it('refuses a payload that is not one of the seven shapes', async () => {
+    const harness = build();
+    await expect(
+      harness.submissions.submit({ kind: 'annexe', businessId: BUSINESS }, CLAIMANT),
+    ).rejects.toMatchObject({ reason: 'invalid' });
+  });
+});
+
+describe('add-a-business and the duplicate-detection engine', () => {
+  const add = {
+    kind: 'add' as const,
+    name: "Joe's Bakery",
+    categoryIds: [RESTAURANT],
+    address: { line1: '1 High Street', country: 'GB' },
+    coordinates: SHOREDITCH,
+    contactEmail: 'new@example.com',
+  };
+
+  it('refuses a submission the engine calls a duplicate, and says which listing', async () => {
+    const harness = build();
+    // The same shop, at the same address, with a legal suffix on the end —
+    // which `foldBusinessName` removes, so the two names are identical.
+    harness.store.duplicateRows = [
+      { id: BUSINESS, name: "Joe's Bakery Ltd.", coordinates: SHOREDITCH, phone: null },
+    ];
+
+    await expect(harness.submissions.submit(add, CLAIMANT)).rejects.toMatchObject({
+      reason: 'duplicate',
+      details: { businessId: BUSINESS },
+    });
+  });
+
+  it('lets a different bakery on the same street through', async () => {
+    // The other half of the same rule, and the one an over-eager engine gets
+    // wrong: "The Bakery" is not "Joe's Bakery", however close it is.
+    const harness = build();
+    harness.store.duplicateRows = [
+      { id: BUSINESS, name: 'The Bakery Ltd.', coordinates: SHOREDITCH, phone: null },
+    ];
+
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+    expect(submission.status).toBe('pending');
+    expect(submission.duplicateOfId).toBeNull();
+  });
+
+  it('records a review-grade match on the row and still queues it', async () => {
+    const harness = build();
+    // Same name, no pin on the existing listing: a name-only match, which
+    // reaches review and never an automatic refusal.
+    harness.store.duplicateRows = [
+      { id: BUSINESS, name: "Joe's Bakery", coordinates: null, phone: null },
+    ];
+
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+    expect(submission.status).toBe('pending');
+    expect(submission.duplicateOfId).toBe(BUSINESS);
+    expect(submission.duplicateScore).toBeGreaterThan(0);
+  });
+
+  it('creates a published listing on approval and makes the submitter its owner', async () => {
+    const harness = build();
+    const { submission, verifyToken } = await harness.submissions.submit(add, CLAIMANT);
+    await harness.submissions.verifyEmail(verifyToken as string);
+
+    const decided = await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    expect(decided.businessId).not.toBeNull();
+    const created = harness.store.businesses.get(decided.businessId as string);
+    expect(created).toMatchObject({ name: "Joe's Bakery", status: 'published' });
+    expect(created?.ownerUserId).toBe(CLAIMANT);
+    expect(harness.rbac.grants).toEqual([
+      { userId: CLAIMANT, role: 'business.owner', scopeId: decided.businessId },
+    ]);
+  });
+});
+
+describe('the other five kinds', () => {
+  it('renames on an approved name change', async () => {
+    const harness = build();
+    seedUnclaimed(harness.store);
+    harness.store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, claimedAt: new Date() }));
+
+    const { submission } = await harness.submissions.submit(
+      { kind: 'name_change', businessId: BUSINESS, name: 'Joe & Daughters' },
+      OWNER,
+    );
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    const listing = harness.store.businesses.get(BUSINESS);
+    expect(listing?.name).toBe('Joe & Daughters');
+    // The slug follows the name, so the URL says what the business is called.
+    expect(listing?.slug).toBe('joe-daughters');
+  });
+
+  it('moves ownership on a transfer, and takes the old grant away', async () => {
+    const harness = build();
+    harness.store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, claimedAt: new Date() }));
+    await harness.rbac.grant({ userId: OWNER, role: 'business.owner', scopeId: BUSINESS });
+
+    const { submission } = await harness.submissions.submit(
+      { kind: 'transfer', businessId: BUSINESS, toUserId: CLAIMANT, statement: 'Sold the shop.' },
+      OWNER,
+    );
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    expect(harness.store.businesses.get(BUSINESS)?.ownerUserId).toBe(CLAIMANT);
+    expect(harness.rbac.revoked).toHaveLength(1);
+    expect(harness.rbac.grants.at(-1)).toEqual({
+      userId: CLAIMANT,
+      role: 'business.owner',
+      scopeId: BUSINESS,
+    });
+  });
+
+  it('unclaims on a relinquish', async () => {
+    const harness = build();
+    harness.store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, claimedAt: new Date() }));
+    await harness.rbac.grant({ userId: OWNER, role: 'business.owner', scopeId: BUSINESS });
+
+    const { submission } = await harness.submissions.submit(
+      { kind: 'relinquish', businessId: BUSINESS, statement: 'Closing down.' },
+      OWNER,
+    );
+    await harness.submissions.decide(submission.id, { status: 'approved' }, ADMIN);
+
+    const listing = harness.store.businesses.get(BUSINESS);
+    expect(listing?.ownerUserId).toBeNull();
+    expect(listing?.claimedAt).toBeNull();
+    expect(harness.rbac.revoked).toHaveLength(1);
+  });
+
+  it('lets the administrator override the outcome a rebrand asked for', async () => {
+    // Feature map §8's "new-listing vs existing decision". The business asked
+    // to keep the listing; the administrator says it is a new one.
+    const harness = build();
+    harness.store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, claimedAt: new Date() }));
+    harness.store.categories.set(BUSINESS, [
+      { businessId: BUSINESS, categoryId: RESTAURANT, isPrimary: true } as never,
+    ]);
+
+    const { submission } = await harness.submissions.submit(
+      {
+        kind: 'rebrand',
+        businessId: BUSINESS,
+        name: 'The Sourdough Room',
+        preferredOutcome: 'update_existing',
+        statement: 'New brand, same shop.',
+      },
+      OWNER,
+    );
+
+    const decided = await harness.submissions.decide(
+      submission.id,
+      { status: 'approved', outcome: 'new_listing' },
+      ADMIN,
+    );
+
+    expect(decided.businessId).not.toBe(BUSINESS);
+    expect(harness.store.businesses.get(decided.businessId as string)?.name).toBe(
+      'The Sourdough Room',
+    );
+    // The old listing is closed permanently, not removed: somebody searching
+    // for the former name has to be able to find out what happened.
+    expect(
+      [...harness.store.closures.values()].filter(
+        (row) => row.businessId === BUSINESS && row.kind === 'permanent',
+      ),
+    ).toHaveLength(1);
+    expect(harness.store.businesses.get(BUSINESS)?.status).toBe('published');
+  });
+
+  it('updates the address in place on a relocation the administrator keeps', async () => {
+    const harness = build();
+    harness.store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, claimedAt: new Date() }));
+
+    const { submission } = await harness.submissions.submit(
+      {
+        kind: 'relocation',
+        businessId: BUSINESS,
+        address: { line1: '9 New Road', country: 'GB' },
+        coordinates: SHOREDITCH,
+        preferredOutcome: 'update_existing',
+        statement: 'Moved two streets over.',
+      },
+      OWNER,
+    );
+    const decided = await harness.submissions.decide(
+      submission.id,
+      { status: 'approved', outcome: 'update_existing' },
+      ADMIN,
+    );
+
+    expect(decided.businessId).toBe(BUSINESS);
+    expect(harness.store.businesses.get(BUSINESS)?.address).toMatchObject({
+      line1: '9 New Road',
+    });
+    expect(harness.store.pins.get(BUSINESS)).toEqual(SHOREDITCH);
+  });
+});
+
+describe('withdrawal', () => {
+  it('lets the submitter withdraw their own undecided request', async () => {
+    const harness = build();
+    seedUnclaimed(harness.store);
+    const { submission } = await harness.submissions.submit(claim, CLAIMANT);
+
+    const withdrawn = await harness.submissions.withdraw(submission.id, CLAIMANT);
+    expect(withdrawn.status).toBe('withdrawn');
+    // A withdrawal is not a decision, so nothing pretends one was made.
+    expect(withdrawn.decidedAt).toBeNull();
+    expect(withdrawn.verifyTokenHash).toBeNull();
+  });
+
+  it('refuses to withdraw somebody else’s', async () => {
+    const harness = build();
+    seedUnclaimed(harness.store);
+    const { submission } = await harness.submissions.submit(claim, CLAIMANT);
+
+    await expect(harness.submissions.withdraw(submission.id, OWNER)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+});

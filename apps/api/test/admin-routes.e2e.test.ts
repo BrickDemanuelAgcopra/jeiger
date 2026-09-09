@@ -158,6 +158,13 @@ describe('the admin surface', () => {
         'AdminMediaController',
         // P18 · Users ▸ Elite/Recognitions.
         'AdminBadgesController',
+        // P19 · feature map §40's Businesses section: listings and the closure
+        // and report queues, the §8 submission queue, VER-2's review queue, and
+        // the holiday templates the hours engine applies.
+        'AdminBusinessesController',
+        'AdminBusinessSubmissionsController',
+        'AdminVerificationsController',
+        'AdminHolidayTemplatesController',
       ]),
     );
   });

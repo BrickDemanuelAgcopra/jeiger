@@ -14,6 +14,7 @@ import { plainToInstance } from 'class-transformer';
 import { describe, expect, it } from 'vitest';
 
 import { ACCOUNT_COPY } from '../../../src/modules/notification/seed/account-copy.js';
+import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-copy.js';
 import {
   insertTemplateDefaults,
   SEED_LOCALE,
@@ -40,20 +41,34 @@ describe('templateDefaultRows', () => {
     expect(SEED_LOCALE).toBe('en');
   });
 
-  it('enables exactly the Account family, and only where copy exists', () => {
+  it('enables exactly the templates that have copy, and no others', () => {
+    // The rule is "copy ships with the prompt that fires the trigger": P09's ten
+    // Account keys, plus P19's `business.submission_verify` — the one non-Account
+    // trigger that code actually fires today. A key enabled with no copy would
+    // send blank messages; a key with copy left disabled would look pending and
+    // never arrive.
     const enabled = rows.filter((candidate) => candidate.enabled);
-    expect(new Set(enabled.map((candidate) => candidate.key.split('.')[0]))).toEqual(
-      new Set(['account']),
+    expect(new Set(enabled.map((candidate) => candidate.key))).toEqual(
+      new Set(
+        NOTIFICATION_TEMPLATES.filter((definition) => !definition.placeholder).map(
+          (definition) => definition.key,
+        ),
+      ),
     );
     for (const candidate of enabled) {
       expect(candidate.body.trim().length).toBeGreaterThan(0);
     }
   });
 
-  it('ships every other template empty *and* disabled', () => {
+  it('ships every placeholder template empty *and* disabled', () => {
     // Either alone would be worse than both: an enabled empty template sends
     // blank messages, and a disabled one carrying copy looks ready.
-    for (const candidate of rows.filter((entry) => !entry.key.startsWith('account.'))) {
+    const placeholders = new Set<string>(
+      NOTIFICATION_TEMPLATES.filter((definition) => definition.placeholder).map(
+        (definition) => definition.key,
+      ),
+    );
+    for (const candidate of rows.filter((entry) => placeholders.has(entry.key))) {
       expect(candidate.body).toBe('');
       expect(candidate.subject).toBe('');
       expect(candidate.enabled).toBe(false);
@@ -93,11 +108,11 @@ describe('templateDefaultRows', () => {
 
 describe('the Account copy', () => {
   it('has an entry for every enabled seeded row', () => {
+    // `BUSINESS_COPY` is merged in beside it by the seeder: the invariant is
+    // "an enabled row has copy somewhere", not "the Account file has all of it".
+    const copy = { ...ACCOUNT_COPY, ...BUSINESS_COPY };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
-      expect(
-        ACCOUNT_COPY[seeded.key]?.[seeded.channel],
-        `${seeded.key}/${seeded.channel}`,
-      ).toBeDefined();
+      expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
     }
   });
 
