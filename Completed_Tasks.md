@@ -2389,6 +2389,12 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     `beforeAll` and hang for the full 120 s hook timeout when the local stack is down — reproduced at
     pristine `HEAD` with this task's work stashed, so it is environmental rather than a regression.
     Worth knowing before concluding that a change broke boot.
+  - **`pnpm audit` reports 5 high advisories, all `multer`, and none of them P19's.** They are
+    transitive through `@nestjs/platform-express` (crafted multipart field names, a file-descriptor
+    leak on aborted uploads, an oversized array index) and the count is byte-identical before and
+    after this task, which added no dependency. CLAUDE.md's gate is "no unresolved high/critical
+    advisories" and this is unresolved — worth a task of its own, since the fix is a Nest platform
+    bump rather than anything a feature prompt can do.
   - **`pnpm format:check` still fails only on `Completed_Tasks.md`**, as P14, P17 and P18 recorded.
     Every code and doc file this task touched is Prettier-clean, checked explicitly.
   - Local Node is v22.20.0 against the pinned 24.20.0; `pnpm install` warns and succeeds. Unchanged
