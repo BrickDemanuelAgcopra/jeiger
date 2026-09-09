@@ -12,6 +12,18 @@
  * its first query (`EntityMetadataNotFoundError`), not silently.
  */
 
+import { BusinessAttributeValueRow } from '../../modules/business/entities/business-attribute-value.entity.js';
+import { BusinessCategoryRow } from '../../modules/business/entities/business-category.entity.js';
+import { BusinessClosureRow } from '../../modules/business/entities/business-closure.entity.js';
+import { BusinessReportRow } from '../../modules/business/entities/business-report.entity.js';
+import { BusinessSpecialHoursRow } from '../../modules/business/entities/business-special-hours.entity.js';
+import { BusinessSubmissionRow } from '../../modules/business/entities/business-submission.entity.js';
+import { BusinessRow } from '../../modules/business/entities/business.entity.js';
+import {
+  HolidayTemplateDateRow,
+  HolidayTemplateRow,
+} from '../../modules/business/entities/holiday-template.entity.js';
+import { VerificationRow } from '../../modules/business/entities/verification.entity.js';
 import { MediaReportRow } from '../../modules/content/media/entities/media-report.entity.js';
 import { MediaRow } from '../../modules/content/media/entities/media.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
@@ -104,4 +116,14 @@ export const ENTITIES = [
   CatalogItemRow,
   MediaRow,
   MediaReportRow,
+  BusinessRow,
+  BusinessCategoryRow,
+  BusinessAttributeValueRow,
+  BusinessSpecialHoursRow,
+  BusinessClosureRow,
+  BusinessSubmissionRow,
+  BusinessReportRow,
+  HolidayTemplateRow,
+  HolidayTemplateDateRow,
+  VerificationRow,
 ] as const;
