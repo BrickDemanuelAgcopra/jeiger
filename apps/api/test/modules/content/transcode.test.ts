@@ -324,7 +324,9 @@ describe('ffprobe output', () => {
 
   it('refuses a file with no video stream', () => {
     expect(() =>
-      parseProbe(JSON.stringify({ format: { duration: '10' }, streams: [{ codec_type: 'audio' }] })),
+      parseProbe(
+        JSON.stringify({ format: { duration: '10' }, streams: [{ codec_type: 'audio' }] }),
+      ),
     ).toThrow(/no video stream/u);
   });
 
@@ -362,8 +364,8 @@ describe('the ffmpeg argument lists', () => {
   });
 
   it('never upscales', () => {
-    expect(mp4Args(request).join(' ')).toContain("min(ih,720)");
-    expect(posterArgs(request).join(' ')).toContain("min(ih,720)");
+    expect(mp4Args(request).join(' ')).toContain('min(ih,720)');
+    expect(posterArgs(request).join(' ')).toContain('min(ih,720)');
   });
 
   it('seeks before the input, so the poster is a keyframe jump', () => {
@@ -385,12 +387,10 @@ function hasFfmpeg(): boolean {
 
 describe.skipIf(!hasFfmpeg())('against real ffmpeg', () => {
   it('produces a playable MP4 and a poster frame from a generated clip', async () => {
-    const { FfmpegVideoTranscoder } = await import(
-      '../../../src/modules/content/media/transcode/video.transcoder.js'
-    );
-    const { FfprobeVideoProbe } = await import(
-      '../../../src/modules/content/media/transcode/video.probe.js'
-    );
+    const { FfmpegVideoTranscoder } =
+      await import('../../../src/modules/content/media/transcode/video.transcoder.js');
+    const { FfprobeVideoProbe } =
+      await import('../../../src/modules/content/media/transcode/video.probe.js');
     const env = { get: (key: string) => (key === 'FFMPEG_PATH' ? 'ffmpeg' : 'ffprobe') };
 
     const scratch = await mkdtemp(join(tmpdir(), 'jeiger-ffmpeg-'));
@@ -398,9 +398,17 @@ describe.skipIf(!hasFfmpeg())('against real ffmpeg', () => {
       const source = join(scratch, 'source.mp4');
       // Two seconds of test pattern — no fixture to keep in the repository.
       execFileSync('ffmpeg', [
-        '-v', 'error', '-y',
-        '-f', 'lavfi', '-i', 'testsrc=size=640x480:rate=25:duration=2',
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+        '-v',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=size=640x480:rate=25:duration=2',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
         source,
       ]);
 

@@ -169,9 +169,34 @@ describe.each(dockerfileNames)('%s', (name) => {
 
   it('runs as `node`, never root', () => {
     // Every stage that ends an image declares it; a Dockerfile with no USER at
-    // all runs as root, which is what this catches.
+    // all runs as root, which is what the first assertion catches.
     expect(dockerfile).toMatch(/^USER node\s*$/mu);
-    expect(dockerfile).not.toMatch(/^USER (root|0)\s*$/mu);
+
+    /*
+     * `USER root` is allowed *only* as a temporary switch that is undone.
+     *
+     * This was a blanket ban until P17, which installs ffmpeg into the
+     * `api-worker` image — the only one that transcodes video (`MED-1`).
+     * Installing a package needs root, and the ban would have forced either
+     * shipping the codecs in all four images or duplicating the whole runtime
+     * stage to get one apt layer. Neither is better than saying what the
+     * invariant actually is: **no image may still be root when it starts.**
+     *
+     * So: every `USER root` must be followed by a `USER node`, and the last
+     * `USER` in the file must be `node` — which, because every leaf target
+     * either inherits `runtime`'s `USER node` or restores it itself, is the
+     * property the images need.
+     */
+    const users = [...dockerfile.matchAll(/^USER (\S+)\s*$/gmu)].map((match) => match[1]);
+    expect(users.at(-1)).toBe('node');
+    for (const [index, user] of users.entries()) {
+      if (user === 'root' || user === '0') {
+        expect(
+          users.slice(index + 1),
+          'a `USER root` must be undone by a later `USER node` in the same stage',
+        ).toContain('node');
+      }
+    }
   });
 
   it('declares a HEALTHCHECK for every image, even if only to say there is none', () => {

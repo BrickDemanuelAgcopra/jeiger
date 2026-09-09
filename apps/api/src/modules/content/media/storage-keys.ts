@@ -52,7 +52,5 @@ export function variantKey(
   variant: MediaVariantName,
   format: string,
 ): string {
-  return assertValidObjectKey(
-    `${mediaPrefix(ownerType, ownerId, mediaId)}${variant}.${format}`,
-  );
+  return assertValidObjectKey(`${mediaPrefix(ownerType, ownerId, mediaId)}${variant}.${format}`);
 }

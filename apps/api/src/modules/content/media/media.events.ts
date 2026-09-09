@@ -29,13 +29,7 @@ import {
 } from '../../../infra/event-bus/event-bus.publisher.js';
 
 export type MediaAction =
-  | 'created'
-  | 'updated'
-  | 'approved'
-  | 'rejected'
-  | 'reordered'
-  | 'deleted'
-  | 'transcoded';
+  'created' | 'updated' | 'approved' | 'rejected' | 'reordered' | 'deleted' | 'transcoded';
 
 export interface MediaChange {
   readonly mediaId: string;

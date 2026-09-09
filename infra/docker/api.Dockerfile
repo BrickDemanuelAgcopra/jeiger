@@ -168,6 +168,24 @@ FROM runtime AS api-worker
 
 ENV OTEL_SERVICE_NAME=jeiger-api-worker
 
+# ffmpeg — and *only* in this image (P17, `MED-1`).
+#
+# The `media` queue transcodes uploaded video to MP4 and extracts a poster
+# frame, which PDD §16 and the P17 prompt put in `api-worker`. `api-core`
+# accepts a video and enqueues it, and never spawns anything, so shipping the
+# codecs there would be tens of megabytes of CVE surface for a binary that is
+# never executed.
+#
+# From Debian's own archive rather than an npm package that downloads a binary
+# at install time: `ffmpeg-static` and friends fetch an unpinned executable
+# outside the lockfile's review, which is the opposite of "no secrets in
+# layers, pinned digests" (CLAUDE.md, Docker). `apt` runs as root and the image
+# returns to `node` immediately afterwards; the lists are removed in the same
+# layer so they are not in the image at all.
+USER root
+RUN --mount=type=cache,id=apt-cache,target=/var/cache/apt,sharing=locked     --mount=type=cache,id=apt-lib,target=/var/lib/apt,sharing=locked     apt-get update     && apt-get install --no-install-recommends -y ffmpeg     && rm -rf /var/lib/apt/lists/*
+USER node
+
 # No HTTP surface yet, so there is nothing truthful to probe: a HEALTHCHECK that
 # always passes is worse than none, because it reports health it never checked.
 # The prompts that give these roles work (P07 onward, P09, P21) give them a

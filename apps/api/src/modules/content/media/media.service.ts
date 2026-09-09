@@ -194,7 +194,9 @@ export class MediaService {
       // The original is already in the bucket; a file we cannot render is a
       // file we will not keep.
       await this.storage.deleteObject('private', input.objectKey).catch(() => undefined);
-      throw error instanceof ImageDecodeError ? error : new ImageDecodeError(String(error), 'undecodable');
+      throw error instanceof ImageDecodeError
+        ? error
+        : new ImageDecodeError(String(error), 'undecodable');
     }
 
     // 6b. Every variant, privately. Promotion to the CDN is a later, separate step.
@@ -586,4 +588,3 @@ async function hashFile(path: string): Promise<string> {
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
   return hash.digest('hex');
 }
-

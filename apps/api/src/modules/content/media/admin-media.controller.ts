@@ -89,7 +89,9 @@ export class AdminMediaController {
       query.offset ?? 0,
     );
     return {
-      items: (await Promise.all(rows.map(async (row) => this.gallery.view(row)))) as MediaResponse[],
+      items: (await Promise.all(
+        rows.map(async (row) => this.gallery.view(row)),
+      )) as MediaResponse[],
       total,
     };
   }

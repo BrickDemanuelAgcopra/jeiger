@@ -749,7 +749,10 @@ const mediaKeys = [
   }),
   define({
     key: 'media.image_formats',
-    schema: z.array(z.enum(['webp', 'avif'])).min(1).max(2),
+    schema: z
+      .array(z.enum(['webp', 'avif']))
+      .min(1)
+      .max(2),
     default: ['webp'],
     scope: 'global',
     source:
@@ -810,7 +813,8 @@ const mediaKeys = [
     default: 720,
     scope: 'global',
     source: 'P17 prompt ("config-capped duration/bitrate") — ADR-024 working default',
-    description: 'Tallest transcoded video output. Taller sources are scaled down; shorter are left alone.',
+    description:
+      'Tallest transcoded video output. Taller sources are scaled down; shorter are left alone.',
   }),
   define({
     key: 'media.video_max_bitrate_kbps',

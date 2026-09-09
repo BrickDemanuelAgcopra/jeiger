@@ -26,7 +26,12 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { MediaOwnerType, MediaVariant, MediaVariantLink, MediaVariants } from '@jeiger/contracts';
+import type {
+  MediaOwnerType,
+  MediaVariant,
+  MediaVariantLink,
+  MediaVariants,
+} from '@jeiger/contracts';
 
 import { StorageService } from '../../../infra/storage/storage.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';

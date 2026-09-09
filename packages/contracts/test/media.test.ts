@@ -90,9 +90,9 @@ describe('a variant', () => {
   });
 
   it('allows a duration only where one makes sense', () => {
-    expect(MediaVariantSchema.parse({ ...variant, name: 'mp4', durationSeconds: 12.5 })).toMatchObject(
-      { durationSeconds: 12.5 },
-    );
+    expect(
+      MediaVariantSchema.parse({ ...variant, name: 'mp4', durationSeconds: 12.5 }),
+    ).toMatchObject({ durationSeconds: 12.5 });
   });
 
   it('refuses a zero-sized image, which would be a produced file that is not there', () => {
@@ -167,8 +167,9 @@ describe('the upload payload', () => {
     // `kind`, `mimeType` and `size` are conclusions the server reaches from the
     // bytes; `.strict()` is what makes sending one an error rather than a lie
     // the pipeline might one day read.
-    expect(MediaUploadSchema.safeParse({ ownerType: 'profile', ownerId: ID, kind: 'image' }).success)
-      .toBe(false);
+    expect(
+      MediaUploadSchema.safeParse({ ownerType: 'profile', ownerId: ID, kind: 'image' }).success,
+    ).toBe(false);
   });
 
   it('rejects a caption past the column length', () => {
@@ -219,7 +220,9 @@ describe('a moderator’s decision', () => {
     // An accusation with no reason cannot be appealed.
     expect(MediaDecisionSchema.safeParse({ status: 'rejected' }).success).toBe(false);
     expect(MediaDecisionSchema.safeParse({ status: 'rejected', note: '   ' }).success).toBe(false);
-    expect(MediaDecisionSchema.safeParse({ status: 'rejected', note: 'Nudity.' }).success).toBe(true);
+    expect(MediaDecisionSchema.safeParse({ status: 'rejected', note: 'Nudity.' }).success).toBe(
+      true,
+    );
   });
 
   it('does not require a note to approve', () => {

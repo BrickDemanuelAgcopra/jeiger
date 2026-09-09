@@ -65,10 +65,7 @@ import type { MediaView } from '@jeiger/contracts';
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
-import {
-  GalleryNotVisibleError,
-  GalleryService,
-} from './gallery.service.js';
+import { GalleryNotVisibleError, GalleryService } from './gallery.service.js';
 import {
   MediaIdParamDto,
   MediaReportDto,

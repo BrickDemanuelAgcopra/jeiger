@@ -93,7 +93,6 @@ export function parseProbe(stdout: string): VideoFacts {
     width,
     height,
     videoCodec: video.codec_name ?? null,
-    audioCodec:
-      parsed.streams?.find((stream) => stream.codec_type === 'audio')?.codec_name ?? null,
+    audioCodec: parsed.streams?.find((stream) => stream.codec_type === 'audio')?.codec_name ?? null,
   };
 }

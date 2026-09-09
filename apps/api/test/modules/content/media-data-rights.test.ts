@@ -115,7 +115,12 @@ describe('erasure', () => {
     h.contributor.onModuleInit();
     const mine = item({ ownerId: USER });
     h.store.rows.push(mine);
-    h.store.reports.push({ mediaId: mine.id, reporterId: OTHER, reason: 'spam', createdAt: new Date() });
+    h.store.reports.push({
+      mediaId: mine.id,
+      reporterId: OTHER,
+      reason: 'spam',
+      createdAt: new Date(),
+    });
     await stage(h.storage, mine);
 
     const [result] = await h.registry.eraseAll(USER);
@@ -150,7 +155,12 @@ describe('erasure', () => {
     h.contributor.onModuleInit();
     const someoneElses = item({ ownerId: OTHER, uploadedBy: OTHER });
     h.store.rows.push(someoneElses);
-    h.store.reports.push({ mediaId: someoneElses.id, reporterId: USER, reason: 'nudity', createdAt: new Date() });
+    h.store.reports.push({
+      mediaId: someoneElses.id,
+      reporterId: USER,
+      reason: 'nudity',
+      createdAt: new Date(),
+    });
 
     const [result] = await h.registry.eraseAll(USER);
 

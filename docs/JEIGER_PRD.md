@@ -722,9 +722,27 @@ Add/claim business → verify → add products → mark "available as venue" wit
    the fields that express taste or intent — never a demographic one, and deliberately never ethnicity.
    **Still open:** the premium set and the required set.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023)
+44. Feature map §17 gives the Super Admin "labels" for photos and videos and names **not one label**.
+    Is the label vocabulary a fixed list (a content catalogue, like report reasons), a per-category one,
+    or free text an uploader types? *(Raised by TASK-017 while implementing `modules/content/media`.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39) and `docs/adr/ADR-023-taxonomy-and-catalogs.md` (questions 40–43); keys are the PDD §21 configuration keys.
+45. Feature map §17 lists "popular photos" with "Ranking, UI config" in the Super Admin column, and no
+    document states a **weighting**. What signals rank a photo — views, likes, recency, the reviewer's
+    reputation — and in what proportion? *(Raised by TASK-017. Related to question 8's rule that a
+    ranking weight gets no default.)*
+
+46. Feature map §2 puts profile media behind the viewer and §17 gives the same table one "CDN/storage"
+    row for every entity. **Is a profile photo ever public** — servable from a CDN URL to a logged-out
+    visitor — or is every one of them always behind a short-TTL signed URL? The dating surfaces (§15)
+    imply the second; a public profile page would imply the first. *(Raised by TASK-017.)*
+
+47. MED-1's moderation half is AI (P85). Until those detectors exist, **should an uploaded photo be
+    visible immediately or wait for a human?** Feature map §17 gives the Super Admin a "Moderation queue"
+    and states no posture. *(Raised by TASK-017.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39) and `docs/adr/ADR-023-taxonomy-and-catalogs.md` (questions 40–43) and `docs/adr/ADR-024-media-pipeline-and-moderation.md` (questions 44–47); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -776,6 +794,10 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 41 | **Nothing is seeded.** Thirty `profile_fields`, eleven `attribute_groups` and nine catalogue *names* are code; every item in them is administrator content, like notification copy. Several of these lists are decisions a jurisdiction may constrain. **Still open:** every item. | `/admin/catalogs`, `/admin/profile-fields`, `/admin/attribute-groups` + ADR-023 |
 | 42 | **Canada.** `region_rules_json` speaks ISO-3166-1 alpha-2 and so does every other regional rule in the platform; one administrator edit changes it if California was meant. | `profile_fields.region_rules_json` (`opening_moves`) + ADR-023 |
 | 43 | **`premium` false everywhere, `required` on `birthdate` alone**, on the question-33 precedent; `filterable` derived from the field's type and `rec_signal` never set on a demographic field. **Still open:** the premium and required sets. | `PROFILE_FIELDS` (`packages/contracts/src/profile-fields.ts`) + ADR-023 |
+| 44 | **Free label keys, and no list at all.** `MediaLabelSchema` accepts a lowercase key of at most 60 characters and nothing validates it against a vocabulary, because inventing one would ship a product decision. The wire shape does not change when a catalogue arrives — a later prompt binds this to `catalog_items` the way P25 binds report reasons. **Still open:** the vocabulary. | `MediaLabelSchema` (`packages/contracts/src/media.ts`) + ADR-024 |
+| 45 | **Views, then recency, over a configurable window.** `media.popular_window_days = 30`; the ordering is `view_count DESC, created_at DESC`, and `view_count` is incremented by an explicit call from the full-screen viewer rather than by every gallery read. No weight is invented: a weighting is a ranking decision, and question 8's rule gives those no default. **Still open:** the signals and their proportions. | `media.popular_window_days`; `MediaStore.popular` + ADR-024 |
+| 46 | **Never public.** `media.public_owner_types` defaults to business, product, group, event and review — profile is absent, so a profile photo is only ever served through a short-TTL signed URL. One config write reverses it, and P18's own privacy rules will replace `ProfileMediaOwnerContributor` regardless. The asymmetry is deliberate: the cost of being wrong this way is a slower page; the other way it is a dating photo served to someone the user blocked. | `media.public_owner_types` + ADR-024 |
+| 47 | **Visible immediately, with one switch that reverses it.** `moderation.media_review_required = false`: the rules-only pass approves anything it has no deterministic rule against, because with no detectors a queue every upload enters is a product that does not work rather than one that is safe. The console can still reject anything and a report still routes to Trust & Safety. `true` holds every item for a human. | `moderation.media_review_required` + ADR-024 |
 
 Superseding one of these is a config write plus an amendment to the ADR that records it — the question stays in this section with its resolution.
 

@@ -17,7 +17,11 @@ import { bigintAsNumber } from '../../../src/modules/content/media/entities/medi
 import { MediaEvents } from '../../../src/modules/content/media/media.events.js';
 import { MediaOwnerRegistry } from '../../../src/modules/content/media/owners/media-owner.registry.js';
 import { ProfileMediaOwnerContributor } from '../../../src/modules/content/media/owners/profile-owner.contributor.js';
-import { mediaPrefix, originalKey, variantKey } from '../../../src/modules/content/media/storage-keys.js';
+import {
+  mediaPrefix,
+  originalKey,
+  variantKey,
+} from '../../../src/modules/content/media/storage-keys.js';
 import { FfmpegError, run } from '../../../src/modules/content/media/transcode/ffmpeg.js';
 import type { Principal } from '../../../src/modules/identity/identity.types.js';
 import { FakeEventBus } from './support/fakes.js';
@@ -237,9 +241,9 @@ describe('the ffmpeg spawn wrapper', () => {
   });
 
   it('returns stdout on success', async () => {
-    await expect(
-      run(process.execPath, ['-e', 'process.stdout.write("ok")'], 10_000),
-    ).resolves.toBe('ok');
+    await expect(run(process.execPath, ['-e', 'process.stdout.write("ok")'], 10_000)).resolves.toBe(
+      'ok',
+    );
   });
 
   it('kills a process that outruns its timeout', async () => {
@@ -273,7 +277,9 @@ describe('the bigint columns', () => {
     // that matter.
     expect(bigintAsNumber.from('9')).toBe(9);
     expect(bigintAsNumber.from('10')).toBe(10);
-    expect((bigintAsNumber.from('9') as number) > (bigintAsNumber.from('10') as number)).toBe(false);
+    expect((bigintAsNumber.from('9') as number) > (bigintAsNumber.from('10') as number)).toBe(
+      false,
+    );
   });
 
   it('passes a number through untouched, and keeps null null', () => {

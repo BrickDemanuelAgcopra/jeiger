@@ -94,10 +94,7 @@ export class TranscodeService {
     }
   }
 
-  private async transcodeInto(
-    row: MediaRow,
-    scratch: string,
-  ): Promise<'transcoded' | 'rejected'> {
+  private async transcodeInto(row: MediaRow, scratch: string): Promise<'transcoded' | 'rejected'> {
     const inputPath = join(scratch, 'source');
     const outputPath = join(scratch, 'output.mp4');
     const posterPath = join(scratch, 'poster.webp');

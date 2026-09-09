@@ -14,7 +14,12 @@ import type { BucketKind } from '../../../infra/storage/storage.types.js';
 
 /** The `StorageService` methods this module uses, and no others. */
 export interface MediaObjectStore {
-  putObject(kind: BucketKind, key: string, body: Buffer | string, contentType: string): Promise<void>;
+  putObject(
+    kind: BucketKind,
+    key: string,
+    body: Buffer | string,
+    contentType: string,
+  ): Promise<void>;
   copyObject(
     from: { kind: BucketKind; key: string },
     to: { kind: BucketKind; key: string },

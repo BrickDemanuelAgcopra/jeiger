@@ -302,9 +302,9 @@ describe('reordering', () => {
     const b = item({ position: 1 });
     h.store.rows.push(a, b);
 
-    await expect(
-      h.media.reorder(principal(OWNER), 'business', OWNER, [a.id]),
-    ).rejects.toThrow(MediaReorderMismatchError);
+    await expect(h.media.reorder(principal(OWNER), 'business', OWNER, [a.id])).rejects.toThrow(
+      MediaReorderMismatchError,
+    );
     expect([a.position, b.position]).toEqual([0, 1]);
   });
 
@@ -324,7 +324,12 @@ describe('deleting', () => {
     const h = harness();
     const one = item({ published: true });
     h.store.rows.push(one);
-    h.store.reports.push({ mediaId: one.id, reporterId: STRANGER, reason: 'spam', createdAt: new Date() });
+    h.store.reports.push({
+      mediaId: one.id,
+      reporterId: STRANGER,
+      reason: 'spam',
+      createdAt: new Date(),
+    });
     for (const key of [one.variants.thumb!.key, one.originalKey]) {
       await h.storage.putObject('private', key, Buffer.from('b'), 'image/webp');
       await h.storage.putObject('public', key, Buffer.from('b'), 'image/webp');

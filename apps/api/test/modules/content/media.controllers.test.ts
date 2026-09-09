@@ -101,7 +101,9 @@ function validate<T extends object>(dto: new () => T, payload: unknown): string[
   return validateSync(plainToInstance(dto, payload), {
     whitelist: true,
     forbidNonWhitelisted: true,
-  }).flatMap((error) => Object.keys(error.constraints ?? {}).map((rule) => `${error.property}:${rule}`));
+  }).flatMap((error) =>
+    Object.keys(error.constraints ?? {}).map((rule) => `${error.property}:${rule}`),
+  );
 }
 
 describe('the upload DTO', () => {
@@ -121,9 +123,9 @@ describe('the upload DTO', () => {
     // `kind`, `mimeType`, `width` — every one is a fact about the bytes, and
     // every fact about the bytes is read from the bytes. `forbidNonWhitelisted`
     // is what makes an attempt to send one a 400 rather than a silent no-op.
-    expect(validate(MediaUploadDto, { ownerType: 'profile', ownerId: OWNER, kind: 'image' })).toEqual(
-      ['kind:whitelistValidation'],
-    );
+    expect(
+      validate(MediaUploadDto, { ownerType: 'profile', ownerId: OWNER, kind: 'image' }),
+    ).toEqual(['kind:whitelistValidation']);
   });
 
   it('rejects an owner type outside the closed set', () => {
@@ -133,8 +135,9 @@ describe('the upload DTO', () => {
   });
 
   it('rejects a label that is not a key', () => {
-    expect(validate(MediaUploadDto, { ownerType: 'profile', ownerId: OWNER, label: 'Not A Key' }))
-      .toContain('label:matches');
+    expect(
+      validate(MediaUploadDto, { ownerType: 'profile', ownerId: OWNER, label: 'Not A Key' }),
+    ).toContain('label:matches');
   });
 });
 

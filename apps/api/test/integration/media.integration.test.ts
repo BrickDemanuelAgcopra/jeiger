@@ -159,9 +159,9 @@ describe('the media tables', () => {
     });
 
     it('refuses a zero-byte upload', async () => {
-      await expect(
-        media.save(media.create({ ...newMedia({ byteSize: 0 }) })),
-      ).rejects.toThrow(/byte_size_check/u);
+      await expect(media.save(media.create({ ...newMedia({ byteSize: 0 }) }))).rejects.toThrow(
+        /byte_size_check/u,
+      );
     });
   });
 
@@ -178,9 +178,9 @@ describe('the media tables', () => {
     it('refuses two items at one position', async () => {
       await store.insertAtEnd(newMedia());
 
-      await expect(
-        media.save(media.create({ ...newMedia(), position: 0 })),
-      ).rejects.toThrow(/media_owner_position_key/u);
+      await expect(media.save(media.create({ ...newMedia(), position: 0 }))).rejects.toThrow(
+        /media_owner_position_key/u,
+      );
     });
 
     it('lets two items swap, which is what the two-pass reorder is for', async () => {
@@ -203,11 +203,7 @@ describe('the media tables', () => {
         items.push(await store.insertAtEnd(newMedia()));
       }
 
-      await store.reorder(
-        'business',
-        OWNER,
-        items.map((row) => row.id).toReversed(),
-      );
+      await store.reorder('business', OWNER, items.map((row) => row.id).toReversed());
 
       const rows = await store.gallery({ ownerType: 'business', ownerId: OWNER, limit: 10 });
       expect(rows.map((row) => row.id)).toEqual(items.map((row) => row.id).toReversed());
@@ -256,12 +252,7 @@ describe('the media tables', () => {
       await store.recordView(busy.id);
       await store.recordView(busy.id);
 
-      const ranked = await store.popular(
-        'business',
-        OWNER,
-        new Date(Date.now() - 60_000),
-        10,
-      );
+      const ranked = await store.popular('business', OWNER, new Date(Date.now() - 60_000), 10);
 
       expect(ranked.map((row) => row.id)).toEqual([busy.id, quiet.id]);
     });

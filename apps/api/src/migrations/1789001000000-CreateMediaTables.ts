@@ -42,7 +42,12 @@
 
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-import { BEFORE_AFTER_ROLES, MEDIA_KINDS, MEDIA_OWNER_TYPES, MEDIA_STATUSES } from '@jeiger/contracts';
+import {
+  BEFORE_AFTER_ROLES,
+  MEDIA_KINDS,
+  MEDIA_OWNER_TYPES,
+  MEDIA_STATUSES,
+} from '@jeiger/contracts';
 
 /** `'image', 'video'` — written from the catalogue so the two cannot drift. */
 const list = (values: readonly string[]): string => values.map((value) => `'${value}'`).join(', ');
@@ -137,7 +142,9 @@ export class CreateMediaTables1789001000000 implements MigrationInterface {
     `);
     await queryRunner.query(`CREATE INDEX media_reports_created_idx ON media_reports (created_at)`);
     // "Everything this person reported" — the erasure sweep.
-    await queryRunner.query(`CREATE INDEX media_reports_reporter_idx ON media_reports (reporter_id)`);
+    await queryRunner.query(
+      `CREATE INDEX media_reports_reporter_idx ON media_reports (reporter_id)`,
+    );
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {

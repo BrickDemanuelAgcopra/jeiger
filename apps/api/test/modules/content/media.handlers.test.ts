@@ -186,9 +186,9 @@ describe('POST /media/:id/view', () => {
 
     // The visibility check runs first: an item nobody may see must not be
     // countable either, or a ranking is trivially inflatable.
-    await expect(
-      h.media.recordView(principal(STRANGER), { id: MEDIA }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(h.media.recordView(principal(STRANGER), { id: MEDIA })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(row.viewCount).toBe(0);
   });
 });
@@ -198,9 +198,9 @@ describe('PATCH /media/:id', () => {
     const h = harness();
     h.store.rows.push(item());
 
-    await expect(
-      h.media.update(principal(OWNER), { id: MEDIA }, {}),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(h.media.update(principal(OWNER), { id: MEDIA }, {})).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 
   it('applies a caption change and announces it', async () => {

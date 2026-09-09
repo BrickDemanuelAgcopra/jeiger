@@ -135,15 +135,9 @@ describe('a signed URL', () => {
     // Against the real presigner, not a fake: a bound that exists only in a
     // mock bounds nothing. `media.signed_url_ttl_seconds` is schema-capped at
     // 3600, and `StorageService` clamps independently — this asserts the clamp.
-    const url = await realStorage().signedGetUrl(
-      'private',
-      'media/profile/x/y/thumb.webp',
-      86_400,
-    );
+    const url = await realStorage().signedGetUrl('private', 'media/profile/x/y/thumb.webp', 86_400);
 
-    expect(Number(new URL(url).searchParams.get('X-Amz-Expires'))).toBe(
-      MAX_SIGNED_URL_TTL_SECONDS,
-    );
+    expect(Number(new URL(url).searchParams.get('X-Amz-Expires'))).toBe(MAX_SIGNED_URL_TTL_SECONDS);
   });
 
   it('is a signed GET against the private bucket', async () => {

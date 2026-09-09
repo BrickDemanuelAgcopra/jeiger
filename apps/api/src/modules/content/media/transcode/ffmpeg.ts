@@ -86,7 +86,9 @@ export async function run(
     child.on('close', (code) => {
       clearTimeout(timer);
       if (timedOut) {
-        reject(new FfmpegError(`"${binary}" exceeded ${timeoutMs}ms and was killed.`, code, stderr));
+        reject(
+          new FfmpegError(`"${binary}" exceeded ${timeoutMs}ms and was killed.`, code, stderr),
+        );
         return;
       }
       if (code !== 0) {

@@ -11,7 +11,7 @@
   },
   {
     "name": "api-worker",
-    "description": "BullMQ processors for the domain modules' background work.",
+    "description": "BullMQ processors for the domain modules' background work. The only image with ffmpeg: it transcodes uploaded video (MED-1).",
     "dockerfile": "infra/docker/api.Dockerfile",
     "target": "api-worker",
     "buildArgs": {},

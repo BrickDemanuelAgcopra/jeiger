@@ -80,9 +80,7 @@ interface Harness {
   readonly scratch: string;
 }
 
-async function harness(
-  overrides: { moderation?: ModerationPipeline } = {},
-): Promise<Harness> {
+async function harness(overrides: { moderation?: ModerationPipeline } = {}): Promise<Harness> {
   const storage = new FakeStorage();
   const store = new FakeMediaStore();
   const queue = new FakeQueue();

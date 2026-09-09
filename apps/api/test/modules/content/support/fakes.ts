@@ -17,7 +17,10 @@ import type { MediaKind, MediaOwnerType, MediaStatus, MediaVariants } from '@jei
 
 import type { BucketKind } from '../../../../src/infra/storage/storage.types.js';
 import type { MediaRow } from '../../../../src/modules/content/media/entities/media.entity.js';
-import { MediaNotFoundError, type NewMedia } from '../../../../src/modules/content/media/media.store.js';
+import {
+  MediaNotFoundError,
+  type NewMedia,
+} from '../../../../src/modules/content/media/media.store.js';
 import type {
   TranscodeRequest,
   TranscodeResult,
