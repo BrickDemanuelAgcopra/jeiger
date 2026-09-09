@@ -44,8 +44,10 @@ import { InboxItemRow } from '../../modules/notification/entities/inbox-item.ent
 import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
 import { NotificationTemplate } from '../../modules/notification/entities/notification-template.entity.js';
 import { SuppressionEntry } from '../../modules/notification/entities/suppression-entry.entity.js';
+import { ProfileFieldValueRow } from '../../modules/profile/entities/profile-field-value.entity.js';
 import { ProfileFieldRow } from '../../modules/profile/entities/profile-field.entity.js';
 import { Profile } from '../../modules/profile/entities/profile.entity.js';
+import { UserBadgeRow } from '../../modules/profile/entities/user-badge.entity.js';
 import { AttributeGroupRow } from '../../modules/taxonomy/entities/attribute-group.entity.js';
 import { AttributeOptionRow } from '../../modules/taxonomy/entities/attribute-option.entity.js';
 import { AttributeRow } from '../../modules/taxonomy/entities/attribute.entity.js';
@@ -89,6 +91,8 @@ export const ENTITIES = [
   DataRequest,
   Profile,
   ProfileFieldRow,
+  ProfileFieldValueRow,
+  UserBadgeRow,
   CategoryRow,
   TopicRow,
   TopicAssignmentRow,
