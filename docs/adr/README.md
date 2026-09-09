@@ -28,6 +28,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-023](ADR-023-taxonomy-and-catalogs.md)            | One kinded category tree, a merge that preserves references, category-scoped eligibility, empty catalogues    | Accepted |
 | [ADR-024](ADR-024-media-pipeline-and-moderation.md)    | Magic-byte ingest, re-encode over inspection, publication as a promotion, a moderation seam with no detectors | Accepted |
 | [ADR-025](ADR-025-profile-privacy-and-completion.md)   | Columns vs catalogue, derived sensitivity, field-level privacy, a completion engine that weighs nothing       | Accepted |
+| [ADR-026](ADR-026-business-listings-and-hours.md)      | An hours engine on `Intl`, one queue for seven flows, empty-by-design vocabularies, erasure that unclaims     | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 

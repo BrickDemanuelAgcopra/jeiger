@@ -782,9 +782,52 @@ Add/claim business → verify → add products → mark "available as venue" wit
     nothing answers. The DM control is enforced by `modules/social` (P24), which knows what a friend
     is; this module only stores the setting.)*
 
-### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024)
+53. Feature map §7 gives the Super Admin "Business Highlights" with "highlight definitions" in its
+    column and names **not one highlight**. What is the vocabulary, and is it global, per region or
+    per category? *(Raised by TASK-019 while implementing `modules/business`. Working answer in
+    ADR-026: `business.highlight_keys` is catalogued with an **empty** default, so the column, the
+    editor and the `@Requires('highlights')` gate are all real and nothing is selectable until an
+    administrator writes the list. Seeding "Free Wi-Fi" would be inventing a product decision and
+    then enforcing it.)*
 
-Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39) and `docs/adr/ADR-023-taxonomy-and-catalogs.md` (questions 40–43) and `docs/adr/ADR-024-media-pipeline-and-moderation.md` (questions 44–47) and `docs/adr/ADR-025-profile-privacy-and-completion.md` (questions 48–52); keys are the PDD §21 configuration keys.
+54. Feature map §7's fourth badge is a "response-quality badge" with "AI scoring" in the Super Admin
+    column, and no document says what a response quality **is** — reply rate, median reply time,
+    both, or something a model produces. *(Raised by TASK-019. Working answer in ADR-026: the badge
+    is derived from a reply rate and a median reply time against `business.response_quality`, and
+    **both inputs are P24's business inbox**. Until P24 measures either, both are absent and the
+    badge is never awarded — not defaulted to zero, which would withhold it from everybody, nor to a
+    hundred, which would award it to everybody.)*
+
+55. Feature map §8 names a "duplicate-detection engine" over "name+geo+phone similarity" and gives
+    no thresholds, no weighting and no statement of what happens at each score. *(Raised by
+    TASK-019. Working answer in ADR-026: `business.duplicate_thresholds` with four numbers
+    (`0.85` name similarity, `150 m`, `0.9` auto-reject, `0.6` review), a phone match scoring
+    `1` outright, and name conjoined with proximity rather than added to it. These have a default —
+    unlike question 8's weights — because the consequence of getting them wrong is a queue item
+    rather than a wrong charge, and both errors are recoverable.)*
+
+56. Feature map §8's last row is "Major change, rebranding, relocation" with "**New-listing vs
+    existing decision**" in the Super Admin column, and no document says who decides or on what
+    grounds. *(Raised by TASK-019. Working answer in ADR-026: the business states a
+    `preferredOutcome` and the administrator's `outcome` on the decision **overrides** it — two
+    fields, because they are two opinions and collapsing them would lose the fact that the business
+    asked for one thing and got the other. A new listing closes the old one **permanently** rather
+    than removing it, so somebody searching the former name finds out what happened. **Still open:**
+    the grounds.)*
+
+57. `ADR-016` makes **only the Account family** transactional, so a business-family template obeys
+    the recipient's category preference. Feature map §8's "email verify" is a business-family
+    template whose link an add-a-business or claim submission cannot proceed without — so a
+    submitter who has muted business email cannot complete a submission. **Should a
+    proof-of-address template be transactional regardless of family?** *(Raised by TASK-019.
+    Working answer in ADR-026: **no change**, because widening the transactional rule is a bigger
+    decision than one prompt should take. `business.submission_verify` is non-transactional; the
+    refusal is a `notification_log` row, the submission stays unverified, and `POST
+    /businesses/submissions/:id/resend` is the recovery.)*
+
+### 12.1 Working defaults (ADR-009, ADR-010, ADR-012, ADR-014, ADR-015, ADR-016, ADR-017, ADR-018, ADR-019, ADR-020, ADR-021, ADR-022, ADR-023, ADR-024, ADR-025, ADR-026)
+
+Each question above has an interim answer so implementation is not blocked. Every default is **configuration, not code**, so product or legal can reverse any of them without a deploy. Recorded in `docs/adr/ADR-009.md` (questions 1–7), `docs/adr/ADR-014-central-settings.md` (questions 8–9), `docs/adr/ADR-010.md` (question 10), `docs/adr/ADR-012-design-system.md` (question 11), `docs/adr/ADR-015-feature-flags.md` (questions 12–13), `docs/adr/ADR-016-notification-engine.md` (questions 14–16), `docs/adr/ADR-017-identity-and-sessions.md` (questions 17–18) `docs/adr/ADR-018-phone-oidc-and-modes.md` (questions 19–23) `docs/adr/ADR-019-account-security-and-data-rights.md` (questions 24–26) and `docs/adr/ADR-012-design-system.md` §5 (questions 27–29), `docs/adr/ADR-020-rbac-and-impersonation.md` (questions 30–32) and `docs/adr/ADR-021-entitlements-and-quotas.md` (questions 33–35) and `docs/adr/ADR-022-geo-hierarchy-and-providers.md` (questions 36–39) and `docs/adr/ADR-023-taxonomy-and-catalogs.md` (questions 40–43) and `docs/adr/ADR-024-media-pipeline-and-moderation.md` (questions 44–47) and `docs/adr/ADR-025-profile-privacy-and-completion.md` (questions 48–52) and `docs/adr/ADR-026-business-listings-and-hours.md` (questions 53–57); keys are the PDD §21 configuration keys.
 
 | # | Working default | Config key / mechanism |
 |---|---|---|
@@ -826,6 +869,11 @@ Each question above has an interim answer so implementation is not blocked. Ever
 | 50 | **No refresh, and nothing to revoke.** The artists are read once and both Spotify tokens are discarded, so there is no credential to keep current or withdraw; re-connecting is the refresh. **Still open:** whether the list should stay current on its own. | `spotify.integration` + ADR-025 |
 | 51 | **Signed-in accounts only.** The profile carries dating answers and no document says a logged-out visitor may read one, so the irreversible direction is not shipped. Opening it is one decorator away. | `GET /profiles/:userId` + ADR-025 |
 | 52 | **Three audiences, not four.** `ViewerRelation` is exactly what `profile_field_values.visibility` can express; the four-way DM control is a *setting* this module stores and `modules/social` (P24) enforces. | `VIEWER_RELATIONS`, `DM_CONTROLS` + ADR-025 |
+| 53 | **Empty, and that is the answer rather than the absence of one.** `business.highlight_keys` defaults to `[]`: the feature is live and nothing is selectable until an administrator defines the vocabulary. On a fresh platform the only legal write is the empty list. **Still open:** the vocabulary and its scope. | `business.highlight_keys` + ADR-026 |
+| 54 | **Thresholds now, inputs at P24.** `business.response_quality` holds a reply rate and a median reply time; the business inbox that measures them is P24. Absent inputs mean an absent badge. **Still open:** whether "AI scoring" means something other than these two numbers. | `business.response_quality` + ADR-026 |
+| 55 | **Four numbers, name conjoined with proximity, phone decisive.** `{nameSimilarity: 0.85, distanceM: 150, autoRejectScore: 0.9, reviewScore: 0.6}`; a shared phone scores 1 and refuses outright; a name-only match reaches review and never an automatic refusal. | `business.duplicate_thresholds` + ADR-026 |
+| 56 | **The administrator decides, and overrides what the business asked for.** `preferredOutcome` on the submission, `outcome` on the decision. A new listing permanently closes the old one rather than removing it. **Still open:** the grounds for the call. | `business_submissions.outcome`; `SubmissionDecision` + ADR-026 |
+| 57 | **No change: only the Account family is transactional.** `business.submission_verify` obeys the recipient’s preference like every other business template; a suppressed or opted-out send is a `notification_log` row and the resend endpoint is the recovery. | `NOTIFICATION_TEMPLATES` + ADR-016, ADR-026 |
 
 | 30 | **Derived, and only where the key's audience is exclusively `business`.** Each permission carries `gates: FeatureKey[]`, populated for the ten dashboard capabilities a named team member exercises (`ads.campaigns`, `masonry.featured.buy`, `portfolio`, `raq`, `reservations`, `kiosk`, `receptionist`, `menu_vision`, `licenses`, `highlights`) and empty everywhere else. `can()` step 5 allows any key no permission gates, and holding **any one** gating permission is enough. | `PERMISSIONS[].gates` (`packages/contracts/src/rbac.ts`) + ADR-020 |
 | 31 | **`geo`, and the age fails closed until P18.** An age restriction is a pre-plan availability rule, which is what the client renders `geo` as — hide the control rather than offer an upgrade. `eligibility_rules` ships **empty**, a `deny` rule wins over an `allow` one, and a `deny` rule whose dimension the caller cannot answer still denies. | `eligibility_rules`; `GeoEligibilityRegistry` + ADR-020 |
