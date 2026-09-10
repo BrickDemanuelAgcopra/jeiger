@@ -155,6 +155,45 @@ export class FakeBusinessStore {
     return this.pins.get(id) ?? null;
   }
 
+  /* ------------------------------------------- P21's batch reads and walk */
+
+  async findManyWithPins(
+    ids: readonly string[],
+  ): Promise<
+    Map<string, { row: BusinessRow; coordinates: { latitude: number; longitude: number } | null }>
+  > {
+    const found = new Map<
+      string,
+      { row: BusinessRow; coordinates: { latitude: number; longitude: number } | null }
+    >();
+    for (const id of ids) {
+      const row = this.businesses.get(id);
+      if (row !== undefined) found.set(id, { row, coordinates: this.pins.get(id) ?? null });
+    }
+    return found;
+  }
+
+  async categoriesForMany(businessIds: readonly string[]): Promise<BusinessCategoryRow[]> {
+    return businessIds.flatMap((id) => this.categories.get(id) ?? []);
+  }
+
+  async attributesForMany(
+    businessIds: readonly string[],
+  ): Promise<{ businessId: string; attributeId: string; value: unknown }[]> {
+    return businessIds.flatMap((id) =>
+      (this.attributes.get(id) ?? []).map((answer) =>
+        Object.assign({ businessId: id }, answer),
+      ),
+    );
+  }
+
+  /** Ordered by id, as the keyset walk is — a stable order is what the sweep needs. */
+  async scanIds(after: string | null, limit: number): Promise<string[]> {
+    const all = [...this.businesses.keys()].toSorted();
+    const start = after === null ? 0 : all.findIndex((id) => id > after);
+    return start === -1 ? [] : all.slice(start, start + limit);
+  }
+
   async setCoordinates(
     id: string,
     coordinates: { latitude: number; longitude: number } | null,
@@ -515,12 +554,14 @@ export class FakeLocationService {
     private readonly timezone: string | null = 'Europe/London',
   ) {}
 
-  async ancestors(id: string): Promise<{ id: string; kind: string; code: string | null }[]> {
+  async ancestors(
+    id: string,
+  ): Promise<{ id: string; kind: string; code: string | null; name: string }[]> {
     return this.country === null
-      ? [{ id, kind: 'city', code: null }]
+      ? [{ id, kind: 'city', code: null, name: 'Springfield' }]
       : [
-          { id: 'country', kind: 'country', code: this.country },
-          { id, kind: 'city', code: null },
+          { id: 'country', kind: 'country', code: this.country, name: 'United Kingdom' },
+          { id, kind: 'city', code: null, name: 'London' },
         ];
   }
 

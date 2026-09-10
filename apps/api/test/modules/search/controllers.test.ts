@@ -1,0 +1,228 @@
+/**
+ * The two search controllers.
+ *
+ * `shapeQuery` is where a flat, linkable query string becomes the nested shape
+ * `SearchQuerySchema` validates, and a mistake in it is a filter silently not
+ * applied — the one class of bug a search cannot show you. The rest asserts the
+ * two things about the admin surface that `admin-routes.e2e.test.ts` sweeps for
+ * in aggregate but does not read individually: which permission each route
+ * names, and that a rebuild is enqueued rather than run.
+ */
+
+import 'reflect-metadata';
+
+import { describe, expect, it } from 'vitest';
+
+import { AdminSearchController } from '../../../src/modules/search/admin-search.controller.js';
+import { PERMISSIONS_KEY } from '../../../src/modules/config/rbac/roles.guard.js';
+import type { AuditService } from '../../../src/modules/config/audit.service.js';
+import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
+import type { QueueService } from '../../../src/infra/queue/queue.service.js';
+import type { SearchAnalyticsService } from '../../../src/modules/search/analytics/search-analytics.service.js';
+import type { FeaturedSlotService } from '../../../src/modules/search/featured/featured-slot.service.js';
+import { shapeQuery } from '../../../src/modules/search/search.controller.js';
+import type { SearchQueryDto } from '../../../src/modules/search/dto/search.dto.js';
+import { ACTOR } from './support/fakes.js';
+
+const dto = (over: Partial<SearchQueryDto> = {}): SearchQueryDto => over as SearchQueryDto;
+
+describe('shapeQuery', () => {
+  it('pairs latitude and longitude into a point, and needs both', () => {
+    expect(shapeQuery(dto({ lat: 51.5, lon: -0.12 })).near).toEqual({
+      latitude: 51.5,
+      longitude: -0.12,
+    });
+    // Half a point is not a point; the query is a valid filter-only browse.
+    expect(shapeQuery(dto({ lat: 51.5 }))).not.toHaveProperty('near');
+  });
+
+  it('needs all four edges for a viewport', () => {
+    expect(shapeQuery(dto({ north: 52, south: 51, east: 0, west: -1 })).bounds).toEqual({
+      north: 52,
+      south: 51,
+      east: 0,
+      west: -1,
+    });
+    expect(shapeQuery(dto({ north: 52, south: 51 }))).not.toHaveProperty('bounds');
+  });
+
+  it('reads "false" as false', () => {
+    // `@Type(() => Boolean)` maps `Boolean('false')` to `true`, so
+    // `?openNow=false` would mean "open now" — which is why the DTO declares a
+    // two-value string enum instead.
+    expect(shapeQuery(dto({ openNow: 'false' })).openNow).toBe(false);
+    expect(shapeQuery(dto({ openNow: 'true' })).openNow).toBe(true);
+    expect(shapeQuery(dto({ venueCapable: 'false' })).venueCapable).toBe(false);
+    expect(shapeQuery(dto({ hasMedia: 'false' })).hasMedia).toBe(false);
+  });
+
+  it('omits an absent field rather than setting it to undefined', () => {
+    // `SearchQuerySchema` is `.strict()` and its refinements distinguish
+    // "absent" from "present and undefined".
+    const shaped = shapeQuery(dto({ q: 'coffee' }));
+
+    expect(Object.keys(shaped)).toEqual(['q']);
+    expect('openNow' in shaped).toBe(false);
+  });
+
+  it('leaves the attribute parameters to the service', () => {
+    // They can only be read once the catalogue says what kind each one is.
+    expect(shapeQuery(dto({ attr: ['wifi:true'] }))).not.toHaveProperty('attributes');
+  });
+
+  it('carries every filter the DTO accepts', () => {
+    // A field added to the DTO and forgotten here is a filter a caller can send
+    // and nothing applies.
+    const shaped = shapeQuery(
+      dto({
+        q: 'coffee',
+        types: ['business'],
+        categoryIds: ['c1'],
+        topicIds: ['t1'],
+        locationId: 'loc-1',
+        radiusKm: 5,
+        priceLevels: [1],
+        minRating: 4,
+        badges: ['verified'],
+        dateFrom: '2026-09-10T00:00:00Z',
+        dateTo: '2026-09-11T00:00:00Z',
+        formats: ['online'],
+        timesOfDay: ['evening'],
+        sort: 'newest',
+        cursor: 'abc',
+        limit: 10,
+      }),
+    );
+
+    expect(Object.keys(shaped).toSorted()).toEqual(
+      [
+        'badges',
+        'categoryIds',
+        'cursor',
+        'dateFrom',
+        'dateTo',
+        'formats',
+        'limit',
+        'locationId',
+        'minRating',
+        'priceLevels',
+        'q',
+        'radiusKm',
+        'sort',
+        'timesOfDay',
+        'topicIds',
+        'types',
+      ].toSorted(),
+    );
+  });
+});
+
+/** The permission a handler declares, as `RolesGuard` reads it. */
+const permissionOn = (handler: keyof AdminSearchController): unknown =>
+  Reflect.getMetadata(PERMISSIONS_KEY, AdminSearchController.prototype[handler] as object);
+
+describe('AdminSearchController', () => {
+  it('gates every read on `permission.search.read`', () => {
+    // Non-mutating, so the Read-only Auditor and the Analytics role hold it by
+    // derivation.
+    for (const handler of ['settings', 'listSlots', 'searchAnalytics'] as const) {
+      expect(permissionOn(handler)).toEqual(['permission.search.read']);
+    }
+  });
+
+  it('gates every write on `permission.search.edit`', () => {
+    for (const handler of [
+      'updateSettings',
+      'createSlot',
+      'updateSlot',
+      'deleteSlot',
+      'reindex',
+    ] as const) {
+      expect(permissionOn(handler)).toEqual(['permission.search.edit']);
+    }
+  });
+
+  it('audits a rebuild before enqueuing it, and returns the job id', async () => {
+    // The opposite order would leave a rebuild running with nothing saying who
+    // asked for it.
+    const order: string[] = [];
+    const controller = new AdminSearchController(
+      {} as unknown as ConfigStore,
+      {} as unknown as FeaturedSlotService,
+      {} as unknown as SearchAnalyticsService,
+      {
+        add: async () => {
+          order.push('enqueue');
+          return { id: 'job-1' };
+        },
+      } as unknown as QueueService,
+      {
+        record: async () => {
+          order.push('audit');
+        },
+      } as unknown as AuditService,
+    );
+
+    const accepted = await controller.reindex(
+      { id: ACTOR } as never,
+      { indexes: ['business'], reason: 'synonyms changed' },
+    );
+
+    expect(order).toEqual(['audit', 'enqueue']);
+    expect(accepted).toEqual({ jobId: 'job-1', indexes: ['business'] });
+  });
+
+  it('refuses a settings write that names nothing', async () => {
+    const controller = new AdminSearchController(
+      {} as unknown as ConfigStore,
+      {} as unknown as FeaturedSlotService,
+      {} as unknown as SearchAnalyticsService,
+      {} as unknown as QueueService,
+      {} as unknown as AuditService,
+    );
+
+    await expect(controller.updateSettings({ id: ACTOR } as never, {})).rejects.toThrow(
+      /at least one setting/iu,
+    );
+  });
+
+  it('writes each named setting through the config module', async () => {
+    // One writer to `config`, so one audit action — the argument
+    // `AdminProductsController` records about image policies.
+    const written: string[] = [];
+    const controller = new AdminSearchController(
+      {
+        set: async (key: string) => {
+          written.push(key);
+          return { before: undefined };
+        },
+        get: async () => ({}),
+      } as unknown as ConfigStore,
+      {} as unknown as FeaturedSlotService,
+      {} as unknown as SearchAnalyticsService,
+      {} as unknown as QueueService,
+      {} as unknown as AuditService,
+    );
+
+    await controller.updateSettings({ id: ACTOR } as never, {
+      synonyms: ['tea, chai'],
+      featuredSlotsMax: 5,
+    });
+
+    expect(written).toEqual(['search.synonyms', 'search.featured_slots_max']);
+  });
+
+  it('refuses an analytics range that runs backwards', async () => {
+    const controller = new AdminSearchController(
+      {} as unknown as ConfigStore,
+      {} as unknown as FeaturedSlotService,
+      {} as unknown as SearchAnalyticsService,
+      {} as unknown as QueueService,
+      {} as unknown as AuditService,
+    );
+
+    await expect(
+      controller.searchAnalytics({ from: '2026-09-10', to: '2026-09-01' }),
+    ).rejects.toThrow(/on or before/iu);
+  });
+});

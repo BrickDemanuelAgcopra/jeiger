@@ -79,6 +79,24 @@ export class FakeProductStore {
     return this.products.get(id);
   }
 
+  /* ------------------------------------------- P21's batch read and walk */
+
+  async findManyByIds(ids: readonly string[]): Promise<Map<string, ProductRow>> {
+    const found = new Map<string, ProductRow>();
+    for (const id of ids) {
+      const row = this.products.get(id);
+      if (row !== undefined) found.set(id, row);
+    }
+    return found;
+  }
+
+  /** Ordered by id, as the keyset walk is — a stable order is what the sweep needs. */
+  async scanIds(after: string | null, limit: number): Promise<string[]> {
+    const all = [...this.products.keys()].toSorted();
+    const start = after === null ? 0 : all.findIndex((id) => id > after);
+    return start === -1 ? [] : all.slice(start, start + limit);
+  }
+
   async findBySlug(businessId: string, slug: string): Promise<ProductRow | undefined> {
     return [...this.products.values()].find(
       (row) => row.businessId === businessId && row.slug === slug,
