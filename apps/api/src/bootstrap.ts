@@ -21,6 +21,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
 import { AppModule } from './app.module.js';
+import { JeigerIoAdapter } from './ws/socket-io.adapter.js';
 import { AllExceptionsFilter, toErrorResponse } from './common/filters/all-exceptions.filter.js';
 import { createValidationPipe } from './common/pipes/validation.pipe.js';
 import { EnvService } from './env/env.service.js';
@@ -97,6 +98,21 @@ export async function createApp(rootModule: Type = AppModule): Promise<INestAppl
   // Express's own HTML error page instead of this app's error envelope.
   app.setGlobalPrefix('/api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+
+  /*
+   * The Socket.IO adapter for PDD §14's two namespaces, set before `init()`
+   * because that is when Nest instantiates the gateways.
+   *
+   * It exists as a subclass rather than the default `IoAdapter` for two reasons
+   * a decorator cannot cover: the CORS allow-list is an environment value, and
+   * a Socket.IO room lives inside one process unless a cross-process adapter
+   * says otherwise — which on an HPA'd deployment means two people on different
+   * pods holding a conversation neither of them sees. `socket-io.adapter.ts`
+   * has the whole argument.
+   */
+  const wsAdapter = new JeigerIoAdapter(app);
+  wsAdapter.connectToRedis();
+  app.useWebSocketAdapter(wsAdapter);
 
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
