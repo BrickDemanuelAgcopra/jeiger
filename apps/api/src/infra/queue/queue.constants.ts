@@ -75,6 +75,19 @@ export const QUEUE_NAMES = [
    * backlog of exports, because its deadline is a legal one.
    */
   'data-export',
+  /**
+   * Deleting messages a retention period has aged out (`SOC-1`, `INB-1`;
+   * feature map §19, §24).
+   *
+   * Its own queue rather than a job name on `erasure`, for the reason
+   * `data-export` has one: the two have incompatible failure profiles and
+   * incompatible deadlines. An erasure is a legal obligation about one account
+   * and must not sit behind a sweep of every dormant conversation on the
+   * platform — and a retention run that fails is a compliance question about
+   * the *platform*, which an operator should find in its own dead-letter queue
+   * rather than among the erasures.
+   */
+  'messaging-retention',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

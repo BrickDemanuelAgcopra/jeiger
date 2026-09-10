@@ -19,6 +19,8 @@ import {
   type CqlMigrationSource,
 } from '../../infra/cassandra/cql-migration.runner.js';
 import { analyticsEventsMigration } from './analytics-events.js';
+import { conversationTimelineMigration } from './conversation-timeline.js';
+import { messagesMigration } from './messages.js';
 import { notificationLogMigration } from './notification-log.js';
 import { productActionLogMigration } from './product-action-log.js';
 import { userAuditTrailMigration } from './user-audit-trail.js';
@@ -39,6 +41,18 @@ export const CQL_MIGRATION_SOURCES: Readonly<
    * credentials that read a notification log.
    */
   analytics: [analyticsEventsMigration],
+  /*
+   * The third keyspace to gain a table, and the one ADR-002 named it for.
+   *
+   * `jeiger_social` has existed unused since P05. P24 fills it with the two
+   * tables PDD §5.1 assigns to Cassandra by name — `messages` and
+   * `conversation_timeline` — plus the two index tables their headers argue
+   * for. It is a keyspace of its own rather than part of `core` because the
+   * credentials that write a notification log should not be the credentials
+   * that can read every private message in the platform: ADR-002's whole
+   * argument, and nowhere does it apply more directly than here.
+   */
+  social: [messagesMigration, conversationTimelineMigration],
 };
 
 /** The same thing, split into statements — what `CqlMigrationRunner.run` takes. */

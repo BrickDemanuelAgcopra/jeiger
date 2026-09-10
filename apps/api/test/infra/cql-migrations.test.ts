@@ -43,10 +43,48 @@ describe('CQL_MIGRATION_SOURCES', () => {
     // credentials that read a notification log. P21 ships the table because
     // `SRCH-5` needs somewhere to put search analytics; P89 builds the
     // ingestion API and the rollups over it.
-    expect(keyspacesWithCqlMigrations()).toEqual(['core', 'analytics']);
+    expect(keyspacesWithCqlMigrations()).toEqual(['core', 'analytics', 'social']);
     expect(cqlMigrationsFor('analytics').map((migration) => migration.id)).toEqual([
       '0001-analytics-events',
     ]);
+  });
+
+  it('registers messages and the inbox timeline against social', () => {
+    // PDD §5.1 names both tables under Cassandra. `jeiger_social` is their own
+    // keyspace for ADR-002's reason, which binds harder here than anywhere:
+    // the credentials that write a metric must not be the credentials that can
+    // read every private message in the platform.
+    expect(cqlMigrationsFor('social').map((migration) => migration.id)).toEqual([
+      '0001-messages',
+      '0002-conversation-timeline',
+    ]);
+  });
+
+  it('splits the message migration into the thread, the sender index and the dedupe table', () => {
+    // `messages_by_user` is what makes `AUTH-6` erasure possible — the thread's
+    // partition key is the *conversation*, and Cassandra deletes only by
+    // primary key. A migration that shipped one table would leave a person's
+    // messages undeletable, silently.
+    const [statements] = cqlMigrationsFor('social')
+      .filter((migration) => migration.id === '0001-messages')
+      .map((migration) => migration.statements);
+
+    expect(statements).toHaveLength(3);
+    expect(statements?.[0]).toContain('messages');
+    expect(statements?.[1]).toContain('messages_by_user');
+    expect(statements?.[2]).toContain('message_client_tokens');
+  });
+
+  it('gives the inbox timeline a position table, because a clustering column cannot move', () => {
+    // Bumping a conversation to the top of an inbox is delete-then-insert, and
+    // the delete needs the row's *old* `last_message_at`. Without the position
+    // table the inbox would show one conversation once per message ever sent.
+    const [statements] = cqlMigrationsFor('social')
+      .filter((migration) => migration.id === '0002-conversation-timeline')
+      .map((migration) => migration.statements);
+
+    expect(statements).toHaveLength(2);
+    expect(statements?.[1]).toContain('conversation_timeline_position');
   });
 
   it('splits the card-action migration into its two tables', () => {

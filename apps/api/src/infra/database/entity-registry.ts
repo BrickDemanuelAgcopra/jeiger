@@ -30,6 +30,12 @@ import {
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
+import { ConversationParticipantRow } from '../../modules/social/entities/conversation-participant.entity.js';
+import { ConversationRow } from '../../modules/social/entities/conversation.entity.js';
+import { FollowRow } from '../../modules/social/entities/follow.entity.js';
+import { FriendshipRow } from '../../modules/social/entities/friendship.entity.js';
+import { UserBlockRow } from '../../modules/social/entities/user-block.entity.js';
+import { UserReportRow } from '../../modules/social/entities/user-report.entity.js';
 import { SearchFeaturedSlotRow } from '../../modules/search/entities/search-featured-slot.entity.js';
 import { SearchQueryStatRow } from '../../modules/search/entities/search-query-stat.entity.js';
 import { CollectionEditorialSlotRow } from '../../modules/content/collections/entities/collection-editorial-slot.entity.js';
@@ -168,4 +174,11 @@ export const ENTITIES = [
   EventDraftRow,
   SearchFeaturedSlotRow,
   SearchQueryStatRow,
+  // P24 · `SOC-1`, `INB-1`.
+  FriendshipRow,
+  FollowRow,
+  UserBlockRow,
+  UserReportRow,
+  ConversationRow,
+  ConversationParticipantRow,
 ] as const;
