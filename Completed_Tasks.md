@@ -2666,9 +2666,9 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   - Local Node is v22.20.0 against the pinned 24.20.0; `pnpm install` warns and succeeds. Unchanged
     since TASK-001.
 
-- [x] TASK-022 · 2026-09-10 · COL-1, REV-1 (touching HOME-3, BIZ-6, SRCH-1, MED-1, TS-1, AUTH-1, AUTH-6, CFG-1, NOT-1) · PDD §4 `content`, §5.1, §5.2 · feature map §16, §18, §32 · 94 files, listed below · `pnpm lint typecheck test` clean (759 contracts + 3 150 API unit tests), 450 integration tests against real PostgreSQL/Redis/Cassandra/OpenSearch, the migration applied to the local stack, and every route exercised by hand against a running `api-core` — which is what found the third of the three defects below
+- [x] TASK-022 · 2026-09-10 · COL-1, REV-1 (touching HOME-3, BIZ-6, SRCH-1, MED-1, TS-1, AUTH-1, AUTH-6, CFG-1, NOT-1) · PDD §4 `content`, §5.1, §5.2 · feature map §16, §18, §32 · 98 files, listed below · `pnpm lint typecheck test` clean (759 contracts + 3 150 API unit tests), 450 integration tests against real PostgreSQL/Redis/Cassandra/OpenSearch, the migration applied to the local stack, and every route exercised by hand against a running `api-core` — which is what found the third of the three defects below
 
-  **Prompt:** P22 · **Commits:** `51c9e3a` chore(deps), `6f01bac` feat(contracts), `d4f7364` feat(content), `3a0076a` test(content), plus this entry's docs commit.
+  **Prompt:** P22 · **Commits:** `51c9e3a` chore(deps), `6f01bac` feat(contracts), `d4f7364` feat(content), `3a0076a` test(content), `9875954` docs(adr,prd,tasks).
 
   **What shipped**
 
