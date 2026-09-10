@@ -1,0 +1,226 @@
+/**
+ * `modules/social` — friends, followers, blocks, DMs and the business inbox
+ * (PDD §4 `social`, `SOC-1`, `INB-1`).
+ *
+ * **Opened by P24 with everything `SOC-1` names as P0 and the messaging
+ * foundation of `INB-1`.** `SOC-2`'s chat extras and Review-Before-You-Send are
+ * P71, `SOC-3`'s calls are a later prompt, `SOC-4`'s event comments and group discussions
+ * are P50, and §24's venue and theme-product routing is P44 — each named where
+ * it belongs rather than stubbed here.
+ *
+ * `@Global()`, and for one reason: **`SOCIAL_GRAPH`**. Feature map §19 requires
+ * a block to hide both directions "everywhere — search, dating, groups,
+ * events", which is four modules that must be able to ask a question without
+ * importing this one. The alternative is each of them importing `SocialModule`,
+ * which is the import graph `ConfigModule`, `FlagsModule` and `ContentModule`
+ * are `@Global()` to avoid.
+ *
+ * Three things are exported and no more, and every one is a narrow port or a
+ * registry — never a store and never a service:
+ *
+ * | Export | Asked by | Answers |
+ * | --- | --- | --- |
+ * | `SOCIAL_GRAPH` | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s people index (P65) | is this pair blocked, who is blocked, are they friends |
+ * | `FollowTargetRegistry` | the module that owns a followable entity | claims `collection` (P22's) and `business` (P19's) |
+ * | `FriendActivityRegistry` | the module with friend-visible activity | P43's events, §19's "friends' event activity" |
+ *
+ * A module that wants to *send* a message or *place* a block does it over HTTP,
+ * never by injecting a service from here.
+ *
+ * ## The registrations this module makes into other modules' registries
+ *
+ * - `SocialViewerRelationContributor` → `ViewerRelationRegistry` (P18 built the
+ *   seam and named P24 in its header). This is what makes every profile read
+ *   honour a block, in both directions, from this prompt on.
+ * - `ConversationMediaOwnerContributor` → `MediaOwnerRegistry`, claiming the
+ *   `conversation` owner type so §19's chat media and §24's attachments have
+ *   somewhere to hang.
+ * - `SocialDataRightsContributor` → `DataRightsRegistry` (`AUTH-6`). A module
+ *   holding personal data that is absent from a composition root is a module
+ *   whose rows survive an erasure, silently — see `api-worker.module.ts`.
+ * - `UserFollowTargetContributor` → its own `FollowTargetRegistry`, claiming
+ *   `user`. `collection` and `business` stay unclaimed, so following either is
+ *   refused with a log line naming the module that has to register.
+ *
+ * ## `forRoot({ processors, gateways })` — two axes, and they are not the same one
+ *
+ * `processors` is the `api-core` / `api-worker` split every module here uses:
+ * `BullModule.registerQueue` is what turns the `@Processor('messaging-retention')`
+ * provider into a running worker, and without it the retention job sits in the
+ * queue forever with nothing saying why. `MessageRetentionScheduler` is
+ * likewise worker-only — a schedule with no worker is a queue that fills up
+ * silently.
+ *
+ * `gateways` is the second axis and it is not the same axis. A Socket.IO
+ * gateway needs an HTTP server to attach to; `api-worker` has none. So the two
+ * broadcaster tokens are bound either to the gateways or to the explicit no-op
+ * implementations, and `MessageService` depends on three methods rather than on
+ * whether it happens to be running somewhere with a socket server. A worker
+ * publishing to sockets nobody is connected to would be a silent no-op anyway;
+ * making it an explicit one is what stops somebody wiring a second Socket.IO
+ * server into a process with no listener.
+ */
+
+import { BullModule } from '@nestjs/bullmq';
+import { Global, Module, type DynamicModule, type Provider } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { BlockService } from './blocks/block.service.js';
+import { BlockStore } from './blocks/block.store.js';
+import { BlocksController } from './blocks/blocks.controller.js';
+import { SOCIAL_GRAPH } from './blocks/social-graph.port.js';
+import { SocialGraphService } from './blocks/social-graph.service.js';
+import { SocialViewerRelationContributor } from './blocks/social-viewer-relation.contributor.js';
+import { ConversationParticipantRow } from './entities/conversation-participant.entity.js';
+import { ConversationRow } from './entities/conversation.entity.js';
+import { FollowRow } from './entities/follow.entity.js';
+import { FriendshipRow } from './entities/friendship.entity.js';
+import { UserBlockRow } from './entities/user-block.entity.js';
+import { UserReportRow } from './entities/user-report.entity.js';
+import { FollowTargetRegistry } from './follows/follow-target.registry.js';
+import { FollowService } from './follows/follow.service.js';
+import { FollowStore } from './follows/follow.store.js';
+import { FollowsController } from './follows/follows.controller.js';
+import { UserFollowTargetContributor } from './follows/user-follow-target.contributor.js';
+import { FriendActivityRegistry } from './friends/friend-activity.registry.js';
+import { FriendService } from './friends/friend.service.js';
+import { FriendStore } from './friends/friend.store.js';
+import { FriendsController } from './friends/friends.controller.js';
+import { CHAT_BROADCASTER, NOOP_CHAT_BROADCASTER } from './gateways/chat-broadcaster.port.js';
+import { ChatGateway } from './gateways/chat.gateway.js';
+import {
+  NOOP_NOTIFICATION_BROADCASTER,
+  NOTIFICATION_BROADCASTER,
+} from './gateways/notification-broadcaster.port.js';
+import { NotificationsGateway } from './gateways/notifications.gateway.js';
+import { BusinessInboxController } from './inbox/business-inbox.controller.js';
+import { BusinessInboxService } from './inbox/business-inbox.service.js';
+import { ConversationMediaOwnerContributor } from './messaging/conversation-media-owner.contributor.js';
+import { ConversationService } from './messaging/conversation.service.js';
+import { ConversationStore } from './messaging/conversation.store.js';
+import { ConversationsController } from './messaging/conversations.controller.js';
+import { MessageService } from './messaging/message.service.js';
+import { MessageStore } from './messaging/message.store.js';
+import { MessagingRulesService } from './messaging/messaging-rules.service.js';
+import { MessageRetentionProcessor } from './messaging/retention/message-retention.processor.js';
+import { MessageRetentionScheduler } from './messaging/retention/message-retention.scheduler.js';
+import { SpamLimiterService } from './messaging/spam-limiter.service.js';
+import { SocialDataRightsContributor } from './social-data-rights.contributor.js';
+import { SocialEvents } from './social.events.js';
+
+/** The classes only `api-worker` instantiates. */
+const PROCESSORS: Provider[] = [MessageRetentionProcessor, MessageRetentionScheduler];
+
+/** The classes only a process with an HTTP server can hold. */
+const GATEWAYS: Provider[] = [ChatGateway, NotificationsGateway];
+
+export interface SocialModuleOptions {
+  /**
+   * Whether this process *drains* the retention queue and registers its
+   * schedule, or only enqueues onto it.
+   */
+  readonly processors: boolean;
+  /**
+   * Whether this process serves the two PDD §14 namespaces.
+   *
+   * True in `api-core`, which has an HTTP server for Socket.IO to attach to;
+   * false in `api-worker`, which does not.
+   */
+  readonly gateways: boolean;
+}
+
+@Global()
+@Module({})
+export class SocialModule {
+  static forRoot(options: SocialModuleOptions): DynamicModule {
+    return {
+      module: SocialModule,
+      imports: [
+        TypeOrmModule.forFeature([
+          FriendshipRow,
+          FollowRow,
+          UserBlockRow,
+          UserReportRow,
+          ConversationRow,
+          ConversationParticipantRow,
+        ]),
+        ...(options.processors ? [BullModule.registerQueue({ name: 'messaging-retention' })] : []),
+      ],
+      /*
+       * Registered unconditionally, the `ContentModule` shape: `api-worker` is
+       * an application *context* with no HTTP server, so the controllers it
+       * instantiates serve nothing. Gating them on `gateways` would tie two
+       * unrelated facts together and make the worker's graph differ from the
+       * API's for no reason.
+       */
+      controllers: [
+        FriendsController,
+        FollowsController,
+        BlocksController,
+        ConversationsController,
+        BusinessInboxController,
+      ],
+      providers: [
+        // Stores.
+        FriendStore,
+        FollowStore,
+        BlockStore,
+        ConversationStore,
+        MessageStore,
+
+        // Registries this module owns.
+        FollowTargetRegistry,
+        FriendActivityRegistry,
+
+        // Services.
+        MessagingRulesService,
+        SpamLimiterService,
+        SocialEvents,
+        FriendService,
+        FollowService,
+        BlockService,
+        SocialGraphService,
+        BusinessInboxService,
+        ConversationService,
+        MessageService,
+
+        /*
+         * The four registrations into other modules' registries. Each does its
+         * work in `onModuleInit` and is injected by nothing, which is the point
+         * of the pattern — see the header.
+         */
+        SocialViewerRelationContributor,
+        ConversationMediaOwnerContributor,
+        SocialDataRightsContributor,
+        UserFollowTargetContributor,
+
+        { provide: SOCIAL_GRAPH, useExisting: SocialGraphService },
+
+        /*
+         * The two broadcaster tokens. Bound to the gateways where there is an
+         * HTTP server and to explicit no-ops where there is not, so
+         * `MessageService` never has to ask whether broadcasting is available.
+         */
+        ...(options.gateways
+          ? [
+              ...GATEWAYS,
+              { provide: CHAT_BROADCASTER, useExisting: ChatGateway },
+              { provide: NOTIFICATION_BROADCASTER, useExisting: NotificationsGateway },
+            ]
+          : [
+              { provide: CHAT_BROADCASTER, useValue: NOOP_CHAT_BROADCASTER },
+              { provide: NOTIFICATION_BROADCASTER, useValue: NOOP_NOTIFICATION_BROADCASTER },
+            ]),
+
+        ...(options.processors ? PROCESSORS : []),
+      ],
+      exports: [
+        // The three seams, and nothing else. A module that wants to send a
+        // message does it over HTTP.
+        SOCIAL_GRAPH,
+        FollowTargetRegistry,
+        FriendActivityRegistry,
+      ],
+    };
+  }
+}

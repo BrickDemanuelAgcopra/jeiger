@@ -64,6 +64,7 @@ import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { SearchModule } from './modules/search/search.module.js';
+import { SocialModule } from './modules/social/social.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
@@ -152,6 +153,26 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * at — belongs to `modules/business` and is erased there.
      */
     EventModule,
+    /*
+     * P24, and here for both of this list's reasons at once.
+     *
+     * `SocialDataRightsContributor` answers for six PostgreSQL tables and for
+     * every message the person ever sent, and CLAUDE.md's rule is that "a
+     * module absent from `api-worker.module.ts` is a module whose rows survive
+     * an erasure, silently" — which for private correspondence is the worst
+     * version of that failure in the codebase so far.
+     *
+     * `processors: true` is the second reason: this worker drains
+     * `messaging-retention` and registers its nightly schedule. Like the
+     * erasure sweep it is unhurried work that touches two stores, and PDD §16
+     * keeps that out of `api-core`.
+     *
+     * `gateways: false` is the axis that is *not* the processor split. A
+     * Socket.IO gateway needs an HTTP server to attach to and this process
+     * binds no port, so the two broadcaster tokens are bound to explicit no-ops
+     * instead — see `social.module.ts`.
+     */
+    SocialModule.forRoot({ processors: true, gateways: false }),
   ],
 })
 export class ApiWorkerModule {}

@@ -127,6 +127,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
+import { SocialModule } from './modules/social/social.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
@@ -192,6 +193,24 @@ import { ThrottlingModule } from './security/throttling.module.js';
      */
     FeedModule,
     EventModule,
+    /*
+     * P24 · `SOC-1`, `INB-1`. Last among the domain modules, and the position
+     * is load-bearing in one direction: it registers into three registries that
+     * have to exist first — `ViewerRelationRegistry` (`ProfileModule`),
+     * `MediaOwnerRegistry` (`ContentModule`) and `DataRightsRegistry`
+     * (`InfraModule`) — and it injects `MESSAGING_POLICY` and
+     * `PEOPLE_DISCOVERY`, two ports `ProfileModule` gained in this prompt. It
+     * is `@Global()` in turn, because `SOCIAL_GRAPH` is the seam feature map
+     * §19's "block hides both directions everywhere" needs four future modules
+     * to be able to reach without importing this one.
+     *
+     * `processors: false`: `api-core` never drains the retention queue and does
+     * not register its schedule — a schedule registered by twenty API replicas
+     * for work none of them drains is a queue that fills up silently.
+     * `gateways: true`: this is the deployable with an HTTP server, so it is
+     * the one that serves PDD §14's `/ws/chat` and `/ws/notifications`.
+     */
+    SocialModule.forRoot({ processors: false, gateways: true }),
     HealthModule,
   ],
   providers: [

@@ -159,7 +159,6 @@ export default defineConfig({
         'src/modules/rsvp/**',
         'src/modules/search/**',
         'src/modules/services/**',
-        'src/modules/social/**',
         'src/modules/trust/**',
       ],
       // CLAUDE.md, Testing & quality gates: coverage floor 80% on apps/api.
