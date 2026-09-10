@@ -65,9 +65,12 @@ describe('Date Mode (AUTH-5)', () => {
 
 describe('modes and the can() pipeline', () => {
   it('is a closed set, matching the PDD §6 "mode" step it feeds', () => {
-    // Two, since P16 added `category` for TAX-4's per-category eligibility —
-    // the other example PDD §6 gives for this step.
-    expect(USER_MODES).toEqual(['dating', 'category']);
+    // Three: `category` since P16 for TAX-4's per-category eligibility — the
+    // other example PDD §6 gives for this step — and `restriction` since P25,
+    // which is feature map §31's "restrict … event creation" arriving at the
+    // same step because a restricted account must be refused *before* the plan
+    // step turns the refusal into an upgrade prompt.
+    expect(USER_MODES).toEqual(['dating', 'category', 'restriction']);
     expect(UserModeSchema.safeParse('venue').success).toBe(false);
     expect(DENY_REASONS).toContain('mode');
   });

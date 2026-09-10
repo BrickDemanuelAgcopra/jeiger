@@ -564,12 +564,71 @@ const internalPermissions = [
     source: 'Feature map §16, §31; §38 role "Review Moderator"',
   }),
   permission({
-    key: 'permission.case.manage',
-    label: 'Work Trust & Safety cases',
-    description: 'Own reports, cases, enforcement actions and appeals.',
+    key: 'permission.case.read',
+    label: 'Read moderation cases',
+    description:
+      'Open the case console and read a case, its evidence, its actions and an account’s ' +
+      'moderation history. Reading only — acting on a case is `permission.case.work`.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    /*
+     * Its own key rather than folding the console's reads into
+     * `permission.case.work`, and the reason is the reason every other
+     * read/write pair in this catalogue is split: the Read-only Auditor is
+     * *derived* from the `mutating` flag, and an auditor who cannot read the
+     * moderation queue cannot audit the thing §38 most wants audited. Customer
+     * Support holds it too — §38 puts "moderation history" in the support
+     * console — without holding any power to decide a case.
+     */
+    source: 'Feature map §31 (case model), §38 ("Customer support console: … moderation history")',
+  }),
+  permission({
+    key: 'permission.case.work',
+    label: 'Work a moderation queue',
+    description:
+      'Assign, annotate, escalate and decide a case — in the queues the holder’s other ' +
+      'permissions open, and no others. The entry ticket to the case console.',
     mutating: true,
     scopes: INTERNAL,
     gates: [],
+    /*
+     * The middle of a three-level split, and the level that makes feature map
+     * §38's four moderation roles one console instead of four.
+     *
+     * `permission.case.read` opens the door, this key lets somebody act, and
+     * *which* cases they may act on is the case's **queue** — `content` asks
+     * for `permission.content.moderate`, `reviews` for
+     * `permission.review.moderate`, `business` for `permission.business.verify`
+     * and `trust_safety` for `permission.case.manage`. So a Review Moderator
+     * holding this key still cannot touch a reported photo, and a Content
+     * Moderator cannot open a case about an account.
+     *
+     * It exists rather than being folded into `permission.case.manage` because
+     * a route has to name *one* mutating permission for
+     * `admin-routes.e2e.test.ts` to check, and the only permission all four
+     * moderation roles can share is one that grants nothing on its own.
+     */
+    source:
+      'Feature map §31 ("Moderation queue, routing, escalation, tiered review"); §38 roles "Content Moderator", "Review Moderator", "Business Verification", "Trust & Safety"',
+  }),
+  permission({
+    key: 'permission.case.manage',
+    label: 'Work Trust & Safety cases',
+    description:
+      'The `trust_safety` queue — cases about accounts, groups, events, calls and gifts — ' +
+      'plus the account restrictions and the appeal decisions. Trust & Safety’s own desk.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    /*
+     * Narrowed by P25 from "own reports, cases, enforcement actions and
+     * appeals" to the queue and the two powers that are only ever Trust &
+     * Safety's: restricting an account, and deciding an appeal. The rest of
+     * what the old wording covered is `permission.case.read` and
+     * `permission.case.work`, which three other roles hold. Nothing was
+     * widened — Trust & Safety holds all three.
+     */
     source: 'Feature map §31; §38 role "Trust & Safety"',
   }),
   permission({
@@ -1018,6 +1077,12 @@ const internalRoles = [
       'permission.user.read',
       'permission.business.read',
       'permission.business.verify',
+      // P25: §8's submission, duplicate and edit-review queues are cases in the
+      // unified model, so this role reaches them the way every other queue is
+      // reached. `permission.business.verify` is what opens the `business`
+      // queue and nothing else.
+      'permission.case.read',
+      'permission.case.work',
     ],
     source: 'Feature map §38; §7, §8, §40',
   }),
@@ -1025,16 +1090,32 @@ const internalRoles = [
     key: 'content_moderator',
     scope: 'internal',
     label: 'Content Moderator',
-    description: 'Works the content moderation queue.',
-    permissions: ['permission.admin.access', 'permission.user.read', 'permission.content.moderate'],
+    description:
+      'Works the content moderation queue. Reaches the case console and may act only on cases ' +
+      'in the `content` queue, which is the only queue `permission.content.moderate` opens.',
+    permissions: [
+      'permission.admin.access',
+      'permission.user.read',
+      'permission.content.moderate',
+      // P25: a queue is worked *as a case*. Without these two the role could
+      // see the moderation surface §38 names and touch nothing on it.
+      'permission.case.read',
+      'permission.case.work',
+    ],
     source: 'Feature map §38; §31',
   }),
   role({
     key: 'review_moderator',
     scope: 'internal',
     label: 'Review Moderator',
-    description: 'Works reported reviews and recommendations.',
-    permissions: ['permission.admin.access', 'permission.user.read', 'permission.review.moderate'],
+    description: 'Works reported reviews and recommendations — the `reviews` queue and no other.',
+    permissions: [
+      'permission.admin.access',
+      'permission.user.read',
+      'permission.review.moderate',
+      'permission.case.read',
+      'permission.case.work',
+    ],
     source: 'Feature map §38; §16, §31',
   }),
   role({
@@ -1055,6 +1136,10 @@ const internalRoles = [
       'permission.user.impersonate',
       'permission.user.data_request',
       'permission.refund.issue',
+      // §38's support console lists "moderation history" and "appeals" as
+      // panels. Reading, never deciding: a support agent who could work a case
+      // would be an enforcement role by another name.
+      'permission.case.read',
     ],
     source: 'Feature map §38 ("Customer support console"); §1 ("Support impersonation")',
   }),
@@ -1179,6 +1264,8 @@ const internalRoles = [
       'permission.user.suspend',
       'permission.user.ban',
       'permission.user.reinstate',
+      'permission.case.read',
+      'permission.case.work',
       'permission.case.manage',
       'permission.content.moderate',
       'permission.review.moderate',

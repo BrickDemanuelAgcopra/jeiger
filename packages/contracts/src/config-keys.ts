@@ -45,6 +45,7 @@ import { CurrencyCodeSchema } from './primitives.js';
 import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
+import { CaseRoutingRulesSchema } from './trust.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -1722,6 +1723,137 @@ const moderationAndWeightKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Trust & Safety (`TS-1`, `TS-2`) — feature map §31, §38 (P25 · TASK-025)
+ * ---------------------------------------------------------------------------
+ *
+ * Feature map §38's central-settings row names "moderation thresholds" and
+ * nothing else about cases, so every number below is an ADR-032 working
+ * default and each says which way it errs. Two of them are postures rather
+ * than numbers — `trust.routing_rules` ships empty, `trust.restriction_default_days`
+ * is null for indefinite — and both are chosen so that the platform *as
+ * shipped* does the least surprising thing: no rule reroutes anything, and a
+ * restriction a moderator did not put an end date on does not quietly expire.
+ */
+const trustKeys = [
+  define({
+    key: 'trust.routing_rules',
+    schema: CaseRoutingRulesSchema,
+    /*
+     * Empty, and it is a posture rather than an omission: with no rules a case
+     * lands on the desk its entity implies (`DEFAULT_QUEUE_FOR_ENTITY`) at the
+     * priority its reason states. A seeded rule would be a moderation policy
+     * shipped as code, which is exactly what this key exists to prevent.
+     */
+    default: [],
+    scope: 'global',
+    source:
+      'Feature map §31 ("Moderation queue, routing, escalation, tiered review") — ADR-032; the vocabulary is `CaseRoutingRuleSchema`',
+    description:
+      'Ordered routing rules. The first enabled rule whose conditions all match sets a case’s queue, priority and opening tier; an empty list leaves routing to the entity type and the reason’s catalogue metadata.',
+  }),
+  define({
+    key: 'trust.case_max_tier',
+    schema: z.int().min(1).max(10),
+    /*
+     * Three: front-line, senior, and the person who owns the policy. Feature
+     * map §31 says "tiered review" and names no depth; three is the shallowest
+     * ladder in which escalating twice still means something, and the ceiling
+     * matters because an unbounded tier is a case that can be escalated for
+     * ever instead of decided.
+     */
+    default: 3,
+    scope: 'global',
+    source: 'Feature map §31 ("tiered review") — ADR-032 working default',
+    description:
+      'Highest review tier a case can be escalated to. Escalating at the top is refused.',
+  }),
+  define({
+    key: 'trust.auto_escalate_report_count',
+    schema: z.int().min(2).nullable(),
+    /*
+     * Null — nothing escalates itself. A number here would mean a brigade of
+     * reporters can move a case up the ladder, which is the failure mode
+     * co-ordinated reporting exploits. An administrator who wants it can write
+     * a `trust.routing_rules` entry with `minReports`, which is visible and
+     * per-reason rather than global.
+     */
+    default: null,
+    scope: 'global',
+    source: 'Feature map §31 ("escalation") — ADR-032; deliberately off by default',
+    description:
+      'Reports on one case that raise its priority to `urgent` automatically. Null disables it; `trust.routing_rules[].minReports` is the finer-grained form.',
+  }),
+  define({
+    key: 'trust.appeal_window_days',
+    schema: z.int().min(1).max(365),
+    /*
+     * Thirty. It is the same order as `privacy.deletion_restore_window_days`
+     * (28) for the same reason — it is the window in which a person who was
+     * away for a fortnight can still object — and it is stated in days rather
+     * than derived from that key because the two answer to different laws.
+     */
+    default: 30,
+    scope: 'region',
+    source:
+      'Feature map §31 ("appeals") — ADR-032 working default; region-scoped for local appeal rights',
+    description: 'Days after a case is decided in which its subject may still appeal.',
+  }),
+  define({
+    key: 'trust.appeal_max_per_case',
+    schema: z.int().min(1).max(10),
+    /*
+     * One. An appeal that can be filed repeatedly is not an appeal, it is a
+     * denial-of-service against the reviewers; a withdrawn appeal counts, so
+     * withdrawing is declining to use it rather than a way to get another.
+     */
+    default: 1,
+    scope: 'global',
+    source: 'Feature map §31 ("appeals") — ADR-032 working default',
+    description: 'How many times one case may be appealed, withdrawn attempts included.',
+  }),
+  define({
+    key: 'trust.restriction_default_days',
+    schema: z.int().min(1).max(3650).nullable(),
+    /*
+     * Null — indefinite. The direction is deliberate: a restriction that
+     * expired on its own because nobody typed a number would be an enforcement
+     * decision made by a default. A moderator who wants it time-boxed says so.
+     */
+    default: null,
+    scope: 'global',
+    source:
+      'Feature map §31 ("restrict messaging/event creation") — ADR-032; indefinite unless stated',
+    description:
+      'Days a restriction lasts when the moderator names no expiry. Null means it stands until it is lifted.',
+  }),
+  define({
+    key: 'trust.report_rate_per_day',
+    schema: z.int().min(1).max(1000),
+    /*
+     * Twenty. Reporting must never be hard — a safety control a plan or a
+     * counter can withhold is not one — so this is set where a person acting
+     * in good faith will not meet it and a script will. It is a *daily* count
+     * rather than one of `throttle.buckets` because the abuse it answers is
+     * mass-reporting one account over hours, which a per-minute bucket does
+     * not see.
+     */
+    default: 20,
+    scope: 'global',
+    source: 'Feature map §31 (report intake), §38 ("throttling") — ADR-032 working default',
+    description: 'Reports one account may file per day before further ones are refused.',
+  }),
+  define({
+    key: 'trust.evidence_max_items',
+    schema: z.int().min(1).max(100),
+    default: 20,
+    scope: 'global',
+    source: 'Feature map §31 ("Case model: … evidence") — ADR-032; mirrors the DTO ceiling',
+    description: 'Evidence entries one case may hold, across the reporters and the moderators.',
+  }),
+] as const;
+
 const taxKeys = [
   define({
     key: 'tax.default_rate_bps',
@@ -3225,6 +3357,7 @@ export const CONFIG_KEYS = [
   ...throttleKeys,
   ...aiKeys,
   ...moderationAndWeightKeys,
+  ...trustKeys,
   ...taxKeys,
   ...platformOperationsKeys,
   ...notificationKeys,

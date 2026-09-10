@@ -38,6 +38,7 @@
  * | `social.blocked`               | Feature map §19 ("block hides both directions everywhere") |
  * | `message.sent`                 | Feature map §24 ("CRM sync", "AI lead summary") |
  * | `conversation.updated`         | Feature map §24 ("lead status"); `docs/IMPLEMENTATION_PLAN.md` P24 |
+ * | `trust.action`                 | `docs/IMPLEMENTATION_PLAN.md` P25 ("each emits `trust.action`"); feature map §31 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -212,6 +213,29 @@ export const DOMAIN_EVENT_NAMES = [
   'social.blocked',
   'message.sent',
   'conversation.updated',
+
+  /*
+   * An enforcement decision was taken (`TS-2`, feature map §31 row 3).
+   *
+   * One name for all thirteen actions, and the reason is the reason
+   * `collection.updated` is one name: the consumers react to *their own* entry
+   * in `payload.action` and ignore the rest, so thirteen names would be
+   * thirteen subscriptions where a `switch` does.
+   *
+   * It is how `modules/trust` reaches the state it may not write. Suspending an
+   * account is `users.status`, which belongs to `identity`; revoking a badge is
+   * `user_badges`, which belongs to `profile`; cancelling an event and
+   * refunding attendees belong to modules that do not exist yet. The case
+   * records the decision and audits it; this event is what carries it out. A
+   * consumer that is absent from a process is an action recorded and not
+   * delivered — which the case row says, in `actions_json[].delivered`, rather
+   * than leaving somebody to infer it.
+   *
+   * It carries ids, a reason string an operator typed, and no evidence: a
+   * Redis stream every consumer group can read is not where a reporter's
+   * account of what happened belongs.
+   */
+  'trust.action',
 
   // Commerce, entitlement and flags
   'gift.redeemed',

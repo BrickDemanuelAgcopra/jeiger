@@ -73,7 +73,7 @@ export type DatingModeUpdateRequest = z.infer<typeof DatingModeUpdateRequestSche
 /**
  * The modes a `can()` decision can be gated on (PDD §6 step 3).
  *
- * Two values. It is an enum rather than a bare string because PDD §6's
+ * Three values. It is an enum rather than a bare string because PDD §6's
  * `mode.eligible` covers more than Date Mode — "category venue-capable?" is the
  * other example it gives — and a closed set is what stops the second
  * contributor inventing a name the client has never heard of.
@@ -83,8 +83,15 @@ export type DatingModeUpdateRequest = z.infer<typeof DatingModeUpdateRequestSche
  * is: a property of the subject that decides whether a capability applies at
  * all, asked before the plan because "restaurants do not have a portfolio" is
  * not an upselling opportunity.
+ *
+ * `restriction` is the third, contributed by `modules/trust` (`TS-2`, P25) as
+ * feature map §31's "restrict … event creation". It belongs at step 3 for the
+ * same reason the other two do, and the reason is sharpest here: an account
+ * that has been restricted for harassment must not be shown an upgrade prompt.
+ * PDD §6 closes `DENY_REASONS`, so a restriction that denied at any other step
+ * would have to borrow a reason that means something else.
  */
-export const USER_MODES = ['dating', 'category'] as const;
+export const USER_MODES = ['dating', 'category', 'restriction'] as const;
 export const UserModeSchema = z.enum(USER_MODES);
 export type UserMode = z.infer<typeof UserModeSchema>;
 
