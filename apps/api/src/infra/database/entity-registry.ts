@@ -24,6 +24,11 @@ import {
   HolidayTemplateRow,
 } from '../../modules/business/entities/holiday-template.entity.js';
 import { VerificationRow } from '../../modules/business/entities/verification.entity.js';
+import {
+  ProductStatsDailyRow,
+  ProductStatsRow,
+} from '../../modules/business/products/entities/product-stats.entity.js';
+import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { MediaReportRow } from '../../modules/content/media/entities/media-report.entity.js';
 import { MediaRow } from '../../modules/content/media/entities/media.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
@@ -126,4 +131,7 @@ export const ENTITIES = [
   HolidayTemplateRow,
   HolidayTemplateDateRow,
   VerificationRow,
+  ProductRow,
+  ProductStatsRow,
+  ProductStatsDailyRow,
 ] as const;

@@ -1,0 +1,373 @@
+/**
+ * `/products` and `/businesses/:businessId/products` request and response
+ * shapes (`BIZ-3`, `HOME-2`, `HOME-3`).
+ *
+ * The arrangement `business.dto.ts` established: `class-validator` for the
+ * shape a route accepts, because the global `ValidationPipe` runs with
+ * `whitelist` and `forbidNonWhitelisted` and an undeclared field is a 400
+ * before any code sees it.
+ *
+ * **The price is `@IsInt()`, and that is the boundary that matters.** A
+ * `@IsNumber()` would accept `19.99` and hand it to a `bigint` column, where
+ * PostgreSQL rounds it without a word. `ProductWriteSchema` says the same thing
+ * in `@jeiger/contracts` for every client that validates before sending; this
+ * is the copy the server does not trust them for. CLAUDE.md, "float money".
+ *
+ * Lengths here are **ceilings against a scripted write**, not the product rule:
+ * the rule is `product.name_max_length` and friends, resolved per market by
+ * `ConfigStore` inside `ProductService`. A DTO cannot read config, and one that
+ * hard-coded the number would be what an administrator's change silently failed
+ * to affect.
+ */
+
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  IsUrl,
+  Length,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
+import {
+  PRODUCT_ACTION_TYPES,
+  PRODUCT_RATING_MAX,
+  PRODUCT_RATING_MIN,
+  PRODUCT_STATUSES,
+  STOCK_STATUSES,
+  type ProductActionType,
+  type ProductStatus,
+  type StockStatus,
+} from '@jeiger/contracts';
+
+/* -------------------------------------------------------------- parameters */
+
+export class ProductParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  productId!: string;
+}
+
+export class BusinessProductParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  businessId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  productId!: string;
+}
+
+export class BusinessScopeParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  businessId!: string;
+}
+
+/* ------------------------------------------------------------------ writes */
+
+/**
+ * Creating a product (`BIZ-3`).
+ *
+ * **`featured` and `status` are absent, deliberately.** One is an entitlement a
+ * plan sells (`masonry.featured.buy`) and the other is a moderation decision;
+ * each has its own route with its own gate. A field for either here would be
+ * that gate with nothing behind it — the argument `UpdateBusinessDto` makes
+ * about `name`.
+ *
+ * **This is the base and the edit is the subclass**, not the other way round.
+ * `class-validator` accumulates metadata down the prototype chain, so a
+ * subclass can *loosen* an inherited rule by adding `@IsOptional()` but cannot
+ * tighten one by leaving it off — an `@IsOptional()` on the base would still
+ * apply. Deriving `CreateProductDto` from a fully-optional base would therefore
+ * make `name` optional on create, silently. The arrangement
+ * `TopicCreateDto`/`TopicUpdateDto` already uses, for the same reason.
+ */
+export class CreateProductDto {
+  @ApiProperty({ maxLength: 2_000 })
+  @IsString()
+  @Length(1, 2_000)
+  name!: string;
+
+  @ApiPropertyOptional({ maxLength: 20_000, nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, 20_000)
+  description?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Integer minor units of `currency` — 1999 for $19.99. A fractional value is a 400, never a rounded row.',
+    minimum: 0,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  priceMinor?: number | null;
+
+  @ApiPropertyOptional({ example: 'USD', pattern: '^[A-Z]{3}$' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z]{3}$/u, { message: 'currency must be a three-letter ISO 4217 code' })
+  currency?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string | null;
+
+  @ApiPropertyOptional({ type: [String], description: 'Free text the Theme search matches on.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Length(1, 60, { each: true })
+  tags?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Media ids owned by this product, in card order.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID('4', { each: true })
+  images?: string[];
+
+  @ApiPropertyOptional({ enum: STOCK_STATUSES })
+  @IsOptional()
+  @IsIn(STOCK_STATUSES)
+  stockStatus?: StockStatus;
+
+  @ApiPropertyOptional({
+    maxLength: 500,
+    nullable: true,
+    description: 'Visit Site target, moderated against `product.url_policy`.',
+  })
+  @IsOptional()
+  @IsUrl({ require_protocol: true })
+  @Length(1, 500)
+  url?: string | null;
+}
+
+/** Editing one. Every field optional, because a product is edited a field at a time. */
+export class UpdateProductDto extends CreateProductDto {
+  @ApiPropertyOptional({ maxLength: 2_000 })
+  @IsOptional()
+  @IsString()
+  @Length(1, 2_000)
+  declare name: string;
+}
+
+/** `PUT`/`DELETE /businesses/:businessId/products/:productId/featured`. */
+export class SetProductStatusDto {
+  @ApiProperty({ enum: ['draft', 'active', 'archived'] })
+  @IsIn(['draft', 'active', 'archived'])
+  status!: Extract<ProductStatus, 'draft' | 'active' | 'archived'>;
+}
+
+/** The §40 Products queue's decision. */
+export class DecideProductDto {
+  @ApiProperty({ enum: ['active', 'rejected'] })
+  @IsIn(['active', 'rejected'])
+  status!: Extract<ProductStatus, 'active' | 'rejected'>;
+
+  @ApiPropertyOptional({
+    maxLength: 1_000,
+    description: 'Shown to the owner. Required in practice for a rejection.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 1_000)
+  note?: string;
+}
+
+/**
+ * One card action (`HOME-3`).
+ *
+ * `rating` is validated as an integer 1–5 here and *paired* with `rate` by
+ * `ProductActionSchema` in the service — the pairing is a refinement, which
+ * `class-validator` has no clean way to state and which every client already
+ * validates against the shared schema.
+ */
+export class ProductActionDto {
+  @ApiProperty({ enum: PRODUCT_ACTION_TYPES })
+  @IsIn(PRODUCT_ACTION_TYPES)
+  type!: ProductActionType;
+
+  @ApiPropertyOptional({ minimum: PRODUCT_RATING_MIN, maximum: PRODUCT_RATING_MAX })
+  @IsOptional()
+  @IsInt()
+  @Min(PRODUCT_RATING_MIN)
+  @Max(PRODUCT_RATING_MAX)
+  rating?: number;
+}
+
+/* ----------------------------------------------------------------- queries */
+
+/** `GET /products/search` — `BIZ-3`'s Theme search, `EVT-5`'s picker. */
+export class ProductSearchQueryDto {
+  @ApiPropertyOptional({ description: 'Matches the name, the description or a tag.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 200)
+  q?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  businessId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @Length(1, 60, { each: true })
+  tags?: string[];
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  featuredOnly?: boolean;
+
+  @ApiPropertyOptional({ default: 24, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ default: 0, minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/** The dashboard and §40 catalogue listing. */
+export class ProductListQueryDto {
+  @ApiPropertyOptional({ enum: PRODUCT_STATUSES })
+  @IsOptional()
+  @IsIn(PRODUCT_STATUSES)
+  status?: ProductStatus;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  businessId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  featured?: boolean;
+
+  @ApiPropertyOptional({ description: 'Case-insensitive substring on the name.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 200)
+  q?: string;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ default: 0, minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/* --------------------------------------------------------------- responses */
+
+export class ProductStatsResponse {
+  @ApiProperty() productId!: string;
+  @ApiProperty() likes!: number;
+  @ApiProperty() wishlists!: number;
+  @ApiProperty() rates!: number;
+  @ApiProperty() gifts!: number;
+  @ApiProperty() createEvents!: number;
+  @ApiProperty() shares!: number;
+  @ApiProperty() visits!: number;
+  @ApiProperty({ nullable: true }) lastAggregatedAt!: string | null;
+}
+
+export class ProductResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty() businessId!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true }) description!: string | null;
+  @ApiProperty({ nullable: true, description: 'Integer minor units.' })
+  priceMinor!: number | null;
+  @ApiProperty() currency!: string;
+  @ApiProperty({ nullable: true }) categoryId!: string | null;
+  @ApiProperty({ type: [String] }) tags!: string[];
+  @ApiProperty({ type: [String] }) images!: string[];
+  @ApiProperty({ enum: STOCK_STATUSES }) stockStatus!: StockStatus;
+  @ApiProperty({ nullable: true }) url!: string | null;
+  @ApiProperty() featured!: boolean;
+  @ApiProperty({ enum: PRODUCT_STATUSES }) status!: ProductStatus;
+  @ApiProperty({ nullable: true }) moderationNote!: string | null;
+  @ApiProperty() createdAt!: string;
+  @ApiProperty() updatedAt!: string;
+}
+
+/** The masonry card and one Theme-search hit. */
+export class ProductSummaryResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty() businessId!: string;
+  @ApiProperty() businessName!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true }) priceMinor!: number | null;
+  @ApiProperty() currency!: string;
+  @ApiProperty({ nullable: true }) imageId!: string | null;
+  @ApiProperty({ enum: STOCK_STATUSES }) stockStatus!: StockStatus;
+  @ApiProperty() featured!: boolean;
+}
+
+export class ProductSearchResponse {
+  @ApiProperty({ type: [ProductSummaryResponse] }) items!: ProductSummaryResponse[];
+  @ApiProperty() hasMore!: boolean;
+}
+
+export class ProductPageResponse {
+  @ApiProperty({ type: [ProductResponse] }) items!: ProductResponse[];
+  @ApiProperty() total!: number;
+}
+
+export class ProductActionResponse {
+  @ApiProperty() recorded!: boolean;
+  @ApiProperty({ enum: PRODUCT_ACTION_TYPES }) type!: ProductActionType;
+  @ApiPropertyOptional({ description: 'The Visit Site target. Present only for a `visit`.' })
+  url?: string;
+}

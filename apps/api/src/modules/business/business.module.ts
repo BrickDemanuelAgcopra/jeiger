@@ -8,6 +8,17 @@
  * "nobody can bootstrap the first Owner here … at P19, from the claim flow that
  * creates the business", and `SubmissionService` is that.
  *
+ * ## P20 makes it a `forRoot`, and that is the one thing to get right
+ *
+ * `products/` ships a `@Processor('product-stats')` — the debounced counter
+ * roll-up PDD §7 step 4 asks for. `BullModule.registerQueue` is what registers
+ * the explorer that turns a `@Processor()` provider into a *running* BullMQ
+ * worker; without it the class is instantiated, drains nothing, and no error
+ * says so. So `api-core` takes `{processors: false}` and enqueues, and
+ * `api-worker` takes `{processors: true}` and drains — the split
+ * `NotificationModule`, `IdentityModule`, `GeoModule`, `ContentModule` and
+ * `EntitlementModule` already make.
+ *
  * ## Not `@Global()`, and exporting three things
  *
  * Unlike `ConfigModule`, `FlagsModule`, `GeoModule`, `TaxonomyModule`,
@@ -52,9 +63,17 @@
  * - `BusinessCategoryContextGuard` is a guard rather than a contributor, but it
  *   is the third cross-module seam: it writes `request.categoryIds`, which
  *   `entitlement-context.ts` has said since P14 that P19 would attach.
+ * - `ProductMediaOwnerContributor` claims `MEDIA_OWNER_TYPES`' `product` entry,
+ *   the second of the two this module owns and a 403 on every upload since P17.
+ * - `ProductDataRightsContributor` answers for the Cassandra card-action log.
+ *   It is a *separate* contributor from the business one rather than a section
+ *   of it, because the two erase different things in different stores for
+ *   different reasons — a listing is unclaimed and a browsing history is
+ *   deleted — and one method doing both would hide that.
  */
 
-import { Module } from '@nestjs/common';
+import { Module, type DynamicModule, type Provider } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdminBusinessesController } from './admin-businesses.controller.js';
@@ -92,63 +111,119 @@ import { BusinessMediaOwnerContributor } from './media/business-media-owner.cont
 import { BusinessReportService } from './reports/business-report.service.js';
 import { DuplicateDetectionService } from './submissions/duplicate-detection.service.js';
 import { SubmissionService } from './submissions/submission.service.js';
+import { AdminProductsController } from './products/admin-products.controller.js';
+import { BusinessProductsController } from './products/business-products.controller.js';
+import { ProductStatsDailyRow, ProductStatsRow } from './products/entities/product-stats.entity.js';
+import { ProductRow } from './products/entities/product.entity.js';
+import { ProductActionService } from './products/product-action.service.js';
+import { ProductDataRightsContributor } from './products/product-data-rights.contributor.js';
+import { ProductMediaOwnerContributor } from './products/product-media-owner.contributor.js';
+import { ProductSearchService } from './products/product-search.service.js';
+import { ProductStatsProcessor } from './products/product-stats.processor.js';
+import { ProductEvents } from './products/product.events.js';
+import { ProductService } from './products/product.service.js';
+import { ProductStore } from './products/product.store.js';
+import { ProductsController } from './products/products.controller.js';
 import { VenueService } from './venue/venue.service.js';
 import { VerificationService } from './verification/verification.service.js';
 
-@Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      BusinessRow,
-      BusinessCategoryRow,
-      BusinessAttributeValueRow,
-      BusinessSpecialHoursRow,
-      BusinessClosureRow,
-      BusinessSubmissionRow,
-      BusinessReportRow,
-      HolidayTemplateRow,
-      HolidayTemplateDateRow,
-      VerificationRow,
-    ]),
-  ],
-  controllers: [
-    // `BusinessesController` first: it declares `/businesses/venues`, and Nest
-    // registers routes in the order controllers are listed. A `:idOrSlug`
-    // pattern from another controller registered ahead of it would swallow the
-    // literal segment.
-    BusinessesController,
-    BusinessListingController,
-    BusinessSubmissionsController,
-    BusinessReportsController,
-    BusinessTeamController,
-    AdminBusinessesController,
-    AdminBusinessSubmissionsController,
-    AdminVerificationsController,
-    AdminHolidayTemplatesController,
-  ],
-  providers: [
-    BusinessStore,
-    BusinessEvents,
-    BusinessService,
-    HoursService,
-    HolidayTemplateService,
-    BusinessBadgeService,
-    DuplicateDetectionService,
-    SubmissionService,
-    VerificationService,
-    BusinessReportService,
-    VenueService,
-    // Attached at the class by `@WithBusinessCategoryContext()`; Nest resolves a
-    // guard class from the module that declares the controller, so it has to be
-    // a provider here.
-    BusinessCategoryContextGuard,
-    // The two registrations this module makes into other modules' registries.
-    // Injected by nothing; each does its work in `onModuleInit`.
-    BusinessMediaOwnerContributor,
-    BusinessDataRightsContributor,
-    // Registered as a provider so `class-validator`'s container can resolve it,
-    // as in `ConfigModule` and `FlagsModule`.
-    IsTeamRoleKeyConstraint,
-  ],
-  exports: [BusinessService, VenueService, HoursService],
-})
-export class BusinessModule {}
+/** The one queue this module drains, and only in `api-worker`. */
+const PRODUCT_QUEUES = ['product-stats'] as const;
+
+/** The classes only the worker instantiates. */
+const PROCESSORS: Provider[] = [ProductStatsProcessor];
+
+export interface BusinessModuleOptions {
+  /**
+   * Whether this process *drains* the `product-stats` queue, or only enqueues
+   * onto it.
+   *
+   * True in `api-worker`; false in `api-core`, which must not hold a BullMQ
+   * worker open for a job that reads a Cassandra partition per run.
+   */
+  readonly processors: boolean;
+}
+
+@Module({})
+export class BusinessModule {
+  static forRoot(options: BusinessModuleOptions): DynamicModule {
+    return {
+      module: BusinessModule,
+      imports: [
+        TypeOrmModule.forFeature([
+          BusinessRow,
+          BusinessCategoryRow,
+          BusinessAttributeValueRow,
+          BusinessSpecialHoursRow,
+          BusinessClosureRow,
+          BusinessSubmissionRow,
+          BusinessReportRow,
+          HolidayTemplateRow,
+          HolidayTemplateDateRow,
+          VerificationRow,
+          ProductRow,
+          ProductStatsRow,
+          ProductStatsDailyRow,
+        ]),
+        // See the header: this is what registers BullModule's explorer, and the
+        // explorer is what turns a `@Processor()` provider into a running worker.
+        ...(options.processors
+          ? [BullModule.registerQueue(...PRODUCT_QUEUES.map((name) => ({ name })))]
+          : []),
+      ],
+      controllers: [
+        // `BusinessesController` first: it declares `/businesses/venues`, and Nest
+        // registers routes in the order controllers are listed. A `:idOrSlug`
+        // pattern from another controller registered ahead of it would swallow the
+        // literal segment.
+        BusinessesController,
+        BusinessListingController,
+        BusinessSubmissionsController,
+        BusinessReportsController,
+        BusinessTeamController,
+        // Likewise: `ProductsController` declares `/products/search`, which a
+        // `:productId` pattern registered ahead of it would swallow.
+        ProductsController,
+        BusinessProductsController,
+        AdminBusinessesController,
+        AdminBusinessSubmissionsController,
+        AdminVerificationsController,
+        AdminHolidayTemplatesController,
+        AdminProductsController,
+      ],
+      providers: [
+        BusinessStore,
+        BusinessEvents,
+        BusinessService,
+        HoursService,
+        HolidayTemplateService,
+        BusinessBadgeService,
+        DuplicateDetectionService,
+        SubmissionService,
+        VerificationService,
+        BusinessReportService,
+        VenueService,
+        ProductStore,
+        ProductEvents,
+        ProductService,
+        ProductSearchService,
+        ProductActionService,
+        // Attached at the class by `@WithBusinessCategoryContext()`; Nest resolves a
+        // guard class from the module that declares the controller, so it has to be
+        // a provider here.
+        BusinessCategoryContextGuard,
+        // The four registrations this module makes into other modules' registries.
+        // Injected by nothing; each does its work in `onModuleInit`.
+        BusinessMediaOwnerContributor,
+        BusinessDataRightsContributor,
+        ProductMediaOwnerContributor,
+        ProductDataRightsContributor,
+        // Registered as a provider so `class-validator`'s container can resolve it,
+        // as in `ConfigModule` and `FlagsModule`.
+        IsTeamRoleKeyConstraint,
+        ...(options.processors ? PROCESSORS : []),
+      ],
+      exports: [BusinessService, VenueService, HoursService, ProductService],
+    };
+  }
+}

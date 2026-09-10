@@ -356,8 +356,20 @@ export class MediaStore {
    * hundred rows to answer a set-membership question.
    */
   async profileMediaIds(userId: string): Promise<string[]> {
+    return this.mediaIdsFor('profile', userId);
+  }
+
+  /**
+   * Every media id one entity owns — `MediaLookupPort`'s third question.
+   *
+   * `select: { id: true }` deliberately: the callers are ownership checks
+   * (`products.images`, `photo_prompt_answers`), and handing them whole rows
+   * would put storage keys and moderation verdicts in front of a module that
+   * asked whether an id belongs to an entity.
+   */
+  async mediaIdsFor(ownerType: MediaOwnerType, ownerId: string): Promise<string[]> {
     const rows = await this.media.find({
-      where: { ownerType: 'profile', ownerId: userId },
+      where: { ownerType, ownerId },
       select: { id: true },
     });
     return rows.map((row) => row.id);

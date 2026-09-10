@@ -109,6 +109,18 @@ export const PRODUCT_ACTION_TYPES = [
 export const ProductActionTypeSchema = z.enum(PRODUCT_ACTION_TYPES);
 export type ProductActionType = z.infer<typeof ProductActionTypeSchema>;
 
+/**
+ * Narrow an arbitrary string to a `ProductActionType` without throwing.
+ *
+ * The reader side of the closed vocabulary: the aggregate job reads `type` back
+ * out of Cassandra, where it is a `text` column written by whichever deployment
+ * was running at the time, and a value this build does not know about has to be
+ * skippable rather than fatal.
+ */
+export function isProductActionType(value: string): value is ProductActionType {
+  return (PRODUCT_ACTION_TYPES as readonly string[]).includes(value);
+}
+
 /** Ratings are one to five whole stars (`HOME-3`, feature map §6 "1–5 + text + media"). */
 export const PRODUCT_RATING_MIN = 1;
 export const PRODUCT_RATING_MAX = 5;

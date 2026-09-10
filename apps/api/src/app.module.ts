@@ -147,7 +147,10 @@ import { ThrottlingModule } from './security/throttling.module.js';
     // `MEDIA_LOOKUP` — and because `ProfileMediaOwnerContributor` registers
     // into `MediaOwnerRegistry` in its own `onModuleInit`.
     ProfileModule,
-    BusinessModule,
+    // `processors: false`: `api-core` enqueues the debounced counter roll-up
+    // and `api-worker` drains it. Two processes draining the same queue would
+    // be two workers rolling up the same partition for no gain.
+    BusinessModule.forRoot({ processors: false }),
     HealthModule,
   ],
   providers: [

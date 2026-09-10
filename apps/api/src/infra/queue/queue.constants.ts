@@ -38,6 +38,21 @@ export const QUEUE_NAMES = [
   'indexer',
   /** Media transcode and the moderation pipeline (MED-1). */
   'media',
+  /**
+   * Rolling up `product_action_log` into `product_stats` (PDD §7 step 4,
+   * `HOME-6`).
+   *
+   * Its own queue rather than a job name on `indexer`, for the reason the four
+   * notification channels have their own: incompatible failure profiles. This
+   * is the highest-frequency producer in the system — a card action can enqueue
+   * one — and a backlog of roll-ups must not sit in front of a reindex, which
+   * is what a search result depends on.
+   *
+   * It is also the one queue whose jobs are *deliberately delayed*: the debounce
+   * is `PRODUCT_STATS_DEBOUNCE_MS` plus the job id, so a burst of a thousand
+   * likes on one product enqueues one job rather than a thousand.
+   */
+  'product-stats',
   /** Weekly quota reset and nightly reconciliation (PLAN-2). */
   'quota',
   /** 28-day soft-delete → hard erasure across every store (AUTH-6, PDD §15). */

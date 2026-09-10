@@ -19,13 +19,14 @@ import {
   type CqlMigrationSource,
 } from '../../infra/cassandra/cql-migration.runner.js';
 import { notificationLogMigration } from './notification-log.js';
+import { productActionLogMigration } from './product-action-log.js';
 import { userAuditTrailMigration } from './user-audit-trail.js';
 
 /** The sources, per keyspace, in the order they were written. */
 export const CQL_MIGRATION_SOURCES: Readonly<
   Partial<Record<CassandraKeyspace, readonly CqlMigrationSource[]>>
 > = {
-  core: [notificationLogMigration, userAuditTrailMigration],
+  core: [notificationLogMigration, userAuditTrailMigration, productActionLogMigration],
 };
 
 /** The same thing, split into statements — what `CqlMigrationRunner.run` takes. */

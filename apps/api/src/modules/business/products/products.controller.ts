@@ -1,0 +1,245 @@
+/**
+ * The public product surface — `BIZ-3`'s read, the Theme search, and
+ * `HOME-3`'s card actions.
+ *
+ * **The reads are `@Public()`; the actions are not.** A product card is a
+ * directory entry that search engines, logged-out visitors and the masonry feed
+ * all read. Recording that *somebody* liked something requires knowing who, and
+ * the daily like ceiling is per account — an anonymous action would be a
+ * counter anyone could move without limit.
+ *
+ * **A product that is not live is a 404, never a 403**, and so is one whose
+ * listing has not cleared the §8 queue. A 403 would confirm that a product
+ * exists at that id and let somebody enumerate what a business is preparing.
+ *
+ * ## Why there is no `@Requires()` on the actions route
+ *
+ * Liking, sharing or wishlisting a product is not a capability anybody sells,
+ * and a `@Requires` with no entitlement behind it reads as enforcement while
+ * enforcing nothing — the argument `BusinessSubmissionsController` records.
+ * What does apply is the throttler's default bucket (300/minute, sized so a
+ * masonry scroll never trips it) and `product.likes_per_user_per_day`.
+ *
+ * `create_event` is the one action that *will* gain a gate, and it will gain it
+ * where the event is actually created: `POST /events/drafts` is P23's, behind
+ * `@Requires('event.create.meetup' | 'event.create.date')`. Recording that
+ * somebody tapped the menu item is not creating an event, and gating the tap
+ * would hide the upsell that the deny response exists to show.
+ */
+
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
+import { ProductActionSchema } from '@jeiger/contracts';
+
+import { Public } from '../../../common/decorators/public.decorator.js';
+import { CurrentUser } from '../../identity/current-user.decorator.js';
+import type { Principal } from '../../identity/identity.types.js';
+import {
+  ProductActionDto,
+  ProductActionResponse,
+  ProductParamDto,
+  ProductResponse,
+  ProductSearchQueryDto,
+  ProductSearchResponse,
+  ProductStatsResponse,
+} from './dto/product.dto.js';
+import { ProductActionRejectedError, ProductActionService } from './product-action.service.js';
+import { ProductSearchService } from './product-search.service.js';
+import { ProductRejectedError, ProductService } from './product.service.js';
+import { toProductResponse } from './product.presenter.js';
+
+/**
+ * The slice of the request this reads — the shape `EntitlementRequest` uses.
+ *
+ * The country comes from `request.geo`, which `GeoContextMiddleware` writes
+ * from edge headers, and **never** from a parameter. `HOME-6` asks for
+ * visualizations by region, and a caller who could name their own would be
+ * writing that dimension of the analytics themselves.
+ */
+interface GeoAwareRequest {
+  geo?: { country?: string };
+}
+
+@ApiTags('products')
+@Controller({ path: 'products', version: '1' })
+export class ProductsController {
+  constructor(
+    private readonly products: ProductService,
+    private readonly search: ProductSearchService,
+    private readonly actions: ProductActionService,
+  ) {}
+
+  /**
+   * `GET /products/search` — `BIZ-3`'s Theme search.
+   *
+   * **Declared before `:productId`**, because `path-to-regexp` matches in
+   * declaration order and `search` would otherwise be read as an id. Postgres
+   * today; P21 moves it to `product_index` and `ProductSearchQuery` is fixed in
+   * `@jeiger/contracts` so the move does not change this caller.
+   */
+  @Get('search')
+  @Public()
+  @ApiOperation({
+    summary: 'Live products of published businesses, by name, description or tag.',
+    description:
+      'A draft, pending, rejected or archived product is absent, and so is every product of a ' +
+      'listing that has not cleared the §8 submission queue — not merely unranked.',
+  })
+  @ApiOkResponse({ type: ProductSearchResponse })
+  async searchProducts(@Query() query: ProductSearchQueryDto): Promise<ProductSearchResponse> {
+    return this.search.search({
+      ...(query.q === undefined ? {} : { q: query.q }),
+      ...(query.businessId === undefined ? {} : { businessId: query.businessId }),
+      ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
+      ...(query.tags === undefined ? {} : { tags: query.tags }),
+      ...(query.featuredOnly === undefined ? {} : { featuredOnly: query.featuredOnly }),
+      ...(query.limit === undefined ? {} : { limit: query.limit }),
+      ...(query.offset === undefined ? {} : { offset: query.offset }),
+    });
+  }
+
+  @Get(':productId')
+  @Public()
+  @ApiOperation({ summary: 'One live product, on a published listing.' })
+  @ApiOkResponse({ type: ProductResponse })
+  @ApiNotFoundResponse({ description: 'No such product, or it is not live.' })
+  async get(@Param() params: ProductParamDto): Promise<ProductResponse> {
+    return translate(async () =>
+      toProductResponse(await this.products.getPublic(params.productId)),
+    );
+  }
+
+  /**
+   * `GET /products/:productId/stats` — `HOME-6`'s numbers for one card.
+   *
+   * Public, because they are the engagement figures the card itself renders.
+   * They are counts of actions, not a rating average: the average a card shows
+   * is a P22 review aggregate, which owns the "hidden below threshold" rule.
+   */
+  @Get(':productId/stats')
+  @Public()
+  @ApiOperation({ summary: 'Likes, wishlists, ratings, gifts, events, shares and visits.' })
+  @ApiOkResponse({ type: ProductStatsResponse })
+  async stats(@Param() params: ProductParamDto): Promise<ProductStatsResponse> {
+    return translate(async () => {
+      await this.products.getPublic(params.productId);
+      return this.products.statsFor(params.productId);
+    });
+  }
+
+  /**
+   * `POST /products/:productId/actions` — PDD §7 step 4.
+   *
+   * Records the action in Cassandra and schedules the debounced roll-up. It
+   * does **not** perform the effect: a wishlist is a P22 collection, a rating a
+   * P22 review, `create_event` a P23 draft and `gift` a P76 payment. `gift` is
+   * refused by name rather than logged, because a counter for a gift nobody can
+   * pay for is a number that means nothing.
+   *
+   * A `visit` answers with the moderated URL rather than redirecting to it, so
+   * the client chooses how to open it and this endpoint never becomes an open
+   * redirector.
+   */
+  @Post(':productId/actions')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Record a masonry card action.',
+    description:
+      'like · wishlist · rate · share · visit · create_event. `gift` arrives with the payment ' +
+      'flow. Likes are capped per account per day by `product.likes_per_user_per_day`.',
+  })
+  @ApiOkResponse({ type: ProductActionResponse })
+  @ApiTooManyRequestsResponse({ description: 'The daily like limit is spent.' })
+  async act(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+    @Param() params: ProductParamDto,
+    @Body() body: ProductActionDto,
+  ): Promise<ProductActionResponse> {
+    // The DTO validated the fields; this validates the *pairing* of `rate` with
+    // its number, which is a refinement `class-validator` cannot state cleanly
+    // and which every client already applies from the shared schema.
+    const parsed = ProductActionSchema.safeParse({
+      type: body.type,
+      ...(body.rating === undefined ? {} : { rating: body.rating }),
+    });
+    if (!parsed.success) {
+      throw new BadRequestException(
+        'A rate action carries a rating from 1 to 5, and no other action carries one.',
+      );
+    }
+
+    return translate(async () =>
+      this.actions.record(
+        params.productId,
+        parsed.data,
+        principal.id,
+        request.geo?.country ?? null,
+      ),
+    );
+  }
+}
+
+/**
+ * Domain refusals to HTTP.
+ *
+ * In one place rather than a `try` per handler, and mapped by *reason* rather
+ * than by message — the `business-listing.controller.ts` arrangement. An
+ * unrecognised error is rethrown untouched so the filter reports a 500 rather
+ * than this function guessing.
+ */
+export async function translate<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ProductRejectedError) {
+      if (error.reason === 'not_found') throw new NotFoundException(error.message);
+      // The featured ceiling is a *plan* refusal, so it answers like every
+      // other entitlement denial does: a 403 the client can render an upgrade
+      // prompt from, rather than a 400 that reads as a malformed request.
+      if (error.reason === 'too_many_featured') {
+        throw new ForbiddenException({ message: error.message, reason: 'plan' });
+      }
+      throw new BadRequestException(error.message);
+    }
+    if (error instanceof ProductActionRejectedError) {
+      if (error.reason === 'not_found') throw new NotFoundException(error.message);
+      if (error.reason === 'rate_limited') {
+        /*
+         * `HttpException` rather than `ThrottlerException`: the latter belongs
+         * to `@nestjs/throttler` and this is a different limit entirely — the
+         * argument `auth-error.mapper.ts` records. The filter maps the status
+         * to the `rate_limited` reason for the body.
+         */
+        throw new HttpException(
+          { message: error.message, reason: 'rate_limited' },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      throw new BadRequestException(error.message);
+    }
+    throw error;
+  }
+}

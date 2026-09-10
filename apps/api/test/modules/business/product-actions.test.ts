@@ -1,0 +1,448 @@
+/**
+ * The masonry card actions and the debounced roll-up — PDD §7 step 4,
+ * `HOME-3`, `HOME-6`.
+ *
+ * TASK-020's third acceptance criterion, "action log write + aggregate job",
+ * and it has four parts that fail independently:
+ *
+ * 1. **Both Cassandra tables, in one batch.** `product_actions_by_user` is what
+ *    makes `AUTH-6` erasure possible at all, so "the log was written" is only
+ *    half the property — a design that wrote one table would pass a naive test
+ *    and leave every person's rows undeletable.
+ * 2. **A burst enqueues one job.** The debounce is BullMQ refusing a duplicate
+ *    job id, not a timer, so the assertion is on the *id* and on the count.
+ * 3. **The roll-up is idempotent.** Running it twice must leave the totals
+ *    unchanged. BullMQ gives every job five attempts and redelivers a job whose
+ *    worker died mid-run, so this is a real case rather than a hypothetical.
+ * 4. **The failure policy differs by part, deliberately.** A Cassandra failure
+ *    is told to the caller; a queue failure is not, because the action is
+ *    already durable and refusing a like over a blinking queue is worse.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  ProductActionService,
+  utcDay,
+} from '../../../src/modules/business/products/product-action.service.js';
+import { ProductStatsProcessor } from '../../../src/modules/business/products/product-stats.processor.js';
+import { PRODUCT_STATS_DEBOUNCE_MS } from '../../../src/modules/business/products/product.constants.js';
+import { BUSINESS, businessRow, fakeConfig, fakeDataSource } from './support/fakes.js';
+import {
+  ACTOR,
+  FakeCassandra,
+  FakeProductStore,
+  FakeQueue,
+  FakeRedisCounter,
+  productRow,
+} from './support/product-fakes.js';
+
+const DAY = utcDay(new Date());
+
+/** A `ProductService` narrowed to the one method `ProductActionService` calls. */
+class FakeProducts {
+  constructor(private readonly store: FakeProductStore) {}
+
+  async getPublic(id: string) {
+    const row = await this.store.findById(id);
+    if (row === undefined || row.status !== 'active') {
+      throw Object.assign(new Error('No such product.'), { reason: 'not_found' });
+    }
+    return row;
+  }
+}
+
+class FakeBusinesses {
+  listing = businessRow({ id: BUSINESS, website: 'https://joes.test' });
+
+  async get() {
+    return this.listing;
+  }
+}
+
+function build(configOverrides: Record<string, unknown> = {}) {
+  const store = new FakeProductStore();
+  const cassandra = new FakeCassandra();
+  const queue = new FakeQueue();
+  const redis = new FakeRedisCounter();
+  const businesses = new FakeBusinesses();
+  const actions = new ProductActionService(
+    cassandra as never,
+    queue as never,
+    redis as never,
+    fakeConfig(configOverrides),
+    new FakeProducts(store) as never,
+    businesses as never,
+  );
+  return { store, cassandra, queue, redis, businesses, actions };
+}
+
+/** The roll-up worker, with a `QueueService` narrowed to the dead-letter call. */
+function processor() {
+  const store = new FakeProductStore();
+  const cassandra = new FakeCassandra();
+  const worker = new ProductStatsProcessor(
+    { deadLetter: async () => undefined } as never,
+    fakeDataSource(),
+    cassandra as never,
+    store as never,
+  );
+  return { store, cassandra, worker };
+}
+
+/** The slice of a BullMQ `Job` that `JeigerWorkerHost.process` reads. */
+const job = (data: unknown) => ({ data, name: 'roll-up', attemptsMade: 0, opts: {} }) as never;
+
+function liveProduct(store: FakeProductStore, overrides = {}) {
+  return store.put(productRow({ businessId: BUSINESS, status: 'active', ...overrides }));
+}
+
+describe('the action log', () => {
+  it('writes both tables in one batch', async () => {
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR, 'GB');
+
+    expect(cassandra.batches).toHaveLength(1);
+    const [batch] = cassandra.batches;
+    expect(batch).toHaveLength(2);
+    expect(batch?.[0]?.query).toContain('product_action_log');
+    expect(batch?.[1]?.query).toContain('product_actions_by_user');
+  });
+
+  it('never string-builds CQL: the type, the rating and the ids are all bound', async () => {
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'rate', rating: 4 }, ACTOR, 'GB');
+
+    const [batch] = cassandra.batches;
+    for (const statement of batch ?? []) {
+      expect(statement.query).not.toContain(ACTOR);
+      expect(statement.query).not.toContain('rate');
+    }
+    expect(batch?.[0]?.params).toContain(4);
+    expect(batch?.[0]?.params).toContain(ACTOR);
+  });
+
+  it('denormalises the business, the category and the region for HOME-6’s charts', async () => {
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store, { categoryId: 'category-1' });
+
+    await actions.record(product.id, { type: 'share' }, ACTOR, 'GB');
+
+    const params = cassandra.batches[0]?.[0]?.params ?? [];
+    expect(params).toContain(BUSINESS);
+    expect(params).toContain('category-1');
+    expect(params).toContain('GB');
+  });
+
+  it('lets Cassandra generate the timeuuid rather than this process', async () => {
+    // Two API replicas with drifting clocks still order consistently inside a
+    // partition only if `now()` is server-side.
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+
+    expect(cassandra.batches[0]?.[0]?.query).toContain('now()');
+  });
+
+  it('refuses an action on a product that is not live', async () => {
+    const { actions, store } = build();
+    store.put(productRow({ id: 'draft', businessId: BUSINESS, status: 'draft' }));
+
+    await expect(actions.record('draft', { type: 'like' }, ACTOR, null)).rejects.toThrow();
+  });
+
+  it('refuses `gift` by name rather than logging a number nobody can pay for', async () => {
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store);
+
+    await expect(actions.record(product.id, { type: 'gift' }, ACTOR, null)).rejects.toMatchObject({
+      reason: 'not_yet',
+    });
+    expect(cassandra.batches).toHaveLength(0);
+  });
+
+  it('tells the caller when the write itself failed', async () => {
+    // The record is the point. A client has to be able to retry rather than
+    // believe a like landed.
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store);
+    cassandra.failing = true;
+
+    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).rejects.toThrow();
+  });
+});
+
+describe('the debounce', () => {
+  it('schedules one delayed roll-up per product and day', async () => {
+    const { actions, store, queue } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+
+    expect(queue.jobs).toHaveLength(1);
+    expect(queue.jobs[0]).toMatchObject({
+      queue: 'product-stats',
+      data: { productId: product.id, day: DAY },
+      options: {
+        idempotencyKey: `product-stats:${product.id}:${DAY}`,
+        delay: PRODUCT_STATS_DEBOUNCE_MS,
+      },
+    });
+  });
+
+  it('collapses a burst into that one job', async () => {
+    const { actions, store, queue } = build();
+    const product = liveProduct(store);
+
+    for (let index = 0; index < 50; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- a burst is sequential here on purpose
+      await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    }
+
+    expect(queue.jobs).toHaveLength(1);
+  });
+
+  it('schedules again once the window has closed', async () => {
+    const { actions, store, queue } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    queue.drain(); // what running the delayed job does to its id
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+
+    expect(queue.jobs).toHaveLength(2);
+  });
+
+  it('keys the debounce per product, so two products do not share a window', async () => {
+    const { actions, store, queue } = build();
+    const first = liveProduct(store, { id: 'first' });
+    const second = liveProduct(store, { id: 'second', slug: 'second' });
+
+    await actions.record(first.id, { type: 'like' }, ACTOR, null);
+    await actions.record(second.id, { type: 'like' }, ACTOR, null);
+
+    expect(queue.jobs).toHaveLength(2);
+  });
+
+  it('does not fail the action when the queue is unreachable', async () => {
+    // The action is already durable; a lost job costs a stale counter until the
+    // next action schedules another.
+    const { actions, store, queue, cassandra } = build();
+    const product = liveProduct(store);
+    queue.failing = true;
+
+    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).resolves.toMatchObject({
+      recorded: true,
+    });
+    expect(cassandra.batches).toHaveLength(1);
+  });
+});
+
+describe('the daily like ceiling', () => {
+  it('allows likes up to `product.likes_per_user_per_day`', async () => {
+    const { actions, store } = build({ 'product.likes_per_user_per_day': 2 });
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).resolves.toMatchObject({
+      recorded: true,
+    });
+  });
+
+  it('refuses the one past it', async () => {
+    const { actions, store } = build({ 'product.likes_per_user_per_day': 2 });
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+
+    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).rejects.toMatchObject({
+      reason: 'rate_limited',
+    });
+  });
+
+  it('counts per account, not per product', async () => {
+    const { actions, store } = build({ 'product.likes_per_user_per_day': 1 });
+    const first = liveProduct(store, { id: 'first' });
+    const second = liveProduct(store, { id: 'second', slug: 'second' });
+
+    await actions.record(first.id, { type: 'like' }, ACTOR, null);
+
+    await expect(actions.record(second.id, { type: 'like' }, ACTOR, null)).rejects.toMatchObject({
+      reason: 'rate_limited',
+    });
+  });
+
+  it('does not charge the other six actions against it', async () => {
+    const { actions, store } = build({ 'product.likes_per_user_per_day': 1 });
+    const product = liveProduct(store);
+
+    for (const type of ['wishlist', 'share', 'create_event'] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one at a time, to charge each
+      await actions.record(product.id, { type }, ACTOR, null);
+    }
+
+    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).resolves.toMatchObject({
+      recorded: true,
+    });
+  });
+
+  it('expires the key, so the window is a day rather than forever', async () => {
+    const { actions, store, redis } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+
+    expect([...redis.expiries.values()][0]).toBeGreaterThan(24 * 60 * 60);
+  });
+
+  it('fails **closed** when Redis is unreachable', async () => {
+    // An anti-spam control that opens when its store is away is a control an
+    // attacker can arrange to be absent — the `QuotaService` rule.
+    const { actions, store, redis, cassandra } = build();
+    const product = liveProduct(store);
+    redis.failing = true;
+
+    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).rejects.toMatchObject({
+      reason: 'rate_limited',
+    });
+    expect(cassandra.batches).toHaveLength(0);
+  });
+});
+
+describe('Visit Site', () => {
+  it('answers with the product’s own URL', async () => {
+    const { actions, store } = build();
+    const product = liveProduct(store, { url: 'https://shop.test/mug' });
+
+    await expect(actions.record(product.id, { type: 'visit' }, ACTOR, null)).resolves.toMatchObject(
+      {
+        url: 'https://shop.test/mug',
+      },
+    );
+  });
+
+  it('falls back to the listing’s website', async () => {
+    const { actions, store } = build();
+    const product = liveProduct(store, { url: null });
+
+    await expect(actions.record(product.id, { type: 'visit' }, ACTOR, null)).resolves.toMatchObject(
+      {
+        url: 'https://joes.test',
+      },
+    );
+  });
+
+  it('records the click before it answers', async () => {
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store, { url: 'https://shop.test/mug' });
+
+    await actions.record(product.id, { type: 'visit' }, ACTOR, null);
+
+    expect(cassandra.batches).toHaveLength(1);
+  });
+
+  it('refuses when there is nowhere to go', async () => {
+    const { actions, store, businesses } = build();
+    businesses.listing = { ...businesses.listing, website: null } as never;
+    const product = liveProduct(store, { url: null });
+
+    await expect(actions.record(product.id, { type: 'visit' }, ACTOR, null)).rejects.toMatchObject({
+      reason: 'no_url',
+    });
+  });
+});
+
+describe('the aggregate job', () => {
+  it('counts one day’s partition by action type', async () => {
+    const { worker, cassandra, store } = processor();
+    cassandra.rowsToReturn = [
+      { type: 'like' },
+      { type: 'like' },
+      { type: 'wishlist' },
+      { type: 'create_event' },
+      { type: 'visit' },
+    ];
+
+    await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+
+    expect(store.totals.get('p1')).toMatchObject({
+      likes: 2,
+      wishlists: 1,
+      createEvents: 1,
+      visits: 1,
+      rates: 0,
+      gifts: 0,
+      shares: 0,
+    });
+  });
+
+  it('leaves the totals unchanged when it runs twice — the redelivery case', async () => {
+    const { worker, cassandra, store } = processor();
+    cassandra.rowsToReturn = [{ type: 'like' }, { type: 'like' }];
+
+    await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+    await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+
+    expect(store.totals.get('p1')?.likes).toBe(2);
+  });
+
+  it('adds a second day to the same total', async () => {
+    const { worker, cassandra, store } = processor();
+
+    cassandra.rowsToReturn = [{ type: 'like' }, { type: 'like' }];
+    await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+
+    cassandra.rowsToReturn = [{ type: 'like' }];
+    await worker.process(job({ productId: 'p1', day: '2026-06-02' }));
+
+    expect(store.totals.get('p1')?.likes).toBe(3);
+  });
+
+  it('moves the total **down** when a day is recounted lower', async () => {
+    // A day whose rows were lost is written as zeroes rather than left as a
+    // number nothing supports.
+    const { worker, cassandra, store } = processor();
+
+    cassandra.rowsToReturn = [{ type: 'like' }, { type: 'like' }, { type: 'like' }];
+    await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+
+    cassandra.rowsToReturn = [{ type: 'like' }];
+    await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+
+    expect(store.totals.get('p1')?.likes).toBe(1);
+  });
+
+  it('skips a type this build does not know, rather than stalling on a deploy', async () => {
+    const { worker, cassandra, store } = processor();
+    cassandra.rowsToReturn = [{ type: 'like' }, { type: 'telepathy' }];
+
+    const result = await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+
+    expect(result).toMatchObject({ counted: 1 });
+    expect(store.totals.get('p1')?.likes).toBe(1);
+  });
+
+  it('reads exactly one partition', async () => {
+    const { worker, cassandra } = processor();
+
+    await worker.process(job({ productId: 'p1', day: '2026-06-01' }));
+
+    expect(cassandra.executed).toHaveLength(1);
+    expect(cassandra.executed[0]?.query).toContain('WHERE product_id = ? AND day = ?');
+    expect(cassandra.executed[0]?.params).toEqual(['p1', '2026-06-01']);
+  });
+
+  it('dead-letters a malformed payload instead of retrying it four more times', async () => {
+    const { worker } = processor();
+
+    await expect(worker.process(job({ productId: 'p1', day: 'yesterday' }))).rejects.toThrow(
+      /YYYY-MM-DD/u,
+    );
+  });
+});

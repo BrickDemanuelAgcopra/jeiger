@@ -26,15 +26,30 @@ import {
 } from '../../src/infra/cassandra/cql-migration.runner.js';
 
 describe('CQL_MIGRATION_SOURCES', () => {
-  it('registers the notification log and the activity trail against core', () => {
-    // ADR-002 assigns `notification_log` to Cassandra and PDD §5.1 assigns
-    // `user_audit_trail` (`AUTH-8`, P12); `core` is the slice that is neither
-    // social, game nor analytics.
+  it('registers the notification log, the activity trail and the card actions against core', () => {
+    // ADR-002 assigns `notification_log` to Cassandra, PDD §5.1 assigns
+    // `user_audit_trail` (`AUTH-8`, P12) and `product_action_log` (`HOME-3`,
+    // P20); `core` is the slice that is neither social, game nor analytics.
     expect(keyspacesWithCqlMigrations()).toEqual(['core']);
     expect(cqlMigrationsFor('core').map((migration) => migration.id)).toEqual([
       '0001-notification-log',
       '0002-user-audit-trail',
+      '0003-product-action-log',
     ]);
+  });
+
+  it('splits the card-action migration into its two tables', () => {
+    // `product_actions_by_user` is what makes `AUTH-6` erasure possible at all —
+    // Cassandra deletes only by primary key, and the log's key is the product.
+    // A migration that shipped one table would leave a person's rows
+    // undeletable, and nothing at runtime would say so.
+    const [statements] = cqlMigrationsFor('core')
+      .filter((migration) => migration.id === '0003-product-action-log')
+      .map((migration) => migration.statements);
+
+    expect(statements).toHaveLength(2);
+    expect(statements?.[0]).toContain('product_action_log');
+    expect(statements?.[1]).toContain('product_actions_by_user');
   });
 
   it('has no keyspace with an empty list — an absent keyspace says the same thing', () => {

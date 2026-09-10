@@ -107,9 +107,16 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * states rather than a preference: `BusinessDataRightsContributor` answers
      * for `businesses`, `business_submissions`, `business_reports` and
      * `verifications`, and a module absent from this list is a module whose
-     * rows survive an erasure — silently. It drains no queue of its own.
+     * rows survive an erasure — silently. Since P20 it also answers for the
+     * Cassandra card-action log through `ProductDataRightsContributor`.
+     *
+     * `processors: true` is the second reason, and it is new: this worker
+     * drains `product-stats`, the debounced roll-up PDD §7 step 4 asks for.
+     * Nothing on the request path depends on it having run — the counters are
+     * engagement figures, and a card renders with stale ones — but the masonry
+     * ranking and `HOME-6`'s charts go quietly wrong without it.
      */
-    BusinessModule,
+    BusinessModule.forRoot({ processors: true }),
   ],
 })
 export class ApiWorkerModule {}

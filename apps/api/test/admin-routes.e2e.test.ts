@@ -165,6 +165,8 @@ describe('the admin surface', () => {
         'AdminBusinessSubmissionsController',
         'AdminVerificationsController',
         'AdminHolidayTemplatesController',
+        // P20 · §40's Businesses ├ … ├ Products — the moderation queue.
+        'AdminProductsController',
       ]),
     );
   });
