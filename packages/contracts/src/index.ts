@@ -36,6 +36,8 @@ export * from './feed.js';
 export * from './search.js';
 export * from './content-catalogs.js';
 export * from './collections.js';
+export * from './social.js';
+export * from './messaging.js';
 export * from './reviews.js';
 export * from './media.js';
 export * from './profile-fields.js';

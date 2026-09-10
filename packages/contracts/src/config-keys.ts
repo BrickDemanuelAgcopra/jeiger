@@ -1442,6 +1442,195 @@ const messagingKeys = [
     source: 'Feature map §38 ("messaging limits") — ADR-014 working default',
     description: 'Attachments one message may carry.',
   }),
+  /*
+   * P24 · `SOC-1`, `INB-1`. Everything below is a rule feature map §19 or §24
+   * names in its Super Admin column and gives no number for; each default is
+   * ADR-014's working value unless the row says otherwise.
+   */
+  define({
+    key: 'messaging.group_participants_max',
+    schema: z.int().min(2),
+    // `event.max_participants` (PDD §21) is 50, and a group chat that could not
+    // hold the event it is about would be the wrong shape. Same number,
+    // separately configurable, because the two limits protect different things.
+    default: 50,
+    scope: 'global',
+    source: 'Feature map §19 ("group conversations"), §38 ("messaging limits"); PDD §21 `event.max_participants` for the magnitude',
+    description: 'People one group conversation may hold, the opener included.',
+  }),
+  define({
+    key: 'messaging.free_dm_daily_limit',
+    schema: z.int().min(0),
+    /*
+     * The cap `dm.unlimited` lifts, and the reason that entitlement is worded
+     * "unlimited" rather than "allowed": feature map §29 sells *unlimited* DMs,
+     * which means the plan below it has a limit. 0 would mean a free account
+     * cannot message at all, which is not what §29 sells.
+     */
+    default: 30,
+    scope: 'plan',
+    source: 'Feature map §29 ("unlimited DM (premium)") — the ceiling the `dm.unlimited` entitlement lifts. ADR-014 working default.',
+    description: 'Messages an account without `dm.unlimited` may send per day.',
+  }),
+  define({
+    key: 'messaging.new_conversation_rate',
+    schema: z.strictObject({ limit: z.int().positive(), window_seconds: z.int().positive() }),
+    default: { limit: 20, window_seconds: 3_600 },
+    scope: 'global',
+    source: 'Feature map §19 ("spam rate limits"), §24 ("anti-spam")',
+    description: 'How many conversations one account may open per window. The first-contact spam bucket.',
+  }),
+  define({
+    key: 'messaging.message_rate',
+    schema: z.strictObject({ limit: z.int().positive(), window_seconds: z.int().positive() }),
+    default: { limit: 60, window_seconds: 60 },
+    scope: 'global',
+    source: 'Feature map §19 ("spam rate limits")',
+    description: 'Messages one account may send per window, across all conversations.',
+  }),
+  define({
+    key: 'messaging.retention_days',
+    /*
+     * No default, deliberately, and this is rule 2 of this file rather than an
+     * oversight. Feature map §19 and §24 both list "retention" as an
+     * administrator control and neither states a period; a number here would
+     * silently start deleting people's messages on a date this repository
+     * invented. `ConfigStore` refuses the key until an administrator sets one,
+     * and `MessageRetentionProcessor` treats that refusal as "keep everything".
+     * PRD §12 question.
+     */
+    schema: z.int().min(1),
+    scope: 'region',
+    source: 'Feature map §19, §24 ("retention"); no period is stated anywhere — PRD §12',
+    description: 'Days a message is kept before the retention job deletes it. Unset means keep.',
+  }),
+  define({
+    key: 'messaging.retention_cron',
+    schema: z.string().min(1),
+    default: '0 4 * * *',
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs"); the hour matches `privacy.erasure_sweep_cron`',
+    description: 'When the message-retention sweep runs.',
+  }),
+  define({
+    key: 'messaging.retention_batch_size',
+    schema: z.int().positive().max(10_000),
+    default: 500,
+    scope: 'global',
+    source: 'Feature map §19 ("retention"); mirrors `privacy.erasure_batch_size`',
+    description: 'Conversations one retention sweep pass walks.',
+  }),
+  define({
+    key: 'messaging.business_inbox_auto_spam',
+    schema: z.strictObject({
+      enabled: z.boolean(),
+      /** New threads one account may open with businesses per window before the rest land in `spam`. */
+      threads_per_day: z.int().positive(),
+      min_body_length: z.int().min(0),
+    }),
+    /*
+     * Off by default. §24 asks for "anti-spam" and states no thresholds, and a
+     * heuristic that ships on decides, on day one, that some real customer
+     * enquiries are spam — with the business never seeing them. Shipping it off
+     * makes turning it on a decision somebody made.
+     */
+    default: { enabled: false, threads_per_day: 5, min_body_length: 0 },
+    scope: 'global',
+    source: 'Feature map §24 ("anti-spam"); thresholds are ADR-014 working values, shipped disabled',
+    description: 'When a new business-inbox thread is filed as spam on arrival.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * SOC-1 — the social graph's own rules (P24 · TASK-024)
+ *
+ * Feature map §19's Super Admin column asks for "Enable, connection settings,
+ * privacy, geo config" and "Follower limits/rules" and gives no numbers; these
+ * are those settings. Whether friends exist *at all* is the `friends_enabled`
+ * feature flag rather than a row here — P08 catalogued it for exactly that
+ * sentence, and a kill switch belongs where the rollout controls are.
+ * ---------------------------------------------------------------------------
+ */
+
+const socialKeys = [
+  define({
+    key: 'social.friends_max',
+    schema: z.int().positive(),
+    default: 5_000,
+    scope: 'plan',
+    source: 'Feature map §19 ("connection settings"); no number stated — ADR-014 working default',
+    description: 'Accepted friendships one account may hold.',
+  }),
+  define({
+    key: 'social.friend_requests_pending_max',
+    schema: z.int().positive(),
+    default: 500,
+    scope: 'global',
+    source: 'Feature map §19 ("connection settings"); the outbound half of the anti-spam control',
+    description: 'Friend requests one account may have outstanding at once.',
+  }),
+  define({
+    key: 'social.friend_request_cooloff_hours',
+    schema: z.int().min(0),
+    default: 24,
+    scope: 'global',
+    source: 'Feature map §19 ("connection settings"); ADR-014 working default',
+    description: 'How long after a decline the same account must wait before asking again.',
+  }),
+  define({
+    key: 'social.follow_limits',
+    /*
+     * A record keyed by `FOLLOW_TARGET_TYPES` rather than one number, because
+     * §19 row 2's "Follower limits/rules" governs three different things: how
+     * many people you may follow is a social-graph question, how many
+     * businesses is a discovery-feed question, and the two have no reason to
+     * share a ceiling. `z.record` rather than a `strictObject` so a target type
+     * added later does not need a schema migration; unknown keys are simply
+     * never read.
+     */
+    schema: z.record(z.string().min(1), z.int().positive()),
+    default: { user: 7_500, collection: 5_000, business: 5_000 },
+    scope: 'plan',
+    source: 'Feature map §19 ("Follower limits/rules"); no numbers stated — ADR-014 working defaults',
+    description: 'How many of each target type one account may follow.',
+  }),
+  define({
+    key: 'social.nearby_default_radius_km',
+    schema: z.number().positive(),
+    // `search.default_radius_km` is the platform's existing answer to "how far
+    // is nearby"; a second, different number would make two screens disagree.
+    default: 25,
+    scope: 'region',
+    source: 'Feature map §19 ("nearby discovery", "geo config"); magnitude from `search.default_radius_km`',
+    description: 'Radius the friends nearby-discovery search uses when the caller names none.',
+  }),
+  define({
+    key: 'social.nearby_max_radius_km',
+    schema: z.number().positive(),
+    default: 100,
+    scope: 'region',
+    source: 'Feature map §19 ("geo config"); mirrors `search.max_radius_km`',
+    description: 'Largest radius nearby discovery will honour.',
+  }),
+  define({
+    key: 'social.nearby_result_limit',
+    schema: z.int().positive().max(200),
+    default: 50,
+    scope: 'global',
+    source: 'Feature map §19 ("nearby discovery"); mirrors `search.default_result_count`',
+    description: 'People one nearby-discovery page returns.',
+  }),
+  define({
+    key: 'social.report_note_required_for',
+    schema: z.array(z.string().min(1)),
+    // `other` says nothing on its own, so a moderator cannot action it without
+    // the note. The rest carry their meaning in the reason.
+    default: ['other'],
+    scope: 'global',
+    source: 'Feature map §19 ("Block / report users"), §31 (moderation intake)',
+    description: 'Report reasons that require a free-text note before the report is accepted.',
+  }),
 ] as const;
 
 const throttleKeys = [
@@ -3032,6 +3221,7 @@ export const CONFIG_KEYS = [
   ...taxonomyKeys,
   ...commerceOperationsKeys,
   ...messagingKeys,
+  ...socialKeys,
   ...throttleKeys,
   ...aiKeys,
   ...moderationAndWeightKeys,

@@ -189,6 +189,10 @@ describe('CONFIG_KEYS', () => {
       'dating.daily_like_quota',
       'dating.weights',
       'match.extend_limit',
+      // P24. Feature map §19 and §24 both list "retention" as an administrator
+      // control and neither states a period; a default here would start
+      // deleting people's messages on a date this repository invented.
+      'messaging.retention_days',
       'moderation.thresholds',
       'ranking.weights',
       'recommendation.weights',

@@ -45,6 +45,19 @@ export const MEDIA_OWNER_TYPES = [
   'group',
   'event',
   'review',
+  /*
+   * P24 · `SOC-1`, `INB-1`. Feature map §19 row 4 lists "media" among the chat
+   * extras and §24 lists "attachments" on a business thread, so a message
+   * carries files and they have to hang off something.
+   *
+   * The owner is the **conversation**, not the message, and that is the whole
+   * of the design: a client uploads before it sends, so at upload time the
+   * message does not exist and cannot be the owner id. The conversation does,
+   * and it is also the right answer to both of this registry's questions —
+   * "may this principal attach" and "may this viewer look" are each "is a
+   * participant", which is one lookup `modules/social` already makes.
+   */
+  'conversation',
 ] as const;
 
 export const MediaOwnerTypeSchema = z.enum(MEDIA_OWNER_TYPES);

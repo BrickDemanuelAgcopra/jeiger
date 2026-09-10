@@ -49,10 +49,14 @@ describe('the closed sets', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 
-  it('covers every owner type feature map §17 names', () => {
-    // profile, business, product, group cover, event cover, review media.
+  it('covers every owner type feature map §17 names, plus §19/§24 attachments', () => {
+    // profile, business, product, group cover, event cover, review media — and
+    // `conversation`, which is §19's chat media and §24's business-thread
+    // attachments. The owner is the conversation rather than the message
+    // because a client uploads before it sends; see `media.ts`.
     expect([...MEDIA_OWNER_TYPES].toSorted()).toEqual([
       'business',
+      'conversation',
       'event',
       'group',
       'product',

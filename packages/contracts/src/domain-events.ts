@@ -35,6 +35,9 @@
  * | `review.created`               | `docs/IMPLEMENTATION_PLAN.md` P22 |
  * | `collection.updated`           | `docs/IMPLEMENTATION_PLAN.md` P22 |
  * | `user.registered`              | PRD `AUTH-1`; `docs/IMPLEMENTATION_PLAN.md` P22 ("default collections created on registration") |
+ * | `social.blocked`               | Feature map §19 ("block hides both directions everywhere") |
+ * | `message.sent`                 | Feature map §24 ("CRM sync", "AI lead summary") |
+ * | `conversation.updated`         | Feature map §24 ("lead status"); `docs/IMPLEMENTATION_PLAN.md` P24 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -180,6 +183,35 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'review.created',
   'collection.updated',
+
+  /*
+   * The social graph and messaging (`SOC-1`, `INB-1`, feature map §19, §24).
+   *
+   * `social.blocked` exists because feature map §19 says a block "hides both
+   * directions **everywhere** — search, dating, groups, events", and those are
+   * four modules that must not read `user_blocks`. Most of them ask
+   * `SOCIAL_GRAPH` at query time; the ones that hold a *derived* copy of the
+   * graph — the `people_index` documents of P65, a cached candidate list —
+   * cannot, because a block has to take effect on an index that was built
+   * yesterday. So the event is what invalidates them. Its payload carries both
+   * account ids and whether the block was placed or lifted; it deliberately
+   * carries no reason, because why somebody blocked someone is not
+   * broadcastable.
+   *
+   * `message.sent` is the CRM-sync seam feature map §24 asks for and the
+   * trigger P84's lead summaries hang off. It carries ids and never the body:
+   * a message body on a Redis stream that every module's consumer group can
+   * read is the one place private text should not be.
+   *
+   * `conversation.updated` is one name for every change to a thread that is not
+   * a new message — opened, renamed, a participant added or gone, a business
+   * thread's status moved — for the reason `collection.updated` is one name:
+   * the consumers all react the same way and `payload.change` says which part
+   * moved.
+   */
+  'social.blocked',
+  'message.sent',
+  'conversation.updated',
 
   // Commerce, entitlement and flags
   'gift.redeemed',
