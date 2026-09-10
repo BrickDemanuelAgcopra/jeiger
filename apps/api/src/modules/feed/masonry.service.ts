@@ -1,0 +1,406 @@
+/**
+ * The masonry home feed (`HOME-1`, `HOME-2`, `HOME-3`, `HOME-7`; PDD §7).
+ *
+ * PDD §7's four points, in order, and this file is where they meet. The three
+ * *rules* — the formula, the shuffle, the arrangement — are pure functions in
+ * `@jeiger/contracts`; what is here is the orchestration, and five decisions in
+ * it are worth reading before changing anything.
+ *
+ * ## 1. The ordering is built once, not once per page
+ *
+ * A page is a **slice of a cached sequence**, not a query with an offset. The
+ * feed ranks and arranges a whole pool of `feed.max_ranked_items`, stores the
+ * result under the day's seed, and pages by position.
+ *
+ * That is not an optimisation, it is what makes the acceptance criteria true.
+ * `arrangeMasonry` enforces two *spacing* rules — one featured card in every
+ * `masonry_featured_ratio`, never two cards of one business adjacent — and
+ * spacing is a property of a sequence, not of a page. Arranged per page, 1-in-6
+ * would become 1-in-6-per-page and the last card of one page would happily sit
+ * beside the first of the next from the same shop. Built whole, both rules hold
+ * across every boundary for free, and the cursor is a position rather than a
+ * keyset predicate that has to reproduce the ranking in SQL.
+ *
+ * ## 2. The feed is per *place*, not per person
+ *
+ * The proximity anchor is the request's coordinates **rounded to
+ * {@link ANCHOR_PRECISION} decimal places** — about eleven kilometres — and the
+ * same rounded point is what keys the cache. Both come from one value, so the
+ * ordering a reader is served is always the ordering their anchor produced.
+ *
+ * An exact per-person anchor would make every reader's ordering unique, which
+ * means no cache, a full rank per request, and — worse — a cursor that stops
+ * resolving the moment somebody walks down the street. A home feed is a
+ * neighbourhood's, and this is that sentence made mechanical.
+ *
+ * ## 3. A cursor names a seed, and that is how midnight works
+ *
+ * The cached ordering is keyed by the *seed*, so it outlives the seed's own
+ * rotation. A reader who started before a rotation keeps reading their
+ * ordering — their cursor names that seed and the entry is still there — while
+ * a reader arriving after gets the new one. `lastScore` is the check: if the
+ * card at the named position no longer scores what the cursor says, the
+ * sequence was rebuilt underneath and the feed restarts from the top rather
+ * than serving a page from a different arrangement.
+ *
+ * ## 4. Eligibility is re-checked at hydration, never trusted from the cache
+ *
+ * The ordering is a snapshot up to `feed.order_cache_seconds` old.
+ * `ProductFeedPort.cards` re-applies the `active` / `published` filter, and a
+ * card that no longer qualifies is **dropped** from the page. A product
+ * archived — or a listing suspended by Trust & Safety — must leave the feed
+ * within a request, not within a cache window.
+ *
+ * A dropped card shortens the page rather than pulling one forward from the
+ * next: the cursor is still the last *ordered* position, so nothing is skipped
+ * and nothing repeats. A page of nineteen is a page of nineteen.
+ *
+ * ## 5. `can()` is asked once per page, not once per card
+ *
+ * Every gate in `PRODUCT_CARD_ACTION_FEATURE_KEYS` is a property of the
+ * *caller* — `gift.send`, `event.create.meetup`, `event.create.date` — so
+ * twenty cards would be twenty identical decisions. `canAll` peeks (never
+ * consumes: rendering a screen must not spend an allowance) and the answers
+ * travel once, in the page envelope.
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  MASONRY_GLOBAL_REGION,
+  PRODUCT_CARD_ACTIONS,
+  PRODUCT_CARD_ACTION_FEATURE_KEYS,
+  MasonryCursorSchema,
+  allow,
+  arrangeMasonry,
+  buildDeepLinks,
+  decodeCursor,
+  encodeCursor,
+  rankMasonryCandidates,
+  type ConfigContext,
+  type Decision,
+  type FeedRules,
+  type FlagContext,
+  type MasonryActions,
+  type MasonryCard,
+  type MasonryImage,
+  type MasonryPage,
+  type ProductCardAction,
+} from '@jeiger/contracts';
+
+import {
+  PRODUCT_FEED,
+  type FeedAnchor,
+  type ProductFeedPort,
+} from '../business/products/product-feed.port.js';
+import { ConfigStore } from '../config/config-store.service.js';
+import { MEDIA_CARDS, type MediaCardsPort } from '../content/media/media-cards.port.js';
+import { EntitlementResolver } from '../entitlement/can/entitlement-resolver.service.js';
+import type { EntitlementContext } from '../entitlement/can/entitlement-context.js';
+import { FlagsService } from '../flags/flags.service.js';
+import { FeedOrderCache, type OrderedCard } from './feed-order.cache.js';
+import { MasonrySeedService } from './masonry-seed.service.js';
+import { FeedRulesService } from './feed-rules.service.js';
+import { FeedSectionRegistry } from './feed-section.registry.js';
+import { toMasonryImage, visitUrlOf } from './feed.presenter.js';
+
+/**
+ * Decimal places the proximity anchor is rounded to.
+ *
+ * One — about eleven kilometres of latitude. The granularity at which two
+ * readers share an ordering, and therefore a cache entry. See decision 2 above.
+ */
+export const ANCHOR_PRECISION = 1;
+
+/** Thrown when `masonry_home_v2` is off. Mapped to a 403 with `reason: 'flag'`. */
+export class FeedDisabledError extends Error {
+  constructor() {
+    super('The masonry home feed is not available in this build.');
+    this.name = 'FeedDisabledError';
+  }
+}
+
+/** What the controller hands over. Every field established by the server. */
+export interface MasonryRequest {
+  /** The caller, or `null` for a logged-out visitor. `HOME-1` is a public page. */
+  readonly principal: { id: string; userType?: string; roles?: readonly string[] } | null;
+  /** `request.geo`, written by `GeoContextMiddleware`. Never a query parameter. */
+  readonly geo: { country?: string; city?: string; latitude?: number; longitude?: number };
+  /** The flag context the controller built from the request. */
+  readonly flagContext: FlagContext;
+  /** The `can()` context the controller built from the request. */
+  readonly entitlementContext: EntitlementContext;
+  /** Narrow to one `TAX-1` category. */
+  readonly categoryId?: string | undefined;
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
+  /** Passed in so a test can move it and two calls cannot straddle midnight. */
+  readonly now: Date;
+}
+
+@Injectable()
+export class MasonryService {
+  private readonly logger = new Logger(MasonryService.name);
+
+  constructor(
+    @Inject(PRODUCT_FEED) private readonly products: ProductFeedPort,
+    @Inject(MEDIA_CARDS) private readonly media: MediaCardsPort,
+    private readonly flags: FlagsService,
+    private readonly rules: FeedRulesService,
+    private readonly seeds: MasonrySeedService,
+    private readonly orders: FeedOrderCache,
+    private readonly sections: FeedSectionRegistry,
+    private readonly entitlements: EntitlementResolver,
+    private readonly config: ConfigStore,
+  ) {}
+
+  async page(request: MasonryRequest): Promise<MasonryPage> {
+    // Step 0 — the whole v2 feed is behind one flag (PDD §19 rolls it 10% →
+    // 100%). Checked before anything else is resolved, because a build where
+    // this is off should cost a Redis `MGET` and nothing more.
+    if (!(await this.flags.isOn('masonry_home_v2', request.flagContext))) {
+      throw new FeedDisabledError();
+    }
+
+    const region = request.geo.country ?? MASONRY_GLOBAL_REGION;
+    const rules = await this.rules.rulesFor(region);
+    const anchorKey = this.anchorKeyFor(request.geo, rules);
+    const categoryKey = request.categoryId ?? 'all';
+    const limit = Math.min(request.limit ?? rules.pageSize, rules.pageSize * 5);
+
+    const cursor = decodeCursor(MasonryCursorSchema, request.cursor);
+    const currentSeed = await this.seeds.seedFor(region, utcDay(request.now));
+    // A cursor's own seed wins: it names the ordering the reader is part-way
+    // through, and that entry may well still be cached after a rotation.
+    const seed = cursor?.seed ?? currentSeed;
+
+    const orderKey = { seed, region, anchorKey, categoryKey };
+    const order =
+      (await this.orders.read(orderKey)) ??
+      (await this.buildOrder(orderKey, request, rules, seed));
+
+    const start = positionAfter(order, cursor);
+    const window = order.slice(start, start + limit);
+
+    const [items, actions, sections] = await Promise.all([
+      this.hydrate(window, region),
+      this.actionsFor(request.entitlementContext),
+      this.sections.sectionsFor({ region, locationId: null }),
+    ]);
+
+    const last = window.at(-1);
+    const hasMore = start + window.length < order.length;
+
+    return {
+      items,
+      // The cursor is the last *ordered* position, not the last card served —
+      // so a card dropped at hydration is skipped rather than served again.
+      nextCursor:
+        hasMore && last !== undefined
+          ? encodeCursor({ seed, lastScore: last.score, lastProductId: last.productId })
+          : null,
+      hasMore,
+      columns: rules.columns,
+      actions,
+      sections,
+      region,
+    };
+  }
+
+  /* ---------------------------------------------------------------- private */
+
+  /**
+   * Rank and arrange a whole pool, and cache it.
+   *
+   * The three PDD §7 rules run here and nowhere else: `rankMasonryCandidates`
+   * applies the formula and the daily shuffle, `arrangeMasonry` applies the
+   * featured interleave and the business-adjacency rule, and the result is
+   * stored under the seed that produced it.
+   *
+   * A build that races another is harmless — two replicas rank the same pool
+   * with the same seed and the same plan, so they compute the *same* sequence
+   * and the second write is byte-identical. That is the property the pure
+   * functions buy: no lock is needed because there is nothing to disagree
+   * about.
+   */
+  private async buildOrder(
+    key: { seed: string; region: string; anchorKey: string; categoryKey: string },
+    request: MasonryRequest,
+    rules: FeedRules,
+    seed: string,
+  ): Promise<OrderedCard[]> {
+    const plan = await this.rules.planFor(key.region, rules);
+
+    const candidates = await this.products.candidates({
+      anchor: this.anchorFor(request.geo, rules),
+      ...(request.categoryId === undefined ? {} : { categoryId: request.categoryId }),
+      limit: rules.maxRankedItems,
+    });
+
+    const ranked = rankMasonryCandidates(candidates, plan, seed, request.now);
+    const arranged = arrangeMasonry(ranked, { featuredRatio: rules.featuredRatio });
+
+    const order: OrderedCard[] = arranged.map((card) => ({
+      productId: card.productId,
+      businessId: card.businessId,
+      featured: card.featured,
+      score: card.score,
+    }));
+
+    await this.orders.write(key, order, rules.orderCacheSeconds);
+    return order;
+  }
+
+  /**
+   * One page of ordered positions, as cards.
+   *
+   * Two batched reads — the rows and the images — then `HOME-2`'s two links.
+   * A position whose product no longer qualifies, or whose image is no longer
+   * approved, produces no card: see decision 4. The order of the survivors is
+   * the order of the window, never the order the reads came back in.
+   */
+  private async hydrate(window: readonly OrderedCard[], region: string): Promise<MasonryCard[]> {
+    if (window.length === 0) return [];
+
+    const rows = await this.products.cards(window.map((card) => card.productId));
+    const imageIds = [...rows.values()]
+      .map((row) => row.imageId)
+      .filter((id): id is string => id !== null);
+    const images = await this.media.cardsFor(imageIds);
+
+    const [scheme, baseUrl] = await Promise.all([
+      this.config.get('notification.deep_link_scheme', scopeOf(region)),
+      this.config.get('notification.web_base_url', scopeOf(region)),
+    ]);
+
+    const cards: MasonryCard[] = [];
+    for (const position of window) {
+      const row = rows.get(position.productId);
+      if (row === undefined) continue;
+
+      const image = row.imageId === null ? undefined : images.get(row.imageId);
+      const rendered: MasonryImage | undefined =
+        image === undefined ? undefined : toMasonryImage(image);
+      // `HOME-1` is a grid of pictures. A row whose only image is pending
+      // moderation has nothing to render, and an empty tile is worse than one
+      // fewer card.
+      if (rendered === undefined) continue;
+
+      const share = buildDeepLinks(`/products/${row.productId}`, scheme, baseUrl);
+
+      cards.push({
+        productId: row.productId,
+        productSlug: row.productSlug,
+        name: row.name,
+        priceMinor: row.priceMinor,
+        currency: row.currency,
+        stockStatus: row.stockStatus,
+        businessId: row.businessId,
+        businessName: row.businessName,
+        businessSlug: row.businessSlug,
+        image: rendered,
+        share: { url: share.web, appUrl: share.app },
+        visitUrl: visitUrlOf(row),
+        featured: row.featured,
+      });
+    }
+
+    return cards;
+  }
+
+  /**
+   * `HOME-3`'s menu, as `can()` answers it for this caller.
+   *
+   * Ungated actions are reported as allowed rather than omitted, so a client
+   * renders the menu from one total map instead of hard-coding which entries
+   * have a gate — the branch that goes stale the day one gains one.
+   *
+   * `canAll` never consumes, whatever it is asked; a screen must not spend an
+   * allowance by rendering.
+   */
+  private async actionsFor(context: EntitlementContext): Promise<MasonryActions> {
+    const gated = [...new Set(Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS))];
+    const decisions = await this.entitlements.canAll(context, gated);
+
+    const actions: Partial<Record<ProductCardAction, Decision>> = {};
+    for (const action of PRODUCT_CARD_ACTIONS) {
+      const key = PRODUCT_CARD_ACTION_FEATURE_KEYS[action];
+      actions[action] = key === undefined ? allow() : (decisions[key] ?? allow());
+    }
+    return actions as MasonryActions;
+  }
+
+  /**
+   * Where the proximity term measures from, rounded — see decision 2.
+   *
+   * `null` when the request established no position at all. That is not "far
+   * away": the pool is then unbounded geographically and the proximity term
+   * contributes nothing, so a visitor the edge could not place still gets a
+   * home page ranked on the other four terms.
+   */
+  private anchorFor(geo: MasonryRequest['geo'], rules: FeedRules): FeedAnchor | null {
+    if (geo.latitude === undefined || geo.longitude === undefined) return null;
+
+    return {
+      latitude: round(geo.latitude, ANCHOR_PRECISION),
+      longitude: round(geo.longitude, ANCHOR_PRECISION),
+      radiusKm: rules.proximityRadiusKm,
+    };
+  }
+
+  /** The cache-key form of the same anchor, so the two can never disagree. */
+  private anchorKeyFor(geo: MasonryRequest['geo'], rules: FeedRules): string {
+    const anchor = this.anchorFor(geo, rules);
+    if (anchor === null) return 'none';
+    return `${anchor.latitude},${anchor.longitude},${anchor.radiusKm}`;
+  }
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Pure helpers
+ * ---------------------------------------------------------------------------
+ */
+
+/** The UTC date, as PDD §7's seed key spells it. */
+export function utcDay(now: Date): string {
+  return now.toISOString().slice(0, 10);
+}
+
+function round(value: number, places: number): number {
+  const factor = 10 ** places;
+  return Math.round(value * factor) / factor;
+}
+
+/** `ConfigStore` scope for a region, or the global chain when there is none. */
+function scopeOf(region: string): ConfigContext {
+  return region === MASONRY_GLOBAL_REGION ? {} : { region };
+}
+
+/**
+ * Where in the ordering this cursor continues.
+ *
+ * The card the cursor names, plus one. Two things make it restart from the top
+ * instead, and both are the same failure — the sequence is not the one the
+ * cursor was issued against:
+ *
+ *  - **the product is gone from the ordering**, because it was rebuilt from a
+ *    pool that no longer contains it;
+ *  - **its score has changed**, which means the weights or the pool moved.
+ *
+ * Restarting is the honest answer: continuing from a *position* in a different
+ * sequence would silently skip or repeat whatever moved across it. A reader
+ * sees the top of the feed again, which is recoverable; a reader who never sees
+ * forty cards has no way to know.
+ */
+export function positionAfter(
+  order: readonly OrderedCard[],
+  cursor: { lastScore: number; lastProductId: string } | null,
+): number {
+  if (cursor === null) return 0;
+
+  const index = order.findIndex((card) => card.productId === cursor.lastProductId);
+  if (index === -1) return 0;
+  if (order[index]?.score !== cursor.lastScore) return 0;
+
+  return index + 1;
+}

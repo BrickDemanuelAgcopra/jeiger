@@ -124,6 +124,8 @@ import { NotificationModule } from './modules/notification/notification.module.j
 import { ProfileAgeGuard } from './modules/profile/age/profile-age.guard.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { EventModule } from './modules/event/event.module.js';
+import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
@@ -174,6 +176,22 @@ import { ThrottlingModule } from './security/throttling.module.js';
      */
     AnalyticsModule,
     SearchModule.forRoot({ indexer: false }),
+    /*
+     * P23 · `HOME-*`. Both come after `BusinessModule`, and the dependency is
+     * real rather than cosmetic: `FeedModule` injects `PRODUCT_FEED` and
+     * `EventModule` injects `ProductService` and `VenueService`, all three
+     * exported from it (`@Global()` since P23, for the reason its header
+     * records — a second `forRoot()` would instantiate a second copy of that
+     * graph, processors and registry contributors included).
+     *
+     * `FeedModule` has no entity, no store and no migration: the masonry owns a
+     * ranking, not a table. `EventModule` opens `modules/event` with one slice,
+     * `event_drafts`, because PDD §7 step 5's pre-fill is an event-domain row
+     * and a feed module owning it is what the module rule forbids. P43 takes
+     * the rest.
+     */
+    FeedModule,
+    EventModule,
     HealthModule,
   ],
   providers: [
