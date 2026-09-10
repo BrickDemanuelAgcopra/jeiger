@@ -34,10 +34,7 @@ import { MasonryQueryDto } from '../../../src/modules/feed/dto/feed.dto.js';
 import { FeedRulesService } from '../../../src/modules/feed/feed-rules.service.js';
 import { MasonryController } from '../../../src/modules/feed/masonry.controller.js';
 import { FeedDisabledError } from '../../../src/modules/feed/masonry.service.js';
-import {
-  ADMIN_ONLY_KEY,
-  PERMISSIONS_KEY,
-} from '../../../src/modules/config/rbac/roles.guard.js';
+import { ADMIN_ONLY_KEY, PERMISSIONS_KEY } from '../../../src/modules/config/rbac/roles.guard.js';
 import { IS_PUBLIC_KEY } from '../../../src/common/decorators/public.decorator.js';
 import { fakeConfig } from '../business/support/fakes.js';
 import { FakeProductFeed } from './support/feed-fakes.js';
@@ -54,9 +51,7 @@ describe('MasonryController', () => {
   it('is public — a shop window does not require an account', () => {
     // `HOME-1` is the home page, and it is what a search engine and a
     // first-time visitor see.
-    expect(
-      Reflect.getMetadata(IS_PUBLIC_KEY, MasonryController.prototype.masonryFeed),
-    ).toBe(true);
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, MasonryController.prototype.masonryFeed)).toBe(true);
   });
 
   it('is a GET on /feed/masonry', () => {
@@ -133,15 +128,17 @@ describe('MasonryController', () => {
        * their own products came out on top, and paid placement is a thing
        * businesses buy.
        */
-      const fields = Object.keys(plainToInstance(MasonryQueryDto, {
-        cursor: 'a',
-        limit: 1,
-        categoryId: 'b',
-        region: 'GB',
-        seed: 'mine',
-        latitude: 0,
-        longitude: 0,
-      }));
+      const fields = Object.keys(
+        plainToInstance(MasonryQueryDto, {
+          cursor: 'a',
+          limit: 1,
+          categoryId: 'b',
+          region: 'GB',
+          seed: 'mine',
+          latitude: 0,
+          longitude: 0,
+        }),
+      );
 
       // `whitelist` strips them at the pipe; this asserts the DTO declares none
       // of them in the first place.
@@ -213,9 +210,9 @@ describe('AdminFeedController', () => {
     expect(Reflect.getMetadata(PERMISSIONS_KEY, AdminFeedController.prototype.rulesFor)).toEqual([
       'permission.feed.read',
     ]);
-    expect(
-      Reflect.getMetadata(PERMISSIONS_KEY, AdminFeedController.prototype.updateRules),
-    ).toEqual(['permission.feed.edit']);
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, AdminFeedController.prototype.updateRules)).toEqual(
+      ['permission.feed.edit'],
+    );
     expect(
       Reflect.getMetadata(PERMISSIONS_KEY, AdminFeedController.prototype.featuredProducts),
     ).toEqual(['permission.feed.read']);
@@ -300,9 +297,9 @@ describe('AdminFeedController', () => {
     const handlers = Object.getOwnPropertyNames(AdminFeedController.prototype);
 
     expect(handlers).toEqual(['constructor', 'rulesFor', 'updateRules', 'featuredProducts']);
-    expect(Reflect.getMetadata(METHOD_METADATA, AdminFeedController.prototype.featuredProducts)).toBe(
-      0,
-    );
+    expect(
+      Reflect.getMetadata(METHOD_METADATA, AdminFeedController.prototype.featuredProducts),
+    ).toBe(0);
   });
 
   describe('the write body', () => {

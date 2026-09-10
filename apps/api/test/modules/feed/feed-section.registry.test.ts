@@ -30,7 +30,10 @@ describe('FeedSectionRegistry', () => {
 
   it('collects from every provider, in the order a client will insert them', async () => {
     const registry = new FeedSectionRegistry();
-    registry.register({ name: 'cms', sectionsFor: async () => [section('hero', 0), section('c', 12)] });
+    registry.register({
+      name: 'cms',
+      sectionsFor: async () => [section('hero', 0), section('c', 12)],
+    });
     registry.register({ name: 'editorial', sectionsFor: async () => [section('b', 6)] });
 
     expect((await registry.sectionsFor(CONTEXT)).map((band) => band.key)).toEqual([
@@ -43,7 +46,10 @@ describe('FeedSectionRegistry', () => {
   it('sorts rather than trusting each provider’s own order', async () => {
     // With two registered, neither can know where the other's bands land.
     const registry = new FeedSectionRegistry();
-    registry.register({ name: 'cms', sectionsFor: async () => [section('late', 30), section('early', 3)] });
+    registry.register({
+      name: 'cms',
+      sectionsFor: async () => [section('late', 30), section('early', 3)],
+    });
 
     expect((await registry.sectionsFor(CONTEXT)).map((band) => band.key)).toEqual([
       'early',

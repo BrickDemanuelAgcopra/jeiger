@@ -100,6 +100,9 @@ export class FeedSectionRegistry {
 
     return results
       .flat()
-      .toSorted((left, right) => left.afterPosition - right.afterPosition || (left.key < right.key ? -1 : 1));
+      .toSorted(
+        (left, right) =>
+          left.afterPosition - right.afterPosition || (left.key < right.key ? -1 : 1),
+      );
   }
 }

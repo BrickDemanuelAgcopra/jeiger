@@ -175,8 +175,7 @@ export class MasonryService {
 
     const orderKey = { seed, region, anchorKey, categoryKey };
     const order =
-      (await this.orders.read(orderKey)) ??
-      (await this.buildOrder(orderKey, request, rules, seed));
+      (await this.orders.read(orderKey)) ?? (await this.buildOrder(orderKey, request, rules, seed));
 
     const start = positionAfter(order, cursor);
     const window = order.slice(start, start + limit);

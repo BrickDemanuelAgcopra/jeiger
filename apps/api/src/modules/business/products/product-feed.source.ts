@@ -48,7 +48,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { PUBLIC_BUSINESS_STATUSES, PUBLIC_PRODUCT_STATUSES, type StockStatus } from '@jeiger/contracts';
+import {
+  PUBLIC_BUSINESS_STATUSES,
+  PUBLIC_PRODUCT_STATUSES,
+  type StockStatus,
+} from '@jeiger/contracts';
 
 import { GEO_SRID } from '../business.constants.js';
 import type {

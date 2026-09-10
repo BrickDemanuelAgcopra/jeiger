@@ -117,10 +117,14 @@ describe('masonryTerms', () => {
     // The posture that matters: `null` means "the platform could not say".
     // A negative or a full-distance value would push every anonymous visitor's
     // feed to the bottom of its own ranking.
-    const terms = masonryTerms(candidate({ productId: uuid(1), distanceKm: null }), ALL_TERMS_PLAN, {
-      now: NOW,
-      maxEngagement: 0,
-    });
+    const terms = masonryTerms(
+      candidate({ productId: uuid(1), distanceKm: null }),
+      ALL_TERMS_PLAN,
+      {
+        now: NOW,
+        maxEngagement: 0,
+      },
+    );
 
     expect(terms.proximity).toBe(0);
   });
@@ -323,8 +327,9 @@ describe('rankMasonryCandidates', () => {
     // returned an unordered scan — the feed must not move.
     const shuffledInput = pool.toReversed();
 
-    expect(rankMasonryCandidates(shuffledInput, HOME_1_PLAN, 'seed-a', NOW).map((r) => r.productId))
-      .toEqual(rankMasonryCandidates(pool, HOME_1_PLAN, 'seed-a', NOW).map((r) => r.productId));
+    expect(
+      rankMasonryCandidates(shuffledInput, HOME_1_PLAN, 'seed-a', NOW).map((r) => r.productId),
+    ).toEqual(rankMasonryCandidates(pool, HOME_1_PLAN, 'seed-a', NOW).map((r) => r.productId));
   });
 
   it('puts every featured product ahead of every organic one, under the shipped weights', () => {
@@ -404,9 +409,9 @@ describe('arrangeMasonry', () => {
   });
 
   it('never places two featured cards closer than the ratio', () => {
-    expect(tightestFeaturedGap(arrangeMasonry(ranked, { featuredRatio: 6 }))).toBeGreaterThanOrEqual(
-      6,
-    );
+    expect(
+      tightestFeaturedGap(arrangeMasonry(ranked, { featuredRatio: 6 })),
+    ).toBeGreaterThanOrEqual(6);
   });
 
   it('is a permutation — every card appears exactly once', () => {
@@ -542,9 +547,7 @@ describe('MasonryCursorSchema', () => {
   });
 
   it('refuses a cursor carrying anything beyond PDD §7’s three fields', () => {
-    expect(
-      decodeCursor(MasonryCursorSchema, encodeCursor({ ...cursor, region: 'US' })),
-    ).toBeNull();
+    expect(decodeCursor(MasonryCursorSchema, encodeCursor({ ...cursor, region: 'US' }))).toBeNull();
   });
 });
 

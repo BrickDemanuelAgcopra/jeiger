@@ -56,7 +56,11 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { DEFAULT_PAGE_SIZE, EVENT_DRAFT_FEATURE_KEYS, type EventDraftType } from '@jeiger/contracts';
+import {
+  DEFAULT_PAGE_SIZE,
+  EVENT_DRAFT_FEATURE_KEYS,
+  type EventDraftType,
+} from '@jeiger/contracts';
 
 import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';

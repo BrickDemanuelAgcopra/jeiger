@@ -124,9 +124,7 @@ export class EventDraftStore {
 
   /** `AUTH-6` erasure. Returns how many rows went, so the audit receipt can say. */
   async deleteForUser(createdBy: string, manager?: EntityManager): Promise<number> {
-    const result = await this.manager(manager)
-      .getRepository(EventDraftRow)
-      .delete({ createdBy });
+    const result = await this.manager(manager).getRepository(EventDraftRow).delete({ createdBy });
     return result.affected ?? 0;
   }
 }

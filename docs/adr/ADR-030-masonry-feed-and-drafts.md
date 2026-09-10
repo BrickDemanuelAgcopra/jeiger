@@ -48,7 +48,7 @@ a pixel count and a raw event count are not comparable quantities, and weighted
 as written `w_engagement` would do the work of all five on any product with more
 than a handful of likes — a product with 500 likes would outrank a featured one
 by two orders of magnitude whatever `w_featured` said. Normalising first is a
-*reading* of the formula rather than a change to it: for any given weights, the
+_reading_ of the formula rather than a change to it: for any given weights, the
 ordering produced is the ordering the formula describes.
 
 **Engagement is normalised against the pool, not a fixed reference.** No
@@ -67,7 +67,7 @@ ADR-014's rule — restated at the top of `config-keys.ts` — is that a value w
 is a product decision has no default, and `ranking.weights`,
 `recommendation.weights` and `ads.weights` are all in
 `CONFIG_KEYS_WITHOUT_DEFAULT` for exactly that reason. This key is the same
-*kind* of value and it has a default anyway, so the exception needs an argument.
+_kind_ of value and it has a default anyway, so the exception needs an argument.
 
 The argument is that one documented requirement fixes the shipped ordering and
 none fixes the others. `HOME-1` states it in full: **"ordered featured → random
@@ -75,7 +75,7 @@ across businesses"**. With only the featured term weighted, a product scores 1
 or 0 and the per-region daily shuffle decides everything inside each group —
 which is precisely featured first, then random across businesses, with
 `masonry_featured_ratio` spacing the paid placements through it. The default is
-therefore a *transcription of `HOME-1`*, not an invented ranking.
+therefore a _transcription of `HOME-1`_, not an invented ranking.
 
 The four zeros are the other half of the argument: any non-zero value for them
 would be the invention the rule exists to refuse. They ship catalogued and
@@ -99,7 +99,7 @@ pages by position in it. The cursor is PDD §7 point 3 exactly —
 This is not an optimisation; it is what makes the acceptance criteria true.
 `arrangeMasonry` enforces two **spacing** rules, and spacing is a property of a
 sequence rather than of a page: arranged per page, "1 featured in 6" would
-become "1 in 6 *per page*", and the last card of one page would happily sit
+become "1 in 6 _per page_", and the last card of one page would happily sit
 beside the first of the next from the same shop. Built whole, both rules hold
 across every boundary for free.
 
@@ -124,7 +124,7 @@ nobody sees.
 
 ## 4. The featured ratio is a ceiling on rate, not a quota
 
-**Decision.** `arrangeMasonry` walks the ranked order and *defers* a featured
+**Decision.** `arrangeMasonry` walks the ranked order and _defers_ a featured
 card that would land closer than `masonry_featured_ratio` to the last one. It
 never promotes one and never invents a slot.
 
@@ -166,7 +166,7 @@ deliberately **not** an entitlement input: `buildEntitlementContext` and
 ## 6. Retrieval belongs to `modules/business`; ranking belongs to `modules/feed`
 
 **Decision.** `PRODUCT_FEED` — a narrow port, the `MEDIA_LOOKUP` shape — answers
-three questions: the candidate pool with its ranking *signals*, the card rows
+three questions: the candidate pool with its ranking _signals_, the card rows
 for a page, and the featured list. It never returns a score.
 
 CLAUDE.md forbids `modules/feed` from reading `products`, `businesses` or
@@ -267,8 +267,8 @@ every reader's home page uncacheable.
 explicitly — the Super Admin by derivation, the Read-only Auditor by the
 non-mutating derivation.
 
-The masonry rules *are* `config` rows, so `permission.config.edit` would reach
-them. But §40 gives *Home Feed* its own console, and `permission.config.edit` is
+The masonry rules _are_ `config` rows, so `permission.config.edit` would reach
+them. But §40 gives _Home Feed_ its own console, and `permission.config.edit` is
 "set or clear a configuration override at any scope" — the whole platform. The
 argument `permission.search.*` already makes, and the same evidence: a person
 tuning the home page's ranking should not thereby hold the password policy.
@@ -321,8 +321,8 @@ from a product id and concatenated onto two origins.
   answered), 79, 80, 81, 82, 83
 - PDD §7 (all four points and the formula), §5.2 `events`/`event_themes`, §6
   (the pipeline the card actions resolve through), §21 `masonry_featured_ratio`
-- Feature map §6 (the card and its Super Admin column), §40 (*Home Feed ├
-  Masonry Rules ├ Featured Products*)
+- Feature map §6 (the card and its Super Admin column), §40 (_Home Feed ├
+  Masonry Rules ├ Featured Products_)
 - [ADR-014](ADR-014-central-settings.md) (the no-default rule this amends),
   [ADR-024](ADR-024-media-pipeline-and-moderation.md) (the variant ladder
   `imageQuality` measures against),

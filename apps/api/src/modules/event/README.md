@@ -9,8 +9,8 @@ Unified event engine, types, recurrence, venue/theme binding, participants, cale
 
 **One slice: `event_drafts`, the pre-fill behind `HOME-4`.**
 
-P23 needed `POST /events/drafts` — PDD §7 step 5, the far end of a masonry card's *Create Event ▸
-Meetup Event / Date Event* — and `event_drafts` is an event-domain table. A feed module owning it
+P23 needed `POST /events/drafts` — PDD §7 step 5, the far end of a masonry card's _Create Event ▸
+Meetup Event / Date Event_ — and `event_drafts` is an event-domain table. A feed module owning it
 would be the boundary CLAUDE.md draws, so the module opens here and P43 inherits it. The same shape
 `business` and `identity` took at P13.
 

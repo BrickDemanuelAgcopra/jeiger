@@ -38,12 +38,7 @@
  */
 
 import { Controller, ForbiddenException, Get, Query, Req } from '@nestjs/common';
-import {
-  ApiForbiddenResponse,
-  ApiOkResponse,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiForbiddenResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { Public } from '../../common/decorators/public.decorator.js';
 import { buildEntitlementContext } from '../entitlement/can/entitlement-context.js';

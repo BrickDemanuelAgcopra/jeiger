@@ -263,7 +263,10 @@ export function masonryTerms(
   const engagement =
     context.maxEngagement <= 0
       ? 0
-      : Math.min(1, Math.log1p(Math.max(0, candidate.engagement)) / Math.log1p(context.maxEngagement));
+      : Math.min(
+          1,
+          Math.log1p(Math.max(0, candidate.engagement)) / Math.log1p(context.maxEngagement),
+        );
 
   return {
     featured: candidate.featured ? 1 : 0,

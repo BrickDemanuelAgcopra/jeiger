@@ -34,7 +34,9 @@ describe('buildDeepLinks', () => {
   });
 
   it('tolerates a trailing slash on the configured origin', () => {
-    expect(buildDeepLinks('/x', 'jeiger', 'https://jeiger.app///').web).toBe('https://jeiger.app/x');
+    expect(buildDeepLinks('/x', 'jeiger', 'https://jeiger.app///').web).toBe(
+      'https://jeiger.app/x',
+    );
   });
 
   it('refuses a rendered path that escaped the allow-list', () => {
@@ -63,7 +65,11 @@ describe('buildDeepLinks', () => {
     // from a product id — a database value, but still concatenated onto two
     // origins, which is exactly the class of input the allow-list is for.
     expect(
-      buildDeepLinks('/products/8a010000-0000-4000-8000-000000000001', 'jeiger', 'https://jeiger.app'),
+      buildDeepLinks(
+        '/products/8a010000-0000-4000-8000-000000000001',
+        'jeiger',
+        'https://jeiger.app',
+      ),
     ).toEqual({
       web: 'https://jeiger.app/products/8a010000-0000-4000-8000-000000000001',
       app: 'jeiger://products/8a010000-0000-4000-8000-000000000001',

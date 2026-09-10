@@ -123,9 +123,11 @@ class FakeStore {
 function service(overrides: { venueEligible?: boolean; product?: unknown } = {}) {
   const store = new FakeStore();
   const products = {
-    getPublic: vi.fn().mockResolvedValue(
-      overrides.product ?? { businessId: BUSINESS, categoryId: CATEGORY, currency: 'USD' },
-    ),
+    getPublic: vi
+      .fn()
+      .mockResolvedValue(
+        overrides.product ?? { businessId: BUSINESS, categoryId: CATEGORY, currency: 'USD' },
+      ),
   };
   const venues = { isEligibleVenue: vi.fn().mockResolvedValue(overrides.venueEligible ?? true) };
 
@@ -168,7 +170,9 @@ describe('EventDraftService', () => {
 
     it('reads the product publicly, so a catalogue in preparation cannot be enumerated', async () => {
       const { subject, products } = service();
-      products.getPublic.mockRejectedValue(new ProductRejectedError('not_found', 'No such product.'));
+      products.getPublic.mockRejectedValue(
+        new ProductRejectedError('not_found', 'No such product.'),
+      );
 
       await expect(subject.createFromProduct(USER, PRODUCT, 'meetup')).rejects.toBeInstanceOf(
         EventDraftRejectedError,
@@ -304,9 +308,9 @@ describe('EventDraftsController', () => {
       get: vi.fn().mockRejectedValue(new EventDraftRejectedError('not_found', 'No such draft.')),
     } as never);
 
-    await expect(
-      controller.get({ id: USER } as never, { draftId: DRAFT }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.get({ id: USER } as never, { draftId: DRAFT })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   describe('the create body', () => {
@@ -342,9 +346,12 @@ describe('EventDraftDataRightsContributor', () => {
   function contributor() {
     const store = new FakeStore();
     const registered: { name: string }[] = [];
-    const subject = new EventDraftDataRightsContributor(store as never, {
-      register: (entry: { name: string }) => registered.push(entry),
-    } as never);
+    const subject = new EventDraftDataRightsContributor(
+      store as never,
+      {
+        register: (entry: { name: string }) => registered.push(entry),
+      } as never,
+    );
     subject.onModuleInit();
     return { subject, store, registered };
   }

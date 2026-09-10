@@ -69,7 +69,10 @@ interface Harness {
  * positions with room to spare — the over-supplied case is
  * `packages/contracts/test/feed.test.ts`'s.
  */
-function pool(count = 60): { candidates: ReturnType<typeof candidateRow>[]; cards: Map<string, ReturnType<typeof cardRow>> } {
+function pool(count = 60): {
+  candidates: ReturnType<typeof candidateRow>[];
+  cards: Map<string, ReturnType<typeof cardRow>>;
+} {
   const businesses = [BUSINESS_A, BUSINESS_B, BUSINESS_C];
   const candidates = Array.from({ length: count }, (_unused, index) =>
     candidateRow(index, {
@@ -86,7 +89,9 @@ function pool(count = 60): { candidates: ReturnType<typeof candidateRow>[]; card
   return { candidates, cards };
 }
 
-function harness(overrides: { config?: Record<string, unknown>; deniedKeys?: string[] } = {}): Harness {
+function harness(
+  overrides: { config?: Record<string, unknown>; deniedKeys?: string[] } = {},
+): Harness {
   const config = fakeConfig(overrides.config ?? {});
   const products = new FakeProductFeed();
   const media = new FakeMediaCards();
@@ -165,12 +170,8 @@ describe('MasonryService', () => {
 
     it('continues exactly, with no gap and no repeat', async () => {
       const first = await subject.service.page(request());
-      const second = await subject.service.page(
-        request({ cursor: first.nextCursor ?? undefined }),
-      );
-      const third = await subject.service.page(
-        request({ cursor: second.nextCursor ?? undefined }),
-      );
+      const second = await subject.service.page(request({ cursor: first.nextCursor ?? undefined }));
+      const third = await subject.service.page(request({ cursor: second.nextCursor ?? undefined }));
 
       const walked = [...first.items, ...second.items, ...third.items].map((c) => c.productId);
       expect(walked).toHaveLength(60);
@@ -196,11 +197,7 @@ describe('MasonryService', () => {
       const cursor = decodeCursor(MasonryCursorSchema, page.nextCursor);
 
       expect(cursor).not.toBeNull();
-      expect(Object.keys(cursor ?? {}).toSorted()).toEqual([
-        'lastProductId',
-        'lastScore',
-        'seed',
-      ]);
+      expect(Object.keys(cursor ?? {}).toSorted()).toEqual(['lastProductId', 'lastScore', 'seed']);
     });
 
     it('reads a tampered cursor as the first page rather than failing', async () => {
@@ -250,9 +247,7 @@ describe('MasonryService', () => {
       subject.orderRedis.store.clear();
       const second = await subject.service.page(request());
 
-      expect(second.items.map((c) => c.productId)).not.toEqual(
-        first.items.map((c) => c.productId),
-      );
+      expect(second.items.map((c) => c.productId)).not.toEqual(first.items.map((c) => c.productId));
     });
   });
 
@@ -262,9 +257,7 @@ describe('MasonryService', () => {
     it('never places two cards of one business next to each other, across the page boundary', async () => {
       // The boundary is the case an ordering built per page cannot get right.
       const first = await subject.service.page(request());
-      const second = await subject.service.page(
-        request({ cursor: first.nextCursor ?? undefined }),
-      );
+      const second = await subject.service.page(request({ cursor: first.nextCursor ?? undefined }));
 
       const walked = [...first.items, ...second.items];
       for (let index = 1; index < walked.length; index += 1) {
@@ -274,9 +267,7 @@ describe('MasonryService', () => {
 
     it('spaces featured cards by masonry_featured_ratio, across the page boundary', async () => {
       const first = await subject.service.page(request());
-      const second = await subject.service.page(
-        request({ cursor: first.nextCursor ?? undefined }),
-      );
+      const second = await subject.service.page(request({ cursor: first.nextCursor ?? undefined }));
 
       const positions = [...first.items, ...second.items].flatMap((card, index) =>
         card.featured ? [index] : [],
@@ -409,7 +400,17 @@ describe('MasonryService', () => {
       const page = await subject.service.page(request());
 
       expect(Object.keys(page.actions).toSorted()).toEqual(
-        ['open', 'share', 'visit', 'like', 'wishlist', 'rate', 'gift', 'create-meetup-event', 'create-date-event'].toSorted(),
+        [
+          'open',
+          'share',
+          'visit',
+          'like',
+          'wishlist',
+          'rate',
+          'gift',
+          'create-meetup-event',
+          'create-date-event',
+        ].toSorted(),
       );
       expect(page.actions.share).toEqual({ allowed: true });
       expect(page.actions.like).toEqual({ allowed: true });
@@ -482,7 +483,9 @@ describe('MasonryService', () => {
 
     it('gives two distant readers their own orderings', async () => {
       await subject.service.page(request());
-      await subject.service.page(request({ geo: { country: 'US', latitude: 34.05, longitude: -118.24 } }));
+      await subject.service.page(
+        request({ geo: { country: 'US', latitude: 34.05, longitude: -118.24 } }),
+      );
 
       expect(subject.orderRedis.store.size).toBe(2);
     });

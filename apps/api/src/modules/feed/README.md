@@ -25,14 +25,14 @@ as PDD §7 point 3 writes it.
 ## Five things to know before changing anything
 
 1. **The ordering is built whole, not per page.** Both spacing rules are properties of a sequence.
-   Arranged per page, `masonry_featured_ratio` would become "1 in N *per page*" and the last card
+   Arranged per page, `masonry_featured_ratio` would become "1 in N _per page_" and the last card
    of one page would sit beside the first of the next from the same shop.
 2. **The feed is per place, not per person.** The proximity anchor is rounded to one decimal
    degree (~11 km) and the same rounded value keys the cache, so an ordering can never be served
    under an anchor that did not produce it.
 3. **Eligibility is re-checked at hydration.** A cached ordering is a snapshot; a product archived
    or a listing suspended must leave the feed within a request. A dropped card shortens the page —
-   the cursor is the last *ordered* position, so nothing is skipped and nothing repeats.
+   the cursor is the last _ordered_ position, so nothing is skipped and nothing repeats.
 4. **`can()` is asked once per page.** Every card gate is a property of the caller, not the
    product. `canAll` peeks and never consumes.
 5. **Nothing here is a constant.** Every number `HOME-7` names is a catalogued `feed.*` config key.
@@ -45,7 +45,7 @@ as PDD §7 point 3 writes it.
 - Other modules' rows are reached through narrow ports — `PRODUCT_FEED` (`modules/business`) and
   `MEDIA_CARDS` (`modules/content`) — never through a repository and never by reading a table.
 - Every mutating endpoint carries `@Requires('<feature.key>')` (PDD §6). This module has exactly
-  one mutating endpoint, `PUT /admin/feed/rules`, which is an *admin* route and therefore carries
+  one mutating endpoint, `PUT /admin/feed/rules`, which is an _admin_ route and therefore carries
   `@AdminOnly()` + `@RequiresPermission('permission.feed.edit')` instead — the pair
   `test/admin-routes.e2e.test.ts` sweeps for.
 - Product rules belong in the `config` table (PDD §21), never as constants here.

@@ -53,7 +53,9 @@ class MasonryImageVariantResponse {
 class MasonryImageResponse {
   @ApiProperty({ format: 'uuid' }) mediaId!: string;
 
-  @ApiProperty({ description: 'Height ÷ width. Reserve the tile from this before the image loads.' })
+  @ApiProperty({
+    description: 'Height ÷ width. Reserve the tile from this before the image loads.',
+  })
   aspect!: number;
 
   @ApiProperty({ type: [MasonryImageVariantResponse], description: 'Ascending by width.' })

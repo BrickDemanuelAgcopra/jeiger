@@ -189,7 +189,11 @@ export class FeedRulesScopeDto {
 }
 
 export class FeaturedProductsQueryDto {
-  @ApiProperty({ required: false, format: 'uuid', description: 'One business’s featured products.' })
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description: 'One business’s featured products.',
+  })
   @IsOptional()
   @IsUUID('4')
   businessId?: string;

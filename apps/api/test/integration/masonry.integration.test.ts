@@ -492,7 +492,10 @@ describe('the masonry feed', () => {
       await seedProduct(near, 'nearby');
       await seedProduct(far, 'distant');
 
-      const wide = await feedSource.candidates({ anchor: { ...LONDON, radiusKm: 1_000 }, limit: 100 });
+      const wide = await feedSource.candidates({
+        anchor: { ...LONDON, radiusKm: 1_000 },
+        limit: 100,
+      });
       const distances = wide.map((row) => row.distanceKm ?? 0).toSorted((a, b) => a - b);
 
       expect(wide).toHaveLength(2);
