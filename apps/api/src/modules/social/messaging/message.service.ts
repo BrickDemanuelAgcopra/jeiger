@@ -5,21 +5,28 @@
  *
  * 1. **Membership.** `requireParticipant`, which 404s rather than 403s.
  * 2. **Left.** Somebody who left a group may not keep writing to it.
- * 3. **Block.** In both directions, for every other participant. A block placed
+ * 3. **Restriction.** `TS-2`'s "restrict messaging", asked through the
+ *    `RESTRICTIONS` port (P25). It is *not* a `FeatureKey` and must never
+ *    become one — feature keys are what a plan sells, and a restriction that
+ *    read as "upgrade to message" would be an enforcement decision wearing an
+ *    upsell. It comes before the block check because it is one indexed lookup
+ *    against the sender alone, and before everything below because a restricted
+ *    account must not consume an allowance to be refused.
+ * 4. **Block.** In both directions, for every other participant. A block placed
  *    after a conversation existed silences it, which is what §19 means by
  *    "hides both directions everywhere".
- * 4. **Shape.** `messaging.max_message_length` and
+ * 5. **Shape.** `messaging.max_message_length` and
  *    `messaging.max_attachments_per_message`, and every attachment must be a
  *    media item that hangs off *this conversation* — checked against
  *    `MEDIA_LOOKUP`, so a client cannot attach somebody else's photo by id.
- * 5. **Dedupe.** A `clientToken` that has already produced a message returns
+ * 6. **Dedupe.** A `clientToken` that has already produced a message returns
  *    that message. This comes after the cheap refusals and before anything that
  *    consumes an allowance, so a retry costs nothing.
- * 6. **Allowance.** The message-rate bucket always; the free daily DM cap only
+ * 7. **Allowance.** The message-rate bucket always; the free daily DM cap only
  *    for an account without `dm.unlimited`.
- * 7. **Write.**
+ * 8. **Write.**
  *
- * Steps 6 and 7 are the pair that has to be undone together: the limiter is
+ * Steps 7 and 8 are the pair that has to be undone together: the limiter is
  * consumed before the write and released if the write throws — the
  * `EntitlementInterceptor` argument, which is that a request that failed must
  * not have charged anybody.
@@ -73,6 +80,7 @@ import { BlockStore } from '../blocks/block.store.js';
 import { CHAT_BROADCASTER, type ChatBroadcaster } from '../gateways/chat-broadcaster.port.js';
 import type { SocialContext } from '../friends/friend.service.js';
 import { SocialEvents } from '../social.events.js';
+import { RESTRICTIONS, type RestrictionsPort } from '../../trust/enforcement/restriction.port.js';
 import { ConversationService } from './conversation.service.js';
 import { ConversationStore } from './conversation.store.js';
 import { MessageStore, type StoredMessage } from './message.store.js';
@@ -90,6 +98,7 @@ export class MessageRejectedError extends Error {
       | 'too_many_attachments'
       | 'bad_attachment'
       | 'rate_limited'
+      | 'restricted'
       | 'empty',
     message: string,
     readonly retryAfterMs?: number,
@@ -121,6 +130,7 @@ export class MessageService {
     private readonly notifications: NotificationsService,
     private readonly events: SocialEvents,
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
+    @Inject(RESTRICTIONS) private readonly restrictions: RestrictionsPort,
     @Inject(CHAT_BROADCASTER) private readonly broadcaster: ChatBroadcaster,
   ) {}
 
@@ -136,6 +146,18 @@ export class MessageService {
     );
     if (self.leftAt !== null) {
       throw new MessageRejectedError('forbidden', 'You have left this conversation.');
+    }
+
+    /*
+     * Step 3 — `TS-2`. The port fails *closed*: an unreachable trust database
+     * answers "restricted", so a store outage stops messaging rather than
+     * silently lifting an enforcement decision. See `restriction.port.ts`.
+     */
+    if (await this.restrictions.isRestricted(senderId, 'messaging')) {
+      throw new MessageRejectedError(
+        'restricted',
+        'Messaging is unavailable on this account. See your account status for why.',
+      );
     }
 
     const participants = await this.conversations.activeParticipants(conversationId);

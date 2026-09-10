@@ -128,6 +128,7 @@ import { EventModule } from './modules/event/event.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { TrustModule } from './modules/trust/trust.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
@@ -211,6 +212,32 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * the one that serves PDD §14's `/ws/chat` and `/ws/notifications`.
      */
     SocialModule.forRoot({ processors: false, gateways: true }),
+    /*
+     * P25 · `TS-1`, `TS-2`. After `SocialModule` and last among the domain
+     * modules, and the position is load-bearing in both directions.
+     *
+     * It **injects** `SUPPORT_CONVERSATIONS`, which `SocialModule` binds — the
+     * restricted conversation viewer of feature map §38, answered by the module
+     * that owns `conversations` and `messages`. A process without
+     * `SocialModule` fails to resolve it at boot, loudly, which is the right
+     * failure: a support console with a silently missing viewer is worse than
+     * one that will not start.
+     *
+     * It **provides** four seams that earlier modules reach without importing
+     * it, all `@Global()`: `RESTRICTIONS` (which `MessageService` asks before
+     * every send), `POLICY_SCAN`, `ModerationQueueRegistry` (which
+     * `BusinessModule` registers §8's submission queue into) and
+     * `SupportConsoleRegistry` (which `IdentityModule` and `EntitlementModule`
+     * register eight panels into). Injection is not order-dependent for a
+     * `@Global()` provider — `BusinessModule` has registered into
+     * `SearchModule`'s registry the same way since P21 — so the ordering here
+     * is for a reader rather than for the container.
+     *
+     * No `forRoot()`, because there is no background work to split between
+     * `api-core` and `api-worker`: restriction expiry is a predicate in the
+     * read query and an appeal window is measured against `resolved_at`.
+     */
+    TrustModule,
     HealthModule,
   ],
   providers: [

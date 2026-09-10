@@ -76,6 +76,7 @@ import { EntitlementMatrixService } from './matrix/entitlement-matrix.service.js
 import { SubscriptionChangedListener } from './matrix/subscription-changed.listener.js';
 import { AdminPlansController } from './plans/admin-plans.controller.js';
 import { PlanService } from './plans/plan.service.js';
+import { EntitlementSupportContributor } from './support/entitlement-support.contributor.js';
 import { QuotaProcessor } from './quota/quota.processor.js';
 import { QuotaScheduler } from './quota/quota.scheduler.js';
 import { QuotaService } from './quota/quota.service.js';
@@ -128,6 +129,12 @@ export class EntitlementModule {
         RequiresGuard,
         EntitlementInterceptor,
         PlanService,
+        /*
+         * P25 · feature map §38. Two of the support console's nine panels —
+         * "subscription status" and "entitlement status" — answered by the
+         * module that owns both, through `SupportConsoleRegistry`.
+         */
+        EntitlementSupportContributor,
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [

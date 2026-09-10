@@ -132,6 +132,7 @@ import { BusinessMediaOwnerContributor } from './media/business-media-owner.cont
 import { BusinessReportService } from './reports/business-report.service.js';
 import { DuplicateDetectionService } from './submissions/duplicate-detection.service.js';
 import { SubmissionService } from './submissions/submission.service.js';
+import { BusinessQueueContributor } from './submissions/business-queue.contributor.js';
 import { AdminProductsController } from './products/admin-products.controller.js';
 import { BusinessProductsController } from './products/business-products.controller.js';
 import { ProductStatsDailyRow, ProductStatsRow } from './products/entities/product-stats.entity.js';
@@ -222,6 +223,12 @@ export class BusinessModule {
         BusinessBadgeService,
         DuplicateDetectionService,
         SubmissionService,
+        /*
+         * P25 · feature map §31 row 5. Puts §8's submission queue on Trust &
+         * Safety's one board as a count and a link; the decision stays here,
+         * behind `permission.business.verify`.
+         */
+        BusinessQueueContributor,
         VerificationService,
         BusinessReportService,
         VenueService,

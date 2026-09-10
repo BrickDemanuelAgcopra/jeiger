@@ -65,6 +65,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { TrustModule } from './modules/trust/trust.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
@@ -173,6 +174,18 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * instead — see `social.module.ts`.
      */
     SocialModule.forRoot({ processors: true, gateways: false }),
+    /*
+     * P25 · `TS-1`, `TS-2`. Here for the reason every other domain module is,
+     * and it is the rule CLAUDE.md states about erasure: **the registry is
+     * built from whatever the process instantiated, so a module absent from
+     * this file is a module whose rows survive an erasure, silently.**
+     * `TrustDataRightsContributor` holds `reports`, `user_restrictions` and the
+     * reporter pointer on `cases`.
+     *
+     * It also carries no processors and needs none — see `TrustModule`'s own
+     * header — so unlike its neighbours it takes no `forRoot()` flag.
+     */
+    TrustModule,
   ],
 })
 export class ApiWorkerModule {}

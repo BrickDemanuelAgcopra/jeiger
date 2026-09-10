@@ -15,7 +15,7 @@
  * which is the import graph `ConfigModule`, `FlagsModule` and `ContentModule`
  * are `@Global()` to avoid.
  *
- * Three things are exported and no more, and every one is a narrow port or a
+ * Four things are exported and no more, and every one is a narrow port or a
  * registry — never a store and never a service:
  *
  * | Export | Asked by | Answers |
@@ -23,6 +23,7 @@
  * | `SOCIAL_GRAPH` | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s people index (P65) | is this pair blocked, who is blocked, are they friends |
  * | `FollowTargetRegistry` | the module that owns a followable entity | claims `collection` (P22's) and `business` (P19's) |
  * | `FriendActivityRegistry` | the module with friend-visible activity | P43's events, §19's "friends' event activity" |
+ * | `SUPPORT_CONVERSATIONS` | `trust` (P25) | feature map §38's restricted conversation viewer |
  *
  * A module that wants to *send* a message or *place* a block does it over HTTP,
  * never by injecting a service from here.
@@ -41,6 +42,14 @@
  * - `UserFollowTargetContributor` → its own `FollowTargetRegistry`, claiming
  *   `user`. `collection` and `business` stay unclaimed, so following either is
  *   refused with a log line naming the module that has to register.
+ *
+ * ## What it asks of `modules/trust` (P25)
+ *
+ * `MessageService` injects `RESTRICTIONS` and refuses a send from an account
+ * `TS-2` has restricted from messaging. It is a port rather than a `@Requires()`
+ * because a direct message is not a `FeatureKey` and must never become one —
+ * see `restriction.port.ts`. The dependency points both ways between these two
+ * modules and neither is an import: each injects one token the other provides.
  *
  * ## `forRoot({ processors, gateways })` — two axes, and they are not the same one
  *
@@ -106,6 +115,8 @@ import { MessageRetentionProcessor } from './messaging/retention/message-retenti
 import { MessageRetentionScheduler } from './messaging/retention/message-retention.scheduler.js';
 import { SpamLimiterService } from './messaging/spam-limiter.service.js';
 import { SocialDataRightsContributor } from './social-data-rights.contributor.js';
+import { SUPPORT_CONVERSATIONS } from '../trust/support/support-conversations.port.js';
+import { SupportConversationsService } from './support/support-conversations.service.js';
 import { SocialEvents } from './social.events.js';
 
 /** The classes only `api-worker` instantiates. */
@@ -185,6 +196,16 @@ export class SocialModule {
         MessageService,
 
         /*
+         * P25 · `TS-1`. Feature map §38's restricted conversation viewer, bound
+         * here because this module owns `conversations` and `messages` and
+         * `modules/trust` — which owns the console, the permission, the
+         * mandatory reason and the `admin_audit` row — may not read either.
+         * The direction is the one every port in this repository takes: the
+         * module with the rows answers, the module with the policy asks.
+         */
+        SupportConversationsService,
+
+        /*
          * The four registrations into other modules' registries. Each does its
          * work in `onModuleInit` and is injected by nothing, which is the point
          * of the pattern — see the header.
@@ -195,6 +216,7 @@ export class SocialModule {
         UserFollowTargetContributor,
 
         { provide: SOCIAL_GRAPH, useExisting: SocialGraphService },
+        { provide: SUPPORT_CONVERSATIONS, useExisting: SupportConversationsService },
 
         /*
          * The two broadcaster tokens. Bound to the gateways where there is an
@@ -215,11 +237,12 @@ export class SocialModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The three seams, and nothing else. A module that wants to send a
+        // The four seams, and nothing else. A module that wants to send a
         // message does it over HTTP.
         SOCIAL_GRAPH,
         FollowTargetRegistry,
         FriendActivityRegistry,
+        SUPPORT_CONVERSATIONS,
       ],
     };
   }

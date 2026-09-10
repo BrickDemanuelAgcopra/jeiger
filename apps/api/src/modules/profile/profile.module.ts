@@ -56,6 +56,7 @@ import { ProfileAgeGuard } from './age/profile-age.guard.js';
 import { ProfileAgeService } from './age/profile-age.service.js';
 import { AdminBadgesController } from './badges/admin-badges.controller.js';
 import { BadgeService } from './badges/badge.service.js';
+import { TrustBadgeListener } from './badges/trust-badge.listener.js';
 import { ProfileCompletionService } from './completion/profile-completion.service.js';
 import { DatingModeService } from './dating-mode.service.js';
 import { Profile } from './entities/profile.entity.js';
@@ -112,6 +113,12 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     ViewerRelationRegistry,
     ProfileStatRegistry,
     BadgeService,
+    /*
+     * P25 · `TS-2`. Feature map §31's "revoke badges", carried out here because
+     * `user_badges` is this module's table and `modules/trust` may not write
+     * it. In every process, for the reason `TrustEnforcementListener` records.
+     */
+    TrustBadgeListener,
     SpotifyService,
     ProfileAgeService,
     ProfileAgeGuard,

@@ -80,6 +80,8 @@ import { ActivityTrailService } from './activity/activity-trail.service.js';
 import { MeActivityController } from './activity/me-activity.controller.js';
 import { AdminUsersController } from './admin/admin-users.controller.js';
 import { AdminUsersService } from './admin/admin-users.service.js';
+import { IdentitySupportContributor } from './admin/identity-support.contributor.js';
+import { TrustEnforcementListener } from './admin/trust-enforcement.listener.js';
 import { ImpersonationService } from './admin/impersonation.service.js';
 import { MeImpersonationController } from './admin/me-impersonation.controller.js';
 import { AuthController } from './auth.controller.js';
@@ -253,6 +255,25 @@ export class IdentityModule {
         // at `@RequiresPermission()` on the controllers.
         AdminUsersService,
         ImpersonationService,
+
+        /*
+         * P25 · `TS-2`, feature map §38.
+         *
+         * `TrustEnforcementListener` carries a `trust.action` decision onto
+         * `users.status`: `modules/trust` may not write that column and this
+         * module exports nothing it could call, so the decision travels as a
+         * domain event. It is registered in **every** process — a handler is
+         * discovered from the container, and a consumer group that only exists
+         * in `api-core` would drop every suspension decided while an API
+         * replica was restarting.
+         *
+         * `IdentitySupportContributor` claims six of feature map §38's support
+         * panels. A module holding data the console needs and absent from a
+         * composition root is a console with a silently missing panel — which
+         * is why it reports `unclaimed` rather than an empty object.
+         */
+        TrustEnforcementListener,
+        IdentitySupportContributor,
 
         AuthenticationService,
         EmailVerificationService,

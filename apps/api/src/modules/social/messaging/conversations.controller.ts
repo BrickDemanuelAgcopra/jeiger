@@ -395,6 +395,10 @@ export class ConversationsController {
           case 'not_found':
             throw new NotFoundException(error.message);
           case 'forbidden':
+          // `TS-2`'s "restrict messaging". A 403 rather than a 429: this is not
+          // a limit that lapses on its own, it is an enforcement decision, and
+          // a client that retried on a 429 would retry for ever.
+          case 'restricted':
             throw new ForbiddenException(error.message);
           case 'too_long':
           case 'too_many_attachments':
