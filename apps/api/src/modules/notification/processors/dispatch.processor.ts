@@ -35,6 +35,7 @@
 import { Processor } from '@nestjs/bullmq';
 import { UnrecoverableError, type Job } from 'bullmq';
 import {
+  buildDeepLinks,
   notificationTemplate,
   type DeliveryOutcome,
   type NotificationCategory,
@@ -51,7 +52,6 @@ import { NotificationMetrics } from '../notification-metrics.js';
 import type { ChannelJob, NotificationRecipient } from '../notification.types.js';
 import type { DispatchJob } from '../notifications.service.js';
 import { matchesAudience } from '../pipeline/audience.js';
-import { buildDeepLinks } from '../pipeline/deep-links.js';
 import { planDelay } from '../pipeline/delay-policy.js';
 import { ANONYMOUS_DISPLAY_NAME, buildRenderValues } from '../pipeline/render-context.js';
 import { renderBody, renderHandlebars } from '../pipeline/renderer.js';

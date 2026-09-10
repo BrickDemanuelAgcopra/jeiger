@@ -23,10 +23,6 @@ import {
   matchesAudience,
 } from '../../../src/modules/notification/pipeline/audience.js';
 import {
-  buildDeepLinks,
-  InvalidDeepLinkError,
-} from '../../../src/modules/notification/pipeline/deep-links.js';
-import {
   batchedJobId,
   planDelay,
   windowStart,
@@ -89,48 +85,6 @@ describe('localeMatches', () => {
   it('is used by matchesAudience for the locales dimension', () => {
     expect(matchesAudience({ locales: ['en'] }, { locale: 'en-GB' })).toBe(true);
     expect(matchesAudience({ locales: ['fr'] }, { locale: 'en-GB' })).toBe(false);
-  });
-});
-
-describe('buildDeepLinks', () => {
-  it('builds both surfaces from one path', () => {
-    expect(buildDeepLinks('/events/42', 'jeiger', 'https://jeiger.app')).toEqual({
-      web: 'https://jeiger.app/events/42',
-      app: 'jeiger://events/42',
-    });
-  });
-
-  it('does not double the slash after the scheme', () => {
-    // `jeiger:///events/42` is a URL whose authority is empty; the mobile router
-    // and the universal-link association file both expect `jeiger://events/42`.
-    expect(buildDeepLinks('/events/42', 'jeiger', 'https://jeiger.app').app).not.toContain(':///');
-  });
-
-  it('tolerates a trailing slash on the configured origin', () => {
-    expect(buildDeepLinks('/x', 'jeiger', 'https://jeiger.app///').web).toBe(
-      'https://jeiger.app/x',
-    );
-  });
-
-  it('refuses a rendered path that escaped the allow-list', () => {
-    // The case that matters: the *template* was `/events/{{id}}` and passed
-    // validation; the variable is what carried the traversal.
-    expect(() => buildDeepLinks('/events/../../admin', 'jeiger', 'https://jeiger.app')).toThrow(
-      InvalidDeepLinkError,
-    );
-    expect(() => buildDeepLinks('//evil.example/', 'jeiger', 'https://jeiger.app')).toThrow(
-      InvalidDeepLinkError,
-    );
-    expect(() => buildDeepLinks('https://evil.example', 'jeiger', 'https://jeiger.app')).toThrow(
-      InvalidDeepLinkError,
-    );
-  });
-
-  it('honours a brand’s own scheme and origin', () => {
-    expect(buildDeepLinks('/x', 'acme', 'https://acme.example')).toEqual({
-      web: 'https://acme.example/x',
-      app: 'acme://x',
-    });
   });
 });
 

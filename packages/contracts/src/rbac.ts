@@ -372,6 +372,47 @@ const internalPermissions = [
     source: 'PRD SRCH-1, SRCH-5; feature map §5 (Super Admin column), §40 (Discovery)',
   }),
   permission({
+    key: 'permission.feed.read',
+    /*
+     * Its own pair rather than `permission.config.*`, although the masonry
+     * rules are `config` rows — the argument `permission.search.*` makes and
+     * the same evidence: §40 gives *Home Feed* its own console
+     * (`Masonry Rules ├ Featured Products ├ Card Actions`), and
+     * `permission.config.edit` is "set or clear a configuration override at any
+     * scope", which is the whole platform. A person tuning the home page's
+     * ranking should not thereby hold the password policy.
+     *
+     * Non-mutating, so the Read-only Auditor holds it by derivation.
+     */
+    label: 'Read the home feed rules',
+    description:
+      'View the masonry ranking weights, the featured interleave, the seed rotation, the column ladder and the list of featured products.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD HOME-7; feature map §6 (Super Admin column), §40 (Home Feed)',
+  }),
+  permission({
+    key: 'permission.feed.edit',
+    /*
+     * The write half. It changes what every visitor's home page shows and in
+     * what order, which is why it is separated from reading it at all.
+     *
+     * It deliberately does **not** carry "feature this product": paid
+     * placement is `masonry.featured.buy`, a plan entitlement checked against
+     * the owning business's limit, and an administrator flipping the column
+     * from here would be the placement with nothing paid. The console lists
+     * featured products; it does not create them. ADR-027, ADR-030.
+     */
+    label: 'Change the home feed rules',
+    description:
+      'Edit the masonry ranking weights, featured ratio, freshness and proximity scales, seed rotation, column ladder and paging bounds.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD HOME-7; feature map §6 (Super Admin column), §40 (Home Feed)',
+  }),
+  permission({
     key: 'permission.notification.read',
     label: 'Read notification templates',
     description: 'View the template catalogue and every stored version.',

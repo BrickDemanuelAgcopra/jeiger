@@ -44,6 +44,7 @@ import { MEDIA_OWNER_TYPES } from './media.js';
 import { CurrencyCodeSchema } from './primitives.js';
 import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
+import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -2832,6 +2833,187 @@ const productKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * P23 · `HOME-7` — the masonry home feed's rules
+ *
+ * > "Feed rules (featured weight, randomization seed, freshness, geo,
+ * > breakpoints) are admin-configurable"
+ *
+ * PDD §21 already catalogues `masonry_featured_ratio` (above, with the
+ * cost-share keys, where PDD §21's own table puts it). These are the rest of
+ * `HOME-7`'s list plus the three operational bounds the feed needs to serve at
+ * all, and they are the *whole* of what `/admin/feed/rules` writes: no number
+ * in `modules/feed` is a constant.
+ *
+ * The one decision worth reading twice is the **weights default**, below.
+ * ---------------------------------------------------------------------------
+ */
+
+const feedKeys = [
+  define({
+    key: 'feed.masonry_weights',
+    schema: MasonryWeightsSchema,
+    /*
+     * `featured: 1`, and the other four at zero.
+     *
+     * This is not a placeholder and it is not a shortcut — it is `HOME-1` read
+     * literally. `HOME-1` states the shipped ordering in full: *"ordered
+     * featured → random across businesses"*. With only the featured term
+     * weighted, a product scores 1 or 0, and `shuffleRank` — the per-region
+     * daily seed of PDD §7 — decides everything inside each group. That is
+     * exactly featured first, then random across businesses, with
+     * `masonry_featured_ratio` spacing the paid placements through it.
+     *
+     * Any non-zero value for the other four would be an invented ranking. PDD
+     * §7 names the terms and no weights; `CONFIG_KEYS_WITHOUT_DEFAULT` refuses
+     * to guess for `ranking.weights`, `recommendation.weights` and
+     * `ads.weights` for that reason, and the argument does not weaken because
+     * the formula here is written out. What is different is that this key
+     * *can* have an honest default, because one documented requirement fixes
+     * the ordering — so the feed serves on a fresh install instead of failing,
+     * and the four levers sit there, catalogued and inert, until an operator
+     * turns one up.
+     *
+     * `region`-scoped: a market with a dense catalogue wants freshness and
+     * proximity to count for more than one with fifty listings, and that is a
+     * per-region judgement rather than a platform one.
+     */
+    default: { featured: 1, freshness: 0, proximity: 0, imageQuality: 0, engagement: 0 },
+    scope: 'region',
+    source:
+      'PDD §7 (the five terms of the ranking formula); PRD HOME-1 (the shipped ordering), HOME-7 — ADR-030',
+    description:
+      'Weights of the five masonry ranking terms. Each term is normalised to 0–1 first, so only the ratios between these numbers affect the order. Ships as HOME-1’s "featured → random across businesses" and nothing more.',
+  }),
+  define({
+    key: 'feed.freshness_half_life_hours',
+    schema: z.int().positive().max(8_760),
+    /*
+     * A week. The scale of the freshness term, not its importance — a product
+     * is worth half as much after this long, and never nothing. Inert while
+     * `weights.freshness` is zero, which is why a working default is safe here
+     * where one is not for the weight itself: this number cannot change the
+     * shipped ordering, only what a later operator's weight means.
+     */
+    default: 168,
+    scope: 'region',
+    source: 'PDD §7 ("w_fresh·recency"); PRD HOME-7 ("freshness") — ADR-030 working default',
+    description:
+      'Hours after which a product’s freshness term has halved. Decays exponentially, so nothing ever reaches zero.',
+  }),
+  define({
+    key: 'feed.proximity_radius_km',
+    schema: z.number().positive().max(20_037),
+    /*
+     * Fifty kilometres — a metropolitan area, the distance at which the
+     * proximity term reaches zero. The same argument as the half-life: inert
+     * while its weight is zero, and `region`-scoped because a market area is
+     * not the same size everywhere.
+     *
+     * The ceiling is half the earth's circumference, as `SearchQuerySchema`'s
+     * `radiusKm` is: past it, "further" has stopped meaning anything.
+     */
+    default: 50,
+    scope: 'region',
+    source: 'PDD §7 ("w_geo·proximity"); PRD HOME-7 ("geo") — ADR-030 working default',
+    description:
+      'Distance from the viewer at which the masonry proximity term reaches zero. A viewer whose place the request could not resolve scores zero on this term rather than being penalised.',
+  }),
+  define({
+    key: 'feed.seed_rotation_hours',
+    schema: z.int().min(1).max(8_760),
+    /*
+     * Twenty-four, which is PDD §7's word: *"a per-region **daily** seed"*. A
+     * documented value rather than a working default, and the key exists
+     * because `HOME-7` lists "randomization seed" as an administrator's — an
+     * operator wanting the feed to reshuffle twice a day should not need a
+     * deploy.
+     */
+    default: 24,
+    scope: 'region',
+    source: 'PDD §7 ("per-region daily seed"); PRD HOME-7 ("randomization seed")',
+    description:
+      'How long a region’s masonry shuffle seed lives before a new one is minted. The seed is what makes a reader’s pagination stable within its window.',
+  }),
+  define({
+    key: 'feed.columns',
+    schema: MasonryColumnLadderSchema,
+    /*
+     * The design system's own values, not new ones.
+     *
+     * P04b imported the masonry mechanism into `packages/config`'s Tailwind
+     * preset and `packages/ui`'s `masonryDefaults` — a 220px minimum column
+     * width with a 2/3/4/5 ladder available as an override — and recorded in
+     * PRD §12 question 11 that nothing was catalogued because no document
+     * named a key. Feature map §6 does name the *surface* ("column/breakpoint
+     * config" under Super Admin) and `MasonryGrid` already reads
+     * `MASONRY_ADMIN_SURFACE = '/admin/feed/rules'`. This is that key, and its
+     * default is "an existing reviewed constant in this repository" — the
+     * catalogue's own third permitted source — so nothing new is invented and
+     * the API now serves what the components already default to.
+     */
+    default: { sm: 2, md: 3, lg: 4, xl: 5, colMinPx: 220, gapPx: 16 },
+    scope: 'brand',
+    source:
+      'Feature map §6 ("column/breakpoint config"); PRD HOME-7 ("breakpoints"); default is `masonryDefaults` (packages/ui/src/tokens.ts, ADR-012) — resolves PRD §12 question 11',
+    description:
+      'The masonry column ladder the client lays out with: a fixed count per breakpoint, plus the minimum column width and gutter the continuous-reflow mechanism uses.',
+  }),
+  define({
+    key: 'feed.page_size',
+    schema: z.int().min(1).max(MAX_PAGE_SIZE),
+    // The platform's page size, restated rather than re-decided — the key
+    // exists so a feed page can differ from a list page, which it well might
+    // once somebody measures a masonry first paint.
+    default: DEFAULT_PAGE_SIZE,
+    scope: 'global',
+    source: 'PRD HOME-1 ("infinite scroll"); default is `DEFAULT_PAGE_SIZE` (pagination.ts)',
+    description: 'Cards one masonry page returns when the client names no limit.',
+  }),
+  define({
+    key: 'feed.max_ranked_items',
+    schema: z.int().min(1).max(10_000),
+    /*
+     * A thousand — how deep the masonry pages, and therefore how many
+     * candidates are ranked and arranged at once.
+     *
+     * Both halves are the same number by construction: the arranged order is
+     * computed whole (which is what makes the featured interleave and the
+     * business-adjacency rule hold across page boundaries) and paged by
+     * position, so ranking more rows than the feed can ever show would be work
+     * nobody sees. A thousand cards is far past any session — fifty pages of
+     * twenty — and PDD §7's cursor is a position in that ordering rather than
+     * an offset into the table.
+     */
+    default: 1_000,
+    scope: 'global',
+    source: 'PDD §7 (the ranked order behind the cursor) — ADR-030 working default',
+    description:
+      'How many candidates the masonry ranks and arranges per region, and therefore how deep the feed pages before it reports no more.',
+  }),
+  define({
+    key: 'feed.order_cache_seconds',
+    schema: z.int().min(1).max(86_400),
+    /*
+     * Five minutes. How long a region's arranged ordering is reused before it
+     * is rebuilt from the candidates.
+     *
+     * Shorter than the seed's lifetime on purpose: the seed decides the
+     * *shuffle* and rotates daily, while this decides how quickly a newly
+     * published product can appear. A cursor issued against an ordering that
+     * has since been rebuilt still resolves — it carries the seed and the
+     * score it was issued at, and the feed restarts only if the position it
+     * names has genuinely moved.
+     */
+    default: 300,
+    scope: 'global',
+    source: 'PDD §7 (pagination stable within a day) — ADR-030 working default',
+    description:
+      'How long a region’s ranked masonry ordering is cached in Redis before it is recomputed.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 export const CONFIG_KEYS = [
   ...rpsKeys,
@@ -2864,6 +3046,7 @@ export const CONFIG_KEYS = [
   ...profileKeys,
   ...businessKeys,
   ...productKeys,
+  ...feedKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

@@ -15,6 +15,7 @@
 import { z } from 'zod';
 
 import type { FeatureKey } from './feature-keys.js';
+import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -189,3 +190,82 @@ export const PRODUCT_CARD_ACTION_FEATURE_KEYS: Readonly<
   'create-meetup-event': 'event.create.meetup',
   'create-date-event': 'event.create.date',
 };
+
+/*
+ * ---------------------------------------------------------------------------
+ * PDD §7 step 5 — the pre-filled draft a card's Create Event opens (`HOME-4`)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The two kinds of event a product card can start.
+ *
+ * The same split `PRODUCT_CARD_ACTIONS` makes, spelled as the type the draft
+ * carries: they take different forms, different entitlements
+ * (`event.create.meetup` / `event.create.date`) and, for a Date Event, Date
+ * Mode. `HOME-3`'s meatball menu is a dropdown for exactly this reason.
+ */
+export const EVENT_DRAFT_TYPES = ['meetup', 'date'] as const;
+export const eventDraftTypeSchema = z.enum(EVENT_DRAFT_TYPES);
+export type EventDraftType = z.infer<typeof eventDraftTypeSchema>;
+
+/** The feature key each draft type resolves against. Total, so a new type must state one. */
+export const EVENT_DRAFT_FEATURE_KEYS = {
+  meetup: 'event.create.meetup',
+  date: 'event.create.date',
+} as const satisfies Record<EventDraftType, FeatureKey>;
+
+/**
+ * `POST /events/drafts` — `HOME-4`, PDD §7 step 5.
+ *
+ * > "`create_event` returns a pre-filled draft: `POST /events/drafts
+ * > { fromProductId, type }` → server seeds `event_themes` and returns the
+ * > draft ID; client navigates to the event form."
+ *
+ * Two fields and no more. Everything else on the draft is *derived* from the
+ * product — its business becomes the candidate venue, its category narrows the
+ * form's Theme picker, its currency is the one any cost share is expressed in —
+ * and a client that could send those instead would be filling in a form the
+ * server is supposed to be filling in for it.
+ */
+export const EventDraftWriteSchema = z
+  .object({
+    fromProductId: IdSchema,
+    type: eventDraftTypeSchema,
+  })
+  .strict();
+export type EventDraftWrite = z.infer<typeof EventDraftWriteSchema>;
+
+/**
+ * What the server seeded, and what the event form opens with.
+ *
+ * **Not an `events` row.** PDD §5.2's `events` table and the whole §8.1 state
+ * machine are P43's; a `Draft`-state row written by the feed would be a state
+ * P43 has to inherit without having designed it, and `event_themes` is keyed by
+ * an event that does not exist yet. So the pre-fill is its own small row, and
+ * P43 converts one into an event and its themes when the form is submitted —
+ * which is the point at which `EVT-2`'s validation runs.
+ *
+ * `themeProductIds` is an array of one today. It is an array because PDD §5.3
+ * writes the relationship as many-to-many (`Event 1..* EventTheme *..1
+ * Product`) and `EVT-5` lets an organiser add more themes in the form; making
+ * it scalar here would mean P43 migrating the column rather than reading it.
+ */
+export const EventDraftSchema = z
+  .object({
+    id: IdSchema,
+    type: eventDraftTypeSchema,
+    /** `events.created_from_product_id` — the card the draft came from. */
+    fromProductId: IdSchema,
+    /** Seeds `event_themes` when P43 converts the draft. */
+    themeProductIds: z.array(IdSchema).min(1),
+    /** The product's business, offered as the venue. Null when it is not venue-capable. */
+    venueBusinessId: IdSchema.nullable(),
+    /** The theme's category, so the form's Theme picker opens narrowed to it. */
+    categoryId: IdSchema.nullable(),
+    /** The product's currency, which any cost share is expressed in. */
+    currency: CurrencyCodeSchema,
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type EventDraft = z.infer<typeof EventDraftSchema>;
