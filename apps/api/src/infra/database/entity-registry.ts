@@ -30,6 +30,9 @@ import {
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
+import { CaseRow } from '../../modules/trust/entities/case.entity.js';
+import { ReportRow } from '../../modules/trust/entities/report.entity.js';
+import { UserRestrictionRow } from '../../modules/trust/entities/user-restriction.entity.js';
 import { ConversationParticipantRow } from '../../modules/social/entities/conversation-participant.entity.js';
 import { ConversationRow } from '../../modules/social/entities/conversation.entity.js';
 import { FollowRow } from '../../modules/social/entities/follow.entity.js';
@@ -181,4 +184,8 @@ export const ENTITIES = [
   UserReportRow,
   ConversationRow,
   ConversationParticipantRow,
+  // P25 · `TS-1`, `TS-2`.
+  CaseRow,
+  ReportRow,
+  UserRestrictionRow,
 ] as const;
