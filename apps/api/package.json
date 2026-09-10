@@ -64,7 +64,7 @@
     "import-in-the-middle": "3.5.0",
     "ioredis": "6.0.0",
     "jose": "6.2.12",
-    "mjml": "5.4.0",
+    "mjml": "5.4.1",
     "nestjs-pino": "5.1.0",
     "nodemailer": "10.0.3",
     "openid-client": "6.8.8",
