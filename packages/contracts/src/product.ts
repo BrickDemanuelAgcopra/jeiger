@@ -1,0 +1,384 @@
+/**
+ * Products — `BIZ-3`, and the data half of `HOME-2`, `HOME-3` and `HOME-6`
+ * (PDD §5.2 `products`, PDD §7 step 4, feature map §6, §7, §40).
+ *
+ * A product is a business's catalogue entry, and it is the thing the whole
+ * masonry feed is made of: `HOME-1`'s grid, `HOME-2`'s card, `EVT-5`'s Theme
+ * search and `HOME-5`'s gift all name the same row. The listing it hangs off is
+ * next door in `./business.js`.
+ *
+ * Two things in this file are *rules* rather than shapes, and both are here for
+ * the reason `scoreBusinessDuplicate` and `evaluateOpenState` are:
+ *
+ *  - **`isProductUrlAllowed`** — feature map §6 and §7's "URL moderation". The
+ *    admin console previewing a block-list and the API refusing a write have to
+ *    apply the identical rule, and a rule that lives in one of them drifts.
+ *  - **`productActionRequiresRating`** — `HOME-3`'s Rate carries a number and
+ *    the other six card actions do not, which is a property of the *action*
+ *    rather than of the endpoint that records it.
+ *
+ * ## Price is an integer, and that is enforced here rather than downstream
+ *
+ * CLAUDE.md's absolute prohibitions include "float money". `priceMinor` is
+ * `MinorUnitsSchema` (`z.int()`), so `19.99` is a 400 with a field error and
+ * never a row rounded to 20 — the boundary refuses it rather than the database
+ * silently truncating. The column is `bigint` for the same reason: a currency
+ * with no minor unit (JPY, KRW) puts the whole price in the integer, and a
+ * `int4` ceiling of about 21 million yen is a limit nobody intended to set.
+ *
+ * ## What is deliberately *not* here
+ *
+ * **No rating aggregate.** `product_stats.rates` counts how many times somebody
+ * rated a product, because `HOME-6` asks for "ratings … per product … over
+ * time". The *average* a card renders is a review aggregate and belongs to P22
+ * (`REV-1`), which owns the "hidden below threshold" rule — two averages
+ * computed in two places would eventually disagree in public.
+ *
+ * **No like/unlike toggle.** Feature map §6 says "Like CRUD", which implies a
+ * like can be taken back, and PDD §7 step 4 describes card actions as writes to
+ * an append-only log. P20 implements the log; the durable "has this person
+ * liked this" is a P22 collection. Recorded as PRD §12 question 58.
+ */
+
+import { z } from 'zod';
+import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
+
+/*
+ * ---------------------------------------------------------------------------
+ * Vocabularies
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The lifecycle of a catalogue entry.
+ *
+ * Deliberately *not* `BUSINESS_STATUSES`. A listing's states carry a directory
+ * meaning — `suspended` is a Trust & Safety action, `removed` is a merge into a
+ * duplicate — and a product has neither. What it has instead is `archived`: a
+ * product a business has stopped selling but which is still referenced by an
+ * event's Theme, a gift and somebody's wishlist, so deleting the row is not an
+ * option the catalogue can offer.
+ *
+ * `pending` exists because feature map §6 and §7 both put "Product moderation"
+ * in the Super Admin column. It is reached when `product.review_required` is on
+ * and left by an administrator's decision.
+ */
+export const PRODUCT_STATUSES = ['draft', 'pending', 'active', 'rejected', 'archived'] as const;
+export const ProductStatusSchema = z.enum(PRODUCT_STATUSES);
+export type ProductStatus = z.infer<typeof ProductStatusSchema>;
+
+/** The statuses a product is reachable by the public — and rankable — at. */
+export const PUBLIC_PRODUCT_STATUSES: readonly ProductStatus[] = ['active'];
+
+/**
+ * `BIZ-3`'s "stock".
+ *
+ * Four values rather than a boolean, because feature map §7 writes the column
+ * as "stock/availability" and the three non-stocked cases call for different
+ * cards: `preorder` is buyable, `out_of_stock` is not but will be, and
+ * `discontinued` never will be. A boolean would collapse the last two, and the
+ * gift flow (P76) has to tell them apart.
+ */
+export const STOCK_STATUSES = ['in_stock', 'out_of_stock', 'preorder', 'discontinued'] as const;
+export const StockStatusSchema = z.enum(STOCK_STATUSES);
+export type StockStatus = z.infer<typeof StockStatusSchema>;
+
+/**
+ * `HOME-2`'s two icons and `HOME-3`'s five meatball entries, as one closed set.
+ *
+ * PDD §7 step 4 names `like|wishlist|rate|gift|create_event` and feature map §6
+ * adds the two card icons, `share` and `visit`. They are one vocabulary because
+ * they are one log and one counter row: `HOME-6` asks for "likes/wishlists/
+ * ratings/gifts/events" per product, and the masonry score in PDD §7 reads
+ * `likes + wishlists + events` from the same place.
+ *
+ * **Recording an action is not performing it.** P20 owns the log and the
+ * counters; the effects belong to the modules that own them — a wishlist is a
+ * P22 collection, a rating is a P22 review, `create_event` is P23's pre-filled
+ * draft, and `gift` is P76's Stripe flow.
+ */
+export const PRODUCT_ACTION_TYPES = [
+  'like',
+  'wishlist',
+  'rate',
+  'gift',
+  'create_event',
+  'share',
+  'visit',
+] as const;
+export const ProductActionTypeSchema = z.enum(PRODUCT_ACTION_TYPES);
+export type ProductActionType = z.infer<typeof ProductActionTypeSchema>;
+
+/** Ratings are one to five whole stars (`HOME-3`, feature map §6 "1–5 + text + media"). */
+export const PRODUCT_RATING_MIN = 1;
+export const PRODUCT_RATING_MAX = 5;
+
+/** Whether this action carries a rating. True of `rate` and of nothing else. */
+export function productActionRequiresRating(type: ProductActionType): boolean {
+  return type === 'rate';
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * URL moderation — feature map §6 ("URL moderation, click tracking"), §7
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * What a product's "Visit Site" target must satisfy.
+ *
+ * The shape of the `product.url_policy` config row. Two halves with different
+ * arguments:
+ *
+ * - `allowedSchemes` ships as `['https']`. That is a *security posture* rather
+ *   than a product decision — an `http` product link is a downgrade a card
+ *   should not offer, and a `javascript:` or `data:` one is an attack the
+ *   moment it reaches an anchor — so it has a default, like
+ *   `moderation.media_review_required`.
+ * - `blockedHosts` ships **empty**. No document names a single host, and
+ *   inventing one would be shipping an editorial decision as behaviour. The
+ *   gate is real and the list is an administrator's, the same arrangement
+ *   `business.highlight_keys` records.
+ */
+export const ProductUrlPolicySchema = z
+  .object({
+    /** Lower-case, without the colon: `https`, `http`. */
+    allowedSchemes: z.array(z.string().trim().toLowerCase().min(2).max(20)).min(1).max(10),
+    /** Hostnames. A host equal to one of these, or a subdomain of it, is refused. */
+    blockedHosts: z.array(z.string().trim().toLowerCase().min(1).max(253)).max(10_000),
+  })
+  .strict();
+export type ProductUrlPolicy = z.infer<typeof ProductUrlPolicySchema>;
+
+/**
+ * Does this URL pass the policy?
+ *
+ * Parsed with `URL` rather than matched with a regular expression, so the host
+ * compared against the block-list is the host a browser would navigate to — the
+ * whole class of bug where `https://evil.test\@good.test/` reads one way to a
+ * pattern and another to the browser.
+ *
+ * **A subdomain of a blocked host is blocked.** Blocking `example.test` and
+ * leaving `shop.example.test` reachable would make the list decorative. The
+ * check is on a label boundary, so blocking `example.test` does not also block
+ * `notexample.test`.
+ *
+ * Anything that does not parse is refused: this is the one function standing
+ * between an administrator's list and a link on a public card, and "I could not
+ * tell" has to mean no.
+ */
+export function isProductUrlAllowed(url: string, policy: ProductUrlPolicy): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  const scheme = parsed.protocol.replace(/:$/u, '').toLowerCase();
+  if (!policy.allowedSchemes.includes(scheme)) return false;
+
+  const host = parsed.hostname.toLowerCase().replace(/\.$/u, '');
+  if (host.length === 0) return false;
+
+  return !policy.blockedHosts.some((blocked) => {
+    const target = blocked.replace(/^\.+|\.+$/gu, '');
+    return target.length > 0 && (host === target || host.endsWith(`.${target}`));
+  });
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * The row
+ * ---------------------------------------------------------------------------
+ */
+
+/** A product as an API response renders it. */
+export const ProductSchema = z
+  .object({
+    id: IdSchema,
+    businessId: IdSchema,
+    slug: z.string(),
+    name: z.string(),
+    description: z.string().nullable(),
+    /** Integer minor units. Never a float — see the file header. */
+    priceMinor: MinorUnitsSchema.nullable(),
+    currency: CurrencyCodeSchema,
+    categoryId: IdSchema.nullable(),
+    tags: z.array(z.string()),
+    /** Media ids, in the order the card shows them. The first is the masonry image. */
+    images: z.array(IdSchema),
+    stockStatus: StockStatusSchema,
+    /** `HOME-2`'s Visit Site target. Null falls back to the listing's website. */
+    url: z.url().nullable(),
+    featured: z.boolean(),
+    status: ProductStatusSchema,
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type Product = z.infer<typeof ProductSchema>;
+
+/**
+ * What a caller may write.
+ *
+ * Every field optional, because a product is edited a field at a time — the
+ * `BusinessWriteSchema` arrangement, and for the same reasons: lengths are
+ * configuration, which a static schema cannot check, and `.omit()`-ing the
+ * response schema would silently admit whatever it gains next.
+ *
+ * **Four columns are absent and none by oversight.** `slug` is derived from the
+ * name; `featured` has its own entitlement-gated route (`masonry.featured.buy`)
+ * because it is a capability a plan sells; `status` moves through moderation and
+ * archival decisions; and the counters are not writable at all. A `PATCH` that
+ * could set `featured` would be the paid placement with nothing paid.
+ */
+export const ProductWriteSchema = z
+  .object({
+    name: z.string().trim().min(1).max(500).optional(),
+    description: z.string().trim().max(20_000).nullish(),
+    priceMinor: MinorUnitsSchema.nonnegative().nullish(),
+    currency: CurrencyCodeSchema.optional(),
+    categoryId: IdSchema.nullish(),
+    tags: z.array(z.string().trim().min(1).max(60)).max(100).optional(),
+    images: z.array(IdSchema).max(100).optional(),
+    stockStatus: StockStatusSchema.optional(),
+    url: z.url().max(500).nullish(),
+  })
+  .strict();
+export type ProductWrite = z.infer<typeof ProductWriteSchema>;
+
+/**
+ * The masonry card, and one Theme-search hit (`HOME-2`, `EVT-5`).
+ *
+ * Fixed here rather than assembled per surface because three clients render it
+ * — `apps/web`'s feed, `apps/mobile`'s feed and the event form's Theme picker —
+ * and because P21 moves the search behind it from Postgres to `product_index`
+ * without the caller changing.
+ */
+export const ProductSummarySchema = z
+  .object({
+    id: IdSchema,
+    businessId: IdSchema,
+    businessName: z.string(),
+    slug: z.string(),
+    name: z.string(),
+    priceMinor: MinorUnitsSchema.nullable(),
+    currency: CurrencyCodeSchema,
+    /** The first media id, or null for a product with no photo yet. */
+    imageId: IdSchema.nullable(),
+    stockStatus: StockStatusSchema,
+    featured: z.boolean(),
+  })
+  .strict();
+export type ProductSummary = z.infer<typeof ProductSummarySchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Card actions and counters
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * One card action, as the client sends it.
+ *
+ * The `rate`/`rating` pairing is enforced in **both** directions. A `rate` with
+ * no number is a rating of nothing, and a `like` carrying one is a client that
+ * has confused two actions — accepting it would put a number in the log that
+ * no reader knows how to interpret.
+ */
+export const ProductActionSchema = z
+  .object({
+    type: ProductActionTypeSchema,
+    rating: z.int().min(PRODUCT_RATING_MIN).max(PRODUCT_RATING_MAX).optional(),
+  })
+  .strict()
+  .refine((input) => productActionRequiresRating(input.type) === (input.rating !== undefined), {
+    message: 'A rate action carries a rating from 1 to 5, and no other action carries one',
+    path: ['rating'],
+  });
+export type ProductAction = z.infer<typeof ProductActionSchema>;
+
+/**
+ * The aggregate counters (`HOME-6`, and PDD §7's engagement term).
+ *
+ * One field per action type, rather than a map keyed by type. The masonry score
+ * reads `likes + wishlists + create_events` on every ranked row, and a `jsonb`
+ * blob would be an expression per row where columns are a sum; the closed
+ * vocabulary above is what makes the column list safe to fix, and
+ * `PRODUCT_STAT_FIELDS` below is what keeps the two exhaustive.
+ */
+export const ProductStatsSchema = z
+  .object({
+    productId: IdSchema,
+    likes: z.int().nonnegative(),
+    wishlists: z.int().nonnegative(),
+    rates: z.int().nonnegative(),
+    gifts: z.int().nonnegative(),
+    createEvents: z.int().nonnegative(),
+    shares: z.int().nonnegative(),
+    visits: z.int().nonnegative(),
+    /** When the debounced aggregate last ran. Null until it has. */
+    lastAggregatedAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type ProductStats = z.infer<typeof ProductStatsSchema>;
+
+/**
+ * The counter each action type increments.
+ *
+ * Typed as a **total** record over `ProductActionType` whose values are
+ * `keyof ProductStats`, so adding a card action without a counter — or
+ * misspelling one — is a compile error rather than an aggregate job that
+ * silently drops a column. The `FEATURE_KEY_META` arrangement.
+ *
+ * These are the wire field names; `apps/api` maps them to the snake-case
+ * columns, as it does for every other row.
+ */
+export const PRODUCT_STAT_FIELDS = {
+  like: 'likes',
+  wishlist: 'wishlists',
+  rate: 'rates',
+  gift: 'gifts',
+  create_event: 'createEvents',
+  share: 'shares',
+  visit: 'visits',
+} as const satisfies Record<ProductActionType, keyof ProductStats>;
+
+/** The counter one action type increments. */
+export type ProductStatField = (typeof PRODUCT_STAT_FIELDS)[ProductActionType];
+
+/*
+ * ---------------------------------------------------------------------------
+ * Theme search — `BIZ-3` ("feeds … Theme search"), `EVT-5`
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * What the Theme search narrows by.
+ *
+ * Fixed here because P21 replaces the Postgres implementation behind it with
+ * `product_index` and P43 calls it from the event form; a query shape that
+ * lived in `apps/api` would change under both of them.
+ *
+ * `businessId` is how the event form offers "more products from this venue",
+ * and `categoryId` is how `HOME-4`'s pre-filled draft narrows to the Theme's
+ * own category.
+ */
+export const ProductSearchQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    businessId: IdSchema.optional(),
+    categoryId: IdSchema.optional(),
+    tags: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
+    featuredOnly: z.boolean().optional(),
+    limit: z.int().min(1).max(100).optional(),
+    offset: z.int().min(0).optional(),
+  })
+  .strict();
+export type ProductSearchQuery = z.infer<typeof ProductSearchQuerySchema>;
+
+export const ProductSearchResultSchema = z
+  .object({ items: z.array(ProductSummarySchema), hasMore: z.boolean() })
+  .strict();
+export type ProductSearchResult = z.infer<typeof ProductSearchResultSchema>;

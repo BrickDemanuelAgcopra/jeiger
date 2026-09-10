@@ -43,6 +43,7 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES } from './media.js';
 import { CurrencyCodeSchema } from './primitives.js';
 import { DuplicateThresholdsSchema } from './business.js';
+import { ProductUrlPolicySchema } from './product.js';
 import {
   DistanceAlgorithmSchema,
   GeocoderProviderSchema,
@@ -2317,6 +2318,126 @@ const businessKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Products — BIZ-3, and the data half of HOME-3 and HOME-6, P20
+ *
+ * Feature map §6 and §7 give the Super Admin "Product catalog moderation,
+ * image policies", "Product moderation, limits", "Like CRUD, visualization,
+ * limits" and "URL moderation, click tracking". Four settings, none of them
+ * with a number attached anywhere in the design documents — so the ceilings
+ * below are *working defaults* in the sense `catalog.max_categories_per_business`
+ * already is, and PRD §12 question 59 records that nobody has chosen them yet.
+ *
+ * The two that are **not** working defaults are the ones with an argument:
+ * `product.review_required` is a posture (the `moderation.media_review_required`
+ * case), and `product.url_policy` ships a security default for the scheme and
+ * an **empty** block-list (the `business.highlight_keys` case).
+ *
+ * Product *images* are not here. `media.max_images_per_entity` already reads
+ * "Images one business, product, event, group or review may carry", and a
+ * second key for the same limit is how two limits end up disagreeing.
+ * ---------------------------------------------------------------------------
+ */
+
+const productKeys = [
+  define({
+    key: 'product.max_per_business',
+    schema: z.int().positive(),
+    /*
+     * Five hundred. Far above what a restaurant or a salon lists and far below
+     * what would make the masonry one business's feed; a catalogue that needs
+     * more is an inventory system rather than a discovery card.
+     *
+     * `plan`-scoped, because it is the ceiling a business plan would raise —
+     * unlike the *featured* count, which is a plan **entitlement**
+     * (`masonry.featured.buy`, a `limit` key) because feature map §6 sells it.
+     */
+    default: 500,
+    scope: 'plan',
+    source: 'Feature map §7 ("Product moderation, limits"), §6 — ADR-027 working default',
+    description: 'Products one business listing may hold, in any status but archived.',
+  }),
+  define({
+    key: 'product.name_max_length',
+    schema: z.int().min(20).max(2_000),
+    default: 200,
+    scope: 'brand',
+    source: 'Feature map §6 ("Product CRUD (name, …)") — ADR-027 working default',
+    description: 'Longest product name.',
+  }),
+  define({
+    key: 'product.description_max_length',
+    schema: z.int().min(100).max(100_000),
+    // Four thousand: a product description is a card and a detail panel, not
+    // the listing's own history, so it is deliberately below
+    // `business.description_max_length`.
+    default: 4_000,
+    scope: 'brand',
+    source: 'Feature map §6 ("… description …") — ADR-027 working default',
+    description: 'Longest product description.',
+  }),
+  define({
+    key: 'product.max_tags',
+    schema: z.int().positive().max(100),
+    default: 20,
+    scope: 'global',
+    source: 'Feature map §6 ("… tags …"), §7 ("limits") — ADR-027 working default',
+    description: 'Tags one product may carry. Tags feed the Theme search, not the taxonomy.',
+  }),
+  define({
+    key: 'product.review_required',
+    schema: z.boolean(),
+    /*
+     * False, and for the reason `moderation.media_review_required` is: this is
+     * a **posture**, not a threshold. P20 ships no automated product detectors,
+     * and holding every price edit for a human would make the dashboard
+     * unusable rather than safe. The switch a deployment throws when it wants
+     * humans in front of the catalogue.
+     */
+    default: false,
+    scope: 'global',
+    source:
+      'Feature map §6 ("Product catalog moderation"), §7 ("Product moderation") — ADR-027; the `moderation.media_review_required` argument',
+    description:
+      'When true, every product create and edit lands `pending` for the §40 Products queue rather than going live.',
+  }),
+  define({
+    key: 'product.likes_per_user_per_day',
+    schema: z.int().positive(),
+    /*
+     * Five hundred. An anti-spam ceiling rather than a product rule — feature
+     * map §6's Super Admin column says "Like CRUD, visualization, **limits**"
+     * and names no number — set well above a person scrolling a feed all
+     * evening and well below a script farming a counter.
+     *
+     * A `config` row rather than a constant because the prompt asks for it and
+     * because the right value is a thing an operator learns from traffic; the
+     * *other* six card actions are bounded by `THROTTLE_BUCKETS.default`.
+     */
+    default: 500,
+    scope: 'global',
+    source: 'Feature map §6 ("Like CRUD, visualization, limits") — ADR-027 working default',
+    description: 'Likes one account may record in a day, across every product.',
+  }),
+  define({
+    key: 'product.url_policy',
+    schema: ProductUrlPolicySchema,
+    /*
+     * `https` only, and an empty block-list. The scheme is a security decision
+     * this repository is entitled to make — an `http` link on a public card is
+     * a downgrade, and `javascript:` is an attack — while *which hosts* are
+     * unwelcome is an editorial decision no document has made. See
+     * `isProductUrlAllowed`, which both this and the admin console apply.
+     */
+    default: { allowedSchemes: ['https'], blockedHosts: [] },
+    scope: 'global',
+    source: 'Feature map §6 ("URL moderation, click tracking"), §7 — ADR-027',
+    description:
+      'Schemes a product’s Visit Site link may use, and the hosts it may not point at. A blocked host blocks its subdomains too.',
+  }),
+] as const;
+
 /** Every configuration key JEIGER knows about. */
 export const CONFIG_KEYS = [
   ...rpsKeys,
@@ -2347,6 +2468,7 @@ export const CONFIG_KEYS = [
   ...entitlementKeys,
   ...profileKeys,
   ...businessKeys,
+  ...productKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

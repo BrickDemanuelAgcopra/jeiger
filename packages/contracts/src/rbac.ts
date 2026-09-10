@@ -412,8 +412,8 @@ const internalPermissions = [
     key: 'permission.business.read',
     label: 'Read the business console',
     description:
-      'Read every listing, submission, report, closure request and verification in §40’s ' +
-      'Businesses section, including listings that are not published.',
+      'Read every listing, product, submission, report, closure request and verification in ' +
+      '§40’s Businesses section, including listings and products that are not published.',
     /*
      * Non-mutating, so the Read-only Auditor holds it by derivation — which is
      * the reason it exists as its own key rather than being folded into
@@ -438,13 +438,13 @@ const internalPermissions = [
      */
     description:
       'Approve or reject business claims, submissions, name changes, closures and licence ' +
-      'verification; work the duplicate, fraud and edit-review queues; edit any listing and ' +
-      'maintain the holiday templates the hours engine applies.',
+      'verification; work the duplicate, fraud, edit-review and product-moderation queues; ' +
+      'edit any listing and maintain the holiday templates the hours engine applies.',
     mutating: true,
     scopes: INTERNAL,
     gates: [],
     source:
-      'Feature map §7 (hours engine, closures, badges), §8 (add/claim/verification/reports); §38 role "Business Verification"',
+      'Feature map §7 (hours engine, closures, badges, products), §8 (add/claim/verification/reports), §40 ("Businesses ├ … ├ Products"); §38 role "Business Verification"',
   }),
   permission({
     key: 'permission.content.moderate',

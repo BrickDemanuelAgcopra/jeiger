@@ -134,7 +134,22 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
   'gift.send': { kind: 'boolean', audience: ['consumer'] },
   'venue.book': { kind: 'boolean', audience: ['consumer', 'organizer'] },
-  'masonry.featured.buy': { kind: 'boolean', audience: ['business'] },
+  /*
+   * A `limit`, not a `boolean`, and the distinction is the whole feature.
+   *
+   * Feature map §6 sells a business "Featured placement" and §7 files the
+   * product catalogue under "Product moderation, **limits**"; §29 requires the
+   * matrix that expresses both to be data. A boolean can only say "this plan
+   * may feature products", which in practice means *unlimited* featured
+   * products for anybody on any paid plan — and `masonry_featured_ratio` then
+   * decides whose show, at random, with no ladder to sell. A `limit` says "at
+   * most N featured at once", which is what a plan tier actually differs by.
+   *
+   * Checked, never consumed: `setFeatured` counts the business's current
+   * featured rows against the resolved limit, the `groups.max`/`attendees.max`
+   * shape. ADR-027.
+   */
+  'masonry.featured.buy': { kind: 'limit', audience: ['business'] },
 
   'dating.likes.unlimited': { kind: 'boolean', audience: ['consumer'] },
   'dating.superswipe': { kind: 'quota', audience: ['consumer'] },
