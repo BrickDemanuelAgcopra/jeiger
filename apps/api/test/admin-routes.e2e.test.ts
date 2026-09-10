@@ -173,6 +173,9 @@ describe('the admin surface', () => {
         // settings, the editorial sponsored slots, the rebuild trigger and the
         // query-analytics dashboard.
         'AdminSearchController',
+        // P23 · §40's Home Feed ├ Masonry Rules ├ Featured Products — the nine
+        // `HOME-7` rules, and the read-only list of what holds paid placement.
+        'AdminFeedController',
       ]),
     );
   });
