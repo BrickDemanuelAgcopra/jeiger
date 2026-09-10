@@ -57,6 +57,21 @@ CREATE ROLE IF NOT EXISTS jeiger_game
 GRANT ALL PERMISSIONS ON KEYSPACE jeiger_core   TO jeiger_api;
 GRANT ALL PERMISSIONS ON KEYSPACE jeiger_social TO jeiger_api;
 
+-- ...and, from P21, produces analytics events on the request path: SRCH-5's
+-- search analytics are written by the search that produced them, and every
+-- later producer (ad impressions, AI usage, feed impressions) is on that path
+-- too. P89 builds the ingestion API over the same table.
+--
+-- Three permissions rather than ALL, and the difference is the point. MODIFY is
+-- the write; CREATE and SELECT are there because this is also the role the CQL
+-- migration runner uses, and the runner has to create a table and then read its
+-- own `cql_migrations` bookkeeping row. What api-core deliberately does *not*
+-- get is ALTER and DROP: the roll-up tables P89 adds belong to the worker, and
+-- a request-path role should not be able to reshape or remove one.
+GRANT SELECT ON KEYSPACE jeiger_analytics TO jeiger_api;
+GRANT MODIFY ON KEYSPACE jeiger_analytics TO jeiger_api;
+GRANT CREATE ON KEYSPACE jeiger_analytics TO jeiger_api;
+
 -- Workers additionally own the analytics roll-ups and the notification log.
 GRANT ALL PERMISSIONS ON KEYSPACE jeiger_core      TO jeiger_worker;
 GRANT ALL PERMISSIONS ON KEYSPACE jeiger_social    TO jeiger_worker;

@@ -22,6 +22,8 @@
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+
+import { QueryArray } from '../../../../common/decorators/query-array.decorator.js';
 import {
   ArrayMaxSize,
   IsArray,
@@ -231,8 +233,18 @@ export class ProductSearchQueryDto {
   @IsUUID('4')
   categoryId?: string;
 
-  @ApiPropertyOptional({ type: [String] })
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Repeated (`?tags=a&tags=b`) or comma-separated (`?tags=a,b`).',
+  })
   @IsOptional()
+  /*
+   * A query string has no arrays, and `?tags=espresso` arrives as a *string* —
+   * so `@IsArray()` alone rejects every single-tag search, which is the common
+   * one. Shared with `/search` (P21), where the same trap applies to seven
+   * filters.
+   */
+  @QueryArray()
   @IsArray()
   @ArrayMaxSize(10)
   @IsString({ each: true })

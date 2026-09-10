@@ -32,7 +32,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -60,6 +60,8 @@ import {
   type TimeOfDayBand,
 } from '@jeiger/contracts';
 
+import { QueryArray } from '../../../common/decorators/query-array.decorator.js';
+
 /** `'true'` / `'false'` — see the header for why this is not a boolean. */
 export const BOOLEAN_STRINGS = ['true', 'false'] as const;
 export type BooleanString = (typeof BOOLEAN_STRINGS)[number];
@@ -77,6 +79,7 @@ export class SearchQueryDto {
     description: 'Absent searches every index `search.index_rules` enables.',
   })
   @IsOptional()
+  @QueryArray()
   @IsArray()
   @ArrayMaxSize(SEARCH_ENTITY_TYPES.length)
   @IsIn(SEARCH_ENTITY_TYPES, { each: true })
@@ -84,6 +87,7 @@ export class SearchQueryDto {
 
   @ApiPropertyOptional({ type: [String], format: 'uuid' })
   @IsOptional()
+  @QueryArray()
   @IsArray()
   @ArrayMaxSize(20)
   @IsUUID('4', { each: true })
@@ -91,6 +95,7 @@ export class SearchQueryDto {
 
   @ApiPropertyOptional({ type: [String], format: 'uuid' })
   @IsOptional()
+  @QueryArray()
   @IsArray()
   @ArrayMaxSize(20)
   @IsUUID('4', { each: true })
@@ -164,9 +169,9 @@ export class SearchQueryDto {
 
   @ApiPropertyOptional({ enum: PRICE_LEVELS, isArray: true })
   @IsOptional()
+  @QueryArray(Number)
   @IsArray()
   @ArrayMaxSize(PRICE_LEVELS.length)
-  @Type(() => Number)
   @IsIn(PRICE_LEVELS, { each: true })
   priceLevels?: number[];
 
@@ -185,6 +190,7 @@ export class SearchQueryDto {
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
+  @QueryArray()
   @IsArray()
   @ArrayMaxSize(10)
   @IsString({ each: true })
@@ -208,6 +214,7 @@ export class SearchQueryDto {
 
   @ApiPropertyOptional({ enum: EVENT_FORMATS, isArray: true })
   @IsOptional()
+  @QueryArray()
   @IsArray()
   @ArrayMaxSize(EVENT_FORMATS.length)
   @IsIn(EVENT_FORMATS, { each: true })
@@ -215,6 +222,7 @@ export class SearchQueryDto {
 
   @ApiPropertyOptional({ enum: TIME_OF_DAY_BANDS, isArray: true })
   @IsOptional()
+  @QueryArray()
   @IsArray()
   @ArrayMaxSize(TIME_OF_DAY_BANDS.length)
   @IsIn(TIME_OF_DAY_BANDS, { each: true })
@@ -228,6 +236,14 @@ export class SearchQueryDto {
       '`GET /search/filters` lists what is available.',
   })
   @IsOptional()
+  /*
+   * Repeated only — deliberately *not* comma-split, unlike every other list
+   * here. A terms filter carries its own commas (`attr=parking:street,lot`),
+   * and splitting on them would turn one filter into two malformed ones.
+   */
+  @Transform(({ value }) =>
+    value === undefined || value === null ? undefined : Array.isArray(value) ? value : [value],
+  )
   @IsArray()
   @ArrayMaxSize(20)
   @IsString({ each: true })

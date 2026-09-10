@@ -104,7 +104,12 @@ export class AnalyticsEventsService {
           event.entityType ?? null,
           event.entityId ?? null,
           event.region ?? null,
-          event.properties === undefined ? null : new Map(Object.entries(event.properties)),
+          // A **plain object**, not a `Map`. The driver maps CQL `map` to
+          // whichever of the two `clientOptions.encoding.map` names, and the
+          // default is the object — so a `Map` is not recognised and is encoded
+          // as null, which is a payload silently lost with no error anywhere.
+          // Found against a real cluster; `analytics-events.test.ts` pins it.
+          event.properties === undefined ? null : { ...event.properties },
         ],
       );
     } catch (error) {
