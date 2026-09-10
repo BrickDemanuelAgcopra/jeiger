@@ -31,6 +31,8 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-026](ADR-026-business-listings-and-hours.md)      | An hours engine on `Intl`, one queue for seven flows, empty-by-design vocabularies, erasure that unclaims         | Accepted |
 | [ADR-027](ADR-027-products-and-action-log.md)          | A featured limit that is an entitlement, two Cassandra tables for one log, a roll-up that moves totals by a delta | Accepted |
 | [ADR-028](ADR-028-search-indexing-and-query.md)        | A document-source registry, opening hours as `date_range`, a reindex that sweeps rather than swaps                | Accepted |
+| [ADR-029](ADR-029-collections-and-reviews.md)          | One review per person, an aggregate maintained in the write's transaction, three collection visibilities          | Accepted |
+| [ADR-030](ADR-030-masonry-feed-and-drafts.md)          | A cached whole ordering, a featured ratio that is a ceiling, a draft that is not an event, a selector for `@Requires` | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 
