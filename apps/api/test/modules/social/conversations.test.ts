@@ -110,6 +110,10 @@ function build(config: Record<string, unknown> = {}) {
     notifications as never,
     events as never,
     media as never,
+    // P25 · `TS-2`. Nobody is restricted in these fixtures; the restriction path
+    // is `test/modules/trust/restrictions.test.ts`, which owns the port's
+    // fail-closed semantics.
+    { isRestricted: async () => false, liveKinds: async () => [] } as never,
     broadcaster as never,
   );
 

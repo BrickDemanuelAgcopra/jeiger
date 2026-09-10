@@ -176,6 +176,15 @@ describe('the admin surface', () => {
         // P23 · §40's Home Feed ├ Masonry Rules ├ Featured Products — the nine
         // `HOME-7` rules, and the read-only list of what holds paid placement.
         'AdminFeedController',
+        // P25 · §40's Trust & Safety section, and §38's support console. The
+        // case queue and the enforcement ladder, the appeals desk, the live
+        // restrictions, the one board of the approval queues that are not
+        // cases, and the per-account dossier.
+        'AdminCasesController',
+        'AdminAppealsController',
+        'AdminRestrictionsController',
+        'AdminModerationQueuesController',
+        'AdminSupportController',
       ]),
     );
   });

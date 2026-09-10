@@ -140,9 +140,9 @@ export default defineConfig({
         // (P08), `notification` (P09), `identity` (P10–P13), `entitlement`
         // (P14, in full), `profile` (P11's Date Mode slice plus P16's field
         // catalogue), `business` (P13's team surface), `geo` (P15, in full),
-        // `taxonomy` (P16, in full) and `content` (P17's media pipeline) are
-        // implemented and are measured; the rest are removed from this list by
-        // the prompt that fills them.
+        // `taxonomy` (P16, in full), `content` (P17's media pipeline) and
+        // `trust` (P25's TS-1/TS-2 core) are implemented and are measured; the
+        // rest are removed from this list by the prompt that fills them.
         'src/modules/ads/**',
         'src/modules/ai/**',
         'src/modules/analytics/**',
@@ -159,7 +159,6 @@ export default defineConfig({
         'src/modules/rsvp/**',
         'src/modules/search/**',
         'src/modules/services/**',
-        'src/modules/trust/**',
       ],
       // CLAUDE.md, Testing & quality gates: coverage floor 80% on apps/api.
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
