@@ -62,6 +62,7 @@ import { NotificationModule } from './modules/notification/notification.module.j
 import { BusinessModule } from './modules/business/business.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { EventModule } from './modules/event/event.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
@@ -137,6 +138,20 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      */
     AnalyticsModule,
     SearchModule.forRoot({ indexer: false }),
+    /*
+     * P23, and here for the one reason this list exists: `event_drafts.
+     * created_by` is an account, `EventDraftDataRightsContributor` answers for
+     * it, and CLAUDE.md's rule is that "a module absent from
+     * `api-worker.module.ts` is a module whose rows survive an erasure,
+     * silently". No `forRoot` — there is no processor in it, so the same module
+     * serves both roots.
+     *
+     * `FeedModule` is deliberately **not** here. It holds no row about a
+     * person: the seed is per region, the cached ordering is per region and
+     * anchor, and `product_action_log` — which does record what somebody looked
+     * at — belongs to `modules/business` and is erased there.
+     */
+    EventModule,
   ],
 })
 export class ApiWorkerModule {}

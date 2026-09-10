@@ -29,6 +29,7 @@ import {
   ProductStatsRow,
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
+import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
 import { SearchFeaturedSlotRow } from '../../modules/search/entities/search-featured-slot.entity.js';
 import { SearchQueryStatRow } from '../../modules/search/entities/search-query-stat.entity.js';
 import { CollectionEditorialSlotRow } from '../../modules/content/collections/entities/collection-editorial-slot.entity.js';
@@ -164,6 +165,7 @@ export const ENTITIES = [
   ProductRow,
   ProductStatsRow,
   ProductStatsDailyRow,
+  EventDraftRow,
   SearchFeaturedSlotRow,
   SearchQueryStatRow,
 ] as const;

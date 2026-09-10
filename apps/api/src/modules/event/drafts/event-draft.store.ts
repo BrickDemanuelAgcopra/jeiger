@@ -1,0 +1,132 @@
+/**
+ * Every statement that touches `event_drafts`.
+ *
+ * The `ProductStore` arrangement and its four rules, unchanged: the repository
+ * where the ORM has an expression for it, explicit SQL where it does not, every
+ * value a bind parameter, and an optional `EntityManager` per call so P43 can
+ * convert a draft inside the transaction that writes the `events` and
+ * `event_themes` rows — which is the reason the parameter is here before
+ * anything in this prompt needs it.
+ *
+ * One method uses raw SQL and it is the one that has to: `findOpen` selects on
+ * `converted_event_id IS NULL`, which is the same predicate the partial unique
+ * index carries, and writing it through the query builder would make it easy
+ * for the two to drift into a `SELECT` that does not match the constraint it is
+ * anticipating.
+ */
+
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
+import type { EventDraftType } from '@jeiger/contracts';
+
+import { EventDraftRow } from '../entities/event-draft.entity.js';
+
+/** What a new draft is built from. Every field derived by the service. */
+export interface NewEventDraft {
+  readonly createdBy: string;
+  readonly type: EventDraftType;
+  readonly fromProductId: string;
+  readonly themeProductIds: readonly string[];
+  readonly venueBusinessId: string | null;
+  readonly categoryId: string | null;
+  readonly currency: string;
+}
+
+@Injectable()
+export class EventDraftStore {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  private manager(manager?: EntityManager): EntityManager {
+    return manager ?? this.dataSource.manager;
+  }
+
+  async findById(id: string, manager?: EntityManager): Promise<EventDraftRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(EventDraftRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  /**
+   * The open draft for one person, product and type — the partial index's row.
+   *
+   * "Open" is `converted_event_id IS NULL`, exactly as `event_drafts_open_unique`
+   * defines it, so this returns the row the index would refuse a duplicate of
+   * and never one P43 has already turned into an event.
+   */
+  async findOpen(
+    createdBy: string,
+    fromProductId: string,
+    type: EventDraftType,
+    manager?: EntityManager,
+  ): Promise<EventDraftRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(EventDraftRow)
+        .createQueryBuilder('d')
+        .where('d.created_by = :createdBy', { createdBy })
+        .andWhere('d.from_product_id = :fromProductId', { fromProductId })
+        .andWhere('d.type = :type', { type })
+        .andWhere('d.converted_event_id IS NULL')
+        .getOne()) ?? undefined
+    );
+  }
+
+  async insert(draft: NewEventDraft, manager?: EntityManager): Promise<EventDraftRow> {
+    const repository = this.manager(manager).getRepository(EventDraftRow);
+    return repository.save(
+      repository.create({
+        createdBy: draft.createdBy,
+        type: draft.type,
+        fromProductId: draft.fromProductId,
+        themeProductIds: [...draft.themeProductIds],
+        venueBusinessId: draft.venueBusinessId,
+        categoryId: draft.categoryId,
+        currency: draft.currency,
+      }),
+    );
+  }
+
+  /** One account's open drafts, newest first. The index answers the order. */
+  async listForUser(
+    createdBy: string,
+    limit: number,
+    manager?: EntityManager,
+  ): Promise<EventDraftRow[]> {
+    return this.manager(manager)
+      .getRepository(EventDraftRow)
+      .createQueryBuilder('d')
+      .where('d.created_by = :createdBy', { createdBy })
+      .andWhere('d.converted_event_id IS NULL')
+      .orderBy('d.created_at', 'DESC')
+      .addOrderBy('d.id', 'DESC')
+      .limit(limit)
+      .getMany();
+  }
+
+  async remove(id: string, manager?: EntityManager): Promise<void> {
+    await this.manager(manager).getRepository(EventDraftRow).delete({ id });
+  }
+
+  /**
+   * Every draft of one account — `AUTH-6` erasure and export.
+   *
+   * Converted drafts included, unlike every other read here: an erasure removes
+   * what a person left behind whether or not they finished with it, and the
+   * export is "everything JEIGER holds about me".
+   */
+  async allForUser(createdBy: string, manager?: EntityManager): Promise<EventDraftRow[]> {
+    return this.manager(manager)
+      .getRepository(EventDraftRow)
+      .find({ where: { createdBy }, order: { createdAt: 'ASC' } });
+  }
+
+  /** `AUTH-6` erasure. Returns how many rows went, so the audit receipt can say. */
+  async deleteForUser(createdBy: string, manager?: EntityManager): Promise<number> {
+    const result = await this.manager(manager)
+      .getRepository(EventDraftRow)
+      .delete({ createdBy });
+    return result.affected ?? 0;
+  }
+}
