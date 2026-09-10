@@ -1,18 +1,112 @@
 # `social` module
 
-**PRD areas:** `SOC-*` · **Implemented by:** P24 · TASK-024 · **Source of truth:** PDD §4
+**PRD areas:** `SOC-*`, `INB-1` · **Implemented by:** P24 · TASK-024 ·
+**Source of truth:** PDD §4 `social`, §5.1, §14 · Feature map §19, §24 ·
+**Decisions:** [ADR-031](../../../../../docs/adr/ADR-031-social-graph-and-messaging.md)
 
-Friends, followers, blocks, DMs, group chats, calls signaling, Review-Before-Send
+Friends, followers, blocks and reports; one-to-one and group conversations with
+read state, archive, mute, leave, spam limits and retention; the business inbox;
+and the two WebSocket namespaces PDD §14 names.
 
-## Status
+## What is here, and what is named elsewhere
 
-Empty. Scaffolded by **P04 · TASK-004** so the module boundary exists before any code does — a module
-that appears only when someone needs it is a module that gets folded into its neighbour.
+| Slice                                                                  | Where                             | Prompt |
+| ---------------------------------------------------------------------- | --------------------------------- | ------ |
+| Friends, followers, blocks, reports                                    | `friends/`, `follows/`, `blocks/` | P24    |
+| Conversations, messages, attachments, retention                        | `messaging/`                      | P24    |
+| Business inbox: status taxonomy, search, anti-spam                     | `inbox/`                          | P24    |
+| `/ws/chat`, `/ws/notifications`                                        | `gateways/`                       | P24    |
+| `SOC-2` chat extras, Review-Before-You-Send                            | —                                 | P71    |
+| `SOC-4` event comments, group discussions, Talk forum                  | `modules/event`, `modules/group`  | P50    |
+| `INB-1` venue and theme-product routing into this inbox                | `modules/event`                   | P44    |
+| `INB-1` AI lead summary (`conversations.ai_summary`, already a column) | `modules/ai`                      | P84    |
+| `SOC-3` voice and video calls                                          | —                                 | later  |
 
-## Boundary rules (CLAUDE.md, Backend)
+## The three seams this module exports
 
-- Everything lives under this folder: `social.module.ts`, controllers, services, DTOs, entities, repositories.
-- Other modules reach this one through an exported **service interface** or a **domain event** on Redis
-  Streams. They never import this module's repository and never read its tables.
-- Every mutating endpoint carries `@Requires('<feature.key>')` (PDD §6) and emits a domain event.
-- Product rules belong in the `config` table (PDD §21), never as constants here.
+`@Global()`, so a consumer injects one of these and imports nothing.
+
+| Export                   | Asked by                                                                         | Answers                                                   |
+| ------------------------ | -------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `SOCIAL_GRAPH`           | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s `people_index` (P65) | is this pair blocked, who is blocked, are they friends    |
+| `FollowTargetRegistry`   | the module owning a followable entity                                            | claims `collection` (P22's) and `business` (P19's)        |
+| `FriendActivityRegistry` | the module with friend-visible activity                                          | P43's events, feature map §19's "friends' event activity" |
+
+Nothing else leaves. A module that wants to _send_ a message or _place_ a block
+does it over HTTP.
+
+**`collection` and `business` are unclaimed today**, so following either is
+refused with a log line naming the module that has to register — the
+`MediaOwnerRegistry` posture. `FriendActivityRegistry` has no contributors, so
+`GET /friends/activity` answers `[]` and reports `sources: []`, which is how a
+client tells "nothing to show" from "nothing can contribute".
+
+## The four registrations this module makes into other modules
+
+| Into                                         | Class                               | Effect                                                                                                      |
+| -------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ViewerRelationRegistry` (`modules/profile`) | `SocialViewerRelationContributor`   | every profile read now honours a block, in both directions — P18 built the seam and named P24 in its header |
+| `MediaOwnerRegistry` (`modules/content`)     | `ConversationMediaOwnerContributor` | claims the `conversation` owner type, so §19's chat media and §24's attachments have somewhere to hang      |
+| `DataRightsRegistry` (`infra`)               | `SocialDataRightsContributor`       | `AUTH-6` erasure and export across six tables and four Cassandra tables                                     |
+| its own `FollowTargetRegistry`               | `UserFollowTargetContributor`       | claims `user`                                                                                               |
+
+## What it reaches for, and how
+
+`MESSAGING_POLICY` and `PEOPLE_DISCOVERY` (both `modules/profile`),
+`MEDIA_LOOKUP` (`modules/content`), `EntitlementResolver` and `FlagsService`,
+`RbacService` (`modules/config`), `NotificationsService`, `ConfigStore`,
+`QueueService` and `EventBusPublisher`. All are exported interfaces, ports or
+`@Global()` services — this module imports none of their modules and reads none
+of their tables.
+
+## The rules, in one place
+
+- **No `@Requires()` on any route, and each controller's header says why.**
+  `FEATURE_KEYS` has one social key, `dm.unlimited`, and it is a _boolean that
+  lifts a cap_ rather than a gate that refuses — see ADR-031 §5. Friends,
+  follows and blocks have no key at all, because feature map §29 sells none.
+- **Friends are behind the `friends_enabled` flag**, on every entry point
+  including the reads. Followers and blocks are **not**: turning friends off
+  must not stop somebody following a business or blocking an account.
+- **A block is never disclosed.** Every refusal that involves one is the same
+  404 an id that was never real would give.
+- **Product rules are config.** `social.*` and `messaging.*`; nothing here holds
+  a number except the two that are operational rather than product
+  (`MAX_MESSAGE_BUCKET_SCAN` and the counter-TTL ceiling, both in
+  `social.constants.ts` with their arguments).
+- **`messaging.retention_days` has no default**, so the sweep deletes nothing
+  until an administrator sets one. PRD §12 question 85.
+
+## Storage
+
+PDD §5.1's split, exactly:
+
+| Store                       | Tables                                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| PostgreSQL                  | `friendships`, `follows`, `user_blocks`, `user_reports`, `conversations`, `conversation_participants`              |
+| Cassandra (`jeiger_social`) | `messages`, `messages_by_user`, `message_client_tokens`, `conversation_timeline`, `conversation_timeline_position` |
+| Redis                       | three rate-limit counters plus §24's business-thread counter (`social.constants.ts`)                               |
+
+Two of the Cassandra tables are not in PDD §5.1 and each has a reason its
+migration header states at length: `messages_by_user` is what makes `AUTH-6`
+erasure possible at all, and `conversation_timeline_position` is what stops an
+inbox showing one conversation once per message ever sent to it.
+
+## Known limits, recorded rather than hidden
+
+- **A consumer DM and a friend request produce no notification.** Feature map
+  §32 has no template family for either. PRD §12 question 84.
+- **Retention is per conversation, and reads its period at global scope.**
+  PRD §12 questions 85 and 86.
+- **This module cannot check that an account exists** — `identity` exports one
+  `authenticate()` and nothing else. PRD §12 question 88.
+- **`ConfigContext.planId` is not resolved** when reading
+  `messaging.free_dm_daily_limit`, so the plan-scoped ceiling resolves at region
+  and global scope today. `social-context.ts` explains why: the plan is already
+  inside `EntitlementResolver`, and a second lookup here would be a divergent
+  copy of the pipeline's own plan resolution.
+- **The four stores are thinly unit-covered and heavily integration-covered.**
+  Every branch in them is a database semantic — a `GREATEST` deciding a race, a
+  `NULLS NOT DISTINCT` index, a Cassandra partition walk — and a fake would
+  raise a coverage number without raising assurance. This is the position P10
+  recorded for `session.service.ts`.
