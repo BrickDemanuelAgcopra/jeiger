@@ -2512,7 +2512,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   - Local Node is v22.20.0 against the pinned 24.20.0; `pnpm install` warns and succeeds. Unchanged
     since TASK-001.
 
-- [x] TASK-021 · 2026-09-10 · SRCH-1, SRCH-3, SRCH-5, BIZ-6 (data side) · PDD §11, §5.1 OpenSearch, §16 · feature map §5, §40 · 66 files, listed below · `pnpm lint typecheck` clean, 713 contracts + 2 975 API unit tests, 391 integration tests (Testcontainers), both migration chains applied locally, the reindex CLI run twice against the local stack, and every acceptance criterion asserted against a real OpenSearch cluster
+- [x] TASK-021 · 2026-09-10 · SRCH-1, SRCH-3, SRCH-5, BIZ-6 (data side) · PDD §11, §5.1 OpenSearch, §16 · feature map §5, §40 · 66 files, listed below · `pnpm lint typecheck` clean, 713 contracts + 2 975 API unit tests, 405 integration tests (Testcontainers), both migration chains applied locally, the reindex CLI run twice against the local stack, and every acceptance criterion asserted against a real OpenSearch cluster
 
   **Prompt:** P21 · **Commits:** `fbca123` chore(deps): the React 19.3.0 family, which P20 recorded as blocked, `d6c4275` feat(contracts): the search vocabulary, its query rules and the two engines in front of the index, `83ce278` feat(search): the five indexes, change-data capture, the query and its filters, `0027657` test(search): the query rules without a cluster, and the five acceptance criteria with one, `89ead6d` fix(search): two defects the live stack found, and the Cassandra grant it needed.
 
@@ -2525,7 +2525,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   - Business contributors: `modules/business/search/{business-search,product-search}.contributor.ts` (new); `business.module.ts`, `business.store.ts` (`scanIds`, `findManyWithPins`, `categoriesForMany`, `attributesForMany`), `products/product.store.ts` (`scanIds`, `findManyByIds`), `products/dto/product.dto.ts` (the `?tags=` defect).
   - Roots and infra: `src/indexer.ts` (a real bootstrap), `src/indexer.module.ts`, `src/env/indexer-env.module.ts` (new); `src/app.module.ts`, `src/api-worker.module.ts`, `infra/database/entity-registry.ts`, `infra/opensearch/opensearch.service.ts` (`templateNameOf`, `patternOf`), `common/decorators/query-array.decorator.ts` (new), `package.json` (`search:reindex`); **`src/worker-entrypoint.ts` deleted**.
   - Infra: `infra/local/init/cassandra/01-roles-keyspaces.cql` (the `jeiger_analytics` grants api-core needs).
-  - Tests: `test/modules/search/{query-builder,result-card,indexing,search-service,featured-and-analytics,analytics-events,controllers}.test.ts` and `support/fakes.ts`, `test/modules/business/search-contributors.test.ts`, `test/integration/search.integration.test.ts` (all new); `test/composition-roots.test.ts`, `test/admin-routes.e2e.test.ts`, `test/infra/cql-migrations.test.ts`, `test/modules/business/support/{fakes,product-fakes}.ts` extended; `test/worker-entrypoint.test.ts` deleted.
+  - Tests: `test/modules/search/{query-builder,result-card,indexing,search-service,featured-and-analytics,analytics-events,controllers}.test.ts` and `support/fakes.ts`, `test/modules/business/search-contributors.test.ts`, `test/integration/search.integration.test.ts`, `test/integration/search-featured-slots.integration.test.ts` (all new); `test/composition-roots.test.ts`, `test/admin-routes.e2e.test.ts`, `test/infra/cql-migrations.test.ts`, `test/modules/business/support/{fakes,product-fakes}.ts` extended; `test/worker-entrypoint.test.ts` deleted.
   - Docs: `docs/adr/ADR-028-search-indexing-and-query.md` (new), `docs/adr/README.md`, `docs/JEIGER_PRD.md` §12 questions 63–69.
 
   **Verification**
@@ -2538,7 +2538,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
                    @jeiger/api       177 files, 2 975 passed | 1 skipped
                    @jeiger/ui          9 files,   180 passed
                    @jeiger/config      3 files,    59 passed
-  pnpm --filter api test:integration   20 files, 391 passed   (Testcontainers)
+  pnpm --filter api test:integration   21 files, 405 passed   (Testcontainers)
   ```
 
   Migrations, applied against the local stack:
@@ -2603,6 +2603,13 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     `openingsStartingOn`, with `evaluateOpenState` refactored onto it so there is one implementation
     of "when is this open". The contracts test asserts the substitution hour by hour across a week,
     including a DST transition. ADR-028 §2.
+  - **The one piece of SQL with no test behind it was found in the self-review pass.**
+    `FeaturedSlotService.liveSlots` filters the window with TypeORM's `Or(IsNull(), …)`, and a unit
+    test over a fake repository cannot tell a predicate that returns every slot from one that returns
+    none — on the sponsored-result path. `test/integration/search-featured-slots.integration.test.ts`
+    covers it against real SQL, along with the migration's five CHECKs, the `ON DELETE SET NULL` that
+    widens a slot rather than deleting an editorial decision, and the three `admin_audit` rows a
+    create/update/delete leaves.
   - **The reindex sweeps rather than swapping an alias**, because a swap throws away every CDC write
     made while the new index was building. The sweep's condition is "not this run's stamp **and**
     written before this run started" — the second half is what lets it run against a live index.
