@@ -29,6 +29,7 @@
  * | --- | --- | --- |
  * | `MediaOwnerRegistry` | the module that owns a gallery | who may upload, who may look |
  * | `MEDIA_LOOKUP` | P18, P20 | how many media an entity has, and which ids |
+ * | `MEDIA_CARDS` | P23 | the renderable, approved-only view of several items |
  * | `ContentSubjectRegistry` | the module that owns a reviewable entity | is it visible, may this person act as its owner |
  * | `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors | the rating a card shows, threshold applied |
  * | `CONTENT_QUICK_ACTIONS` | P20's card actions | save this, rate this |
@@ -67,6 +68,7 @@ import { GalleryController } from './media/gallery.controller.js';
 import { GalleryService } from './media/gallery.service.js';
 import { MediaController } from './media/media.controller.js';
 import { MediaDataRightsContributor } from './media/media-data-rights.contributor.js';
+import { MEDIA_CARDS } from './media/media-cards.port.js';
 import { MEDIA_LOOKUP } from './media/media-lookup.port.js';
 import { MediaEvents } from './media/media.events.js';
 import { MediaService } from './media/media.service.js';
@@ -202,6 +204,13 @@ export class ContentModule {
         // completion engine asks whether a profile has a photo, and its value
         // validator asks whether a photo-prompt answer is the answerer's own.
         { provide: MEDIA_LOOKUP, useExisting: MediaStore },
+        /*
+         * P23 · `HOME-2`. Separate from `MEDIA_LOOKUP` because minting a URL is
+         * `MediaPublicationService`'s decision — CDN for a published item, a
+         * short-TTL signed URL otherwise — and `MediaStore` is deliberately
+         * below that rule. `media-cards.port.ts` records the argument.
+         */
+        { provide: MEDIA_CARDS, useExisting: GalleryService },
         { provide: VIDEO_PROBE, useClass: FfprobeVideoProbe },
         { provide: VIDEO_TRANSCODER, useClass: FfmpegVideoTranscoder },
 
@@ -232,6 +241,7 @@ export class ContentModule {
       exports: [
         MediaOwnerRegistry,
         MEDIA_LOOKUP,
+        MEDIA_CARDS,
         // P22's two seams. `ContentSubjectRegistry` is the one every module
         // that owns a reviewable or savable entity registers into; the other
         // two are narrow read/write ports, the `MEDIA_LOOKUP` shape. Nothing

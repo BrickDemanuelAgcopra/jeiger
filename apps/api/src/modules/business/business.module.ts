@@ -19,17 +19,30 @@
  * `NotificationModule`, `IdentityModule`, `GeoModule`, `ContentModule` and
  * `EntitlementModule` already make.
  *
- * ## Not `@Global()`, and exporting three things
+ * ## `@Global()` since P23, and exporting four services and one port
  *
- * Unlike `ConfigModule`, `FlagsModule`, `GeoModule`, `TaxonomyModule`,
- * `ContentModule` and `ProfileModule`, nothing else in the graph injects
- * anything from here *yet*. The three exports are for the prompts that will:
- * `BusinessService` is what P20's product CRUD asks "does this listing exist
- * and may this person edit it", `VenueService` is what P44's booking flow asks
- * "is this a bookable venue", and `HoursService` is what P21's indexer asks for
- * an `open now` value at refresh time. All three are service interfaces, which
- * is the direction CLAUDE.md's module rule asks for — none of them exposes a
- * repository or a table.
+ * P19 wrote here that "nothing else in the graph injects anything from here
+ * *yet*", and listed the prompts that would. P23 is the first: `modules/feed`
+ * ranks products, on listings, with counters — three tables it may not read —
+ * so it asks through `PRODUCT_FEED`, and a module has to be reachable to be
+ * asked.
+ *
+ * `@Global()` rather than `FeedModule` importing `BusinessModule.forRoot()`,
+ * and the reason is specific to a dynamic module: `forRoot` builds a fresh
+ * `DynamicModule` on every call, so a second `forRoot()` in an importing module
+ * would instantiate a **second** copy of this graph — a second
+ * `@Processor('product-stats')`, a second set of registry contributors, and
+ * two `onModuleInit`s claiming the same media owner type. The same argument
+ * `SearchModule`, `GeoModule`, `ContentModule` and `NotificationModule` each
+ * record for being `@Global()`.
+ *
+ * What leaves is still five narrow things: `BusinessService` is what P20's
+ * product CRUD asks "does this listing exist and may this person edit it",
+ * `VenueService` is what P44's booking flow asks "is this a bookable venue",
+ * `HoursService` is what P21's indexer asks for an `open now` value at refresh
+ * time, `ProductService` is P22's product lookup, and `PRODUCT_FEED` is P23's.
+ * All five are service interfaces or ports — none exposes a repository or a
+ * table.
  *
  * ## What it reaches for, and how
  *
@@ -72,7 +85,7 @@
  *   deleted — and one method doing both would hide that.
  */
 
-import { Module, type DynamicModule, type Provider } from '@nestjs/common';
+import { Global, Module, type DynamicModule, type Provider } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -98,6 +111,8 @@ import {
 } from './content/business-subject.contributor.js';
 import { BusinessSearchContributor } from './search/business-search.contributor.js';
 import { ProductSearchContributor } from './search/product-search.contributor.js';
+import { PRODUCT_FEED } from './products/product-feed.port.js';
+import { ProductFeedSource } from './products/product-feed.source.js';
 import { BusinessesController } from './businesses.controller.js';
 import { BusinessCategoryContextGuard } from './category-context.guard.js';
 import { IsTeamRoleKeyConstraint } from './dto/business-team.dto.js';
@@ -150,6 +165,7 @@ export interface BusinessModuleOptions {
   readonly processors: boolean;
 }
 
+@Global()
 @Module({})
 export class BusinessModule {
   static forRoot(options: BusinessModuleOptions): DynamicModule {
@@ -248,12 +264,20 @@ export class BusinessModule {
          */
         BusinessSubjectContributor,
         ProductSubjectContributor,
+        /*
+         * P23's one. `modules/feed` may not read `products`, `businesses` or
+         * `product_stats`, and the masonry ranks all three — so it asks through
+         * a narrow port and this module answers with signals rather than with a
+         * ranking. `product-feed.port.ts` records where that line falls and why.
+         */
+        ProductFeedSource,
+        { provide: PRODUCT_FEED, useExisting: ProductFeedSource },
         // Registered as a provider so `class-validator`'s container can resolve it,
         // as in `ConfigModule` and `FlagsModule`.
         IsTeamRoleKeyConstraint,
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [BusinessService, VenueService, HoursService, ProductService],
+      exports: [BusinessService, VenueService, HoursService, ProductService, PRODUCT_FEED],
     };
   }
 }

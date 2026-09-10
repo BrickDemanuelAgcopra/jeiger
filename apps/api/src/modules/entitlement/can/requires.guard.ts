@@ -38,6 +38,24 @@
  * on the request under a symbol and read by `@Entitlement()`, so a handler that
  * needs the remaining allowance — to put it in its own response body — does not
  * resolve it a second time.
+ *
+ * ## One route may gate on one of several keys, chosen from the request
+ *
+ * P23 added the second form, `@Requires({ anyOf, select })`, for exactly one
+ * shape of route: `POST /events/drafts` takes `{ fromProductId, type }` and
+ * `HOME-3`'s menu offers *Meetup Event* and *Date Event*, which are
+ * `event.create.meetup` and `event.create.date` — two different capabilities,
+ * two different plans, and for the Date one, Date Mode. A single static key
+ * cannot say that, and the alternatives were worse: two routes would deviate
+ * from the body PDD §7 step 5 writes and split a surface P43 inherits, and
+ * calling `can()` inside the service would put the pipeline somewhere
+ * CLAUDE.md's "every mutating endpoint gets `@Requires`" cannot see it.
+ *
+ * The selector narrows what a *route* gates on; it never widens it. `anyOf` is
+ * validated at decoration time exactly as a single key is, and a `select` that
+ * returns something outside it is a programming error — reported as one, not
+ * as a 403, because a 403 would read as "this user may not" when the truth is
+ * "this route is broken".
  */
 
 import {
@@ -48,14 +66,50 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Decision, FeatureKey } from '@jeiger/contracts';
+import { isFeatureKey, type Decision, type FeatureKey } from '@jeiger/contracts';
 
 import type { QuotaRequest } from '../quota/quota.service.js';
 import { buildEntitlementContext, type EntitlementRequest } from './entitlement-context.js';
 import { EntitlementResolver } from './entitlement-resolver.service.js';
 
-/** Where `@Requires()` writes the key it is gating on. */
+/** Where `@Requires()` writes the key — or the selector — it is gating on. */
 export const REQUIRES_KEY = 'jeiger:requires';
+
+/**
+ * A route whose feature key depends on what was asked for.
+ *
+ * `anyOf` is the closed set the route may ever gate on: the decorator validates
+ * every member against the catalogue, the OpenAPI description lists them, and
+ * P35's route sweep sees them exactly as it sees a single key. `select` picks
+ * one from the request.
+ */
+export interface RequiresSelector {
+  readonly anyOf: readonly FeatureKey[];
+  readonly select: (request: SelectableRequest) => FeatureKey;
+}
+
+/**
+ * What a selector may read.
+ *
+ * The parsed body and params, and nothing else. Deliberately not the whole
+ * request: a selector is a tiny pure function that maps "what is being created"
+ * onto "which capability that is", and one that could reach `request.user`
+ * would be a second, invisible authorization decision beside the pipeline's.
+ */
+export interface SelectableRequest {
+  readonly body?: unknown;
+  readonly params?: unknown;
+}
+
+/** Narrow the metadata without trusting its shape — it is read back through `Reflector`. */
+function isSelector(value: unknown): value is RequiresSelector {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as RequiresSelector).anyOf) &&
+    typeof (value as RequiresSelector).select === 'function'
+  );
+}
 
 /** Where the resolved allow-decision lives for the duration of the request. */
 export const ENTITLEMENT_DECISION = Symbol.for('jeiger:entitlement:decision');
@@ -64,7 +118,7 @@ export const ENTITLEMENT_DECISION = Symbol.for('jeiger:entitlement:decision');
 export const ENTITLEMENT_CONSUMED = Symbol.for('jeiger:entitlement:consumed');
 
 /** The slice of the request this guard reads and writes. */
-export interface GatedRequest extends EntitlementRequest {
+export interface GatedRequest extends EntitlementRequest, SelectableRequest {
   [ENTITLEMENT_DECISION]?: Decision;
   [ENTITLEMENT_CONSUMED]?: QuotaRequest;
 }
@@ -79,7 +133,7 @@ export class RequiresGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const featureKey = this.reflector.getAllAndOverride<FeatureKey>(REQUIRES_KEY, [
+    const gate = this.reflector.getAllAndOverride<FeatureKey | RequiresSelector>(REQUIRES_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -87,9 +141,10 @@ export class RequiresGuard implements CanActivate {
     // Nothing declared means nothing to check. The guard is attached by the
     // decorator, but a class-level `@Requires()` puts it on every handler of
     // that controller — including any a later prompt adds with a key of its own.
-    if (featureKey === undefined) return true;
+    if (gate === undefined) return true;
 
     const request = context.switchToHttp().getRequest<GatedRequest>();
+    const featureKey = isSelector(gate) ? resolveSelected(gate, request) : gate;
 
     // Already resolved on this request: a controller marked `@Requires()` whose
     // handler carries its own attaches the guard twice, and Nest concatenates
@@ -118,4 +173,25 @@ export class RequiresGuard implements CanActivate {
     if (consumed !== undefined) request[ENTITLEMENT_CONSUMED] = consumed;
     return true;
   }
+}
+
+/**
+ * Run a selector and hold it to its own declaration.
+ *
+ * A selector that answers outside `anyOf` — or answers something that is not a
+ * catalogued key at all — is a bug in the route, and it throws. Refusing with a
+ * 403 instead would tell a user they lack a capability when the truth is that
+ * nobody can reach this handler, which is the failure mode `@Requires`'
+ * decoration-time key check already exists to prevent.
+ */
+function resolveSelected(selector: RequiresSelector, request: SelectableRequest): FeatureKey {
+  const chosen = selector.select(request);
+
+  if (!isFeatureKey(chosen) || !selector.anyOf.includes(chosen)) {
+    throw new Error(
+      `@Requires: the selector chose "${String(chosen)}", which is not one of ` +
+        `${selector.anyOf.join(', ')}.`,
+    );
+  }
+  return chosen;
 }

@@ -16,6 +16,8 @@
 import { Injectable } from '@nestjs/common';
 import type { GalleryOrder, MediaOwnerType, MediaView } from '@jeiger/contracts';
 
+import type { MediaCardsPort } from './media-cards.port.js';
+
 import { ConfigStore } from '../../config/config-store.service.js';
 import type { Principal } from '../../identity/identity.types.js';
 import type { MediaRow } from './entities/media.entity.js';
@@ -39,7 +41,7 @@ export interface GalleryRequest {
 }
 
 @Injectable()
-export class GalleryService {
+export class GalleryService implements MediaCardsPort {
   constructor(
     private readonly store: MediaStore,
     private readonly owners: MediaOwnerRegistry,
@@ -105,6 +107,27 @@ export class GalleryService {
     }
 
     return this.view(row);
+  }
+
+  /**
+   * `MEDIA_CARDS` — the renderable view of several items, for another module.
+   *
+   * `approved` only, whoever is asking, and that is the difference between this
+   * and every other read in this file: the gallery reads above take a
+   * `Principal` and show a manager their own pending uploads, while this
+   * answers "may everybody see this", because its caller is the public home
+   * feed. There is no principal parameter to forget.
+   *
+   * An id that is missing, pending or rejected is simply absent from the map.
+   * See `media-cards.port.ts`.
+   */
+  async cardsFor(mediaIds: readonly string[]): Promise<Map<string, MediaView>> {
+    if (mediaIds.length === 0) return new Map();
+
+    const rows = (await this.store.byIds(mediaIds)).filter((row) => row.status === 'approved');
+    const views = await Promise.all(rows.map(async (row) => [row.id, await this.view(row)] as const));
+
+    return new Map(views);
   }
 
   /** Turn a row into the wire shape, minting a URL per variant. */
