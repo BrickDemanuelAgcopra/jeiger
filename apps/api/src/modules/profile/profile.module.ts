@@ -33,6 +33,8 @@
  * | `MediaOwnerRegistry` | out | `profile` media, whose visibility is `PROF-5` |
  * | `ProfileStatRegistry` | in | `member_since` from identity, and P22/P48 |
  * | `ViewerRelationRegistry` | in | `matches` from P65, blocks from P24 |
+ * | `MESSAGING_POLICY` | out | `PROF-5`'s `dmControl`, decided — P24 enforces it |
+ * | `PEOPLE_DISCOVERY` | out | feature map §19's nearby discovery, a `profiles ⋈ locations` query |
  *
  * **P17 claimed the `profile` media owner and P18 takes it back**, which is the
  * pattern working rather than a correction: `modules/content` could answer "the
@@ -69,6 +71,10 @@ import { MeProfileController } from './me-profile.controller.js';
 import { ProfileMediaOwnerContributor } from './media/profile-media-owner.contributor.js';
 import { DatingModeHook } from './mode/dating-mode.hook.js';
 import { ProfilePrivacyService } from './privacy/profile-privacy.service.js';
+import { MESSAGING_POLICY } from './privacy/messaging-policy.port.js';
+import { MessagingPolicyService } from './privacy/messaging-policy.service.js';
+import { PEOPLE_DISCOVERY } from './discovery/people-discovery.port.js';
+import { PeopleDiscoveryService } from './discovery/people-discovery.service.js';
 import { ViewerRelationRegistry } from './privacy/viewer-relation.registry.js';
 import { ProfileDataRightsContributor } from './profile-data-rights.contributor.js';
 import { ProfileEvents } from './profile.events.js';
@@ -110,6 +116,19 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     ProfileAgeService,
     ProfileAgeGuard,
     DatingModeService,
+    /*
+     * P24's two seams, both bound to tokens rather than exported as classes.
+     *
+     * `MESSAGING_POLICY` decides `PROF-5`'s `dmControl`, which this module
+     * stores and `modules/social` enforces — neither can answer it alone, and
+     * `messaging-policy.port.ts` sets out why. `PEOPLE_DISCOVERY` answers
+     * feature map §19's "nearby discovery", which is a `profiles ⋈ locations`
+     * question and therefore not one a social module may ask directly.
+     */
+    MessagingPolicyService,
+    PeopleDiscoveryService,
+    { provide: MESSAGING_POLICY, useExisting: MessagingPolicyService },
+    { provide: PEOPLE_DISCOVERY, useExisting: PeopleDiscoveryService },
     // The three registrations this module makes into other modules' registries.
     // Each is a provider that does its work in `onModuleInit` and is injected by
     // nothing, which is the point of the pattern.
@@ -121,6 +140,13 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     // stored — are testable against a Spotify that does not exist.
     { provide: SPOTIFY_CLIENT, useClass: SpotifyHttpClient },
   ],
-  exports: [ProfileFieldService, ProfileStatRegistry, ViewerRelationRegistry, ProfileAgeService],
+  exports: [
+    ProfileFieldService,
+    ProfileStatRegistry,
+    ViewerRelationRegistry,
+    ProfileAgeService,
+    MESSAGING_POLICY,
+    PEOPLE_DISCOVERY,
+  ],
 })
 export class ProfileModule {}
