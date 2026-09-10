@@ -15,7 +15,7 @@
  * | Family            | §32 examples                                                            |
  * |-------------------|-------------------------------------------------------------------------|
  * | `account`         | registration, verification, security alert, deletion, billing failure, renewal (+ OTP, from the P09 prompt and `AUTH-1`) |
- * | `reviews_content` | new review, reply, comment, like, new photo, discussion, Q&A answer, moderation result |
+ * | `reviews_content` | new review, reply, comment, like, new photo, discussion, Q&A answer, moderation result (+ the collection collaboration invite §18 asks for and §32 gives no family) |
  * | `business`        | lead, quote reply, message, reservation confirm/reminder, waitlist/table ready, ad threshold, approval |
  * | `events`          | new event, update, cancel, reminder, RSVP confirm, waitlist promotion, join request/approval, organizer broadcast, saved-event update |
  * | `dating`          | new match, message, new like, expiring match, profile activity, SuperSwipe received |
@@ -211,21 +211,58 @@ const accountTemplates = [
  */
 
 const reviewsContentTemplates = [
+  /*
+   * P22 fires these two, so P22 writes their copy — the rule this file's header
+   * states and `business.submission_verify` already demonstrates. Neither is
+   * transactional: telling a business that somebody gave it three stars is
+   * exactly the kind of message a person is entitled to mute.
+   *
+   * `rating` is a *rendered* string rather than a number, because a template is
+   * Handlebars and `{{rating}}/{{scaleMax}}` in nine locales is a formatting
+   * decision the trigger already has to make once.
+   */
   define({
     key: 'reviews_content.new_review',
     category: 'reviews_content',
-    description: 'Someone reviewed a business, product or event you own or follow.',
-    source: 'Feature map §32 (Reviews & content: "new review")',
+    description: 'Someone reviewed a business, product, event or group you own.',
+    source: 'Feature map §32 (Reviews & content: "new review"); PRD REV-1; P22 prompt',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: ['entityName', 'reviewerName', 'rating', 'reviewUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'reviews_content.reply',
     category: 'reviews_content',
     description: 'An owner replied to your review.',
-    source: 'Feature map §32 (Reviews & content: "reply")',
+    source: 'Feature map §32 (Reviews & content: "reply"); PRD REV-1; P22 prompt',
     channels: ['push', 'inbox'],
-    ...pending,
+    variables: ['entityName', 'reviewUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
+   * The one key P22 adds to the catalogue, and the one row of feature map §32
+   * that does not name it.
+   *
+   * §18 requires "collaborative (invite/remove), **notifications**" and §32
+   * gives collections no family of their own. `reviews_content` is where it
+   * belongs — the family is "reviews **& content**", and a collection is
+   * content — rather than in `account`, whose members are all about the
+   * account itself and are all transactional. Filing it under `account` would
+   * make an invitation ignore the recipient's preferences, which is precisely
+   * backwards for an invitation.
+   */
+  define({
+    key: 'reviews_content.collection_invite',
+    category: 'reviews_content',
+    description: 'Someone invited you to collaborate on a collection.',
+    source:
+      'Feature map §18 ("collaborative (invite/remove), notifications"); §32 row 2; P22 prompt',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['inviterName', 'collectionName', 'collectionUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'reviews_content.comment',

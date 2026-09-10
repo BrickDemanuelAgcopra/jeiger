@@ -42,11 +42,24 @@ import { TaxonomyKeySchema, TaxonomyStatusSchema } from './taxonomy.js';
  * | `looking_to` | `profile_fields.looking_to` | §2, §35 |
  * | `question_game` | P71's chat extras | §35 |
  * | `snooze_statuses` | P71's Snooze & Away | §35 |
- * | `report_reasons` | P25's Trust & Safety intake | §35 |
+ * | `report_reasons` | P25's Trust & Safety intake, and P22's review/collection reports | §35, §16, §18 |
+ * | `review_liked` | `REV-1` review feedback tags | §16 |
+ * | `review_went_wrong` | `REV-1` review feedback tags | §16 |
  *
  * `report_reasons` is a stub in the sense the P16 prompt means it: the
  * catalogue exists and is writable, and nothing consumes it until P25 builds
- * the report intake on top.
+ * the report intake on top. P22 is the first prompt to *write* a reason onto a
+ * row (`review_reports.reason`, `collection_reports.reason`), and does so
+ * without a foreign key for the same reason `media_reports` does: a constraint
+ * against an empty catalogue would refuse every report.
+ *
+ * **The two review catalogues are feature map §16's "what people liked / went
+ * wrong" taxonomy**, and they arrive here rather than as an enum in
+ * `reviews.ts` because §16's Super Admin column owns the "feedback taxonomy" —
+ * the same split every other catalogue makes. They ship empty: no document
+ * names a single category, and seeding "Great music" would be writing product
+ * copy and shipping it as behaviour. `REVIEW_FEEDBACK_CATALOGS` in `reviews.ts`
+ * is the mapping from a tag's `kind` to the catalogue it must be drawn from.
  */
 export const CONTENT_CATALOGS = [
   'prompts',
@@ -59,6 +72,8 @@ export const CONTENT_CATALOGS = [
   'question_game',
   'snooze_statuses',
   'report_reasons',
+  'review_liked',
+  'review_went_wrong',
 ] as const;
 
 export const ContentCatalogSchema = z.enum(CONTENT_CATALOGS);

@@ -22,7 +22,7 @@ import {
 } from '../src/content-catalogs.js';
 
 describe('the content catalogs', () => {
-  it('holds every list feature map §35 names, and nothing else', () => {
+  it('holds every list feature map §35 names, plus the two §16 asks for, and nothing else', () => {
     expect(CONTENT_CATALOGS).toEqual([
       'prompts',
       'photo_prompts',
@@ -34,6 +34,11 @@ describe('the content catalogs', () => {
       'question_game',
       'snooze_statuses',
       'report_reasons',
+      // P22 · `REV-1`. Feature map §16 gives the Super Admin the "feedback
+      // taxonomy" for "what people liked / went wrong"; that is a curated,
+      // localised, ordered list of labels, which is what this table is.
+      'review_liked',
+      'review_went_wrong',
     ]);
 
     expect(ContentCatalogSchema.safeParse('interests').success).toBe(true);

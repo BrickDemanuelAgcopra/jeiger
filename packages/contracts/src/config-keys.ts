@@ -44,6 +44,8 @@ import { MEDIA_OWNER_TYPES } from './media.js';
 import { CurrencyCodeSchema } from './primitives.js';
 import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
+import { COLLECTION_VISIBILITIES } from './collections.js';
+import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
   SearchIndexRulesSchema,
   SearchSynonymsSchema,
@@ -799,7 +801,281 @@ const reviewKeys = [
     scope: 'global',
     source:
       'Feature map §38, §16 ("min length") — no number documented; ADR-014 working default. 0 disables the minimum.',
-    description: 'Shortest review body that may be submitted, in characters.',
+    /*
+     * P22 narrowed the *sentence*, not the number: the minimum applies to a
+     * review that carries text, and a rating with no words is not a review
+     * whose body is too short. `HOME-3`'s card action sends a bare star, and a
+     * minimum that refused it would make the masonry's star icon dead. See
+     * `reviews.ts`'s header.
+     */
+    description:
+      'Shortest review body that may be submitted, in characters. Applies only when a review carries text; a rating on its own is not measured against it. 0 disables the minimum.',
+  }),
+
+  /*
+   * P22 · `REV-1` — the rest of feature map §16's Super Admin column.
+   *
+   * Every one of these is a *rule* an operator sets (how many reviews before an
+   * average is trustworthy, how long an author may edit, whether owners may
+   * reply privately), which is what makes them config rows rather than
+   * constants. None is a ranking weight or a detector threshold, so each
+   * carries a documented working default under rule 2 of this file's header —
+   * the two things P22 refused to default are the feedback vocabulary (two
+   * empty `CONTENT_CATALOGS`) and the recommendation algorithm (`REV-2`, P85).
+   */
+  define({
+    key: 'review.max_length',
+    schema: z.int().positive().max(10_000),
+    /*
+     * Five thousand characters — roughly a thousand words, which is a long
+     * restaurant review and a short essay. Feature map §16 and §38 name "min
+     * length" and no maximum at all; `REVIEW_TEXT_CEILING` is the schema's
+     * absolute bound and this is the operator's rule inside it.
+     */
+    default: 5_000,
+    scope: 'global',
+    source:
+      'Feature map §16, §38 (review settings) — no number documented; ADR-029 working default',
+    description: 'Longest review body that may be submitted, in characters.',
+  }),
+  define({
+    key: 'review.min_reviews_for_display',
+    schema: z.int().min(0).max(1_000),
+    /*
+     * Three. Feature map §16 asks for a "minimum-threshold before display" and
+     * names no number; three is the smallest count at which one outlier does
+     * not decide the average, and it is the value `visibleAggregate` is
+     * documented against. Below it a card shows the honest review *count* and
+     * no star, which is what the rule is for. PRD §12 question 70.
+     */
+    default: 3,
+    scope: 'global',
+    source:
+      'Feature map §16 ("minimum-threshold before display") — no number documented; ADR-029 working default',
+    description:
+      'Reviews an entity needs before its average rating is shown. Below it the count is still shown and the average is withheld.',
+  }),
+  define({
+    key: 'review.default_sort',
+    schema: z.enum(REVIEW_SORTS),
+    default: 'default',
+    scope: 'global',
+    source: 'Feature map §16 ("Ranking algorithm, sort options")',
+    description:
+      'Ordering used when a caller names none. `default` is helpful votes, then recency.',
+  }),
+  define({
+    key: 'review.edit_window_hours',
+    schema: z.int().positive().max(8_760).nullable(),
+    /*
+     * Null — an author may always edit their own review. No document states a
+     * window, and the irreversible direction is the one that locks people out
+     * of correcting something they wrote about a named business. An operator
+     * who wants a window writes one number. PRD §12 question 71.
+     */
+    default: null,
+    scope: 'global',
+    source: 'Feature map §16 ("Public reply / private reply / edit / delete") — ADR-029',
+    description:
+      'Hours after posting during which an author may still edit their review. Null means always.',
+  }),
+  define({
+    key: 'review.reply_edit_window_hours',
+    schema: z.int().positive().max(8_760).nullable(),
+    default: null,
+    scope: 'global',
+    source: 'Feature map §16 ("edit / delete reply") — ADR-029',
+    description: 'Hours during which an owner may still edit a reply. Null means always.',
+  }),
+  define({
+    key: 'review.owner_reply_visibilities',
+    schema: z.array(z.enum(REPLY_VISIBILITIES)).min(1).max(2),
+    /*
+     * Both, because feature map §16 names both — "Public reply / private
+     * reply". A list rather than two booleans so "private only" is expressible
+     * for a market whose regulator dislikes owners answering in public.
+     */
+    default: ['public', 'private'],
+    scope: 'region',
+    source:
+      'Feature map §16 ("Public reply / private reply"), §38 ("Reply moderation, permissions")',
+    description: 'Which reply audiences an entity owner may use.',
+  }),
+  define({
+    key: 'review.replies_per_review',
+    schema: z.int().positive().max(50),
+    /*
+     * Two: one public answer and one private note. Feature map §16 describes a
+     * reply as the owner's response, singular, and a thread of twenty from a
+     * business under a one-star review is a fight rather than a reply. An
+     * operator who wants a conversation raises it.
+     */
+    default: 2,
+    scope: 'global',
+    source: 'Feature map §16 ("Reply moderation, permissions") — ADR-029 working default',
+    description: 'Replies one owner may leave on one review, across both audiences.',
+  }),
+  define({
+    key: 'review.media_max',
+    schema: z.int().min(0).max(50),
+    /*
+     * Ten. `media.max_images_per_entity` is twenty and governs the *gallery* of
+     * a business; a review is one visit and ten photos of it is generous. Zero
+     * turns review media off, which is a posture a market may want.
+     */
+    default: 10,
+    scope: 'global',
+    source: 'Feature map §16 ("media moderation"), §17 ("limits") — ADR-029 working default',
+    description: 'Photos and videos one review may carry. 0 disables review media.',
+  }),
+  define({
+    key: 'review.review_required',
+    schema: z.boolean(),
+    /*
+     * False, for the reason `product.review_required` and
+     * `moderation.media_review_required` are both false: this is a **posture**,
+     * not a threshold. Holding every review for a human would make the
+     * directory silent rather than safe, and P22 ships no automated detector —
+     * `REV-2` is P85's.
+     */
+    default: false,
+    scope: 'global',
+    source:
+      'Feature map §16 (moderation), §31; the `moderation.media_review_required` argument — ADR-029',
+    description:
+      'When true, every review lands `pending` for the §40 moderation queue rather than publishing.',
+  }),
+  define({
+    key: 'review.helpful_vote_withdrawable',
+    schema: z.boolean(),
+    /*
+     * True. Feature map §16 says "useful/helpful votes" and §38 gives the Super
+     * Admin "vote rules" without stating any; a vote that cannot be taken back
+     * is a misclick nobody can undo, and the reversible direction is the one to
+     * ship. PRD §12 question 72.
+     */
+    default: true,
+    scope: 'global',
+    source:
+      'Feature map §16 ("useful/helpful votes"), §38 ("vote rules") — ADR-029 working default',
+    description: 'Whether a person may take a helpful vote back.',
+  }),
+  define({
+    key: 'review.self_review_allowed',
+    schema: z.boolean(),
+    /*
+     * False, and this one is not a working default — it is the only answer.
+     * A business owner rating their own listing, or an organiser their own
+     * event, is the failure `REV-2`'s fake-review detection exists to catch,
+     * and letting it in through the front door while building a detector for
+     * the back one would be incoherent. A key rather than a constant because
+     * the *scope* of "self" widens as modules arrive: a team member in P19's
+     * sense, a co-organiser in P42's.
+     */
+    default: false,
+    scope: 'global',
+    source: 'Feature map §16 ("fake-review detection"), §31 — ADR-029',
+    description: 'Whether somebody who can act as an entity’s owner may review it.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P22 · `COL-1` — collections, from feature map §18's Super Admin column
+ * ---------------------------------------------------------------------------
+ *
+ * "Limits, naming rules, privacy, sharing, collaboration limits, moderation",
+ * verbatim, and not one number. Every default below is a working one and every
+ * one of them is PRD §12 question 73.
+ */
+
+const collectionKeys = [
+  define({
+    key: 'collection.max_per_user',
+    schema: z.int().positive().max(10_000),
+    /*
+     * Two hundred, and **plan-scoped** rather than global: feature map §18's
+     * "Limits" sits in the Super Admin column of a consumer feature, and the
+     * shape of a limit an operator actually sells is per plan. The number is a
+     * ceiling on hoarding, not a tier — nothing in §29's entitlement matrix
+     * sells collections, so there is no `FeatureKey` for them and this is the
+     * only bound.
+     */
+    default: 200,
+    scope: 'plan',
+    source: 'Feature map §18 ("Limits") — no number documented; ADR-029 working default',
+    description:
+      'Custom collections one account may hold. The two defaults do not count against it.',
+  }),
+  define({
+    key: 'collection.max_items',
+    schema: z.int().positive().max(100_000),
+    default: 1_000,
+    scope: 'plan',
+    source: 'Feature map §18 ("Limits") — no number documented; ADR-029 working default',
+    description: 'Saved entries one collection may hold.',
+  }),
+  define({
+    key: 'collection.max_collaborators',
+    schema: z.int().min(0).max(1_000),
+    /*
+     * Twenty. Feature map §18 says "collaboration limits" and names none; a
+     * collaborative list is a few friends planning a weekend, and zero turns
+     * collaboration off, which is the switch a market may want.
+     */
+    default: 20,
+    scope: 'plan',
+    source:
+      'Feature map §18 ("collaboration limits") — no number documented; ADR-029 working default',
+    description: 'Collaborators one collection may have. 0 disables collaboration.',
+  }),
+  define({
+    key: 'collection.name_max_length',
+    schema: z.int().positive().max(200),
+    default: 100,
+    scope: 'global',
+    source: 'Feature map §18 ("naming rules") — no number documented; ADR-029 working default',
+    description: 'Longest collection name, in characters.',
+  }),
+  define({
+    key: 'collection.note_max_length',
+    schema: z.int().positive().max(2_000),
+    default: 1_000,
+    scope: 'global',
+    source: 'Feature map §18 ("notes") — no number documented; ADR-029 working default',
+    description: 'Longest note on one saved entry, in characters.',
+  }),
+  define({
+    key: 'collection.default_visibility',
+    schema: z.enum(COLLECTION_VISIBILITIES),
+    /*
+     * `private`. Feature map §18 gives the Super Admin "privacy" and states no
+     * default, and a saved-places list that is public the moment it is created
+     * is the kind of surprise a privacy default exists to prevent — a person's
+     * "Want to go" is a plan, and where somebody plans to be is exactly what
+     * `PROF-5` treats carefully everywhere else.
+     */
+    default: 'private',
+    scope: 'region',
+    source: 'Feature map §18 ("privacy") — ADR-029; the PROF-5 argument',
+    description: 'Visibility a new collection is created with, including the two defaults.',
+  }),
+  define({
+    key: 'collection.sharing_enabled',
+    schema: z.boolean(),
+    default: true,
+    scope: 'region',
+    source: 'Feature map §18 ("sharing") — ADR-029',
+    description:
+      'Whether share links may be issued at all. False makes every collection reachable only by its owner and collaborators.',
+  }),
+  define({
+    key: 'collection.follow_enabled',
+    schema: z.boolean(),
+    default: true,
+    scope: 'region',
+    source: 'Feature map §18 ("follow"), §19 ("Follow collections") — ADR-029',
+    description: 'Whether a public collection may be followed.',
   }),
 ] as const;
 
@@ -2567,6 +2843,7 @@ export const CONFIG_KEYS = [
   ...searchSettingsKeys,
   ...geoKeys,
   ...reviewKeys,
+  ...collectionKeys,
   ...mediaKeys,
   ...uploadKeys,
   ...catalogLimitKeys,

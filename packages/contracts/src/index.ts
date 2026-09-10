@@ -34,6 +34,8 @@ export * from './business.js';
 export * from './product.js';
 export * from './search.js';
 export * from './content-catalogs.js';
+export * from './collections.js';
+export * from './reviews.js';
 export * from './media.js';
 export * from './profile-fields.js';
 export * from './profile-values.js';

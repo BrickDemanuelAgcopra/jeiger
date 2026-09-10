@@ -32,6 +32,9 @@
  * | `taxonomy.updated`             | `docs/IMPLEMENTATION_PLAN.md` P16 |
  * | `media.updated`                | PDD §11 (CDC); feature map §17  |
  * | `media.reported`               | Feature map §17 ("Report image/video" → Moderation); `docs/IMPLEMENTATION_PLAN.md` P17 |
+ * | `review.created`               | `docs/IMPLEMENTATION_PLAN.md` P22 |
+ * | `collection.updated`           | `docs/IMPLEMENTATION_PLAN.md` P22 |
+ * | `user.registered`              | PRD `AUTH-1`; `docs/IMPLEMENTATION_PLAN.md` P22 ("default collections created on registration") |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -134,6 +137,49 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'media.updated',
   'media.reported',
+
+  /*
+   * An account came into existence (`AUTH-1`).
+   *
+   * The one event name in this file that no design document writes down, and it
+   * is here because P22's acceptance criterion — "**default collections created
+   * on registration**" — cannot be met without it. `modules/content` may not
+   * read `users`, and `modules/identity` may not know that collections exist;
+   * an event is the only mechanism CLAUDE.md leaves, and creating the two rows
+   * lazily on first read instead would mean an account that never opens the tab
+   * never has them — which `COL-2`'s "gift from a shared Wishlist" would then
+   * trip over.
+   *
+   * Published **after the transaction commits**, from all three creation paths
+   * (email, phone, social): an event announcing a user that rolled back would
+   * be worse than a missing one. Consumers must be idempotent, as every
+   * consumer of an at-least-once bus must (ADR-003), and `collections`' partial
+   * unique index is what makes that true rather than a comment asking for it.
+   *
+   * The payload carries the account's `userType` and country and nothing that
+   * goes stale — no address, no display name. A consumer that needs those asks
+   * the module that owns them.
+   */
+  'user.registered',
+
+  /*
+   * Reviews and collections (`REV-1`, `COL-1`, feature map §16, §18).
+   *
+   * `review.created` fires on the *first* review a person writes about an
+   * entity, not on every edit: its consumers are the owner's notification and
+   * the search document's rating, and an edit that changes a four to a five is
+   * carried by the aggregate the indexer re-reads rather than by a second
+   * "somebody reviewed you". The payload names the reviewed entity, because a
+   * consumer keying on `subject` alone would know only a review id.
+   *
+   * `collection.updated` is one name for every write to a collection — created,
+   * renamed, made public, item added or removed, collaborator joined — for the
+   * reason `business.updated` and `taxonomy.updated` give: the consumers (a
+   * follower's feed, a cached public page, an editorial slot) all react the
+   * same way, and `payload.change` says which part moved.
+   */
+  'review.created',
+  'collection.updated',
 
   // Commerce, entitlement and flags
   'gift.redeemed',
