@@ -190,9 +190,7 @@ export class BusinessStore {
     );
     const pinById = new Map(pins.map((pin) => [pin.id, toCoordinates(pin)]));
 
-    return new Map(
-      rows.map((row) => [row.id, { row, coordinates: pinById.get(row.id) ?? null }]),
-    );
+    return new Map(rows.map((row) => [row.id, { row, coordinates: pinById.get(row.id) ?? null }]));
   }
 
   /** Categories for several listings at once — the indexer's batch read. */
@@ -201,15 +199,17 @@ export class BusinessStore {
     manager?: EntityManager,
   ): Promise<BusinessCategoryRow[]> {
     if (businessIds.length === 0) return [];
-    return this.manager(manager)
-      .getRepository(BusinessCategoryRow)
-      // Primary first, then by id: the display order the presenter uses, and a
-      // total one, so two reindex runs cannot write a listing's categories in
-      // two different orders and look like a change.
-      .find({
-        where: { businessId: In([...businessIds]) },
-        order: { isPrimary: 'DESC', categoryId: 'ASC' },
-      });
+    return (
+      this.manager(manager)
+        .getRepository(BusinessCategoryRow)
+        // Primary first, then by id: the display order the presenter uses, and a
+        // total one, so two reindex runs cannot write a listing's categories in
+        // two different orders and look like a change.
+        .find({
+          where: { businessId: In([...businessIds]) },
+          order: { isPrimary: 'DESC', categoryId: 'ASC' },
+        })
+    );
   }
 
   /** Attribute answers for several listings at once — the indexer's batch read. */

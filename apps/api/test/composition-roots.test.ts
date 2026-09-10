@@ -48,10 +48,14 @@ afterEach(async () => {
 });
 
 describe('composition roots (PDD §16)', () => {
-  it.each(ROOTS)('%s resolves every provider it registers', async (_image, root) => {
-    // A missing `@Global()` import throws here with the provider's name and the
-    // index of the argument it could not satisfy — which is the whole value.
-    compiled = await Test.createTestingModule({ imports: [root] }).compile();
-    expect(compiled).toBeDefined();
-  }, 60_000);
+  it.each(ROOTS)(
+    '%s resolves every provider it registers',
+    async (_image, root) => {
+      // A missing `@Global()` import throws here with the provider's name and the
+      // index of the argument it could not satisfy — which is the whole value.
+      compiled = await Test.createTestingModule({ imports: [root] }).compile();
+      expect(compiled).toBeDefined();
+    },
+    60_000,
+  );
 });

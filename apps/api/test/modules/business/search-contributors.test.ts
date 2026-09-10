@@ -309,7 +309,9 @@ describe('ProductSearchContributor', () => {
   it('builds a document that inherits its listing’s place', async () => {
     // A product has no address; inheriting the listing's is what makes
     // "products near me" work at all.
-    products.put(productRow({ id: PRODUCT, businessId: BUSINESS, status: 'active', tags: ['tea'] }));
+    products.put(
+      productRow({ id: PRODUCT, businessId: BUSINESS, status: 'active', tags: ['tea'] }),
+    );
 
     const [document] = await build().load([PRODUCT]);
 

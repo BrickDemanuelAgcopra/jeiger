@@ -433,9 +433,7 @@ describe('openingWindows — the index expansion (SRCH-3)', () => {
 
     for (let hour = 0; hour < 7 * 24; hour += 1) {
       const at = new Date(Date.parse('2026-06-01T00:00:00Z') + hour * 3_600_000);
-      const covered = windows.some(
-        (window) => window.opensAt <= at && at < window.closesAt,
-      );
+      const covered = windows.some((window) => window.opensAt <= at && at < window.closesAt);
       expect(covered).toBe(isOpenNow(bar, NY, at));
     }
   });
@@ -456,7 +454,9 @@ describe('openingWindows — the index expansion (SRCH-3)', () => {
 
     expect(windows.length).toBeGreaterThan(1);
     for (let i = 1; i < windows.length; i += 1) {
-      expect(windows[i]!.opensAt.getTime()).toBeGreaterThanOrEqual(windows[i - 1]!.opensAt.getTime());
+      expect(windows[i]!.opensAt.getTime()).toBeGreaterThanOrEqual(
+        windows[i - 1]!.opensAt.getTime(),
+      );
     }
   });
 

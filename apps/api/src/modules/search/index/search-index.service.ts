@@ -219,11 +219,7 @@ export class SearchIndexService implements OnApplicationBootstrap {
    *
    * @returns how many stale documents were removed.
    */
-  async removeStaleBefore(
-    index: SearchEntityType,
-    runId: string,
-    before: Date,
-  ): Promise<number> {
+  async removeStaleBefore(index: SearchEntityType, runId: string, before: Date): Promise<number> {
     const response = await this.opensearch.client.deleteByQuery({
       index: this.opensearch.nameOf(index),
       conflicts: 'proceed',

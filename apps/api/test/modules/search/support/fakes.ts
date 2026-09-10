@@ -132,11 +132,7 @@ export class FakeSearchIndex {
     return { indexed: documents.length, deleted: deletions.length };
   }
 
-  async removeStaleBefore(
-    index: SearchEntityType,
-    runId: string,
-    before: Date,
-  ): Promise<number> {
+  async removeStaleBefore(index: SearchEntityType, runId: string, before: Date): Promise<number> {
     this.sweeps.push({ index, runId, before });
     return this.sweptCount;
   }

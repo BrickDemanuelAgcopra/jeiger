@@ -631,12 +631,9 @@ function nextOpening(
   // cannot open earlier than one starting on an earlier date, so the first
   // future window in the whole range is the next opening — the same answer the
   // old day-by-day scan gave, with one implementation instead of two.
-  const upcoming = openingWindows(
-    schedule,
-    timezone,
-    today,
-    NEXT_OPENING_HORIZON_DAYS + 1,
-  ).find((window) => window.opensAt.getTime() > at.getTime());
+  const upcoming = openingWindows(schedule, timezone, today, NEXT_OPENING_HORIZON_DAYS + 1).find(
+    (window) => window.opensAt.getTime() > at.getTime(),
+  );
 
   if (upcoming === undefined) return {};
   return {

@@ -188,7 +188,9 @@ describe('the card', () => {
   it('labels a pinned result and nothing else', () => {
     // `SRCH-5`: "clear labeling".
     expect(toResultCard(hit({}), { point: null, sponsored: true, now: NOW }).sponsored).toBe(true);
-    expect(toResultCard(hit({}), { point: null, sponsored: false, now: NOW }).sponsored).toBe(false);
+    expect(toResultCard(hit({}), { point: null, sponsored: false, now: NOW }).sponsored).toBe(
+      false,
+    );
   });
 
   it('zips the three parallel category arrays and truncates a ragged set', () => {

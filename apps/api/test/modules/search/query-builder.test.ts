@@ -159,10 +159,13 @@ describe('geo', () => {
     // Deliberately different filters: a circle over a city clips its edges and
     // spills into the next one, so "in London" is `locationPath` rather than a
     // radius around a centroid.
-    const radius = filterJson({ near: { latitude: 51.5, longitude: -0.12 } }, {
-      point,
-      radiusKm: 5,
-    });
+    const radius = filterJson(
+      { near: { latitude: 51.5, longitude: -0.12 } },
+      {
+        point,
+        radiusKm: 5,
+      },
+    );
     expect(radius).toContain('geo_distance');
     expect(radius).toContain('5km');
 
@@ -279,7 +282,10 @@ describe('taxonomy-driven filters', () => {
 
   it('folds a dotted attribute field the same way the indexer does', () => {
     expect(
-      buildFilters({ attributes: { 'street.level': ['ground'] } }, context({ attributes: catalogue })),
+      buildFilters(
+        { attributes: { 'street.level': ['ground'] } },
+        context({ attributes: catalogue }),
+      ),
     ).toContainEqual({ terms: { 'attributes.terms.street_level': ['ground'] } });
   });
 

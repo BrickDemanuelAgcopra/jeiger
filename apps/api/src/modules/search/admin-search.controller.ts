@@ -89,7 +89,11 @@ import {
   SlotParamDto,
   UpdateSearchSettingsDto,
 } from './dto/admin-search.dto.js';
-import { INDEXER_JOBS, SEARCH_AUDIT_ACTIONS, SEARCH_ENTITY_TYPES_AUDIT } from './search.constants.js';
+import {
+  INDEXER_JOBS,
+  SEARCH_AUDIT_ACTIONS,
+  SEARCH_ENTITY_TYPES_AUDIT,
+} from './search.constants.js';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -280,9 +284,7 @@ export class AdminSearchController {
       'is attributed to a query, here or in the event stream.',
   })
   @ApiOkResponse({ type: SearchAnalyticsResponse })
-  async searchAnalytics(
-    @Query() query: AnalyticsRangeQueryDto,
-  ): Promise<SearchAnalyticsSummary> {
+  async searchAnalytics(@Query() query: AnalyticsRangeQueryDto): Promise<SearchAnalyticsSummary> {
     if (query.from > query.to) {
       throw new BadRequestException('`from` is on or before `to`.');
     }

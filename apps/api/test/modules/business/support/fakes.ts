@@ -181,9 +181,7 @@ export class FakeBusinessStore {
     businessIds: readonly string[],
   ): Promise<{ businessId: string; attributeId: string; value: unknown }[]> {
     return businessIds.flatMap((id) =>
-      (this.attributes.get(id) ?? []).map((answer) =>
-        Object.assign({ businessId: id }, answer),
-      ),
+      (this.attributes.get(id) ?? []).map((answer) => Object.assign({ businessId: id }, answer)),
     );
   }
 

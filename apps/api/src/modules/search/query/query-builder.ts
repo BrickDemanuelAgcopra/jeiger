@@ -358,7 +358,10 @@ export function buildAttributeFilter(
   }
   return {
     range: {
-      [path]: { ...(min === undefined ? {} : { gte: min }), ...(max === undefined ? {} : { lte: max }) },
+      [path]: {
+        ...(min === undefined ? {} : { gte: min }),
+        ...(max === undefined ? {} : { lte: max }),
+      },
     },
   };
 }
@@ -377,10 +380,7 @@ export function buildSort(query: SearchQuery, context: QueryBuildContext): unkno
     case 'distance': {
       /* c8 ignore next -- the schema refuses a distance sort with no point. */
       if (context.point === null) return [tiebreak];
-      return [
-        { _geo_distance: { location: context.point, order: 'asc', unit: 'km' } },
-        tiebreak,
-      ];
+      return [{ _geo_distance: { location: context.point, order: 'asc', unit: 'km' } }, tiebreak];
     }
     case 'rating':
       return [{ rating: { order: 'desc', missing: '_last' } }, tiebreak];

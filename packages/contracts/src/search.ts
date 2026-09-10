@@ -360,7 +360,14 @@ export function coerceAttributeFilter(
   }
 
   if (kind === 'terms') {
-    const terms = [...new Set(raw.split(',').map((term) => term.trim()).filter(Boolean))];
+    const terms = [
+      ...new Set(
+        raw
+          .split(',')
+          .map((term) => term.trim())
+          .filter(Boolean),
+      ),
+    ];
     return terms.length === 0 ? null : terms;
   }
 
@@ -375,7 +382,10 @@ export function coerceAttributeFilter(
   const max = high.trim() === '' ? undefined : Number(high);
 
   if (min === undefined && max === undefined) return null;
-  if ((min !== undefined && !Number.isFinite(min)) || (max !== undefined && !Number.isFinite(max))) {
+  if (
+    (min !== undefined && !Number.isFinite(min)) ||
+    (max !== undefined && !Number.isFinite(max))
+  ) {
     return null;
   }
   return { ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) };
@@ -480,7 +490,8 @@ export const SearchQuerySchema = z
     { message: 'Sorting by distance needs a point to measure from', path: ['sort'] },
   )
   .refine(
-    (query) => query.dateFrom === undefined || query.dateTo === undefined || query.dateFrom <= query.dateTo,
+    (query) =>
+      query.dateFrom === undefined || query.dateTo === undefined || query.dateFrom <= query.dateTo,
     { message: 'dateFrom is at or before dateTo', path: ['dateTo'] },
   );
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
@@ -501,9 +512,7 @@ export const SearchOpenStateSchema = z
   .strict();
 export type SearchOpenState = z.infer<typeof SearchOpenStateSchema>;
 
-const CategoryRefSchema = z
-  .object({ id: IdSchema, slug: z.string(), label: z.string() })
-  .strict();
+const CategoryRefSchema = z.object({ id: IdSchema, slug: z.string(), label: z.string() }).strict();
 
 /**
  * `BIZ-6`: "result cards with rating, price, distance, open/closed, sponsored
@@ -631,9 +640,7 @@ export type SearchResponse = z.infer<typeof SearchResponseSchema>;
  * becomes a filter — a panel compiled into three apps would need three
  * deployments to show it.
  */
-export const SearchFilterOptionSchema = z
-  .object({ key: z.string(), label: z.string() })
-  .strict();
+export const SearchFilterOptionSchema = z.object({ key: z.string(), label: z.string() }).strict();
 
 export const SearchFilterDefinitionSchema = z
   .object({
@@ -691,15 +698,10 @@ export const SearchSynonymsSchema = z.array(
     .min(3)
     .max(500)
     .refine((rule) => !rule.includes('\n'), 'One rule per entry')
-    .refine(
-      (rule) => rule.split('=>').length <= 2,
-      'A rule has at most one `=>`',
-    )
+    .refine((rule) => rule.split('=>').length <= 2, 'A rule has at most one `=>`')
     .refine(
       (rule) =>
-        rule
-          .split('=>')
-          .every((side) => side.split(',').every((term) => term.trim().length > 0)),
+        rule.split('=>').every((side) => side.split(',').every((term) => term.trim().length > 0)),
       'Every term in a rule is non-empty',
     ),
 );
@@ -825,7 +827,10 @@ export function timeOfDayRanges(
 }
 
 /** Which band a local minute-of-day falls in, or `undefined` if none claims it. */
-export function timeOfDayBandOf(bands: TimeOfDayBands, minuteOfDay: number): TimeOfDayBand | undefined {
+export function timeOfDayBandOf(
+  bands: TimeOfDayBands,
+  minuteOfDay: number,
+): TimeOfDayBand | undefined {
   return TIME_OF_DAY_BANDS.find((band) =>
     timeOfDayRanges(bands, band).some(([start, end]) => minuteOfDay >= start && minuteOfDay < end),
   );
@@ -889,11 +894,10 @@ export const SearchFeaturedSlotWriteSchema = z
     note: z.string().trim().min(1).max(500),
   })
   .strict()
-  .refine(
-    (slot) =>
-      slot.startsAt == null || slot.endsAt == null || slot.startsAt < slot.endsAt,
-    { message: 'A slot ends after it starts', path: ['endsAt'] },
-  );
+  .refine((slot) => slot.startsAt == null || slot.endsAt == null || slot.startsAt < slot.endsAt, {
+    message: 'A slot ends after it starts',
+    path: ['endsAt'],
+  });
 export type SearchFeaturedSlotWrite = z.infer<typeof SearchFeaturedSlotWriteSchema>;
 
 /** What a slot is matched against: the query as asked, and where it was asked. */

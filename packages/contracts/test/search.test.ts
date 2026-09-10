@@ -77,7 +77,9 @@ describe('entity types', () => {
     // be a switch wired to nothing.
     const rules = CONFIG_KEYS.find((key) => key.key === 'search.index_rules');
     expect(rules?.default).toBeDefined();
-    expect(Object.keys(rules?.default as object).toSorted()).toEqual([...SEARCH_ENTITY_TYPES].toSorted());
+    expect(Object.keys(rules?.default as object).toSorted()).toEqual(
+      [...SEARCH_ENTITY_TYPES].toSorted(),
+    );
   });
 
   it('ships `people` off, because a dating profile is not a directory entry', () => {
@@ -94,7 +96,9 @@ describe('attribute field paths', () => {
     // One dynamic template per bucket is what makes an admin-added attribute
     // filterable with no mapping change; a kind with no bucket would be an
     // attribute that can be catalogued and never indexed.
-    expect(Object.keys(ATTRIBUTE_FIELD_BUCKETS).toSorted()).toEqual([...ATTRIBUTE_FILTER_KINDS].toSorted());
+    expect(Object.keys(ATTRIBUTE_FIELD_BUCKETS).toSorted()).toEqual(
+      [...ATTRIBUTE_FILTER_KINDS].toSorted(),
+    );
   });
 
   it.each([
@@ -117,7 +121,9 @@ describe('attribute field paths', () => {
 
   it('accepts the three filter value shapes and refuses an empty range', () => {
     expect(SearchAttributeFiltersSchema.safeParse({ wifi: true }).success).toBe(true);
-    expect(SearchAttributeFiltersSchema.safeParse({ parking: ['street', 'lot'] }).success).toBe(true);
+    expect(SearchAttributeFiltersSchema.safeParse({ parking: ['street', 'lot'] }).success).toBe(
+      true,
+    );
     expect(SearchAttributeFiltersSchema.safeParse({ capacity: { min: 20 } }).success).toBe(true);
     // A range with neither bound filters nothing while looking like a filter.
     expect(SearchAttributeFiltersSchema.safeParse({ capacity: {} }).success).toBe(false);
@@ -175,16 +181,18 @@ describe('SearchQuery', () => {
 
 describe('MapBounds', () => {
   it('requires the southern edge at or below the northern one', () => {
-    expect(MapBoundsSchema.safeParse({ north: 51, south: 52, east: 0, west: -1 }).success).toBe(false);
+    expect(MapBoundsSchema.safeParse({ north: 51, south: 52, east: 0, west: -1 }).success).toBe(
+      false,
+    );
   });
 
   it('allows a viewport that crosses the antimeridian', () => {
     // `west > east` is how a Pacific viewport is spelled, and refusing it would
     // make that half of the map unsearchable. `geo_bounding_box` reads it the
     // same way.
-    expect(MapBoundsSchema.safeParse({ north: 10, south: -10, east: -170, west: 170 }).success).toBe(
-      true,
-    );
+    expect(
+      MapBoundsSchema.safeParse({ north: 10, south: -10, east: -170, west: 170 }).success,
+    ).toBe(true);
   });
 });
 
@@ -225,9 +233,9 @@ describe('featured slots (SRCH-5)', () => {
     // coffee search, however much a coffee shop would like to be pinned in it.
     const pinned = slot({ categoryId: 'c1' });
     expect(featuredSlotMatches(pinned, { entityType: 'business', at })).toBe(false);
-    expect(
-      featuredSlotMatches(pinned, { entityType: 'business', categoryIds: ['c1'], at }),
-    ).toBe(true);
+    expect(featuredSlotMatches(pinned, { entityType: 'business', categoryIds: ['c1'], at })).toBe(
+      true,
+    );
   });
 
   it('matches a query slot only on the same normalised phrase', () => {
@@ -235,7 +243,9 @@ describe('featured slots (SRCH-5)', () => {
     expect(featuredSlotMatches(pinned, { entityType: 'business', query: 'Best  COFFEE', at })).toBe(
       true,
     );
-    expect(featuredSlotMatches(pinned, { entityType: 'business', query: 'coffee', at })).toBe(false);
+    expect(featuredSlotMatches(pinned, { entityType: 'business', query: 'coffee', at })).toBe(
+      false,
+    );
     expect(featuredSlotMatches(pinned, { entityType: 'business', at })).toBe(false);
   });
 
@@ -473,12 +483,18 @@ describe('buildAttributeValues — the indexer half of the filter contract', () 
   it('stores an option by its key, not by the id the answer holds', () => {
     // The two vocabularies meet here: a row stores ids so a rename does not
     // unset it, and a URL carries keys so a link is readable and durable.
-    const values = buildAttributeValues([{ attributeId: 'a1', value: ['o2', 'o1'] }], [attribute()]);
+    const values = buildAttributeValues(
+      [{ attributeId: 'a1', value: ['o2', 'o1'] }],
+      [attribute()],
+    );
     expect(values.terms.parking).toEqual(['lot', 'street']);
   });
 
   it('drops an option id the catalogue no longer has', () => {
-    const values = buildAttributeValues([{ attributeId: 'a1', value: ['o1', 'gone'] }], [attribute()]);
+    const values = buildAttributeValues(
+      [{ attributeId: 'a1', value: ['o1', 'gone'] }],
+      [attribute()],
+    );
     expect(values.terms.parking).toEqual(['street']);
   });
 

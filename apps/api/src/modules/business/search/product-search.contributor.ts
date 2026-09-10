@@ -82,9 +82,7 @@ export class ProductSearchContributor implements OnModuleInit {
     const categoryById = await this.categoryLookup(
       live.map((row) => row.categoryId).filter((id): id is string => id !== null),
     );
-    const paths = await this.placeLookup(
-      [...businesses.values()].map(({ row }) => row.locationId),
-    );
+    const paths = await this.placeLookup([...businesses.values()].map(({ row }) => row.locationId));
 
     const documents = new Map<string, SearchDocument>();
     for (const row of live) {
@@ -134,9 +132,7 @@ export class ProductSearchContributor implements OnModuleInit {
       topicIds: [],
 
       location:
-        coordinates === null
-          ? null
-          : { lat: coordinates.latitude, lon: coordinates.longitude },
+        coordinates === null ? null : { lat: coordinates.latitude, lon: coordinates.longitude },
       locationId: business.locationId,
       locationPath: place.path,
       region: place.region,

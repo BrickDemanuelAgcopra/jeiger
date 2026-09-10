@@ -186,9 +186,7 @@ export class SearchService {
     const hasMore = found.hits.length > limit;
 
     const sponsored =
-      buildContext.searchAfter === null
-        ? await this.sponsoredCards(query, types, point, now)
-        : [];
+      buildContext.searchAfter === null ? await this.sponsoredCards(query, types, point, now) : [];
     const sponsoredIds = new Set(sponsored.map((card) => card.id));
 
     const organic = page
@@ -486,7 +484,6 @@ export class SearchService {
     if (decoded === null) return null;
     return decoded.f === fingerprintOf(query) ? decoded.a : null;
   }
-
 }
 
 function cursorFor(page: readonly SearchHit[], query: SearchQuery): string | null {
@@ -538,8 +535,15 @@ function stableStringify(value: unknown): string {
  * whether those filters are structural or catalogued.
  */
 function countFilters(query: SearchQuery): number {
-  const { q: _q, cursor: _cursor, limit: _limit, sort: _sort, types: _types, attributes, ...rest } =
-    query;
+  const {
+    q: _q,
+    cursor: _cursor,
+    limit: _limit,
+    sort: _sort,
+    types: _types,
+    attributes,
+    ...rest
+  } = query;
   return (
     Object.values(rest).filter((value) => value !== undefined).length +
     Object.keys(attributes ?? {}).length

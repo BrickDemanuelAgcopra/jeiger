@@ -690,7 +690,8 @@ const searchSettingsKeys = [
     // and seeding "restaurant, eatery" would ship editorial copy as behaviour.
     default: [],
     scope: 'global',
-    source: 'Feature map §5 ("synonyms"), §38 — the gate is documented, the list is an administrator’s',
+    source:
+      'Feature map §5 ("synonyms"), §38 — the gate is documented, the list is an administrator’s',
     description:
       'Solr-format synonym rules applied by the search analyzers. Changing them requires a reindex.',
   }),
@@ -708,7 +709,8 @@ const searchSettingsKeys = [
       maxExpansions: 50,
     },
     scope: 'global',
-    source: 'Feature map §5 ("typo tolerance"); values are OpenSearch’s documented defaults — ADR-028',
+    source:
+      'Feature map §5 ("typo tolerance"); values are OpenSearch’s documented defaults — ADR-028',
     description: 'Fuzzy-matching policy applied to free-text search terms at query time.',
   }),
   define({
@@ -722,7 +724,8 @@ const searchSettingsKeys = [
      */
     default: { business: true, product: true, group: true, event: true, people: false },
     scope: 'global',
-    source: 'Feature map §5 ("Index rules", "Search visibility toggles"); `people` per the P21 prompt',
+    source:
+      'Feature map §5 ("Index rules", "Search visibility toggles"); `people` per the P21 prompt',
     description: 'Which entity types the indexer maintains and search will return.',
   }),
   define({
@@ -730,7 +733,8 @@ const searchSettingsKeys = [
     schema: z.int().min(0).max(20),
     default: 3,
     scope: 'global',
-    source: 'Feature map §5 ("editorial featured results") — no number documented; ADR-028 working default',
+    source:
+      'Feature map §5 ("editorial featured results") — no number documented; ADR-028 working default',
     description:
       'Editorial sponsored results pinned to the first page of a search. 0 disables pinning.',
   }),
@@ -755,7 +759,8 @@ const searchSettingsKeys = [
     // embedding width before the model that produces it has been chosen. P83.
     default: { enabled: false, dimension: null },
     scope: 'global',
-    source: 'PDD §11 (semantic search); ADR-004, ADR-028 — the switch ships, the dimension is P83’s',
+    source:
+      'PDD §11 (semantic search); ADR-004, ADR-028 — the switch ships, the dimension is P83’s',
     description:
       'Whether search indexes carry a knn_vector field for SRCH-2 hybrid scoring, and how wide it is.',
   }),

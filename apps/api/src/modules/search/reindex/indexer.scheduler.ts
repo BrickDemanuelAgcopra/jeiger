@@ -53,9 +53,7 @@ export class IndexerScheduler implements OnApplicationBootstrap {
           { name: INDEXER_JOBS.refreshOpenWindows },
         );
 
-      this.logger.log(
-        `open-window refresh scheduled "${OPEN_WINDOW_REFRESH_CRON}" (UTC)`,
-      );
+      this.logger.log(`open-window refresh scheduled "${OPEN_WINDOW_REFRESH_CRON}" (UTC)`);
     } catch (error) {
       this.logger.error(
         'could not register the open-window refresh; it will be retried on the next boot: ' +

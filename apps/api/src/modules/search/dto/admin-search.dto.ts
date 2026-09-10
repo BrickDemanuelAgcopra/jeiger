@@ -138,7 +138,8 @@ export class SearchVectorDto {
 export class UpdateSearchSettingsDto {
   @ApiPropertyOptional({
     type: [String],
-    description: 'Solr-format rules: `tea, chai` or `ny => new york`. Changing them needs a reindex.',
+    description:
+      'Solr-format rules: `tea, chai` or `ny => new york`. Changing them needs a reindex.',
   })
   @IsOptional()
   @IsArray()

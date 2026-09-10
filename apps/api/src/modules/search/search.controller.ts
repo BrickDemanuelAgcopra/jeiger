@@ -28,13 +28,7 @@
  * there, once.
  */
 
-import {
-  BadRequestException,
-  Controller,
-  Get,
-  Query,
-  Req,
-} from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { SearchFilterPanel, SearchResponse } from '@jeiger/contracts';
 

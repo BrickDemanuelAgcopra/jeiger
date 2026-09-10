@@ -33,7 +33,10 @@ import type { AttributeService } from '../../../src/modules/taxonomy/attributes/
 import type { CategoryService } from '../../../src/modules/taxonomy/categories/category.service.js';
 import type { SearchAnalyticsService } from '../../../src/modules/search/analytics/search-analytics.service.js';
 import type { FeaturedSlotService } from '../../../src/modules/search/featured/featured-slot.service.js';
-import type { SearchHit, SearchIndexService } from '../../../src/modules/search/index/search-index.service.js';
+import type {
+  SearchHit,
+  SearchIndexService,
+} from '../../../src/modules/search/index/search-index.service.js';
 import {
   fingerprintOf,
   SearchQueryRejectedError,

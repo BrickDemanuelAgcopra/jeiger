@@ -141,10 +141,7 @@ export function toResultCard(hit: SearchHit, context: CardContext): SearchResult
  * because "we do not know when this place is open" and "this place is shut" are
  * different things and only one of them should be printed on a card.
  */
-export function openStateOf(
-  source: Record<string, unknown>,
-  now: Date,
-): SearchOpenState | null {
+export function openStateOf(source: Record<string, unknown>, now: Date): SearchOpenState | null {
   const windows = ranges(source.openWindows);
   const closures = ranges(source.temporaryClosures);
   const permanentFrom = str(source.permanentlyClosedFrom);
@@ -159,9 +156,7 @@ export function openStateOf(
     return { state: 'closed_permanently', closesAt: null, opensAt: null };
   }
 
-  const open = windows.find(
-    (window) => Date.parse(window.gte) <= at && at < Date.parse(window.lt),
-  );
+  const open = windows.find((window) => Date.parse(window.gte) <= at && at < Date.parse(window.lt));
   if (open !== undefined) {
     return { state: 'open', closesAt: open.lt, opensAt: null };
   }
@@ -256,7 +251,9 @@ function num(value: unknown): number | null {
 }
 
 function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
 }
 
 function ranges(value: unknown): DateRangeValue[] {

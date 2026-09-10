@@ -96,7 +96,10 @@ export class FeaturedSlotService {
     return rows.map((row) => toSlot(row));
   }
 
-  async create(input: SearchFeaturedSlotWrite, actorId: string | null): Promise<SearchFeaturedSlot> {
+  async create(
+    input: SearchFeaturedSlotWrite,
+    actorId: string | null,
+  ): Promise<SearchFeaturedSlot> {
     const saved = await this.dataSource.transaction(async (manager) => {
       const row = manager.create(SearchFeaturedSlotRow, {
         entityType: input.entityType,

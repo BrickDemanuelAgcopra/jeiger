@@ -108,9 +108,11 @@ describe('the index mapping', () => {
   });
 
   it('maps opening hours as a range field, which is what makes open-now a term query', () => {
-    const properties = (buildMappings({ synonyms: [], vector }) as {
-      properties: Record<string, { type: string }>;
-    }).properties;
+    const properties = (
+      buildMappings({ synonyms: [], vector }) as {
+        properties: Record<string, { type: string }>;
+      }
+    ).properties;
 
     expect(properties.openWindows).toEqual({ type: 'date_range' });
     expect(properties.temporaryClosures).toEqual({ type: 'date_range' });
@@ -160,9 +162,9 @@ describe('the index mapping', () => {
     // OpenSearch's type. `dense_vector` is Elasticsearch's name and does not
     // exist on this cluster.
     expect(on.properties.embedding).toEqual({ type: 'knn_vector', dimension: 768 });
-    expect(buildSettings({ synonyms: [], vector: { enabled: true, dimension: 768 } })).toMatchObject(
-      { 'index.knn': true },
-    );
+    expect(
+      buildSettings({ synonyms: [], vector: { enabled: true, dimension: 768 } }),
+    ).toMatchObject({ 'index.knn': true });
   });
 });
 
@@ -247,9 +249,9 @@ describe('SearchCdcConsumer', () => {
       throw new Error('mapping rejected the document');
     };
 
-    await expect(consumer.onBusinessUpdated(envelope('business.updated', BUSINESS))).rejects.toThrow(
-      'mapping rejected',
-    );
+    await expect(
+      consumer.onBusinessUpdated(envelope('business.updated', BUSINESS)),
+    ).rejects.toThrow('mapping rejected');
   });
 
   it('subscribes to all five CDC streams, including the three with no publisher yet', async () => {

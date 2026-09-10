@@ -76,9 +76,7 @@ try {
     );
   }
 } catch (error) {
-  console.error(
-    `search:reindex failed: ${error instanceof Error ? error.message : String(error)}`,
-  );
+  console.error(`search:reindex failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 } finally {
   await context.close();

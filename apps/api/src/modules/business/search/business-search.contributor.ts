@@ -243,10 +243,12 @@ export class BusinessSearchContributor implements OnModuleInit {
   private async openingHours(
     row: BusinessRow,
     horizonDays: number,
-  ): Promise<Pick<
-    SearchDocument,
-    'openWindows' | 'openWindowsUntil' | 'temporaryClosures' | 'permanentlyClosedFrom'
-  >> {
+  ): Promise<
+    Pick<
+      SearchDocument,
+      'openWindows' | 'openWindowsUntil' | 'temporaryClosures' | 'permanentlyClosedFrom'
+    >
+  > {
     const { schedule, timezone } = await this.hours.scheduleOf(row);
 
     const closures = schedule.closures.filter((closure) => closure.kind === 'temporary');
@@ -276,9 +278,7 @@ export class BusinessSearchContributor implements OnModuleInit {
       // selects on. Null when nothing was expanded, so a listing with no hours
       // is not re-read every night for a schedule it does not have.
       openWindowsUntil:
-        windows.length === 0
-          ? null
-          : new Date(Date.now() + horizonDays * MS_PER_DAY).toISOString(),
+        windows.length === 0 ? null : new Date(Date.now() + horizonDays * MS_PER_DAY).toISOString(),
       ...shared,
     };
   }

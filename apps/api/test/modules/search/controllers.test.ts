@@ -163,10 +163,10 @@ describe('AdminSearchController', () => {
       } as unknown as AuditService,
     );
 
-    const accepted = await controller.reindex(
-      { id: ACTOR } as never,
-      { indexes: ['business'], reason: 'synonyms changed' },
-    );
+    const accepted = await controller.reindex({ id: ACTOR } as never, {
+      indexes: ['business'],
+      reason: 'synonyms changed',
+    });
 
     expect(order).toEqual(['audit', 'enqueue']);
     expect(accepted).toEqual({ jobId: 'job-1', indexes: ['business'] });

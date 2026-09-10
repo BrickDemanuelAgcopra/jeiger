@@ -218,11 +218,7 @@ export class ReindexService {
    * the run has a later `indexedAt` and survives, which is right — it is the
    * newest truth about that entity, newer than anything the walk read.
    */
-  private async sweep(
-    index: SearchEntityType,
-    runId: string,
-    startedAt: Date,
-  ): Promise<number> {
+  private async sweep(index: SearchEntityType, runId: string, startedAt: Date): Promise<number> {
     return this.index.removeStaleBefore(index, runId, startedAt);
   }
 }

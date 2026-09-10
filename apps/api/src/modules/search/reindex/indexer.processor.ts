@@ -74,7 +74,10 @@ export class IndexerProcessor extends JeigerWorkerHost<ReindexJob, IndexerJobRes
     }
 
     const requested = job.data.indexes;
-    if (requested !== undefined && requested.some((index) => !SEARCH_ENTITY_TYPES.includes(index))) {
+    if (
+      requested !== undefined &&
+      requested.some((index) => !SEARCH_ENTITY_TYPES.includes(index))
+    ) {
       throw new UnrecoverableError(`Reindex asked for an index that does not exist.`);
     }
 
