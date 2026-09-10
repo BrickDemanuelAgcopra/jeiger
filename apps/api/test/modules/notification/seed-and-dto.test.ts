@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ACCOUNT_COPY } from '../../../src/modules/notification/seed/account-copy.js';
 import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-copy.js';
+import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-copy.js';
 import {
   insertTemplateDefaults,
   SEED_LOCALE,
@@ -43,10 +44,10 @@ describe('templateDefaultRows', () => {
 
   it('enables exactly the templates that have copy, and no others', () => {
     // The rule is "copy ships with the prompt that fires the trigger": P09's ten
-    // Account keys, plus P19's `business.submission_verify` — the one non-Account
-    // trigger that code actually fires today. A key enabled with no copy would
-    // send blank messages; a key with copy left disabled would look pending and
-    // never arrive.
+    // Account keys, P19's `business.submission_verify` and P22's three Reviews &
+    // content keys — the triggers code actually fires today. A key enabled with
+    // no copy would send blank messages; a key with copy left disabled would
+    // look pending and never arrive.
     const enabled = rows.filter((candidate) => candidate.enabled);
     expect(new Set(enabled.map((candidate) => candidate.key))).toEqual(
       new Set(
@@ -108,9 +109,10 @@ describe('templateDefaultRows', () => {
 
 describe('the Account copy', () => {
   it('has an entry for every enabled seeded row', () => {
-    // `BUSINESS_COPY` is merged in beside it by the seeder: the invariant is
-    // "an enabled row has copy somewhere", not "the Account file has all of it".
-    const copy = { ...ACCOUNT_COPY, ...BUSINESS_COPY };
+    // `BUSINESS_COPY` and `CONTENT_COPY` are merged in beside it by the seeder:
+    // the invariant is "an enabled row has copy somewhere", not "the Account
+    // file has all of it".
+    const copy = { ...ACCOUNT_COPY, ...BUSINESS_COPY, ...CONTENT_COPY };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
     }
@@ -166,6 +168,54 @@ describe('the Account copy', () => {
     for (const { id, result } of rendered) {
       expect(result.body.length, id).toBeGreaterThan(0);
       expect(result.body, id).not.toContain('{{');
+    }
+  });
+
+  it('compiles the P22 content copy too, and keeps its non-email bodies plain', async () => {
+    // The same two properties the Account copy is held to, for the three keys
+    // P22 fires. An invalid MJML body would be seeded, enabled, and would fail
+    // at dispatch — long after anybody was looking at this file.
+    const values = {
+      siteName: 'JEIGER',
+      subject: 'Subject',
+      deepLink: 'https://jeiger.app/x',
+      deepLinkApp: 'jeiger://x',
+      unsubscribeUrl: '',
+      entityName: 'Blue Bottle',
+      reviewerName: 'Ada',
+      rating: '4/5',
+      reviewUrl: '/reviews/77777777-2222-4333-8444-555555555555',
+      inviterName: 'Ada',
+      collectionName: 'Weekend in Lisbon',
+      collectionUrl: '/collections/77777777-2222-4333-8444-555555555555',
+    };
+
+    const rendered = await Promise.all(
+      Object.entries(CONTENT_COPY).flatMap(([key, channels]) =>
+        Object.entries(channels).map(async ([channel, copy]) => {
+          expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+          return {
+            id: `${key}/${channel}`,
+            result: await renderBody(`${key}:${channel}:seed`, copy.body, values, channel),
+          };
+        }),
+      ),
+    );
+
+    for (const { id, result } of rendered) {
+      expect(result.body.length, id).toBeGreaterThan(0);
+      expect(result.body, id).not.toContain('{{');
+    }
+  });
+
+  it('gives every P22 deep link a site-relative path, never an absolute URL', () => {
+    // `buildDeepLinks` refuses anything that is not a safe path, and it refuses
+    // it at dispatch — which is a failed job rather than a message with a dead
+    // link, but only if the template was written this way in the first place.
+    for (const channels of Object.values(CONTENT_COPY)) {
+      for (const copy of Object.values(channels)) {
+        expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
+      }
     }
   });
 

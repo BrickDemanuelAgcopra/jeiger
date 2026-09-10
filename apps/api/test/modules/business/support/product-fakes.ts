@@ -25,6 +25,51 @@ export const MEDIA = 'cccccccc-2222-4333-8444-555555555555';
 export const OTHER_MEDIA = 'dddddddd-2222-4333-8444-555555555555';
 export const ACTOR = 'eeeeeeee-2222-4333-8444-555555555555';
 
+/**
+ * The whole principal `ProductActionService.record` now takes.
+ *
+ * P22 widened that parameter from a user id: the two card actions that *do*
+ * something go through `CONTENT_QUICK_ACTIONS`, whose methods end in a
+ * visibility question `ContentSubjectRegistry` answers about a viewer.
+ */
+export const ACTOR_PRINCIPAL = {
+  id: ACTOR,
+  userType: 'consumer',
+  status: 'active',
+  emailVerified: true,
+  phoneVerified: false,
+  sessionId: 'session-1',
+  roles: [],
+} as unknown as import('../../../../src/modules/identity/identity.types.js').Principal;
+
+/**
+ * A `CONTENT_QUICK_ACTIONS` that records what it was asked to do.
+ *
+ * Narrow in production too — two methods and no reads — so the double is the
+ * whole port. `refuse` makes the next call throw, which is how the "a refusal
+ * from content is not logged as a tap" test is written.
+ */
+export class FakeQuickActions {
+  readonly saved: { entityType: string; entityId: string; userId: string }[] = [];
+  readonly rated: { entityType: string; entityId: string; userId: string; rating: number }[] = [];
+  refuse: Error | undefined;
+
+  async save(principal: { id: string }, entityType: string, entityId: string): Promise<void> {
+    if (this.refuse) throw this.refuse;
+    this.saved.push({ entityType, entityId, userId: principal.id });
+  }
+
+  async rate(
+    principal: { id: string },
+    entityType: string,
+    entityId: string,
+    rating: number,
+  ): Promise<void> {
+    if (this.refuse) throw this.refuse;
+    this.rated.push({ entityType, entityId, userId: principal.id, rating });
+  }
+}
+
 /** A product with the defaults a fresh row has, overridable per test. */
 export function productRow(overrides: Partial<ProductRow> = {}): ProductRow {
   return {

@@ -97,6 +97,7 @@ function build(
     { assertPolicy: async () => undefined, hash: async () => '$argon2id$x' } as never,
     { open: async () => ({ sessionId: 's1', newDevice: false }) } as never,
     { build: async (user: { id: string }) => ({ user, tokens: {} }) } as never,
+    { registered: async () => undefined } as never,
   );
 
   return { service, start, verify, setVerifiedPhone, created, config };

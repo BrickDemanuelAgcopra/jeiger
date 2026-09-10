@@ -92,6 +92,10 @@ import {
 import { BusinessTeamController } from './business-team.controller.js';
 import { BusinessEvents } from './business.events.js';
 import { BusinessStore } from './business.store.js';
+import {
+  BusinessSubjectContributor,
+  ProductSubjectContributor,
+} from './content/business-subject.contributor.js';
 import { BusinessSearchContributor } from './search/business-search.contributor.js';
 import { ProductSearchContributor } from './search/product-search.contributor.js';
 import { BusinessesController } from './businesses.controller.js';
@@ -234,6 +238,16 @@ export class BusinessModule {
          */
         BusinessSearchContributor,
         ProductSearchContributor,
+        /*
+         * P22's two: `modules/content` may not read `businesses` or `products`
+         * either, and reviews and collections need two answers about both —
+         * "is it visible" and "may this person act as its owner". They register
+         * into `ContentSubjectRegistry` and are otherwise inert. An entity type
+         * nobody claims refuses every review and every save, so forgetting one
+         * is a 404 rather than a row nothing can answer for.
+         */
+        BusinessSubjectContributor,
+        ProductSubjectContributor,
         // Registered as a provider so `class-validator`'s container can resolve it,
         // as in `ConfigModule` and `FlagsModule`.
         IsTeamRoleKeyConstraint,

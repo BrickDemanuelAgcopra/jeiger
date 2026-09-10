@@ -4,17 +4,31 @@
  * "Card actions POST to `/products/:id/actions` with
  * `{type: like|wishlist|rate|gift|create_event}`; writes go to Cassandra
  * `product_action_log` and aggregate counters in Postgres via a debounced job."
- * This is that sentence, and the three parts of it are worth taking one at a
+ * This is that sentence, and the four parts of it are worth taking one at a
  * time.
  *
  * ## Recording an action is not performing it
  *
  * P20 owns the log and the counters. The *effects* belong to the modules that
- * own them and arrive later: a wishlist is a P22 collection, a rating is a P22
- * review, `create_event` is P23's pre-filled draft, and `gift` is P76's Stripe
+ * own them: `create_event` is P23's pre-filled draft and `gift` is P76's Stripe
  * flow — which is why `gift` is refused here by name rather than silently
  * logged, since logging a gift nobody can pay for would put a number on a
  * dashboard that means nothing.
+ *
+ * **P22 supplied the other two.** A `wishlist` is now a collection entry and a
+ * `rate` is now a review, both through `CONTENT_QUICK_ACTIONS` — a two-method
+ * port `modules/content` exports, so this module performs neither itself and
+ * reads none of its tables. The port is synchronous rather than an event
+ * because both can *refuse*: a wishlist tap that silently hit a collection
+ * limit would leave a filled heart on a card that was never saved, and a rating
+ * outside the configured scale has to be a 400 on the request that sent it.
+ *
+ * The effect runs **before** the log, and the ordering is the point. The log is
+ * the record of the tap and the collection or review row is the record of the
+ * effect; if the effect is refused there was no tap to record, and a counter
+ * that moved for an action the user was told had failed is a number that means
+ * nothing. A failure the *other* way — effect written, log lost — costs an
+ * engagement metric, which is the cheaper of the two.
  *
  * ## Two Cassandra tables, in one batch, and the second is not a convenience
  *
@@ -51,10 +65,14 @@
  *   is a control an attacker can arrange to be absent.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PRODUCT_STAT_FIELDS, type ProductAction, type ProductActionType } from '@jeiger/contracts';
 
 import { CassandraService } from '../../../infra/cassandra/cassandra.service.js';
+import {
+  CONTENT_QUICK_ACTIONS,
+  type ContentQuickActions,
+} from '../../content/quick-actions.port.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { InjectRedis } from '../../../infra/redis/redis.decorators.js';
 import type { RedisCounter } from '../../../infra/redis/redis.types.js';
@@ -66,6 +84,7 @@ import {
   PRODUCT_STATS_DEBOUNCE_MS,
 } from './product.constants.js';
 import { ProductService } from './product.service.js';
+import type { Principal } from '../../identity/identity.types.js';
 import type { ProductRow } from './entities/product.entity.js';
 
 /** A refusal the caller can act on. */
@@ -103,6 +122,7 @@ export class ProductActionService {
     private readonly config: ConfigStore,
     private readonly products: ProductService,
     private readonly businesses: BusinessService,
+    @Inject(CONTENT_QUICK_ACTIONS) private readonly content: ContentQuickActions,
   ) {}
 
   /**
@@ -116,7 +136,7 @@ export class ProductActionService {
   async record(
     productId: string,
     action: ProductAction,
-    userId: string,
+    principal: Principal,
     country: string | null,
   ): Promise<ProductActionResult> {
     const deferred = DEFERRED[action.type];
@@ -124,16 +144,45 @@ export class ProductActionService {
 
     const product = await this.products.getPublic(productId);
 
-    if (action.type === 'like') await this.chargeLike(userId);
+    if (action.type === 'like') await this.chargeLike(principal.id);
+
+    // Before the log — see the header. A refusal from `modules/content` (a full
+    // collection, a rating outside the scale, a listing this person manages)
+    // propagates to the caller unchanged, so the client can say what happened.
+    await this.perform(product, action, principal);
 
     const now = new Date();
     const day = utcDay(now);
 
-    await this.write(product, action, userId, country, now, day);
+    await this.write(product, action, principal.id, country, now, day);
     await this.scheduleRollup(productId, day);
 
     const url = action.type === 'visit' ? await this.visitUrl(product) : undefined;
     return { recorded: true, type: action.type, ...(url === undefined ? {} : { url }) };
+  }
+
+  /**
+   * The two actions that do something, through `modules/content`.
+   *
+   * Every other type falls through: `like`, `share` and `visit` are the log and
+   * the counters and nothing more, which is what `HOME-6` asks of them.
+   */
+  private async perform(
+    product: ProductRow,
+    action: ProductAction,
+    principal: Principal,
+  ): Promise<void> {
+    if (action.type === 'wishlist') {
+      await this.content.save(principal, 'product', product.id);
+      return;
+    }
+    if (action.type === 'rate') {
+      // `ProductActionSchema` has already refused a `rate` with no rating, and
+      // the controller applies it — this is the type narrowing, not a check.
+      /* c8 ignore next */
+      if (action.rating === undefined) return;
+      await this.content.rate(principal, 'product', product.id, action.rating);
+    }
   }
 
   /**

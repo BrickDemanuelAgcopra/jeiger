@@ -163,7 +163,11 @@ describe('set', () => {
 
   it('answers with the flag as it now stands', async () => {
     const { controller } = controllerWith();
-    const response = await controller.set(PRINCIPAL, { key: 'masonry_home_v2' }, { state: 'enabled' });
+    const response = await controller.set(
+      PRINCIPAL,
+      { key: 'masonry_home_v2' },
+      { state: 'enabled' },
+    );
 
     expect(response.key).toBe('masonry_home_v2');
   });

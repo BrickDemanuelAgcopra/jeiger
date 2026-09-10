@@ -207,6 +207,7 @@ async function build(
     users as never,
     { open: openSession } as never,
     { build: async (user: { id: string }) => ({ user, tokens: { sessionId: 's1' } }) } as never,
+    { registered: async () => undefined } as never,
   );
 
   return { service, identities, users, links, states, exchange, authorize, openSession, keys };

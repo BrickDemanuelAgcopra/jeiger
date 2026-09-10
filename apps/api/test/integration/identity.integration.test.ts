@@ -296,6 +296,7 @@ describe('identity', () => {
       passwordHasher,
       sessions,
       responses,
+      { registered: async () => undefined } as never,
     );
 
     const modes = new ModeEligibilityRegistry();
@@ -326,6 +327,7 @@ describe('identity', () => {
         sessions,
         responses,
         verification,
+        { registered: async () => undefined } as never,
       ),
       authentication: new AuthenticationService(
         dataSource.getRepository(UserCredential),

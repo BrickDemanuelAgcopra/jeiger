@@ -26,7 +26,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { toHttpException } from '../../../src/modules/identity/auth-error.mapper.js';
 import { AdminDataRequestsController } from '../../../src/modules/identity/account/admin-data-requests.controller.js';
-import { toAdminDataRequest, toDataRequest } from '../../../src/modules/identity/account/data-request.mapper.js';
+import {
+  toAdminDataRequest,
+  toDataRequest,
+} from '../../../src/modules/identity/account/data-request.mapper.js';
 import { MeAccountController } from '../../../src/modules/identity/account/me-account.controller.js';
 import { MeActivityController } from '../../../src/modules/identity/activity/me-activity.controller.js';
 import { MeMfaController } from '../../../src/modules/identity/mfa/me-mfa.controller.js';
@@ -279,15 +282,13 @@ describe('MeMfaController', () => {
     await controller.removePasskey(httpRequest, principal, { id: 'p' } as never);
     await controller.regenerateRecoveryCodes(httpRequest, principal);
 
-    expect(activity.record.mock.calls.map((call) => call[0].action)).toEqual(
-      [
-        'mfa_enabled',
-        'mfa_disabled',
-        'passkey_added',
-        'passkey_removed',
-        'recovery_codes_regenerated',
-      ],
-    );
+    expect(activity.record.mock.calls.map((call) => call[0].action)).toEqual([
+      'mfa_enabled',
+      'mfa_disabled',
+      'passkey_added',
+      'passkey_removed',
+      'recovery_codes_regenerated',
+    ]);
   });
 
   it('acts on the caller’s own account for every route', async () => {
@@ -400,9 +401,8 @@ describe('MfaController', () => {
 
   it('answers one 401 for every way an assertion can fail', async () => {
     const { controller, services } = build();
-    const { PasskeyVerificationError } = await import(
-      '../../../src/modules/identity/mfa/passkey.service.js'
-    );
+    const { PasskeyVerificationError } =
+      await import('../../../src/modules/identity/mfa/passkey.service.js');
     services.passkeys.verifyAssertion.mockRejectedValueOnce(
       new PasskeyVerificationError('unknown_credential'),
     );
@@ -522,10 +522,14 @@ describe('AdminDataRequestsController', () => {
 
   it('writes the audit row in the same transaction as the change', async () => {
     const { controller, repository, record } = build();
-    await controller.decide(principal, { id: REQUEST } as never, {
-      status: 'rejected',
-      note: 'not the account holder',
-    } as never);
+    await controller.decide(
+      principal,
+      { id: REQUEST } as never,
+      {
+        status: 'rejected',
+        note: 'not the account holder',
+      } as never,
+    );
 
     expect(repository.update).toHaveBeenCalled();
     // CLAUDE.md: every admin mutation audits *inside its own transaction*, so
@@ -549,10 +553,14 @@ describe('AdminDataRequestsController', () => {
     repository.findOne.mockResolvedValueOnce(null as never);
 
     await expect(
-      controller.decide(principal, { id: REQUEST } as never, {
-        status: 'completed',
-        note: 'done',
-      } as never),
+      controller.decide(
+        principal,
+        { id: REQUEST } as never,
+        {
+          status: 'completed',
+          note: 'done',
+        } as never,
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

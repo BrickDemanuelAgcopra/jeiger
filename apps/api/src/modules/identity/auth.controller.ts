@@ -26,7 +26,15 @@
  * registration does not.
  */
 
-import { BadRequestException, Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+} from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
@@ -60,11 +68,7 @@ import {
   SessionRevocationDto,
   VerifyEmailDto,
 } from './dto/auth.dto.js';
-import {
-  AccountRecoveryDto,
-  AccountRestoredDto,
-  RestoreAccountDto,
-} from './dto/account.dto.js';
+import { AccountRecoveryDto, AccountRestoredDto, RestoreAccountDto } from './dto/account.dto.js';
 import { LoginResultDto } from './dto/mfa.dto.js';
 import { DataRequestService } from './account/data-request.service.js';
 import { DeletionService } from './account/deletion.service.js';
@@ -328,7 +332,10 @@ export class AuthController {
     }
 
     const created = await this.requests.recordRecoveryRequest(
-      { ...(body.email === undefined ? {} : { email: body.email }), ...(body.phone === undefined ? {} : { phone: body.phone }) },
+      {
+        ...(body.email === undefined ? {} : { email: body.email }),
+        ...(body.phone === undefined ? {} : { phone: body.phone }),
+      },
       body.note,
       buildRequestContext(request),
     );

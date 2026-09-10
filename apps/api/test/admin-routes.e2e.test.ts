@@ -152,8 +152,10 @@ describe('the admin surface', () => {
         'AdminAttributeItemsController',
         'AdminAttributeOptionsController',
         'AdminCategoryEligibilityController',
+        'AdminCollectionsController',
         'AdminCatalogsController',
         'AdminProfileFieldsController',
+        'AdminReviewsController',
         // P17 · the media moderation queue.
         'AdminMediaController',
         // P18 · Users ▸ Elite/Recognitions.

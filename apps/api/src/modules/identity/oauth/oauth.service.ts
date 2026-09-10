@@ -52,6 +52,7 @@ import { DataSource } from 'typeorm';
 
 import { AuthResponseFactory } from '../auth-response.factory.js';
 import type { User } from '../entities/user.entity.js';
+import { IdentityEvents } from '../identity.events.js';
 import { OauthRejectedError, type RequestContext } from '../identity.types.js';
 import { SessionService } from '../session/session.service.js';
 import { UserStore } from '../user-store.service.js';
@@ -87,6 +88,7 @@ export class OauthService {
     private readonly users: UserStore,
     private readonly sessions: SessionService,
     private readonly responses: AuthResponseFactory,
+    private readonly events: IdentityEvents,
   ) {}
 
   /** Which providers a client should offer. Off is the shipped default. */
@@ -327,6 +329,8 @@ export class OauthService {
 
     // No password credential, deliberately: `PasswordService.reset` upserts one,
     // which is how such an account acquires a password if it ever wants one.
+    // After the transaction commits — see `identity.events.ts`.
+    await this.events.registered(user, 'social');
     this.logger.log(`created user ${user.id} from a ${identity.provider} sign-in`);
     return user;
   }

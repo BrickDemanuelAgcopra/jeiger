@@ -17,7 +17,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { UnrecoverableError } from 'bullmq';
 
 import { ExportSubjectMissingError } from '../../../src/modules/identity/account/account-export.service.js';
-import { ErasureScheduler, ERASURE_SCHEDULER_ID } from '../../../src/modules/identity/account/erasure-scheduler.js';
+import {
+  ErasureScheduler,
+  ERASURE_SCHEDULER_ID,
+} from '../../../src/modules/identity/account/erasure-scheduler.js';
 import { ERASURE_SWEEP_JOB } from '../../../src/modules/identity/account/erasure.jobs.js';
 import { DataExportProcessor } from '../../../src/modules/identity/account/processors/data-export.processor.js';
 import { FakeConfig } from './support/fakes.js';
@@ -27,9 +30,7 @@ const REQUEST = '77777777-2222-4333-8444-555555555555';
 
 const job = (data: unknown) => ({ name: 'build-export', data, attemptsMade: 0, opts: {} }) as never;
 
-const buildProcessor = (
-  options: { user?: unknown; buildFails?: Error } = {},
-) => {
+const buildProcessor = (options: { user?: unknown; buildFails?: Error } = {}) => {
   const putObject = vi.fn(async (_bucket: string, _key: string) => {});
   const markStatus = vi.fn(async (_id: string, _status: string) => {});
   const markFailed = vi.fn(async (_id: string, _reason: string) => {});
@@ -49,8 +50,7 @@ const buildProcessor = (
     { markStatus, markFailed, publishExport } as never,
     { putObject } as never,
     {
-      findById: async () =>
-        'user' in options ? options.user : { id: USER, country: 'CA' },
+      findById: async () => ('user' in options ? options.user : { id: USER, country: 'CA' }),
     } as never,
     { sendExportReady } as never,
     new FakeConfig() as never,

@@ -28,6 +28,7 @@
  */
 
 import { z } from 'zod';
+import type { ContentCatalog } from './content-catalogs.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /**
@@ -116,8 +117,14 @@ export const REVIEW_FEEDBACK_KINDS = ['liked', 'went_wrong'] as const;
 export const ReviewFeedbackKindSchema = z.enum(REVIEW_FEEDBACK_KINDS);
 export type ReviewFeedbackKind = z.infer<typeof ReviewFeedbackKindSchema>;
 
-/** The catalogue each kind reads. Keeps the two names in one place. */
-export const REVIEW_FEEDBACK_CATALOGS: Readonly<Record<ReviewFeedbackKind, string>> = {
+/**
+ * The catalogue each kind reads. Keeps the two names in one place.
+ *
+ * Typed as `ContentCatalog`, so a kind whose catalogue is not in
+ * `CONTENT_CATALOGS` is a compile error rather than a tag an administrator
+ * could never define a vocabulary for.
+ */
+export const REVIEW_FEEDBACK_CATALOGS: Readonly<Record<ReviewFeedbackKind, ContentCatalog>> = {
   liked: 'review_liked',
   went_wrong: 'review_went_wrong',
 };

@@ -31,8 +31,24 @@ import {
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { SearchFeaturedSlotRow } from '../../modules/search/entities/search-featured-slot.entity.js';
 import { SearchQueryStatRow } from '../../modules/search/entities/search-query-stat.entity.js';
+import { CollectionEditorialSlotRow } from '../../modules/content/collections/entities/collection-editorial-slot.entity.js';
+import { CollectionItemRow } from '../../modules/content/collections/entities/collection-item.entity.js';
+import {
+  CollectionCollaboratorRow,
+  CollectionFollowRow,
+} from '../../modules/content/collections/entities/collection-membership.entity.js';
+import { CollectionReportRow } from '../../modules/content/collections/entities/collection-report.entity.js';
+import { CollectionRow } from '../../modules/content/collections/entities/collection.entity.js';
 import { MediaReportRow } from '../../modules/content/media/entities/media-report.entity.js';
 import { MediaRow } from '../../modules/content/media/entities/media.entity.js';
+import { ReviewAggregateRow } from '../../modules/content/reviews/entities/review-aggregate.entity.js';
+import { ReviewReportRow } from '../../modules/content/reviews/entities/review-report.entity.js';
+import {
+  ReviewFeedbackRow,
+  ReviewReplyRow,
+  ReviewVoteRow,
+} from '../../modules/content/reviews/entities/review-thread.entity.js';
+import { ReviewRow } from '../../modules/content/reviews/entities/review.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
@@ -123,6 +139,18 @@ export const ENTITIES = [
   CatalogItemRow,
   MediaRow,
   MediaReportRow,
+  CollectionRow,
+  CollectionItemRow,
+  CollectionCollaboratorRow,
+  CollectionFollowRow,
+  CollectionReportRow,
+  CollectionEditorialSlotRow,
+  ReviewRow,
+  ReviewReplyRow,
+  ReviewVoteRow,
+  ReviewFeedbackRow,
+  ReviewReportRow,
+  ReviewAggregateRow,
   BusinessRow,
   BusinessCategoryRow,
   BusinessAttributeValueRow,

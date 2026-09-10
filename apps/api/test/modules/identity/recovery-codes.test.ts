@@ -71,9 +71,7 @@ class FakeRecoveryRepository {
       execute: async (): Promise<{ affected: number }> => {
         const row = this.rows.find(
           (candidate) =>
-            candidate.userId === userId &&
-            candidate.codeHash === hash &&
-            candidate.usedAt === null,
+            candidate.userId === userId && candidate.codeHash === hash && candidate.usedAt === null,
         );
         if (row === undefined) return { affected: 0 };
         Object.assign(row, values);
@@ -90,8 +88,7 @@ class FakeDataSource {
 
   async transaction<T>(work: (manager: unknown) => Promise<T>): Promise<T> {
     return work({
-      delete: async (_entity: unknown, where: { userId: string }) =>
-        this.repository.delete(where),
+      delete: async (_entity: unknown, where: { userId: string }) => this.repository.delete(where),
       insert: async (_entity: unknown, rows: { userId: string; codeHash: string }[]) => {
         for (const row of rows) {
           this.repository.rows.push(

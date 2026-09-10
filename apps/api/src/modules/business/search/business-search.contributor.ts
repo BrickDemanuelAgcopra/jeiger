@@ -51,14 +51,20 @@
  * that takes a day.
  */
 
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   buildAttributeValues,
+  EMPTY_AGGREGATE,
   openingWindows,
   type Category,
   type SearchAttributeValues,
+  type VisibleAggregate,
 } from '@jeiger/contracts';
 
+import {
+  REVIEW_AGGREGATE_LOOKUP,
+  type ReviewAggregateLookup,
+} from '../../content/reviews/review-aggregate.port.js';
 import { SearchDocumentRegistry } from '../../search/index/document-source.registry.js';
 import type {
   DateRangeValue,
@@ -97,6 +103,7 @@ export class BusinessSearchContributor implements OnModuleInit {
     private readonly attributes: AttributeService,
     private readonly locations: LocationService,
     private readonly config: ConfigStore,
+    @Inject(REVIEW_AGGREGATE_LOOKUP) private readonly reviews: ReviewAggregateLookup,
   ) {}
 
   onModuleInit(): void {
@@ -132,6 +139,12 @@ export class BusinessSearchContributor implements OnModuleInit {
     const categoryById = await this.categoryLookup(categoryLinks.map((link) => link.categoryId));
     const places = await this.placeLookup(live.map(({ row }) => row.locationId));
     const badgesFor = await this.badges.badgesForMany(live.map(({ row }) => row));
+    // P22 filled the two fields P21 shipped empty. One batched read per page,
+    // with `review.min_reviews_for_display` already applied by the port — the
+    // threshold is `REV-1`'s rule and lives with the reviews, so `minRating`
+    // and the rating sort cannot accidentally rank by an average the card is
+    // withholding.
+    const ratings = await this.reviews.aggregatesFor('business', liveIds);
 
     const documents = new Map<string, SearchDocument>();
     for (const [position, entry] of live.entries()) {
@@ -152,6 +165,7 @@ export class BusinessSearchContributor implements OnModuleInit {
           ),
           place: places.get(entry.row.locationId ?? '') ?? { path: [], region: null, city: null },
           badges: badgesFor[position] ?? [],
+          rating: ratings.get(entry.row.id) ?? EMPTY_AGGREGATE,
           horizonDays,
         }),
       );
@@ -169,6 +183,7 @@ export class BusinessSearchContributor implements OnModuleInit {
     attributes: SearchAttributeValues;
     place: PlaceContext;
     badges: string[];
+    rating: VisibleAggregate;
     horizonDays: number;
   }): Promise<SearchDocument> {
     const { row } = input;
@@ -214,10 +229,12 @@ export class BusinessSearchContributor implements OnModuleInit {
       badges: input.badges,
       highlights: row.highlights,
 
-      // P22's aggregates. Present and unfilled, because the field has to exist
-      // before `minRating` and the rating sort can be written at all.
-      rating: null,
-      reviewCount: 0,
+      // `REV-1`'s aggregate, with the display threshold already applied:
+      // `rating` is null on a listing with too few reviews to average, and
+      // `reviewCount` is the honest number either way. Filtering and sorting on
+      // a number the card is withholding would rank by something nobody can see.
+      rating: input.rating.rating,
+      reviewCount: input.rating.reviewCount,
 
       attributes: input.attributes,
 

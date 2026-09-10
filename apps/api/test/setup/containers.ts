@@ -208,12 +208,10 @@ async function createBuckets(endpoint: string): Promise<void> {
 
   try {
     for (const bucket of [TEST_S3.privateBucket, TEST_S3.publicBucket]) {
-      await client
-        .send(new CreateBucketCommand({ Bucket: bucket }))
-        .catch((error: unknown) => {
-          const name = (error as { name?: string }).name;
-          if (name !== 'BucketAlreadyOwnedByYou' && name !== 'BucketAlreadyExists') throw error;
-        });
+      await client.send(new CreateBucketCommand({ Bucket: bucket })).catch((error: unknown) => {
+        const name = (error as { name?: string }).name;
+        if (name !== 'BucketAlreadyOwnedByYou' && name !== 'BucketAlreadyExists') throw error;
+      });
     }
   } finally {
     client.destroy();

@@ -25,6 +25,12 @@
  * `@Requires('event.create.meetup' | 'event.create.date')`. Recording that
  * somebody tapped the menu item is not creating an event, and gating the tap
  * would hide the upsell that the deny response exists to show.
+ *
+ * **P22 gave `wishlist` and `rate` effects**, through a port `modules/content`
+ * exports — so this route can now answer 403 for a full collection or 400 for a
+ * rating outside the configured scale. Neither is an entitlement denial, and
+ * neither needs a `@Requires`: `collection.max_items` and
+ * `review.rating_scale_max` are config rows, not plan capabilities.
  */
 
 import {
@@ -151,11 +157,12 @@ export class ProductsController {
   /**
    * `POST /products/:productId/actions` — PDD §7 step 4.
    *
-   * Records the action in Cassandra and schedules the debounced roll-up. It
-   * does **not** perform the effect: a wishlist is a P22 collection, a rating a
-   * P22 review, `create_event` a P23 draft and `gift` a P76 payment. `gift` is
-   * refused by name rather than logged, because a counter for a gift nobody can
-   * pay for is a number that means nothing.
+   * Records the action in Cassandra, schedules the debounced roll-up, and — for
+   * `wishlist` and `rate` — performs the effect through `modules/content`: a
+   * collection entry and a review. `create_event` is still P23's draft and
+   * `gift` is still P76's payment; `gift` is refused by name rather than
+   * logged, because a counter for a gift nobody can pay for is a number that
+   * means nothing.
    *
    * A `visit` answers with the moderated URL rather than redirecting to it, so
    * the client chooses how to open it and this endpoint never becomes an open
@@ -192,12 +199,7 @@ export class ProductsController {
     }
 
     return translate(async () =>
-      this.actions.record(
-        params.productId,
-        parsed.data,
-        principal.id,
-        request.geo?.country ?? null,
-      ),
+      this.actions.record(params.productId, parsed.data, principal, request.geo?.country ?? null),
     );
   }
 }

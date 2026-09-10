@@ -30,6 +30,8 @@ import { PRODUCT_STATS_DEBOUNCE_MS } from '../../../src/modules/business/product
 import { BUSINESS, businessRow, fakeConfig, fakeDataSource } from './support/fakes.js';
 import {
   ACTOR,
+  ACTOR_PRINCIPAL,
+  FakeQuickActions,
   FakeCassandra,
   FakeProductStore,
   FakeQueue,
@@ -66,6 +68,7 @@ function build(configOverrides: Record<string, unknown> = {}) {
   const queue = new FakeQueue();
   const redis = new FakeRedisCounter();
   const businesses = new FakeBusinesses();
+  const content = new FakeQuickActions();
   const actions = new ProductActionService(
     cassandra as never,
     queue as never,
@@ -73,8 +76,9 @@ function build(configOverrides: Record<string, unknown> = {}) {
     fakeConfig(configOverrides),
     new FakeProducts(store) as never,
     businesses as never,
+    content as never,
   );
-  return { store, cassandra, queue, redis, businesses, actions };
+  return { store, cassandra, queue, redis, businesses, actions, content };
 }
 
 /** The roll-up worker, with a `QueueService` narrowed to the dead-letter call. */
@@ -102,7 +106,7 @@ describe('the action log', () => {
     const { actions, store, cassandra } = build();
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'like' }, ACTOR, 'GB');
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, 'GB');
 
     expect(cassandra.batches).toHaveLength(1);
     const [batch] = cassandra.batches;
@@ -115,7 +119,7 @@ describe('the action log', () => {
     const { actions, store, cassandra } = build();
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'rate', rating: 4 }, ACTOR, 'GB');
+    await actions.record(product.id, { type: 'rate', rating: 4 }, ACTOR_PRINCIPAL, 'GB');
 
     const [batch] = cassandra.batches;
     for (const statement of batch ?? []) {
@@ -130,7 +134,7 @@ describe('the action log', () => {
     const { actions, store, cassandra } = build();
     const product = liveProduct(store, { categoryId: 'category-1' });
 
-    await actions.record(product.id, { type: 'share' }, ACTOR, 'GB');
+    await actions.record(product.id, { type: 'share' }, ACTOR_PRINCIPAL, 'GB');
 
     const params = cassandra.batches[0]?.[0]?.params ?? [];
     expect(params).toContain(BUSINESS);
@@ -144,7 +148,7 @@ describe('the action log', () => {
     const { actions, store, cassandra } = build();
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
     expect(cassandra.batches[0]?.[0]?.query).toContain('now()');
   });
@@ -153,14 +157,18 @@ describe('the action log', () => {
     const { actions, store } = build();
     store.put(productRow({ id: 'draft', businessId: BUSINESS, status: 'draft' }));
 
-    await expect(actions.record('draft', { type: 'like' }, ACTOR, null)).rejects.toThrow();
+    await expect(
+      actions.record('draft', { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).rejects.toThrow();
   });
 
   it('refuses `gift` by name rather than logging a number nobody can pay for', async () => {
     const { actions, store, cassandra } = build();
     const product = liveProduct(store);
 
-    await expect(actions.record(product.id, { type: 'gift' }, ACTOR, null)).rejects.toMatchObject({
+    await expect(
+      actions.record(product.id, { type: 'gift' }, ACTOR_PRINCIPAL, null),
+    ).rejects.toMatchObject({
       reason: 'not_yet',
     });
     expect(cassandra.batches).toHaveLength(0);
@@ -173,7 +181,9 @@ describe('the action log', () => {
     const product = liveProduct(store);
     cassandra.failing = true;
 
-    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).rejects.toThrow();
+    await expect(
+      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).rejects.toThrow();
   });
 });
 
@@ -182,7 +192,7 @@ describe('the debounce', () => {
     const { actions, store, queue } = build();
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
     expect(queue.jobs).toHaveLength(1);
     expect(queue.jobs[0]).toMatchObject({
@@ -201,7 +211,7 @@ describe('the debounce', () => {
 
     for (let index = 0; index < 50; index += 1) {
       // oxlint-disable-next-line no-await-in-loop -- a burst is sequential here on purpose
-      await actions.record(product.id, { type: 'like' }, ACTOR, null);
+      await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
     }
 
     expect(queue.jobs).toHaveLength(1);
@@ -211,9 +221,9 @@ describe('the debounce', () => {
     const { actions, store, queue } = build();
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
     queue.drain(); // what running the delayed job does to its id
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
     expect(queue.jobs).toHaveLength(2);
   });
@@ -223,8 +233,8 @@ describe('the debounce', () => {
     const first = liveProduct(store, { id: 'first' });
     const second = liveProduct(store, { id: 'second', slug: 'second' });
 
-    await actions.record(first.id, { type: 'like' }, ACTOR, null);
-    await actions.record(second.id, { type: 'like' }, ACTOR, null);
+    await actions.record(first.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    await actions.record(second.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
     expect(queue.jobs).toHaveLength(2);
   });
@@ -236,7 +246,9 @@ describe('the debounce', () => {
     const product = liveProduct(store);
     queue.failing = true;
 
-    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).resolves.toMatchObject({
+    await expect(
+      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).resolves.toMatchObject({
       recorded: true,
     });
     expect(cassandra.batches).toHaveLength(1);
@@ -248,8 +260,10 @@ describe('the daily like ceiling', () => {
     const { actions, store } = build({ 'product.likes_per_user_per_day': 2 });
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
-    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).resolves.toMatchObject({
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    await expect(
+      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).resolves.toMatchObject({
       recorded: true,
     });
   });
@@ -258,10 +272,12 @@ describe('the daily like ceiling', () => {
     const { actions, store } = build({ 'product.likes_per_user_per_day': 2 });
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
-    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).rejects.toMatchObject({
+    await expect(
+      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).rejects.toMatchObject({
       reason: 'rate_limited',
     });
   });
@@ -271,9 +287,11 @@ describe('the daily like ceiling', () => {
     const first = liveProduct(store, { id: 'first' });
     const second = liveProduct(store, { id: 'second', slug: 'second' });
 
-    await actions.record(first.id, { type: 'like' }, ACTOR, null);
+    await actions.record(first.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
-    await expect(actions.record(second.id, { type: 'like' }, ACTOR, null)).rejects.toMatchObject({
+    await expect(
+      actions.record(second.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).rejects.toMatchObject({
       reason: 'rate_limited',
     });
   });
@@ -284,10 +302,12 @@ describe('the daily like ceiling', () => {
 
     for (const type of ['wishlist', 'share', 'create_event'] as const) {
       // oxlint-disable-next-line no-await-in-loop -- one at a time, to charge each
-      await actions.record(product.id, { type }, ACTOR, null);
+      await actions.record(product.id, { type }, ACTOR_PRINCIPAL, null);
     }
 
-    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).resolves.toMatchObject({
+    await expect(
+      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).resolves.toMatchObject({
       recorded: true,
     });
   });
@@ -296,7 +316,7 @@ describe('the daily like ceiling', () => {
     const { actions, store, redis } = build();
     const product = liveProduct(store);
 
-    await actions.record(product.id, { type: 'like' }, ACTOR, null);
+    await actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null);
 
     expect([...redis.expiries.values()][0]).toBeGreaterThan(24 * 60 * 60);
   });
@@ -308,7 +328,9 @@ describe('the daily like ceiling', () => {
     const product = liveProduct(store);
     redis.failing = true;
 
-    await expect(actions.record(product.id, { type: 'like' }, ACTOR, null)).rejects.toMatchObject({
+    await expect(
+      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, null),
+    ).rejects.toMatchObject({
       reason: 'rate_limited',
     });
     expect(cassandra.batches).toHaveLength(0);
@@ -320,29 +342,29 @@ describe('Visit Site', () => {
     const { actions, store } = build();
     const product = liveProduct(store, { url: 'https://shop.test/mug' });
 
-    await expect(actions.record(product.id, { type: 'visit' }, ACTOR, null)).resolves.toMatchObject(
-      {
-        url: 'https://shop.test/mug',
-      },
-    );
+    await expect(
+      actions.record(product.id, { type: 'visit' }, ACTOR_PRINCIPAL, null),
+    ).resolves.toMatchObject({
+      url: 'https://shop.test/mug',
+    });
   });
 
   it('falls back to the listing’s website', async () => {
     const { actions, store } = build();
     const product = liveProduct(store, { url: null });
 
-    await expect(actions.record(product.id, { type: 'visit' }, ACTOR, null)).resolves.toMatchObject(
-      {
-        url: 'https://joes.test',
-      },
-    );
+    await expect(
+      actions.record(product.id, { type: 'visit' }, ACTOR_PRINCIPAL, null),
+    ).resolves.toMatchObject({
+      url: 'https://joes.test',
+    });
   });
 
   it('records the click before it answers', async () => {
     const { actions, store, cassandra } = build();
     const product = liveProduct(store, { url: 'https://shop.test/mug' });
 
-    await actions.record(product.id, { type: 'visit' }, ACTOR, null);
+    await actions.record(product.id, { type: 'visit' }, ACTOR_PRINCIPAL, null);
 
     expect(cassandra.batches).toHaveLength(1);
   });
@@ -352,7 +374,9 @@ describe('Visit Site', () => {
     businesses.listing = { ...businesses.listing, website: null } as never;
     const product = liveProduct(store, { url: null });
 
-    await expect(actions.record(product.id, { type: 'visit' }, ACTOR, null)).rejects.toMatchObject({
+    await expect(
+      actions.record(product.id, { type: 'visit' }, ACTOR_PRINCIPAL, null),
+    ).rejects.toMatchObject({
       reason: 'no_url',
     });
   });

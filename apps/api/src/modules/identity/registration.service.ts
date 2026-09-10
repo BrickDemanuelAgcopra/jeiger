@@ -24,6 +24,7 @@ import type { AuthSessionResponse } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 
 import { AuthResponseFactory } from './auth-response.factory.js';
+import { IdentityEvents } from './identity.events.js';
 import { PasswordHasher } from './crypto/password-hasher.js';
 import { UserCredential } from './entities/user-credential.entity.js';
 import { EmailVerificationService } from './email-verification.service.js';
@@ -52,6 +53,7 @@ export class RegistrationService {
     private readonly sessions: SessionService,
     private readonly responses: AuthResponseFactory,
     private readonly verification: EmailVerificationService,
+    private readonly events: IdentityEvents,
   ) {}
 
   async register(input: RegistrationInput, context: RequestContext): Promise<AuthSessionResponse> {
@@ -86,6 +88,10 @@ export class RegistrationService {
 
     const session = await this.sessions.open(user.id, context);
     await this.verification.send(user);
+    // After the transaction commits, for the reason `identity.events.ts`
+    // records: an event announcing a user that rolled back is worse than a
+    // missing one. Fire-and-forget, like the verification email above it.
+    await this.events.registered(user, 'email');
 
     this.logger.log(`registered user ${user.id}`);
     return this.responses.build(user, session);

@@ -2,8 +2,9 @@
  * `modules/content` — reviews, media, collections and Q&A (PDD §4, `REV-*`,
  * `MED-*`, `COL-*`, `QA-*`).
  *
- * **Opened by P17 with one slice: the media pipeline (`MED-1`).** P22 adds
- * collections and reviews, P85 replaces the moderation pass with AI detectors.
+ * **Opened by P17 with one slice: the media pipeline (`MED-1`).** P22 added
+ * collections (`COL-1`) and reviews (`REV-1`); P85 replaces the moderation pass
+ * with AI detectors and builds `REV-2`'s recommendation, and P83 owns `QA-*`.
  *
  * `@Global()`, and for exactly one reason: `MediaOwnerRegistry`. Every module
  * that owns an entity with a gallery — `profile` (P18), `business` (P19),
@@ -18,12 +19,22 @@
  * `PROF-5`. `ProfileMediaOwnerContributor` now lives in `modules/profile` and
  * asks its own rules.
  *
- * Two things are exported and no more: that registry, and `MEDIA_LOOKUP` — a
- * two-method port over `MediaStore` so P18 can ask whether a profile has a
- * photo, and whether a media id is the answerer's own, without this module
- * exporting its store. A module that
- * wants to *attach* media does it over HTTP, never by injecting
- * `MediaService`.
+ * P22 gives it a second reason of the same shape: **`ContentSubjectRegistry`**,
+ * which every module owning a reviewable or savable entity registers into.
+ *
+ * Five things are exported and no more, and every one of them is a narrow port
+ * or a registry — never a store or a service:
+ *
+ * | Export | Asked by | Answers |
+ * | --- | --- | --- |
+ * | `MediaOwnerRegistry` | the module that owns a gallery | who may upload, who may look |
+ * | `MEDIA_LOOKUP` | P18, P20 | how many media an entity has, and which ids |
+ * | `ContentSubjectRegistry` | the module that owns a reviewable entity | is it visible, may this person act as its owner |
+ * | `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors | the rating a card shows, threshold applied |
+ * | `CONTENT_QUICK_ACTIONS` | P20's card actions | save this, rate this |
+ *
+ * A module that wants to *attach* media, *write* a review or *edit* a
+ * collection does it over HTTP, never by injecting a service from here.
  *
  * `forRoot({ processors })` is the `api-core` / `api-worker` split, the same
  * shape `GeoModule` and `IdentityModule` use. `BullModule.registerQueue` is
@@ -72,6 +83,41 @@ import {
 } from './media/moderation/rules-only.pass.js';
 import { MediaOwnerRegistry } from './media/owners/media-owner.registry.js';
 import { MediaPublicationService } from './media/publication.service.js';
+import { AdminCollectionsController } from './collections/admin-collections.controller.js';
+import { CollectionDataRightsContributor } from './collections/collection-data-rights.contributor.js';
+import { CollectionDefaultsService } from './collections/collection-defaults.service.js';
+import { CollectionEvents } from './collections/collection.events.js';
+import { CollectionService } from './collections/collection.service.js';
+import { CollectionStore } from './collections/collection.store.js';
+import { CollectionsController } from './collections/collections.controller.js';
+import { CollectionEditorialSlotRow } from './collections/entities/collection-editorial-slot.entity.js';
+import { CollectionItemRow } from './collections/entities/collection-item.entity.js';
+import {
+  CollectionCollaboratorRow,
+  CollectionFollowRow,
+} from './collections/entities/collection-membership.entity.js';
+import { CollectionReportRow } from './collections/entities/collection-report.entity.js';
+import { CollectionRow } from './collections/entities/collection.entity.js';
+import { CONTENT_QUICK_ACTIONS } from './quick-actions.port.js';
+import { QuickActionsService } from './quick-actions.service.js';
+import { AdminReviewsController } from './reviews/admin-reviews.controller.js';
+import { ReviewAggregateRow } from './reviews/entities/review-aggregate.entity.js';
+import { ReviewReportRow } from './reviews/entities/review-report.entity.js';
+import {
+  ReviewFeedbackRow,
+  ReviewReplyRow,
+  ReviewVoteRow,
+} from './reviews/entities/review-thread.entity.js';
+import { ReviewRow } from './reviews/entities/review.entity.js';
+import { REVIEW_AGGREGATE_LOOKUP } from './reviews/review-aggregate.port.js';
+import { ReviewAggregateService } from './reviews/review-aggregate.service.js';
+import { ReviewDataRightsContributor } from './reviews/review-data-rights.contributor.js';
+import { ReviewMediaOwnerContributor } from './reviews/review-media-owner.contributor.js';
+import { ReviewEvents } from './reviews/review.events.js';
+import { ReviewService } from './reviews/review.service.js';
+import { ReviewStore } from './reviews/review.store.js';
+import { ReviewsController } from './reviews/reviews.controller.js';
+import { ContentSubjectRegistry } from './subjects/content-subject.registry.js';
 import { MediaProcessor } from './media/transcode/media.processor.js';
 import { TranscodeService } from './media/transcode/transcode.service.js';
 import { VIDEO_PROBE, VIDEO_TRANSCODER } from './media/transcode/transcode.tokens.js';
@@ -98,7 +144,22 @@ export class ContentModule {
     return {
       module: ContentModule,
       imports: [
-        TypeOrmModule.forFeature([MediaRow, MediaReportRow]),
+        TypeOrmModule.forFeature([
+          MediaRow,
+          MediaReportRow,
+          CollectionRow,
+          CollectionItemRow,
+          CollectionCollaboratorRow,
+          CollectionFollowRow,
+          CollectionReportRow,
+          CollectionEditorialSlotRow,
+          ReviewRow,
+          ReviewReplyRow,
+          ReviewVoteRow,
+          ReviewFeedbackRow,
+          ReviewReportRow,
+          ReviewAggregateRow,
+        ]),
         MulterModule.registerAsync({
           imports: [EnvModule],
           inject: [EnvService],
@@ -111,7 +172,15 @@ export class ContentModule {
         }),
         ...(options.processors ? [BullModule.registerQueue({ name: MEDIA_QUEUE })] : []),
       ],
-      controllers: [MediaController, GalleryController, AdminMediaController],
+      controllers: [
+        MediaController,
+        GalleryController,
+        AdminMediaController,
+        CollectionsController,
+        AdminCollectionsController,
+        ReviewsController,
+        AdminReviewsController,
+      ],
       providers: [
         MediaStore,
         MediaOwnerRegistry,
@@ -135,9 +204,43 @@ export class ContentModule {
         { provide: MEDIA_LOOKUP, useExisting: MediaStore },
         { provide: VIDEO_PROBE, useClass: FfprobeVideoProbe },
         { provide: VIDEO_TRANSCODER, useClass: FfmpegVideoTranscoder },
+
+        // P22 · `COL-1`, `REV-1`.
+        ContentSubjectRegistry,
+        CollectionStore,
+        CollectionEvents,
+        CollectionService,
+        // Carries `@OnDomainEvent('user.registered')`. Present in every process
+        // that runs the graph, which is what makes the two default collections
+        // exist for an account that never opens the tab.
+        CollectionDefaultsService,
+        CollectionDataRightsContributor,
+        ReviewStore,
+        ReviewEvents,
+        ReviewAggregateService,
+        ReviewService,
+        ReviewDataRightsContributor,
+        // Claims `MEDIA_OWNER_TYPES`' `review`, which has denied every upload
+        // since P17 because nobody had.
+        ReviewMediaOwnerContributor,
+        QuickActionsService,
+        { provide: REVIEW_AGGREGATE_LOOKUP, useExisting: ReviewAggregateService },
+        { provide: CONTENT_QUICK_ACTIONS, useExisting: QuickActionsService },
+
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [MediaOwnerRegistry, MEDIA_LOOKUP],
+      exports: [
+        MediaOwnerRegistry,
+        MEDIA_LOOKUP,
+        // P22's two seams. `ContentSubjectRegistry` is the one every module
+        // that owns a reviewable or savable entity registers into; the other
+        // two are narrow read/write ports, the `MEDIA_LOOKUP` shape. Nothing
+        // else leaves this module — a module that wants to *write* a review
+        // does it over HTTP.
+        ContentSubjectRegistry,
+        REVIEW_AGGREGATE_LOOKUP,
+        CONTENT_QUICK_ACTIONS,
+      ],
     };
   }
 }

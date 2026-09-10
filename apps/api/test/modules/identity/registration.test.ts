@@ -72,6 +72,10 @@ const gateOnly = (config: FakeConfig): RegistrationService =>
     { open: unreachable } as never,
     { build: unreachable } as never,
     { send: unreachable } as never,
+    // `IdentityEvents` is fire-and-forget; these tests are about the three
+    // availability config rows. `identity-events.test.ts` is where the publish
+    // itself is asserted.
+    { registered: () => Promise.resolve() } as never,
   );
 
 const attempt = async (
@@ -296,6 +300,7 @@ describe('the audience a registration produces', () => {
       { open: () => Promise.resolve({ sessionId: 's1', newDevice: false }) } as never,
       { build: () => Promise.resolve({}) } as never,
       { send: () => Promise.resolve() } as never,
+      { registered: () => Promise.resolve() } as never,
     );
 
     await service.register(

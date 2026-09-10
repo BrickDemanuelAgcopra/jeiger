@@ -1,0 +1,362 @@
+/**
+ * Request and response shapes for the reviews surface (`REV-1`).
+ *
+ * Four things are absent from every request DTO and each absence is a decision:
+ *
+ * - **`status`.** A client that could set it would be a client that could
+ *   publish past `review.review_required`.
+ * - **`recommended`.** `REV-2`'s split is the platform's assessment, not the
+ *   author's claim.
+ * - **`helpfulCount`.** It is counted from `review_votes`.
+ * - **`userId`.** It is the authenticated principal, always.
+ *
+ * The length and rating bounds are the *schema* ceilings from
+ * `@jeiger/contracts`; `review.min_length`, `review.max_length` and
+ * `review.rating_scale_max` are administrators' rules and are checked in the
+ * service, where a config read is possible. A DTO that hard-coded the
+ * configured numbers would need a deploy to change them.
+ */
+
+import {
+  RATING_CEILING,
+  RATING_FLOOR,
+  REPLY_TEXT_CEILING,
+  REPLY_VISIBILITIES,
+  REVIEW_ENTITY_TYPES,
+  REVIEW_FEEDBACK_KINDS,
+  REVIEW_SORTS,
+  REVIEW_STATUSES,
+  REVIEW_TEXT_CEILING,
+  type ReplyVisibility,
+  type ReviewEntityType,
+  type ReviewFeedbackKind,
+  type ReviewSort,
+  type ReviewStatus,
+} from '@jeiger/contracts';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+/** A `catalog_items` / `report_reasons` key, matched here as well as in zod. */
+const KEY_PATTERN = /^[a-z0-9][a-z0-9_-]*$/u;
+
+export class ReviewEntityParamDto {
+  @ApiProperty({ enum: REVIEW_ENTITY_TYPES })
+  @IsIn(REVIEW_ENTITY_TYPES)
+  entityType!: ReviewEntityType;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  entityId!: string;
+}
+
+export class ReviewIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  reviewId!: string;
+}
+
+export class ReplyIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  replyId!: string;
+}
+
+export class FeedbackTagDto {
+  @ApiProperty({ enum: REVIEW_FEEDBACK_KINDS })
+  @IsIn(REVIEW_FEEDBACK_KINDS)
+  kind!: ReviewFeedbackKind;
+
+  @ApiProperty({
+    maxLength: 100,
+    description:
+      'A review_liked / review_went_wrong catalogue key. Both catalogues ship empty; the vocabulary is a Super Admin decision (feature map §16).',
+  })
+  @IsString()
+  @Length(1, 100)
+  @Matches(KEY_PATTERN)
+  key!: string;
+}
+
+export class WriteReviewDto {
+  @ApiProperty({ minimum: RATING_FLOOR, maximum: RATING_CEILING })
+  @Type(() => Number)
+  @IsInt()
+  @Min(RATING_FLOOR)
+  @Max(RATING_CEILING)
+  rating!: number;
+
+  @ApiPropertyOptional({
+    maxLength: REVIEW_TEXT_CEILING,
+    description:
+      'Optional. A rating with no words is a review — HOME-3’s masonry card sends exactly that — and review.min_length applies only when there are words.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(0, REVIEW_TEXT_CEILING)
+  text?: string;
+
+  @ApiPropertyOptional({ type: [String], format: 'uuid' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  mediaIds?: string[];
+
+  @ApiPropertyOptional({ type: [FeedbackTagDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => FeedbackTagDto)
+  feedback?: FeedbackTagDto[];
+}
+
+export class ReviewQueryDto {
+  @ApiPropertyOptional({ enum: REVIEW_SORTS })
+  @IsOptional()
+  @IsIn(REVIEW_SORTS)
+  sort?: ReviewSort;
+
+  @ApiPropertyOptional({ minimum: RATING_FLOOR, maximum: RATING_CEILING })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(RATING_FLOOR)
+  @Max(RATING_CEILING)
+  minRating?: number;
+
+  @ApiPropertyOptional({ minimum: RATING_FLOOR, maximum: RATING_CEILING })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(RATING_FLOOR)
+  @Max(RATING_CEILING)
+  maxRating?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  hasText?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  hasMedia?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  recommended?: boolean;
+
+  @ApiPropertyOptional({ maxLength: 100 })
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  @Matches(KEY_PATTERN)
+  feedbackKey?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
+export class WriteReplyDto {
+  @ApiProperty({ enum: REPLY_VISIBILITIES })
+  @IsIn(REPLY_VISIBILITIES)
+  visibility!: ReplyVisibility;
+
+  @ApiProperty({ maxLength: REPLY_TEXT_CEILING })
+  @IsString()
+  @Length(1, REPLY_TEXT_CEILING)
+  body!: string;
+}
+
+export class UpdateReplyDto {
+  @ApiProperty({ maxLength: REPLY_TEXT_CEILING })
+  @IsString()
+  @Length(1, REPLY_TEXT_CEILING)
+  body!: string;
+}
+
+export class VoteDto {
+  @ApiProperty({ description: 'True adds a helpful vote, false takes it back.' })
+  @IsBoolean()
+  helpful!: boolean;
+}
+
+export class ReportReviewDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Report a reply rather than the review itself.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  replyId?: string;
+
+  @ApiProperty({
+    maxLength: 100,
+    description:
+      'A report_reasons catalogue key. The vocabulary is a Super Admin decision (feature map §35).',
+  })
+  @IsString()
+  @Length(1, 100)
+  @Matches(KEY_PATTERN)
+  reason!: string;
+
+  @ApiPropertyOptional({ maxLength: 2_000 })
+  @IsOptional()
+  @IsString()
+  @Length(0, 2_000)
+  detail?: string;
+}
+
+/* --------------------------------------------------------------- admin DTOs */
+
+export class ModerateReviewDto {
+  @ApiProperty({ enum: REVIEW_STATUSES })
+  @IsIn(REVIEW_STATUSES)
+  status!: ReviewStatus;
+
+  @ApiPropertyOptional({
+    maxLength: 2_000,
+    description: 'Why. A removal with no reason is a decision nobody can appeal against.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 2_000)
+  note?: string;
+}
+
+export class AdminReviewQueryDto {
+  @ApiPropertyOptional({ enum: REVIEW_STATUSES, default: 'pending' })
+  @IsOptional()
+  @IsIn(REVIEW_STATUSES)
+  status?: ReviewStatus;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0, default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+/* ---------------------------------------------------------------- responses */
+
+export class ReviewReplyResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) reviewId!: string;
+  @ApiProperty({ format: 'uuid' }) authorId!: string;
+  @ApiProperty({ enum: REPLY_VISIBILITIES }) visibility!: ReplyVisibility;
+  @ApiProperty() body!: string;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiProperty({ format: 'date-time', nullable: true, type: String }) editedAt!: string | null;
+}
+
+export class FeedbackTagResponse {
+  @ApiProperty({ enum: REVIEW_FEEDBACK_KINDS }) kind!: ReviewFeedbackKind;
+  @ApiProperty() key!: string;
+}
+
+export class ReviewResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ enum: REVIEW_ENTITY_TYPES }) entityType!: ReviewEntityType;
+  @ApiProperty({ format: 'uuid' }) entityId!: string;
+  @ApiProperty({ format: 'uuid' }) userId!: string;
+  @ApiProperty() rating!: number;
+  @ApiProperty({ nullable: true, type: String }) text!: string | null;
+  @ApiProperty({ type: [String], format: 'uuid' }) mediaIds!: string[];
+  @ApiProperty({ enum: REVIEW_STATUSES }) status!: ReviewStatus;
+  @ApiProperty({
+    description: 'REV-2’s split. True until a detector says otherwise; P85 owns the detector.',
+  })
+  recommended!: boolean;
+  @ApiProperty() helpfulCount!: number;
+  @ApiProperty({ description: 'Whether the asking principal has already voted this helpful.' })
+  votedHelpful!: boolean;
+  @ApiProperty({ type: [FeedbackTagResponse] }) feedback!: FeedbackTagResponse[];
+  @ApiProperty({
+    type: [ReviewReplyResponse],
+    description:
+      'Public replies, plus a private one addressed to or written by the asking principal.',
+  })
+  replies!: ReviewReplyResponse[];
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiProperty({ format: 'date-time', nullable: true, type: String }) editedAt!: string | null;
+}
+
+export class ReviewListResponse {
+  @ApiProperty({ type: [ReviewResponse] }) items!: ReviewResponse[];
+  @ApiProperty({ description: 'Matching reviews, before the page limit.' }) total!: number;
+}
+
+export class VisibleAggregateResponse {
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'Null below review.min_reviews_for_display. The count beside it is still the honest number.',
+  })
+  rating!: number | null;
+  @ApiProperty() reviewCount!: number;
+  @ApiProperty() displayed!: boolean;
+}
+
+export class FeedbackTallyResponse {
+  @ApiProperty({ enum: REVIEW_FEEDBACK_KINDS }) kind!: ReviewFeedbackKind;
+  @ApiProperty() key!: string;
+  @ApiProperty() count!: number;
+}
+
+export class ReviewSummaryResponse {
+  @ApiProperty({ type: VisibleAggregateResponse }) aggregate!: VisibleAggregateResponse;
+  @ApiProperty({
+    type: [FeedbackTallyResponse],
+    description:
+      'Feature map §16’s "what people liked / went wrong", counted over published reviews.',
+  })
+  feedback!: FeedbackTallyResponse[];
+}
+
+export class HelpfulCountResponse {
+  @ApiProperty() helpfulCount!: number;
+}
+
+/** The admin console's read: the raw aggregate beside what the threshold shows. */
+export class AdminAggregateResponse {
+  @ApiProperty({ nullable: true, type: Number }) ratingSum!: number | null;
+  @ApiProperty({ nullable: true, type: Number }) reviewCount!: number | null;
+  @ApiProperty({ type: [Number], nullable: true }) histogram!: number[] | null;
+  @ApiProperty({ nullable: true, type: Number }) recommendedCount!: number | null;
+  @ApiProperty({ type: VisibleAggregateResponse }) visible!: VisibleAggregateResponse;
+}

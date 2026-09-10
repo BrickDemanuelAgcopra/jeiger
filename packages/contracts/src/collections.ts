@@ -89,25 +89,21 @@ export const SHAREABLE_VISIBILITIES: readonly CollectionVisibility[] = ['unliste
 export const LISTED_VISIBILITIES: readonly CollectionVisibility[] = ['public'];
 
 /**
- * What a collaborator may do — feature map §18's "collaborative (invite/remove)".
- *
- * Two rungs and no more, because the document names two operations. A
- * `collaborator` adds, annotates and removes **items**; the collection itself —
- * its name, its visibility, its collaborator list and its existence — stays the
- * owner's. Nothing in §18 asks for a co-owner, and inventing one would mean a
- * person who could hand somebody else's collection away.
- */
-export const COLLECTION_ROLES = ['owner', 'collaborator'] as const;
-export const CollectionRoleSchema = z.enum(COLLECTION_ROLES);
-export type CollectionRole = z.infer<typeof CollectionRoleSchema>;
-
-/**
  * How a person is related to one collection, as the API answers it.
  *
  * `viewer` is anyone who can see it and is neither of the other two — including
  * a logged-out visitor holding an `unlisted` link. The client renders its
  * affordances from this rather than re-deriving them, so the API and the UI
  * cannot disagree about who may add an item.
+ *
+ * **This is the only role vocabulary, and there is deliberately no stored
+ * `role` column.** Feature map §18 names two operations — "collaborative
+ * (invite/remove)" — and no rungs. A collaborator adds, annotates and removes
+ * **items**; the collection itself, its name, its visibility, its collaborator
+ * list and its existence, stays the owner's, and the owner is
+ * `collections.owner_id` rather than a row in the collaborator table. A stored
+ * role would be a column with one legal value today and a co-owner nobody asked
+ * for tomorrow — a person who could hand somebody else's collection away.
  */
 export const COLLECTION_RELATIONS = ['owner', 'collaborator', 'viewer'] as const;
 export const CollectionRelationSchema = z.enum(COLLECTION_RELATIONS);
@@ -276,7 +272,6 @@ export const CollectionCollaboratorSchema = z
   .object({
     collectionId: IdSchema,
     userId: IdSchema,
-    role: CollectionRoleSchema,
     status: CollectionInviteStatusSchema,
     invitedBy: IdSchema,
     invitedAt: IsoDateTimeSchema,

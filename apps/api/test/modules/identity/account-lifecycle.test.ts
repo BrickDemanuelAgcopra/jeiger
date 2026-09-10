@@ -104,9 +104,7 @@ class FakeRepository<T extends { id?: string; userId?: string | null }> {
     return this.rows.find((row) => clauses.some((clause) => matches(row, clause))) ?? null;
   }
 
-  async find(
-    options: { where?: Partial<T>; take?: number } = {},
-  ): Promise<T[]> {
+  async find(options: { where?: Partial<T>; take?: number } = {}): Promise<T[]> {
     const found = this.rows.filter((row) => matches(row, options.where ?? {}));
     return options.take === undefined ? found : found.slice(0, options.take);
   }
@@ -142,7 +140,9 @@ function matches(row: unknown, clause: Record<string, unknown>): boolean {
   });
 }
 
-const buildDeletion = (options: { user?: User; hasPassword?: boolean; config?: FakeConfig } = {}) => {
+const buildDeletion = (
+  options: { user?: User; hasPassword?: boolean; config?: FakeConfig } = {},
+) => {
   const user = options.user ?? account();
   const users = new FakeRepository<User>();
   users.rows.push(user);
@@ -185,7 +185,18 @@ const buildDeletion = (options: { user?: User; hasPassword?: boolean; config?: F
     (options.config ?? new FakeConfig()) as never,
   );
 
-  return { service, users, requests, user, revokeAll, issue, consume, sendDeletionScheduled, add, record };
+  return {
+    service,
+    users,
+    requests,
+    user,
+    revokeAll,
+    issue,
+    consume,
+    sendDeletionScheduled,
+    add,
+    record,
+  };
 };
 
 describe('DeletionService.requestDeletion', () => {
@@ -424,7 +435,9 @@ describe('DataRequestService exports', () => {
     await expect(service.requestExport(USER, null, context())).rejects.toMatchObject({
       reason: 'cooldown',
     });
-    const failure = await service.requestExport(USER, null, context()).catch((error: unknown) => error);
+    const failure = await service
+      .requestExport(USER, null, context())
+      .catch((error: unknown) => error);
     expect((failure as { retryAfterSeconds: number }).retryAfterSeconds).toBeGreaterThan(0);
   });
 

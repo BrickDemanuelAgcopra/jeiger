@@ -39,6 +39,7 @@ import type { AuthSessionResponse, OtpChallengeResponse } from '@jeiger/contract
 import { DataSource } from 'typeorm';
 
 import { AuthResponseFactory } from './auth-response.factory.js';
+import { IdentityEvents } from './identity.events.js';
 import { PasswordHasher } from './crypto/password-hasher.js';
 import { normalisePhone } from './crypto/blind-index.js';
 import { UserCredential } from './entities/user-credential.entity.js';
@@ -80,6 +81,7 @@ export class PhoneService {
     private readonly passwords: PasswordHasher,
     private readonly sessions: SessionService,
     private readonly responses: AuthResponseFactory,
+    private readonly events: IdentityEvents,
   ) {}
 
   /**
@@ -184,6 +186,8 @@ export class PhoneService {
     });
 
     const session = await this.sessions.open(user.id, context);
+    // After the transaction commits — see `identity.events.ts`.
+    await this.events.registered(user, 'phone');
     this.logger.log(`registered user ${user.id} by phone`);
     return this.responses.build(user, session);
   }

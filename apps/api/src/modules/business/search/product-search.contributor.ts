@@ -28,9 +28,13 @@
  * behave like every other one.
  */
 
-import { Injectable, type OnModuleInit } from '@nestjs/common';
-import type { Category } from '@jeiger/contracts';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { EMPTY_AGGREGATE, type Category, type VisibleAggregate } from '@jeiger/contracts';
 
+import {
+  REVIEW_AGGREGATE_LOOKUP,
+  type ReviewAggregateLookup,
+} from '../../content/reviews/review-aggregate.port.js';
 import { SearchDocumentRegistry } from '../../search/index/document-source.registry.js';
 import type {
   SearchDocument,
@@ -56,6 +60,7 @@ export class ProductSearchContributor implements OnModuleInit {
     private readonly businesses: BusinessStore,
     private readonly categories: CategoryService,
     private readonly locations: LocationService,
+    @Inject(REVIEW_AGGREGATE_LOOKUP) private readonly reviews: ReviewAggregateLookup,
   ) {}
 
   onModuleInit(): void {
@@ -83,6 +88,12 @@ export class ProductSearchContributor implements OnModuleInit {
       live.map((row) => row.categoryId).filter((id): id is string => id !== null),
     );
     const paths = await this.placeLookup([...businesses.values()].map(({ row }) => row.locationId));
+    // One batched read per page, with the display threshold already applied —
+    // see `BusinessSearchContributor`.
+    const ratings = await this.reviews.aggregatesFor(
+      'product',
+      live.map((row) => row.id),
+    );
 
     const documents = new Map<string, SearchDocument>();
     for (const row of live) {
@@ -97,6 +108,7 @@ export class ProductSearchContributor implements OnModuleInit {
           owner.coordinates,
           row.categoryId === null ? undefined : categoryById.get(row.categoryId),
           paths.get(owner.row.locationId ?? '') ?? { path: [], region: null, city: null },
+          ratings.get(row.id) ?? EMPTY_AGGREGATE,
         ),
       );
     }
@@ -112,6 +124,7 @@ export class ProductSearchContributor implements OnModuleInit {
     coordinates: { latitude: number; longitude: number } | null,
     category: Category | undefined,
     place: { path: string[]; region: string | null; city: string | null },
+    rating: VisibleAggregate,
   ): SearchDocument {
     return {
       id: row.id,
@@ -142,9 +155,9 @@ export class ProductSearchContributor implements OnModuleInit {
       badges: [],
       highlights: [],
 
-      // P22's, as on a listing.
-      rating: null,
-      reviewCount: 0,
+      // `REV-1`'s aggregate, threshold already applied — as on a listing.
+      rating: rating.rating,
+      reviewCount: rating.reviewCount,
 
       // A product answers no taxonomy attributes: `TAX-3`'s families describe a
       // *place* — amenities, parking, accessibility — and `business_attribute_

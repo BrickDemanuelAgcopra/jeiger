@@ -317,7 +317,10 @@ describe('impersonation claims (AUTH-7)', () => {
 
     const tokens = await Promise.all(
       malformed.map((claims) =>
-        signRaw({ typ: ACCESS_TOKEN_TYPE, sid: subject.sessionId, uty: 'consumer', ...claims }, base),
+        signRaw(
+          { typ: ACCESS_TOKEN_TYPE, sid: subject.sessionId, uty: 'consumer', ...claims },
+          base,
+        ),
       ),
     );
     const outcomes = await Promise.all(

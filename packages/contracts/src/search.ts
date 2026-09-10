@@ -69,6 +69,18 @@ import {
  */
 export const SEARCH_ENTITY_TYPES = ['business', 'product', 'group', 'event', 'people'] as const;
 export const SearchEntityTypeSchema = z.enum(SEARCH_ENTITY_TYPES);
+
+/**
+ * Narrow an arbitrary string to a `SearchEntityType` without throwing.
+ *
+ * Added by P22, whose `review.created` handler reads an entity type out of an
+ * event payload: `REVIEW_ENTITY_TYPES` and this list overlap without being the
+ * same set — a profile is indexed and not reviewable, a group is reviewable and
+ * not indexed until P42 — so the CDC consumer has to ask rather than assume.
+ */
+export function isSearchEntityType(value: string): value is SearchEntityType {
+  return (SEARCH_ENTITY_TYPES as readonly string[]).includes(value);
+}
 export type SearchEntityType = z.infer<typeof SearchEntityTypeSchema>;
 
 /**

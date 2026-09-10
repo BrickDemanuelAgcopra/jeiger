@@ -25,7 +25,6 @@ import {
   COLLECTION_KINDS,
   COLLECTION_NAME_CEILING,
   COLLECTION_RELATIONS,
-  COLLECTION_ROLES,
   COLLECTION_VISIBILITIES,
   CollectionCreateSchema,
   CollectionEditorialSlotCreateSchema,
@@ -64,9 +63,8 @@ describe('the collection vocabularies', () => {
     expect(DEFAULT_COLLECTION_KINDS as readonly string[]).not.toContain('custom');
   });
 
-  it('offers three visibilities, two roles, three relations and four invite states', () => {
+  it('offers three visibilities, three relations and four invite states', () => {
     expect(COLLECTION_VISIBILITIES).toEqual(['private', 'unlisted', 'public']);
-    expect(COLLECTION_ROLES).toEqual(['owner', 'collaborator']);
     expect(COLLECTION_RELATIONS).toEqual(['owner', 'collaborator', 'viewer']);
     expect(COLLECTION_INVITE_STATUSES).toEqual(['pending', 'accepted', 'declined', 'revoked']);
   });

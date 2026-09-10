@@ -182,8 +182,7 @@ describe('ErasureService.eraseUser', () => {
     await service.eraseUser(USER);
 
     const written = record.mock.calls[0]?.[0] as unknown as
-      | { after: { removed: Record<string, number> } }
-      | undefined;
+      { after: { removed: Record<string, number> } } | undefined;
     expect(written?.after.removed).toMatchObject({ inbox_items: 7, profiles: 1 });
   });
 
@@ -271,7 +270,9 @@ const job = (name: string, data: unknown = {}) =>
   ({ name, data, attemptsMade: 0, opts: {} }) as never;
 
 describe('ErasureProcessor', () => {
-  const buildProcessor = (options: { due?: string[]; lapsed?: number; batchSize?: number } = {}) => {
+  const buildProcessor = (
+    options: { due?: string[]; lapsed?: number; batchSize?: number } = {},
+  ) => {
     const add = vi.fn(async () => ({}));
     const eraseUser = vi.fn(async () => ({
       userId: USER,
@@ -290,14 +291,14 @@ describe('ErasureProcessor', () => {
       } as never,
       {
         findExpiredDownloads: async () =>
-          Array.from({ length: options.lapsed ?? 0 }, (_value, index) => ({ id: `r${String(index)}` })),
+          Array.from({ length: options.lapsed ?? 0 }, (_value, index) => ({
+            id: `r${String(index)}`,
+          })),
         retireDownload,
         markStatus,
       } as never,
       new FakeConfig(
-        options.batchSize === undefined
-          ? {}
-          : { 'privacy.erasure_batch_size': options.batchSize },
+        options.batchSize === undefined ? {} : { 'privacy.erasure_batch_size': options.batchSize },
       ) as never,
     );
 
@@ -310,12 +311,22 @@ describe('ErasureProcessor', () => {
 
     // One account whose search cluster is unreachable retries on its own
     // schedule and does not stall the ninety-nine behind it.
-    expect(add).toHaveBeenCalledWith('erasure', ERASE_USER_JOB, { userId: 'a' }, {
-      idempotencyKey: 'erase-user:a',
-    });
-    expect(add).toHaveBeenCalledWith('erasure', ERASE_USER_JOB, { userId: 'b' }, {
-      idempotencyKey: 'erase-user:b',
-    });
+    expect(add).toHaveBeenCalledWith(
+      'erasure',
+      ERASE_USER_JOB,
+      { userId: 'a' },
+      {
+        idempotencyKey: 'erase-user:a',
+      },
+    );
+    expect(add).toHaveBeenCalledWith(
+      'erasure',
+      ERASE_USER_JOB,
+      { userId: 'b' },
+      {
+        idempotencyKey: 'erase-user:b',
+      },
+    );
   });
 
   it('asks for another run while the batch is full, and stops when it is not', async () => {
@@ -351,8 +362,8 @@ describe('ErasureProcessor', () => {
     const { processor, eraseUser } = buildProcessor();
     eraseUser.mockRejectedValueOnce(new ErasureIncompleteError(USER, ['notification: down']));
 
-    await expect(
-      processor.process(job(ERASE_USER_JOB, { userId: USER })),
-    ).rejects.toBeInstanceOf(ErasureIncompleteError);
+    await expect(processor.process(job(ERASE_USER_JOB, { userId: USER }))).rejects.toBeInstanceOf(
+      ErasureIncompleteError,
+    );
   });
 });

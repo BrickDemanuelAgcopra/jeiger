@@ -104,6 +104,7 @@ import { UserSession } from './entities/user-session.entity.js';
 import { UserToken } from './entities/user-token.entity.js';
 import { UserTotp } from './entities/user-totp.entity.js';
 import { User } from './entities/user.entity.js';
+import { IdentityEvents } from './identity.events.js';
 import { IdentityNotifications } from './identity-notifications.service.js';
 import { MemberSinceContributor } from './activity/member-since.contributor.js';
 import { IdentityService } from './identity.service.js';
@@ -207,6 +208,9 @@ export class IdentityModule {
         SessionService,
         UserStore,
         AuthResponseFactory,
+        // P22 · `AUTH-1`. Publishes `user.registered` from all three creation
+        // paths, after each one's transaction commits — see `identity.events.ts`.
+        IdentityEvents,
         IdentityNotifications,
         RegistrationAvailability,
         RegistrationService,

@@ -49,18 +49,14 @@ vi.mock('@simplewebauthn/server', () => ({
   verifyAuthenticationResponse: (options: unknown) => verifyAuthenticationResponse(options),
 }));
 
-const { UserPasskey } = await import(
-  '../../../src/modules/identity/entities/user-passkey.entity.js'
-);
-const { MfaChallengeStore } = await import(
-  '../../../src/modules/identity/mfa/mfa-challenge.store.js'
-);
-const { PasskeyService, PasskeyVerificationError } = await import(
-  '../../../src/modules/identity/mfa/passkey.service.js'
-);
-const { WebAuthnRelyingParty } = await import(
-  '../../../src/modules/identity/mfa/webauthn-relying-party.js'
-);
+const { UserPasskey } =
+  await import('../../../src/modules/identity/entities/user-passkey.entity.js');
+const { MfaChallengeStore } =
+  await import('../../../src/modules/identity/mfa/mfa-challenge.store.js');
+const { PasskeyService, PasskeyVerificationError } =
+  await import('../../../src/modules/identity/mfa/passkey.service.js');
+const { WebAuthnRelyingParty } =
+  await import('../../../src/modules/identity/mfa/webauthn-relying-party.js');
 const { FakeConfig, FakeOtpRedis } = await import('./support/fakes.js');
 
 type Passkey = InstanceType<typeof UserPasskey>;

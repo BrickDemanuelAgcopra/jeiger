@@ -40,6 +40,12 @@
  * while a swallowed consume costs the same staleness *with nothing recording
  * that it happened*.
  *
+ * ## The sixth subscription is `review.created`, and it is the odd one
+ *
+ * The five above name the entity that changed as their *subject*. A review's
+ * subject is the review, so `onReviewCreated` reads the reviewed entity out of
+ * the payload instead — see its own comment.
+ *
  * ## A taxonomy change is not here
  *
  * `taxonomy.updated` is deliberately not subscribed. Renaming a category
@@ -51,7 +57,11 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { DomainEventEnvelope, SearchEntityType } from '@jeiger/contracts';
+import {
+  isSearchEntityType,
+  type DomainEventEnvelope,
+  type SearchEntityType,
+} from '@jeiger/contracts';
 
 import { OnDomainEvent } from '../../../infra/event-bus/on-domain-event.decorator.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -91,6 +101,46 @@ export class SearchCdcConsumer {
   @OnDomainEvent('profile.updated')
   async onProfileUpdated(envelope: DomainEventEnvelope): Promise<void> {
     await this.reindexSubject('people', envelope);
+  }
+
+  /**
+   * A new review changed the rating on a card (`REV-1`, `BIZ-6`).
+   *
+   * The sixth subscription, and the only one whose subject is **not** the thing
+   * to reindex: `review.created`'s subject is a review, and the document that
+   * has to be rewritten belongs to the business, product, event or group it is
+   * about. So this handler reads the entity out of the payload — which is why
+   * `ReviewEvents` puts it there rather than leaving a consumer holding a
+   * review id it can do nothing with.
+   *
+   * Not every review entity is a search index: `group` and `event` become one
+   * at P42 and P43, and `SEARCH_ENTITY_TYPES` is what says so. A payload naming
+   * one that is not indexed acknowledges and does nothing, which is the same
+   * answer `search.index_rules` gives for a type an administrator turned off.
+   *
+   * **Only on the first review**, because that is when the event fires. An edit
+   * moves the aggregate without one, so a rating a person changed reaches the
+   * index on the next write to that entity or the next reindex. That is
+   * deliberate: making every edit a document rewrite would put an unbounded
+   * fan-out on a path that must stay small, and a stale *average* is a
+   * different order of wrong from a stale listing. ADR-029.
+   */
+  @OnDomainEvent('review.created')
+  async onReviewCreated(envelope: DomainEventEnvelope): Promise<void> {
+    const payload = envelope.payload as { entityType?: unknown; entityId?: unknown } | null;
+    const entityType = payload?.entityType;
+    const entityId = payload?.entityId;
+
+    if (typeof entityType !== 'string' || typeof entityId !== 'string') {
+      this.logger.warn(`review.created ${envelope.id} named no entity; nothing to reindex`);
+      return;
+    }
+    if (!isSearchEntityType(entityType)) return;
+
+    await this.reindexSubject(entityType, {
+      ...envelope,
+      subject: { type: entityType, id: entityId },
+    });
   }
 
   /**

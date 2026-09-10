@@ -22,6 +22,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import { EMPTY_AGGREGATE, type VisibleAggregate } from '@jeiger/contracts';
 
 import { SearchDocumentRegistry } from '../../../src/modules/search/index/document-source.registry.js';
 import { BusinessSearchContributor } from '../../../src/modules/business/search/business-search.contributor.js';
@@ -86,6 +87,32 @@ function hoursService(
   } as unknown as HoursService;
 }
 
+/**
+ * A `REVIEW_AGGREGATE_LOOKUP` that answers whatever a test seeded.
+ *
+ * The port is two methods and no reads in production too, so the double is the
+ * whole of it. `EMPTY_AGGREGATE` for anything unseeded — an entity nobody has
+ * reviewed, which is every entity in most of these tests.
+ */
+class FakeReviewAggregates {
+  readonly byId = new Map<string, VisibleAggregate>();
+
+  async aggregateFor(_entityType: string, entityId: string): Promise<VisibleAggregate> {
+    return this.byId.get(entityId) ?? EMPTY_AGGREGATE;
+  }
+
+  async aggregatesFor(
+    _entityType: string,
+    entityIds: readonly string[],
+  ): Promise<Map<string, VisibleAggregate>> {
+    return new Map(
+      entityIds
+        .filter((id) => this.byId.has(id))
+        .map((id) => [id, this.byId.get(id) as VisibleAggregate]),
+    );
+  }
+}
+
 const OPEN_NINE_TO_FIVE = {
   weekly: Object.fromEntries(
     [0, 1, 2, 3, 4, 5, 6].map((day) => [String(day), [{ opens: '09:00', closes: '17:00' }]]),
@@ -97,6 +124,8 @@ describe('BusinessSearchContributor', () => {
   let store: FakeBusinessStore;
   let registry: SearchDocumentRegistry;
 
+  let ratings: FakeReviewAggregates;
+
   const build = (hours = hoursService(OPEN_NINE_TO_FIVE)): BusinessSearchContributor =>
     new BusinessSearchContributor(
       registry,
@@ -107,11 +136,13 @@ describe('BusinessSearchContributor', () => {
       attributeService,
       new FakeLocationService() as unknown as LocationService,
       fakeConfig() as unknown as ConfigStore,
+      ratings as never,
     );
 
   beforeEach(() => {
     store = new FakeBusinessStore();
     registry = new SearchDocumentRegistry();
+    ratings = new FakeReviewAggregates();
   });
 
   it('registers itself for the business index', () => {
@@ -289,6 +320,8 @@ describe('ProductSearchContributor', () => {
   let businesses: FakeBusinessStore;
   let registry: SearchDocumentRegistry;
 
+  let ratings: FakeReviewAggregates;
+
   const build = (): ProductSearchContributor =>
     new ProductSearchContributor(
       registry,
@@ -296,12 +329,14 @@ describe('ProductSearchContributor', () => {
       businesses as unknown as BusinessStore,
       categoryService,
       new FakeLocationService() as unknown as LocationService,
+      ratings as never,
     );
 
   beforeEach(() => {
     products = new FakeProductStore();
     businesses = new FakeBusinessStore();
     registry = new SearchDocumentRegistry();
+    ratings = new FakeReviewAggregates();
     businesses.put(businessRow({ id: BUSINESS, status: 'published', locationId: LOCATION }));
     businesses.pins.set(BUSINESS, { latitude: 51.5, longitude: -0.12 });
   });
