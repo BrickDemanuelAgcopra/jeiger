@@ -264,9 +264,10 @@ export type ProductWrite = z.infer<typeof ProductWriteSchema>;
  * The masonry card, and one Theme-search hit (`HOME-2`, `EVT-5`).
  *
  * Fixed here rather than assembled per surface because three clients render it
- * — `apps/web`'s feed, `apps/mobile`'s feed and the event form's Theme picker —
- * and because P21 moves the search behind it from Postgres to `product_index`
- * without the caller changing.
+ * — `apps/web`'s feed, `apps/mobile`'s feed and the event form's Theme picker.
+ *
+ * P20 expected P21 to move the search behind it onto `product_index`. **P21
+ * decided not to**, and the reason is in `ProductSearchQuerySchema` below.
  */
 export const ProductSummarySchema = z
   .object({
@@ -369,9 +370,25 @@ export type ProductStatField = (typeof PRODUCT_STAT_FIELDS)[ProductActionType];
 /**
  * What the Theme search narrows by.
  *
- * Fixed here because P21 replaces the Postgres implementation behind it with
- * `product_index` and P43 calls it from the event form; a query shape that
- * lived in `apps/api` would change under both of them.
+ * Fixed here rather than in `apps/api` because P43 calls it from the event
+ * form, so the query shape belongs to both sides of that boundary.
+ *
+ * ## It stays on Postgres, and that is P21's decision rather than an omission
+ *
+ * P20 wrote that P21 would replace the implementation behind it with
+ * `product_index`. P21 did build that index — and left this one alone.
+ *
+ * The Theme picker is a *form control*: a business adds a product and then
+ * looks for it as a theme seconds later, and the event form's "more products
+ * from this venue" is a lookup within one listing rather than a discovery
+ * query. Both need read-your-writes, which an index fed by an at-least-once
+ * event bus cannot promise — a product missing from the picker that created it
+ * reads as a bug in the form, not as a stale index.
+ *
+ * `SRCH-1`'s product search is `GET /search?types=product`, which is
+ * `product_index` and is where ranking, geo, filters and sponsored slots live.
+ * Two callers, two consistency requirements, two implementations — deliberately.
+ * ADR-028 and PRD §12 question 66.
  *
  * `businessId` is how the event form offers "more products from this venue",
  * and `categoryId` is how `HOME-4`'s pre-filled draft narrows to the Theme's

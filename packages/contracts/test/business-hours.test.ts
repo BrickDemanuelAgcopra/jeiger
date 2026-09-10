@@ -36,6 +36,7 @@ import {
   isSupportedTimezone,
   localDateOf,
   minutesOfClockTime,
+  openingWindows,
   resolveDay,
   weekdayOf,
   type BusinessSchedule,
@@ -410,5 +411,85 @@ describe('overlap detection', () => {
         { opens: '02:00', closes: '06:00' },
       ]),
     ).toBeDefined();
+  });
+});
+
+describe('openingWindows — the index expansion (SRCH-3)', () => {
+  /*
+   * The search index cannot evaluate a wall clock: every document has its own
+   * zone and no query language will apply per-document zones to `now`. So a
+   * business's schedule is expanded here into concrete UTC intervals and stored
+   * as a `date_range`, where "open right now" becomes a `term` query on the
+   * instant. These tests pin the properties that expansion has to have for that
+   * substitution to be exact.
+   */
+  it('agrees with the engine at every hour of a week', () => {
+    // The property that matters: a `term` query against the expanded windows
+    // has to answer `isOpenNow` for the same instant, or the index and the
+    // business page would disagree about whether a shop is open.
+    const bar = schedule({ weekly: NIGHTLY });
+    const from = '2026-06-01';
+    const windows = openingWindows(bar, NY, addCalendarDays(from, -1), 9);
+
+    for (let hour = 0; hour < 7 * 24; hour += 1) {
+      const at = new Date(Date.parse('2026-06-01T00:00:00Z') + hour * 3_600_000);
+      const covered = windows.some(
+        (window) => window.opensAt <= at && at < window.closesAt,
+      );
+      expect(covered).toBe(isOpenNow(bar, NY, at));
+    }
+  });
+
+  it('carries an overnight window on the day it opened', () => {
+    // Which is why a caller wanting coverage of a date has to start a day
+    // earlier — the rule `evaluateOpenState` follows when it looks at yesterday.
+    const bar = schedule({ weekly: NIGHTLY });
+    const [first] = openingWindows(bar, NY, '2026-06-01', 1);
+
+    expect(first?.opensAt.toISOString()).toBe('2026-06-02T00:00:00.000Z'); // 20:00 EDT
+    expect(first?.closesAt.toISOString()).toBe('2026-06-02T07:00:00.000Z'); // 03:00 EDT next day
+  });
+
+  it('is sorted, so the first future window is the next opening', () => {
+    const office = schedule({ weekly: OFFICE });
+    const windows = openingWindows(office, NY, '2026-06-01', 14);
+
+    expect(windows.length).toBeGreaterThan(1);
+    for (let i = 1; i < windows.length; i += 1) {
+      expect(windows[i]!.opensAt.getTime()).toBeGreaterThanOrEqual(windows[i - 1]!.opensAt.getTime());
+    }
+  });
+
+  it('drops a closed date entirely rather than marking it', () => {
+    // A closure is the absence of an opening, not an opening with a flag —
+    // which is what lets the index answer "open now" from these ranges alone.
+    const closure: HoursClosure = {
+      startsOn: '2026-06-03',
+      endsOn: '2026-06-04',
+      kind: 'temporary',
+      reason: null,
+    };
+    const office = schedule({ weekly: OFFICE, closures: [closure] });
+    const dates = openingWindows(office, NY, '2026-06-01', 7).map((window) =>
+      localDateOf(NY, window.opensAt),
+    );
+
+    expect(dates).not.toContain('2026-06-03');
+    expect(dates).not.toContain('2026-06-04');
+    expect(dates).toContain('2026-06-05');
+  });
+
+  it('spans a DST transition without gaining or losing an hour', () => {
+    // 2026-11-01 falls back in New York; the 20:00–03:00 shift is nine hours
+    // long that night rather than seven.
+    const bar = schedule({ weekly: NIGHTLY });
+    const [night] = openingWindows(bar, NY, '2026-10-31', 1);
+
+    expect(night).toBeDefined();
+    expect(night!.closesAt.getTime() - night!.opensAt.getTime()).toBe(8 * 3_600_000);
+  });
+
+  it('expands nothing for a schedule with no hours', () => {
+    expect(openingWindows(EMPTY_SCHEDULE, NY, '2026-06-01', 14)).toEqual([]);
   });
 });

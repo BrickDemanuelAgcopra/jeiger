@@ -45,6 +45,13 @@ import { CurrencyCodeSchema } from './primitives.js';
 import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
 import {
+  SearchIndexRulesSchema,
+  SearchSynonymsSchema,
+  SearchVectorSchema,
+  TimeOfDayBandsSchema,
+  TypoToleranceSchema,
+} from './search.js';
+import {
   DistanceAlgorithmSchema,
   GeocoderProviderSchema,
   IpGeolocationProviderNameSchema,
@@ -662,6 +669,112 @@ const searchSettingsKeys = [
     scope: 'global',
     source: 'Feature map §38 ("result count"); default is `MAX_PAGE_SIZE` (./pagination.ts)',
     description: 'Largest page a caller may ask for.',
+  }),
+
+  /*
+   * Feature map §5's Super Admin column, in the order it lists them:
+   * "full-text rules, synonyms, typo tolerance" … "Index rules".
+   *
+   * Two of them differ in a way worth stating once: **typo tolerance is applied
+   * at query time and synonyms are not**. Fuzziness is a `multi_match`
+   * parameter, so a change is live on the next search; a `synonym_graph` filter
+   * is index *settings*, so a change needs the index rebuilt.
+   * `/admin/search/reindex` is what does that, and PRD §12 question 65 records
+   * that the asymmetry is inherent to the analyzer rather than a shortcut.
+   */
+  define({
+    key: 'search.synonyms',
+    schema: SearchSynonymsSchema,
+    // Empty, for the reason `business.highlight_keys` and
+    // `ProductUrlPolicy.blockedHosts` are: no document names a single synonym,
+    // and seeding "restaurant, eatery" would ship editorial copy as behaviour.
+    default: [],
+    scope: 'global',
+    source: 'Feature map §5 ("synonyms"), §38 — the gate is documented, the list is an administrator’s',
+    description:
+      'Solr-format synonym rules applied by the search analyzers. Changing them requires a reindex.',
+  }),
+  define({
+    key: 'search.typo_tolerance',
+    schema: TypoToleranceSchema,
+    // `AUTO` is OpenSearch's own length-scaled fuzziness and `prefixLength: 1`
+    // its documented recommendation for keeping a fuzzy query cheap; the floor
+    // of four characters is what stops "bar" matching "car", "bat" and "far".
+    default: {
+      enabled: true,
+      minTermLength: 4,
+      fuzziness: 'AUTO',
+      prefixLength: 1,
+      maxExpansions: 50,
+    },
+    scope: 'global',
+    source: 'Feature map §5 ("typo tolerance"); values are OpenSearch’s documented defaults — ADR-028',
+    description: 'Fuzzy-matching policy applied to free-text search terms at query time.',
+  }),
+  define({
+    key: 'search.index_rules',
+    schema: SearchIndexRulesSchema,
+    /*
+     * `people` off, and it is not a placeholder. `DATE-2`'s candidate index is
+     * not a directory: a dating profile answering a public keyword search would
+     * be a privacy failure rather than a missing feature. P21 ships the mapping,
+     * P65 turns it on behind the surface that is allowed to read it.
+     */
+    default: { business: true, product: true, group: true, event: true, people: false },
+    scope: 'global',
+    source: 'Feature map §5 ("Index rules", "Search visibility toggles"); `people` per the P21 prompt',
+    description: 'Which entity types the indexer maintains and search will return.',
+  }),
+  define({
+    key: 'search.featured_slots_max',
+    schema: z.int().min(0).max(20),
+    default: 3,
+    scope: 'global',
+    source: 'Feature map §5 ("editorial featured results") — no number documented; ADR-028 working default',
+    description:
+      'Editorial sponsored results pinned to the first page of a search. 0 disables pinning.',
+  }),
+  define({
+    key: 'search.open_now_horizon_days',
+    schema: z.int().min(1).max(60),
+    // Fourteen, matching `NEXT_OPENING_HORIZON_DAYS` in the hours engine: the
+    // index answers "open now" from expanded windows, and a horizon shorter
+    // than the engine's own look-ahead would make the two disagree about a
+    // business that reopens in a fortnight.
+    default: 14,
+    scope: 'global',
+    source: 'P21 prompt ("open now via hours engine at index refresh + query time") — ADR-028',
+    description:
+      'How far ahead opening hours are expanded into the search index, in days. A background job re-expands a document before its windows run out.',
+  }),
+  define({
+    key: 'search.vector',
+    schema: SearchVectorSchema,
+    // Disabled with no dimension, which is the recorded position of
+    // `infra/opensearch/index-template.runner.ts`: a default here would fix an
+    // embedding width before the model that produces it has been chosen. P83.
+    default: { enabled: false, dimension: null },
+    scope: 'global',
+    source: 'PDD §11 (semantic search); ADR-004, ADR-028 — the switch ships, the dimension is P83’s',
+    description:
+      'Whether search indexes carry a knn_vector field for SRCH-2 hybrid scoring, and how wide it is.',
+  }),
+  define({
+    key: 'search.time_of_day_bands',
+    schema: TimeOfDayBandsSchema,
+    // Minutes from local midnight, `[start, end)`. No document states when
+    // evening begins; these are the conventional civil boundaries and they are
+    // a row so a market can move them. PRD §12 question 64.
+    default: {
+      morning: [300, 720],
+      afternoon: [720, 1020],
+      evening: [1020, 1260],
+      night: [1260, 300],
+    },
+    scope: 'region',
+    source: 'Feature map §5 ("time of day") — no boundaries documented; ADR-028 working default',
+    description:
+      'Minute-of-day boundaries for the morning/afternoon/evening/night event filter. The night band may wrap past midnight.',
   }),
 ] as const;
 

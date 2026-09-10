@@ -465,7 +465,7 @@ export function closureOn(
 }
 
 /** One resolved opening, as a pair of instants. */
-interface OpeningWindow {
+export interface OpeningWindow {
   readonly opensAt: Date;
   readonly closesAt: Date;
   readonly label: string | null;
@@ -520,6 +520,42 @@ function openingsStartingOn(
   });
 }
 
+/**
+ * Every opening in a window of local dates, as instants, earliest first.
+ *
+ * The public face of `openingsStartingOn`, and the only reason it is public is
+ * `SRCH-3`'s "open now" filter. A search index cannot evaluate a wall clock:
+ * each document has its own time zone, and no query language will apply
+ * per-document zones to `now`. So P21 expands this schedule into concrete UTC
+ * intervals at index time and stores them as a `date_range` field, where "open
+ * right now" is a `term` query on the instant. The horizon is a configuration
+ * (`search.open_now_horizon_days`) and a background job re-expands a document
+ * before its windows run out.
+ *
+ * **Windows are those that *start* on one of the dates**, which is why an
+ * overnight interval belongs to the evening it opened rather than the morning
+ * it ends — the same rule `evaluateOpenState` needs when it looks at yesterday.
+ * A caller that wants coverage of `from` itself must therefore begin a day
+ * earlier, exactly as the engine below does.
+ *
+ * **A closed date contributes nothing**, because `openingsStartingOn` already
+ * drops it: a closure is not an opening with a flag, it is the absence of one.
+ * That is what lets the index answer "open now" from these ranges alone, and
+ * why the two closure states are carried beside them rather than inside them.
+ */
+export function openingWindows(
+  schedule: BusinessSchedule,
+  timezone: string,
+  from: CalendarDate,
+  days: number,
+): OpeningWindow[] {
+  const windows: OpeningWindow[] = [];
+  for (let offset = 0; offset < days; offset += 1) {
+    windows.push(...openingsStartingOn(schedule, timezone, addCalendarDays(from, offset)));
+  }
+  return windows.toSorted((left, right) => left.opensAt.getTime() - right.opensAt.getTime());
+}
+
 /*
  * ---------------------------------------------------------------------------
  * The engine
@@ -555,10 +591,7 @@ export function evaluateOpenState(
   // are decided *after* this, so a shift in progress when a closure begins
   // finishes — consistently for temporary and permanent alike.
   const yesterday = addCalendarDays(today, -1);
-  const windows = [
-    ...openingsStartingOn(schedule, timezone, yesterday),
-    ...openingsStartingOn(schedule, timezone, today),
-  ];
+  const windows = openingWindows(schedule, timezone, yesterday, 2);
 
   const open = windows.find(
     (window) =>
@@ -594,20 +627,22 @@ function nextOpening(
   at: Date,
   today: CalendarDate,
 ): { opensAt?: string; label?: string } {
-  for (let offset = 0; offset <= NEXT_OPENING_HORIZON_DAYS; offset += 1) {
-    const date = addCalendarDays(today, offset);
-    const upcoming = openingsStartingOn(schedule, timezone, date)
-      .filter((window) => window.opensAt.getTime() > at.getTime())
-      .toSorted((left, right) => left.opensAt.getTime() - right.opensAt.getTime())[0];
+  // `openingWindows` is sorted, and a window that starts on a later local date
+  // cannot open earlier than one starting on an earlier date, so the first
+  // future window in the whole range is the next opening — the same answer the
+  // old day-by-day scan gave, with one implementation instead of two.
+  const upcoming = openingWindows(
+    schedule,
+    timezone,
+    today,
+    NEXT_OPENING_HORIZON_DAYS + 1,
+  ).find((window) => window.opensAt.getTime() > at.getTime());
 
-    if (upcoming !== undefined) {
-      return {
-        opensAt: upcoming.opensAt.toISOString(),
-        ...(upcoming.label === null ? {} : { label: upcoming.label }),
-      };
-    }
-  }
-  return {};
+  if (upcoming === undefined) return {};
+  return {
+    opensAt: upcoming.opensAt.toISOString(),
+    ...(upcoming.label === null ? {} : { label: upcoming.label }),
+  };
 }
 
 /** The boolean `BIZ-6`'s result card and P21's index refresh ask for. */

@@ -16,6 +16,7 @@
  * | `product.updated`              | PDD §11         |
  * | `profile.updated`              | PDD §11         |
  * | `event.published`              | PDD §11         |
+ * | `group.updated`                | `docs/IMPLEMENTATION_PLAN.md` P21 |
  * | `event.sent`                   | PDD §8.5        |
  * | `event.participant.responded`  | PDD §8.4        |
  * | `event.confirmed`              | PDD §8.1, §8.5  |
@@ -59,6 +60,22 @@ export const DOMAIN_EVENT_NAMES = [
   'product.updated',
   'profile.updated',
   'event.published',
+  /*
+   * The fifth CDC event, and the only one PDD §11 does not spell out.
+   *
+   * `docs/IMPLEMENTATION_PLAN.md` P21 names it in the same breath as the other
+   * four — "CDC via event-bus consumers (`business.updated`, `product.updated`,
+   * `event.published`, `group.updated`, `profile.updated`)" — which is the same
+   * provenance `business.claimed` has from P19. It is catalogued in P21 rather
+   * than in P42 because the indexer's subscription has to exist before the
+   * publisher does: a consumer group that starts reading on the day groups ship
+   * would miss every group created before it.
+   *
+   * One name for every write to a group, for the reason `business.updated`
+   * gives: the consumers — the index, a cached page, the dashboard — all react
+   * identically, and `payload.change` says which part moved.
+   */
+  'group.updated',
 
   /*
    * A listing acquired an owner (`BIZ-2`, feature map §8).

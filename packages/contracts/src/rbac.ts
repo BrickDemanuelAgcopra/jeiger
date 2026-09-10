@@ -335,6 +335,43 @@ const internalPermissions = [
     source: 'PRD PROF-3; feature map §2, §3, §35, §40',
   }),
   permission({
+    key: 'permission.search.read',
+    /*
+     * Read covers two screens that look unrelated and are not: §40's
+     * "Discovery ▸ Search / Filters / Featured" console, and §5's "Query
+     * analytics dashboard". They are one permission because the second is
+     * unreadable without the first — a top-queries table means nothing to
+     * somebody who cannot see which synonyms and index rules produced it.
+     *
+     * Non-mutating, so the Read-only Auditor holds it by derivation.
+     */
+    label: 'Read the search configuration',
+    description:
+      'View synonyms, typo tolerance, index rules, editorial featured slots and the query-analytics dashboard.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD SRCH-1, SRCH-5; feature map §5, §40 (Discovery)',
+  }),
+  permission({
+    key: 'permission.search.edit',
+    /*
+     * Deliberately not folded into `permission.taxonomy.edit`, although a
+     * filter *is* an attribute. The taxonomy decides what a business can say
+     * about itself; this decides what the platform shows and in what order —
+     * including a paid-looking placement — and §40 puts them under different
+     * consoles for that reason. It also carries the reindex trigger, which is
+     * a cluster-wide operation rather than a row edit.
+     */
+    label: 'Change the search configuration',
+    description:
+      'Edit synonyms, typo tolerance and index rules, pin or retire an editorial featured slot, and trigger a reindex.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'PRD SRCH-1, SRCH-5; feature map §5 (Super Admin column), §40 (Discovery)',
+  }),
+  permission({
     key: 'permission.notification.read',
     label: 'Read notification templates',
     description: 'View the template catalogue and every stored version.',
@@ -1042,8 +1079,15 @@ const internalRoles = [
     scope: 'internal',
     label: 'Analytics',
     description: 'Reads every platform dashboard and changes nothing.',
-    permissions: ['permission.admin.access', 'permission.analytics.view'],
-    source: 'Feature map §38; §34',
+    permissions: [
+      'permission.admin.access',
+      'permission.analytics.view',
+      // §5 files "Query analytics dashboard" under the Super Admin column, and
+      // this is the role §38 gives every platform dashboard to. Read-only, so
+      // it cannot touch the synonyms the numbers describe.
+      'permission.search.read',
+    ],
+    source: 'Feature map §38; §34; §5 (query analytics)',
   }),
   role({
     key: 'enterprise_account_manager',
