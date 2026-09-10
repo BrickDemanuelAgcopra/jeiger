@@ -187,6 +187,94 @@ describe('the action log', () => {
   });
 });
 
+/*
+ * P22 · `HOME-3`. The two actions that stopped being only a log line.
+ *
+ * `ProductActionService` still owns the log and the counters; the *effects* are
+ * `modules/content`'s, through a two-method port. What is asserted here is the
+ * seam — that the right method is called with the right entity, that the log is
+ * still written, and that the ordering holds when content refuses.
+ */
+describe('the effects', () => {
+  it('sends a wishlist to the collections module, and still logs the tap', async () => {
+    const { actions, store, content, cassandra } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'wishlist' }, ACTOR_PRINCIPAL, 'GB');
+
+    expect(content.saved).toEqual([{ entityType: 'product', entityId: product.id, userId: ACTOR }]);
+    expect(cassandra.batches).toHaveLength(1);
+  });
+
+  it('sends a rating to the reviews module, with the number the client sent', async () => {
+    const { actions, store, content } = build();
+    const product = liveProduct(store);
+
+    await actions.record(product.id, { type: 'rate', rating: 4 }, ACTOR_PRINCIPAL, 'GB');
+
+    expect(content.rated).toEqual([
+      { entityType: 'product', entityId: product.id, userId: ACTOR, rating: 4 },
+    ]);
+  });
+
+  it('performs nothing for the four actions that are only a log line', async () => {
+    const { actions, store, content, cassandra } = build();
+    const product = liveProduct(store);
+
+    // Sequentially: each one charges the same daily like counter and appends to
+    // the same batch list, and asserting on four in flight at once would be
+    // asserting on an ordering nothing promises.
+    for (const type of ['like', 'share', 'visit', 'create_event'] as const) {
+      // eslint-disable-next-line no-await-in-loop -- see above
+      await actions.record(product.id, { type }, ACTOR_PRINCIPAL, 'GB');
+    }
+
+    expect(content.saved).toHaveLength(0);
+    expect(content.rated).toHaveLength(0);
+    expect(cassandra.batches).toHaveLength(4);
+  });
+
+  it('does not log a tap the effect refused', async () => {
+    // The ordering is the point: a counter that moved for an action the user
+    // was told had failed is a number that means nothing.
+    const { actions, store, content, cassandra, queue } = build();
+    const product = liveProduct(store);
+    content.refuse = Object.assign(new Error('That collection is full.'), { reason: 'limit' });
+
+    await expect(
+      actions.record(product.id, { type: 'wishlist' }, ACTOR_PRINCIPAL, 'GB'),
+    ).rejects.toThrow('That collection is full.');
+
+    expect(cassandra.batches).toHaveLength(0);
+    expect(queue.jobs).toHaveLength(0);
+  });
+
+  it('lets the refusal through unchanged, so the controller maps it by reason', async () => {
+    const { actions, store, content } = build();
+    const product = liveProduct(store);
+    content.refuse = Object.assign(new Error('A rating is between 1 and 5.'), {
+      reason: 'invalid',
+    });
+
+    await expect(
+      actions.record(product.id, { type: 'rate', rating: 4 }, ACTOR_PRINCIPAL, 'GB'),
+    ).rejects.toMatchObject({ reason: 'invalid' });
+  });
+
+  it('charges the like ceiling before it reaches content', async () => {
+    // A `like` performs nothing, so this only pins the order of the two gates:
+    // an account past its daily ceiling is refused without anything else being
+    // consulted.
+    const { actions, store, content } = build({ 'product.likes_per_user_per_day': 0 });
+    const product = liveProduct(store);
+
+    await expect(
+      actions.record(product.id, { type: 'like' }, ACTOR_PRINCIPAL, 'GB'),
+    ).rejects.toMatchObject({ reason: 'rate_limited' });
+    expect(content.saved).toHaveLength(0);
+  });
+});
+
 describe('the debounce', () => {
   it('schedules one delayed roll-up per product and day', async () => {
     const { actions, store, queue } = build();

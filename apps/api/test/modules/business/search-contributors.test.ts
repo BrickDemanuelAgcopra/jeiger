@@ -184,11 +184,30 @@ describe('BusinessSearchContributor', () => {
       badges: ['claimed'],
       priceLevel: 2,
       claimed: true,
-      // P22's aggregates: present and unfilled, so the filter and the sort can
-      // exist before the reviews do.
+      // An unreviewed listing. `EMPTY_AGGREGATE`, not a fabricated zero.
       rating: null,
       reviewCount: 0,
     });
+  });
+
+  it('carries REV-1’s aggregate, with the display threshold already applied', async () => {
+    // The port applies `review.min_reviews_for_display`, so `minRating` and the
+    // rating sort cannot rank by an average the card is withholding — a rating
+    // hidden on a business page and showing on its own result card would be one
+    // number disagreeing with itself in public.
+    store.put(businessRow({ id: BUSINESS, status: 'published', locationId: LOCATION }));
+    ratings.byId.set(BUSINESS, { rating: 4.3, reviewCount: 7, displayed: true });
+
+    const [document] = await build().load([BUSINESS]);
+    expect(document).toMatchObject({ rating: 4.3, reviewCount: 7 });
+  });
+
+  it('indexes the honest count with no average for a listing below the threshold', async () => {
+    store.put(businessRow({ id: BUSINESS, status: 'published', locationId: LOCATION }));
+    ratings.byId.set(BUSINESS, { rating: null, reviewCount: 2, displayed: false });
+
+    const [document] = await build().load([BUSINESS]);
+    expect(document).toMatchObject({ rating: null, reviewCount: 2 });
   });
 
   it.each(['draft', 'pending', 'suspended', 'removed'] as const)(
@@ -374,6 +393,14 @@ describe('ProductSearchContributor', () => {
       expect(await build().load([PRODUCT])).toEqual([null]);
     },
   );
+
+  it('carries the product’s own aggregate, threshold already applied', async () => {
+    products.put(productRow({ id: PRODUCT, businessId: BUSINESS, status: 'active' }));
+    ratings.byId.set(PRODUCT, { rating: 4.8, reviewCount: 12, displayed: true });
+
+    const [document] = await build().load([PRODUCT]);
+    expect(document).toMatchObject({ rating: 4.8, reviewCount: 12 });
+  });
 
   it('answers null for a live product on a listing that is not published', async () => {
     // A live product on a suspended listing would be a Trust & Safety action

@@ -44,6 +44,9 @@ import {
   searchDocument,
 } from './support/fakes.js';
 
+/** A review id, for the P22 handler below. */
+const REVIEW = '00000000-0000-4000-8000-0000000000ff';
+
 const envelope = (name: DomainEventEnvelope['name'], id: string): DomainEventEnvelope => ({
   id: '00000000-0000-4000-8000-000000000001',
   version: 1,
@@ -267,6 +270,66 @@ describe('SearchCdcConsumer', () => {
     ] as const) {
       expect(typeof consumer[method]).toBe('function');
     }
+  });
+
+  /*
+   * P22 · `REV-1`. The sixth subscription, and the only one whose subject is
+   * not the thing to reindex: a review's subject is the review, and the
+   * document that has to be rewritten belongs to what it is about.
+   */
+  describe('review.created', () => {
+    /** The envelope `ReviewEvents` actually publishes. */
+    const reviewCreated = (entityType: unknown, entityId: unknown): DomainEventEnvelope => ({
+      ...envelope('review.created', REVIEW),
+      subject: { type: 'review', id: REVIEW },
+      payload: { reviewId: REVIEW, entityType, entityId, rating: 4, hasText: false },
+    });
+
+    it('reindexes the entity named in the payload, not the review', async () => {
+      const source = new FakeDocumentSource('business', [searchDocument()]);
+      registry.register(source);
+
+      await consumer.onReviewCreated(reviewCreated('business', BUSINESS));
+
+      expect(source.loads).toEqual([[BUSINESS]]);
+      expect(index.upserts[0]?.document.id).toBe(BUSINESS);
+    });
+
+    it('does nothing for a review entity that is not a search index', async () => {
+      // `group` becomes one at P42. Until then a review of one acknowledges and
+      // writes nothing, which is the same answer a disabled index gives.
+      registry.register(new FakeDocumentSource('business', [searchDocument()]));
+
+      await consumer.onReviewCreated(reviewCreated('group', BUSINESS));
+
+      expect(index.upserts).toHaveLength(0);
+      expect(index.removals).toHaveLength(0);
+    });
+
+    it('does nothing, and does not throw, for a payload that names no entity', async () => {
+      // A malformed payload is a bug in a publisher, not a reason to dead-letter
+      // a message nothing can ever act on.
+      registry.register(new FakeDocumentSource('business', [searchDocument()]));
+
+      await expect(
+        consumer.onReviewCreated(reviewCreated(undefined, BUSINESS)),
+      ).resolves.toBeUndefined();
+      await expect(
+        consumer.onReviewCreated(reviewCreated('business', 42)),
+      ).resolves.toBeUndefined();
+      expect(index.upserts).toHaveLength(0);
+    });
+
+    it('lets a write failure out, like every other CDC handler', async () => {
+      registry.register(new FakeDocumentSource('business', [searchDocument()]));
+      index.upsert = async () => {
+        throw new Error('mapping rejected the document');
+      };
+
+      await expect(consumer.onReviewCreated(reviewCreated('business', BUSINESS))).rejects.toThrow(
+        'mapping rejected',
+      );
+    });
   });
 });
 
