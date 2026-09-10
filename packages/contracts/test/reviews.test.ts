@@ -174,6 +174,25 @@ describe('listing reviews', () => {
   });
 });
 
+describe('paging', () => {
+  it('offsets rather than carrying a cursor', () => {
+    // The self-review found `cursor` catalogued here and read by nothing —
+    // a field a client could send that silently did nothing, on a list that
+    // could therefore never go past its first page. `REVIEW_SORTS` offers
+    // `highest`, whose key has five distinct values; a keyset cursor over that
+    // has to carry the tiebreaker and still cannot skip cheaply.
+    expect(ReviewQuerySchema.safeParse({ offset: 20, limit: 20 }).success).toBe(true);
+    expect(ReviewQuerySchema.safeParse({ offset: -1 }).success).toBe(false);
+    expect(ReviewQuerySchema.safeParse({ cursor: 'abc' }).success).toBe(false);
+  });
+
+  it('bounds the page size', () => {
+    expect(ReviewQuerySchema.safeParse({ limit: 100 }).success).toBe(true);
+    expect(ReviewQuerySchema.safeParse({ limit: 101 }).success).toBe(false);
+    expect(ReviewQuerySchema.safeParse({ limit: 0 }).success).toBe(false);
+  });
+});
+
 describe('visibleAggregate — feature map §16’s minimum threshold', () => {
   it('withholds the average below the threshold and keeps the count honest', () => {
     const below = visibleAggregate({ reviewCount: 2, ratingSum: 10 }, 3);

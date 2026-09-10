@@ -98,6 +98,7 @@ export class ReviewsController {
     summary: 'One entity’s reviews, sorted and filtered.',
     description:
       'sort=default is helpful votes then recency; recency, highest and lowest are literal. ' +
+      'Offset-paged: `total` is the matching count before the limit. ' +
       'Private replies are absent unless you wrote the review or the reply.',
   })
   @ApiOkResponse({ type: ReviewListResponse })

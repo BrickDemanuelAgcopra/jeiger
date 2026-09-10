@@ -617,6 +617,7 @@ export class FakeReviewStore {
     maxRating?: number | undefined;
     hasText?: boolean | undefined;
     limit: number;
+    offset?: number;
   }): Promise<ReviewRow[]> {
     const matching = [...this.reviews.values()].filter(
       (row) =>
@@ -634,11 +635,14 @@ export class FakeReviewStore {
       if (filter.sort === 'recency') return right.createdAt.getTime() - left.createdAt.getTime();
       return right.helpfulCount - left.helpfulCount;
     });
-    return sorted.slice(0, filter.limit);
+    const offset = filter.offset ?? 0;
+    return sorted.slice(offset, offset + filter.limit);
   }
 
   async count(filter: Parameters<FakeReviewStore['list']>[0]): Promise<number> {
-    return (await this.list({ ...filter, limit: Number.MAX_SAFE_INTEGER })).length;
+    // The *matching* count, before the page — which is what `total` means, and
+    // what makes "47 results, three shown" the failure it is written to catch.
+    return (await this.list({ ...filter, limit: Number.MAX_SAFE_INTEGER, offset: 0 })).length;
   }
 
   async create(input: {

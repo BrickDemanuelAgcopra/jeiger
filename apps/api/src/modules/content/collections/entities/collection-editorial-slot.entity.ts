@@ -12,9 +12,11 @@
  * is **not** here. P83 owns ranking and personalised discovery; inventing a
  * score now would be a weight no document states.
  *
- * `locationId` is nullable and `SET NULL` on delete, so merging a city away
- * widens a slot to global rather than throwing an editorial decision out. A
- * `city` slot must have one, which is a `CHECK` rather than a service rule.
+ * `locationId` is nullable — null is a global slot — and a `city` slot must
+ * have one, which is a `CHECK` rather than a service rule. Deleting the
+ * location **cascades**: widening a city-scoped pick to the whole platform
+ * would be a promotion nobody chose, and nulling the column would violate that
+ * CHECK and make the location's own deletion fail. See the migration header.
  */
 
 import {

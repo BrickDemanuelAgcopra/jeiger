@@ -1,15 +1,31 @@
 # `content` module
 
-**PRD areas:** `REV-*, MED-*, COL-*, QA-*` · **Implemented by:** P17 (media), P22 (reviews, collections) ·
-**Source of truth:** PDD §4 · **Decisions:** [ADR-024](../../../../../docs/adr/ADR-024-media-pipeline-and-moderation.md)
+**PRD areas:** `REV-*, MED-*, COL-*, QA-*` · **Implemented by:** P17 (media), P22 (collections, reviews) ·
+**Source of truth:** PDD §4 · **Decisions:** [ADR-024](../../../../../docs/adr/ADR-024-media-pipeline-and-moderation.md),
+[ADR-029](../../../../../docs/adr/ADR-029-collections-and-reviews.md)
 
 Reviews, ratings, media moderation pipeline, collections/wishlists, Q&A, posts, portfolio.
 
 ## Status
 
-**P17 · TASK-017 opened this module with one slice: the media pipeline (`MED-1`).**
-Reviews and collections arrive with P22; P85 replaces the moderation pass with the
-AI detectors MED-1's second sentence names.
+**P17 opened this module with the media pipeline (`MED-1`); P22 added collections
+(`COL-1`) and reviews (`REV-1`).** Three of PDD §4's four areas. `QA-*` is P83's,
+`REV-2`'s recommendation and the AI detectors `MED-1`'s second sentence names are
+P85's, and `COL-2`'s gift registry is P76's.
+
+## What this module exports, and nothing else
+
+Five things, every one a registry or a narrow port — never a store, never a
+service. A module that wants to _attach media_, _write a review_ or _edit a
+collection_ does it over HTTP.
+
+| Export                    | Asked by                                            | Answers                                            |
+| ------------------------- | --------------------------------------------------- | -------------------------------------------------- |
+| `MediaOwnerRegistry`      | the module that owns a gallery                      | who may upload, who may look                       |
+| `MEDIA_LOOKUP`            | P18, P20, and this module's reviews                 | how many media an entity has, and which ids        |
+| `ContentSubjectRegistry`  | the module that owns a reviewable or savable entity | is it visible, may this person act as its owner    |
+| `REVIEW_AGGREGATE_LOOKUP` | P21's search contributors                           | the rating a card shows, threshold already applied |
+| `CONTENT_QUICK_ACTIONS`   | P20's masonry card actions                          | save this, rate this                               |
 
 ---
 
@@ -40,16 +56,21 @@ header before changing any of it.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Everything lives under this folder. Other modules reach it through
-  `MediaOwnerRegistry`, over HTTP, or through the `media.updated` /
-  `media.reported` events. **Nothing outside this folder reads `media` or
-  `media_reports`.**
-- `ContentModule` is `@Global()` for exactly one reason: the registry. Nothing
-  else is exported — a module that wants to _attach_ media does it over HTTP,
-  never by injecting `MediaService`.
-- Product rules are `media.*`, `upload.*` and `moderation.media_review_required`
-  in the `config` table (PDD §21), never constants here. The exceptions are in
-  `media.constants.ts` and each says why it is not a product rule.
+- Everything lives under this folder. Other modules reach it through the five
+  exports listed above, over HTTP, or through the `media.updated`,
+  `media.reported`, `review.created` and `collection.updated` events. **Nothing
+  outside this folder reads `media`, `media_reports`, `collections`,
+  `collection_*`, `reviews` or `review_*`.**
+- `ContentModule` is `@Global()` for two reasons and both are registries:
+  `MediaOwnerRegistry` and `ContentSubjectRegistry`. Every module owning an
+  entity with a gallery, or a reviewable one, has to register into them, and the
+  alternative is each of them importing this module.
+- Product rules are `media.*`, `upload.*`, `review.*`, `collection.*` and
+  `moderation.media_review_required` in the `config` table (PDD §21), never
+  constants here. The exceptions are in `media.constants.ts` and the _schema_
+  ceilings in `@jeiger/contracts` (`RATING_CEILING`, `COLLECTION_NAME_CEILING`,
+  …) — an operator's limit lives in config, the bound a payload may never exceed
+  lives in the schema, and each says which it is.
 
 ### Adding a gallery to your entity (P19, P20, P22, P42, P43)
 
@@ -122,17 +143,118 @@ working answer is one config row from whatever is decided.
 - **A signed URL is a bearer token for the object.** `media.signed_url_ttl_seconds`
   is the product rule and `MAX_SIGNED_URL_TTL_SECONDS` in `StorageService` is the
   ceiling no caller may exceed. Never store one.
+- **`@Public()` and `@CurrentUser()` cannot both be on one handler.** The
+  decorator throws a 401 when `request.user` is absent, which is the ordinary
+  case for a logged-out visitor — so the pair makes every anonymous read a 401.
+  `GalleryController` shipped that way from P17 until P22 found it against the
+  running stack. Public reads take `@Req()` and read `request.user ?? null`.
+- **The aggregate is recomputed, never incremented.** `ReviewStore`'s one
+  statement rebuilds the whole row from the entity's published reviews.
+  "Optimising" it into a `+ rating` is wrong the first time a transaction
+  retries, a review moves out of `pending`, or a moderator removes one — and
+  wrong in a way nothing detects.
+- **The registration hook's safety is the partial unique index**, not the
+  handler. `ensureDefaults` inserts with `ON CONFLICT DO NOTHING` and never
+  reads first; adding a `SELECT` would open the window a redelivery races into.
+
+## Collections (`COL-1`, feature map §18)
+
+**The two defaults are a `kind`, not two names.** `COL-2` gifts from "a shared
+Wishlist" and finds it by kind, so the owner may rename it and it stays
+findable. `UNIQUE (owner_id, kind) WHERE kind <> 'custom'` is what makes that
+true — and it is also what makes the `user.registered` handler safe to
+redeliver, which matters because ADR-003 makes every consumer at-least-once.
+
+**Who may do what is `CollectionService.relationFor`, and every method starts
+from it.** §18 gives a collection four operations with three audiences, and a
+codebase where each endpoint re-derives "is this mine" is one where the private
+branch eventually gets it wrong.
+
+|                                                | owner | collaborator | viewer                                |
+| ---------------------------------------------- | ----- | ------------ | ------------------------------------- |
+| read                                           | ✓     | ✓            | ✓ (public, or unlisted with the link) |
+| add / annotate / remove **items**              | ✓     | ✓            | —                                     |
+| rename, describe, change visibility, delete    | ✓     | —            | —                                     |
+| invite, remove a collaborator, revoke the link | ✓     | —            | —                                     |
+| follow                                         | —     | —            | ✓ (public only)                       |
+| report                                         | ✓     | ✓            | ✓                                     |
+
+**Three visibilities.** `private` is the owner and collaborators; `unlisted` is
+reachable by anybody holding the link and appears in no listing; `public` is
+listed, followable, and what an editorial slot may point at. An `unlisted`
+collection is reachable **only** through `GET /collections/shared/:shareSlug` —
+knowing its id is not enough, or the slug would be decorative.
+
+## Reviews (`REV-1`, feature map §16)
+
+**One per person per entity.** `POST /reviews/:entityType/:entityId` upserts,
+and `UNIQUE (entity_type, entity_id, user_id)` says so — two tabs racing produce
+a 409 rather than two opinions. That is what makes the average an average over
+_people_, and what gives `HOME-3`'s masonry `rate` action somewhere to land.
+
+**A rating may stand without words.** `text` is nullable and `review.min_length`
+applies only when there is text to measure.
+
+**The display threshold is `visibleAggregate()` in `@jeiger/contracts`**, and
+`ReviewAggregateService` has no method that answers a raw average — which is
+what makes it impossible to skip rather than merely documented. Below
+`review.min_reviews_for_display` the rating is null and the **count is still
+honest**.
+
+**The aggregate is rebuilt, never incremented**, in the same transaction as the
+write that moved it. An increment would be wrong the first time a transaction
+retried or a moderator removed a review, and wrong in a way nothing detects.
+
+### Making your entity reviewable or savable (P42, P43)
+
+Register a contributor in **your** module's `onModuleInit`, the
+`MediaOwnerRegistry` shape:
+
+```ts
+@Injectable()
+export class GroupSubjectContributor implements ContentSubjectContributor, OnModuleInit {
+  readonly entityType = 'group' as const;
+  constructor(private readonly registry: ContentSubjectRegistry /* your own services */) {}
+  onModuleInit() {
+    this.registry.register(this);
+  }
+  async isVisible(principal: Principal | null, entityId: string) {
+    /* your privacy rules */
+  }
+  async canActAsOwner(principal: Principal, entityId: string) {
+    /* your organiser check */
+  }
+  async displayName(entityId: string) {
+    /* for a notification's {{entityName}} */
+  }
+}
+```
+
+**An entity type nobody has claimed refuses every review and every save**, and a
+contributor that throws denies. So forgetting this is a 404, not a review
+attached to an id nothing can answer for.
+
+`canActAsOwner` is read **twice, in opposite directions**: it decides who may
+reply to a review, and — when `review.self_review_allowed` is false — who may
+_not_ write one. A permission that is too wide there is as much a bug as one
+that is too narrow.
 
 ## Files
 
-| Area               | Files                                                                                                             |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| Ingest             | `media.service.ts`, `media-file.ts`, `image-pipeline.ts`, `storage-keys.ts`                                       |
-| Storage & delivery | `publication.service.ts`                                                                                          |
-| Read surface       | `gallery.service.ts`, `gallery.controller.ts`                                                                     |
-| Moderation         | `moderation/moderation.tokens.ts`, `moderation/rules-only.pass.ts`                                                |
-| Ownership          | `owners/media-owner.registry.ts`, `owners/profile-owner.contributor.ts`                                           |
-| Video              | `transcode/` (`ffmpeg.ts`, `video.probe.ts`, `video.transcoder.ts`, `transcode.service.ts`, `media.processor.ts`) |
-| Data               | `media.store.ts`, `entities/`, `src/migrations/1789001000000-CreateMediaTables.ts`                                |
-| Rights & events    | `media-data-rights.contributor.ts`, `media.events.ts`                                                             |
-| HTTP               | `media.controller.ts`, `admin-media.controller.ts`, `dto/media.dto.ts`                                            |
+| Area               | Files                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ingest             | `media.service.ts`, `media-file.ts`, `image-pipeline.ts`, `storage-keys.ts`                                                                          |
+| Storage & delivery | `publication.service.ts`                                                                                                                             |
+| Read surface       | `gallery.service.ts`, `gallery.controller.ts`                                                                                                        |
+| Moderation         | `moderation/moderation.tokens.ts`, `moderation/rules-only.pass.ts`                                                                                   |
+| Ownership          | `owners/media-owner.registry.ts`, `owners/profile-owner.contributor.ts`                                                                              |
+| Video              | `transcode/` (`ffmpeg.ts`, `video.probe.ts`, `video.transcoder.ts`, `transcode.service.ts`, `media.processor.ts`)                                    |
+| Data               | `media.store.ts`, `entities/`, `src/migrations/1789001000000-CreateMediaTables.ts`                                                                   |
+| Rights & events    | `media-data-rights.contributor.ts`, `media.events.ts`                                                                                                |
+| HTTP               | `media.controller.ts`, `admin-media.controller.ts`, `dto/media.dto.ts`                                                                               |
+| The seam           | `subjects/content-subject.registry.ts`                                                                                                               |
+| Collections        | `collections/collection.{store,service,events}.ts`, `collection-defaults.service.ts`, `collections.controller.ts`, `admin-collections.controller.ts` |
+| Reviews            | `reviews/review.{store,service,events}.ts`, `review-aggregate.service.ts`, `reviews.controller.ts`, `admin-reviews.controller.ts`                    |
+| Ports              | `quick-actions.port.ts`, `quick-actions.service.ts`, `reviews/review-aggregate.port.ts`                                                              |
+| Ownership (review) | `reviews/review-media-owner.contributor.ts`                                                                                                          |
+| Data               | `{collections,reviews}/entities/`, `src/migrations/1789001500000-CreateCollectionsAndReviews.ts`                                                     |

@@ -67,9 +67,19 @@
  *     `review.rating_scale_max` and an operator may raise it to ten.
  *
  * 11. **An editorial slot points at something a curator may pin.**
- *     `CHECK (kind <> 'city' OR location_id IS NOT NULL)` and a window that
- *     ends after it starts, mirroring `search_featured_slots` — the same shape,
- *     because it is the same editorial idea one section along.
+ *     `CHECK (kind <> 'city' OR location_id IS NOT NULL)`, and a window that
+ *     ends after it starts — the `search_featured_slots` shape, because it is
+ *     the same editorial idea one section along.
+ *
+ *     It differs from that table in one place, and the integration suite is
+ *     what found it: `location_id` is `ON DELETE **CASCADE**`, not `SET NULL`.
+ *     `search_featured_slots` has no `kind` and so no slot that *must* name a
+ *     place; here, nulling the column on a `city` slot violates the CHECK, and
+ *     PostgreSQL then refuses the **location's** deletion — an editorial pin
+ *     blocking a geography edit. Cascading is also the better rule on its own
+ *     terms: a slot scoped to a place loses its meaning when the place goes,
+ *     and silently widening a city pick to the whole platform is a promotion
+ *     nobody chose.
  *
  * ## No foreign key to `users`, on any of the twelve
  *
@@ -323,10 +333,15 @@ export class CreateCollectionsAndReviews1789001500000 implements MigrationInterf
           (kind, collection_id, location_id),
         CONSTRAINT collection_editorial_slots_collection_fkey FOREIGN KEY (collection_id)
           REFERENCES collections (id) ON DELETE CASCADE,
-        -- A merged-away or deleted city widens the slot to global rather than
-        -- removing an editorial decision — the rule search_featured_slots takes.
+        -- CASCADE, and deliberately not the SET NULL that businesses.location_id
+        -- and search_featured_slots both take. Those rows have no notion of a
+        -- slot that *must* name a place; this one does, and widening a
+        -- city-scoped editorial pick to the whole platform is a promotion
+        -- nobody chose. It would also fight the city CHECK above and make
+        -- deleting a location fail outright — which is how the integration
+        -- suite found this.
         CONSTRAINT collection_editorial_slots_location_fkey FOREIGN KEY (location_id)
-          REFERENCES locations (id) ON DELETE SET NULL
+          REFERENCES locations (id) ON DELETE CASCADE
       )
     `);
     // "What is featured here, right now" — the consumer read.

@@ -77,6 +77,16 @@ import type { ReviewAggregateRow } from './entities/review-aggregate.entity.js';
 import type { ReviewReplyRow } from './entities/review-thread.entity.js';
 import type { ReviewRow } from './entities/review.entity.js';
 
+/**
+ * The page size a caller who names none gets.
+ *
+ * Not `DEFAULT_PAGE_SIZE` from `pagination.ts`: that one belongs to the cursor
+ * envelope every *feed* uses, and a review list is offset-paged for the reason
+ * `ReviewQuerySchema` records. They happen to be the same number today, and
+ * sharing the constant would make a change to the masonry a change to this.
+ */
+export const DEFAULT_REVIEW_PAGE_SIZE = 20;
+
 /** A refusal the controller turns into a status code. */
 export class ReviewRejectedError extends Error {
   constructor(
@@ -141,8 +151,8 @@ export class ReviewService {
     await this.requireVisible(entityType, entityId, principal);
 
     const sort: ReviewSort = query.sort ?? (await this.config.get('review.default_sort'));
-    const limit = query.limit ?? 20;
-    const offset = 0;
+    const limit = query.limit ?? DEFAULT_REVIEW_PAGE_SIZE;
+    const offset = query.offset ?? 0;
 
     const filter = {
       entityType,

@@ -263,7 +263,26 @@ describe('the gallery routes', () => {
     h.store.rows.push(item());
 
     await expect(
-      h.galleries.list(undefined, { ownerType: 'business', ownerId: OWNER }, {}),
+      h.galleries.list({ user: principal(OWNER) }, { ownerType: 'business', ownerId: OWNER }, {}),
+    ).resolves.toHaveLength(1);
+  });
+
+  it('reads a public gallery with no principal at all', async () => {
+    /*
+     * P17 wrote this route as `@Public()` *and* `@CurrentUser()`, which cannot
+     * both hold: the decorator throws a 401 when `request.user` is absent,
+     * which is the ordinary case for a logged-out visitor — so every anonymous
+     * read of a business's photos was a 401. P22 found it against the running
+     * stack and moved the read to `@Req()`.
+     *
+     * The regression is only visible from a request with no user on it, which
+     * is why this test passes the empty request rather than a principal.
+     */
+    const h = harness();
+    h.store.rows.push(item());
+
+    await expect(
+      h.galleries.list({}, { ownerType: 'business', ownerId: OWNER }, {}),
     ).resolves.toHaveLength(1);
   });
 

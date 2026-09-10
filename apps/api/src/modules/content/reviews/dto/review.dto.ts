@@ -180,6 +180,13 @@ export class ReviewQueryDto {
   @Min(1)
   @Max(100)
   limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0, default: 0, description: 'Page with this and the total.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
 }
 
 export class WriteReplyDto {

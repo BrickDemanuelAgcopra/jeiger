@@ -14,10 +14,27 @@
  * a group is. `profile` currently answers "the owner only", which P18 replaces
  * with its own privacy rules.
  *
+ * **The viewer comes from `@Req()`, not `@CurrentUser()`.** That is not a style
+ * choice: `@CurrentUser()` throws a 401 when `request.user` is absent, which is
+ * exactly the ordinary case here — so pairing it with `@Public()` made every
+ * anonymous gallery read a 401 and the paragraph above a lie. P22 found it and
+ * fixed it; `JwtAuthGuard` still attaches a principal to a public route when a
+ * valid token is supplied, so both callers reach the same handler.
+ *
  * **No `@Requires()`**, for the reason `media.controller.ts` gives.
  */
 
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -31,7 +48,7 @@ import {
 import type { MediaView } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
-import { CurrentUser } from '../../identity/current-user.decorator.js';
+import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { GalleryQueryDto, MediaReorderDto, MediaResponse, OwnerParamDto } from './dto/media.dto.js';
 import { GalleryService } from './gallery.service.js';
@@ -60,12 +77,12 @@ export class GalleryController {
   @ApiOkResponse({ type: [MediaResponse] })
   @ApiNotFoundResponse({ description: 'No such entity, or it is not visible to you.' })
   async list(
-    @CurrentUser() principal: Principal | undefined,
+    @Req() request: RequestWithPrincipal,
     @Param() params: OwnerParamDto,
     @Query() query: GalleryQueryDto,
   ): Promise<MediaView[]> {
     try {
-      return await this.gallery.gallery(principal ?? null, {
+      return await this.gallery.gallery(request.user ?? null, {
         ownerType: params.ownerType,
         ownerId: params.ownerId,
         order: query.order ?? 'position',

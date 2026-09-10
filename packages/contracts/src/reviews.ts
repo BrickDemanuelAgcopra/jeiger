@@ -306,7 +306,16 @@ export const ReviewQuerySchema = z
     recommended: z.boolean().optional(),
     /** A `review_liked` / `review_went_wrong` catalogue key. */
     feedbackKey: z.string().trim().min(1).max(100).optional(),
-    cursor: z.string().optional(),
+    /*
+     * Offset paging, not a cursor, and deliberately.
+     *
+     * `REVIEW_SORTS` offers `highest` and `lowest`, whose key is a rating with
+     * five distinct values — a keyset cursor over that has to carry the
+     * tiebreaker and still cannot skip cheaply, while a review list is a page
+     * or two deep in practice. The masonry is where a cursor earns its keep,
+     * because its ordering is a score and its list is unbounded.
+     */
+    offset: z.int().min(0).optional(),
     limit: z.int().min(1).max(100).optional(),
   })
   .strict()

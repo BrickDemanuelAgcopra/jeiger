@@ -561,6 +561,29 @@ describe('listing and sorting', () => {
     expect(withText.total).toBe(1);
   });
 
+  it('pages by offset, and reports the total before the limit', async () => {
+    // The self-review found this list pinned to `offset = 0` with a `cursor`
+    // nothing read — so it could never go past its first page.
+    const { service, store } = build();
+    for (const [index, rating] of [5, 4, 3].entries()) {
+      store.put(
+        reviewRow({ rating, userId: `${String(index)}0000000-0000-4000-8000-000000000000` }),
+      );
+    }
+
+    const first = await service.list('business', BUSINESS, null, { sort: 'highest', limit: 2 });
+    expect(first.items.map((item) => item.review.rating)).toEqual([5, 4]);
+    expect(first.total).toBe(3);
+
+    const second = await service.list('business', BUSINESS, null, {
+      sort: 'highest',
+      limit: 2,
+      offset: 2,
+    });
+    expect(second.items.map((item) => item.review.rating)).toEqual([3]);
+    expect(second.total).toBe(3);
+  });
+
   it('refuses to list reviews of something invisible', async () => {
     const { service, business } = build();
     business.visible = false;
