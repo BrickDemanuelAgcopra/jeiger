@@ -467,7 +467,6 @@ describe('openingWindows — the index expansion (SRCH-3)', () => {
       startsOn: '2026-06-03',
       endsOn: '2026-06-04',
       kind: 'temporary',
-      reason: null,
     };
     const office = schedule({ weekly: OFFICE, closures: [closure] });
     const dates = openingWindows(office, NY, '2026-06-01', 7).map((window) =>

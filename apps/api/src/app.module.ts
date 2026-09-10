@@ -123,6 +123,8 @@ import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { ProfileAgeGuard } from './modules/profile/age/profile-age.guard.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { SearchModule } from './modules/search/search.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
@@ -151,6 +153,27 @@ import { ThrottlingModule } from './security/throttling.module.js';
     // and `api-worker` drains it. Two processes draining the same queue would
     // be two workers rolling up the same partition for no gain.
     BusinessModule.forRoot({ processors: false }),
+    /*
+     * `AnalyticsModule` (PDD §4 `analytics`) is opened by P21 with one slice —
+     * `AnalyticsEventsService.record()` and the Cassandra `analytics_events`
+     * table PDD §5.1 names. `SRCH-5` needs search analytics and a `search`
+     * module writing another module's table is what CLAUDE.md forbids; P89
+     * builds the ingestion API, the rollups and the dashboards over it.
+     * `@Global()`, so it is here rather than imported by its one consumer.
+     *
+     * `SearchModule` (PDD §4 `search`, §11) is imported with
+     * `indexer: false` — `api-core` serves `/search` and `/admin/search` and
+     * maintains nothing. The CDC consumers and the reindex live in the
+     * `indexer` deployable (`indexer.module.ts`), because `@OnDomainEvent`
+     * handlers are discovered from the container: an API replica carrying one
+     * would join the consumer group and start indexing, which is exactly what
+     * the separate image exists to prevent.
+     *
+     * Both come after `BusinessModule`, which registers the two document
+     * sources into the registry `SearchModule` owns.
+     */
+    AnalyticsModule,
+    SearchModule.forRoot({ indexer: false }),
     HealthModule,
   ],
   providers: [

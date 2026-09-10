@@ -1,8 +1,8 @@
 /**
- * The three composition roots resolve.
+ * The four composition roots resolve.
  *
- * PDD §16 gives `api-core`, `api-worker` and `notification-worker` their own
- * images, and each is a different subset of the same provider graph. That is
+ * PDD §16 gives `api-core`, `api-worker`, `notification-worker` and `indexer`
+ * their own images, and each is a different subset of the same provider graph. That is
  * exactly the arrangement in which a dependency can be satisfied in one process
  * and missing in another — and the failure is not subtle when it happens, it is
  * a container that will not start.
@@ -26,6 +26,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { ApiWorkerModule } from '../src/api-worker.module.js';
 import { AppModule } from '../src/app.module.js';
+import { IndexerModule } from '../src/indexer.module.js';
 import { NotificationWorkerModule } from '../src/notification-worker.module.js';
 
 /** Every deployable whose graph is a Nest module, and the image it becomes. */
@@ -33,6 +34,10 @@ const ROOTS = [
   ['api-core', AppModule],
   ['api-worker', ApiWorkerModule],
   ['notification-worker', NotificationWorkerModule],
+  // P21. The fourth and last of PDD §16's Nest deployables: `worker-entrypoint.ts`'s
+  // placeholder is gone, so every image in `images.json` that runs Node now has
+  // a real graph and is swept here.
+  ['indexer', IndexerModule],
 ] as const;
 
 let compiled: { close(): Promise<void> } | undefined;

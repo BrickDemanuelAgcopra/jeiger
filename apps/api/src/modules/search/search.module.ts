@@ -1,0 +1,110 @@
+/**
+ * `modules/search` — indexing, query, filters, sponsored slots and query
+ * analytics (`SRCH-1`, `SRCH-3`, `SRCH-5`, `BIZ-6`; PDD §4 `search`, §11;
+ * feature map §5, §40 Discovery).
+ *
+ * ## What it exports, and what it deliberately does not
+ *
+ * One thing: `SearchDocumentRegistry`. A module that owns an indexable entity
+ * registers a source in its own `onModuleInit`, and that is the entire seam
+ * between this module and the five others whose rows it indexes. Nothing else
+ * leaves — no `SearchIndexService`, so no module can write a document directly
+ * and bypass the source that is supposed to build it; no `SearchService`,
+ * because a module that wanted to run a search should be calling the same HTTP
+ * surface everybody else does.
+ *
+ * `@Global()`, for the reason `ConfigModule`, `FlagsModule` and `GeoModule`
+ * are: the registry is a contributor seam, and requiring `BusinessModule` and
+ * later `GroupModule`, `EventModule` and `ProfileModule` each to import this
+ * one would be four import lines expressing nothing — and would make the
+ * dependency point the wrong way, since search is downstream of all of them.
+ *
+ * ## `forRoot({ indexer })` is the split between two deployables
+ *
+ * PDD §16 makes `indexer` a deployable of its own precisely so that a rebuild
+ * and the change-data-capture stream do not run inside `api-core`, and this is
+ * where that is enforced.
+ *
+ *  - **`api-core` (`indexer: false`)** gets the two controllers, the query
+ *    path, the slots and the analytics writer. It does *not* get the CDC
+ *    consumer: `@OnDomainEvent` handlers are discovered from the container, so
+ *    an API replica carrying one would join the consumer group and start
+ *    indexing — which is the thing the separate image exists to prevent.
+ *  - **`indexer` (`indexer: true`)** gets the CDC consumer, the reindex
+ *    service, the BullMQ processor and its schedule. `BullModule.registerQueue`
+ *    is what makes a `@Processor()` an actual worker; without it the reindex
+ *    job would wait forever and nothing would say so — the failure
+ *    `NotificationModule` records in the same words.
+ *
+ * `SearchIndexService` is in **both**, and that is deliberate rather than an
+ * oversight: it is what puts the index templates and creates a missing index at
+ * boot, so a fresh cluster is usable whichever process starts first, and it is
+ * what the query path searches through.
+ *
+ * ## It has no `can()` gate
+ *
+ * Searching is not a capability anybody sells, so no route here carries
+ * `@Requires`. The one filter that will be gated is `filters.advanced`, and it
+ * belongs where the advanced filters are — `DATE-2`'s people search in P65.
+ * `SearchController` records the argument.
+ */
+
+import { BullModule } from '@nestjs/bullmq';
+import { Global, Module, type DynamicModule, type Provider } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AdminSearchController } from './admin-search.controller.js';
+import { SearchAnalyticsService } from './analytics/search-analytics.service.js';
+import { SearchCdcConsumer } from './cdc/search-cdc.consumer.js';
+import { SearchFeaturedSlotRow } from './entities/search-featured-slot.entity.js';
+import { SearchQueryStatRow } from './entities/search-query-stat.entity.js';
+import { FeaturedSlotService } from './featured/featured-slot.service.js';
+import { SearchDocumentRegistry } from './index/document-source.registry.js';
+import { SearchIndexService } from './index/search-index.service.js';
+import { SearchService } from './query/search.service.js';
+import { IndexerProcessor } from './reindex/indexer.processor.js';
+import { IndexerScheduler } from './reindex/indexer.scheduler.js';
+import { ReindexService } from './reindex/reindex.service.js';
+import { SearchController } from './search.controller.js';
+
+export interface SearchModuleOptions {
+  /**
+   * Whether this process maintains the indexes.
+   *
+   * `true` in the `indexer` deployable and nowhere else. Two processes
+   * consuming the same CDC streams would not double-index — the consumer group
+   * shares the work — but they would be two processes doing work PDD §16
+   * assigns to one image, on hardware sized for something else.
+   */
+  readonly indexer: boolean;
+}
+
+@Global()
+@Module({})
+export class SearchModule {
+  static forRoot(options: SearchModuleOptions): DynamicModule {
+    const indexerProviders: Provider[] = options.indexer
+      ? [SearchCdcConsumer, ReindexService, IndexerProcessor, IndexerScheduler]
+      : [];
+
+    return {
+      module: SearchModule,
+      imports: [
+        TypeOrmModule.forFeature([SearchFeaturedSlotRow, SearchQueryStatRow]),
+        // The registration that turns `@Processor('indexer')` into a running
+        // worker. Only in the deployable that drains it.
+        ...(options.indexer ? [BullModule.registerQueue({ name: 'indexer' })] : []),
+      ],
+      controllers: options.indexer ? [] : [SearchController, AdminSearchController],
+      providers: [
+        SearchDocumentRegistry,
+        SearchIndexService,
+        FeaturedSlotService,
+        SearchAnalyticsService,
+        SearchService,
+        ...indexerProviders,
+      ],
+      exports: [SearchDocumentRegistry],
+    };
+  }
+}

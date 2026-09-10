@@ -29,6 +29,7 @@ import {
   ATTRIBUTE_FIELD_BUCKETS,
   attributeFieldLeaf,
   attributeFieldPath,
+  buildAttributeValues,
   featuredSlotMatches,
   MapBoundsSchema,
   normaliseSearchText,
@@ -39,15 +40,23 @@ import {
   SearchIndexRulesSchema,
   SearchQuerySchema,
   SearchSynonymsSchema,
+  coerceAttributeFilter,
+  formatAttributeParam,
+  parseAttributeParam,
   SearchVectorSchema,
   timeOfDayBandOf,
   timeOfDayRanges,
   TIME_OF_DAY_BANDS,
   TypoToleranceSchema,
+  type AttributeFilterValue,
   type SearchFeaturedSlot,
   type TimeOfDayBands,
 } from '../src/search.js';
-import { ATTRIBUTE_FILTER_KINDS, type AttributeFilterMapping } from '../src/taxonomy.js';
+import {
+  ATTRIBUTE_FILTER_KINDS,
+  type AttributeFilterMapping,
+  type AttributeWithOptions,
+} from '../src/taxonomy.js';
 import { CONFIG_KEYS } from '../src/config-keys.js';
 
 const mapping = (over: Partial<AttributeFilterMapping> = {}): AttributeFilterMapping => ({
@@ -351,5 +360,195 @@ describe('administrator settings', () => {
       enabled: false,
       dimension: null,
     });
+  });
+});
+
+describe('attribute filters on a URL', () => {
+  /*
+   * A search has to be a link — shareable, bookmarkable, crawlable, cacheable —
+   * which rules out a POST body and rules out a nested object in a query
+   * string. `?attr=field:value` is the compromise, and these pin the one thing
+   * that makes it safe: the *value* is not interpreted until the attribute's
+   * catalogued kind says how to read it.
+   */
+  it('splits on the first colon, so a value may contain one', () => {
+    expect(parseAttributeParam('hours:09:00-17:00')).toEqual({
+      field: 'hours',
+      raw: '09:00-17:00',
+    });
+  });
+
+  it('refuses a parameter with no field or no value', () => {
+    expect(parseAttributeParam('wifi')).toBeNull();
+    expect(parseAttributeParam(':true')).toBeNull();
+    expect(parseAttributeParam('wifi:')).toBeNull();
+    expect(parseAttributeParam('Wi Fi:true')).toBeNull();
+  });
+
+  it('reads the same text differently for each kind', () => {
+    // The whole reason the parse is split in two: `true` is a boolean for a
+    // boolean attribute and the option key "true" for a terms one, and nothing
+    // in the string says which.
+    expect(coerceAttributeFilter('true', 'boolean')).toBe(true);
+    expect(coerceAttributeFilter('true', 'terms')).toEqual(['true']);
+  });
+
+  it('refuses a boolean that is not true or false', () => {
+    expect(coerceAttributeFilter('yes', 'boolean')).toBeNull();
+    expect(coerceAttributeFilter('1', 'boolean')).toBeNull();
+  });
+
+  it('de-duplicates a terms list', () => {
+    expect(coerceAttributeFilter('street,lot,street', 'terms')).toEqual(['street', 'lot']);
+    expect(coerceAttributeFilter(' , ', 'terms')).toBeNull();
+  });
+
+  it('reads open-ended ranges and refuses a bare number', () => {
+    expect(coerceAttributeFilter('20..100', 'range')).toEqual({ min: 20, max: 100 });
+    expect(coerceAttributeFilter('20..', 'range')).toEqual({ min: 20 });
+    expect(coerceAttributeFilter('..100', 'range')).toEqual({ max: 100 });
+    // "capacity 20" reads as an equality somebody meant; answering it with an
+    // unbounded range in one direction would be the wrong half of a guess.
+    expect(coerceAttributeFilter('20', 'range')).toBeNull();
+    expect(coerceAttributeFilter('..', 'range')).toBeNull();
+    expect(coerceAttributeFilter('a..b', 'range')).toBeNull();
+  });
+
+  it('round-trips every shape through format and parse', () => {
+    const cases: [string, AttributeFilterValue, AttributeFilterMapping['kind']][] = [
+      ['wifi', true, 'boolean'],
+      ['parking', ['street', 'lot'], 'terms'],
+      ['capacity', { min: 20, max: 100 }, 'range'],
+      ['capacity', { min: 20 }, 'range'],
+      ['capacity', { max: 100 }, 'range'],
+    ];
+
+    for (const [field, value, kind] of cases) {
+      const param = formatAttributeParam(field, value);
+      const parsed = parseAttributeParam(param);
+      expect(parsed).not.toBeNull();
+      expect(coerceAttributeFilter(parsed!.raw, kind)).toEqual(value);
+    }
+  });
+});
+
+describe('buildAttributeValues — the indexer half of the filter contract', () => {
+  const attribute = (over: Partial<AttributeWithOptions> = {}): AttributeWithOptions =>
+    ({
+      id: 'a1',
+      groupId: 'g1',
+      key: 'parking',
+      label: 'Parking',
+      type: 'multi_select',
+      filterMapping: mapping({ field: 'parking', kind: 'terms', control: 'checkbox' }),
+      position: 0,
+      status: 'active',
+      createdAt: '2026-09-01T00:00:00Z',
+      updatedAt: '2026-09-01T00:00:00Z',
+      options: [
+        {
+          id: 'o1',
+          attributeId: 'a1',
+          key: 'street',
+          label: 'Street',
+          position: 0,
+          status: 'active',
+          createdAt: '2026-09-01T00:00:00Z',
+          updatedAt: '2026-09-01T00:00:00Z',
+        },
+        {
+          id: 'o2',
+          attributeId: 'a1',
+          key: 'lot',
+          label: 'Lot',
+          position: 1,
+          status: 'active',
+          createdAt: '2026-09-01T00:00:00Z',
+          updatedAt: '2026-09-01T00:00:00Z',
+        },
+      ],
+      ...over,
+    }) as AttributeWithOptions;
+
+  it('stores an option by its key, not by the id the answer holds', () => {
+    // The two vocabularies meet here: a row stores ids so a rename does not
+    // unset it, and a URL carries keys so a link is readable and durable.
+    const values = buildAttributeValues([{ attributeId: 'a1', value: ['o2', 'o1'] }], [attribute()]);
+    expect(values.terms.parking).toEqual(['lot', 'street']);
+  });
+
+  it('drops an option id the catalogue no longer has', () => {
+    const values = buildAttributeValues([{ attributeId: 'a1', value: ['o1', 'gone'] }], [attribute()]);
+    expect(values.terms.parking).toEqual(['street']);
+  });
+
+  it('reads a single_select answer as a one-element list', () => {
+    const single = attribute({ type: 'single_select' });
+    const values = buildAttributeValues([{ attributeId: 'a1', value: 'o2' }], [single]);
+    expect(values.terms.parking).toEqual(['lot']);
+  });
+
+  it('puts a boolean and a number in their own buckets', () => {
+    const wifi = attribute({
+      id: 'a2',
+      key: 'wifi',
+      type: 'boolean',
+      filterMapping: mapping({ field: 'wifi', kind: 'boolean', control: 'toggle' }),
+      options: [],
+    });
+    const capacity = attribute({
+      id: 'a3',
+      key: 'capacity',
+      type: 'number',
+      filterMapping: mapping({ field: 'capacity', kind: 'range', control: 'slider' }),
+      options: [],
+    });
+
+    const values = buildAttributeValues(
+      [
+        { attributeId: 'a2', value: true },
+        { attributeId: 'a3', value: 40 },
+      ],
+      [wifi, capacity],
+    );
+
+    expect(values).toEqual({ bool: { wifi: true }, terms: {}, number: { capacity: 40 } });
+  });
+
+  it('indexes nothing for an attribute the taxonomy does not make filterable', () => {
+    // A null mapping is the taxonomy saying "a business displays this, nobody
+    // searches on it".
+    const display = attribute({ filterMapping: null });
+    expect(buildAttributeValues([{ attributeId: 'a1', value: ['o1'] }], [display])).toEqual({
+      bool: {},
+      terms: {},
+      number: {},
+    });
+  });
+
+  it('drops an answer whose type no longer matches, rather than failing the document', () => {
+    // A stale `jsonb` value must not take a whole listing out of search.
+    const wifi = attribute({
+      id: 'a2',
+      type: 'boolean',
+      filterMapping: mapping({ field: 'wifi', kind: 'boolean', control: 'toggle' }),
+      options: [],
+    });
+    expect(buildAttributeValues([{ attributeId: 'a2', value: 'yes' }], [wifi]).bool).toEqual({});
+  });
+
+  it('writes to the same path the query builder reads', () => {
+    // The property the whole pair exists for.
+    const wifi = attribute({
+      id: 'a2',
+      type: 'boolean',
+      filterMapping: mapping({ field: 'wifi', kind: 'boolean', control: 'toggle' }),
+      options: [],
+    });
+    const values = buildAttributeValues([{ attributeId: 'a2', value: true }], [wifi]);
+    const path = attributeFieldPath(wifi.filterMapping as AttributeFilterMapping);
+
+    expect(path).toBe('attributes.bool.wifi');
+    expect(Object.keys(values.bool)).toEqual([path.split('.').at(-1)]);
   });
 });

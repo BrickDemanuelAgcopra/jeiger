@@ -1,0 +1,294 @@
+/**
+ * `GET /search` and `GET /search/filters` (`SRCH-1`, `SRCH-3`, `BIZ-6`).
+ *
+ * The arrangement `product.dto.ts` established: `class-validator` for the shape
+ * the route accepts, because the global `ValidationPipe` runs with `whitelist`
+ * and `forbidNonWhitelisted` and an undeclared field is a 400 before any code
+ * sees it. `SearchQuerySchema` in `@jeiger/contracts` says the same thing to
+ * every client that validates before sending; this is the copy the server does
+ * not trust them for.
+ *
+ * ## Why the query is flat, and `GET`
+ *
+ * A search has to be a **link**: shareable, bookmarkable, crawlable and
+ * cacheable. That rules out a POST body, and it means the nested halves of
+ * `SearchQuery` — the point, the viewport, the attribute map — arrive as flat
+ * parameters and are reassembled by the controller. `lat`/`lon` rather than a
+ * `near` object, `north`/`south`/`east`/`west` rather than `bounds`, and
+ * repeated `attr=field:value` rather than a nested record.
+ *
+ * The reassembled object is then parsed by `SearchQuerySchema`, so the three
+ * cross-field rules — a radius or a viewport but not both, a distance sort with
+ * something to measure from, a date window that runs forwards — are enforced
+ * exactly once, by the schema every client already applies.
+ *
+ * ## `@Type(() => Boolean)` is not what it looks like
+ *
+ * `class-transformer` maps `Boolean('false')` to `true`, so a coerced boolean
+ * query parameter would make `?openNow=false` mean "open now". Every boolean
+ * here is therefore declared as a two-value string enum and converted by the
+ * controller — the same trap `ProductSearchQueryDto`'s `featuredOnly` has, and
+ * the reason it is spelled out rather than repeated.
+ */
+
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Max,
+  Min,
+} from 'class-validator';
+import {
+  EVENT_FORMATS,
+  MAX_PAGE_SIZE,
+  PRICE_LEVELS,
+  SEARCH_ENTITY_TYPES,
+  SEARCH_SORTS,
+  TIME_OF_DAY_BANDS,
+  type EventFormat,
+  type SearchEntityType,
+  type SearchSort,
+  type TimeOfDayBand,
+} from '@jeiger/contracts';
+
+/** `'true'` / `'false'` — see the header for why this is not a boolean. */
+export const BOOLEAN_STRINGS = ['true', 'false'] as const;
+export type BooleanString = (typeof BOOLEAN_STRINGS)[number];
+
+export class SearchQueryDto {
+  @ApiPropertyOptional({ description: 'Free text. Absent searches by filters alone.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 200)
+  q?: string;
+
+  @ApiPropertyOptional({
+    enum: SEARCH_ENTITY_TYPES,
+    isArray: true,
+    description: 'Absent searches every index `search.index_rules` enables.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(SEARCH_ENTITY_TYPES.length)
+  @IsIn(SEARCH_ENTITY_TYPES, { each: true })
+  types?: SearchEntityType[];
+
+  @ApiPropertyOptional({ type: [String], format: 'uuid' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID('4', { each: true })
+  categoryIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], format: 'uuid' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID('4', { each: true })
+  topicIds?: string[];
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'A geo node — "in London".' })
+  @IsOptional()
+  @IsUUID('4')
+  locationId?: string;
+
+  @ApiPropertyOptional({ description: 'Near-me latitude. Paired with `lon`.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @ApiPropertyOptional({ description: 'Near-me longitude. Paired with `lat`.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lon?: number;
+
+  @ApiPropertyOptional({ description: 'Falls back to `search.default_radius_km`.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.1)
+  @Max(20_037)
+  radiusKm?: number;
+
+  @ApiPropertyOptional({ description: 'Map viewport. All four edges or none.' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  north?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  south?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  east?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  west?: number;
+
+  @ApiPropertyOptional({ enum: BOOLEAN_STRINGS })
+  @IsOptional()
+  @IsIn(BOOLEAN_STRINGS)
+  openNow?: BooleanString;
+
+  @ApiPropertyOptional({ enum: PRICE_LEVELS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PRICE_LEVELS.length)
+  @Type(() => Number)
+  @IsIn(PRICE_LEVELS, { each: true })
+  priceLevels?: number[];
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 10 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(10)
+  minRating?: number;
+
+  @ApiPropertyOptional({ enum: BOOLEAN_STRINGS })
+  @IsOptional()
+  @IsIn(BOOLEAN_STRINGS)
+  venueCapable?: BooleanString;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @Length(1, 60, { each: true })
+  badges?: string[];
+
+  @ApiPropertyOptional({ enum: BOOLEAN_STRINGS })
+  @IsOptional()
+  @IsIn(BOOLEAN_STRINGS)
+  hasMedia?: BooleanString;
+
+  @ApiPropertyOptional({ description: 'Events starting at or after this instant.' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  dateFrom?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  dateTo?: string;
+
+  @ApiPropertyOptional({ enum: EVENT_FORMATS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(EVENT_FORMATS.length)
+  @IsIn(EVENT_FORMATS, { each: true })
+  formats?: EventFormat[];
+
+  @ApiPropertyOptional({ enum: TIME_OF_DAY_BANDS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(TIME_OF_DAY_BANDS.length)
+  @IsIn(TIME_OF_DAY_BANDS, { each: true })
+  timesOfDay?: TimeOfDayBand[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Taxonomy filters, repeated: `attr=wifi:true`, `attr=parking:street,lot`, ' +
+      '`attr=capacity:20..100`. The field is the attribute’s `filterMapping.field`; ' +
+      '`GET /search/filters` lists what is available.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @Length(3, 400, { each: true })
+  attr?: string[];
+
+  @ApiPropertyOptional({ enum: SEARCH_SORTS })
+  @IsOptional()
+  @IsIn(SEARCH_SORTS)
+  sort?: SearchSort;
+
+  @ApiPropertyOptional({ description: 'Opaque. Echo `nextCursor` back.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 4096)
+  cursor?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_SIZE })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_SIZE)
+  limit?: number;
+}
+
+export class FilterPanelQueryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Narrow the panel to the attribute families this category claims.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string;
+}
+
+/* --------------------------------------------------------------- responses */
+
+/**
+ * Swagger shapes only.
+ *
+ * The bodies are `SearchResponse` and `SearchFilterPanel` from
+ * `@jeiger/contracts`; these classes exist so `/docs` renders something other
+ * than `object`, which is the arrangement every other module's response classes
+ * follow.
+ */
+export class SearchResponseDto {
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  items!: unknown[];
+
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor!: string | null;
+
+  @ApiProperty()
+  hasMore!: boolean;
+
+  @ApiProperty({ description: 'Approximate above ten thousand; never used for paging.' })
+  total!: number;
+}
+
+export class SearchFilterPanelDto {
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  groups!: unknown[];
+}

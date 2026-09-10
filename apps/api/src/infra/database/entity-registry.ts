@@ -29,6 +29,8 @@ import {
   ProductStatsRow,
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
+import { SearchFeaturedSlotRow } from '../../modules/search/entities/search-featured-slot.entity.js';
+import { SearchQueryStatRow } from '../../modules/search/entities/search-query-stat.entity.js';
 import { MediaReportRow } from '../../modules/content/media/entities/media-report.entity.js';
 import { MediaRow } from '../../modules/content/media/entities/media.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
@@ -134,4 +136,6 @@ export const ENTITIES = [
   ProductRow,
   ProductStatsRow,
   ProductStatsDailyRow,
+  SearchFeaturedSlotRow,
+  SearchQueryStatRow,
 ] as const;

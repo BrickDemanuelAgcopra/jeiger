@@ -18,6 +18,7 @@ import {
   type CqlMigrationFile,
   type CqlMigrationSource,
 } from '../../infra/cassandra/cql-migration.runner.js';
+import { analyticsEventsMigration } from './analytics-events.js';
 import { notificationLogMigration } from './notification-log.js';
 import { productActionLogMigration } from './product-action-log.js';
 import { userAuditTrailMigration } from './user-audit-trail.js';
@@ -27,6 +28,17 @@ export const CQL_MIGRATION_SOURCES: Readonly<
   Partial<Record<CassandraKeyspace, readonly CqlMigrationSource[]>>
 > = {
   core: [notificationLogMigration, userAuditTrailMigration, productActionLogMigration],
+  /*
+   * The second keyspace to gain a table, and the first outside `core`.
+   *
+   * `analytics_events` ships in P21 because `SRCH-5`'s search analytics have to
+   * go somewhere and PDD §5.1 already says where; the module that owns it
+   * (`modules/analytics`, `ANA-1`) stays a single `record()` method until P89.
+   * It is in `jeiger_analytics` rather than `jeiger_core` because ADR-002 puts
+   * it there, and because the credentials that write a metric should not be the
+   * credentials that read a notification log.
+   */
+  analytics: [analyticsEventsMigration],
 };
 
 /** The same thing, split into statements — what `CqlMigrationRunner.run` takes. */

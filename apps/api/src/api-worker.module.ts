@@ -61,6 +61,8 @@ import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { SearchModule } from './modules/search/search.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
@@ -117,6 +119,24 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * ranking and `HOME-6`'s charts go quietly wrong without it.
      */
     BusinessModule.forRoot({ processors: true }),
+    /*
+     * Here for the reason `ContentModule` is, and it is the same rule stated
+     * one registry along: `BusinessModule` registers `BusinessSearchContributor`
+     * and `ProductSearchContributor` into `SearchDocumentRegistry`, so the
+     * module that *owns* that registry has to exist in this process or the
+     * graph does not resolve. The pattern `MediaOwnerRegistry` already sets.
+     *
+     * `indexer: false`, and emphatically: this image drains `product-stats` and
+     * the `AUTH-6` queues. The CDC consumers and the reindex belong to the
+     * `indexer` deployable, and two processes consuming the same streams would
+     * be work PDD §16 assigns to one image running on hardware sized for
+     * something else.
+     *
+     * `AnalyticsModule` travels with it — `SearchAnalyticsService` writes
+     * through it — and is `@Global()`.
+     */
+    AnalyticsModule,
+    SearchModule.forRoot({ indexer: false }),
   ],
 })
 export class ApiWorkerModule {}

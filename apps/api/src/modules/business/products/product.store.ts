@@ -39,7 +39,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
 import {
   PUBLIC_BUSINESS_STATUSES,
   PUBLIC_PRODUCT_STATUSES,
@@ -139,6 +139,49 @@ export class ProductStore {
       [businessId, slug, exceptId ?? null],
     );
     return rows.length > 0;
+  }
+
+  /**
+   * Several products at once — the search indexer's read.
+   *
+   * A map rather than an array, for the reason `BusinessStore.findManyWithPins`
+   * returns one: the caller has a batch of ids and has to know which found
+   * nothing, and a positional array makes a missing row a silent shift.
+   */
+  async findManyByIds(
+    ids: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, ProductRow>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.manager(manager)
+      .getRepository(ProductRow)
+      .find({ where: { id: In([...ids]) } });
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  /**
+   * A page of product ids, ordered by id, for a full reindex.
+   *
+   * Keyset on the primary key, for the reasons `BusinessStore.scanIds` records:
+   * an `OFFSET` walk re-scans its own prefix on every page, and a walk that is
+   * not stable under concurrent writes would leave the reindex's stale sweep
+   * deleting live documents.
+   *
+   * Every status is returned. What belongs in the index is `load`'s decision,
+   * and a scan that filtered would leave an archived product with nothing to
+   * notice that it should be removed.
+   */
+  async scanIds(after: string | null, limit: number, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager)
+      .getRepository(ProductRow)
+      .createQueryBuilder('product')
+      .select('product.id', 'id')
+      .where(after === null ? '1 = 1' : 'product.id > :after', { after })
+      .orderBy('product.id', 'ASC')
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+
+    return rows.map((row) => row.id);
   }
 
   /**

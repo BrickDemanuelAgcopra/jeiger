@@ -92,6 +92,8 @@ import {
 import { BusinessTeamController } from './business-team.controller.js';
 import { BusinessEvents } from './business.events.js';
 import { BusinessStore } from './business.store.js';
+import { BusinessSearchContributor } from './search/business-search.contributor.js';
+import { ProductSearchContributor } from './search/product-search.contributor.js';
 import { BusinessesController } from './businesses.controller.js';
 import { BusinessCategoryContextGuard } from './category-context.guard.js';
 import { IsTeamRoleKeyConstraint } from './dto/business-team.dto.js';
@@ -212,12 +214,26 @@ export class BusinessModule {
         // guard class from the module that declares the controller, so it has to be
         // a provider here.
         BusinessCategoryContextGuard,
-        // The four registrations this module makes into other modules' registries.
-        // Injected by nothing; each does its work in `onModuleInit`.
+        // The six registrations this module makes into other modules'
+        // registries. Injected by nothing; each does its work in
+        // `onModuleInit`.
         BusinessMediaOwnerContributor,
         BusinessDataRightsContributor,
         ProductMediaOwnerContributor,
         ProductDataRightsContributor,
+        /*
+         * P21's two: `modules/search` may not read `businesses` or `products`,
+         * so this module is what turns one into a document. They register into
+         * `SearchDocumentRegistry` and are otherwise inert — in `api-core` they
+         * are registered and never called, which costs nothing and keeps the
+         * two composition roots identical in shape.
+         *
+         * A module absent from the `indexer` root is a module whose rows are
+         * never indexed. That is the same class of silent failure the erasure
+         * registry has, and `test/composition-roots.test.ts` is what catches it.
+         */
+        BusinessSearchContributor,
+        ProductSearchContributor,
         // Registered as a provider so `class-validator`'s container can resolve it,
         // as in `ConfigModule` and `FlagsModule`.
         IsTeamRoleKeyConstraint,

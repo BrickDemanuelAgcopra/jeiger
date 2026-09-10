@@ -44,7 +44,11 @@ import { CoordinatesSchema } from './geo.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { OpenStateNameSchema } from './business-hours.js';
 import { PriceLevelSchema } from './business.js';
-import { AttributeFilterControlSchema, type AttributeFilterMapping } from './taxonomy.js';
+import {
+  AttributeFilterControlSchema,
+  type AttributeFilterMapping,
+  type AttributeWithOptions,
+} from './taxonomy.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -211,6 +215,178 @@ export const SearchAttributeFiltersSchema = z.record(
   AttributeFilterValueSchema,
 );
 export type SearchAttributeFilters = z.infer<typeof SearchAttributeFiltersSchema>;
+
+/**
+ * The three buckets of one document's attribute values.
+ *
+ * The indexer writes this object under `attributes`; the dynamic templates in
+ * the mapping give each bucket its type. Keyed by `attributeFieldLeaf`, so the
+ * path a filter names and the path a document is written at are produced by the
+ * same two functions.
+ */
+export interface SearchAttributeValues {
+  readonly bool: Record<string, boolean>;
+  readonly terms: Record<string, string[]>;
+  readonly number: Record<string, number>;
+}
+
+/**
+ * One entity's answers, as the index stores them.
+ *
+ * Here rather than in `apps/api` because it is the other half of
+ * `attributeFieldPath`: the query builder turns a filter into a path and this
+ * turns an answer into a value at that path, and a version of either living
+ * apart from the other is how a filter comes to match nothing.
+ *
+ * **A select answer is stored as its option *key*, never its option id.** The
+ * answer on the row is an id — `validateAttributeValue` requires that, so an
+ * administrator renaming an option does not unset it on every listing — but a
+ * filter arrives from a URL as `parking:street`, and a URL full of uuids is one
+ * nobody can read, share or keep working across a rebuilt catalogue. This is
+ * where the two vocabularies meet.
+ *
+ * **An attribute with no `filterMapping` contributes nothing.** That null is
+ * the taxonomy saying "a business displays this, nobody searches on it", and
+ * indexing it anyway would put a field in the document that no filter can ever
+ * name.
+ *
+ * **A mismatched answer is dropped, not thrown on.** These values come out of
+ * a `jsonb` column that an earlier build wrote and a later administrator may
+ * have re-typed the attribute under; a document that could not be built because
+ * one stale answer no longer parses would take a whole listing out of search.
+ */
+export function buildAttributeValues(
+  answers: readonly { readonly attributeId: string; readonly value: unknown }[],
+  attributes: readonly AttributeWithOptions[],
+): SearchAttributeValues {
+  const bool: Record<string, boolean> = {};
+  const terms: Record<string, string[]> = {};
+  const number: Record<string, number> = {};
+
+  const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
+
+  for (const answer of answers) {
+    const attribute = byId.get(answer.attributeId);
+    if (attribute?.filterMapping == null) continue;
+
+    const leaf = attributeFieldLeaf(attribute.filterMapping.field);
+
+    if (attribute.filterMapping.kind === 'boolean') {
+      if (typeof answer.value === 'boolean') bool[leaf] = answer.value;
+      continue;
+    }
+
+    if (attribute.filterMapping.kind === 'range') {
+      if (typeof answer.value === 'number' && Number.isFinite(answer.value)) {
+        number[leaf] = answer.value;
+      }
+      continue;
+    }
+
+    const keys = optionKeysOf(attribute, answer.value);
+    if (keys.length > 0) terms[leaf] = keys;
+  }
+
+  return { bool, terms, number };
+}
+
+/** Option ids on an answer → the option keys a filter names. Unknown ids are dropped. */
+function optionKeysOf(attribute: AttributeWithOptions, value: unknown): string[] {
+  const byId = new Map(attribute.options.map((option) => [option.id, option.key]));
+  const ids = typeof value === 'string' ? [value] : Array.isArray(value) ? value : [];
+
+  return ids
+    .filter((id): id is string => typeof id === 'string')
+    .map((id) => byId.get(id))
+    .filter((key): key is string => key !== undefined);
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Attribute filters on a URL
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `?attr=wifi:true&attr=parking:street,lot&attr=capacity:20..100`
+ *
+ * A search has to be a **link**: shareable, bookmarkable, crawlable, and
+ * cacheable by a CDN. That rules out a POST body, and a nested object does not
+ * survive a query string without either a bespoke bracket syntax or a blob of
+ * JSON nobody can read or edit by hand.
+ *
+ * So one repeated parameter with a small, closed syntax, defined here rather
+ * than in `apps/api` because three clients build these URLs and the server
+ * parses them — the same reason `SearchQuery` itself is here.
+ *
+ * **The value is not interpreted here.** `field:true` could be a boolean or the
+ * single option key `"true"`, and nothing in the string says which. The
+ * attribute's *catalogued kind* says, and only the server holds the catalogue —
+ * so this splits the parameter and `coerceAttributeFilter` below turns the raw
+ * half into a value once the kind is known. Guessing from the text would make
+ * an option somebody happened to name `true` unfilterable.
+ */
+export function parseAttributeParam(param: string): { field: string; raw: string } | null {
+  const separator = param.indexOf(':');
+  if (separator <= 0 || separator === param.length - 1) return null;
+
+  const field = param.slice(0, separator).trim().toLowerCase();
+  const raw = param.slice(separator + 1).trim();
+  if (field.length === 0 || raw.length === 0) return null;
+  if (!/^[a-z0-9][a-z0-9_.]*$/u.test(field)) return null;
+
+  return { field, raw };
+}
+
+/**
+ * The raw half of an `attr` parameter, read as the attribute's kind.
+ *
+ * `null` when the text cannot be read that way — an unparseable number, a range
+ * with no bounds, a boolean that is not `true` or `false` — which the caller
+ * turns into a 400 rather than a filter that silently matches everything.
+ *
+ * A `terms` value is comma-separated and **de-duplicated**, because
+ * `parking:street,street` is a caller repeating themselves rather than asking
+ * for something different, and OpenSearch would build the same query twice.
+ */
+export function coerceAttributeFilter(
+  raw: string,
+  kind: AttributeFilterMapping['kind'],
+): AttributeFilterValue | null {
+  if (kind === 'boolean') {
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return null;
+  }
+
+  if (kind === 'terms') {
+    const terms = [...new Set(raw.split(',').map((term) => term.trim()).filter(Boolean))];
+    return terms.length === 0 ? null : terms;
+  }
+
+  // `20..100`, `20..` and `..100`. A bare `20` is deliberately not a range:
+  // "capacity 20" reads as an equality somebody meant, and answering it with an
+  // unbounded range in one direction would be the wrong half of a guess.
+  const bounds = raw.split('..');
+  if (bounds.length !== 2) return null;
+
+  const [low, high] = bounds as [string, string];
+  const min = low.trim() === '' ? undefined : Number(low);
+  const max = high.trim() === '' ? undefined : Number(high);
+
+  if (min === undefined && max === undefined) return null;
+  if ((min !== undefined && !Number.isFinite(min)) || (max !== undefined && !Number.isFinite(max))) {
+    return null;
+  }
+  return { ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) };
+}
+
+/** The inverse — what a client puts in the URL for a filter it has in hand. */
+export function formatAttributeParam(field: string, value: AttributeFilterValue): string {
+  if (typeof value === 'boolean') return `${field}:${value}`;
+  if (Array.isArray(value)) return `${field}:${value.join(',')}`;
+  return `${field}:${value.min ?? ''}..${value.max ?? ''}`;
+}
 
 /*
  * ---------------------------------------------------------------------------

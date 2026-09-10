@@ -12,7 +12,7 @@ import { Client } from '@opensearch-project/opensearch';
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 
 import { EnvService } from '../../env/env.service.js';
-import { indexName, type SearchIndex } from './index-names.js';
+import { indexName, indexPattern, indexTemplateName, type SearchIndex } from './index-names.js';
 import { IndexTemplateRunner, type IndexTemplateClient } from './index-template.runner.js';
 
 @Injectable()
@@ -43,6 +43,23 @@ export class OpenSearchService implements OnApplicationBootstrap {
   /** The prefixed name of one index — the only way to address an index. */
   nameOf(index: SearchIndex): string {
     return indexName(this.prefix, index);
+  }
+
+  /**
+   * The prefixed name of the index template that governs it.
+   *
+   * Here rather than derived by the caller for the reason `nameOf` is: the
+   * prefix is deliberately not exported, so that nothing outside this file can
+   * assemble a name — and a caller that had to build a template name by hand
+   * would be a caller that could build it wrong for exactly one environment.
+   */
+  templateNameOf(index: SearchIndex): string {
+    return indexTemplateName(this.prefix, index);
+  }
+
+  /** The pattern that template claims — `<name>*`, so dated indexes inherit it. */
+  patternOf(index: SearchIndex): string {
+    return indexPattern(this.prefix, index);
   }
 
   async onApplicationBootstrap(): Promise<void> {

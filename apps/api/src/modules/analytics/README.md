@@ -1,13 +1,29 @@
 # `analytics` module
 
-**PRD areas:** `ANA-*` · **Implemented by:** P89 · TASK-089 · **Source of truth:** PDD §4
+**PRD areas:** `ANA-*` · **Opened by:** P21 · TASK-021 · **Filled in by:** P89 · TASK-089 ·
+**Source of truth:** PDD §4, §5.1
 
 Event ingestion, aggregation jobs, dashboards for all audiences
 
 ## Status
 
-Empty. Scaffolded by **P04 · TASK-004** so the module boundary exists before any code does — a module
-that appears only when someone needs it is a module that gets folded into its neighbour.
+**One slice.** `AnalyticsEventsService.record()` and the Cassandra
+`analytics_events` table it writes, and nothing else.
+
+P21 opened it rather than P89, for one reason: `SRCH-5` requires search analytics, PDD §5.1 already
+names `analytics_events` as where events go, and a `search` module that wrote this table directly
+would be exactly the cross-module table read CLAUDE.md forbids. Putting the seam in cost one file;
+retrofitting it around a second writer would not have.
+
+The partition key — `((day, hour, event_type), ts, event_id)` — is the part that cannot be changed
+later without a rewrite, so it was chosen for the volume this table will actually see rather than for
+the one producer it has. The migration says why.
+
+**P89 · TASK-089 builds the rest**: the ingestion API and SDK, the hourly and nightly rollups into
+Postgres read models, the business, organizer, Super Admin and dating dashboards, and — the one that
+is a correctness matter rather than a feature — the `DataRightsRegistry` contributor. Until that
+exists, `user_id` is written as `null` on every row, because a module that stored a person's rows
+without registering an eraser is a module whose rows survive an erasure, silently.
 
 ## Boundary rules (CLAUDE.md, Backend)
 

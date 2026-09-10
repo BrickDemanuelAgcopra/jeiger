@@ -30,11 +30,22 @@ describe('CQL_MIGRATION_SOURCES', () => {
     // ADR-002 assigns `notification_log` to Cassandra, PDD §5.1 assigns
     // `user_audit_trail` (`AUTH-8`, P12) and `product_action_log` (`HOME-3`,
     // P20); `core` is the slice that is neither social, game nor analytics.
-    expect(keyspacesWithCqlMigrations()).toEqual(['core']);
     expect(cqlMigrationsFor('core').map((migration) => migration.id)).toEqual([
       '0001-notification-log',
       '0002-user-audit-trail',
       '0003-product-action-log',
+    ]);
+  });
+
+  it('registers the event stream against analytics, not against core', () => {
+    // `analytics_events` is PDD §5.1's, and ADR-002 puts it in its own
+    // keyspace: the credentials that write a metric should not be the
+    // credentials that read a notification log. P21 ships the table because
+    // `SRCH-5` needs somewhere to put search analytics; P89 builds the
+    // ingestion API and the rollups over it.
+    expect(keyspacesWithCqlMigrations()).toEqual(['core', 'analytics']);
+    expect(cqlMigrationsFor('analytics').map((migration) => migration.id)).toEqual([
+      '0001-analytics-events',
     ]);
   });
 

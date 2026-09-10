@@ -160,6 +160,97 @@ export class BusinessStore {
     return toCoordinates(rows[0]);
   }
 
+  /**
+   * Several listings and their pins, in one round trip.
+   *
+   * The search indexer's read. `findById` per id would be five hundred queries
+   * per reindex batch, and `coordinatesOf` per id would be five hundred more:
+   * `geom` is `select: false` on the entity, so the pin has to be asked for
+   * explicitly, and `ST_X`/`ST_Y` are what turn it into two numbers without a
+   * WKB blob crossing the wire.
+   *
+   * Returned as a map rather than an array, because the caller has a batch of
+   * ids and needs to know which of them found nothing — a positional array
+   * would make a missing row a silent shift of everything after it.
+   */
+  async findManyWithPins(
+    ids: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, { row: BusinessRow; coordinates: Coordinates | null }>> {
+    if (ids.length === 0) return new Map();
+
+    const entityManager = this.manager(manager);
+    const rows = await entityManager
+      .getRepository(BusinessRow)
+      .find({ where: { id: In([...ids]) } });
+
+    const pins = await entityManager.query<(PinRow & { id: string })[]>(
+      `SELECT id, ST_Y(geom) AS lat, ST_X(geom) AS lon FROM businesses WHERE id = ANY($1::uuid[])`,
+      [[...ids]],
+    );
+    const pinById = new Map(pins.map((pin) => [pin.id, toCoordinates(pin)]));
+
+    return new Map(
+      rows.map((row) => [row.id, { row, coordinates: pinById.get(row.id) ?? null }]),
+    );
+  }
+
+  /** Categories for several listings at once — the indexer's batch read. */
+  async categoriesForMany(
+    businessIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<BusinessCategoryRow[]> {
+    if (businessIds.length === 0) return [];
+    return this.manager(manager)
+      .getRepository(BusinessCategoryRow)
+      // Primary first, then by id: the display order the presenter uses, and a
+      // total one, so two reindex runs cannot write a listing's categories in
+      // two different orders and look like a change.
+      .find({
+        where: { businessId: In([...businessIds]) },
+        order: { isPrimary: 'DESC', categoryId: 'ASC' },
+      });
+  }
+
+  /** Attribute answers for several listings at once — the indexer's batch read. */
+  async attributesForMany(
+    businessIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<BusinessAttributeValueRow[]> {
+    if (businessIds.length === 0) return [];
+    return this.manager(manager)
+      .getRepository(BusinessAttributeValueRow)
+      .find({ where: { businessId: In([...businessIds]) }, order: { attributeId: 'ASC' } });
+  }
+
+  /**
+   * A page of listing ids, ordered by id, for a full reindex.
+   *
+   * Keyset on the primary key rather than `OFFSET`: a rebuild walks the whole
+   * table, and an offset re-scans everything before it on every page — so the
+   * last page of a large table costs as much as the whole walk did. Ordering by
+   * the primary key is also what makes the walk *stable* under concurrent
+   * writes, which the reindex needs: a walk that revisited or skipped a row
+   * would leave the stale sweep deleting live documents.
+   *
+   * Every status is returned, including `draft` and `suspended`. Deciding what
+   * belongs in the index is the document builder's job, and a scan that filtered
+   * would leave a listing that *left* the index with nothing to notice it —
+   * `load` answering `null` is how it is removed.
+   */
+  async scanIds(after: string | null, limit: number, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager)
+      .getRepository(BusinessRow)
+      .createQueryBuilder('business')
+      .select('business.id', 'id')
+      .where(after === null ? '1 = 1' : 'business.id > :after', { after })
+      .orderBy('business.id', 'ASC')
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+
+    return rows.map((row) => row.id);
+  }
+
   /** Whether a slug is taken, ignoring one listing (so a rename can keep its own). */
   async slugTaken(slug: string, exceptId?: string, manager?: EntityManager): Promise<boolean> {
     const rows = await this.manager(manager).query<{ id: string }[]>(
