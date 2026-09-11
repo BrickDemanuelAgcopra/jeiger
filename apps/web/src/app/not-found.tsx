@@ -31,7 +31,7 @@ export default async function NotFound(): Promise<React.JSX.Element> {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-16">
-      <h1 className="text-heading-md">{t('notFoundTitle')}</h1>
+      <h1 className="type-h2">{t('notFoundTitle')}</h1>
       <p className="text-foreground-muted">{t('notFoundBody')}</p>
       <Button asChild>
         <Link href="/">{t('goHome')}</Link>

@@ -65,16 +65,16 @@ export default async function NewEventPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-heading-lg">{t('heading')}</h1>
+      <h1 className="type-h1">{t('heading')}</h1>
 
       <section className="flex flex-col gap-2 rounded-lg border border-dashed border-border p-6">
-        <h2 className="text-heading-sm">{t('comingSoon')}</h2>
+        <h2 className="type-h3">{t('comingSoon')}</h2>
         <p className="text-sm text-foreground-muted">{t('comingSoonDetail')}</p>
       </section>
 
       {draft === undefined ? null : (
         <section aria-labelledby="draft-heading" className="flex flex-col gap-2">
-          <h2 id="draft-heading" className="text-heading-sm">
+          <h2 id="draft-heading" className="type-h3">
             {t('draftHeading')}
           </h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -99,7 +99,7 @@ export default async function NewEventPage({
 
       {venue === undefined || venue === null ? null : (
         <section aria-labelledby="venue-heading" className="flex flex-col gap-2">
-          <h2 id="venue-heading" className="text-heading-sm">
+          <h2 id="venue-heading" className="type-h3">
             {t('venueHeading')}
           </h2>
           <p className="text-sm" data-testid="preselected-venue">

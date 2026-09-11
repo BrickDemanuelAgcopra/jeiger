@@ -68,7 +68,7 @@ export default async function SharedCollectionPage({
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <p className="text-sm text-foreground-subtle">{t('sharedWithYou')}</p>
-        <h1 className="text-heading-lg">{found.name}</h1>
+        <h1 className="type-h1">{found.name}</h1>
         {found.description === null ? null : (
           <p className="text-foreground-muted">{found.description}</p>
         )}

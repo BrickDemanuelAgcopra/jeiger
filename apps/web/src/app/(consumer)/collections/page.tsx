@@ -55,17 +55,17 @@ export default async function CollectionsPage(): Promise<React.JSX.Element> {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="text-heading-lg">{t('heading')}</h1>
+      <h1 className="type-h1">{t('heading')}</h1>
 
       <section aria-labelledby="defaults-heading" className="flex flex-col gap-3">
-        <h2 id="defaults-heading" className="text-heading-sm">
+        <h2 id="defaults-heading" className="type-h3">
           {t('defaults')}
         </h2>
         <CollectionCards collections={defaults} emptyLabel={t('noDefaults')} />
       </section>
 
       <section aria-labelledby="custom-heading" className="flex flex-col gap-3">
-        <h2 id="custom-heading" className="text-heading-sm">
+        <h2 id="custom-heading" className="type-h3">
           {t('custom')}
         </h2>
         <CollectionCards collections={custom} emptyLabel={t('noCustom')} />
@@ -74,7 +74,7 @@ export default async function CollectionsPage(): Promise<React.JSX.Element> {
 
       {editorial.length === 0 ? null : (
         <section aria-labelledby="editorial-heading" className="flex flex-col gap-3">
-          <h2 id="editorial-heading" className="text-heading-sm">
+          <h2 id="editorial-heading" className="type-h3">
             {t('editorial')}
           </h2>
           <CollectionCards collections={editorial} emptyLabel={t('noEditorial')} />

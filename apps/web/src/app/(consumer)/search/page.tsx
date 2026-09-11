@@ -81,7 +81,7 @@ export default async function SearchPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h1 className="text-heading-lg">
+        <h1 className="type-h1">
           {query.q === undefined ? t('title') : t('titleFor', { query: query.q })}
         </h1>
         <SearchField

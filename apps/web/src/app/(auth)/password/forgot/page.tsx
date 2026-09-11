@@ -23,7 +23,7 @@ export default async function ForgotPasswordPage(): Promise<React.JSX.Element> {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-heading-md">{t('forgotTitle')}</h1>
+        <h1 className="type-h2">{t('forgotTitle')}</h1>
         <p className="text-sm text-foreground-muted">{t('forgotSubtitle')}</p>
       </div>
 

@@ -66,7 +66,7 @@ export default async function HomePage(): Promise<React.JSX.Element> {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h1 className="text-heading-lg">{t('title')}</h1>
+        <h1 className="type-h1">{t('title')}</h1>
         <p className="text-foreground-muted">{t('subtitle')}</p>
         {signedIn ? null : (
           <p className="text-sm text-foreground-muted">
@@ -124,7 +124,7 @@ async function PreMasonryHome({
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-3">
-        <h1 className="text-heading-lg">{t('title')}</h1>
+        <h1 className="type-h1">{t('title')}</h1>
         <p className="text-foreground-muted">{t('subtitle')}</p>
 
         {signedIn ? (
@@ -155,7 +155,7 @@ async function PreMasonryHome({
         aria-labelledby="feed-heading"
         className="rounded-lg border border-dashed border-border p-8 text-center"
       >
-        <h2 id="feed-heading" className="text-heading-sm">
+        <h2 id="feed-heading" className="type-h3">
           {t('feedUnavailable')}
         </h2>
         <p className="text-sm text-foreground-muted">{t('feedUnavailableDetail')}</p>

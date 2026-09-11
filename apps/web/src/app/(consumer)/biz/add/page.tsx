@@ -30,7 +30,7 @@ export default async function AddBusinessPage(): Promise<React.JSX.Element> {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-heading-lg">{t('heading')}</h1>
+      <h1 className="type-h1">{t('heading')}</h1>
       <p className="text-foreground-muted">{t('intro')}</p>
       <AddBusinessForm csrf={csrf} categories={businessCategories} />
     </div>

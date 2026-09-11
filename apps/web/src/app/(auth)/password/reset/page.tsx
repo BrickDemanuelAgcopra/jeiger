@@ -44,7 +44,7 @@ export default async function ResetPasswordPage({
   if (token === undefined) {
     return (
       <div className="flex flex-col gap-5">
-        <h1 className="text-heading-md">{t('resetTitle')}</h1>
+        <h1 className="type-h2">{t('resetTitle')}</h1>
         <output className="block text-sm">{t('linkInvalid')}</output>
         <Button asChild>
           <Link href="/password/forgot">{t('forgotSubmit')}</Link>
@@ -55,7 +55,7 @@ export default async function ResetPasswordPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-heading-md">{t('resetTitle')}</h1>
+      <h1 className="type-h2">{t('resetTitle')}</h1>
       <ResetPasswordForm csrf={csrf} token={token} />
     </div>
   );

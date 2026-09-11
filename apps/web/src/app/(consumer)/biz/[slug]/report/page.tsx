@@ -45,7 +45,7 @@ export default async function ReportBusinessPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-heading-sm">{t('heading')}</h2>
+      <h2 className="type-h3">{t('heading')}</h2>
       <ReportBusinessForm
         csrf={csrf}
         businessId={data.business.id}

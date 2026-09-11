@@ -205,7 +205,7 @@ export function ReviewComposer({
       className="flex flex-col gap-4 rounded-lg border border-border p-4"
       aria-label={existing === null ? t('writeHeading') : t('editHeading')}
     >
-      <h2 className="text-heading-sm">
+      <h2 className="type-h3">
         {existing === null ? t('writeHeading') : t('editHeading')}
       </h2>
 

@@ -64,7 +64,7 @@ export async function ReviewList({
 
   return (
     <section aria-labelledby="reviews-heading" className="flex flex-col gap-4">
-      <h2 id="reviews-heading" className="text-heading-sm">
+      <h2 id="reviews-heading" className="type-h3">
         {t('heading', { count: total })}
       </h2>
 

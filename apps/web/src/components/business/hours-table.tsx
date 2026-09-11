@@ -59,7 +59,7 @@ export async function HoursTable({ schedule }: HoursTableProps): Promise<React.J
   if (permanent !== undefined) {
     return (
       <section aria-labelledby="hours-heading" className="flex flex-col gap-2">
-        <h2 id="hours-heading" className="text-heading-sm">
+        <h2 id="hours-heading" className="type-h3">
           {t('heading')}
         </h2>
         <p className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
@@ -81,7 +81,7 @@ export async function HoursTable({ schedule }: HoursTableProps): Promise<React.J
 
   return (
     <section aria-labelledby="hours-heading" className="flex flex-col gap-3">
-      <h2 id="hours-heading" className="text-heading-sm">
+      <h2 id="hours-heading" className="type-h3">
         {t('heading')}
       </h2>
 

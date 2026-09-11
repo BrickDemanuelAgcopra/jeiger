@@ -64,7 +64,7 @@ export function DateModeToggle({ csrf, initial }: DateModeToggleProps): React.JS
   return (
     <section className="flex flex-col gap-3" aria-labelledby="date-mode-heading">
       <div>
-        <h2 id="date-mode-heading" className="text-heading-sm">
+        <h2 id="date-mode-heading" className="type-h3">
           {t('title')}
         </h2>
         <p className="text-sm text-foreground-muted">{t('description')}</p>

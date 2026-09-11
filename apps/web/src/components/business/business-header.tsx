@@ -84,14 +84,14 @@ export async function BusinessHeader({
         {/* The logo slot. See the header: an initial until P33 sells one. */}
         <span
           aria-hidden="true"
-          className="grid size-16 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-heading-sm"
+          className="grid size-16 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted type-h3"
         >
           {business.name.slice(0, 1).toLocaleUpperCase()}
         </span>
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-heading-lg">{business.name}</h1>
+            <h1 className="type-h1">{business.name}</h1>
             {/*
               Only the badges `computeBusinessBadges` can actually produce.
               `BUSINESS_BADGES` is a closed list in `@jeiger/contracts`, so a

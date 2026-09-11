@@ -78,7 +78,7 @@ export default async function CollectionPage({
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <h1 className="text-heading-lg">{found.name}</h1>
+        <h1 className="type-h1">{found.name}</h1>
         {found.description === null ? null : (
           <p className="text-foreground-muted">{found.description}</p>
         )}
@@ -100,7 +100,7 @@ export default async function CollectionPage({
 
       {people.length === 0 ? null : (
         <section aria-labelledby="collaborators-heading" className="flex flex-col gap-2">
-          <h2 id="collaborators-heading" className="text-heading-sm">
+          <h2 id="collaborators-heading" className="type-h3">
             {t('collaborators')}
           </h2>
           <ul className="flex flex-col gap-1 text-sm text-foreground-muted">

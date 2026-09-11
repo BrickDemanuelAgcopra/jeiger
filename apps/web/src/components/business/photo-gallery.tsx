@@ -95,7 +95,7 @@ export function PhotoGallery({
 
   return (
     <section aria-labelledby="photos-heading" className="flex flex-col gap-3">
-      <Heading id="photos-heading" className="text-heading-sm">
+      <Heading id="photos-heading" className="type-h3">
         {t('heading', { count: photos.length })}
       </Heading>
 

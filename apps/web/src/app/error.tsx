@@ -41,7 +41,7 @@ export default function RouteError({
 
   return (
     <div role="alert" className="flex flex-col items-start gap-4 py-12">
-      <h1 className="text-heading-md">{t('pageTitle')}</h1>
+      <h1 className="type-h2">{t('pageTitle')}</h1>
       <p className="text-foreground-muted">{t('pageBody')}</p>
       {error.digest === undefined ? null : (
         <p className="font-mono text-xs text-foreground-subtle">{error.digest}</p>

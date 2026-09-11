@@ -61,7 +61,7 @@ export async function ProductGrid({
   if (products.length === 0) {
     return (
       <section aria-labelledby="products-heading" className="flex flex-col gap-2">
-        <Heading id="products-heading" className="text-heading-sm">
+        <Heading id="products-heading" className="type-h3">
           {t('heading')}
         </Heading>
         <p className="text-sm text-foreground-muted">{t('none')}</p>
@@ -71,7 +71,7 @@ export async function ProductGrid({
 
   return (
     <section aria-labelledby="products-heading" className="flex flex-col gap-3">
-      <Heading id="products-heading" className="text-heading-sm">
+      <Heading id="products-heading" className="type-h3">
         {t('heading', { count: products.length })}
       </Heading>
 

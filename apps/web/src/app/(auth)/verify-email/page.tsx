@@ -57,7 +57,7 @@ export default async function VerifyEmailPage({
 
     return (
       <div className="flex flex-col gap-5">
-        <h1 className="text-heading-md">{t('title')}</h1>
+        <h1 className="type-h2">{t('title')}</h1>
         <output className="block text-sm">{result.ok ? t('verified') : t('failed')}</output>
         <Button asChild>
           <Link href={result.ok ? AFTER_SIGN_IN : '/verify-email'}>{t('continue')}</Link>
@@ -68,7 +68,7 @@ export default async function VerifyEmailPage({
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-heading-md">{t('title')}</h1>
+      <h1 className="type-h2">{t('title')}</h1>
       <ResendVerification csrf={csrf} />
     </div>
   );

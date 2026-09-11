@@ -115,7 +115,7 @@ export function FilterPanel({ served, ignored }: FilterPanelProps): React.JSX.El
       className="flex flex-col gap-4"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 id={headingId} className="text-heading-sm">
+        <h2 id={headingId} className="type-h3">
           {t('heading')}
         </h2>
         {applied === 0 ? null : (

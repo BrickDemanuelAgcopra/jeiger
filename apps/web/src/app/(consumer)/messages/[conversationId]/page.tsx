@@ -63,12 +63,12 @@ export default async function ConversationPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-heading-lg">{conversation.title ?? t('heading')}</h1>
+      <h1 className="type-h1">{conversation.title ?? t('heading')}</h1>
       <p className="text-sm text-foreground-muted" data-testid="thread-sent">
         {t('sent')}
       </p>
       <section className="rounded-lg border border-dashed border-border p-6">
-        <h2 className="text-heading-sm">{t('comingSoon')}</h2>
+        <h2 className="type-h3">{t('comingSoon')}</h2>
         <p className="text-sm text-foreground-muted">{t('comingSoonDetail')}</p>
       </section>
       <Button asChild variant="secondary" className="self-start">

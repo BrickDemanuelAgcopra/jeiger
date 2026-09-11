@@ -47,7 +47,7 @@ export function FeedSections({ sections, position }: FeedSectionsProps): React.J
 function FeedBand({ section }: { readonly section: FeedSection }): React.JSX.Element {
   const heading = (
     <>
-      <h2 className="text-heading-sm">{section.title}</h2>
+      <h2 className="type-h3">{section.title}</h2>
       {section.subtitle === null ? null : (
         <p className="text-sm text-foreground-muted">{section.subtitle}</p>
       )}

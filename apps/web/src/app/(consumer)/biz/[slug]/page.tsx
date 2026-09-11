@@ -126,7 +126,7 @@ export default async function BusinessOverviewPage({
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           {listing.description === null ? null : (
             <section aria-labelledby="about-heading" className="flex flex-col gap-2">
-              <h2 id="about-heading" className="text-heading-sm">
+              <h2 id="about-heading" className="type-h3">
                 {t('about')}
               </h2>
               {/* Plain text through React, so it is escaped. A listing's
@@ -138,7 +138,7 @@ export default async function BusinessOverviewPage({
 
           {listing.specialties.length === 0 ? null : (
             <section aria-labelledby="specialties-heading" className="flex flex-col gap-2">
-              <h2 id="specialties-heading" className="text-heading-sm">
+              <h2 id="specialties-heading" className="type-h3">
                 {t('specialties')}
               </h2>
               <ul className="flex flex-wrap gap-2 text-sm text-foreground-muted">
@@ -153,7 +153,7 @@ export default async function BusinessOverviewPage({
 
           {listing.history === null ? null : (
             <section aria-labelledby="history-heading" className="flex flex-col gap-2">
-              <h2 id="history-heading" className="text-heading-sm">
+              <h2 id="history-heading" className="type-h3">
                 {t('history')}
               </h2>
               <p className="whitespace-pre-line text-sm">{listing.history}</p>
@@ -162,7 +162,7 @@ export default async function BusinessOverviewPage({
 
           {catalogue.items.length === 0 ? null : (
             <section aria-labelledby="products-preview" className="flex flex-col gap-2">
-              <h2 id="products-preview" className="text-heading-sm">
+              <h2 id="products-preview" className="type-h3">
                 {t('products.heading')}
               </h2>
               <ul className="flex flex-wrap gap-2 text-sm">
@@ -184,7 +184,7 @@ export default async function BusinessOverviewPage({
 
           {listing.venueCapable ? (
             <section aria-labelledby="venue-heading" className="flex flex-col gap-1">
-              <h2 id="venue-heading" className="text-heading-sm">
+              <h2 id="venue-heading" className="type-h3">
                 {t('venue.heading')}
               </h2>
               <p className="text-sm text-foreground-muted">
