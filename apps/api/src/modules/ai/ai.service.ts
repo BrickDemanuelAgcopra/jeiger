@@ -1,0 +1,504 @@
+/**
+ * `AiService.run(promptKey, vars, ctx)` — the generic entry point (`AI-1`).
+ *
+ * ## Four gates, in this order, and each is a different kind of no
+ *
+ * | Gate | Refuses with | Why it is where it is |
+ * | --- | --- | --- |
+ * | `ai.enabled` | `disabled` | An operator's incident switch. First because it must cost one cached config read to refuse everything. |
+ * | the prompt registry | `unknown_prompt` | Nothing to gate until there is something to run — and the row carries the feature key the next gate needs. |
+ * | `can()` | `not_entitled` | PDD §6's six steps in one call: flag, geo, mode, plan, role, quota. |
+ * | `ai_prompts.daily_limit` | `prompt_limit` | Narrower than the feature key's quota, and per prompt. |
+ *
+ * Then the guardrails, which are not a gate but a transformation with two
+ * refusals of their own (`too_long`, `guardrail`), and then the provider.
+ *
+ * **The order is not arbitrary.** Each gate is cheaper than the one after it,
+ * and each needs what the one before it produced. In particular the kill switch
+ * cannot be later: the whole point of `ai.enabled` is that during an incident it
+ * stops every call in every module *before* anything reaches a vendor, and a
+ * switch that first did a database read would not stop a database incident.
+ *
+ * ## `can()` consumes, and only once
+ *
+ * `consume: true`, so `event.ai_generate`'s monthly allowance is actually spent
+ * — that is what makes it a quota rather than a label. A call that is then
+ * refused by a *later* gate has already consumed it, which is the trade
+ * `EntitlementInterceptor` exists to undo on the HTTP path and which this
+ * service accepts deliberately: the later gates are the prompt's own limit and
+ * the guardrails, both of which are configuration the caller can see in advance,
+ * and a release path here would be a second place quota accounting could drift.
+ * PRD §12.
+ *
+ * ## Usage is recorded whatever happens
+ *
+ * A call that reached a provider is recorded even when the provider failed —
+ * tokens were spent on a request the vendor will bill for. A call refused by a
+ * gate is recorded as a *refusal* rather than a call, because nothing was spent
+ * and counting it would make the error rate on the cost dashboard include
+ * people who were correctly told no.
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  MissingPromptVariableError,
+  costMicrosFor,
+  renderPromptTemplate,
+  type AiCapability,
+  type AiModelPrice,
+  type CurrencyCode,
+  type FeatureKey,
+} from '@jeiger/contracts';
+import { isFeatureKey } from '@jeiger/contracts';
+
+import { ConfigStore } from '../config/config-store.service.js';
+import { ConfigValueUnavailableError } from '../config/config-store.types.js';
+import { EntitlementResolver } from '../entitlement/can/entitlement-resolver.service.js';
+import {
+  AiRefusedError,
+  type AiCallContext,
+  type AiEmbedResult,
+  type AiEnginePort,
+  type AiRunResult,
+} from './ai.port.js';
+import { GuardrailViolationError, GuardrailsService } from './guardrails/guardrails.service.js';
+import { guardrailsOf, PromptStore } from './prompts/prompt.store.js';
+import {
+  AiProviderError,
+  AiProviderNotConfiguredError,
+} from './providers/ai-provider.port.js';
+import {
+  AiProviderUnavailableError,
+  ProviderRegistry,
+} from './providers/provider-registry.service.js';
+import { UsageService } from './usage/usage.service.js';
+
+/** What a cost figure falls back to when no price is configured. */
+const UNPRICED_CURRENCY: CurrencyCode = 'USD';
+
+@Injectable()
+export class AiService implements AiEnginePort {
+  private readonly logger = new Logger(AiService.name);
+
+  constructor(
+    private readonly prompts: PromptStore,
+    private readonly providers: ProviderRegistry,
+    private readonly guardrails: GuardrailsService,
+    private readonly usage: UsageService,
+    private readonly config: ConfigStore,
+    @Inject(EntitlementResolver) private readonly entitlements: EntitlementResolver,
+  ) {}
+
+  /** Gate 1, on its own — the one question a caller can ask cheaply. */
+  async isEnabled(): Promise<boolean> {
+    try {
+      return await this.config.get('ai.enabled');
+    } catch (error) {
+      /*
+       * Fails **closed**. `ai.enabled` has a catalogued default of `true`, so
+       * the only way this throws is an unreachable config store — and a kill
+       * switch that cannot be read during an incident must not answer "on". The
+       * opposite of `FEE_ENGINE`, and for the opposite reason: a fee that fails
+       * to resolve costs a commission, while an unreadable kill switch during an
+       * incident is the switch not working.
+       */
+      this.logger.error(
+        'could not read ai.enabled; treating AI as disabled: ' +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return false;
+    }
+  }
+
+  async capabilities(): Promise<readonly { capability: AiCapability; available: boolean }[]> {
+    const statuses = await this.providers.statuses();
+    return statuses.map((status) => ({
+      capability: status.capability,
+      available: status.available,
+    }));
+  }
+
+  async run(
+    promptKey: string,
+    variables: Readonly<Record<string, string>>,
+    context: AiCallContext,
+  ): Promise<AiRunResult> {
+    // Gate 1 — the kill switch.
+    await this.assertEnabled(promptKey, context);
+
+    // Gate 2 — the registry. Also supplies the feature key gate 3 needs.
+    const row = await this.prompts.findActive(promptKey);
+    if (row === null) {
+      await this.refuse(promptKey, 'unknown_prompt', context);
+      throw new AiRefusedError('unknown_prompt', `No active prompt is registered for "${promptKey}".`);
+    }
+
+    // Gate 3 — `can()`, all six PDD §6 steps.
+    await this.assertEntitled(promptKey, row.featureKey, context);
+
+    // Gate 4 — the prompt's own daily ceiling.
+    await this.assertUnderDailyLimit(row.key, row.dailyLimit, context);
+
+    const guardrails = guardrailsOf(row);
+    const [maxInput, maxOutput, timeoutMs] = await Promise.all([
+      this.config.get('ai.max_input_tokens', scopeOf(context)),
+      this.config.get('ai.max_output_tokens', scopeOf(context)),
+      this.config.get('ai.timeout_ms'),
+    ]);
+
+    // Render, then scrub, then bound. A missing variable is a hole in the
+    // prompt, and a hole produces a plausible answer to the wrong question.
+    let rendered: string;
+    try {
+      rendered = renderPromptTemplate(row.template, variables);
+    } catch (error) {
+      if (error instanceof MissingPromptVariableError) {
+        await this.refuse(promptKey, 'guardrail', context);
+        throw new AiRefusedError('guardrail', error.message);
+      }
+      throw error;
+    }
+
+    const system =
+      row.params.system === undefined || row.params.system === null
+        ? undefined
+        : renderPromptTemplate(row.params.system, variables);
+
+    let guarded;
+    try {
+      guarded = this.guardrails.prepareInput(
+        rendered,
+        guardrails,
+        Math.min(row.tokenLimit ?? maxInput, maxInput),
+      );
+    } catch (error) {
+      if (error instanceof GuardrailViolationError) {
+        const reason = error.rule === 'too_long' ? 'too_long' : 'guardrail';
+        await this.refuse(promptKey, reason, context);
+        throw new AiRefusedError(reason, error.message);
+      }
+      throw error;
+    }
+
+    const resolved = await this.resolveProvider(promptKey, row.capability, row.model, context);
+    const adapter = resolved.adapter;
+    if (adapter.chat === undefined) {
+      await this.refuse(promptKey, 'no_provider', context);
+      throw new AiRefusedError('no_provider', `The ${resolved.provider} adapter cannot chat.`);
+    }
+
+    const startedAt = Date.now();
+    try {
+      const answer = await adapter.chat({
+        model: resolved.model,
+        messages: [{ role: 'user', content: guarded.text }],
+        ...(system === undefined ? {} : { system }),
+        maxOutputTokens: this.guardrails.outputCeiling(guardrails, maxOutput),
+        ...(row.params.temperature == null ? {} : { temperature: row.params.temperature }),
+        ...(row.params.topP == null ? {} : { topP: row.params.topP }),
+        ...(row.params.stopSequences === undefined
+          ? {}
+          : { stopSequences: row.params.stopSequences }),
+        timeoutMs,
+      });
+
+      this.guardrails.checkOutput(answer.text, guardrails);
+
+      const { costMicros, currency } = await this.priceOf(answer.model, answer.usage);
+      const latencyMs = Date.now() - startedAt;
+
+      await this.usage.recordCall({
+        promptKey: row.key,
+        promptVersion: row.version,
+        capability: row.capability,
+        provider: resolved.provider,
+        model: answer.model,
+        userId: context.userId ?? null,
+        region: context.country ?? null,
+        usage: answer.usage,
+        costMicros,
+        currency,
+        latencyMs,
+        redactions: guarded.redactions,
+      });
+
+      return {
+        text: answer.text,
+        promptKey: row.key,
+        promptVersion: row.version,
+        model: answer.model,
+        provider: resolved.provider,
+        usage: answer.usage,
+        costMicros,
+        currency,
+        latencyMs,
+        redactions: guarded.redactions,
+      };
+    } catch (error) {
+      // A guardrail on the *output* is not a provider failure, but the tokens
+      // were still spent — so it is recorded as a call with an error, not as a
+      // refusal.
+      const code = errorCodeOf(error);
+      await this.usage.recordCall({
+        promptKey: row.key,
+        promptVersion: row.version,
+        capability: row.capability,
+        provider: resolved.provider,
+        model: resolved.model,
+        userId: context.userId ?? null,
+        region: context.country ?? null,
+        // Unknown: the provider failed before it reported any. Zero rather than
+        // a guess, because a guessed token count on a cost report is a number
+        // nothing produced.
+        usage: { inputTokens: 0, outputTokens: 0 },
+        costMicros: 0,
+        currency: UNPRICED_CURRENCY,
+        latencyMs: Date.now() - startedAt,
+        redactions: guarded.redactions,
+        error: code,
+      });
+
+      if (error instanceof GuardrailViolationError) {
+        throw new AiRefusedError('guardrail', error.message);
+      }
+      throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
+    }
+  }
+
+  async embed(
+    input: readonly string[],
+    featureKey: string,
+    context: AiCallContext,
+  ): Promise<AiEmbedResult> {
+    await this.assertEnabled('embed', context);
+
+    if (!isFeatureKey(featureKey)) {
+      throw new AiRefusedError('not_entitled', `"${featureKey}" is not a catalogued feature key.`);
+    }
+    await this.assertEntitled('embed', featureKey, context);
+
+    const resolved = await this.resolveProvider('embed', 'embed', null, context);
+    if (resolved.adapter.embed === undefined) {
+      throw new AiRefusedError('no_provider', `The ${resolved.provider} adapter cannot embed.`);
+    }
+
+    const timeoutMs = await this.config.get('ai.timeout_ms');
+    const startedAt = Date.now();
+
+    try {
+      const answer = await resolved.adapter.embed({
+        model: resolved.model,
+        input,
+        timeoutMs,
+      });
+
+      const { costMicros, currency } = await this.priceOf(answer.model, answer.usage);
+
+      await this.usage.recordCall({
+        promptKey: 'embed',
+        promptVersion: null,
+        capability: 'embed',
+        provider: resolved.provider,
+        model: answer.model,
+        userId: context.userId ?? null,
+        region: context.country ?? null,
+        usage: answer.usage,
+        costMicros,
+        currency,
+        latencyMs: Date.now() - startedAt,
+        // An embedding is of raw text the caller supplied; there is no template
+        // and therefore no per-prompt scrub configuration to apply. P83 scrubs
+        // before it calls, if the corpus needs it.
+        redactions: {},
+      });
+
+      return {
+        vectors: answer.vectors,
+        model: answer.model,
+        provider: resolved.provider,
+        usage: answer.usage,
+        costMicros,
+        currency,
+      };
+    } catch (error) {
+      await this.usage.recordCall({
+        promptKey: 'embed',
+        promptVersion: null,
+        capability: 'embed',
+        provider: resolved.provider,
+        model: resolved.model,
+        userId: context.userId ?? null,
+        region: context.country ?? null,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        costMicros: 0,
+        currency: UNPRICED_CURRENCY,
+        latencyMs: Date.now() - startedAt,
+        redactions: {},
+        error: errorCodeOf(error),
+      });
+      throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
+    }
+  }
+
+  /* ---------------------------------------------------------------- gates */
+
+  private async assertEnabled(promptKey: string, context: AiCallContext): Promise<void> {
+    if (await this.isEnabled()) return;
+    await this.refuse(promptKey, 'disabled', context);
+    throw new AiRefusedError('disabled', 'AI is switched off on this deployment.');
+  }
+
+  private async assertEntitled(
+    promptKey: string,
+    featureKey: FeatureKey,
+    context: AiCallContext,
+  ): Promise<void> {
+    // `consume: true` — that is what makes `event.ai_generate` a quota rather
+    // than a label. See the header for what the service accepts by consuming
+    // before the last two gates.
+    const decision = await this.entitlements.can(
+      {
+        ...(context.userId === undefined ? {} : { userId: context.userId }),
+        ...(context.audience === undefined ? {} : { audience: context.audience }),
+        ...(context.roles === undefined ? {} : { roles: context.roles }),
+        ...(context.country === undefined ? {} : { country: context.country }),
+        ...(context.city === undefined ? {} : { city: context.city }),
+        ...(context.ageYears === undefined ? {} : { ageYears: context.ageYears }),
+        ...(context.categoryIds === undefined ? {} : { categoryIds: context.categoryIds }),
+      },
+      featureKey,
+      { consume: true },
+    );
+
+    if (decision.allowed) return;
+
+    await this.refuse(promptKey, 'not_entitled', context, decision.reason);
+    throw new AiRefusedError(
+      'not_entitled',
+      `This account may not use "${featureKey}".`,
+      decision.reason,
+    );
+  }
+
+  /**
+   * The prompt's own daily ceiling.
+   *
+   * Read from the aggregate rather than a Redis counter: this is a *daily*
+   * bound on an expensive call rather than a per-second rate limit, so one
+   * indexed read is proportionate — and the number is then the same one the
+   * console shows, with no second source of truth to drift.
+   *
+   * An anonymous caller shares one bucket, which is a real limitation and the
+   * honest one: there is no account to attribute to, and inventing a key from
+   * an address would be the IP-address-shaped identifier this platform refuses
+   * to store anywhere.
+   */
+  private async assertUnderDailyLimit(
+    promptKey: string,
+    promptLimit: number | null,
+    context: AiCallContext,
+  ): Promise<void> {
+    const fallback = await this.config.get('ai.default_daily_limit', scopeOf(context));
+    const limit = promptLimit ?? fallback;
+    if (limit === null) return;
+
+    const used = await this.usage.callsToday(context.userId ?? null, promptKey);
+    if (used < limit) return;
+
+    await this.refuse(promptKey, 'prompt_limit', context);
+    throw new AiRefusedError(
+      'prompt_limit',
+      `This prompt allows ${limit} calls a day and ${used} have been made.`,
+    );
+  }
+
+  private async resolveProvider(
+    promptKey: string,
+    capability: AiCapability,
+    modelOverride: string | null,
+    context: AiCallContext,
+  ) {
+    try {
+      return await this.providers.resolve(capability, modelOverride);
+    } catch (error) {
+      if (
+        error instanceof AiProviderUnavailableError ||
+        error instanceof AiProviderNotConfiguredError
+      ) {
+        await this.refuse(promptKey, 'no_provider', context);
+        throw new AiRefusedError('no_provider', error.message);
+      }
+      throw error;
+    }
+  }
+
+  /* --------------------------------------------------------------- pricing */
+
+  /**
+   * What one call cost, from `ai.model_pricing`.
+   *
+   * An unpriced model costs zero and the call is still counted: the call
+   * happened, and a dashboard that silently omitted unpriced models would
+   * understate usage without saying so. `ai.model_pricing` has no default, so
+   * on a fresh deployment *every* model is unpriced — which the console shows as
+   * exactly what it is.
+   */
+  private async priceOf(
+    model: string,
+    usage: { inputTokens: number; outputTokens: number },
+  ): Promise<{ costMicros: number; currency: CurrencyCode }> {
+    let price: AiModelPrice | undefined;
+    try {
+      price = (await this.config.get('ai.model_pricing'))[model];
+    } catch (error) {
+      if (!(error instanceof ConfigValueUnavailableError)) {
+        this.logger.error(
+          'could not read ai.model_pricing: ' +
+            (error instanceof Error ? error.message : 'unknown error'),
+        );
+      }
+    }
+
+    return {
+      costMicros: costMicrosFor(usage, price),
+      currency: price?.currency ?? UNPRICED_CURRENCY,
+    };
+  }
+
+  /** One refusal, recorded and never thrown from. */
+  private async refuse(
+    promptKey: string,
+    reason: Parameters<UsageService['recordRefusal']>[0]['reason'],
+    context: AiCallContext,
+    denyReason?: string,
+  ): Promise<void> {
+    await this.usage.recordRefusal({
+      promptKey,
+      reason,
+      userId: context.userId ?? null,
+      region: context.country ?? null,
+      ...(denyReason === undefined ? {} : { denyReason }),
+    });
+  }
+}
+
+/** A config scope from a call context. Region and plan are what `ai.*` keys vary by. */
+function scopeOf(context: AiCallContext): { region?: string } {
+  return context.country === undefined ? {} : { region: context.country };
+}
+
+/**
+ * A short machine-readable code for a failure.
+ *
+ * Deliberately **not** the message: a vendor's message can carry a fragment of
+ * the prompt, and this string lands in an `analytics_events` row that the whole
+ * point of this module's logging design is to keep free of user content.
+ */
+function errorCodeOf(error: unknown): string {
+  if (error instanceof GuardrailViolationError) return `guardrail_${error.phase}`;
+  if (error instanceof AiProviderError) {
+    return error.status === null ? 'provider_error' : `provider_${error.status}`;
+  }
+  if (error instanceof AiProviderNotConfiguredError) return 'not_configured';
+  return 'unknown';
+}
