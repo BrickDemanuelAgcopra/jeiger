@@ -342,13 +342,39 @@ export const gameServerEnv = {
   COLYSEUS_MONITOR_ENABLED: z.stringbool(),
 } as const;
 
-/** The only values allowed to reach a browser bundle. */
+/**
+ * The only values allowed to reach a browser bundle.
+ *
+ * Every one of these is public **by definition** — an API origin the browser
+ * connects to, a CDN it loads images from, a site key a widget renders. A value
+ * that would be a secret if it leaked does not belong here, because Next inlines
+ * these into the client bundle at build time and bakes them into the image.
+ * `apps/web/test/bundle/client-env.test.ts` asserts the converse: that nothing
+ * *else* reaches the chunks.
+ */
 export const nextPublicEnv = {
   NEXT_PUBLIC_API_URL: z.url(),
   NEXT_PUBLIC_SITE_URL: z.url(),
   NEXT_PUBLIC_COLYSEUS_URL: z.url(),
   NEXT_PUBLIC_CDN_URL: z.url(),
   NEXT_PUBLIC_MAPS_PUBLIC_KEY: z.string().min(1).optional(),
+  /**
+   * Which CAPTCHA widget the registration and OTP forms render (P28).
+   *
+   * The *enforcing* side is `security.captcha_provider`, a config row the API
+   * reads — but no endpoint exposes it, and the browser has to know which
+   * script to load before it can render anything. A site key is public by
+   * definition (it appears in the widget's markup), so this mirrors
+   * `NEXT_PUBLIC_MAPS_PUBLIC_KEY`.
+   *
+   * **The two can drift**, and the failure is visible rather than silent: a
+   * widget for the wrong provider produces a token the API refuses, and `none`
+   * renders nothing while the API accepts the request. Confirmed with the user
+   * and recorded as a PRD §12 open question — a public `/auth/config` endpoint
+   * is the better long-term answer.
+   */
+  NEXT_PUBLIC_CAPTCHA_PROVIDER: z.enum(['none', 'turnstile', 'hcaptcha', 'recaptcha']).default('none'),
+  NEXT_PUBLIC_CAPTCHA_SITE_KEY: z.string().min(1).optional(),
 } as const;
 
 /** The only values allowed to reach the Expo bundle. */

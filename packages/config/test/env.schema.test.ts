@@ -167,6 +167,19 @@ describe('client bundles carry nothing secret', () => {
     );
   });
 
+  it('the CAPTCHA widget is off unless a deployment names one', () => {
+    /*
+     * P28. The provider defaults to `none` and the site key is optional, so a
+     * deployment that has not chosen renders no widget rather than a broken
+     * one — and, critically, the *secret* half (`CAPTCHA_SECRET_KEY`) stays in
+     * `apiEnvSchema` where a browser can never see it.
+     */
+    const parsed = webEnvSchema.parse(readEnvExample('apps/web/.env.example'));
+    expect(parsed.NEXT_PUBLIC_CAPTCHA_PROVIDER).toBe('none');
+    expect(parsed.NEXT_PUBLIC_CAPTCHA_SITE_KEY).toBeUndefined();
+    expect(keysOf(webEnvSchema)).not.toContain('CAPTCHA_SECRET_KEY');
+  });
+
   it('no web or mobile schema reaches a data store or a payment provider', () => {
     const forbidden = /^(DATABASE_|CASSANDRA_|REDIS_|OPENSEARCH_|S3_|STRIPE_|TWILIO_|JWT_|PII_)/;
     for (const schema of [webEnvSchema, mobileEnvSchema]) {

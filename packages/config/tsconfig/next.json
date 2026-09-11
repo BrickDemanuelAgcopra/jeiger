@@ -1,8 +1,18 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "display": "JEIGER Next.js app",
-  "extends": "./react.json",
+  // `base.json` rather than `react.json`, and the difference matters.
+  //
+  // `react.json` is for a package that *builds* — it sets `rootDir: "src"` and
+  // `outDir: "dist"`, and a relative path in an extended config resolves
+  // against the file that wrote it, so those point into `packages/config`. A
+  // Next app inheriting them fails every file with TS6059 ("not under rootDir")
+  // before it compiles a line. A Next app emits nothing, so it wants neither.
+  //
+  // What it does want from `react.json` is the DOM lib, restated below.
+  "extends": "./base.json",
   "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     // Next compiles with SWC and only type-checks; it also needs the bundler
     // resolution mode and its own JSX transform.
     "module": "esnext",
@@ -10,6 +20,10 @@
     "noEmit": true,
     "jsx": "preserve",
     "allowJs": true,
+    // `declaration` and its friends are inherited from `base.json` and are
+    // errors under `noEmit`.
+    "declaration": false,
+    "declarationMap": false,
     // A Next app runs server code (route handlers, Server Actions, next.config)
     // so it needs the Node globals a browser-only library must not have.
     "types": ["node"],
