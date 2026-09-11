@@ -30,6 +30,22 @@ import {
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
+import {
+  BillingProfileRow,
+  BillingSubscriptionRow,
+  PaymentMethodRow,
+} from '../../modules/commerce/entities/billing.entity.js';
+import {
+  CouponRedemptionRow,
+  CouponRow,
+  DisputeRow,
+  InvoiceRow,
+  PayoutAccountRow,
+  PayoutRow,
+  WebhookEventRow,
+} from '../../modules/commerce/entities/commerce-ops.entity.js';
+import { TransactionRow } from '../../modules/commerce/entities/transaction.entity.js';
+import { FeeScheduleRowEntity } from '../../modules/monetization/entities/fee-schedule.entity.js';
 import { CaseRow } from '../../modules/trust/entities/case.entity.js';
 import { ReportRow } from '../../modules/trust/entities/report.entity.js';
 import { UserRestrictionRow } from '../../modules/trust/entities/user-restriction.entity.js';
@@ -188,4 +204,18 @@ export const ENTITIES = [
   CaseRow,
   ReportRow,
   UserRestrictionRow,
+  // P26 · `PAY-1`, `PLAN-3`, `MON-1`. `fee_schedule` belongs to
+  // `modules/monetization`; the other eleven to `modules/commerce`.
+  FeeScheduleRowEntity,
+  TransactionRow,
+  BillingProfileRow,
+  PaymentMethodRow,
+  BillingSubscriptionRow,
+  InvoiceRow,
+  CouponRow,
+  CouponRedemptionRow,
+  PayoutAccountRow,
+  PayoutRow,
+  DisputeRow,
+  WebhookEventRow,
 ] as const;

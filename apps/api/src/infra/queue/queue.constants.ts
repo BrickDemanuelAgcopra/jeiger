@@ -88,6 +88,28 @@ export const QUEUE_NAMES = [
    * rather than among the erasures.
    */
   'messaging-retention',
+  /**
+   * Failed-payment recovery (`PLAN-3`, feature map §29), P26.
+   *
+   * Its own queue rather than a job name on `settlement`, for the reason the
+   * four notification channels have their own: incompatible failure profiles
+   * and incompatible *timescales*. A settlement runs within hours of an event;
+   * a dunning retry is deliberately delayed by
+   * `billing.dunning_schedule_hours` — a day, three days, a week — so this
+   * queue's normal state is "full of jobs that are not due yet", which is
+   * exactly the state an operator must not confuse with a worker that is down.
+   */
+  'billing',
+  /**
+   * Archiving Stripe's invoice PDFs into the private bucket (feature map §28
+   * "invoices (PDF)"), P26.
+   *
+   * Its own queue rather than a job name on `billing`, because it downloads a
+   * file and writes to object storage — an S3 outage must not sit in front of a
+   * payment retry, and a backlog of archiving is a reporting inconvenience
+   * while a backlog of retries is revenue.
+   */
+  'invoice',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
