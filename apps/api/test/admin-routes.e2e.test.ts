@@ -185,6 +185,11 @@ describe('the admin surface', () => {
         'AdminRestrictionsController',
         'AdminModerationQueuesController',
         'AdminSupportController',
+        // P26 · §40's Monetization ├ Fee Schedule, and §28's finance console:
+        // the fee engine, the revenue read models and the promo codes.
+        'AdminFeesController',
+        'AdminFinanceController',
+        'AdminCouponsController',
       ]),
     );
   });

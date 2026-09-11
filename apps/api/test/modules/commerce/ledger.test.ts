@@ -1,0 +1,398 @@
+/**
+ * The ledger — `PAY-1`, PDD §13 (P26 · TASK-026).
+ *
+ * TASK-026's third acceptance criterion, **"ledger invariant test"**, in its
+ * service form. The *rules* are a pure table in
+ * `packages/contracts/test/commerce.test.ts` and the *constraints* are asserted
+ * against a real PostgreSQL in `test/integration/commerce.integration.test.ts`.
+ * What this file covers is the three things only the service does:
+ *
+ * 1. **a refund is a new row and the parent moves with it**, in one
+ *    transaction, with the boundary case — a full refund arriving in two parts
+ *    — landing on `refunded` rather than staying `partially_refunded` for ever;
+ * 2. **a reversal that would exceed the parent is refused** with an error the
+ *    caller can act on, before the database has to catch it;
+ * 3. **the fee is resolved and cited**, so `MON-1` is automatic rather than
+ *    something seven future modules each have to remember.
+ */
+
+import { describe, expect, it, vi } from 'vitest';
+import type { LedgerEntryInput, Transaction } from '@jeiger/contracts';
+
+import { LedgerService } from '../../../src/modules/commerce/ledger/ledger.service.js';
+import {
+  LedgerParentMissingError,
+  LedgerReversalTooLargeError,
+} from '../../../src/modules/commerce/ledger/ledger.port.js';
+import { ALICE, TXN, fakeDataSource } from './support/commerce-fakes.js';
+
+/** The `fee_schedule` row a priced entry cites. A real uuid — the schema checks. */
+const FEE_ROW = '22222222-2626-4626-8626-262626262626';
+
+/** An in-memory `LedgerStore` with the four methods the service uses. */
+class FakeLedgerStore {
+  readonly rows = new Map<string, Transaction>();
+  private sequence = 0;
+
+  seed(row: Partial<Transaction> & { id: string }): Transaction {
+    const full = transaction(row);
+    this.rows.set(full.id, full);
+    return full;
+  }
+
+  async insert(entry: LedgerEntryInput): Promise<Transaction> {
+    if (entry.providerRef != null) {
+      const existing = [...this.rows.values()].find(
+        (row) => row.provider === entry.provider && row.providerRef === entry.providerRef,
+      );
+      if (existing !== undefined) return existing;
+    }
+    this.sequence += 1;
+    const row = transaction({
+      ...(entry as Partial<Transaction>),
+      id: `00000000-2626-4626-8626-${String(this.sequence).padStart(12, '0')}`,
+    });
+    this.rows.set(row.id, row);
+    return row;
+  }
+
+  async findById(id: string): Promise<Transaction | null> {
+    return this.rows.get(id) ?? null;
+  }
+
+  async findForUpdate(id: string): Promise<Transaction | null> {
+    return this.rows.get(id) ?? null;
+  }
+
+  async findByProviderRef(provider: string, ref: string): Promise<Transaction | null> {
+    return (
+      [...this.rows.values()].find(
+        (row) => row.provider === provider && row.providerRef === ref,
+      ) ?? null
+    );
+  }
+
+  async reversalsOf(parentId: string): Promise<Transaction[]> {
+    return [...this.rows.values()].filter((row) => row.parentTransactionId === parentId);
+  }
+
+  async setStatus(id: string, status: Transaction['status'], options: { providerRef?: string } = {}) {
+    const row = this.rows.get(id);
+    if (row === undefined) return;
+    this.rows.set(id, {
+      ...row,
+      status,
+      ...(options.providerRef === undefined ? {} : { providerRef: options.providerRef }),
+    });
+  }
+
+  async setRefunded(id: string, refundedAmount: number, status: Transaction['status']) {
+    const row = this.rows.get(id);
+    if (row === undefined) return;
+    this.rows.set(id, { ...row, refundedAmount, status });
+  }
+}
+
+function transaction(overrides: Partial<Transaction> & { id?: string } = {}): Transaction {
+  return {
+    id: TXN,
+    type: 'subscription',
+    payerId: ALICE,
+    payeeId: null,
+    eventId: null,
+    giftId: null,
+    amount: 1_000,
+    feeAmount: 0,
+    taxAmount: 0,
+    refundedAmount: 0,
+    currency: 'USD',
+    stream: 'subscription_consumer',
+    surface: 'checkout',
+    region: 'US',
+    planId: null,
+    provider: 'stripe',
+    providerRef: 'pi_1',
+    status: 'succeeded',
+    parentTransactionId: null,
+    feeScheduleId: null,
+    createdAt: '2026-06-01T00:00:00.000Z',
+    updatedAt: '2026-06-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function build(fee = { feeAmount: 0, rawAmount: 0, clampedBy: null, row: null, currency: 'USD' }) {
+  const store = new FakeLedgerStore();
+  const fees = { resolveFee: vi.fn(async () => fee), explain: vi.fn(async () => []) };
+  const service = new LedgerService(store as never, fakeDataSource(), fees as never);
+  return { service, store, fees };
+}
+
+describe('LedgerService.record', () => {
+  it('validates the entry before it is written', async () => {
+    const { service } = build();
+    await expect(
+      service.record({
+        type: 'subscription',
+        amount: 100,
+        feeAmount: 500,
+        taxAmount: 0,
+        currency: 'USD',
+        surface: 'checkout',
+        provider: 'stripe',
+        status: 'succeeded',
+        metadata: {},
+      } as LedgerEntryInput),
+    ).rejects.toThrow();
+  });
+
+  it('is idempotent on the provider reference', async () => {
+    // A webhook redelivered twice must not record the revenue twice.
+    const { service, store } = build();
+    const entry: LedgerEntryInput = {
+      type: 'subscription',
+      payerId: ALICE,
+      amount: 1_000,
+      feeAmount: 0,
+      taxAmount: 0,
+      currency: 'USD',
+      surface: 'system',
+      provider: 'stripe',
+      providerRef: 'pi_duplicate',
+      status: 'succeeded',
+      metadata: {},
+    } as LedgerEntryInput;
+
+    const first = await service.record(entry);
+    const second = await service.record(entry);
+
+    expect(second.id).toBe(first.id);
+    expect(store.rows.size).toBe(1);
+  });
+});
+
+describe('LedgerService.recordPriced', () => {
+  it('resolves the fee and cites the row that priced it', async () => {
+    // `MON-1` made automatic: a caller names the stream and the amount, and the
+    // `fee_schedule` row that applied is found, applied and recorded.
+    const { service, fees } = build({
+      feeAmount: 250,
+      rawAmount: 250,
+      clampedBy: null,
+      row: { id: FEE_ROW } as never,
+      currency: 'USD',
+    });
+
+    const recorded = await service.recordPriced({
+      type: 'subscription',
+      payerId: ALICE,
+      amount: 10_000,
+      taxAmount: 0,
+      currency: 'USD',
+      stream: 'subscription_consumer',
+      surface: 'system',
+      provider: 'stripe',
+      providerRef: 'pi_priced',
+      status: 'succeeded',
+    } as never);
+
+    expect(fees.resolveFee).toHaveBeenCalledOnce();
+    expect(recorded.feeAmount).toBe(250);
+    expect(recorded.feeScheduleId).toBe(FEE_ROW);
+  });
+
+  it('records a movement with no stream without asking the fee engine', async () => {
+    // A payout earns JEIGER nothing; resolving a fee for it would be a query
+    // that can only answer zero.
+    const { service, fees } = build();
+
+    await service.recordPriced({
+      type: 'payout',
+      payeeId: ALICE,
+      amount: 5_000,
+      taxAmount: 0,
+      currency: 'USD',
+      stream: null,
+      surface: 'system',
+      provider: 'stripe',
+      providerRef: 'po_1',
+      status: 'succeeded',
+    } as never);
+
+    expect(fees.resolveFee).not.toHaveBeenCalled();
+  });
+});
+
+describe('LedgerService.recordReversal', () => {
+  it('writes a refund row and moves the parent’s totals with it', async () => {
+    const { service, store } = build();
+    const parent = store.seed({ id: TXN, amount: 1_000 });
+
+    const refund = await service.recordReversal({
+      parentTransactionId: parent.id,
+      type: 'refund',
+      amount: 400,
+      provider: 'stripe',
+      providerRef: 're_1',
+      status: 'succeeded',
+      surface: 'admin',
+    });
+
+    expect(refund.type).toBe('refund');
+    expect(refund.parentTransactionId).toBe(parent.id);
+    // The money went the other way, so the payer and payee swap.
+    expect(refund.payeeId).toBe(ALICE);
+
+    const updated = await store.findById(parent.id);
+    expect(updated?.refundedAmount).toBe(400);
+    expect(updated?.status).toBe('partially_refunded');
+  });
+
+  it('lands on `refunded` when a full refund arrives in two parts', async () => {
+    // The boundary case. Two partial refunds totalling the whole amount must
+    // not leave the row `partially_refunded` for ever.
+    const { service, store } = build();
+    const parent = store.seed({ id: TXN, amount: 1_000 });
+
+    await service.recordReversal({
+      parentTransactionId: parent.id,
+      type: 'refund',
+      amount: 600,
+      provider: 'stripe',
+      providerRef: 're_a',
+      status: 'succeeded',
+      surface: 'admin',
+    });
+    await service.recordReversal({
+      parentTransactionId: parent.id,
+      type: 'refund',
+      amount: 400,
+      provider: 'stripe',
+      providerRef: 're_b',
+      status: 'succeeded',
+      surface: 'admin',
+    });
+
+    const updated = await store.findById(parent.id);
+    expect(updated?.refundedAmount).toBe(1_000);
+    expect(updated?.status).toBe('refunded');
+  });
+
+  it('refuses a reversal that would exceed what was charged', async () => {
+    const { service, store } = build();
+    const parent = store.seed({ id: TXN, amount: 1_000 });
+
+    await service.recordReversal({
+      parentTransactionId: parent.id,
+      type: 'refund',
+      amount: 700,
+      provider: 'stripe',
+      providerRef: 're_a',
+      status: 'succeeded',
+      surface: 'admin',
+    });
+
+    await expect(
+      service.recordReversal({
+        parentTransactionId: parent.id,
+        type: 'refund',
+        amount: 400,
+        provider: 'stripe',
+        providerRef: 're_b',
+        status: 'succeeded',
+        surface: 'admin',
+      }),
+    ).rejects.toBeInstanceOf(LedgerReversalTooLargeError);
+  });
+
+  it('does not count a failed reversal against the parent, so a retry can succeed', async () => {
+    // A refund that failed moved no money. Counting it would exhaust the
+    // parent's balance and make the retry impossible.
+    const { service, store } = build();
+    const parent = store.seed({ id: TXN, amount: 1_000 });
+
+    await service.recordReversal({
+      parentTransactionId: parent.id,
+      type: 'refund',
+      amount: 1_000,
+      provider: 'stripe',
+      providerRef: 're_failed',
+      status: 'failed',
+      surface: 'admin',
+    });
+
+    const retry = await service.recordReversal({
+      parentTransactionId: parent.id,
+      type: 'refund',
+      amount: 1_000,
+      provider: 'stripe',
+      providerRef: 're_retry',
+      status: 'succeeded',
+      surface: 'admin',
+    });
+
+    expect(retry.amount).toBe(1_000);
+    expect((await store.findById(parent.id))?.status).toBe('refunded');
+  });
+
+  it('refuses a reversal of a transaction that does not exist', async () => {
+    const { service } = build();
+    await expect(
+      service.recordReversal({
+        parentTransactionId: TXN,
+        type: 'refund',
+        amount: 1,
+        provider: 'stripe',
+        status: 'succeeded',
+        surface: 'admin',
+      }),
+    ).rejects.toBeInstanceOf(LedgerParentMissingError);
+  });
+
+  it('carries no fee of its own', async () => {
+    // Whether the platform keeps its commission on a refunded charge is a
+    // commercial decision nothing in the documents answers; recording zero and
+    // leaving the parent's `fee_amount` standing is the neutral reading.
+    const { service, store } = build();
+    const parent = store.seed({ id: TXN, amount: 1_000, feeAmount: 50 });
+
+    const refund = await service.recordReversal({
+      parentTransactionId: parent.id,
+      type: 'refund',
+      amount: 1_000,
+      provider: 'stripe',
+      providerRef: 're_1',
+      status: 'succeeded',
+      surface: 'admin',
+    });
+
+    expect(refund.feeAmount).toBe(0);
+    expect((await store.findById(parent.id))?.feeAmount).toBe(50);
+  });
+});
+
+describe('LedgerService.advance', () => {
+  it('refuses a transition the state machine does not allow', async () => {
+    // The most valuable refusal: a dunning retry is a *new* PaymentIntent and
+    // must be a new row, or attempt three overwrites the evidence of one and two.
+    const { service, store } = build();
+    store.seed({ id: TXN, status: 'failed' });
+
+    const result = await service.advance(TXN, 'succeeded');
+    expect(result?.status).toBe('failed');
+  });
+
+  it('advances an allowed transition and attaches the provider reference', async () => {
+    const { service, store } = build();
+    store.seed({ id: TXN, status: 'pending', providerRef: null });
+
+    const result = await service.advance(TXN, 'succeeded', 'pi_late');
+    expect(result?.status).toBe('succeeded');
+    expect(result?.providerRef).toBe('pi_late');
+  });
+
+  it('answers null for a transaction it does not hold', async () => {
+    const { service } = build();
+    expect(await service.advance(TXN, 'succeeded')).toBeNull();
+  });
+});
