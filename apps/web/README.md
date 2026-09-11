@@ -1,14 +1,93 @@
 # @jeiger/web
 
-Consumer web app (Next.js).
+The consumer web app — `web-consumer` in PDD §16. Next.js 16 App Router,
+Turbopack, React Compiler, typed routes.
 
-**Status:** placeholder. Scaffolded empty by **P01 · TASK-001** so the workspace graph installs and lints.
-**Implemented by:** **P28 · TASK-028** — see `docs/IMPLEMENTATION_PLAN.md`.
+**Implemented by:** P28 · TASK-028 · **ADR-035**
 
-## Scripts
+## Running it
 
-| Script                                | What it does                                         |
-| ------------------------------------- | ---------------------------------------------------- |
-| `pnpm --filter @jeiger/web lint`      | oxlint over `src` (ADR-008)                          |
-| `pnpm --filter @jeiger/web typecheck` | `tsc --noEmit` against `tsconfig.base.json`          |
-| `pnpm --filter @jeiger/web test`      | Placeholder — no tests until the implementing prompt |
+```bash
+pnpm infra:up                                  # Postgres, Redis, Cassandra, OpenSearch, MinIO
+pnpm --filter api db:migrate && pnpm --filter api db:seed
+pnpm --filter api start                        # the API this app talks to
+cp apps/web/.env.example apps/web/.env
+pnpm --filter @jeiger/web dev                  # http://localhost:3000
+```
+
+| Script | What it does |
+| --- | --- |
+| `dev` | `next dev` on port 3000 |
+| `build` | `next build` — emits `.next/standalone`, which the Dockerfile copies |
+| `start` | `next start`. For the **deployed** shape use `node scripts/serve-standalone.mjs` |
+| `lint` | oxlint over `src` and `e2e` (ADR-008) |
+| `typecheck` | `tsc --noEmit` |
+| `test` | Vitest, jsdom — the pure logic and the components |
+| `test:bundle` | Greps the **built** chunks for server-only values. Needs `build` first |
+| `test:e2e` | Playwright. Builds, serves the standalone output, runs Chromium + WebKit |
+
+## How a request flows
+
+```
+browser → proxy.ts ─ nonce, CSP, security headers, CSRF mint, auth redirect
+        → page (Server Component)   reads the session, calls can(), renders
+        → Server Action / BFF route CSRF → zod → auth check → apps/api
+        → apps/api                  @Requires() re-runs the whole can() pipeline
+```
+
+Authorisation happens **twice** and neither time is in the proxy: the proxy
+decides *routing* on whether a session cookie exists, and the API decides
+*access*. A forged cookie therefore buys a rendered page frame whose every
+request 401s.
+
+## The five rules worth knowing before editing
+
+1. **The browser never holds a token.** The access token is an `HttpOnly`
+   cookie; `lib/server/*` is the only code that reads it, and every module there
+   starts with `import 'server-only'` so a Client Component importing one fails
+   the build. `Viewer` is the shape that may cross the boundary, and it carries
+   no token, no email and no phone.
+2. **Every mutation is CSRF-checked twice** — a signed double-submit token and
+   an `Origin` check. The token is minted in `proxy.ts`, because a page render
+   may not set a cookie.
+3. **Gate on `can()`, never on a plan name.** `<Gate feature="…">` on the
+   client, `can()`/`gateAll()` on the server; both run the SDK from
+   `@jeiger/contracts` against the same resolver `@Requires()` uses. Resolve
+   server-side and pass `initial` so the control is right on first paint.
+4. **No design values here.** `globals.css` imports Tailwind, the preset and
+   `@jeiger/ui/styles.css`, in that order (ADR-012). A colour in this app's
+   source is a bug.
+5. **Only `NEXT_PUBLIC_*` reaches the browser**, and `test:bundle` proves it
+   against the built chunks rather than the source.
+
+## Two consequences of the CSP that will surprise you
+
+**Every route is dynamically rendered.** The root layout reads the nonce from
+`headers()`, and `instant = false` is declared there for the whole tree. A
+nonce-based CSP and a prerendered static shell are mutually exclusive: the shell
+is built with no request, so its scripts would carry no nonce.
+
+**`"use cache"` caches data, not pages.** `lib/server/cached.ts` holds the
+anonymous reads (OAuth providers, public flags) with `cacheTag` + `cacheLife`;
+Server Actions invalidate with `updateTag`. A `"use cache"` scope **cannot**
+read `cookies()` or `headers()` — that fails at runtime, not at build time, so
+anything per-account must be passed in as an argument.
+
+There is no `app/loading.tsx`: Next 16.3.4 emits the loading boundary's chunk
+without a nonce. Use `<Suspense fallback={<PageSkeleton />}>` inside a page
+instead. ADR-035.
+
+## Testing
+
+`test` and `test:bundle` are separate Vitest projects because the second reads
+build output and cannot run on a clean checkout — CI runs it after the build.
+
+`test:e2e` needs the API for `auth.spec.ts`; that spec **skips with instructions**
+rather than mocking, because what it exists to prove is that the cookies this app
+sets are the ones the API issued. `csp.spec.ts` and `a11y.spec.ts` need nothing
+but the web app.
+
+One axe rule, `color-contrast`, is tracked by a `test.fail()` test rather than
+blocking: the JEIGER brand orange is 4.15:1 on the primary button against AA's
+4.5:1. That is a palette defect P28 found and did not invent a fix for — PRD §12
+carries it, and the test flips to an *unexpected pass* when somebody does.

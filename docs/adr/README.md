@@ -37,6 +37,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-032](ADR-032-trust-cases-and-enforcement.md)      | One open case per entity, an audit row that is the record, a restriction at `can()` step 3, role separation by queue               | Accepted |
 | [ADR-033](ADR-033-commerce-fees-and-billing.md)        | Fees in integer basis points with the ladder as a config row, an immutable ledger whose erasure pointers are not, `SUBSCRIPTION_WRITER` rather than a second writer on `user_subscriptions`, a webhook claim before dispatch | Accepted |
 | [ADR-034](ADR-034-ai-provider-abstraction.md)         | One `AI_ENGINE` port behind four gates, a kill switch that defaults on and fails closed, immutable prompt versions, cost in micro-units outside the ledger, and a call log that holds metadata and never the text | Accepted |
+| [ADR-035](ADR-035-web-consumer-shell.md)              | HttpOnly session cookies with `server-only` as the boundary, a signed double-submit CSRF minted in the proxy, `Secure` decided by scheme, a nonce CSP that forces dynamic rendering, and the contracts `can()` SDK bound on both sides | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 
