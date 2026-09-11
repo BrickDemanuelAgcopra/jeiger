@@ -65,6 +65,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { AiModule } from './modules/ai/ai.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
@@ -200,6 +201,15 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      */
     MonetizationModule,
     CommerceModule.forRoot({ processors: true }),
+    /*
+     * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
+     * queue, but `ai_usage_daily` carries an account id, and a module absent
+     * from this file is a module whose rows survive an erasure silently.
+     * `AiDataRightsContributor` detaches those rows rather than deleting them —
+     * the counters are the platform's own accounting of what it spent, which
+     * is not the subject's to erase (ADR-034).
+     */
+    AiModule,
   ],
 })
 export class ApiWorkerModule {}

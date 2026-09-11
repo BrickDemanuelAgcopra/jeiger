@@ -1,18 +1,143 @@
 # `ai` module
 
-**PRD areas:** `AI-*` · **Implemented by:** P27 · TASK-027 · **Source of truth:** PDD §4
+**PRD areas:** `AI-1` · **Implemented by:** P27 · TASK-027 · **Source of truth:** PDD §4 `ai`, §11 embeddings · Feature map §33
 
-Provider abstraction, prompts, RAG, vision, speech, guardrails, usage/cost
+Provider abstraction, prompt registry, guardrails, kill switch, usage and cost.
 
-## Status
+## What this module is for
 
-Empty. Scaffolded by **P04 · TASK-004** so the module boundary exists before any code does — a module
-that appears only when someone needs it is a module that gets folded into its neighbour.
+Four later prompts call a model and none of them may know how: semantic search (P83) wants `embed`,
+event and gift generation (P84) wants `run`, the media and safety detectors (P85) want vision, and
+the AI receptionist (P99) wants speech. PDD §11 already says embeddings are "generated through the
+`ai` module provider abstraction", so the seam has to exist before any of them do.
+
+**This module ships no product feature.** Nothing calls it. `ai_prompts` ships empty, and
+`ai.providers`, `ai.models` and `ai.model_pricing` have no catalogued default — so on a fresh
+deployment every call refuses at `unknown_prompt` or `no_provider` before a vendor is reached.
+
+## The one export
+
+```ts
+constructor(@Inject(AI_ENGINE) private readonly ai: AiEnginePort) {}
+
+const answer = await this.ai.run('event.description.generate', { title, city }, { userId, country });
+```
+
+`AI_ENGINE` and nothing else — the shape `FEE_ENGINE`, `LEDGER` and `RESTRICTIONS` take. A caller
+supplies a prompt key, its variables and who is asking; it never learns which vendor answered, and it
+cannot reach `ai_prompts`, a vendor SDK or `ai_usage_daily`. The module is `@Global()`, so inject the
+token and import nothing.
+
+Every refusal is an `AiRefusedError` with a closed `reason`, because "an operator turned AI off",
+"this account is out of quota" and "there is no such prompt" have three different remedies and a
+single `false` would make all three read as "AI is broken".
+
+## Four gates, in order, and each is a different kind of no
+
+| Gate | Refuses with | Where the rule lives |
+| --- | --- | --- |
+| `ai.enabled` | `disabled` | a `config` row — the incident switch |
+| the prompt registry | `unknown_prompt` | `ai_prompts`, one active version per key |
+| `can()` | `not_entitled` (+ `can()`'s own reason) | the entitlement matrix, via `ai_prompts.feature_key` |
+| `ai_prompts.daily_limit` | `prompt_limit` | the prompt row, read from `ai_usage_daily` |
+
+Then the guardrails: PII scrubbing, deny lists, and the input ceiling — `too_long` and `guardrail`.
+
+**`ai.enabled` defaults to `true`,** which is safe only because everything else is empty. A kill
+switch whose default is "killed" is one nobody tests until the day they need it. It **fails closed**:
+an unreadable config store answers "off", because that is precisely the situation it exists for.
+
+**`ai_prompts.plan_required` is stored, shown and never read.** The P27 prompt's column list names
+it; CLAUDE.md forbids branching on plan names. Both are true at once only if the column is an
+advisory label for the console, and the enforceable gate is `feature_key` → `can()`.
+
+## The prompt registry
+
+`ai_prompts(key, version, template, model, params, plan_required, daily_limit, token_limit)` plus
+`feature_key`, `capability`, `guardrails_json`, `active`, `description`, `updated_by`.
+
+**A version is never rewritten.** An edit is a new version and the old one stays readable — the
+`fee_schedule` argument: a summary produced last March was produced by a specific template against a
+specific model. `ai_prompts_key_version_unique` makes a rewrite impossible and
+`ai_prompts_one_active_per_key` (partial, `WHERE active`) makes two live versions impossible.
+
+A template is `{{var}}` substitution and **not Handlebars**, unlike the notification templates. Those
+render email, where conditionals earn their keep; a prompt is a string handed to a model, and every
+construct beyond substitution is a way for template logic to change what is asked without that being
+visible in the stored template. A missing variable **throws** — a hole in a prompt produces a
+plausible answer to the wrong question.
+
+## Guardrails
+
+Per prompt, never global: scrubbing is right for a summariser and wrong for an assistant asked "what
+is my email". `scrubPii` is a pure function in `@jeiger/contracts` and returns **counts** of what it
+removed, never what it found. Output is deliberately **not** scrubbed — a model's answer is JEIGER's
+to show its own user, and redacting an address out of a summary of that user's own data would be the
+feature quietly failing.
+
+The input ceiling is `min(ai_prompts.token_limit, ai.max_input_tokens)`: a prompt may lower the
+configured bound and never raise it. Tokens are estimated from a conservative character ratio rather
+than a tokeniser dependency — it over-estimates, so the ceiling bites early, and the provider's own
+reported usage is what the cost accounting uses.
+
+## Usage, cost and the log
+
+Two sinks, because they answer two questions:
+
+| Sink | Question | Carries an account? |
+| --- | --- | --- |
+| Cassandra `analytics_events` | what is the platform doing, at population level | **No** |
+| Postgres `ai_usage_daily` | what has *this account* used, and what did it cost | Yes |
+
+P21 fixed the rule that `analytics_events` carries no `user_id` until P89 owns an erasure contributor
+for it, so it cannot answer the per-account question — and the daily aggregate, which can, gets a
+`DataRightsRegistry` contributor that **detaches rather than deletes** (the counters are the
+platform's own accounting of what it spent).
+
+**Cost is micro-units of currency, priced per million tokens, and it is not a `transactions` row.**
+Token prices are fractions of a cent, so minor units are too coarse; and a provider's bill is a
+platform operating cost rather than a movement between a payer and a payee. An unpriced model costs
+zero and the call is still counted.
+
+**The log holds metadata and never the text.** Prompt key and version, model, provider, token counts,
+cost, latency, outcome, and the *count* of PII redactions. "Which prompt is expensive, failing or
+slow" is answerable; "what did this person ask" is not. Confirmed with the user; ADR-034.
+
+## Providers
+
+`ai-provider.port.ts` is one narrow interface; `openai.adapter.ts`, `anthropic.adapter.ts` and
+`google.adapter.ts` implement as much of it as their vendor and this build cover.
+`ProviderRegistry.resolve()` refuses with four distinguishable reasons — `not_selected`,
+`unsupported`, `no_adapter`, `no_key` — because they have four different remedies.
+
+**There is no fallback between providers.** Quietly answering a Google call with OpenAI would send a
+prompt, and whatever user content it carries, to a vendor the deployment did not choose. That is a
+data-processing decision, not a resilience feature.
+
+An adapter whose credential is not deployed stays registered and reports itself unconfigured, so the
+console can say "no key" rather than "no such thing" — the `oauth.providers` rule.
+
+## Config keys
+
+`ai.enabled`, `ai.providers`, `ai.models`, `ai.model_pricing`, `ai.max_input_tokens`,
+`ai.max_output_tokens`, `ai.timeout_ms`, `ai.default_daily_limit`, `ai.usage_retention_days`. Three
+have **no default** — which provider, which model, what it costs are purchasing decisions, not
+platform ones.
+
+Credentials are environment values (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_AI_API_KEY`) and
+never `config` rows.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Everything lives under this folder: `ai.module.ts`, controllers, services, DTOs, entities, repositories.
-- Other modules reach this one through an exported **service interface** or a **domain event** on Redis
-  Streams. They never import this module's repository and never read its tables.
-- Every mutating endpoint carries `@Requires('<feature.key>')` (PDD §6) and emits a domain event.
-- Product rules belong in the `config` table (PDD §21), never as constants here.
+- Never read `ai_prompts` or `ai_usage_daily` from another module. Ask `AI_ENGINE`.
+- Every admin route carries `@AdminOnly()` **and** `@RequiresPermission('permission.ai.manage')`, and
+  every mutation writes `admin_audit` in the same transaction as the change.
+- There is no kill-switch toggle here: `ai.enabled` is set through `/admin/config`, which is already
+  audited. One switch, one write path, one record of who pulled it.
+
+## What P27 deliberately leaves out
+
+Streaming (no caller yet), a queued variant of `run()` (P84 owns where the result goes and who is
+told), RAG and a vector store (P83), moderation detectors (P85), and speech through Google (P99).
+`run()` blocks for up to `ai.timeout_ms` — sixty seconds by default — so a synchronous HTTP handler
+needs its own shorter bound.

@@ -128,6 +128,7 @@ import { EventModule } from './modules/event/event.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { AiModule } from './modules/ai/ai.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
@@ -262,6 +263,22 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * prevent.
      */
     CommerceModule.forRoot({ processors: false }),
+    /*
+     * P27 · `AI-1`. `@Global()` and exporting one port, `AI_ENGINE`, because
+     * four later prompts in four different modules call a model — P83's
+     * semantic search, P84's generation, P85's detectors, P99's receptionist —
+     * and none of them may touch a vendor SDK, `ai_prompts` or the usage
+     * aggregate.
+     *
+     * Nothing calls it yet, and a fresh deployment refuses every call before a
+     * provider is reached: `ai_prompts` ships empty and `ai.providers`,
+     * `ai.models` and `ai.model_pricing` have no catalogued default. That is
+     * what makes `ai.enabled` defaulting to true safe rather than reckless.
+     *
+     * No `forRoot()`: there is no background work to split, because cost is
+     * accumulated by the call that incurred it.
+     */
+    AiModule,
     HealthModule,
   ],
   providers: [
