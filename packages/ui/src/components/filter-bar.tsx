@@ -1,3 +1,5 @@
+'use client';
+
 import { useId, type ReactNode } from 'react';
 import { cn } from '../lib/cn.js';
 import { Icon } from './icon.js';

@@ -26,6 +26,17 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "//sideEffects": [
+    "Nothing in this package runs at import time except its stylesheet, so a",
+    "bundler may drop any module a consumer does not use. Without this, the",
+    "barrel keeps every component alive — and `toast.tsx` imports `sonner`,",
+    "which injects a <style> element and feature-detects with `Function('')` as",
+    "soon as it is evaluated. Both trip a nonce-based CSP, on every page of",
+    "every app, whether or not a toast is ever rendered. P28 found it that way."
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "files": [
     "dist",
     "src/styles"

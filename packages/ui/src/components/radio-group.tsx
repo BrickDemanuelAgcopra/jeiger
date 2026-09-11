@@ -1,3 +1,5 @@
+'use client';
+
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '../lib/cn.js';

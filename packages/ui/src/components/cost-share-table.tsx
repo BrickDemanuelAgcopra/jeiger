@@ -1,3 +1,5 @@
+'use client';
+
 import {
   schemeDefersApportionment,
   type CostShareRow,

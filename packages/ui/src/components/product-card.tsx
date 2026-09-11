@@ -1,3 +1,5 @@
+'use client';
+
 import type { FeedProduct, ProductCardAction } from '@jeiger/contracts';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react';

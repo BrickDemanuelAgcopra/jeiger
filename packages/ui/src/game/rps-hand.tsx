@@ -1,3 +1,5 @@
+'use client';
+
 import type { RpsHandKind } from '@jeiger/contracts';
 import { cn } from '../lib/cn.js';
 import { Icon, type IconName } from '../components/icon.js';

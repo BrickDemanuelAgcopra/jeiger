@@ -1,3 +1,5 @@
+'use client';
+
 import { cn } from '../lib/cn.js';
 import { formatMoney } from '../lib/money.js';
 import { Button } from './button.js';
