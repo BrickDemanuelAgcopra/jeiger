@@ -128,6 +128,8 @@ import { EventModule } from './modules/event/event.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { CommerceModule } from './modules/commerce/commerce.module.js';
+import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
@@ -238,6 +240,28 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * read query and an appeal window is measured against `resolved_at`.
      */
     TrustModule,
+    /*
+     * P26 · `PAY-1`, `PLAN-3`, `MON-1`. Two modules, and the order is the
+     * dependency: `MonetizationModule` provides `FEE_ENGINE`, which every
+     * charge `CommerceModule` records resolves its fee through.
+     *
+     * Both are `@Global()` and both export only ports — `FEE_ENGINE`, `LEDGER`,
+     * `STRIPE_GATEWAY` — because eight later prompts charge somebody and not
+     * one of them may read `fee_schedule` or `transactions`. `CommerceModule`
+     * in turn injects `RESTRICTIONS` (`trust`, for `TS-2`'s frozen payments)
+     * and the two ports P26 added to `EntitlementModule`: `SUBSCRIPTION_WRITER`
+     * for the `user_subscriptions` projection and `PLAN_PRICING` for what a
+     * plan costs. Injection is not order-dependent for a `@Global()` provider,
+     * so this position is for a reader rather than for the container.
+     */
+    MonetizationModule,
+    /*
+     * `processors: false`: `api-core` enqueues a dunning retry and an invoice
+     * archive and drains neither. A payment retry running on a web replica in
+     * the middle of serving requests is exactly what PDD §16's split exists to
+     * prevent.
+     */
+    CommerceModule.forRoot({ processors: false }),
     HealthModule,
   ],
   providers: [

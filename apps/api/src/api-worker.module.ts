@@ -65,6 +65,8 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
+import { CommerceModule } from './modules/commerce/commerce.module.js';
+import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
@@ -186,6 +188,18 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * header — so unlike its neighbours it takes no `forRoot()` flag.
      */
     TrustModule,
+    /*
+     * P26. Here for both reasons the rule in this file's header names: it holds
+     * personal data (`billing_profiles`, `payment_methods`, the ledger's payer
+     * and payee pointers) and so must contribute to `DataRightsRegistry`, *and*
+     * it drains two queues — `billing` for `PLAN-3`'s failed-payment recovery
+     * and `invoice` for archiving Stripe's PDFs into the private bucket.
+     *
+     * `MonetizationModule` comes with it because every ledger row this process
+     * writes resolves its fee through `FEE_ENGINE`.
+     */
+    MonetizationModule,
+    CommerceModule.forRoot({ processors: true }),
   ],
 })
 export class ApiWorkerModule {}

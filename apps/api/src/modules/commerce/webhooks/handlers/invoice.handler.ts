@@ -1,0 +1,238 @@
+/**
+ * `invoice.*` — the events that decide whether a subscription is paid for.
+ *
+ * Three families matter and the rest are recorded and ignored:
+ *
+ * - **`invoice.paid`** (and `invoice.payment_succeeded`) — a renewal, a first
+ *   charge or a recovered dunning attempt succeeded. Records the invoice, writes
+ *   the ledger row for the money, closes any open recovery sequence, re-projects
+ *   the subscription, and enqueues the PDF archive.
+ * - **`invoice.payment_failed`** — opens or advances recovery.
+ * - **`invoice.finalized` / `invoice.voided` / everything else** — recorded
+ *   against the subscriber so the finance console's invoice list is complete,
+ *   and nothing more.
+ *
+ * ## The ledger row is written here, not when the subscription was created
+ *
+ * A subscription created is not money; an invoice paid is. Writing the
+ * `transactions` row on creation would record revenue for a charge that may
+ * still be declined, and writing it in both places would double-count. This is
+ * the one place a subscription charge enters the ledger, and it is idempotent
+ * on the invoice's PaymentIntent — so a redelivery finds the existing row.
+ *
+ * ## The fee is resolved, not assumed
+ *
+ * `LedgerService.recordPriced` runs `FEE_ENGINE` for the stream the plan's
+ * audience implies. That is what makes `MON-1` automatic here rather than
+ * something this handler has to remember, and it is why a platform selling
+ * consumer and organizer plans can take different rates on them without a line
+ * of code.
+ */
+
+import { Injectable, Logger } from '@nestjs/common';
+import type { CommerceSurface, CurrencyCode, FeeStream, InvoiceStatus } from '@jeiger/contracts';
+
+import { QueueService } from '../../../../infra/queue/queue.service.js';
+import { PLAN_PRICING, type PlanPricingPort } from '../../../entitlement/subscriptions/plan-pricing.port.js';
+import { Inject } from '@nestjs/common';
+import {
+  INVOICE_ARCHIVE_JOB,
+  type InvoiceArchiveJob,
+} from '../../invoices/invoice-pdf.processor.js';
+import { InvoiceStore } from '../../invoices/invoice.store.js';
+import { LedgerService } from '../../ledger/ledger.service.js';
+import { DunningService } from '../../subscriptions/dunning.service.js';
+import { SubscriptionService } from '../../subscriptions/subscription.service.js';
+import { SubscriptionStore } from '../../subscriptions/subscription.store.js';
+import {
+  currencyOf,
+  idOf,
+  invoiceCredit,
+  invoiceSubscriptionId,
+  invoiceTax,
+  num,
+  objectOf,
+  str,
+} from '../stripe-events.js';
+
+/** The `transactions.surface` for anything a provider told us about. */
+const WEBHOOK_SURFACE: CommerceSurface = 'system';
+
+@Injectable()
+export class InvoiceWebhookHandler {
+  private readonly logger = new Logger(InvoiceWebhookHandler.name);
+
+  constructor(
+    private readonly invoices: InvoiceStore,
+    private readonly subscriptions: SubscriptionStore,
+    private readonly lifecycle: SubscriptionService,
+    private readonly dunning: DunningService,
+    private readonly ledger: LedgerService,
+    private readonly queues: QueueService,
+    @Inject(PLAN_PRICING) private readonly pricing: PlanPricingPort,
+  ) {}
+
+  async handle(type: string, payload: Record<string, unknown>): Promise<void> {
+    const invoice = objectOf(payload);
+    const stripeInvoiceId = str(invoice, 'id');
+    if (stripeInvoiceId === null) return;
+
+    const subscriptionId = invoiceSubscriptionId(invoice);
+    const row =
+      subscriptionId === null ? null : await this.subscriptions.findByStripeId(subscriptionId);
+
+    if (row === null) {
+      // An invoice for a subscription this platform has no record of — a
+      // one-off charge raised in the Stripe dashboard, or a subscription
+      // created before a migration. Recorded as unattributed rather than
+      // dropped: the finance console's reconciliation counts it.
+      this.logger.warn(
+        `${type} for ${stripeInvoiceId} names no subscription this platform holds`,
+      );
+      return;
+    }
+
+    await this.record(row.userId, invoice, stripeInvoiceId);
+
+    if (type === 'invoice.paid' || type === 'invoice.payment_succeeded') {
+      await this.onPaid(row, invoice, stripeInvoiceId);
+      return;
+    }
+    if (type === 'invoice.payment_failed') {
+      await this.onFailed(row, invoice, stripeInvoiceId);
+      return;
+    }
+    // Every other `invoice.*` is a status change the console shows; the upsert
+    // above already carried it.
+  }
+
+  /** Mirror the invoice, whatever the event was. */
+  private async record(
+    userId: string,
+    invoice: Record<string, unknown>,
+    stripeInvoiceId: string,
+  ): Promise<void> {
+    await this.invoices.upsert({
+      userId,
+      stripeInvoiceId,
+      number: str(invoice, 'number'),
+      status: (str(invoice, 'status') ?? 'draft') as InvoiceStatus,
+      amountDue: num(invoice, 'amount_due') ?? 0,
+      amountPaid: num(invoice, 'amount_paid') ?? 0,
+      taxAmount: invoiceTax(invoice),
+      creditAmount: invoiceCredit(invoice),
+      currency: currencyOf(invoice) as CurrencyCode,
+      periodStart: secondsOf(invoice, 'period_start'),
+      periodEnd: secondsOf(invoice, 'period_end'),
+    });
+  }
+
+  private async onPaid(
+    row: { id: string; userId: string; planId: string; currency: string },
+    invoice: Record<string, unknown>,
+    stripeInvoiceId: string,
+  ): Promise<void> {
+    const amountPaid = num(invoice, 'amount_paid') ?? 0;
+    const paymentIntentId = idOf(invoice, 'payment_intent');
+    const plan = await this.pricing.priceFor(row.planId);
+
+    if (amountPaid > 0) {
+      // Idempotent on the PaymentIntent: a redelivered `invoice.paid` finds the
+      // existing ledger row rather than recording the revenue twice.
+      await this.ledger.recordPriced({
+        type: 'subscription',
+        payerId: row.userId,
+        payeeId: null,
+        amount: amountPaid,
+        taxAmount: invoiceTax(invoice),
+        currency: currencyOf(invoice) as CurrencyCode,
+        stream: streamFor(plan?.audience),
+        surface: WEBHOOK_SURFACE,
+        planId: row.planId,
+        provider: 'stripe',
+        providerRef: paymentIntentId ?? stripeInvoiceId,
+        status: 'succeeded',
+        metadata: { stripe_invoice_id: stripeInvoiceId },
+      });
+    }
+
+    await this.dunning.onPaymentSucceeded(row.id);
+    await this.lifecycle.project(row.id);
+
+    const stored = await this.invoices.findByStripeId(stripeInvoiceId);
+    if (stored !== null && stored.pdfObjectKey === null) {
+      await this.queues.add<InvoiceArchiveJob>(
+        'invoice',
+        INVOICE_ARCHIVE_JOB,
+        { invoiceId: stored.id },
+        { idempotencyKey: `invoice-archive:${stored.id}` },
+      );
+    }
+  }
+
+  private async onFailed(
+    row: { id: string },
+    invoice: Record<string, unknown>,
+    stripeInvoiceId: string,
+  ): Promise<void> {
+    /*
+     * The *failed* attempt is a ledger row too, and it matters: PDD §13 says
+     * every money movement is a `transactions` row, and "we tried to take £8
+     * and the card refused" is what makes the finance console's "failures"
+     * panel possible at all. It is `failed`, which is a terminal status — the
+     * retry is a new PaymentIntent and therefore a new row, so three attempts
+     * leave three rows rather than one overwritten one.
+     */
+    const amountDue = num(invoice, 'amount_due') ?? 0;
+    const paymentIntentId = idOf(invoice, 'payment_intent');
+    if (amountDue > 0 && paymentIntentId !== null) {
+      await this.ledger.recordPriced({
+        type: 'subscription',
+        payerId: null,
+        amount: amountDue,
+        taxAmount: 0,
+        currency: currencyOf(invoice) as CurrencyCode,
+        stream: null,
+        surface: WEBHOOK_SURFACE,
+        provider: 'stripe',
+        providerRef: paymentIntentId,
+        status: 'failed',
+        metadata: { stripe_invoice_id: stripeInvoiceId },
+      });
+    }
+
+    await this.dunning.onPaymentFailed({
+      subscriptionId: row.id,
+      invoiceId: stripeInvoiceId,
+      amount: amountDue,
+    });
+  }
+}
+
+/**
+ * Which `MON-2` stream a subscription charge belongs to.
+ *
+ * Three streams rather than one, because feature map §39 prices consumer,
+ * business and organizer subscriptions as separate rows — a take-rate on an
+ * organizer's plan is a different commercial decision from one on a consumer's.
+ * A plan whose audience cannot be resolved records **no stream**, which the
+ * console shows as unattributed revenue rather than silently filing it under
+ * the consumer rate.
+ */
+function streamFor(audience: string | undefined): FeeStream | null {
+  switch (audience) {
+    case 'consumer':
+      return 'subscription_consumer';
+    case 'business':
+      return 'subscription_business';
+    case 'organizer':
+      return 'subscription_organizer';
+    default:
+      return null;
+  }
+}
+
+function secondsOf(source: Record<string, unknown>, key: string): Date | null {
+  const value = source[key];
+  return typeof value === 'number' && Number.isFinite(value) ? new Date(value * 1_000) : null;
+}

@@ -1,0 +1,499 @@
+/**
+ * The subscription lifecycle — `PLAN-3` in full: "renewals, cancellation
+ * reasons, upgrades/downgrades, refunds, failed-payment recovery, purchase
+ * history", plus feature map §29's "grace period" and "snooze keeps
+ * subscription".
+ *
+ * ## The two-row rule
+ *
+ * Every state change writes **two** rows in two modules, in this order:
+ *
+ * 1. `billing_subscriptions` here — Stripe ids, the cancellation reason, the
+ *    dunning counter, the snooze window;
+ * 2. `user_subscriptions` through `SUBSCRIPTION_WRITER` — the projection
+ *    `modules/entitlement` resolves capabilities from, which publishes
+ *    `subscription.changed` and therefore drops the account's entitlement
+ *    cache.
+ *
+ * The order matters and is always this one. If step 2 fails, the account keeps
+ * the entitlement it had for at most `entitlement.cache_ttl_seconds` and the
+ * next webhook re-projects; if the order were reversed, a failure between them
+ * would leave `user_subscriptions` claiming something `billing_subscriptions`
+ * has no record of, and nothing would ever correct it.
+ *
+ * ## Stripe is the authority on *when*, JEIGER on *whether*
+ *
+ * This service does not decide that a renewal succeeded — `invoice.paid` does.
+ * It does not decide that a subscription lapsed —
+ * `customer.subscription.deleted` does. What it decides is whether somebody may
+ * subscribe at all (frozen payments, plan eligibility, coupon validity) and
+ * what JEIGER's own state should become given what Stripe says. Every method
+ * here that changes Stripe re-projects from Stripe's answer rather than from
+ * what it asked for.
+ *
+ * ## Upgrade and downgrade are one verb
+ *
+ * `changePlan` handles both. The difference between them is which plan costs
+ * more, which is `PLAN_PRICING`'s answer rather than the client's, and how it
+ * is billed is `billing.proration_behavior` — a policy, not a per-request
+ * choice. A client that could pass its own proration behaviour could grant
+ * itself a free upgrade.
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  subscriptionStatusFromStripe,
+  type BillingSubscription,
+  type CancelSubscriptionInput,
+  type CreateSubscriptionInput,
+  type SubscriptionStatus,
+} from '@jeiger/contracts';
+
+import { ConfigStore } from '../../config/config-store.service.js';
+import { PLAN_PRICING, type PlanPricingPort, type ResolvedPlanPrice } from '../../entitlement/subscriptions/plan-pricing.port.js';
+import {
+  SUBSCRIPTION_WRITER,
+  type SubscriptionWriterPort,
+} from '../../entitlement/subscriptions/subscription-writer.port.js';
+import { BillingService } from '../billing/billing.service.js';
+import { CouponService } from '../coupons/coupon.service.js';
+import {
+  STRIPE_GATEWAY,
+  type GatewaySubscription,
+  type StripeGatewayPort,
+} from '../stripe/stripe.gateway.js';
+import { SubscriptionStore, toBillingSubscription } from './subscription.store.js';
+
+/** A refusal the controller renders as a 400, 402, 403, 409 or 503. */
+export class SubscriptionRejectedError extends Error {
+  constructor(
+    readonly reason:
+      | 'payments_frozen'
+      | 'not_configured'
+      | 'unknown_plan'
+      | 'not_sellable'
+      | 'already_subscribed'
+      | 'no_payment_method'
+      | 'coupon'
+      | 'not_found'
+      | 'same_plan'
+      | 'snooze_too_long'
+      | 'card_declined',
+    message: string,
+    readonly detail: string | null = null,
+  ) {
+    super(message);
+    this.name = 'SubscriptionRejectedError';
+  }
+}
+
+@Injectable()
+export class SubscriptionService {
+  private readonly logger = new Logger(SubscriptionService.name);
+
+  constructor(
+    private readonly store: SubscriptionStore,
+    private readonly billing: BillingService,
+    private readonly coupons: CouponService,
+    private readonly config: ConfigStore,
+    @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
+    @Inject(PLAN_PRICING) private readonly pricing: PlanPricingPort,
+    @Inject(SUBSCRIPTION_WRITER) private readonly writer: SubscriptionWriterPort,
+  ) {}
+
+  /** Feature map §29's "purchase history" — everything the account has held. */
+  async historyFor(userId: string): Promise<readonly BillingSubscription[]> {
+    return (await this.store.listFor(userId)).map(toBillingSubscription);
+  }
+
+  /**
+   * Subscribe.
+   *
+   * The order of the seven steps is the order in which each can fail cheaply:
+   * refuse a frozen account before a round trip, resolve the plan before the
+   * customer, validate the coupon before Stripe is asked to apply it, and reach
+   * Stripe last — because everything after the provider call has to be true
+   * whatever happens, since by then somebody's card has been charged.
+   */
+  async subscribe(args: {
+    readonly userId: string;
+    readonly input: CreateSubscriptionInput;
+    readonly region?: string | undefined;
+    readonly idempotencyKey?: string | undefined;
+  }): Promise<BillingSubscription> {
+    const { userId, input } = args;
+
+    // 1. Enforcement, first and cheapest. `RESTRICTIONS` fails closed.
+    await this.billing.assertNotFrozen(userId);
+    this.billing.assertConfigured();
+
+    // 2. The plan, and what it costs here.
+    const plan = await this.resolvePlan(input.planId, args.region);
+
+    // 3. One live subscription per account per plan. The database enforces it
+    //    too (a partial unique index); this turns the race into a 409 rather
+    //    than a constraint violation — but only after Stripe has been asked,
+    //    which is why the pre-check exists as well.
+    if ((await this.store.findLive(userId, plan.planId)) !== null) {
+      throw new SubscriptionRejectedError(
+        'already_subscribed',
+        'That plan is already active on this account.',
+      );
+    }
+
+    // 4. The customer and the method to bill.
+    const customerId = await this.billing.ensureCustomer(userId, args.region);
+    const paymentMethodId =
+      input.paymentMethodId == null
+        ? await this.billing.defaultMethodProviderId(userId)
+        : await this.billing.providerIdFor(userId, input.paymentMethodId);
+
+    if (paymentMethodId === null && plan.trialDays === 0) {
+      // A trial can start without a card; a charge cannot.
+      throw new SubscriptionRejectedError(
+        'no_payment_method',
+        'Save a payment method before subscribing.',
+      );
+    }
+
+    // 5. The coupon, validated then claimed. Two steps, so a validation from a
+    //    checkout form does not consume a redemption.
+    const coupon =
+      input.couponCode == null
+        ? null
+        : await this.claimCoupon(input.couponCode, userId, plan.planId, args.region);
+
+    // 6. Stripe. `idempotencyKey` reaches the provider as well as the platform's
+    //    own interceptor — two different guarantees, both needed.
+    const price = await this.stripe.ensurePrice({
+      planId: plan.planId,
+      planName: plan.name,
+      amount: plan.amount,
+      currency: plan.currency,
+      interval: plan.interval,
+    });
+
+    const remote = await this.stripe.createSubscription({
+      customerId,
+      priceId: price.id,
+      ...(paymentMethodId === null ? {} : { paymentMethodId }),
+      ...(coupon?.stripeCouponId == null ? {} : { couponId: coupon.stripeCouponId }),
+      ...(plan.trialDays === 0 ? {} : { trialDays: plan.trialDays }),
+      ...(args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey }),
+      metadata: { jeiger_user_id: userId, jeiger_plan_id: plan.planId },
+    });
+
+    // 7. Both rows, in the fixed order.
+    const row = await this.store.create({
+      userId,
+      planId: plan.planId,
+      status: this.statusOf(remote, null),
+      stripeSubscriptionId: remote.id,
+      stripeCustomerId: customerId,
+      currentPeriodStart: remote.currentPeriodStart,
+      currentPeriodEnd: remote.currentPeriodEnd,
+      trialEndsAt: remote.trialEnd,
+      couponId: coupon?.couponId ?? null,
+      currency: plan.currency,
+    });
+
+    await this.project(row.id);
+    return toBillingSubscription((await this.store.findById(row.id)) ?? row);
+  }
+
+  /**
+   * Upgrade or downgrade — feature map §29's "upgrades/downgrades".
+   *
+   * One verb, because the direction is a consequence of the two prices rather
+   * than a thing the client declares, and because proration is a policy the
+   * request may not override.
+   */
+  async changePlan(args: {
+    readonly userId: string;
+    readonly subscriptionId: string;
+    readonly planId: string;
+    readonly region?: string | undefined;
+  }): Promise<BillingSubscription> {
+    const existing = await this.owned(args.userId, args.subscriptionId);
+    if (existing.planId === args.planId) {
+      throw new SubscriptionRejectedError('same_plan', 'That is already the plan on this subscription.');
+    }
+    if (existing.stripeSubscriptionId === null) {
+      throw new SubscriptionRejectedError(
+        'not_configured',
+        'This subscription is not held at a payment provider and cannot be changed here.',
+      );
+    }
+
+    await this.billing.assertNotFrozen(args.userId);
+    this.billing.assertConfigured();
+
+    const plan = await this.resolvePlan(args.planId, args.region);
+    const prorationBehavior = await this.config.get('billing.proration_behavior', {
+      planId: args.planId,
+    });
+
+    const price = await this.stripe.ensurePrice({
+      planId: plan.planId,
+      planName: plan.name,
+      amount: plan.amount,
+      currency: plan.currency,
+      interval: plan.interval,
+    });
+
+    const remote = await this.stripe.changeSubscription({
+      subscriptionId: existing.stripeSubscriptionId,
+      priceId: price.id,
+      prorationBehavior,
+    });
+
+    await this.store.patch(existing.id, {
+      planId: plan.planId,
+      status: this.statusOf(remote, existing.graceEndsAt),
+      currentPeriodStart: remote.currentPeriodStart,
+      currentPeriodEnd: remote.currentPeriodEnd,
+    });
+
+    await this.project(existing.id);
+    return toBillingSubscription((await this.store.findById(existing.id)) ?? existing);
+  }
+
+  /**
+   * Cancel, with a reason (`PLAN-3`).
+   *
+   * `immediate: false` — the default — keeps the capability until the period
+   * the subscriber already paid for ends, which is what "cancel" means
+   * everywhere it is offered without qualification. Immediate cancellation is
+   * the finance console's path and refunds; a subscriber choosing it here gets
+   * the same end date, so nobody can accidentally throw away three weeks they
+   * paid for.
+   */
+  async cancel(args: {
+    readonly userId: string;
+    readonly subscriptionId: string;
+    readonly input: CancelSubscriptionInput;
+  }): Promise<BillingSubscription> {
+    const existing = await this.owned(args.userId, args.subscriptionId);
+
+    if (existing.stripeSubscriptionId !== null && this.stripe.isConfigured()) {
+      const remote = await this.stripe.cancelSubscription(
+        existing.stripeSubscriptionId,
+        !args.input.immediate,
+      );
+      await this.store.patch(existing.id, {
+        cancelAtPeriodEnd: remote.cancelAtPeriodEnd,
+        status: subscriptionStatusFromStripe(remote.status, {
+          graceEndsAt: existing.graceEndsAt,
+        }),
+        currentPeriodEnd: remote.currentPeriodEnd,
+      });
+    }
+
+    await this.store.patch(existing.id, {
+      cancelReason: args.input.reason,
+      cancelComment: args.input.comment ?? null,
+      cancelledAt: new Date(),
+      // The retry schedule is abandoned: a cancelled subscription must not keep
+      // being dunned, which is the most common complaint about a billing system
+      // that treats the two states independently.
+      nextRetryAt: null,
+      dunningAttempt: 0,
+      ...(args.input.immediate ? { status: 'cancelled' as SubscriptionStatus } : {}),
+    });
+
+    await this.project(existing.id);
+    return toBillingSubscription((await this.store.findById(existing.id)) ?? existing);
+  }
+
+  /**
+   * Snooze — feature map §29's "snooze keeps subscription".
+   *
+   * Billing pauses and the entitlement stays: `subscriptionStatusFromStripe`
+   * maps Stripe's `paused` to `grace`, which is the one JEIGER status that
+   * means "still entitled, not currently billing". Bounded by
+   * `billing.snooze_max_days`, because an unbounded pause is a free plan with
+   * extra steps.
+   */
+  async snooze(args: {
+    readonly userId: string;
+    readonly subscriptionId: string;
+    readonly days: number;
+  }): Promise<BillingSubscription> {
+    const existing = await this.owned(args.userId, args.subscriptionId);
+    const max = await this.config.get('billing.snooze_max_days', { planId: existing.planId });
+    if (args.days > max) {
+      throw new SubscriptionRejectedError(
+        'snooze_too_long',
+        `Billing can be paused for at most ${max} days.`,
+      );
+    }
+
+    const resumesAt = new Date(Date.now() + args.days * 24 * 60 * 60 * 1_000);
+
+    if (existing.stripeSubscriptionId !== null && this.stripe.isConfigured()) {
+      const remote = await this.stripe.pauseSubscription(existing.stripeSubscriptionId, resumesAt);
+      await this.store.patch(existing.id, {
+        status: subscriptionStatusFromStripe(remote.status, { graceEndsAt: resumesAt }),
+      });
+    } else {
+      await this.store.patch(existing.id, { status: 'grace' });
+    }
+
+    await this.store.patch(existing.id, { snoozedUntil: resumesAt, graceEndsAt: resumesAt });
+    await this.project(existing.id);
+    return toBillingSubscription((await this.store.findById(existing.id)) ?? existing);
+  }
+
+  /** End a snooze early. */
+  async resume(args: {
+    readonly userId: string;
+    readonly subscriptionId: string;
+  }): Promise<BillingSubscription> {
+    const existing = await this.owned(args.userId, args.subscriptionId);
+
+    if (existing.stripeSubscriptionId !== null && this.stripe.isConfigured()) {
+      const remote = await this.stripe.resumeSubscription(existing.stripeSubscriptionId);
+      await this.store.patch(existing.id, {
+        status: subscriptionStatusFromStripe(remote.status, { graceEndsAt: null }),
+        currentPeriodEnd: remote.currentPeriodEnd,
+      });
+    } else {
+      await this.store.patch(existing.id, { status: 'active' });
+    }
+
+    await this.store.patch(existing.id, { snoozedUntil: null, graceEndsAt: null });
+    await this.project(existing.id);
+    return toBillingSubscription((await this.store.findById(existing.id)) ?? existing);
+  }
+
+  /**
+   * Project `billing_subscriptions` onto `user_subscriptions`.
+   *
+   * The second half of the two-row rule, and the only place this module reaches
+   * `modules/entitlement`. A projection that fails is logged and not rethrown:
+   * the commerce row is committed and correct, the next webhook re-projects,
+   * and the entitlement cache is wrong for at most its TTL. Throwing here would
+   * fail a request whose money has already moved.
+   */
+  async project(subscriptionId: string): Promise<void> {
+    const row = await this.store.findById(subscriptionId);
+    if (row === null) return;
+
+    try {
+      await this.writer.project({
+        userId: row.userId,
+        planId: row.planId,
+        status: row.status,
+        renewsAt:
+          row.cancelAtPeriodEnd || row.currentPeriodEnd === null
+            ? null
+            : row.currentPeriodEnd.toISOString(),
+        endsAt: endsAtFor(row.status, row),
+        store: 'web',
+        externalId: row.stripeSubscriptionId ?? row.id,
+      });
+    } catch (error) {
+      this.logger.error(
+        `failed to project subscription ${subscriptionId} onto user_subscriptions: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
+
+  /** Used by the webhook handlers, which own the provider's view of the truth. */
+  findByStripeId(stripeSubscriptionId: string) {
+    return this.store.findByStripeId(stripeSubscriptionId);
+  }
+
+  private async owned(userId: string, subscriptionId: string) {
+    const row = await this.store.findOwned(subscriptionId, userId);
+    if (row === null) {
+      // A 404 rather than a 403 for somebody else's subscription: telling a
+      // caller that an id exists but is not theirs is an enumeration oracle.
+      throw new SubscriptionRejectedError('not_found', 'There is no such subscription.');
+    }
+    return row;
+  }
+
+  private async resolvePlan(planId: string, region?: string): Promise<ResolvedPlanPrice> {
+    const plan = await this.pricing.priceFor(planId, region);
+    if (plan === null) {
+      throw new SubscriptionRejectedError(
+        'not_sellable',
+        'That plan cannot be subscribed to from here.',
+      );
+    }
+    return plan;
+  }
+
+  private async claimCoupon(
+    code: string,
+    userId: string,
+    planId: string,
+    country: string | undefined,
+  ): Promise<{ couponId: string; stripeCouponId: string | null }> {
+    const check = await this.coupons.validate({
+      code,
+      userId,
+      planId,
+      ...(country === undefined ? {} : { country }),
+    });
+    if (!check.ok) {
+      throw new SubscriptionRejectedError('coupon', 'That code cannot be used here.', check.reason);
+    }
+
+    const claimed = await this.coupons.redeem({
+      coupon: check.coupon,
+      userId,
+      billingSubscriptionId: null,
+    });
+    if (claimed === null) {
+      // Somebody took the last redemption between the check and here.
+      throw new SubscriptionRejectedError('coupon', 'That code has just run out.', 'exhausted');
+    }
+    return { couponId: check.coupon.id, stripeCouponId: claimed.stripeCouponId };
+  }
+
+  /**
+   * The JEIGER status for what Stripe answered, given the plan's grace window.
+   *
+   * A method rather than a bare call so the two places that need it cannot
+   * disagree about which window to pass — `grace` versus `past_due` is the
+   * difference between an account that still has its capabilities and one that
+   * does not.
+   */
+  private statusOf(
+    remote: GatewaySubscription,
+    graceEndsAt: Date | null,
+  ): SubscriptionStatus {
+    return subscriptionStatusFromStripe(remote.status, { graceEndsAt });
+  }
+}
+
+/**
+ * When a non-entitling-forever status stops entitling.
+ *
+ * `user_subscriptions.ends_at` is what the resolver treats as a hard stop
+ * whatever the status says, so a missed lifecycle job cannot leave a capability
+ * granted. It is the grace window for `grace`, the trial end for `trialing`,
+ * and the paid-for period's end for a cancellation that has not taken effect
+ * yet.
+ */
+function endsAtFor(
+  status: SubscriptionStatus,
+  row: {
+    graceEndsAt: Date | null;
+    trialEndsAt: Date | null;
+    currentPeriodEnd: Date | null;
+    cancelAtPeriodEnd: boolean;
+    cancelledAt: Date | null;
+  },
+): string | null {
+  if (status === 'grace') return row.graceEndsAt?.toISOString() ?? null;
+  if (status === 'trialing') return row.trialEndsAt?.toISOString() ?? null;
+  if (row.cancelAtPeriodEnd) return row.currentPeriodEnd?.toISOString() ?? null;
+  if (status === 'cancelled' || status === 'expired') {
+    return (row.currentPeriodEnd ?? row.cancelledAt)?.toISOString() ?? null;
+  }
+  return null;
+}

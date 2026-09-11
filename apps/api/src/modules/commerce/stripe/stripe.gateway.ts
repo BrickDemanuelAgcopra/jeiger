@@ -1,0 +1,256 @@
+/**
+ * `STRIPE_GATEWAY` — everything this module asks Stripe to do, as a narrow
+ * port (`PAY-1`).
+ *
+ * The rule CLAUDE.md states for every store client applies here for the same
+ * reason: "each service depends on a narrow port rather than a driver's whole
+ * surface so unit tests supply a small fake". `stripe@22` exposes some two
+ * hundred resources; this module uses eleven calls, and an interface that says
+ * so is the difference between a unit test with a twelve-line fake and one that
+ * mocks an HTTP client.
+ *
+ * It buys a second thing the store clients do not need, and it is the reason
+ * this port exists rather than injecting `Stripe` directly: **this repository
+ * has no Stripe test keys** (`docs/IMPLEMENTATION_PLAN.md` §5 lists them as a
+ * prerequisite and `apps/api/.env` still holds `sk_test_replace_me`). The
+ * integration suite therefore runs against `FakeStripeGateway`, which is
+ * deterministic and needs no network, while
+ * `commerce-stripe-live.integration.test.ts` runs the same chain against the
+ * real API and skips itself until a real key is present.
+ *
+ * **Signature verification is deliberately *not* behind this port.** It is the
+ * one piece of Stripe's surface that is a security control rather than an API
+ * call, and a fake that "verified" a signature would make the integration test
+ * prove nothing about the thing most worth proving. `StripeWebhookController`
+ * calls `Stripe.webhooks.constructEvent` directly, against a real `whsec_`
+ * secret, in every environment including the test one.
+ *
+ * ## Shapes
+ *
+ * The types below are JEIGER's, not Stripe's. A port whose methods returned
+ * `Stripe.Subscription` would put the vendor's shape into every caller and
+ * would make the fake a re-implementation of Stripe's types rather than of its
+ * behaviour. Each carries the handful of fields this module reads, in minor
+ * units, with instants as `Date`.
+ */
+
+import type { CurrencyCode } from '@jeiger/contracts';
+
+export const STRIPE_GATEWAY = Symbol('STRIPE_GATEWAY');
+
+/** What a created or updated subscription looks like to this module. */
+export interface GatewaySubscription {
+  readonly id: string;
+  readonly customerId: string;
+  /** Stripe's own status word; `subscriptionStatusFromStripe` translates it. */
+  readonly status: string;
+  readonly currentPeriodStart: Date | null;
+  readonly currentPeriodEnd: Date | null;
+  readonly trialEnd: Date | null;
+  readonly cancelAtPeriodEnd: boolean;
+  readonly currency: CurrencyCode;
+  /** The latest invoice, when Stripe created one with the subscription. */
+  readonly latestInvoiceId: string | null;
+}
+
+export interface GatewayPaymentMethod {
+  readonly id: string;
+  readonly kind: string;
+  readonly brand: string | null;
+  readonly last4: string | null;
+  readonly expMonth: number | null;
+  readonly expYear: number | null;
+}
+
+export interface GatewayInvoice {
+  readonly id: string;
+  readonly number: string | null;
+  readonly customerId: string | null;
+  readonly subscriptionId: string | null;
+  readonly status: string;
+  readonly amountDue: number;
+  readonly amountPaid: number;
+  readonly taxAmount: number;
+  readonly creditAmount: number;
+  readonly currency: CurrencyCode;
+  readonly periodStart: Date | null;
+  readonly periodEnd: Date | null;
+  /** Stripe's hosted PDF. Fetched by the worker and archived; never linked to a client. */
+  readonly pdfUrl: string | null;
+}
+
+export interface GatewayRefund {
+  readonly id: string;
+  readonly amount: number;
+  readonly currency: CurrencyCode;
+  readonly status: string;
+}
+
+export interface GatewayConnectAccount {
+  readonly id: string;
+  readonly country: string;
+  readonly defaultCurrency: CurrencyCode | null;
+  readonly chargesEnabled: boolean;
+  readonly payoutsEnabled: boolean;
+  readonly detailsSubmitted: boolean;
+  readonly currentlyDue: readonly string[];
+}
+
+/** What a plan's price looks like once it exists in Stripe. */
+export interface GatewayPrice {
+  readonly id: string;
+  readonly amount: number;
+  readonly currency: CurrencyCode;
+}
+
+export interface CreateSubscriptionArgs {
+  readonly customerId: string;
+  readonly priceId: string;
+  readonly paymentMethodId?: string | undefined;
+  readonly couponId?: string | undefined;
+  readonly trialDays?: number | undefined;
+  /** Passed to Stripe as its own idempotency key — see the adapter. */
+  readonly idempotencyKey?: string | undefined;
+  readonly metadata?: Readonly<Record<string, string>> | undefined;
+}
+
+export interface ChangeSubscriptionArgs {
+  readonly subscriptionId: string;
+  readonly priceId: string;
+  readonly prorationBehavior: 'create_prorations' | 'none' | 'always_invoice';
+}
+
+export interface StripeGatewayPort {
+  /**
+   * Whether the deployment is configured to talk to Stripe at all.
+   *
+   * `false` when `STRIPE_SECRET_KEY` is absent or is the placeholder from
+   * `.env.example`. Every route that would charge answers 503 rather than
+   * throwing a provider error, for the reason `geo.geocoder_provider = 'none'`
+   * answers 503: a deployment that has not been given payment credentials is
+   * not broken, it is not finished.
+   */
+  isConfigured(): boolean;
+
+  /** Create (or return) the Stripe customer for an account. */
+  ensureCustomer(args: {
+    readonly userId: string;
+    readonly existingCustomerId: string | null;
+    readonly email?: string | undefined;
+    readonly country?: string | undefined;
+  }): Promise<string>;
+
+  /** A SetupIntent client secret for Stripe Elements. The only thing a card flow needs. */
+  createSetupIntent(customerId: string): Promise<string>;
+
+  /**
+   * Delete the customer at Stripe — `AUTH-6`'s reach into the processor.
+   *
+   * Deleting the customer cancels its subscriptions and detaches its payment
+   * methods, which is why erasure does not have to do those first. Stripe keeps
+   * the *charges* under its own retention, which is the same position JEIGER
+   * takes with `transactions`.
+   */
+  deleteCustomer(customerId: string): Promise<void>;
+
+  listPaymentMethods(customerId: string): Promise<readonly GatewayPaymentMethod[]>;
+  detachPaymentMethod(paymentMethodId: string): Promise<void>;
+  setDefaultPaymentMethod(customerId: string, paymentMethodId: string): Promise<void>;
+
+  /**
+   * The price object for a plan, created on demand and cached by the caller.
+   *
+   * JEIGER's `plans` table is the authority on price; Stripe needs an object to
+   * bill against. `ensurePrice` is idempotent on the plan id + amount +
+   * currency + interval, so a plan whose price changes gets a new Stripe price
+   * rather than an edit — Stripe prices are immutable, which is the same reason
+   * `fee_schedule` rows are.
+   */
+  ensurePrice(args: {
+    readonly planId: string;
+    readonly planName: string;
+    readonly amount: number;
+    readonly currency: CurrencyCode;
+    readonly interval: 'weekly' | 'monthly' | 'annual' | 'lifetime';
+  }): Promise<GatewayPrice>;
+
+  createSubscription(args: CreateSubscriptionArgs): Promise<GatewaySubscription>;
+  changeSubscription(args: ChangeSubscriptionArgs): Promise<GatewaySubscription>;
+  /** `atPeriodEnd: false` cancels now and is the console's path, not the subscriber's. */
+  cancelSubscription(subscriptionId: string, atPeriodEnd: boolean): Promise<GatewaySubscription>;
+  /** Feature map §29's snooze — Stripe's `pause_collection`. */
+  pauseSubscription(subscriptionId: string, resumesAt: Date | null): Promise<GatewaySubscription>;
+  resumeSubscription(subscriptionId: string): Promise<GatewaySubscription>;
+
+  /** A dunning retry: ask Stripe to attempt the open invoice again. */
+  payInvoice(invoiceId: string): Promise<GatewayInvoice>;
+  fetchInvoice(invoiceId: string): Promise<GatewayInvoice>;
+  /** Streams the hosted PDF. Used by the worker only. */
+  fetchInvoicePdf(url: string): Promise<Buffer>;
+
+  refund(args: {
+    readonly paymentIntentId: string;
+    /** Minor units; omitted refunds the whole charge. */
+    readonly amount?: number | undefined;
+    readonly reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer' | undefined;
+    readonly idempotencyKey?: string | undefined;
+  }): Promise<GatewayRefund>;
+
+  /** Mirror a JEIGER coupon into Stripe so the thing that bills applies it. */
+  ensureCoupon(args: {
+    readonly code: string;
+    readonly kind: 'pct' | 'fixed';
+    readonly value: number;
+    readonly currency: CurrencyCode | null;
+    readonly duration: 'once' | 'repeating' | 'forever';
+    readonly durationInPeriods: number | null;
+  }): Promise<string>;
+
+  createConnectAccount(args: {
+    readonly country: string;
+    readonly email?: string | undefined;
+    readonly defaultCurrency?: CurrencyCode | undefined;
+    readonly metadata?: Readonly<Record<string, string>> | undefined;
+  }): Promise<GatewayConnectAccount>;
+
+  /** The Express onboarding link. Short-lived by construction; Stripe expires it. */
+  createAccountLink(args: {
+    readonly accountId: string;
+    readonly refreshUrl: string;
+    readonly returnUrl: string;
+  }): Promise<string>;
+
+  fetchConnectAccount(accountId: string): Promise<GatewayConnectAccount>;
+}
+
+/**
+ * Stripe answered, and the answer was an error the caller should see.
+ *
+ * Wrapped rather than propagated, for the reason every provider adapter in this
+ * repository wraps: a `StripeCardError` reaching a controller would serialise
+ * the vendor's shape — request ids, a `raw` object, sometimes a decline code
+ * that is meant for the merchant rather than the cardholder — into a response
+ * body. `declineCode` is carried through deliberately, because "your card was
+ * declined" without it is a support ticket.
+ */
+export class StripeCallError extends Error {
+  constructor(
+    readonly operation: string,
+    message: string,
+    readonly kind: 'card_declined' | 'invalid_request' | 'rate_limited' | 'provider' = 'provider',
+    readonly declineCode: string | null = null,
+  ) {
+    super(message);
+    this.name = 'StripeCallError';
+  }
+}
+
+/** The deployment has no usable Stripe credentials. Every charging route answers 503. */
+export class StripeNotConfiguredError extends Error {
+  constructor() {
+    super(
+      'This deployment has no Stripe credentials. Set STRIPE_SECRET_KEY (and STRIPE_WEBHOOK_SECRET) to take payments.',
+    );
+    this.name = 'StripeNotConfiguredError';
+  }
+}

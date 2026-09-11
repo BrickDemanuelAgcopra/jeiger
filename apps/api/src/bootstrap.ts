@@ -41,6 +41,22 @@ export async function createApp(rootModule: Type = AppModule): Promise<INestAppl
     // Hold Nest's own boot logs until the pino logger is resolved, so the very
     // first lines are the same JSON as every later one.
     bufferLogs: true,
+    /*
+     * Keep the unparsed request body on `request.rawBody` (P26).
+     *
+     * Stripe signs the exact bytes it sent, so `StripeWebhookController` cannot
+     * verify a signature against a re-serialised object — the whitespace
+     * differs and every delivery fails. This flag is what makes the raw copy
+     * available, and it is set *here* rather than with a route-scoped parser
+     * because `@nestjs/platform-express` implements it by attaching a `verify`
+     * hook to the body parsers it builds (`getBodyParserOptions`), including
+     * the one `useBodyParser('json', …)` installs below.
+     *
+     * The cost is a second copy of each request body in memory, bounded by the
+     * 256 kB limit on the next line. That is the price of the one security
+     * control in the payment path being real.
+     */
+    rawBody: true,
   });
 
   app.useLogger(app.get(Logger));

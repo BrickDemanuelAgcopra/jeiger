@@ -1,0 +1,222 @@
+/**
+ * `modules/commerce` — Stripe, the subscription lifecycle, Connect, the ledger
+ * and the finance console (PDD §4 `commerce`, §13; `PAY-1`, `PLAN-3`).
+ *
+ * **Opened by P26 with everything `PAY-1` (web), `PLAN-3` and `MON-1` name as
+ * P0.** PDD §4 files six things under this module — "Stripe/app billing,
+ * wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine"
+ * — and four of them belong to later prompts: the consumables wallet is P68,
+ * gifts are P76, settlements are P77, app-store billing is P78. The fee engine
+ * is `modules/monetization`, because `MON-1`'s table is read by eight modules
+ * and not one of them should have to import this one.
+ *
+ * `@Global()`, and for one reason that matters and one that follows from it:
+ * **`LEDGER`**. PDD §13 says "every money movement is a `transactions` row",
+ * and seven later prompts move money. A port they can inject without importing
+ * this module is the `RESTRICTIONS` argument exactly.
+ *
+ * ## Two things are exported and no more
+ *
+ * | Export | Asked by | Answers |
+ * | --- | --- | --- |
+ * | `LEDGER` | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
+ * | `STRIPE_GATEWAY` | mobile billing (P78) for receipt validation, settlements (P77) for transfers | talk to Stripe through a narrow port |
+ *
+ * No store is exported and no service is. A module that wants to charge
+ * somebody records a ledger row and calls the gateway; a module that wants to
+ * *change a subscription* does it through this module's own HTTP routes,
+ * because that is where the enforcement, the coupon and the projection live.
+ *
+ * ## What it injects, and from where
+ *
+ * - `FEE_ENGINE` (`monetization`) — every charge resolves its fee through it.
+ * - `RESTRICTIONS` (`trust`) — `TS-2`'s frozen payments, checked before a card
+ *   is saved and before a charge. It fails closed by construction.
+ * - `SUBSCRIPTION_WRITER` and `PLAN_PRICING` (`entitlement`) — the two halves of
+ *   `user_subscriptions` and `plans` this module may not touch directly. Both
+ *   are new in P26 and both are ports for the same reason: the tables belong to
+ *   that module and the Stripe lifecycle belongs to this one.
+ * - `NotificationsService`, `ConfigStore`, `AuditService`, `StorageService`,
+ *   `QueueService`, `DataRightsRegistry` — all `@Global()`, all injected.
+ *
+ * Every one of those is a `@Global()` provider, so this module imports nothing
+ * but `TypeOrmModule.forFeature`. That is the module rule working: eleven
+ * tables and six collaborators, and no import of another domain module.
+ *
+ * ## `forRoot({ processors })` is the `api-core` / `api-worker` split
+ *
+ * `api-core` *triggers* background work — a failed invoice enqueues a dunning
+ * retry, a paid one enqueues a PDF archive — and `api-worker` drains it.
+ * `BullModule.registerQueue` is what makes a `@Processor()` an actual BullMQ
+ * worker; without it a job waits for ever and nothing says so. The same split
+ * `NotificationModule` and `IdentityModule` make, for the same reason.
+ *
+ * **The webhook controller is registered in both roots and only serves in one.**
+ * `api-worker` binds no port, so its controllers are instantiated and answer
+ * nothing. Leaving it in keeps the two module graphs identical, which
+ * `test/composition-roots.test.ts` checks.
+ */
+
+import { Global, Module, type DynamicModule } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { BillingService } from './billing/billing.service.js';
+import { BillingStore } from './billing/billing.store.js';
+import { MeBillingController } from './billing/me-billing.controller.js';
+import { CommerceDataRightsContributor } from './commerce-data-rights.contributor.js';
+import {
+  BusinessPayoutsController,
+  MePayoutsController,
+} from './connect/connect.controller.js';
+import { ConnectService } from './connect/connect.service.js';
+import { ConnectStore } from './connect/connect.store.js';
+import { AdminCouponsController } from './coupons/admin-coupons.controller.js';
+import { CouponService } from './coupons/coupon.service.js';
+import { CouponStore } from './coupons/coupon.store.js';
+import {
+  BillingProfileRow,
+  BillingSubscriptionRow,
+  PaymentMethodRow,
+} from './entities/billing.entity.js';
+import {
+  CouponRedemptionRow,
+  CouponRow,
+  DisputeRow,
+  InvoiceRow,
+  PayoutAccountRow,
+  PayoutRow,
+  WebhookEventRow,
+} from './entities/commerce-ops.entity.js';
+import { TransactionRow } from './entities/transaction.entity.js';
+import { AdminFinanceController } from './finance/admin-finance.controller.js';
+import { FinanceReadModelService } from './finance/finance-read-model.service.js';
+import { InvoicePdfProcessor } from './invoices/invoice-pdf.processor.js';
+import { InvoiceStore } from './invoices/invoice.store.js';
+import { LEDGER } from './ledger/ledger.port.js';
+import { LedgerService } from './ledger/ledger.service.js';
+import { LedgerStore } from './ledger/ledger.store.js';
+import { RefundService } from './refunds/refund.service.js';
+import { StripeClient } from './stripe/stripe.client.js';
+import { STRIPE_GATEWAY } from './stripe/stripe.gateway.js';
+import { DunningProcessor } from './subscriptions/dunning.processor.js';
+import { DunningService } from './subscriptions/dunning.service.js';
+import { MeSubscriptionsController } from './subscriptions/me-subscriptions.controller.js';
+import { SubscriptionService } from './subscriptions/subscription.service.js';
+import { SubscriptionStore } from './subscriptions/subscription.store.js';
+import { AccountWebhookHandler } from './webhooks/handlers/account.handler.js';
+import { DisputeWebhookHandler } from './webhooks/handlers/dispute.handler.js';
+import { InvoiceWebhookHandler } from './webhooks/handlers/invoice.handler.js';
+import { PaymentIntentWebhookHandler } from './webhooks/handlers/payment-intent.handler.js';
+import { SubscriptionWebhookHandler } from './webhooks/handlers/subscription.handler.js';
+import { StripeWebhookController } from './webhooks/stripe-webhook.controller.js';
+import { WebhookDispatcherService } from './webhooks/webhook-dispatcher.service.js';
+import { WebhookLogStore } from './webhooks/webhook-log.store.js';
+
+/** The queues this module drains. Must match the `@Processor()` names below. */
+export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice'] as const;
+
+const PROCESSORS = [DunningProcessor, InvoicePdfProcessor];
+
+const ENTITIES = [
+  TransactionRow,
+  BillingProfileRow,
+  PaymentMethodRow,
+  BillingSubscriptionRow,
+  InvoiceRow,
+  CouponRow,
+  CouponRedemptionRow,
+  PayoutAccountRow,
+  PayoutRow,
+  DisputeRow,
+  WebhookEventRow,
+];
+
+export interface CommerceModuleOptions {
+  /**
+   * Whether this process drains the `billing` and `invoice` queues.
+   *
+   * `false` in `api-core`, which enqueues and returns; `true` in `api-worker`.
+   * A dunning retry is deliberately delayed by hours, so this queue's normal
+   * state is "full of jobs that are not due yet" — and a process that registered
+   * the workers without being the one meant to drain them would run a payment
+   * retry on a web replica in the middle of serving requests.
+   */
+  readonly processors: boolean;
+}
+
+@Global()
+@Module({})
+export class CommerceModule {
+  static forRoot(options: CommerceModuleOptions): DynamicModule {
+    return {
+      module: CommerceModule,
+      imports: [
+        TypeOrmModule.forFeature(ENTITIES),
+        // This is what registers BullMQ's explorer, and the explorer is what
+        // turns a `@Processor()` provider into a running worker.
+        ...(options.processors
+          ? [BullModule.registerQueue(...COMMERCE_QUEUE_NAMES.map((name) => ({ name })))]
+          : []),
+      ],
+      controllers: [
+        MeBillingController,
+        MeSubscriptionsController,
+        MePayoutsController,
+        BusinessPayoutsController,
+        StripeWebhookController,
+        AdminFinanceController,
+        AdminCouponsController,
+      ],
+      providers: [
+        // Stores — none of them exported.
+        LedgerStore,
+        BillingStore,
+        SubscriptionStore,
+        InvoiceStore,
+        CouponStore,
+        ConnectStore,
+        WebhookLogStore,
+
+        // The provider adapter, behind its port.
+        StripeClient,
+        { provide: STRIPE_GATEWAY, useExisting: StripeClient },
+
+        // Services.
+        LedgerService,
+        { provide: LEDGER, useExisting: LedgerService },
+        BillingService,
+        CouponService,
+        SubscriptionService,
+        DunningService,
+        ConnectService,
+        RefundService,
+        FinanceReadModelService,
+
+        // The webhook pipeline.
+        InvoiceWebhookHandler,
+        SubscriptionWebhookHandler,
+        PaymentIntentWebhookHandler,
+        DisputeWebhookHandler,
+        AccountWebhookHandler,
+        WebhookDispatcherService,
+
+        /*
+         * `AUTH-6`. It does its work in `onModuleInit` and is injected by
+         * nothing, which is the point of the pattern — and it is why this
+         * module has to be in `api-worker.module.ts` as well as here. A module
+         * holding personal data that is absent from a composition root is a
+         * module whose rows survive an erasure, silently.
+         */
+        CommerceDataRightsContributor,
+
+        ...(options.processors ? PROCESSORS : []),
+      ],
+      exports: [
+        // The two seams, and nothing else.
+        LEDGER,
+        STRIPE_GATEWAY,
+      ],
+    };
+  }
+}

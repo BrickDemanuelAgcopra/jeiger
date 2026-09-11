@@ -1,18 +1,90 @@
 # `commerce` module
 
-**PRD areas:** `PAY-*` · **Implemented by:** P26 · TASK-026 · **Source of truth:** PDD §4
+**PRD areas:** `PAY-1` (web), `PLAN-3` · **Implemented by:** P26 · TASK-026 · **Source of truth:** PDD §4, §13
 
-Stripe/app billing, wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine
+Stripe, billing profiles and saved methods, the subscription lifecycle, Stripe Connect Express, the
+ledger, refunds, and the Super Admin finance console.
 
-## Status
+## What P26 opened, and what is still somebody else's
 
-Empty. Scaffolded by **P04 · TASK-004** so the module boundary exists before any code does — a module
-that appears only when someone needs it is a module that gets folded into its neighbour.
+PDD §4 files six things here. Two are built:
+
+| Built (P26) | Not yet |
+| --- | --- |
+| Stripe web billing (`PAY-1`) | App-store billing (`PAY-1` mobile) — **P78** |
+| The subscription lifecycle (`PLAN-3`) | The consumables wallet (`PAY-2`) — **P68** |
+| The ledger, refunds, disputes, payouts | Gifts (`HOME-5`) — **P76** |
+| Connect Express onboarding | Settlements and the RPS-loser charge (`CS-8`, `PAY-3`) — **P77** |
+
+The **fee engine** is not here: `MON-1`'s `fee_schedule` is `modules/monetization`, because eight
+modules read it and none of them should have to import this one.
+
+## Two exports, and both are ports
+
+| Export | Asked by | Answers |
+| --- | --- | --- |
+| `LEDGER` | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
+| `STRIPE_GATEWAY` | mobile billing (P78) for receipts, settlements (P77) for transfers | talk to Stripe through a narrow port |
+
+No store is exported and no service is. A module that wants to charge somebody records a ledger row
+and calls the gateway; a module that wants to change a subscription does it over HTTP, because that
+is where the enforcement, the coupon and the projection live.
+
+## The rules this module is built on
+
+**1. `commerce` never writes `user_subscriptions`.** That table belongs to `modules/entitlement`.
+P26 added two ports there — `SUBSCRIPTION_WRITER` (the projection) and `PLAN_PRICING` (what a plan
+costs) — and the flow is one-directional: this module decides what the state is, that one decides
+what it means for a capability. `billing_subscriptions` is commerce's own row beside the projection,
+carrying the Stripe ids, the cancellation reason, the dunning counter and the snooze window that
+`user_subscriptions` has no column for.
+
+**2. Every state change writes two rows, always in this order.** `billing_subscriptions` first, then
+the projection. A failure between them leaves the account entitled for at most
+`entitlement.cache_ttl_seconds` and the next webhook re-projects; the other order would leave the
+entitlement claiming something commerce has no record of, and nothing would correct it.
+
+**3. No card data touches JEIGER.** The whole of the save-a-card flow is a SetupIntent client
+secret. `BillingService.sync` reads a method's brand and last four *from Stripe*, never from a
+request body — a client could otherwise describe a card it does not own.
+
+**4. The ledger's money is immutable in the database.** A `BEFORE UPDATE` trigger refuses any change
+to `type`, `amount`, `fee_amount`, `tax_amount`, `currency`, `stream`, `surface`, `provider`,
+`parent_transaction_id` or `created_at`. `payer_id` and `payee_id` are deliberately outside that
+list: an `AUTH-6` erasure may not delete a financial record, so detaching it is the only thing it can
+do. A refund is a new row pointing at the old one, never an edit.
+
+**5. A replayed webhook is a no-op, and the database says so.** `webhook_events (provider, event_id)`
+is unique and the handler claims the delivery *before* it dispatches, so two deliveries racing
+resolve to one dispatch. A replay is recorded as `duplicate` rather than silently doing nothing.
+
+**6. Signature verification is not behind the port.** It is a security control rather than an API
+call, so `StripeWebhookController` calls `Stripe.webhooks.constructEvent` directly, in every
+environment including the test one. Everything else Stripe does is behind `STRIPE_GATEWAY`, which is
+what lets the integration suite run without the test keys this repository does not have.
+
+## Layout
+
+```
+stripe/          stripe.gateway.ts (the port), stripe.client.ts (the real adapter)
+billing/         billing profiles, saved methods, /me/billing
+subscriptions/   the PLAN-3 lifecycle, dunning, /me/subscriptions
+coupons/         validate then redeem, /admin/coupons
+connect/         Express onboarding, /me/payouts and /businesses/:businessId/payouts
+ledger/          LEDGER — every money movement
+refunds/         a new row, never an edit
+webhooks/        the claim, the dispatcher and five handlers
+invoices/        Stripe's PDF, archived into the private bucket
+finance/         MON-5's read models, /admin/finance
+```
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Everything lives under this folder: `commerce.module.ts`, controllers, services, DTOs, entities, repositories.
-- Other modules reach this one through an exported **service interface** or a **domain event** on Redis
-  Streams. They never import this module's repository and never read its tables.
-- Every mutating endpoint carries `@Requires('<feature.key>')` (PDD §6) and emits a domain event.
-- Product rules belong in the `config` table (PDD §21), never as constants here.
+- Everything lives under this folder. Other modules reach it through `LEDGER` or `STRIPE_GATEWAY`,
+  never through a repository and never by reading its eleven tables.
+- Every product rule is a `billing.*` config row (PDD §21, ADR-033). The two that are licensing
+  determinations — `billing.connect_countries`, `billing.connect_currencies` — ship with **no
+  default**, so Connect onboarding answers 503 until an administrator sets them.
+- Every admin route carries `@AdminOnly()` **and** names its permission; `test/admin-routes.e2e.test.ts`
+  sweeps the shipped router to prove it.
+- Every fee resolves through `FEE_ENGINE`. There is no amount in this module's code.
