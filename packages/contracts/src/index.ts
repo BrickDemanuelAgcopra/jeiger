@@ -52,3 +52,5 @@ export * from './notification-templates.js';
 export * from './deep-links.js';
 export * from './standard-schema.js';
 export * from './trust.js';
+export * from './fees.js';
+export * from './commerce.js';

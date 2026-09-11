@@ -186,6 +186,14 @@ describe('CONFIG_KEYS', () => {
     expect(CONFIG_KEYS_WITHOUT_DEFAULT.toSorted()).toEqual([
       'ads.weights',
       'ai.models',
+      // P26. Feature map §28 says "country restrictions" and "currencies" and
+      // names neither; which markets JEIGER may open a payout account in, and
+      // which currencies it settles in, are licensing and treasury
+      // determinations. An empty array would read as "everywhere" to the
+      // resolver, so the key has no default at all and Connect onboarding
+      // answers 503 until an administrator writes one.
+      'billing.connect_countries',
+      'billing.connect_currencies',
       'dating.daily_like_quota',
       'dating.weights',
       'match.extend_limit',

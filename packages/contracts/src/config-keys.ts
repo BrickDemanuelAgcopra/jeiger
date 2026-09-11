@@ -41,11 +41,12 @@ import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES } from './media.js';
-import { CurrencyCodeSchema } from './primitives.js';
+import { CountryCodeSchema, CurrencyCodeSchema } from './primitives.js';
 import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
 import { CaseRoutingRulesSchema } from './trust.js';
+import { ProrationBehaviorSchema } from './commerce.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -1854,6 +1855,202 @@ const trustKeys = [
   }),
 ] as const;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Billing and payouts (`PAY-1`, `PLAN-3`) — P26
+ * ---------------------------------------------------------------------------
+ *
+ * Feature map §29's lifecycle row names "failed-payment recovery", "grace
+ * period" and "snooze keeps subscription" and gives a number for none of them;
+ * §28 names "connected accounts, country restrictions, currencies" and lists
+ * no countries. So the rule this catalogue opened with applies twice over
+ * here: a cadence is an operational decision and a country list is a
+ * *regulatory* one, and the two that are genuinely legal — which countries
+ * JEIGER may onboard payout accounts in, and which currencies it settles in —
+ * ship with **no default at all**.
+ *
+ * The consequence is deliberate and is asserted by a test: on a freshly
+ * migrated database `POST /connect/accounts` answers 503 rather than creating
+ * a Stripe account in a country nobody has cleared. That is the reversible
+ * direction. `security.captcha_provider = 'none'` and
+ * `geo.geocoder_provider = 'none'` are the same shape.
+ */
+const billingKeys = [
+  define({
+    key: 'billing.default_currency',
+    schema: CurrencyCodeSchema,
+    /*
+     * Not a commercial decision — it is the fallback used when a payer's
+     * country resolves to nothing, and every plan carries its own `price_json`
+     * currency and `geo_pricing_json` overrides regardless. `locale.default_currency`
+     * already ships `USD` on the same reasoning, and the two must not disagree
+     * about what an unlocatable payer sees.
+     */
+    default: 'USD',
+    scope: 'region',
+    source:
+      'Feature map §28 ("currencies"); mirrors the existing `locale.default_currency` default — ADR-033',
+    description:
+      'The currency a payer is billed in when neither their country nor the plan states one.',
+  }),
+  define({
+    key: 'billing.proration_behavior',
+    schema: ProrationBehaviorSchema,
+    /*
+     * `create_prorations`: a mid-period upgrade is credited for the unused part
+     * of the old plan and charged for the new one, settled on the next invoice.
+     *
+     * The direction matters. `none` means an upgrade charges nothing until the
+     * period turns — the subscriber gets the capability free for up to a month
+     * — and `always_invoice` bills the difference immediately, which is a
+     * surprise card charge minutes after somebody clicked "upgrade". The
+     * middle one is what feature map §29's "upgrades/downgrades" ordinarily
+     * means, and one config write reaches either other behaviour.
+     */
+    default: 'create_prorations',
+    scope: 'plan',
+    source: 'Feature map §29 ("upgrades/downgrades") — no behaviour stated; ADR-033 working default',
+    description: 'How a mid-period plan change is billed.',
+  }),
+  define({
+    key: 'billing.dunning_schedule_hours',
+    schema: z.array(z.int().min(1).max(24 * 30)).min(1).max(10),
+    /*
+     * Feature map §29's "failed-payment recovery", as offsets from the failure:
+     * a day, three days, a week.
+     *
+     * Hours rather than days so a market that wants a same-day retry can have
+     * one without a schema change, and a list rather than a count + interval
+     * because the useful schedules are not evenly spaced — the second attempt
+     * wants to be soon (a card that was momentarily over its limit) and the
+     * last one wants to be late (a card that was replaced).
+     *
+     * The length of the list is *not* the number of attempts; see
+     * `billing.dunning_max_attempts`, which bounds it. A schedule shorter than
+     * the maximum repeats its last offset.
+     */
+    default: [24, 72, 168],
+    scope: 'region',
+    source: 'Feature map §29 ("failed-payment recovery") — no cadence stated; ADR-033 working default',
+    description:
+      'Hours after a failed renewal at which each dunning retry is attempted, in order.',
+  }),
+  define({
+    key: 'billing.dunning_max_attempts',
+    schema: z.int().min(0).max(10),
+    /*
+     * Three, matching the schedule above. Zero is meaningful and supported: a
+     * deployment that leaves recovery entirely to Stripe's own Smart Retries
+     * sets it, and JEIGER then only records the outcome.
+     */
+    default: 3,
+    scope: 'region',
+    source: 'Feature map §29 ("failed-payment recovery") — ADR-033 working default',
+    description:
+      'How many times a failed renewal is retried before the subscription is left to lapse.',
+  }),
+  define({
+    key: 'billing.snooze_max_days',
+    schema: z.int().min(1).max(365),
+    /*
+     * Feature map §29: "snooze keeps subscription". Ninety days is long enough
+     * to cover a season away and short enough that a snoozed account is not
+     * indefinitely entitled to a plan it has stopped paying for — a snooze
+     * pauses billing, so an unbounded one is a free plan with extra steps.
+     */
+    default: 90,
+    scope: 'plan',
+    source: 'Feature map §29 ("snooze keeps subscription") — no bound stated; ADR-033 working default',
+    description: 'The longest a subscriber may pause billing while keeping their entitlements.',
+  }),
+  define({
+    key: 'billing.refund_window_days',
+    schema: z.int().min(0).max(365),
+    /*
+     * How far back the *self-service* refund path reaches. It bounds nothing a
+     * Finance/Billing administrator does — `permission.refund.issue` can refund
+     * any transaction the processor still holds, because a statutory or
+     * goodwill refund is exactly the case a window would get in the way of.
+     *
+     * Fourteen days is the EU distance-selling cooling-off period, which is the
+     * only number any document in this repository is downstream of. **Still a
+     * legal question per market**, so it is region-scoped.
+     */
+    default: 14,
+    scope: 'region',
+    source:
+      'Feature map §28 ("refunds"); PRD PLAN-3 — no period stated; ADR-033 working default (EU cooling-off period)',
+    description: 'How long after a charge a subscriber may refund it themselves.',
+  }),
+  define({
+    key: 'billing.connect_countries',
+    schema: z.array(CountryCodeSchema).max(250),
+    // No default. Feature map §28 says "country restrictions" and names no
+    // country; which markets JEIGER may onboard a payout account in is a
+    // licensing question per jurisdiction, and an empty array here would read
+    // as "every country" to the resolver. `ConfigStore` refuses the key until
+    // an administrator answers, and `POST /connect/accounts` answers 503.
+    scope: 'global',
+    source:
+      'Feature map §28 ("connected accounts, country restrictions") — a licensing determination; no default',
+    description:
+      'The ISO-3166-1 alpha-2 countries a Stripe Connect Express payout account may be opened in.',
+  }),
+  define({
+    key: 'billing.connect_currencies',
+    schema: z.array(CurrencyCodeSchema).max(200),
+    // No default, for the same reason and one more: a currency JEIGER settles
+    // in is a currency it holds a balance in.
+    scope: 'global',
+    source: 'Feature map §28 ("currencies") — a treasury determination; no default',
+    description: 'The currencies a connected account may be paid out in.',
+  }),
+  define({
+    key: 'billing.statement_descriptor',
+    schema: z
+      .string()
+      .trim()
+      .min(5)
+      .max(22)
+      .regex(/^[A-Za-z0-9 .\-*]+$/u, 'Card networks accept letters, digits, space, `.`, `-` and `*`.'),
+    /*
+     * What a cardholder sees on their statement. The brand name, because the
+     * single most common cause of a chargeback marked "unrecognised" is a
+     * descriptor the payer does not recognise.
+     *
+     * Twenty-two characters and that character set are the card networks'
+     * limits, not a preference — a longer or odd-charactered descriptor is
+     * rejected by Stripe at charge time, which would fail a payment rather than
+     * a config write.
+     */
+    default: 'JEIGER',
+    scope: 'brand',
+    source:
+      'Card-network statement-descriptor limits (22 chars); feature map §28 — ADR-033. `brand` scope because a white-label tenant (MON-4) bills under its own name.',
+    description: 'The text a cardholder sees on their bank statement for a JEIGER charge.',
+  }),
+  define({
+    key: 'billing.invoice_pdf_retention_days',
+    schema: z.int().min(0).max(3_650),
+    /*
+     * How long an archived invoice PDF is kept in the private bucket. Seven
+     * years is the shortest statutory retention among the jurisdictions JEIGER
+     * is documented for, so it is the floor rather than a preference; `0`
+     * disables archiving entirely and leaves the document at Stripe.
+     *
+     * This is a retention *floor* an operator raises, never a deletion an
+     * erasure overrides: an invoice is a tax record, and `AUTH-6` erasure
+     * detaches the account rather than destroying the document. Recorded in
+     * ADR-033 alongside PRD §12's question about it.
+     */
+    default: 2_555,
+    scope: 'region',
+    source:
+      'Feature map §28 ("invoices (PDF)") — no period stated; ADR-033 working default (7 years, the common statutory floor)',
+    description: 'How long an archived invoice PDF is kept in the private bucket.',
+  }),
+] as const;
+
 const taxKeys = [
   define({
     key: 'tax.default_rate_bps',
@@ -3358,6 +3555,7 @@ export const CONFIG_KEYS = [
   ...aiKeys,
   ...moderationAndWeightKeys,
   ...trustKeys,
+  ...billingKeys,
   ...taxKeys,
   ...platformOperationsKeys,
   ...notificationKeys,
