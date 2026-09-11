@@ -62,3 +62,30 @@ export function freshAccount(): { email: string; password: string; displayName: 
     displayName: `P28 ${unique.slice(0, 6)}`,
   };
 }
+
+/**
+ * Register an account through the real form and land signed in.
+ *
+ * Through the form rather than through `POST /api/auth/register` directly,
+ * because every mutating BFF route checks CSRF and a `request` fixture carries
+ * the cookie but not the `x-jeiger-csrf` header the double-submit needs. The
+ * form submits the hidden field instead, which is exactly why that field
+ * exists — and it means this helper exercises the same path a person does.
+ *
+ * The generous timeout is the Argon2id hash, which is deliberately expensive:
+ * `CREDENTIAL_TIMEOUT_MS` in `api-client.ts` records the same number and the
+ * same reason.
+ */
+export async function registerThroughForm(
+  page: import('@playwright/test').Page,
+  account: { email: string; password: string; displayName: string },
+): Promise<void> {
+  await page.goto('/register');
+  await page.getByLabel(/display name/iu).fill(account.displayName);
+  await page.getByLabel(/email/iu).fill(account.email);
+  await page.getByLabel(/^password/iu).fill(account.password);
+  await page.getByRole('button', { name: /create account/iu }).click();
+
+  // Registration signs the account in and sends it to verification.
+  await page.waitForURL(/\/verify-email/u, { timeout: 60_000 });
+}

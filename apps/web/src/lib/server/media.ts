@@ -39,18 +39,28 @@ import 'server-only';
  */
 
 import { cacheLife, cacheTag } from 'next/cache';
+import { IMAGE_VARIANT_NAMES } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
 
-/** The variant names, widest last. Mirrors the pipeline's ladder in `MED-1`. */
-const PREFERRED_VARIANTS = ['card', 'medium', 'large', 'thumb', 'original'] as const;
-
 export interface ResolvedImage {
+  /** The widest rung, as the `src` fallback for a browser with no `srcset`. */
   readonly url: string;
   readonly width: number;
   readonly height: number;
   /** Height ÷ width, so a card can reserve the space before the bytes arrive. */
   readonly aspect: number;
+  /**
+   * Every rung, as a `srcset`.
+   *
+   * The whole ladder rather than one chosen size, because the *caller* knows
+   * how big the image will be rendered and this module does not — a 56-pixel
+   * search thumbnail and a full-width listing cover are the same media item.
+   * Picking here would mean either sending a thumbnail to a cover or a large
+   * to a thumbnail, and the second is the one that shows up in a Lighthouse
+   * score.
+   */
+  readonly srcSet: string;
 }
 
 interface MediaVariantPayload {
@@ -110,6 +120,25 @@ export async function cachedImages(
   );
 }
 
+/**
+ * A media item this app has **already fetched**, as a renderable image.
+ *
+ * `GET /galleries/:ownerType/:ownerId` answers with whole `MediaView`s —
+ * variants, URLs and all — so a page that has a gallery in hand has everything
+ * `cachedImage` would go and ask for. Calling it anyway was a round trip per
+ * photo for data already on the page, and it was wrong as well as wasteful: a
+ * gallery shows a manager their own pending uploads, which `/media/:id` would
+ * answer for and `cachedImage` drops.
+ *
+ * Same reader, same rules, no request.
+ */
+export function toResolvedImage(media: {
+  readonly status: string;
+  readonly variants: Record<string, MediaVariantPayload>;
+}): ResolvedImage | undefined {
+  return pickVariant({ id: '', status: media.status, variants: media.variants });
+}
+
 /** The first image of each of several entities, keyed by the id the caller gave. */
 export async function cardImages(
   entities: readonly { readonly id: string; readonly imageIds: readonly string[] }[],
@@ -129,7 +158,13 @@ export async function cardImages(
 }
 
 /**
- * The variant to render, and its URL.
+ * The ladder, as a `src` and a `srcset`.
+ *
+ * `IMAGE_VARIANT_NAMES` is the ladder in ascending width and is fixed in
+ * `@jeiger/contracts` rather than derived from whatever keys a row happens to
+ * carry — `feed.presenter.ts` walks the same list for the same reason: it is
+ * what lets a client build a `srcset` without sorting, and it excludes `poster`
+ * and `mp4`, which are a video's and not a still's.
  *
  * `url` is a CDN path on an approved item whose owner type is public;
  * `signedUrl` is the short-TTL alternative. Exactly one is present per variant
@@ -142,24 +177,26 @@ function pickVariant(media: MediaPayload): ResolvedImage | undefined {
   // of a gallery; a card that resolved one by id would be the hole in that.
   if (media.status !== 'approved') return undefined;
 
-  for (const name of PREFERRED_VARIANTS) {
+  const rungs = IMAGE_VARIANT_NAMES.flatMap((name) => {
     const variant = media.variants[name];
     const url = variant?.url ?? variant?.signedUrl;
-    if (variant !== undefined && url !== undefined && variant.width > 0 && variant.height > 0) {
-      return { url, width: variant.width, height: variant.height, aspect: variant.height / variant.width };
-    }
-  }
+    if (variant === undefined || url === undefined) return [];
+    if (variant.width <= 0 || variant.height <= 0) return [];
 
-  // A deployment that has renamed its ladder (`media.image_variants` is config)
-  // still gets an image: take whatever the row actually carries.
-  for (const variant of Object.values(media.variants)) {
-    const url = variant.url ?? variant.signedUrl;
-    if (url !== undefined && variant.width > 0 && variant.height > 0) {
-      return { url, width: variant.width, height: variant.height, aspect: variant.height / variant.width };
-    }
-  }
+    return [{ url, width: variant.width, height: variant.height }];
+  });
 
-  // A video whose transcode has not finished has no variants at all. Not an
-  // error — the poster arrives later.
-  return undefined;
+  // A video whose transcode has not finished has no image variants at all, and
+  // neither does an item whose ladder a deployment has renamed. Both are "no
+  // card image", which every caller already handles.
+  const widest = rungs.at(-1);
+  if (widest === undefined) return undefined;
+
+  return {
+    url: widest.url,
+    width: widest.width,
+    height: widest.height,
+    aspect: widest.height / widest.width,
+    srcSet: rungs.map((rung) => `${rung.url} ${rung.width}w`).join(', '),
+  };
 }

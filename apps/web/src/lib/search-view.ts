@@ -28,6 +28,15 @@ import type { BusinessOpenState, BusinessSummary } from '@jeiger/ui';
 export interface SearchResultView extends SearchResultCard {
   /** Absent when the result has no media, or its media is not renderable. */
   readonly imageUrl?: string;
+  /**
+   * The image's whole variant ladder.
+   *
+   * Carried beside the URL rather than instead of it, because this shape
+   * crosses to the browser as a prop: the scroller appends pages of it, and a
+   * `ResolvedImage` would drag `lib/server/media`'s type into a client bundle
+   * for two strings.
+   */
+  readonly imageSrcSet?: string;
 }
 
 export interface ResultCardOptions {
@@ -57,6 +66,7 @@ export function toBusinessSummary(
     name: result.name,
     category: categoryLine(result, options),
     ...(result.imageUrl === undefined ? {} : { imageUrl: result.imageUrl }),
+    ...(result.imageSrcSet === undefined ? {} : { imageSrcSet: result.imageSrcSet }),
     ...(result.distanceKm === null
       ? {}
       : { distance: options.formatDistance(result.distanceKm) }),

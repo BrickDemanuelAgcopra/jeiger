@@ -188,7 +188,16 @@ test.describe('register → verify → login → logout', () => {
     await page.getByLabel(/password/iu).fill('definitely-not-the-password-1A!');
     await page.getByRole('button', { name: /^sign in$/iu }).click();
 
-    const alert = page.getByRole('alert');
+    /*
+     * Scoped to the form's own alert.
+     *
+     * Next renders an empty `<div role="alert" id="__next-route-announcer__">`
+     * once the app has made a client-side navigation, so a bare
+     * `getByRole('alert')` matches two elements and fails on strict mode —
+     * intermittently, depending on what ran before it in the file. The
+     * announcer is not this app's markup and is not what this asserts.
+     */
+    const alert = page.locator('form').getByRole('alert');
     await expect(alert).toBeVisible();
     await expect(alert).not.toContainText(/no such account|unknown (email|address)/iu);
   });

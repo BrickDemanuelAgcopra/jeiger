@@ -40,6 +40,7 @@ import {
   Patch,
   Post,
   PayloadTooLargeException,
+  Req,
   UnprocessableEntityException,
   UnsupportedMediaTypeException,
   UploadedFile,
@@ -63,7 +64,7 @@ import {
 import type { MediaView } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
-import { CurrentUser } from '../../identity/current-user.decorator.js';
+import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { GalleryNotVisibleError, GalleryService } from './gallery.service.js';
 import {
@@ -150,6 +151,20 @@ export class MediaController {
     }
   }
 
+  /**
+   * `GET /media/:id` — one item, with a URL per variant.
+   *
+   * **The principal is read off the request, not through `@CurrentUser()`.**
+   * That decorator throws a 401 when `request.user` is absent, which is the
+   * ordinary case on a `@Public()` route — so the route was annotated public
+   * and answered `401` to every anonymous caller. `reviews.controller.ts`
+   * documents the same trap and `gallery.controller.ts` avoids it the same way;
+   * `JwtAuthGuard` still attaches a principal when a valid token *was*
+   * supplied, so one handler serves both readers.
+   *
+   * Found by `apps/web`'s P29 search page, which resolves a result card's
+   * `imageIds` through here for a logged-out visitor.
+   */
   @Get(':id')
   @Public()
   @ApiOperation({
@@ -161,11 +176,11 @@ export class MediaController {
   @ApiOkResponse({ type: MediaResponse })
   @ApiNotFoundResponse()
   async item(
-    @CurrentUser() principal: Principal | undefined,
+    @Req() request: RequestWithPrincipal,
     @Param() params: MediaIdParamDto,
   ): Promise<MediaView> {
     try {
-      return await this.gallery.item(principal ?? null, params.id);
+      return await this.gallery.item(request.user ?? null, params.id);
     } catch (error) {
       throw toHttp(error);
     }

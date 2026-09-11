@@ -28,9 +28,20 @@ function nonceOf(value: string | undefined): string {
   return /'nonce-([A-Za-z0-9+/=]+)'/u.exec(value ?? '')?.[1] ?? '';
 }
 
-/** Every route the app serves to a signed-out visitor. */
+/**
+ * Every route the app serves to a signed-out visitor.
+ *
+ * `/search` is here for a reason beyond coverage: it is the first page in this
+ * app with a route segment that Next reports as partially prerenderable, and a
+ * prerendered shell is built with **no request** — so its bootstrap script would
+ * carry no nonce and every view would report. `instant = false` in the root
+ * layout is what prevents that, and this is the test that would notice if it
+ * stopped.
+ */
 const ROUTES = [
   '/',
+  '/search',
+  '/search?q=tea&openNow=true&types=business',
   '/login',
   '/register',
   '/register/phone',

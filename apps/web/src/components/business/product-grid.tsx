@@ -94,6 +94,11 @@ export async function ProductGrid({
               ) : (
                 <img
                   src={image.url}
+                  srcSet={image.srcSet}
+                  // Two per row on a phone, four on a wide screen. Without
+                  // this the browser assumes the image fills the viewport and
+                  // fetches the widest rung for a quarter-width tile.
+                  sizes="(min-width: 1024px) 22vw, (min-width: 640px) 30vw, 45vw"
                   alt=""
                   width={image.width}
                   height={image.height}

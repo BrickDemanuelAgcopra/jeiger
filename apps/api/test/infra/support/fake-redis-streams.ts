@@ -12,7 +12,11 @@
  * can be provoked deterministically and without Docker.
  */
 
-import type { RedisStreamReadReply, RedisStreams } from '../../../src/infra/redis/redis.types.js';
+import type {
+  RedisDuplicableStreams,
+  RedisStreamReadReply,
+  RedisStreams,
+} from '../../../src/infra/redis/redis.types.js';
 
 interface StreamEntry {
   id: string;
@@ -32,15 +36,43 @@ interface Group {
   pending: Map<string, PendingEntry>;
 }
 
-export class FakeRedisStreams implements RedisStreams {
+export class FakeRedisStreams implements RedisStreams, RedisDuplicableStreams {
   private readonly streams = new Map<string, StreamEntry[]>();
   private readonly groups = new Map<string, Map<string, Group>>();
   private sequence = 0;
   /** Advanced by tests to make entries look idle without waiting. */
   now = Date.now();
 
+  /** Closed by `EventBusPublisher.onApplicationShutdown`, so a test can assert it. */
+  quitCalls = 0;
+
   entries(key: string): StreamEntry[] {
     return this.streams.get(key) ?? [];
+  }
+
+  /**
+   * The publisher's own connection — which, for a fake, is this one.
+   *
+   * Returning `this` rather than a fresh instance is what lets a test write to
+   * the publisher and read the entries back off the same object. The *real*
+   * duplicate is a separate socket, which is the entire point of the method;
+   * what a unit test needs to see is that the publisher writes where it says it
+   * does, and that is the same either way.
+   */
+  duplicate(): this {
+    return this;
+  }
+
+  on(_event: 'error', _listener: (error: Error) => void): this {
+    // A fake never fails to reconnect, so there is nothing to emit. The member
+    // exists because the port requires it, and the port requires it because an
+    // unhandled ioredis `error` ends the process.
+    return this;
+  }
+
+  quit(): Promise<'OK'> {
+    this.quitCalls += 1;
+    return Promise.resolve('OK');
   }
 
   pendingFor(key: string, group: string): PendingEntry[] {

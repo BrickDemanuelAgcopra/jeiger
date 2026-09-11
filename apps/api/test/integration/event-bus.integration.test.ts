@@ -24,10 +24,23 @@ import { EventBusConsumer } from '../../src/infra/event-bus/event-bus.consumer.j
 import { EventBusPublisher } from '../../src/infra/event-bus/event-bus.publisher.js';
 import { fieldsToRecord } from '../../src/infra/event-bus/event-envelope.js';
 import { redisOptionsFor } from '../../src/infra/redis/redis.factory.js';
-import type { RedisStreams } from '../../src/infra/redis/redis.types.js';
+import type {
+  RedisDuplicableStreams,
+  RedisStreams,
+} from '../../src/infra/redis/redis.types.js';
 
 const redis = new Redis(process.env['REDIS_URL'] ?? '', redisOptionsFor('streams', 'integration'));
 const streams = redis as unknown as RedisStreams;
+
+/**
+ * The publisher duplicates its connection, so it is given the real client.
+ *
+ * That duplication is the point of `RedisDuplicableStreams` — a publish must not
+ * queue behind a consumer's blocking read — and this suite is where it can be
+ * exercised against a real Redis. The duplicates are closed by
+ * `onApplicationShutdown`, which each test calls where it matters.
+ */
+const publishable = redis as unknown as RedisDuplicableStreams;
 
 const RESULT_STREAM = streamKey('rps.result');
 
@@ -78,7 +91,7 @@ describe('publish → consume', () => {
     ]);
 
     await consumer.ensureGroups();
-    const published = await new EventBusPublisher(streams).publish({
+    const published = await new EventBusPublisher(publishable).publish({
       name: 'rps.result',
       actor: { type: 'system' },
       subject: { type: 'rps_game', id: randomUUID() },
@@ -113,7 +126,7 @@ describe('publish → consume', () => {
     await alpha.ensureGroups();
     await beta.ensureGroups();
 
-    const published = await new EventBusPublisher(streams).publishEnvelope(
+    const published = await new EventBusPublisher(publishable).publishEnvelope(
       envelopeFor({ winnerId: 'a' }),
     );
     expect(published).toBeTruthy();
@@ -129,7 +142,7 @@ describe('publish → consume', () => {
   it('reads events published before the group existed', async () => {
     // Groups are created at `0`, not `$`: a deployment that adds a subscriber
     // must not silently skip everything already in the stream.
-    await new EventBusPublisher(streams).publishEnvelope(envelopeFor({ winnerId: 'early' }));
+    await new EventBusPublisher(publishable).publishEnvelope(envelopeFor({ winnerId: 'early' }));
 
     const received: DomainEventEnvelope[] = [];
     const consumer = new EventBusConsumer(
@@ -169,7 +182,7 @@ describe('pending reclaim', () => {
     const second = new EventBusConsumer(streams, group, `${group}:pod-b`, [binding]);
 
     await first.ensureGroups();
-    await new EventBusPublisher(streams).publishEnvelope(envelopeFor({ winnerId: 'a' }));
+    await new EventBusPublisher(publishable).publishEnvelope(envelopeFor({ winnerId: 'a' }));
     await first.readOnce(1_000);
 
     // Left pending, because the handler threw.
@@ -195,7 +208,7 @@ describe('pending reclaim', () => {
     const consumer = new EventBusConsumer(streams, group, `${group}:pod-a`, [binding]);
 
     await consumer.ensureGroups();
-    await new EventBusPublisher(streams).publishEnvelope(envelopeFor({ winnerId: 'a' }));
+    await new EventBusPublisher(publishable).publishEnvelope(envelopeFor({ winnerId: 'a' }));
     await consumer.readOnce(1_000);
 
     // A slow handler must not have its work stolen out from under it.
@@ -218,7 +231,7 @@ describe('dead letter', () => {
     ]);
 
     await consumer.ensureGroups();
-    const published = await new EventBusPublisher(streams).publishEnvelope(
+    const published = await new EventBusPublisher(publishable).publishEnvelope(
       envelopeFor({ winnerId: 'a' }),
     );
     await consumer.readOnce(1_000);
@@ -261,7 +274,7 @@ describe('stream trimming', () => {
     // PDD §20 names unbounded streams as an operational risk. `~` trims at
     // radix-tree node boundaries, so the length is approximate by design —
     // what matters is that the cap is applied at all.
-    const publisher = new EventBusPublisher(streams);
+    const publisher = new EventBusPublisher(publishable);
     for (let index = 0; index < 20; index += 1) {
       await publisher.publishEnvelope(envelopeFor({ index }));
     }

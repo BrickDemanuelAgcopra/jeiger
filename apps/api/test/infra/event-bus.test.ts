@@ -131,6 +131,41 @@ describe('EventBusPublisher', () => {
     expect(redis.entries(streamKey('rps.result'))).toHaveLength(0);
   });
 
+  it('writes through a connection of its own, not the one consumers block on', async () => {
+    /*
+     * Redis serves one connection's commands in order, so an `XADD` on the
+     * connection a consumer is blocked on inside `XREADGROUP … BLOCK` waits for
+     * that read to return. Measured on the local stack before this was fixed:
+     * every write that published an event took 14–20 seconds, with PostgreSQL
+     * idle and Redis answering `PING` in 0.1 ms.
+     *
+     * The fake returns itself from `duplicate()`, so what this asserts is that
+     * the publisher *asks* for its own connection — which is the decision, and
+     * the thing a refactor would quietly undo.
+     */
+    const redis = new FakeRedisStreams();
+    const duplicate = vi.spyOn(redis, 'duplicate');
+
+    await new EventBusPublisher(redis).publish({
+      name: 'match.created',
+      actor: { type: 'system' },
+      subject: { type: 'match', id: '0192d4f5-6b7c-7a8b-9c0d-1e2f3a4b5c6e' },
+    });
+
+    expect(duplicate).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes its connection on shutdown, so a drain is not held open', async () => {
+    const redis = new FakeRedisStreams();
+    const publisher = new EventBusPublisher(redis);
+
+    await publisher.onApplicationShutdown();
+
+    // `quit()` rather than `disconnect()`: an in-flight publish finishes, which
+    // is what the SIGTERM drain window `bootstrap.ts` enables is for.
+    expect(redis.quitCalls).toBe(1);
+  });
+
   it('replays an existing envelope unchanged, which is what makes a replay idempotent', async () => {
     const redis = new FakeRedisStreams();
     await new EventBusPublisher(redis).publishEnvelope(envelope);

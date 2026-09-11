@@ -25,7 +25,7 @@ import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
 import { business, gallery, products } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
-import { cachedImages } from '@/lib/server/media';
+import { toResolvedImage } from '@/lib/server/media';
 import { absoluteUrl } from '@/lib/server/site';
 
 /**
@@ -45,7 +45,23 @@ export async function generateMetadata({
   const { slug } = await params;
   const listing = await business(slug);
 
-  if (listing === null) return { title: 'Not found', robots: { index: false } };
+  /*
+   * A missing listing gets `noindex`, and that is what actually protects the
+   * index.
+   *
+   * It does **not** get a 404 *status*. Under `cacheComponents` the response is
+   * committed before the dynamic part runs, so a `notFound()` anywhere in this
+   * route — the layout, the page, or here in `generateMetadata` — arrives after
+   * the `200`. All three were tried and measured; so were
+   * `dynamic = 'force-dynamic'`, which `cacheComponents` rejects outright, and
+   * `connection()`, which changes nothing because the shell still commits.
+   *
+   * What ships is the not-found page in the body with `noindex` in the head —
+   * twice, from here and from `app/not-found.tsx` — which is the thing that
+   * keeps a crawler from holding on to a dead listing. PRD §12 carries the
+   * status code itself.
+   */
+  if (listing === null) return { title: 'Not found', robots: { index: false, follow: false } };
 
   const path = `/biz/${listing.slug}`;
   const description =
@@ -90,7 +106,9 @@ export default async function BusinessOverviewPage({
     products(listing.id, { limit: 4 }),
   ]);
 
-  const photoImages = await cachedImages(photos.map((photo) => photo.id));
+  const photoUrls = photos
+    .map((photo) => toResolvedImage(photo)?.url)
+    .filter((url): url is string => url !== undefined);
 
   return (
     <>
@@ -99,7 +117,7 @@ export default async function BusinessOverviewPage({
         schedule={data.schedule}
         rating={data.summary.aggregate.rating}
         reviewCount={data.summary.aggregate.reviewCount}
-        imageUrls={[...photoImages.values()].map((image) => image.url)}
+        imageUrls={photoUrls}
         url={absoluteUrl(path)}
         nonce={headerList.get('x-nonce') ?? undefined}
       />

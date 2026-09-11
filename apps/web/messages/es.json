@@ -259,7 +259,9 @@
         "distance": "Más cerca",
         "rating": "Mejor valorado",
         "newest": "Más reciente",
-        "popularity": "Más popular"
+        "popularity": "Más popular",
+        "price_asc": "Más barato",
+        "price_desc": "Más caro"
       }
     }
   },

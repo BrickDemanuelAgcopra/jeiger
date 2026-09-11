@@ -38,6 +38,8 @@ import {
 export interface GalleryPhoto {
   readonly id: string;
   readonly url: string;
+  /** The whole variant ladder, so a thumbnail does not fetch a full-size image. */
+  readonly srcSet: string;
   readonly width: number;
   readonly height: number;
   readonly caption: string | null;
@@ -107,6 +109,10 @@ export function PhotoGallery({
             >
               <img
                 src={photo.url}
+                srcSet={photo.srcSet}
+                // Two to four per row, so the browser fetches a thumbnail for a
+                // thumbnail rather than the widest rung.
+                sizes="(min-width: 1024px) 22vw, (min-width: 640px) 30vw, 45vw"
                 // Empty: the button below carries the name, and repeating it
                 // would announce every photo twice.
                 alt=""
@@ -141,6 +147,9 @@ export function PhotoGallery({
           {open === null ? null : (
             <img
               src={open.url}
+              srcSet={open.srcSet}
+              // Full width of the dialog, which is capped at `max-w-4xl`.
+              sizes="(min-width: 896px) 896px, 100vw"
               alt={open.caption ?? ''}
               width={open.width}
               height={open.height}

@@ -55,6 +55,13 @@ export interface BusinessPageData {
  * the entitlement client, and for the same reason.
  */
 export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPageData> => {
+  /*
+   * `notFound()` renders the not-found page, and under `cacheComponents` it
+   * cannot change the **status**: the response is committed before this runs.
+   * The page's `generateMetadata` records the measurements and the three
+   * alternatives that were tried; what protects the index is `noindex` in the
+   * head rather than the status line. PRD §12.
+   */
   const listing = await business(slug);
   if (listing === null) notFound();
 

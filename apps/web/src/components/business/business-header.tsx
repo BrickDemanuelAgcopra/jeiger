@@ -30,6 +30,7 @@ import { BUSINESS_BADGES, type BusinessBadge, type OpenStateName } from '@jeiger
 
 import type { ApiBusiness } from '@/lib/server/business';
 import { formatAddress } from '@/lib/server/business';
+import type { ResolvedImage } from '@/lib/server/media';
 
 export interface BusinessHeaderProps {
   readonly business: ApiBusiness;
@@ -40,7 +41,8 @@ export interface BusinessHeaderProps {
   readonly categoryNames: readonly string[];
   /** "Closes 23:00", already formatted in the listing's zone. */
   readonly openLabel?: string | undefined;
-  readonly coverUrl?: string | undefined;
+  /** The listing's first photo, with its whole variant ladder. */
+  readonly cover?: ResolvedImage | undefined;
 }
 
 export async function BusinessHeader({
@@ -49,22 +51,29 @@ export async function BusinessHeader({
   reviewCount,
   categoryNames,
   openLabel,
-  coverUrl,
+  cover,
 }: BusinessHeaderProps): Promise<React.JSX.Element> {
   const t = await getTranslations('business');
   const address = formatAddress(business.address);
 
   return (
     <header className="flex flex-col gap-4">
-      {coverUrl === undefined ? null : (
+      {cover === undefined ? null : (
         // Not `next/image`: the media CDN origin is configured through
         // `remotePatterns`, and a listing whose photo lives on a host an
         // operator has not allow-listed should show no photo rather than fail
         // the whole render. `fetchPriority="high"` because this is the LCP
         // element on the page.
         <img
-          src={coverUrl}
+          src={cover.url}
+          srcSet={cover.srcSet}
+          // Full width of the content column, which is capped at the app's
+          // `max-w-6xl`.
+          sizes="(min-width: 1152px) 1152px, 100vw"
           alt=""
+          width={cover.width}
+          height={cover.height}
+          // The LCP element on this page, so it is neither lazy nor deferred.
           fetchPriority="high"
           decoding="async"
           className="h-56 w-full rounded-lg object-cover"

@@ -375,9 +375,16 @@ function mapBounds(
 
   if (edges.every((entry) => entry.raw === null)) return undefined;
 
-  // A partial viewport is not a viewport. Reporting all four rather than
-  // whichever one is missing is what tells a page "the map filter was dropped".
-  const values = edges.map((entry) => Number(entry.raw));
+  /*
+   * A partial viewport is not a viewport, and reporting all four rather than
+   * whichever one is missing is what tells a page "the map filter was dropped".
+   *
+   * `entry.raw === null` is checked **before** `Number`, because `Number(null)`
+   * is `0` rather than `NaN` — so a URL missing its western edge would
+   * otherwise be read as a rectangle that reaches the prime meridian, and the
+   * search would quietly cover the wrong half of a city.
+   */
+  const values = edges.map((entry) => (entry.raw === null ? Number.NaN : Number(entry.raw)));
   if (values.some((value) => !Number.isFinite(value))) {
     for (const entry of edges) ignored.push(entry.edge);
     return undefined;

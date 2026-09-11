@@ -1,0 +1,202 @@
+/**
+ * `BIZ-6`'s result card, assembled from the one wire shape five entity types
+ * share.
+ *
+ * `SearchResultCardSchema` is deliberately not a discriminated union — "a
+ * business, a product, a group and an event all carry a name, categories,
+ * media, a rating and a distance" — so the only place this app reads its four
+ * optional blocks is `toBusinessSummary`. These are the decisions it makes.
+ */
+
+import { describe, expect, it } from 'vitest';
+import type { SearchEntityType } from '@jeiger/contracts';
+
+import {
+  mappable,
+  resultHref,
+  toBusinessSummary,
+  type SearchResultView,
+} from '@/lib/search-view';
+
+const OPTIONS = {
+  formatDistance: (km: number) => `${km} km`,
+  typeLabel: (type: SearchEntityType) => type,
+};
+
+function result(overrides: Partial<SearchResultView> = {}): SearchResultView {
+  return {
+    entityType: 'business',
+    id: 'cccccccc-0000-4000-8000-000000000001',
+    slug: 'koya-izakaya',
+    name: 'Kōya Izakaya',
+    description: null,
+    snippet: [],
+    categories: [],
+    tags: [],
+    badges: [],
+    highlights: [],
+    rating: null,
+    reviewCount: 0,
+    imageIds: [],
+    coordinates: null,
+    locationId: null,
+    distanceKm: null,
+    sponsored: false,
+    ...overrides,
+  };
+}
+
+describe('the category line', () => {
+  it('is the categories when there are any', () => {
+    const summary = toBusinessSummary(
+      result({
+        categories: [
+          { id: '1', slug: 'izakaya', label: 'Izakaya' },
+          { id: '2', slug: 'bar', label: 'Bar' },
+        ],
+      }),
+      OPTIONS,
+    );
+
+    expect(summary.category).toBe('Izakaya · Bar');
+  });
+
+  it('falls back to the entity type rather than being blank', () => {
+    expect(toBusinessSummary(result({ entityType: 'group' }), OPTIONS).category).toBe('group');
+  });
+
+  it('names a product’s shop, which is what a mixed result list needs first', () => {
+    const summary = toBusinessSummary(
+      result({
+        entityType: 'product',
+        product: {
+          businessId: 'x',
+          businessName: 'Bramble & Oak',
+          priceMinor: 1200,
+          currency: 'GBP',
+          stockStatus: 'in_stock',
+          featured: false,
+        },
+      }),
+      OPTIONS,
+    );
+
+    expect(summary.category).toContain('Bramble & Oak');
+  });
+});
+
+describe('the rating', () => {
+  it('passes null through rather than dropping it', () => {
+    // `null` is "not enough reviews to show an aggregate", which `RatingStars`
+    // renders as a state of its own. Passing `undefined` would hide the count
+    // too, and the count is the honest number.
+    const summary = toBusinessSummary(result({ rating: null, reviewCount: 2 }), OPTIONS);
+
+    expect(summary.rating).toBeNull();
+    expect(summary.reviewCount).toBe(2);
+  });
+
+  it('passes a real aggregate through', () => {
+    const summary = toBusinessSummary(result({ rating: 4.6, reviewCount: 218 }), OPTIONS);
+
+    expect(summary.rating).toBe(4.6);
+    expect(summary.reviewCount).toBe(218);
+  });
+});
+
+describe('the BIZ-6 extras', () => {
+  it('carries the sponsored label, the badges and the price level', () => {
+    const summary = toBusinessSummary(
+      result({
+        sponsored: true,
+        badges: ['claimed', 'verified'],
+        business: {
+          priceLevel: 2,
+          openState: null,
+          venueCapable: true,
+          venueCapacity: 24,
+          claimed: true,
+          verified: true,
+        },
+      }),
+      OPTIONS,
+    );
+
+    expect(summary.sponsored).toBe(true);
+    expect(summary.badges).toEqual(['claimed', 'verified']);
+    expect(summary.priceLevel).toBe(2);
+    expect(summary.venueCapable).toBe(true);
+    expect(summary.capacity).toBe(24);
+  });
+
+  it('omits the sponsored flag entirely when it is false', () => {
+    // `SRCH-5` is about *labelling* a paid placement. A `sponsored: false`
+    // prop would be a label nobody asked for if a card ever rendered it.
+    expect(toBusinessSummary(result(), OPTIONS).sponsored).toBeUndefined();
+  });
+
+  it('prefers the matched fragments to the description, and joins them', () => {
+    // The fragments are not contiguous text, which is why they are joined with
+    // an ellipsis rather than a space.
+    const summary = toBusinessSummary(
+      result({ snippet: ['charcoal grill', 'short sake list'], description: 'A tiny izakaya.' }),
+      OPTIONS,
+    );
+
+    expect(summary.snippet).toBe('charcoal grill … short sake list');
+  });
+
+  it('falls back to the description when nothing was highlighted', () => {
+    const summary = toBusinessSummary(result({ description: 'A tiny izakaya.' }), OPTIONS);
+    expect(summary.snippet).toBe('A tiny izakaya.');
+  });
+
+  it('formats the distance through the caller, because units are a locale decision', () => {
+    expect(toBusinessSummary(result({ distanceKm: 0.8 }), OPTIONS).distance).toBe('0.8 km');
+    expect(toBusinessSummary(result(), OPTIONS).distance).toBeUndefined();
+  });
+
+  it('renders the open state, with a label the caller already formatted', () => {
+    const summary = toBusinessSummary(
+      result({
+        business: {
+          priceLevel: null,
+          openState: { state: 'open', closesAt: null, opensAt: null },
+          venueCapable: false,
+          venueCapacity: null,
+          claimed: false,
+          verified: false,
+        },
+      }),
+      { ...OPTIONS, openLabel: () => 'Closes 23:00' },
+    );
+
+    expect(summary.openState).toEqual({ state: 'open', label: 'Closes 23:00' });
+  });
+});
+
+describe('resultHref', () => {
+  it('sends a business and a product to the listing, because there is no product page', () => {
+    // `HOME-*` and `BIZ-*` name none, and feature map §6 says a card opens the
+    // business's own page.
+    expect(resultHref(result())).toBe('/biz/koya-izakaya');
+    expect(resultHref(result({ entityType: 'product' }))).toBe('/biz/koya-izakaya');
+  });
+
+  it('has a route for every entity type the index can return', () => {
+    // Total over `SearchEntityType`, so a new type is a compile error rather
+    // than a link to `undefined`.
+    for (const entityType of ['business', 'product', 'group', 'event', 'people'] as const) {
+      expect(resultHref(result({ entityType }))).toMatch(/^\//u);
+    }
+  });
+});
+
+describe('mappable', () => {
+  it('keeps only the results a pin can be placed for', () => {
+    const withPin = result({ id: 'pinned', coordinates: { latitude: 51.5, longitude: -0.12 } });
+    const withoutPin = result({ id: 'unpinned' });
+
+    expect(mappable([withPin, withoutPin]).map((entry) => entry.id)).toEqual(['pinned']);
+  });
+});

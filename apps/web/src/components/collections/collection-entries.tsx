@@ -29,7 +29,7 @@ import { formatMoney } from '@jeiger/ui';
 import { RemoveEntryButton } from '@/components/collections/remove-entry-button';
 import { apiFetch } from '@/lib/server/api-client';
 import { business, gallery } from '@/lib/server/business';
-import { cachedImage } from '@/lib/server/media';
+import { cachedImage, toResolvedImage, type ResolvedImage } from '@/lib/server/media';
 import type { ApiCollectionItem } from '@/lib/server/content';
 
 export interface CollectionEntriesProps {
@@ -46,7 +46,7 @@ interface ResolvedEntry {
   readonly title: string;
   readonly subtitle?: string;
   readonly href?: string;
-  readonly imageUrl?: string;
+  readonly image?: ResolvedImage;
 }
 
 export async function CollectionEntries({
@@ -73,12 +73,16 @@ export async function CollectionEntries({
           key={entry.item.id}
           className="flex items-center gap-3 rounded-lg border border-border p-3"
         >
-          {entry.imageUrl === undefined ? (
+          {entry.image === undefined ? (
             <span aria-hidden="true" className="jg-placeholder size-14 shrink-0 rounded-md" />
           ) : (
             <img
-              src={entry.imageUrl}
+              src={entry.image.url}
+              srcSet={entry.image.srcSet}
+              sizes="56px"
               alt=""
+              width={entry.image.width}
+              height={entry.image.height}
               loading="lazy"
               decoding="async"
               className="size-14 shrink-0 rounded-md object-cover"
@@ -147,7 +151,8 @@ async function resolveBusiness(
   if (listing === null) return { item, title: unavailableLabel };
 
   const photos = await gallery('business', listing.id, { order: 'position', limit: 1 });
-  const image = photos[0] === undefined ? undefined : await cachedImage(photos[0].id);
+  // The gallery carries its variants; a second read would be the same bytes.
+  const image = photos[0] === undefined ? undefined : toResolvedImage(photos[0]);
   const city = listing.address?.city;
 
   return {
@@ -155,7 +160,7 @@ async function resolveBusiness(
     title: listing.name,
     ...(city === null || city === undefined ? {} : { subtitle: city }),
     href: `/biz/${listing.slug}`,
-    ...(image === undefined ? {} : { imageUrl: image.url }),
+    ...(image === undefined ? {} : { image }),
   };
 }
 
@@ -187,6 +192,6 @@ async function resolveProduct(item: ApiCollectionItem, locale: string): Promise<
     title: product.name,
     subtitle: price === undefined ? listing.name : `${listing.name} · ${price}`,
     href: `/biz/${listing.slug}/products#${product.slug}`,
-    ...(image === undefined ? {} : { imageUrl: image.url }),
+    ...(image === undefined ? {} : { image }),
   };
 }

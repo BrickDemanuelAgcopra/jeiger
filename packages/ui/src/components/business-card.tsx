@@ -28,6 +28,14 @@ export interface BusinessSummary {
   /** Category line, e.g. `Izakaya · Venue-capable`. */
   category: string;
   imageUrl?: string;
+  /**
+   * The image's variant ladder, as a `srcset`.
+   *
+   * The card's image is a 56-pixel square, so without this a browser fetches
+   * whatever `imageUrl` points at — which for a media pipeline that produces a
+   * `large` rung is a 1280-pixel image for a thumbnail.
+   */
+  imageSrcSet?: string;
   /** Pre-formatted distance, e.g. `0.8 km`. Units are a locale decision the caller owns. */
   distance?: string;
   /** Seated capacity, for venue-capable businesses. */
@@ -100,6 +108,7 @@ export function BusinessCard({
     name,
     category,
     imageUrl,
+    imageSrcSet,
     distance,
     capacity,
     venueFeeMinor,
@@ -134,6 +143,7 @@ export function BusinessCard({
       {imageUrl ? (
         <img
           src={imageUrl}
+          {...(imageSrcSet === undefined ? {} : { srcSet: imageSrcSet, sizes: '56px' })}
           alt=""
           className="size-14 shrink-0 rounded-sm object-cover"
           loading="lazy"

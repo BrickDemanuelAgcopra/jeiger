@@ -1,0 +1,536 @@
+/**
+ * Seeded rows for the browser specs — a published listing, its hours, its
+ * photos and its products.
+ *
+ * ## Why this talks to PostgreSQL directly
+ *
+ * `pnpm --filter api db:seed` creates reference data and no content: the
+ * seeder's own header says so, and deliberately — "no design document names a
+ * single prompt, interest or report reason and seeding one would be shipping
+ * product copy as behaviour". So there is no business to browse.
+ *
+ * Building one through the API per run means a submission, a verification link
+ * redeemed out of a notification log, an administrator promoted to approve it,
+ * and a product catalogue added through the business dashboard that P33 has not
+ * built. That is four systems away from what these specs are about, and each
+ * one is a new way for the suite to fail for a reason that is not a defect.
+ *
+ * `apps/api`'s own integration suites insert rows with SQL for exactly this
+ * reason. This does the same, against the same local database.
+ *
+ * ## It refuses a database that is not local
+ *
+ * CLAUDE.md: "Never run e2e/migrations against non-local DBs." `db:migrate`
+ * enforces that itself and so does this — the check is the host, not an
+ * environment name, because a `DATABASE_URL` pointing at staging looks exactly
+ * like one pointing at a container until you read the host.
+ *
+ * ## Everything it inserts, it removes
+ *
+ * One prefix per run, and the teardown deletes by it. A suite that left rows
+ * behind would make the *second* run on a machine different from the first,
+ * which is the worst kind of flake.
+ */
+
+/* oxlint-disable no-await-in-loop -- the inserts are sequential because they
+   depend on each other: a product's media is owned by the product, and its
+   `images` array names the media. `Promise.all` would start the second before
+   the first had an id. */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { Redis } from 'ioredis';
+import { Client, type ClientConfig } from 'pg';
+
+/** Hosts that are unambiguously a developer's own machine. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'postgres', 'db']);
+
+export const DATABASE_REQUIRED =
+  'These specs need the local stack. Start it with:\n' +
+  '  pnpm infra:up\n' +
+  '  pnpm --filter api db:migrate && pnpm --filter api db:seed\n' +
+  '  pnpm --filter api start\n' +
+  'and set DATABASE_URL (see apps/api/.env.example).';
+
+export interface SeededListing {
+  readonly businessId: string;
+  readonly slug: string;
+  readonly name: string;
+  /** The product whose card the feed shows. */
+  readonly productId: string;
+  readonly productSlug: string;
+  readonly productName: string;
+  readonly cityId: string;
+  readonly categoryId: string;
+}
+
+/** London, so the default `search.default_radius_km` covers a near-me search. */
+const LONDON = { latitude: 51.5074, longitude: -0.1278 };
+
+/**
+ * Whether a local PostgreSQL is reachable.
+ *
+ * Answers `false` — never throws — for a missing `DATABASE_URL`, a non-local
+ * host, or a database that is not up, so a spec can skip with an explanation
+ * instead of failing for a reason that is not about the app.
+ */
+export async function databaseIsLocal(): Promise<boolean> {
+  const url = process.env['DATABASE_URL'];
+  if (url === undefined || url.length === 0) return false;
+
+  try {
+    if (!LOCAL_HOSTS.has(new URL(url).hostname)) return false;
+  } catch {
+    return false;
+  }
+
+  let client: Client;
+  try {
+    client = new Client(clientConfig(url));
+  } catch {
+    // A CA path that is set and unreadable. Reported as "not available" rather
+    // than thrown, so the spec skips with its own instructions.
+    return false;
+  }
+
+  try {
+    await client.connect();
+    await client.query('SELECT 1');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
+/**
+ * Insert a published listing with hours, a photo and two products.
+ *
+ * `open` decides the schedule, and it is the whole point of the listing fixture:
+ * P29's acceptance criterion is "business page SSR with correct open/closed",
+ * and a listing whose hours happen to straddle the moment the suite runs would
+ * assert nothing. So the week is either open all day, every day, or closed all
+ * day, every day.
+ */
+export async function seedListing(options: {
+  readonly prefix: string;
+  readonly open: boolean;
+}): Promise<SeededListing> {
+  const client = await connect();
+
+  try {
+    const countryId = await upsertLocation(client, {
+      id: idFor(options.prefix, 'country'),
+      kind: 'country',
+      name: 'United Kingdom',
+      slug: `${options.prefix}-united-kingdom`,
+      code: 'GB',
+      parentId: null,
+    });
+
+    const cityId = await upsertLocation(client, {
+      id: idFor(options.prefix, 'city'),
+      kind: 'city',
+      name: 'London',
+      slug: `${options.prefix}-london`,
+      code: null,
+      parentId: countryId,
+    });
+
+    const categoryId = idFor(options.prefix, 'category');
+    await client.query(
+      `INSERT INTO categories (id, kind, name, slug)
+       VALUES ($1, 'business', 'Izakaya', $2)
+       ON CONFLICT (id) DO NOTHING`,
+      [categoryId, `${options.prefix}-izakaya`],
+    );
+
+    /*
+     * The names carry the prefix, not just the slugs.
+     *
+     * Two specs seed at once against one database, and a locator like
+     * `filter({ hasText: 'Cedar hand plane' })` matched both suites' products —
+     * a strict-mode violation that reads as "the feed did not render" and is
+     * not. A run's rows are distinguishable by name as well as by key.
+     */
+    const slug = `${options.prefix}-koya`;
+    const name = `Kōya Izakaya ${options.prefix}`;
+
+    /*
+     * The weekly hours live in `businesses.hours_json`, not in a table of their
+     * own — `business.entity.ts` states it: "`hours_json` holds only the weekly
+     * hours", with the special dates, the holiday template and the closures
+     * beside it in their own tables.
+     *
+     * `00:00`–`23:59` every day, or nothing at all. A real schedule would make
+     * "is it open?" depend on the minute the suite runs, and the criterion is
+     * about the *page* rendering the state, not about the hours engine — which
+     * `apps/api` already proves against real PostGIS.
+     */
+    const hours = options.open
+      ? Object.fromEntries(
+          Array.from({ length: 7 }, (_, weekday) => [
+            String(weekday),
+            [{ opens: '00:00', closes: '23:59' }],
+          ]),
+        )
+      : {};
+
+    const { rows: businessRows } = await client.query<{ id: string }>(
+      `INSERT INTO businesses (slug, name, status, location_id, timezone, phone_e164, website,
+                               price_level, description, hours_json, geom)
+       VALUES ($1, $2, 'published', $3, 'Europe/London', '+442079460000',
+               'https://example.test', 2, 'Charcoal grill and a short sake list.', $4::jsonb,
+               ST_SetSRID(ST_MakePoint($5, $6), 4326))
+       RETURNING id`,
+      [slug, name, cityId, JSON.stringify(hours), LONDON.longitude, LONDON.latitude],
+    );
+
+    const businessId = businessRows[0]?.id ?? '';
+
+    await client.query(
+      `INSERT INTO business_categories (business_id, category_id, is_primary)
+       VALUES ($1, $2, true)`,
+      [businessId, categoryId],
+    );
+
+    await insertMedia(client, {
+      ownerType: 'business',
+      ownerId: businessId,
+      key: `${options.prefix}-cover`,
+      position: 0,
+    });
+
+    const products: { id: string; slug: string; name: string }[] = [];
+
+    for (const [index, base] of ['Cedar hand plane', 'Sake flight'].entries()) {
+      const productSlug = `${options.prefix}-product-${index}`;
+      const productName = `${base} ${options.prefix}`;
+
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO products (business_id, slug, name, currency, price_minor, status, featured,
+                               images, category_id, description)
+         VALUES ($1, $2, $3, 'GBP', $4, 'active', $5, '{}'::uuid[], $6, 'A thing you can buy.')
+         RETURNING id`,
+        [businessId, productSlug, productName, 1_250 * (index + 1), index === 0, categoryId],
+      );
+
+      const productId = rows[0]?.id ?? '';
+
+      // The card image. Owned by the *product*, because `media` is unique on
+      // `(owner_type, owner_id, position)` — hanging every product's photo off
+      // the business would collide on position 0 the moment a shop had two.
+      const mediaId = await insertMedia(client, {
+        ownerType: 'product',
+        ownerId: productId,
+        key: `${options.prefix}-product-${index}`,
+        position: 0,
+      });
+
+      await client.query(`UPDATE products SET images = ARRAY[$1::uuid] WHERE id = $2`, [
+        mediaId,
+        productId,
+      ]);
+
+      products.push({ id: productId, slug: productSlug, name: productName });
+    }
+
+    const first = products[0];
+    if (first === undefined) throw new Error('No product was seeded.');
+
+    return {
+      businessId,
+      slug,
+      name,
+      productId: first.id,
+      productSlug: first.slug,
+      productName: first.name,
+      cityId,
+      categoryId,
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Turn a feature flag on for everybody.
+ *
+ * `masonry_home_v2` ships **off**, like every flag, so the home feed answers
+ * 403 `reason: 'flag'` until an administrator turns it on. The alternative —
+ * driving `/admin/flags` — needs an internal role this suite has no business
+ * granting itself.
+ *
+ * ## The row is not enough: the record is cached in Redis
+ *
+ * `FlagsService` caches each flag's record for `FLAGS_CACHE_TTL_SECONDS`, and
+ * its own header says the `DEL` **is** the cross-pod invalidation. Writing the
+ * row and walking away means the change lands up to a minute later — which in a
+ * test suite is a failure that passes on a re-run, the worst kind.
+ *
+ * So this does what the admin route does: write, then delete the cache key.
+ */
+export async function enableFlag(key: string): Promise<void> {
+  await setFlagState(key, 'enabled');
+}
+
+/** Put a flag back where the seeder left it. */
+export async function disableFlag(key: string): Promise<void> {
+  await setFlagState(key, 'disabled');
+}
+
+async function setFlagState(key: string, state: 'enabled' | 'disabled'): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE feature_flags SET state = $2 WHERE key = $1`, [key, state]);
+  } finally {
+    await client.end();
+  }
+
+  // `flag-cache.ts`'s `flagCacheKey`. Named here rather than imported because
+  // `apps/web` does not depend on `apps/api`, and a shared constant for one
+  // string would be a package boundary crossed for a test fixture.
+  await redisDel([`flags:v1:${key}`]);
+}
+
+/**
+ * Drop the masonry's cached arrangement.
+ *
+ * `MasonryService` caches the *whole ranked and arranged order* per seed,
+ * region, anchor and category for `orderCacheSeconds`. That is the right thing
+ * in production — the pure functions make a rebuild deterministic, so the cache
+ * costs nothing in correctness — and it is exactly wrong for a fixture: an
+ * order built before the products existed is an empty feed that survives the
+ * seeding.
+ *
+ * Called after seeding rather than before, for the obvious reason.
+ */
+export async function clearFeedOrderCache(): Promise<void> {
+  await redisDelMatching('masonry_order:*');
+}
+
+/* ----------------------------------------------------------------- Redis */
+
+/** Where the local stack's Redis is. The same default `apps/api/.env` carries. */
+function redisUrl(): string {
+  return process.env['REDIS_URL'] ?? 'redis://:local_dev_redis@127.0.0.1:6379';
+}
+
+async function redisDel(keys: readonly string[]): Promise<void> {
+  if (keys.length === 0) return;
+
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    await redis.del(...keys);
+  } catch {
+    // A fixture that cannot reach Redis is a slower fixture, not a broken one:
+    // the TTL heals every key within a minute. Failing here would turn a cache
+    // that is merely unavailable into a suite that cannot run.
+  } finally {
+    redis.disconnect();
+  }
+}
+
+async function redisDelMatching(pattern: string): Promise<void> {
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    // `KEYS` rather than `SCAN`: this is a local database with a few dozen keys
+    // and one caller, which is the one situation the warning against `KEYS` does
+    // not apply to.
+    const keys = await redis.keys(pattern);
+    if (keys.length > 0) await redis.del(...keys);
+  } catch {
+    // See `redisDel`.
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/**
+ * Remove everything one run inserted.
+ *
+ * By slug prefix rather than by id, so a run that crashed before returning its
+ * ids is still cleaned up by the next one that uses the same prefix. The order
+ * is child-first, because the foreign keys are real.
+ */
+export async function cleanUp(prefix: string): Promise<void> {
+  const client = await connect();
+
+  try {
+    await client.query(
+      `DELETE FROM media
+        WHERE owner_type = 'product'
+          AND owner_id IN (SELECT id FROM products WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(
+      `DELETE FROM media
+        WHERE owner_type = 'business'
+          AND owner_id IN (SELECT id FROM businesses WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM products WHERE slug LIKE $1`, [`${prefix}%`]);
+    await client.query(`DELETE FROM businesses WHERE slug LIKE $1`, [`${prefix}%`]);
+    await client.query(`DELETE FROM categories WHERE slug LIKE $1`, [`${prefix}%`]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/* ------------------------------------------------------------------ helpers */
+
+async function connect(): Promise<Client> {
+  const url = process.env['DATABASE_URL'];
+  if (url === undefined) throw new Error(DATABASE_REQUIRED);
+
+  // Re-checked on every connection, not only in `databaseIsLocal`: this module
+  // deletes rows, and "the guard ran earlier in the process" is not the same
+  // thing as "the guard ran".
+  if (!LOCAL_HOSTS.has(new URL(url).hostname)) {
+    throw new Error(`Refusing to seed a non-local database (${new URL(url).hostname}).`);
+  }
+
+  const client = new Client(clientConfig(url));
+  await client.connect();
+  return client;
+}
+
+/**
+ * A `pg` config that can actually reach the local database.
+ *
+ * The local Postgres runs with TLS and a **self-signed** CA, and
+ * `apps/api/.env` connects with `?sslmode=verify-full` plus
+ * `DATABASE_SSL_CA_PATH`. Handing `pg` that URL alone fails with "unable to
+ * verify the first certificate", because the CA is not in the system trust
+ * store — and the failure looks exactly like "the database is down".
+ *
+ * `apps/api`'s `data-source.options.ts` already records the fix and the trap:
+ * `pg` parses `sslmode` out of the connection string and the result *replaces*
+ * the `ssl` option rather than merging with it, so the mode has to be stripped
+ * for `{ ca }` to take effect. This is the same two lines, for the same reason.
+ */
+function clientConfig(url: string): ClientConfig {
+  const caPath = process.env['DATABASE_SSL_CA_PATH'] ?? DEFAULT_CA_PATH;
+  const ca = readCa(caPath);
+
+  if (ca === undefined) return { connectionString: url };
+
+  const withoutMode = new URL(url);
+  withoutMode.searchParams.delete('sslmode');
+
+  return {
+    connectionString: withoutMode.toString(),
+    // `rejectUnauthorized: true` with our own CA: the connection verifies the
+    // server rather than merely encrypting to it, which is what `verify-full`
+    // was asking for in the first place.
+    ssl: { ca, rejectUnauthorized: true },
+  };
+}
+
+/** The certificate `pnpm infra:up` generates, relative to this file. */
+const DEFAULT_CA_PATH = fileURLToPath(new URL('../../../../infra/local/certs/ca.crt', import.meta.url));
+
+function readCa(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    // No CA is a legitimate configuration — a managed database whose CA is
+    // already trusted needs none — so this falls back to the URL's own mode
+    // rather than failing.
+    return undefined;
+  }
+}
+
+/** A stable uuid derived from a prefix, so a re-run reuses its own rows. */
+function idFor(prefix: string, kind: string): string {
+  const hash = [...`${prefix}:${kind}`].reduce((sum, char) => (sum * 31 + char.codePointAt(0)!) >>> 0, 7);
+  const hex = hash.toString(16).padStart(8, '0');
+  return `${hex}-0000-4000-8000-${hex.repeat(2).slice(0, 12)}`;
+}
+
+async function upsertLocation(
+  client: Client,
+  row: {
+    id: string;
+    kind: string;
+    name: string;
+    slug: string;
+    code: string | null;
+    parentId: string | null;
+  },
+): Promise<string> {
+  await client.query(
+    `INSERT INTO locations (id, kind, parent_id, name, slug, code)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO NOTHING`,
+    [row.id, row.kind, row.parentId, row.name, row.slug, row.code],
+  );
+  return row.id;
+}
+
+/**
+ * One approved, published image with a real variant ladder.
+ *
+ * Three things have to be true together or the item produces no card, and each
+ * of them is a rule stated somewhere else in the codebase:
+ *
+ * 1. **`published = true`** is what makes `MediaPublicationService` hand out a
+ *    CDN URL rather than a signed one, and `feed.presenter.ts` drops a variant
+ *    with no public URL — "a short-TTL signed URL served into a feed a client
+ *    may cache for minutes would be a broken image".
+ * 2. **`media_published_check`** enforces that only an `approved` item may be
+ *    published, so both columns have to agree.
+ * 3. **the variant names are `IMAGE_VARIANT_NAMES`** — `thumb`, `small`,
+ *    `medium`, `large`, ascending. A name outside that list is skipped by every
+ *    reader, and the failure is a silently empty feed.
+ */
+async function insertMedia(
+  client: Client,
+  options: { ownerType: string; ownerId: string; key: string; position: number },
+): Promise<string> {
+  const variants = Object.fromEntries(
+    (
+      [
+        ['thumb', 160],
+        ['small', 320],
+        ['medium', 640],
+        ['large', 1280],
+      ] as const
+    ).map(([name, width]) => [
+      name,
+      {
+        name,
+        key: `${options.key}-${name}.webp`,
+        contentType: 'image/webp',
+        bytes: width * 30,
+        width,
+        // 4:5, the portrait ratio a masonry tile is built around.
+        height: Math.round(width * 1.25),
+      },
+    ]),
+  );
+
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO media (owner_type, owner_id, kind, status, published, variants_json,
+                        original_key, original_mime, content_hash, byte_size, width, height,
+                        position, uploaded_by, caption)
+     VALUES ($1, $2, 'image', 'approved', true, $3::jsonb, $4, 'image/webp', $5, 24000, 800, 1000,
+             $6, '00000000-0000-4000-8000-000000000001', 'A photograph')
+     RETURNING id`,
+    [
+      options.ownerType,
+      options.ownerId,
+      JSON.stringify(variants),
+      `${options.key}-original.webp`,
+      `hash-${options.key}`,
+      options.position,
+    ],
+  );
+
+  return rows[0]?.id ?? '';
+}

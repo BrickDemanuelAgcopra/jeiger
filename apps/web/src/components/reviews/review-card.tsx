@@ -112,6 +112,9 @@ export function ReviewCard({
             <li key={review.mediaIds[index]}>
               <img
                 src={photo.url}
+                srcSet={photo.srcSet}
+                // A fixed 96-pixel square; `2x` covers a dense display.
+                sizes="96px"
                 alt=""
                 width={photo.width}
                 height={photo.height}

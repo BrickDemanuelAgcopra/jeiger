@@ -13,7 +13,7 @@ import { getTranslations } from 'next-intl/server';
 import { PhotoGallery } from '@/components/business/photo-gallery';
 import { gallery } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
-import { cachedImages } from '@/lib/server/media';
+import { toResolvedImage } from '@/lib/server/media';
 
 export async function generateMetadata({
   params,
@@ -37,20 +37,27 @@ export default async function BusinessPhotosPage({
   const { slug } = await params;
   const [data, t] = await Promise.all([loadBusinessPage(slug), getTranslations('business.photos')]);
 
+  /*
+   * One request, not one per photo.
+   *
+   * The gallery answers with whole `MediaView`s — every variant and its URL —
+   * so there is nothing left to fetch. `toResolvedImage` is the same reader
+   * `cachedImage` uses, applied to rows already in hand.
+   */
   const media = await gallery('business', data.business.id, {
     order: 'popular',
     limit: PAGE_SIZE,
   });
-  const images = await cachedImages(media.map((item) => item.id));
 
   const photos = media
     .map((item) => {
-      const image = images.get(item.id);
+      const image = toResolvedImage(item);
       return image === undefined
         ? undefined
         : {
             id: item.id,
             url: image.url,
+            srcSet: image.srcSet,
             width: image.width,
             height: image.height,
             caption: item.caption,

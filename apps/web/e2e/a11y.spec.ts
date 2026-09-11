@@ -45,7 +45,19 @@ import { expect, test } from '@playwright/test';
    object, so the awaits are sequential by necessity: `Promise.all` would race
    several `goto` calls against one browser tab. */
 
-/** The pages P28 ships, all reachable signed out. */
+/**
+ * Every page reachable signed out.
+ *
+ * P29 added the search page, which is the one worth naming: it holds a
+ * combobox, a filter panel of toggle buttons, and a map whose pins are real
+ * buttons in a real list — three patterns that are easy to build inaccessibly
+ * and whose failures axe *can* detect.
+ *
+ * The listing pages are not here: they need a seeded business, and a suite that
+ * skipped its accessibility check whenever a database was absent would be a
+ * check nobody could rely on. `business.spec.ts` covers them where the fixture
+ * exists, and this sweep covers everything that needs no data.
+ */
 const PAGES = [
   ['/login', 'sign in'],
   ['/register', 'register'],
@@ -54,6 +66,8 @@ const PAGES = [
   ['/password/forgot', 'forgot password'],
   ['/password/reset?token=example', 'reset password'],
   ['/', 'home feed'],
+  ['/search', 'search'],
+  ['/search?q=tea&openNow=true', 'search with filters'],
 ] as const;
 
 /** WCAG 2.1 A and AA. Not `best-practice` — see the header. */

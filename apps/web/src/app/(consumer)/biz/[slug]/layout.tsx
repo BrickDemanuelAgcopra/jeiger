@@ -27,7 +27,7 @@ import { csrfToken } from '@/lib/server/csrf';
 import { directionsHref } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { gallery } from '@/lib/server/business';
-import { cachedImage } from '@/lib/server/media';
+import { toResolvedImage } from '@/lib/server/media';
 import { publicSiteUrl } from '@/lib/server/site';
 import { BusinessTabs } from '@/components/business/business-tabs';
 
@@ -50,8 +50,9 @@ export default async function BusinessLayout({
 
   // The cover is the gallery's first photo in the owner's own arrangement —
   // `order=position` is "the owner's arrangement and what a slideshow follows".
+  // The gallery already carries its variants, so there is nothing more to ask.
   const cover = await gallery('business', business.id, { order: 'position', limit: 1 });
-  const coverImage = cover[0] === undefined ? undefined : await cachedImage(cover[0].id);
+  const coverImage = cover[0] === undefined ? undefined : toResolvedImage(cover[0]);
 
   /*
    * Where Save puts things: `COL-1`'s "Want to go", created at registration.
@@ -74,7 +75,7 @@ export default async function BusinessLayout({
         reviewCount={data.summary.aggregate.reviewCount}
         categoryNames={data.categoryNames}
         openLabel={data.openLabel}
-        {...(coverImage === undefined ? {} : { coverUrl: coverImage.url })}
+        {...(coverImage === undefined ? {} : { cover: coverImage })}
       />
 
       <BusinessActions

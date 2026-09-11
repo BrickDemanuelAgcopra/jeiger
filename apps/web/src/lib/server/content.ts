@@ -109,7 +109,9 @@ export async function collection(collectionId: string): Promise<ApiCollection | 
       accessToken: await accessToken(),
     });
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+    // 400 as well: an id the API will not parse names no collection, and the
+    // right page for it is "not found" rather than an error boundary.
+    if (error instanceof ApiError && [400, 403, 404].includes(error.status)) return null;
     throw error;
   }
 }
@@ -122,7 +124,7 @@ export async function sharedCollection(shareSlug: string): Promise<ApiCollection
       accessToken: await accessToken(),
     });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
+    if (error instanceof ApiError && [400, 404].includes(error.status)) return null;
     throw error;
   }
 }

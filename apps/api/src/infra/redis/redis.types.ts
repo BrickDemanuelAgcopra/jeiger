@@ -175,6 +175,35 @@ export interface RedisStreams {
   ): Promise<unknown[]>;
 }
 
+/**
+ * A stream connection this process owns outright.
+ *
+ * `EventBusPublisher` needs one: Redis serves a connection's commands in order,
+ * so an `XADD` issued on the connection the consumers block on waits for their
+ * `XREADGROUP … BLOCK` to return. Its header carries the measurement.
+ *
+ * Narrow, like every other port here — three members, not ioredis's whole
+ * surface — so a unit test supplies a small fake rather than a client.
+ */
+export interface RedisOwnedStreams extends RedisStreams {
+  /** ioredis emits `error` on every failed reconnect; unhandled, it ends the process. */
+  on(event: 'error', listener: (error: Error) => void): unknown;
+  /** Lets in-flight commands finish, unlike `disconnect()`. */
+  quit(): Promise<unknown>;
+}
+
+/**
+ * A stream connection that can hand out an independent copy of itself.
+ *
+ * `duplicate()` rather than a second `new Redis(url, …)`: the options — the
+ * URL, the password, the TLS settings, the key prefix — are configured in one
+ * place (`redis.factory.ts`), and a copy that built its own would be a second
+ * place for them to drift.
+ */
+export interface RedisDuplicableStreams extends RedisStreams {
+  duplicate(): RedisOwnedStreams;
+}
+
 /** Everything the event bus needs from one connection. */
 export type RedisEventBusClient = RedisStreams;
 

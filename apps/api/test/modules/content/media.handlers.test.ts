@@ -36,6 +36,7 @@ import type { MediaStore } from '../../../src/modules/content/media/media.store.
 import type { ModerationPipeline } from '../../../src/modules/content/media/media.types.js';
 import { MediaOwnerRegistry } from '../../../src/modules/content/media/owners/media-owner.registry.js';
 import { MediaPublicationService } from '../../../src/modules/content/media/publication.service.js';
+import type { RequestWithPrincipal } from '../../../src/modules/identity/current-user.decorator.js';
 import type { Principal } from '../../../src/modules/identity/identity.types.js';
 import { FakeConfig } from '../identity/support/fakes.js';
 import { FakeEventBus, FakeMediaStore, FakeQueue, FakeStorage } from './support/fakes.js';
@@ -153,18 +154,34 @@ describe('POST /media', () => {
   });
 });
 
+/**
+ * The handler takes the **request**, not a principal.
+ *
+ * It used to take `@CurrentUser() principal: Principal | undefined`, and this
+ * suite passed `undefined` straight to the method — which is why it asserted
+ * "serves an approved item to a logged-out visitor" while the route answered
+ * `401` to every one of them. A unit test that calls a controller method never
+ * runs its param decorators, and `@CurrentUser()` throws when `request.user` is
+ * absent.
+ *
+ * Found by `apps/web`'s P29 search page. The shape below is what the decorator
+ * would have produced, so the same blind spot cannot reopen: an anonymous read
+ * is now a request with no `user`, which is what actually arrives.
+ */
+const anonymous = {} as RequestWithPrincipal;
+
 describe('GET /media/:id', () => {
   it('serves an approved item to a logged-out visitor', async () => {
     const h = harness();
     h.store.rows.push(item());
 
-    await expect(h.media.item(undefined, { id: MEDIA })).resolves.toMatchObject({ id: MEDIA });
+    await expect(h.media.item(anonymous, { id: MEDIA })).resolves.toMatchObject({ id: MEDIA });
   });
 
   it('is a 404 for an item that does not exist', async () => {
     const h = harness();
 
-    await expect(h.media.item(undefined, { id: MEDIA })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(h.media.item(anonymous, { id: MEDIA })).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 

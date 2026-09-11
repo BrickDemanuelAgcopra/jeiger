@@ -75,7 +75,9 @@ export default async function SearchPage({
 
   const items: readonly SearchResultView[] = results.items.map((item) => {
     const image = images.get(item.id);
-    return image === undefined ? item : { ...item, imageUrl: image.url };
+    return image === undefined
+      ? item
+      : { ...item, imageUrl: image.url, imageSrcSet: image.srcSet };
   });
 
   return (

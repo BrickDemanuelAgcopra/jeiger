@@ -154,12 +154,19 @@ export interface ApiMedia {
 export const BUSINESS_CACHE_TAG = 'business';
 export const ATTRIBUTE_CACHE_TAG = 'taxonomy-attributes';
 
-/** A listing, or `null` when there is no published one under that slug. */
+/**
+ * A listing, or `null` when there is no published one under that identifier.
+ *
+ * A **400** is `null` as well as a 404, and that is not laziness: an identifier
+ * the API refuses to parse — too long, the wrong shape — names no listing, and
+ * the page a visitor should get for it is "not found" rather than an error
+ * boundary. Letting it throw would turn a typed URL into a 500-shaped page.
+ */
 export async function business(idOrSlug: string): Promise<ApiBusiness | null> {
   try {
     return await apiFetch<ApiBusiness>({ path: `/businesses/${encodeURIComponent(idOrSlug)}` });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return null;
     throw error;
   }
 }
