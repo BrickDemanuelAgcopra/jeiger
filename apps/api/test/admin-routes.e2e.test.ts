@@ -135,6 +135,10 @@ describe('the admin surface', () => {
     expect(new Set(adminRoutes.map((route) => route.controller))).toEqual(
       new Set([
         'AdminConfigController',
+        // P31 · `CFG-2`: the Audit Logs console reads what every other
+        // controller here writes. `permission.audit.read` had been catalogued
+        // since P13 and gated nothing until this route asked for it.
+        'AdminAuditController',
         'AdminRolesController',
         'AdminEligibilityController',
         'AdminFlagsController',

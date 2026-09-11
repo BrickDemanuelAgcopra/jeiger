@@ -1696,6 +1696,123 @@ export const RoleAssignmentSchema = z
   .strict();
 export type RoleAssignment = z.infer<typeof RoleAssignmentSchema>;
 
+/**
+ * `GET /me/roles` — what the caller holds, and therefore what a console may
+ * draw (`CFG-2`, feature map §38).
+ *
+ * ## Why this exists at all
+ *
+ * `Principal.roles` is assembled per request from `RbacService` and is
+ * deliberately **not** a token claim — a revoked role has to take effect on the
+ * next request rather than when an access token happens to lapse. It is also
+ * not on `AuthenticatedUser`, so until now nothing on the wire could answer
+ * "am I staff?". An admin console cannot render its own gate without that, and
+ * probing an admin route for a 403 answers the narrower question badly: it says
+ * whether you may do *one* thing, not which of sixty permissions you hold.
+ *
+ * ## It needs no privilege, because it is about yourself
+ *
+ * The same posture `GET /me/profile` and `GET /me/mfa` take. A caller learns
+ * their own grants and nothing about anybody else's; `GET /admin/users/:id/roles`
+ * is the route that reads somebody else's and it is gated at
+ * `permission.role.read`.
+ *
+ * ## `permissions` is derived, never stored
+ *
+ * `permissionsForGrants` walks the catalogue, so a permission added to a role
+ * definition tomorrow appears here with no migration — and the Read-only
+ * Auditor, which `rbac.ts` derives as every non-mutating internal permission,
+ * is correct by construction rather than by a list somebody has to maintain.
+ * A console asks "do I hold `permission.config.edit`?" and renders an editor or
+ * a value; it never branches on a role name.
+ */
+export const MyRolesSchema = z
+  .object({
+    /**
+     * Every role key this account holds, at every scope.
+     *
+     * `z.string()` and not `RoleKeySchema`, matching `RoleGrant.role`: a
+     * `user_roles` row can hold a key the catalogue has since dropped, and that
+     * grant confers nothing — `roleDefinition` returns undefined, so it adds no
+     * permission and does not make the account internal. Reporting it is more
+     * useful than omitting it, because "you hold a role that no longer exists"
+     * is the explanation for a console that looks emptier than expected.
+     */
+    roles: z.array(z.string()),
+    /** Every permission those roles grant, de-duplicated. */
+    permissions: z.array(PermissionKeySchema),
+    /**
+     * True when any held role is one of the sixteen internal roles.
+     *
+     * On the wire rather than left to the client, because "is this person
+     * staff" is `roleDefinition(key)?.scope === 'internal'` and a client that
+     * recomputed it would need the whole role catalogue to do so.
+     */
+    internal: z.boolean(),
+    /**
+     * The administrator acting as this account, when the session is an
+     * impersonation (`AUTH-7`); `null` for every ordinary session.
+     *
+     * Here as well as on the principal because it is what the banner renders,
+     * and because an impersonated session reaches no gated route — a console
+     * that did not know would draw controls that always refuse.
+     */
+    impersonatedBy: IdSchema.nullable(),
+  })
+  .strict();
+export type MyRoles = z.infer<typeof MyRolesSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire shapes — `/admin/audit`
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * One `admin_audit` row, as the viewer renders it (`CFG-2`, feature map §38's
+ * "Immutable audit log of every admin action").
+ *
+ * `before` and `after` are the columns the table already carries, and they are
+ * `unknown` rather than a shape: every admin mutation in the platform writes
+ * here — a config value, a flag's targeting, a role grant, a moderation
+ * decision — and they are not one type. The viewer diffs them structurally.
+ *
+ * `actorId` is nullable because a change made by a job rather than a person has
+ * no actor, which is a fact worth keeping rather than papering over with a
+ * synthetic id.
+ */
+export const AuditEntrySchema = z
+  .object({
+    id: IdSchema,
+    actorId: IdSchema.nullable(),
+    action: z.string(),
+    entityType: z.string(),
+    /** Text, not a uuid: a config key and a flag key are both entity ids here. */
+    entityId: z.string(),
+    before: z.unknown(),
+    after: z.unknown(),
+    at: IsoDateTimeSchema,
+  })
+  .strict();
+export type AuditEntry = z.infer<typeof AuditEntrySchema>;
+
+/**
+ * A page of the log, newest first.
+ *
+ * Keyset rather than offset, on `(at, id)`: the table only ever grows at the
+ * head, so an offset into it skips rows as new ones arrive — and an audit log
+ * that silently omits a row while somebody pages through it is the one kind of
+ * log that must not.
+ */
+export const AuditPageSchema = z
+  .object({
+    items: z.array(AuditEntrySchema),
+    /** Opaque. Pass it back as `cursor`; `null` when there is no more. */
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+export type AuditPage = z.infer<typeof AuditPageSchema>;
+
 /** The body of a grant. `scopeId` is required for every scope but `internal`. */
 export const GrantRoleSchema = z
   .object({

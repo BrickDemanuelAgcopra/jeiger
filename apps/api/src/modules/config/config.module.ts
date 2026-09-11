@@ -34,6 +34,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { EligibilityRegistriesModule } from '../entitlement/eligibility-registries.module.js';
 import { AdminConfigController } from './admin-config.controller.js';
+import { AdminAuditController } from './admin-audit.controller.js';
 import { AuditService } from './audit.service.js';
 import { ConfigStore } from './config-store.service.js';
 import { IsConfigKeyConstraint, IsConfigScopeConstraint } from './dto/config.dto.js';
@@ -44,6 +45,7 @@ import { EligibilityRuleRow } from './eligibility/entities/eligibility-rule.enti
 import { AdminAudit } from './entities/admin-audit.entity.js';
 import { ConfigSetting } from './entities/config-setting.entity.js';
 import { AdminRolesController } from './rbac/admin-roles.controller.js';
+import { MeRolesController } from './rbac/me-roles.controller.js';
 import { IsRoleKeyConstraint } from './rbac/dto/rbac.dto.js';
 import { Permission } from './rbac/entities/permission.entity.js';
 import { RolePermission } from './rbac/entities/role-permission.entity.js';
@@ -78,7 +80,16 @@ import { RolesGuard } from './rbac/roles.guard.js';
       EligibilityRuleRow,
     ]),
   ],
-  controllers: [AdminConfigController, AdminRolesController, AdminEligibilityController],
+  controllers: [
+    AdminConfigController,
+    AdminRolesController,
+    AdminEligibilityController,
+    // P31: the two reads the admin console is gated on. `MeRolesController` is
+    // the only route in this module that is not `@AdminOnly()` — it is about
+    // the caller's own grants, which is how a console learns it may not render.
+    MeRolesController,
+    AdminAuditController,
+  ],
   providers: [
     ConfigStore,
     AuditService,

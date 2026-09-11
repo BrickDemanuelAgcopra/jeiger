@@ -12,14 +12,20 @@
  *    `EntityManager`, so the mutation and its audit row are one transaction. A
  *    separate write would leave the two able to disagree, and the case where
  *    they disagree is exactly the case anyone is auditing.
- *  - **There is no other method.** No update, no delete, no bulk write. The
- *    database trigger installed with the table is the actual guarantee; the
+ *  - **There is no other *write* method.** No update, no delete, no bulk write.
+ *    The database trigger installed with the table is the actual guarantee; the
  *    absent methods are so nobody writes code that discovers it at runtime.
+ *
+ * `page()` (P31) is the read half, and the only one: feature map §38 asks for
+ * an "immutable audit log of every admin action" and §40 puts an "Audit Logs"
+ * console in the System section, which needs the rows back. It adds no way to
+ * change them.
  */
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
+import type { AuditEntry, AuditPage } from '@jeiger/contracts';
 
 import { AdminAudit } from './entities/admin-audit.entity.js';
 
@@ -66,4 +72,130 @@ export class AuditService {
     // the only operation the append-only trigger allows anyway.
     await entityManager.save(AdminAudit, row);
   }
+
+  /**
+   * A page of the log, newest first — feature map §40's "Audit Logs" console.
+   *
+   * ## Keyset, not offset
+   *
+   * The cursor is the last row's `(at, id)`. An offset into a table that only
+   * grows at the head skips rows as new ones arrive, and an audit log that
+   * quietly omits a row while somebody pages through it is the one kind of log
+   * that must not. The tuple comparison `(at, id) < ($1, $2)` is also exactly
+   * what `admin_audit_entity_idx` and `admin_audit_actor_idx` are ordered for.
+   *
+   * ## The filters are the two indexes, and nothing else
+   *
+   * `(entity_type, entity_id, at)` and `(actor_id, at)` are the indexes the
+   * table ships with, so those are the questions this answers cheaply: what
+   * happened to this thing, and what has this administrator been doing. A free
+   * text search over `before_json` would be a sequential scan over the one
+   * table nobody may ever truncate.
+   *
+   * `entityId` without `entityType` is refused by the caller's DTO rather than
+   * silently scanned: the index is a prefix, so the id alone does not use it.
+   */
+  async page(query: AuditQuery): Promise<AuditPage> {
+    // One more than asked for, so "is there another page" is answered by the
+    // read rather than by a second count query.
+    const limit = Math.min(Math.max(query.limit ?? DEFAULT_AUDIT_PAGE, 1), MAX_AUDIT_PAGE);
+
+    const builder = this.dataSource
+      .getRepository(AdminAudit)
+      .createQueryBuilder('audit')
+      .orderBy('audit.at', 'DESC')
+      .addOrderBy('audit.id', 'DESC')
+      .take(limit + 1);
+
+    if (query.entityType !== undefined) {
+      builder.andWhere('audit.entity_type = :entityType', { entityType: query.entityType });
+    }
+    if (query.entityId !== undefined) {
+      builder.andWhere('audit.entity_id = :entityId', { entityId: query.entityId });
+    }
+    if (query.actorId !== undefined) {
+      builder.andWhere('audit.actor_id = :actorId', { actorId: query.actorId });
+    }
+    if (query.action !== undefined) {
+      builder.andWhere('audit.action = :action', { action: query.action });
+    }
+
+    const cursor = decodeAuditCursor(query.cursor);
+    if (cursor !== undefined) {
+      // Row-value comparison, so the two columns are one ordering rather than
+      // two `OR`-ed conditions the planner has to unpick.
+      builder.andWhere('(audit.at, audit.id) < (:cursorAt, :cursorId)', {
+        cursorAt: cursor.at,
+        cursorId: cursor.id,
+      });
+    }
+
+    const rows = await builder.getMany();
+    const items = rows.slice(0, limit).map((row) => toAuditEntry(row));
+    const last = rows.length > limit ? items.at(-1) : undefined;
+
+    return {
+      items,
+      nextCursor: last === undefined ? null : encodeAuditCursor({ at: last.at, id: last.id }),
+    };
+  }
+}
+
+/** What the console may ask for. Every field optional; every filter indexed. */
+export interface AuditQuery {
+  readonly entityType?: string | undefined;
+  readonly entityId?: string | undefined;
+  readonly actorId?: string | undefined;
+  readonly action?: string | undefined;
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
+}
+
+/** Rows per page when the caller does not say. */
+export const DEFAULT_AUDIT_PAGE = 50;
+
+/**
+ * The ceiling.
+ *
+ * Not a config row: this is a bound on one query's cost, like the throttle
+ * buckets, rather than a product rule anybody would want to tune per region.
+ */
+export const MAX_AUDIT_PAGE = 200;
+
+function toAuditEntry(row: AdminAudit): AuditEntry {
+  return {
+    id: row.id,
+    actorId: row.actorId,
+    action: row.action,
+    entityType: row.entityType,
+    entityId: row.entityId,
+    before: row.beforeJson,
+    after: row.afterJson,
+    at: row.at.toISOString(),
+  };
+}
+
+/**
+ * The cursor: an instant and an id, base64url.
+ *
+ * Opaque on the wire so its shape stays this module's business, and validated
+ * on the way back in — a malformed one is ignored rather than thrown, because
+ * the worst a bad cursor should do is start the list again.
+ */
+export function encodeAuditCursor(cursor: { at: string; id: string }): string {
+  return Buffer.from(`${cursor.at}|${cursor.id}`, 'utf8').toString('base64url');
+}
+
+export function decodeAuditCursor(raw: string | undefined): { at: Date; id: string } | undefined {
+  if (raw === undefined || raw.length === 0) return undefined;
+
+  const decoded = Buffer.from(raw, 'base64url').toString('utf8');
+  const separator = decoded.lastIndexOf('|');
+  if (separator <= 0) return undefined;
+
+  const at = new Date(decoded.slice(0, separator));
+  const id = decoded.slice(separator + 1);
+  if (Number.isNaN(at.getTime()) || id.length === 0) return undefined;
+
+  return { at, id };
 }

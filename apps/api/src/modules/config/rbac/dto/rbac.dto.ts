@@ -164,5 +164,31 @@ export class RoleAssignmentResponse {
   @ApiProperty({ format: 'date-time' }) grantedAt!: string;
 }
 
+/**
+ * `GET /me/roles` — what the caller holds.
+ *
+ * Flat lists rather than the assignment rows `RoleAssignmentResponse` carries:
+ * a console renders controls from permissions, and the scope each grant came
+ * from is a question the API re-answers on every call rather than one a client
+ * should act on.
+ */
+export class MyRolesResponse {
+  @ApiProperty({ type: [String], description: 'Role keys, de-duplicated across scopes.' })
+  roles!: string[];
+
+  @ApiProperty({ type: [String], description: 'Derived from the role catalogue, never stored.' })
+  permissions!: string[];
+
+  @ApiProperty({ description: 'True when any held role is one of the sixteen internal roles.' })
+  internal!: boolean;
+
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description: 'The administrator acting as this account (AUTH-7); null for an ordinary session.',
+  })
+  impersonatedBy!: string | null;
+}
+
 /** Exported so the permission list can be typed without re-deriving it. */
 export const PERMISSION_KEY_SCHEMA = PermissionKeySchema;

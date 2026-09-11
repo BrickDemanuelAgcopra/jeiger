@@ -234,6 +234,118 @@ describe('config and admin_audit', () => {
     });
   });
 
+  /*
+   * -------------------------------------------------------------------------
+   * P31 · the Audit Logs console's read
+   * -------------------------------------------------------------------------
+   */
+
+  describe('AuditService.page against real rows', () => {
+    let store: ConfigStore;
+    let audit: AuditService;
+
+    beforeEach(() => {
+      audit = new AuditService(dataSource);
+      store = new ConfigStore(
+        dataSource.getRepository(ConfigSetting),
+        dataSource,
+        new MemoryCache(),
+        audit,
+      );
+    });
+
+    it('returns the row a config edit wrote, with both sides of the diff', async () => {
+      /*
+       * P31's acceptance criterion — "edit config with audit diff visible" —
+       * end to end through the two services that make it true: the write joins
+       * the change's transaction, and the read gives the console the before and
+       * the after it renders.
+       */
+      await store.set('rps.best_of', 'region:GB', 5, ACTOR_ID);
+      await store.set('rps.best_of', 'region:GB', 7, ACTOR_ID);
+
+      const page = await audit.page({ entityType: 'config', entityId: 'rps.best_of@region:GB' });
+
+      expect(page.items).toHaveLength(2);
+      // Newest first, so the console's top row is the change just made.
+      expect(page.items[0]).toMatchObject({
+        action: 'config.set',
+        entityType: 'config',
+        entityId: 'rps.best_of@region:GB',
+        actorId: ACTOR_ID,
+        before: 5,
+        after: 7,
+      });
+      // And the first write, whose `before` is null because nothing was set.
+      expect(page.items[1]).toMatchObject({ before: null, after: 5 });
+      expect(page.nextCursor).toBeNull();
+    });
+
+    it('pages by keyset without skipping a row when the log grows underneath', async () => {
+      /*
+       * The reason this is keyset and not offset. Three rows are written, one
+       * page of two is read, a fourth row arrives at the head, and the second
+       * page still returns the third row — an offset of 2 would have returned
+       * the second one again and lost the third.
+       */
+      // Odd values, because `rps.best_of` refuses an even one — "best_of must
+      // be odd so a match cannot draw".
+      await store.set('rps.best_of', 'region:GB', 1, ACTOR_ID);
+      await store.set('rps.best_of', 'region:GB', 3, ACTOR_ID);
+      await store.set('rps.best_of', 'region:GB', 5, ACTOR_ID);
+
+      const first = await audit.page({ entityType: 'config', limit: 2 });
+      expect(first.items.map((item) => item.after)).toEqual([5, 3]);
+      expect(first.nextCursor).not.toBeNull();
+
+      // A new row arrives at the head between the two reads.
+      await store.set('rps.best_of', 'region:GB', 7, ACTOR_ID);
+
+      const second = await audit.page({
+        entityType: 'config',
+        limit: 2,
+        cursor: first.nextCursor ?? undefined,
+      });
+      expect(second.items.map((item) => item.after)).toEqual([1]);
+    });
+
+    it('filters by actor, which is the other index the table carries', async () => {
+      const other = '99999999-9999-4999-8999-999999999999';
+      await store.set('rps.best_of', 'region:GB', 5, ACTOR_ID);
+      await store.set('rps.best_of', 'region:US', 7, other);
+
+      const mine = await audit.page({ actorId: ACTOR_ID });
+      expect(mine.items).toHaveLength(1);
+      expect(mine.items[0]?.entityId).toBe('rps.best_of@region:GB');
+    });
+
+    it('reads back a row whose diff is an object, not a scalar', async () => {
+      // A flag's targeting and a role grant land in the same two columns as a
+      // config number, and the reader knows none of their shapes.
+      await audit.record({
+        actorId: ACTOR_ID,
+        action: 'flag.update',
+        entityType: 'feature_flag',
+        entityId: 'masonry_home_v2',
+        before: { state: 'disabled', targeting: {} },
+        after: { state: 'rollout', targeting: { countries: ['GB'] } },
+      });
+
+      const page = await audit.page({ entityType: 'feature_flag' });
+
+      expect(page.items[0]?.before).toEqual({ state: 'disabled', targeting: {} });
+      expect(page.items[0]?.after).toEqual({
+        state: 'rollout',
+        targeting: { countries: ['GB'] },
+      });
+    });
+
+    it('answers an empty page rather than failing when nothing matches', async () => {
+      const page = await audit.page({ entityType: 'nothing_writes_this' });
+      expect(page).toEqual({ items: [], nextCursor: null });
+    });
+  });
+
   describe('ConfigStore against real rows', () => {
     let store: ConfigStore;
     let cache: MemoryCache;

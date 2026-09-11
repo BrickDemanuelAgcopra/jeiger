@@ -117,9 +117,19 @@ describe('AuditService.record', () => {
   });
 
   it('exposes no way to change or remove a row', () => {
-    // The trigger is the guarantee; the absent methods are so nobody writes
-    // code that discovers it at runtime.
+    /*
+     * The whole surface, enumerated rather than a search for forbidden verbs —
+     * so *any* addition fails here and has to be justified in the diff.
+     *
+     * `page` is P31's, and it is a read: feature map §40 puts an Audit Logs
+     * console in the System section and a log nobody can read is not one. The
+     * database trigger is the actual guarantee against a write; these absent
+     * methods are so nobody writes code that discovers it at runtime.
+     *
+     * If this fails, the question to answer is whether the new method *mutates*.
+     * If it does, it does not belong on this service at all.
+     */
     const methods = Object.getOwnPropertyNames(AuditService.prototype);
-    expect(methods.toSorted()).toEqual(['constructor', 'record']);
+    expect(methods.toSorted()).toEqual(['constructor', 'page', 'record']);
   });
 });
