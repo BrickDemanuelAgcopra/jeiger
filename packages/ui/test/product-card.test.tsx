@@ -1,0 +1,163 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { FeedProduct } from '@jeiger/contracts';
+import type { ComponentProps } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ProductCard } from '../src/components/product-card.js';
+
+/**
+ * `HOME-2` and `HOME-3`, as behaviour rather than as markup.
+ *
+ * The story snapshot already covers what the card *renders*. This covers what
+ * it *decides*, which is the part that would otherwise be a plan conditional in
+ * a component — the thing CLAUDE.md forbids outright:
+ *
+ * - an action the caller marked `hide` is **absent**, not disabled;
+ * - an action marked `upgrade` is present, marked, and still fires `onAction`,
+ *   so the caller can show the upgrade path it knows about;
+ * - the Create Event submenu disappears when neither kind is available, rather
+ *   than opening onto an empty list;
+ * - every action carries an accessible name, which is P29's acceptance
+ *   criterion ("every card action has an aria-label");
+ * - the title is a link when the caller gives an `href`, and a button when it
+ *   does not — a card in a picker that navigates nowhere must not be a link
+ *   to `#`.
+ */
+
+const product: FeedProduct = {
+  id: 'p1',
+  name: 'Cedar hand plane',
+  business: 'Bramble & Oak',
+  priceMinor: 12_500,
+  currency: 'GBP',
+  aspect: 1.25,
+};
+
+function renderCard(props: Partial<ComponentProps<typeof ProductCard>> = {}) {
+  return render(<ProductCard product={product} revealed tilt={false} {...props} />);
+}
+
+/**
+ * Stand-in for `next/link`.
+ *
+ * `apps/web` passes the real one so the feed soft-navigates; the package may
+ * not depend on a framework, so the component arrives as a prop.
+ */
+function FrameworkLink({ href, children, ...rest }: ComponentProps<'a'>) {
+  return (
+    <a data-testid="framework-link" href={href} {...rest}>
+      {children}
+    </a>
+  );
+}
+
+/** Open the meatball menu and wait for its items. */
+async function openMenu(): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: /more actions for/iu }));
+}
+
+describe('the overlay icons', () => {
+  it('names Share and Visit Site after the thing they act on', () => {
+    renderCard();
+
+    // Not "Share" — twenty cards would give twenty identical names, and a
+    // screen-reader user listing the buttons would see no difference between
+    // them (WCAG 2.4.6).
+    expect(screen.getByRole('button', { name: 'Share Cedar hand plane' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Visit Bramble & Oak's site" })).toBeInTheDocument();
+  });
+
+  it('removes one the caller hid', () => {
+    renderCard({ available: { visit: 'hide' } });
+
+    expect(screen.getByRole('button', { name: /^Share/u })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Visit/u })).not.toBeInTheDocument();
+  });
+});
+
+describe('the meatball menu', () => {
+  it('offers all of HOME-3 when nothing is gated', async () => {
+    renderCard();
+    await openMenu();
+
+    // Like and Wishlist are checkbox items — they reflect server state — while
+    // the rest are plain items. Asserted by their real roles rather than by a
+    // generic text query, because the role is the part that tells a screen
+    // reader "this one is a toggle".
+    for (const name of [/^Like$/u, /^Wishlist$/u]) {
+      expect(screen.getByRole('menuitemcheckbox', { name })).toBeInTheDocument();
+    }
+    for (const name of [/^Rate$/u, /^Gift this$/u, /^Create Event$/u]) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('omits Gift this entirely when the caller resolved it to hide', async () => {
+    // `gift_this` off, or `can('gift.send')` denied on a flag. Either way the
+    // entry is absent rather than disabled — a disabled control with no
+    // explanation advertises an unreleased feature.
+    renderCard({ available: { gift: 'hide' } });
+    await openMenu();
+
+    expect(screen.queryByRole('menuitem', { name: /gift this/iu })).not.toBeInTheDocument();
+  });
+
+  it('keeps an upgrade entry selectable and marks it', async () => {
+    const onAction = vi.fn();
+    renderCard({ available: { gift: 'upgrade' }, upgradeLabel: 'Upgrade', onAction });
+    await openMenu();
+
+    const entry = screen.getByRole('menuitem', { name: /gift this/iu });
+    expect(entry).toHaveTextContent('Upgrade');
+
+    await userEvent.click(entry);
+    expect(onAction).toHaveBeenCalledWith('gift', product);
+  });
+
+  it('drops the Create Event submenu when neither kind is available', async () => {
+    renderCard({
+      available: { 'create-meetup-event': 'hide', 'create-date-event': 'hide' },
+    });
+    await openMenu();
+
+    expect(screen.queryByRole('menuitem', { name: /create event/iu })).not.toBeInTheDocument();
+  });
+
+  it('keeps the submenu when only one kind is available', async () => {
+    renderCard({ available: { 'create-date-event': 'hide' } });
+    await openMenu();
+
+    await userEvent.click(screen.getByRole('menuitem', { name: /create event/iu }));
+
+    expect(await screen.findByRole('menuitem', { name: /meetup event/iu })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /date event/iu })).not.toBeInTheDocument();
+  });
+});
+
+describe('the title', () => {
+  it('is a button when there is nowhere to go', () => {
+    const onAction = vi.fn();
+    renderCard({ onAction });
+
+    const title = screen.getByRole('button', { name: product.name });
+    expect(title).toHaveAttribute('type', 'button');
+  });
+
+  it('is a link when the caller gives an href, and still reports the action', async () => {
+    const onAction = vi.fn();
+    renderCard({ href: '/biz/bramble-oak/products#cedar-hand-plane', onAction });
+
+    const title = screen.getByRole('link', { name: product.name });
+    expect(title).toHaveAttribute('href', '/biz/bramble-oak/products#cedar-hand-plane');
+
+    await userEvent.click(title);
+    expect(onAction).toHaveBeenCalledWith('open', product);
+  });
+
+  it('renders through a caller-supplied link component', () => {
+    renderCard({ href: '/somewhere', linkComponent: FrameworkLink });
+
+    expect(screen.getByTestId('framework-link')).toHaveAccessibleName(product.name);
+  });
+});

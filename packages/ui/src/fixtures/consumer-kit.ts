@@ -217,6 +217,53 @@ export const venues: readonly BusinessSummary[] = [
   },
 ];
 
+/**
+ * `BIZ-6`'s result card in full — rating, price, distance, open/closed, a
+ * sponsored label, badges and a snippet.
+ *
+ * Separate from `venues`, which is the *venue picker*'s shape (capacity and
+ * hire fee). A search result and a venue candidate are two different reads of
+ * the same listing and a fixture that tried to be both would be neither.
+ */
+export const searchResults: readonly BusinessSummary[] = [
+  {
+    id: 's1',
+    name: 'Kōya Izakaya',
+    category: 'Izakaya',
+    distance: '0.8 km',
+    rating: 4.6,
+    reviewCount: 218,
+    priceLevel: 2,
+    openState: { state: 'open', label: 'Closes 23:00' },
+    sponsored: true,
+    badges: ['claimed', 'verified'],
+    snippet: 'Charcoal grill and a short, changing sake list.',
+  },
+  {
+    id: 's2',
+    name: 'Cellar 42',
+    category: 'Wine bar',
+    distance: '1.2 km',
+    rating: 4.4,
+    reviewCount: 96,
+    priceLevel: 3,
+    openState: { state: 'closed', label: 'Opens 17:00' },
+    badges: ['hot_and_new'],
+  },
+  {
+    id: 's3',
+    name: 'The Long Room',
+    category: 'Pub',
+    distance: '2.0 km',
+    // Below `review.min_reviews_for_display`: the aggregate is withheld and the
+    // count beside it is still the honest number. `REV-1`.
+    rating: null,
+    reviewCount: 2,
+    priceLevel: 1,
+    openState: { state: 'closed_permanently' },
+  },
+];
+
 export interface FixturePerson {
   id: string;
   name: string;

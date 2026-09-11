@@ -6,7 +6,8 @@ import { FilterBar } from '../components/filter-bar.js';
 import { MasonryGrid } from '../components/masonry-grid.js';
 import { ProductCard, type ProductCardAction } from '../components/product-card.js';
 import { SearchBar } from '../components/search-bar.js';
-import { filters, products, venues } from '../fixtures/consumer-kit.js';
+import { RatingStars } from '../components/rating-stars.js';
+import { filters, products, searchResults, venues } from '../fixtures/consumer-kit.js';
 
 /**
  * The home feed surfaces (feature map §5 Search, §6 Masonry, §9 Business
@@ -107,6 +108,93 @@ export const BusinessResults: Story = {
           }
         />
       ))}
+    </div>
+  ),
+};
+
+/**
+ * `BIZ-6`: "result cards with rating, price, distance, open/closed, sponsored
+ * label, badges, AI snippet, media".
+ *
+ * The third row is the one worth looking at: a listing below
+ * `review.min_reviews_for_display` shows **no** star rating and an honest review
+ * count, and a permanently closed listing says so rather than saying "Closed"
+ * and sending somebody to a locked door tomorrow.
+ */
+export const SearchResultCards: Story = {
+  render: () => (
+    <div className="grid max-w-160 gap-3">
+      {searchResults.map((result) => (
+        <BusinessCard key={result.id} business={result} href={`/biz/${result.id}`} />
+      ))}
+    </div>
+  ),
+};
+
+/**
+ * `HOME-3`'s menu, resolved per viewer.
+ *
+ * The same card three times with three different `available` maps — which is
+ * how one masonry page renders nine actions with nine different answers from
+ * `MasonryPageSchema.actions`. Nothing here branches on a plan: these are
+ * `GateOutcome`s the caller resolved.
+ */
+export const CardActionAvailability: Story = {
+  render: () => (
+    <div className="grid gap-6">
+      {(
+        [
+          ['everything allowed', undefined],
+          [
+            'gift_this off, Date Events need an upgrade',
+            { gift: 'hide', 'create-date-event': 'upgrade' },
+          ],
+          [
+            'signed out — no account actions at all',
+            {
+              like: 'hide',
+              wishlist: 'hide',
+              rate: 'hide',
+              gift: 'hide',
+              'create-meetup-event': 'hide',
+              'create-date-event': 'hide',
+            },
+          ],
+        ] as const
+      ).map(([label, available]) => (
+        <div key={label} className="grid gap-2">
+          <code className="type-label text-foreground-subtle">{label}</code>
+          <MasonryGrid columns={1} className="max-w-70">
+            <ProductCard
+              product={products[0]!}
+              revealed
+              tilt={false}
+              href="/biz/koya/products#p1"
+              {...(available === undefined ? {} : { available })}
+            />
+          </MasonryGrid>
+        </div>
+      ))}
+    </div>
+  ),
+};
+
+/**
+ * The rating row on its own (feature map §16).
+ *
+ * A half star is drawn by clipping rather than by a second glyph, so `4.6`
+ * looks like `4.6` instead of rounding to a `5` that disagrees with the number
+ * printed beside it. `null` is "not enough reviews yet", which is not zero.
+ */
+export const Ratings: Story = {
+  render: () => (
+    <div className="grid gap-2">
+      <RatingStars value={5} count={1204} />
+      <RatingStars value={4.6} count={218} />
+      <RatingStars value={2.3} count={11} />
+      <RatingStars value={0} count={4} />
+      <RatingStars value={null} count={2} />
+      <RatingStars value={null} />
     </div>
   ),
 };

@@ -6,6 +6,21 @@ import { formatMoneyCompact } from '../lib/money.js';
 import { Badge } from './badge.js';
 import { Card } from './card.js';
 import { Icon } from './icon.js';
+import { RatingStars } from './rating-stars.js';
+
+/**
+ * The open/closed state a card shows, as the search index can answer it
+ * (`SearchOpenStateSchema`, `BIZ-6`).
+ *
+ * `label` is already formatted and already localised — "Closes 23:00" is a time
+ * in the *listing's* timezone, not the viewer's, and a component has no way to
+ * know which zone an instant should be rendered in. `lib/server/business.ts` in
+ * `apps/web` formats it; this renders it.
+ */
+export interface BusinessOpenState {
+  state: 'open' | 'closed' | 'closed_temporarily' | 'closed_permanently';
+  label?: string;
+}
 
 export interface BusinessSummary {
   id: string;
@@ -20,11 +35,27 @@ export interface BusinessSummary {
   /** Venue hire fee in minor units. `0` renders "No fee". */
   venueFeeMinor?: number;
   currency?: string;
-  /** 0–5, one decimal. */
-  rating?: number;
+  /** 0–5, one decimal. `null` is "not enough reviews to show one" — see `RatingStars`. */
+  rating?: number | null;
   reviewCount?: number;
   /** Can host an event (feature map §9, §11). */
   venueCapable?: boolean;
+
+  /* --- `BIZ-6`'s remaining card fields ----------------------------------- */
+
+  /** 1–4, rendered as `$`…`$$$$`. */
+  priceLevel?: 1 | 2 | 3 | 4;
+  openState?: BusinessOpenState;
+  /** `SRCH-5`: a pinned result says so, and nothing else does. */
+  sponsored?: boolean;
+  /** `computeBusinessBadges` output — claimed, verified, licensed, hot & new. */
+  badges?: readonly string[];
+  /**
+   * `BIZ-6`'s "AI snippet". Today it is the matched fragments OpenSearch
+   * returns; `AI-1`/P84 replaces the contents of this field rather than adding
+   * a second one, which is why it is one string and not a union.
+   */
+  snippet?: string;
 }
 
 export interface BusinessCardProps {
@@ -76,11 +107,19 @@ export function BusinessCard({
     rating,
     reviewCount,
     venueCapable,
+    priceLevel,
+    openState,
+    sponsored,
+    badges,
+    snippet,
   } = business;
 
-  const meta = [category, capacity === undefined ? null : `capacity ${capacity}`, distance].filter(
-    Boolean,
-  );
+  const meta = [
+    category,
+    priceLevel === undefined ? null : '$'.repeat(priceLevel),
+    capacity === undefined ? null : `capacity ${capacity}`,
+    distance,
+  ].filter(Boolean);
 
   return (
     <Card
@@ -126,16 +165,39 @@ export function BusinessCard({
         </Heading>
         <p className="type-caption truncate text-foreground-muted">{meta.join(' · ')}</p>
         {rating === undefined ? null : (
-          <p className="type-caption mt-1 flex items-center gap-1 text-foreground-muted">
-            <Icon name="star" className="size-3.5 text-brand" />
-            <span aria-hidden="true">{rating.toFixed(1)}</span>
-            <span className="sr-only">{rating.toFixed(1)} out of 5</span>
-            {reviewCount === undefined ? null : <span>({reviewCount})</span>}
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <RatingStars
+              value={rating}
+              size="sm"
+              {...(reviewCount === undefined ? {} : { count: reviewCount })}
+            />
+            {openState === undefined ? null : <OpenBadge open={openState} />}
           </p>
+        )}
+        {snippet === undefined ? null : (
+          // `line-clamp-2`, because a highlighted fragment is arbitrary length
+          // and a result list whose rows differ in height is a list nobody can
+          // scan. The full text is on the detail page.
+          <p className="type-caption mt-1 line-clamp-2 text-foreground-muted">{snippet}</p>
         )}
       </div>
 
       <div className="z-10 flex shrink-0 items-center gap-2.5">
+        {/*
+          `SRCH-5`: "Sponsored/featured results with clear labeling". First in
+          the trailing group and never abbreviated — a paid placement that a
+          reader has to work out is not labelled.
+        */}
+        {sponsored ? (
+          <Badge tone="glass" mono size="sm">
+            Sponsored
+          </Badge>
+        ) : null}
+        {(badges ?? []).map((badge) => (
+          <Badge key={badge} tone="solid" mono size="sm">
+            {badge.replaceAll('_', ' ')}
+          </Badge>
+        ))}
         {venueCapable ? (
           <Badge tone="uv" mono size="sm">
             venue
@@ -152,5 +214,39 @@ export function BusinessCard({
         {actions}
       </div>
     </Card>
+  );
+}
+
+/**
+ * Open, closed, or closed for good (`BIZ-6`).
+ *
+ * Never colour alone — the word is always there (WCAG 1.4.1) — and the
+ * permanent case is deliberately distinguished from the ordinary one, because
+ * "Closed" on a listing that has shut down for good sends somebody to a locked
+ * door tomorrow.
+ */
+function OpenBadge({ open }: { open: BusinessOpenState }) {
+  const word =
+    open.state === 'open'
+      ? 'Open'
+      : open.state === 'closed_permanently'
+        ? 'Permanently closed'
+        : open.state === 'closed_temporarily'
+          ? 'Temporarily closed'
+          : 'Closed';
+
+  return (
+    <span
+      data-slot="open-state"
+      data-state={open.state}
+      className={cn(
+        'type-caption inline-flex items-center gap-1',
+        open.state === 'open' ? 'text-success' : 'text-foreground-muted',
+      )}
+    >
+      <Icon name="clock" className="size-3.5" />
+      {word}
+      {open.label === undefined ? null : <span className="text-foreground-subtle">{open.label}</span>}
+    </span>
   );
 }

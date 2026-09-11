@@ -1,8 +1,15 @@
 'use client';
 
-import type { FeedProduct, ProductCardAction } from '@jeiger/contracts';
+import type { FeedProduct, GateOutcome, ProductCardAction } from '@jeiger/contracts';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useCallback,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ElementType,
+  type ReactNode,
+} from 'react';
 import { cn } from '../lib/cn.js';
 import { formatMoney } from '../lib/money.js';
 import { Badge } from './badge.js';
@@ -17,9 +24,50 @@ import { IconButton } from './icon-button.js';
  */
 export type { FeedProduct, ProductCardAction };
 
+/**
+ * Which of the card's actions this viewer may perform.
+ *
+ * `GateOutcome` from `@jeiger/contracts`, so the map the API already sends on
+ * every masonry page (`MasonryPageSchema.actions`, resolved once per page
+ * rather than once per card) drops straight in after `gateOutcome`. An action
+ * absent from the map renders normally — the ungated ones (`open`, `share`,
+ * `visit`, `like`, `wishlist`, `rate`) have no entry to look up, and a card
+ * that hard-coded which entries have a gate is the branch that goes stale the
+ * day one gains one.
+ *
+ * | Outcome | What the card does |
+ * | --- | --- |
+ * | `allow` / absent | renders the entry |
+ * | `upgrade` | renders it, marked, and still fires `onAction` |
+ * | `hide` | renders nothing |
+ *
+ * The card decides none of this. It is the `<Gate>` split, expressed as data
+ * so one menu can hold nine entries with nine different answers.
+ */
+export type ProductCardAvailability = Partial<Record<ProductCardAction, GateOutcome>>;
+
 export interface ProductCardProps {
   product: FeedProduct;
   onAction?: (action: ProductCardAction, product: FeedProduct) => void;
+  /**
+   * Where the card's title links. Given one, the title is an anchor rather than
+   * a button — so the card is a real link: middle-clickable, copyable, and
+   * crawlable on a public feed. The `BusinessCard` arrangement.
+   */
+  href?: string;
+  /**
+   * What that anchor renders as. Defaults to `'a'`; `apps/web` passes
+   * `next/link` so the feed soft-navigates and keeps its scroll position.
+   *
+   * A prop rather than an import, because this package may not depend on a
+   * framework — `apps/mobile` renders the native card and `apps/admin` renders
+   * this one under a different router.
+   */
+  linkComponent?: ElementType;
+  /** See {@link ProductCardAvailability}. Absent means every action renders. */
+  available?: ProductCardAvailability;
+  /** Suffix for an entry the viewer would have to upgrade for, e.g. `Upgrade`. */
+  upgradeLabel?: string;
   /** Reflected on the Like item, so the card can show server state. */
   liked?: boolean;
   /** Reflected on the Wishlist item. */
@@ -77,6 +125,10 @@ export interface ProductCardProps {
 export function ProductCard({
   product,
   onAction,
+  href,
+  linkComponent,
+  available,
+  upgradeLabel = 'Upgrade',
   liked,
   wishlisted,
   revealed,
@@ -86,6 +138,12 @@ export function ProductCard({
   children,
 }: ProductCardProps) {
   const Heading = `h${headingLevel}` as const;
+  const Link: ElementType = linkComponent ?? 'a';
+
+  /** `hide` removes the entry; anything else renders it. */
+  const shows = (action: ProductCardAction): boolean => available?.[action] !== 'hide';
+  /** `upgrade` renders the entry with a marker and still fires `onAction`. */
+  const upgrades = (action: ProductCardAction): boolean => available?.[action] === 'upgrade';
   const [menuOpen, setMenuOpen] = useState(false);
   const [tiltVars, setTiltVars] = useState<CSSProperties>({});
   const cardRef = useRef<HTMLDivElement>(null);
@@ -112,6 +170,11 @@ export function ProductCard({
   const shown = revealed || menuOpen;
   const price = formatMoney(product.priceMinor, product.currency);
   const marker = product.sponsored ? 'Sponsored' : product.featured ? 'Featured' : null;
+  const createEvent = shows('create-meetup-event') || shows('create-date-event');
+  const titleClassName = cn(
+    'jg-stretched line-clamp-2 text-left',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+  );
 
   return (
     <article
@@ -177,22 +240,26 @@ export function ProductCard({
               'motion-reduce:transition-none',
             )}
           >
-            <IconButton
-              label={`Share ${product.name}`}
-              variant="glass"
-              size="sm"
-              onClick={fire('share')}
-            >
-              <Icon name="share" />
-            </IconButton>
-            <IconButton
-              label={`Visit ${product.business}'s site`}
-              variant="glass"
-              size="sm"
-              onClick={fire('visit')}
-            >
-              <Icon name="external-link" />
-            </IconButton>
+            {shows('share') ? (
+              <IconButton
+                label={`Share ${product.name}`}
+                variant="glass"
+                size="sm"
+                onClick={fire('share')}
+              >
+                <Icon name="share" />
+              </IconButton>
+            ) : null}
+            {shows('visit') ? (
+              <IconButton
+                label={`Visit ${product.business}'s site`}
+                variant="glass"
+                size="sm"
+                onClick={fire('visit')}
+              >
+                <Icon name="external-link" />
+              </IconButton>
+            ) : null}
 
             <DropdownMenu.Root open={menuOpen} onOpenChange={setMenuOpen}>
               <DropdownMenu.Trigger asChild>
@@ -212,58 +279,87 @@ export function ProductCard({
                   className="jg-menu"
                   onCloseAutoFocus={(event) => event.preventDefault()}
                 >
-                  <DropdownMenu.CheckboxItem
-                    checked={liked ?? false}
-                    onSelect={fire('like')}
-                    className="jg-menu-item"
-                  >
-                    <Icon name="heart" className="size-4" />
-                    {liked ? 'Liked' : 'Like'}
-                  </DropdownMenu.CheckboxItem>
-                  <DropdownMenu.CheckboxItem
-                    checked={wishlisted ?? false}
-                    onSelect={fire('wishlist')}
-                    className="jg-menu-item"
-                  >
-                    <Icon name="bookmark" className="size-4" />
-                    {wishlisted ? 'Wishlisted' : 'Wishlist'}
-                  </DropdownMenu.CheckboxItem>
-                  <DropdownMenu.Item onSelect={fire('rate')} className="jg-menu-item">
-                    <Icon name="star" className="size-4" />
-                    Rate
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item onSelect={fire('gift')} className="jg-menu-item">
-                    <Icon name="gift" className="size-4" />
-                    Gift this
-                  </DropdownMenu.Item>
+                  {shows('like') ? (
+                    <DropdownMenu.CheckboxItem
+                      checked={liked ?? false}
+                      onSelect={fire('like')}
+                      className="jg-menu-item"
+                    >
+                      <Icon name="heart" className="size-4" />
+                      {liked ? 'Liked' : 'Like'}
+                      {upgrades('like') ? <UpgradeMark label={upgradeLabel} /> : null}
+                    </DropdownMenu.CheckboxItem>
+                  ) : null}
+                  {shows('wishlist') ? (
+                    <DropdownMenu.CheckboxItem
+                      checked={wishlisted ?? false}
+                      onSelect={fire('wishlist')}
+                      className="jg-menu-item"
+                    >
+                      <Icon name="bookmark" className="size-4" />
+                      {wishlisted ? 'Wishlisted' : 'Wishlist'}
+                      {upgrades('wishlist') ? <UpgradeMark label={upgradeLabel} /> : null}
+                    </DropdownMenu.CheckboxItem>
+                  ) : null}
+                  {shows('rate') ? (
+                    <DropdownMenu.Item onSelect={fire('rate')} className="jg-menu-item">
+                      <Icon name="star" className="size-4" />
+                      Rate
+                      {upgrades('rate') ? <UpgradeMark label={upgradeLabel} /> : null}
+                    </DropdownMenu.Item>
+                  ) : null}
+                  {/* `HOME-5`'s Gift this. Gated twice — the `gift_this` flag
+                      and `can('gift.send')` — and both arrive here already
+                      resolved, as one `hide` or `upgrade`. */}
+                  {shows('gift') ? (
+                    <DropdownMenu.Item onSelect={fire('gift')} className="jg-menu-item">
+                      <Icon name="gift" className="size-4" />
+                      Gift this
+                      {upgrades('gift') ? <UpgradeMark label={upgradeLabel} /> : null}
+                    </DropdownMenu.Item>
+                  ) : null}
 
-                  <DropdownMenu.Separator className="jg-menu-separator" />
+                  {createEvent ? <DropdownMenu.Separator className="jg-menu-separator" /> : null}
 
-                  <DropdownMenu.Sub>
-                    <DropdownMenu.SubTrigger className="jg-menu-item">
-                      <Icon name="calendar-plus" className="size-4" />
-                      Create Event
-                      <Icon name="chevron-down" className="ml-auto size-4 -rotate-90" />
-                    </DropdownMenu.SubTrigger>
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.SubContent sideOffset={4} className="jg-menu">
-                        <DropdownMenu.Item
-                          onSelect={fire('create-meetup-event')}
-                          className="jg-menu-item"
-                        >
-                          <Icon name="users" className="size-4" />
-                          Meetup Event
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item
-                          onSelect={fire('create-date-event')}
-                          className="jg-menu-item text-uv"
-                        >
-                          <Icon name="calendar-heart" className="size-4" />
-                          Date Event
-                        </DropdownMenu.Item>
-                      </DropdownMenu.SubContent>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu.Sub>
+                  {/* The submenu disappears entirely when neither kind of event
+                      is available, rather than opening onto nothing. */}
+                  {createEvent ? (
+                    <DropdownMenu.Sub>
+                      <DropdownMenu.SubTrigger className="jg-menu-item">
+                        <Icon name="calendar-plus" className="size-4" />
+                        Create Event
+                        <Icon name="chevron-down" className="ml-auto size-4 -rotate-90" />
+                      </DropdownMenu.SubTrigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.SubContent sideOffset={4} className="jg-menu">
+                          {shows('create-meetup-event') ? (
+                            <DropdownMenu.Item
+                              onSelect={fire('create-meetup-event')}
+                              className="jg-menu-item"
+                            >
+                              <Icon name="users" className="size-4" />
+                              Meetup Event
+                              {upgrades('create-meetup-event') ? (
+                                <UpgradeMark label={upgradeLabel} />
+                              ) : null}
+                            </DropdownMenu.Item>
+                          ) : null}
+                          {shows('create-date-event') ? (
+                            <DropdownMenu.Item
+                              onSelect={fire('create-date-event')}
+                              className="jg-menu-item text-uv"
+                            >
+                              <Icon name="calendar-heart" className="size-4" />
+                              Date Event
+                              {upgrades('create-date-event') ? (
+                                <UpgradeMark label={upgradeLabel} />
+                              ) : null}
+                            </DropdownMenu.Item>
+                          ) : null}
+                        </DropdownMenu.SubContent>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Sub>
+                  ) : null}
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
@@ -272,19 +368,24 @@ export function ProductCard({
           <div className="absolute right-3.5 bottom-3 left-3.5 flex items-end justify-between gap-2.5">
             <div className="min-w-0">
               <Heading className="type-body-sm font-display font-semibold tracking-tight">
-                <button
-                  type="button"
-                  onClick={fire('open')}
-                  // The overlay makes the whole card clickable while keeping a
-                  // single, well-named entry in the tab order. `z-10` puts it
-                  // under the action buttons at `z-20`, which must stay clickable.
-                  className={cn(
-                    'jg-stretched line-clamp-2 text-left',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-                  )}
-                >
-                  {product.name}
-                </button>
+                {/*
+                  The overlay makes the whole card clickable while keeping a
+                  single, well-named entry in the tab order. `z-10` puts it
+                  under the action buttons at `z-20`, which must stay clickable.
+
+                  An anchor when the caller gave an `href`, so the feed is a
+                  page of real links; a button otherwise, so a card in a picker
+                  that navigates nowhere is not a link to `#`.
+                */}
+                {href === undefined ? (
+                  <button type="button" onClick={fire('open')} className={titleClassName}>
+                    {product.name}
+                  </button>
+                ) : (
+                  <Link href={href} onClick={fire('open')} className={titleClassName}>
+                    {product.name}
+                  </Link>
+                )}
               </Heading>
               <p className="type-caption truncate text-regolith-800/80">{product.business}</p>
             </div>
@@ -294,4 +395,16 @@ export function ProductCard({
       </div>
     </article>
   );
+}
+
+/**
+ * The marker on a menu entry the viewer would have to upgrade for.
+ *
+ * Text rather than a colour, and inside the entry rather than replacing it: the
+ * entry stays selectable and `onAction` still fires, so the caller shows the
+ * upgrade path it knows about. A disabled entry with no explanation is the
+ * thing `gateOutcome`'s three-way split exists to avoid.
+ */
+function UpgradeMark({ label }: { label: string }) {
+  return <span className="type-caption ml-auto pl-3 text-foreground-muted">{label}</span>;
 }

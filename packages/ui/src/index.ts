@@ -146,14 +146,17 @@ export {
   ProductCard,
   type FeedProduct,
   type ProductCardAction,
+  type ProductCardAvailability,
   type ProductCardProps,
 } from './components/product-card.js';
+export { RatingStars, type RatingStarsProps } from './components/rating-stars.js';
 export { AppHeader, type AppHeaderProps, type NavItem } from './components/app-header.js';
 export { SearchBar, type SearchBarProps } from './components/search-bar.js';
 export { FilterBar, type FilterBarProps, type FilterOption } from './components/filter-bar.js';
 export {
   BusinessCard,
   type BusinessCardProps,
+  type BusinessOpenState,
   type BusinessSummary,
 } from './components/business-card.js';
 

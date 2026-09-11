@@ -31,6 +31,7 @@ export * from './geo.js';
 export * from './taxonomy.js';
 export * from './business-hours.js';
 export * from './business.js';
+export * from './business-actions.js';
 export * from './product.js';
 export * from './feed.js';
 export * from './search.js';
