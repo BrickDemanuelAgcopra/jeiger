@@ -1,0 +1,155 @@
+{
+  "app": {
+    "name": "JEIGER",
+    "skipToContent": "Skip to main content",
+    "mainLandmark": "Main content",
+    "loading": "Loading…"
+  },
+  "nav": {
+    "home": "Home",
+    "search": "Search",
+    "events": "Events",
+    "messages": "Messages",
+    "settings": "Settings",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "register": "Create account",
+    "account": "Account menu"
+  },
+  "home": {
+    "title": "Discover what's around you",
+    "subtitle": "Local businesses, group events and the people going to them.",
+    "signedOutCta": "Create an account to save products and join events.",
+    "feedComingSoon": "The product feed arrives with the next release.",
+    "feedComingSoonDetail": "This shell is what the masonry home feed renders into."
+  },
+  "auth": {
+    "signIn": {
+      "title": "Sign in",
+      "subtitle": "Welcome back.",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "noAccount": "New to JEIGER?",
+      "createAccount": "Create an account",
+      "forgotPassword": "Forgot your password?",
+      "usePhone": "Sign in with a phone number"
+    },
+    "register": {
+      "title": "Create your account",
+      "subtitle": "You can use an email address or a phone number.",
+      "submit": "Create account",
+      "submitting": "Creating your account…",
+      "haveAccount": "Already have an account?",
+      "withEmail": "Use an email address",
+      "withPhone": "Use a phone number",
+      "terms": "By continuing you agree to the JEIGER terms and privacy notice."
+    },
+    "phone": {
+      "title": "Sign in with your phone",
+      "subtitle": "We'll text you a one-time code.",
+      "sendCode": "Send code",
+      "sending": "Sending…",
+      "codeLabel": "One-time code",
+      "codeHint": "Enter the {length}-digit code we sent to {phone}.",
+      "verify": "Verify",
+      "verifying": "Verifying…",
+      "resend": "Send a new code",
+      "resendIn": "You can request a new code in {seconds}s",
+      "changeNumber": "Use a different number"
+    },
+    "verifyEmail": {
+      "title": "Verify your email",
+      "sent": "We've sent a link to {email}. Open it to finish setting up your account.",
+      "resend": "Send it again",
+      "resending": "Sending…",
+      "resent": "Sent. Check your inbox.",
+      "verifying": "Verifying your email…",
+      "verified": "Your email is verified.",
+      "failed": "That link is no longer valid. Request a new one.",
+      "continue": "Continue"
+    },
+    "password": {
+      "forgotTitle": "Reset your password",
+      "forgotSubtitle": "We'll email you a link to set a new one.",
+      "forgotSubmit": "Send reset link",
+      "forgotSent": "If that address has an account, a reset link is on its way.",
+      "resetTitle": "Choose a new password",
+      "resetSubmit": "Save password",
+      "resetDone": "Your password has been changed. You can sign in now.",
+      "linkInvalid": "That reset link has expired. Request a new one."
+    },
+    "mfa": {
+      "title": "One more step",
+      "subtitle": "Your account has two-factor authentication turned on.",
+      "codeLabel": "Authentication code",
+      "codeHint": "Enter the 6-digit code from your authenticator app.",
+      "recoveryHint": "Or enter one of your recovery codes.",
+      "verify": "Verify",
+      "verifying": "Verifying…",
+      "usePasskey": "Use a passkey instead",
+      "passkeyPrompt": "Follow your device's prompt.",
+      "passkeyUnsupported": "This browser does not support passkeys."
+    },
+    "social": {
+      "dividerWith": "or continue with",
+      "google": "Continue with Google",
+      "apple": "Continue with Apple",
+      "facebook": "Continue with Facebook",
+      "starting": "Opening {provider}…"
+    },
+    "fields": {
+      "email": "Email address",
+      "phone": "Phone number",
+      "phoneHint": "Include your country code, for example +1 415 555 0132.",
+      "password": "Password",
+      "passwordHint": "At least {min} characters.",
+      "newPassword": "New password",
+      "displayName": "Display name",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password"
+    },
+    "captcha": {
+      "label": "Bot check",
+      "pending": "Complete the bot check to continue.",
+      "failed": "The bot check did not complete. Try again."
+    },
+    "errors": {
+      "generic": "Something went wrong. Please try again.",
+      "invalidCredentials": "That email address or password is not right.",
+      "rateLimited": "Too many attempts. Please wait a moment and try again.",
+      "captchaRequired": "Please complete the bot check.",
+      "unverified": "Verify your email address to continue."
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "sections": {
+      "account": "Account",
+      "privacy": "Privacy",
+      "modes": "Modes"
+    },
+    "dateMode": {
+      "title": "Date Mode",
+      "description": "Turn on dating to see matches, send likes and create Date Events.",
+      "enabled": "Date Mode is on",
+      "disabled": "Date Mode is off",
+      "needsPhone": "Add and verify a phone number to turn on Date Mode.",
+      "addPhone": "Add a phone number",
+      "saving": "Saving…",
+      "effectsTitle": "What happens when you turn it off",
+      "effect": "Your dating profile is hidden and you stop appearing in Discover."
+    }
+  },
+  "errors": {
+    "pageTitle": "Something went wrong",
+    "pageBody": "This page could not be shown. The error has been logged.",
+    "retry": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "The page you were looking for does not exist or has moved.",
+    "goHome": "Go to the home feed"
+  },
+  "a11y": {
+    "requiredField": "required",
+    "fieldError": "Error:"
+  }
+}

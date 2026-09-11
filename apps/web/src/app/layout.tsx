@@ -1,0 +1,148 @@
+/**
+ * The root layout — fonts, locale, the skip link and the document shell.
+ *
+ * ## It reads the nonce, and that decides the app's rendering mode
+ *
+ * `headers()` is a request API, so calling it here opts the **whole tree** into
+ * dynamic rendering. That is deliberate rather than incidental: a nonce-based
+ * CSP and a prerendered static shell are mutually exclusive (the shell is built
+ * with no request, so its inline bootstrap script would carry no nonce), and
+ * this app is authenticated and personalised anyway. `"use cache"` earns its
+ * place on the *data* inside these renders — `lib/server/cached.ts` — rather
+ * than on page shells. ADR-035.
+ *
+ * Next parses the CSP header the proxy set and stamps the nonce onto its own
+ * script tags automatically, so nothing below passes it to a `<script>`. It is
+ * read here so that `<html>` can carry it for any inline style the app adds
+ * later, and so the value is provably reaching the render.
+ *
+ * ## `suppressHydrationWarning` on `<html>` and nowhere else
+ *
+ * The theme class is written by a tiny inline script before paint (so a dark
+ * theme does not flash white), which means the server and client markup differ
+ * on that one attribute by design. Scoping the suppression to the element that
+ * actually differs keeps it from hiding a real hydration bug anywhere else.
+ */
+
+import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
+import { JetBrains_Mono, Manrope, Sora } from 'next/font/google';
+import { NextIntlClientProvider } from 'next-intl';
+import { getLocale, getTranslations } from 'next-intl/server';
+
+import './globals.css';
+
+// Server-side half of the zod JIT switch; `CanProvider` does the client half.
+// Separate module instances, so both are needed. See `lib/zod-config.ts`.
+import '@/lib/zod-config';
+
+import { SkipLink } from '@/components/a11y/skip-link';
+import { ThemeScript } from '@/components/theme-script';
+
+/*
+ * Self-hosted by `next/font`, which is what keeps fonts.gstatic.com out of the
+ * CSP and off the critical path. `display: 'swap'` shows fallback text
+ * immediately rather than blocking first paint on a face.
+ *
+ * The variable names are the handshake `globals.css` documents: these become
+ * `--font-sora` etc., which `:root` maps onto `--jeiger-font-*`, which the
+ * preset reads.
+ */
+const sora = Sora({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-sora',
+  weight: ['600', '700', '800'],
+});
+
+const manrope = Manrope({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-manrope',
+  weight: ['400', '500', '600', '700'],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-jetbrains-mono',
+  weight: ['400', '500'],
+});
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('app');
+  const siteUrl = process.env['NEXT_PUBLIC_SITE_URL'];
+
+  return {
+    // Resolves every relative `openGraph.images` against the deployment's own
+    // origin instead of `localhost`, which is what a share card needs.
+    ...(siteUrl === undefined ? {} : { metadataBase: new URL(siteUrl) }),
+    title: { default: t('name'), template: `%s · ${t('name')}` },
+    description:
+      'Local business discovery, group events and dating, with the products that bring people together.',
+    applicationName: t('name'),
+    // The invitation and Play deep links are `jeiger://` and
+    // `https://jeiger.app/…`; the app-link files live at `/.well-known`.
+    appleWebApp: { capable: true, title: t('name') },
+    formatDetection: { telephone: false },
+    robots: { index: true, follow: true },
+  };
+}
+
+/**
+ * Every route in this app is a **blocking** route, declared once here.
+ *
+ * `cacheComponents` wants to prerender a static shell and stream the dynamic
+ * parts into it. This layout reads `headers()` for the CSP nonce, so there is
+ * no shell to prerender: the nonce has to be in the very first byte of the
+ * document, inside `<html>`'s own script tags, and a shell built at build time
+ * would carry either no nonce or a stale one.
+ *
+ * The alternative Next offers — wrapping the dynamic access in `<Suspense>` —
+ * cannot apply to a value the document element itself depends on. So this app
+ * takes the third option the error message names, and takes it in one place
+ * rather than on twenty routes: a segment config inherits down the tree.
+ *
+ * The cost is that no route is prefetched as a static shell. `"use cache"`
+ * still caches the *data* inside these renders (`lib/server/cached.ts`), which
+ * is where the saving actually is for an app whose every page is personalised.
+ * ADR-035 records the trade and the `experimental.sri` alternative.
+ */
+export const instant = false;
+
+export const viewport: Viewport = {
+  // No `maximum-scale` and no `user-scalable=no`: WCAG 1.4.4 (Resize Text) and
+  // pinch-zoom are the same right, and disabling it is the single most common
+  // mobile accessibility failure.
+  width: 'device-width',
+  initialScale: 1,
+  colorScheme: 'light dark',
+};
+
+export default async function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>): Promise<React.JSX.Element> {
+  const [headerList, locale] = await Promise.all([headers(), getLocale()]);
+  const nonce = headerList.get('x-nonce') ?? undefined;
+
+  return (
+    <html
+      lang={locale}
+      dir="ltr"
+      suppressHydrationWarning
+      className={`${sora.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
+      // `data-scroll-behavior` rather than a CSS rule: Next 16 stopped applying
+      // `scroll-behavior: smooth` automatically, and this is the documented
+      // opt-in. The reduced-motion query in `globals.css` still overrides it.
+      data-scroll-behavior="smooth"
+    >
+      <body className="min-h-dvh bg-surface text-foreground antialiased">
+        <ThemeScript nonce={nonce} />
+        <NextIntlClientProvider>
+          <SkipLink />
+          {children}
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

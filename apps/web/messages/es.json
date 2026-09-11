@@ -1,0 +1,155 @@
+{
+  "app": {
+    "name": "JEIGER",
+    "skipToContent": "Saltar al contenido principal",
+    "mainLandmark": "Contenido principal",
+    "loading": "Cargando…"
+  },
+  "nav": {
+    "home": "Inicio",
+    "search": "Buscar",
+    "events": "Eventos",
+    "messages": "Mensajes",
+    "settings": "Ajustes",
+    "signIn": "Iniciar sesión",
+    "signOut": "Cerrar sesión",
+    "register": "Crear cuenta",
+    "account": "Menú de la cuenta"
+  },
+  "home": {
+    "title": "Descubre lo que tienes cerca",
+    "subtitle": "Negocios locales, eventos de grupo y la gente que asiste.",
+    "signedOutCta": "Crea una cuenta para guardar productos y unirte a eventos.",
+    "feedComingSoon": "El muro de productos llega en la próxima versión.",
+    "feedComingSoonDetail": "Esta estructura es donde se renderizará el muro de productos."
+  },
+  "auth": {
+    "signIn": {
+      "title": "Iniciar sesión",
+      "subtitle": "Nos alegra verte de nuevo.",
+      "submit": "Iniciar sesión",
+      "submitting": "Iniciando sesión…",
+      "noAccount": "¿Eres nuevo en JEIGER?",
+      "createAccount": "Crear una cuenta",
+      "forgotPassword": "¿Olvidaste tu contraseña?",
+      "usePhone": "Iniciar sesión con un número de teléfono"
+    },
+    "register": {
+      "title": "Crea tu cuenta",
+      "subtitle": "Puedes usar un correo electrónico o un número de teléfono.",
+      "submit": "Crear cuenta",
+      "submitting": "Creando tu cuenta…",
+      "haveAccount": "¿Ya tienes una cuenta?",
+      "withEmail": "Usar un correo electrónico",
+      "withPhone": "Usar un número de teléfono",
+      "terms": "Al continuar aceptas los términos y el aviso de privacidad de JEIGER."
+    },
+    "phone": {
+      "title": "Inicia sesión con tu teléfono",
+      "subtitle": "Te enviaremos un código de un solo uso.",
+      "sendCode": "Enviar código",
+      "sending": "Enviando…",
+      "codeLabel": "Código de un solo uso",
+      "codeHint": "Introduce el código de {length} dígitos que enviamos a {phone}.",
+      "verify": "Verificar",
+      "verifying": "Verificando…",
+      "resend": "Enviar un código nuevo",
+      "resendIn": "Podrás pedir otro código en {seconds}s",
+      "changeNumber": "Usar otro número"
+    },
+    "verifyEmail": {
+      "title": "Verifica tu correo",
+      "sent": "Enviamos un enlace a {email}. Ábrelo para terminar de configurar tu cuenta.",
+      "resend": "Enviarlo de nuevo",
+      "resending": "Enviando…",
+      "resent": "Enviado. Revisa tu bandeja de entrada.",
+      "verifying": "Verificando tu correo…",
+      "verified": "Tu correo está verificado.",
+      "failed": "Ese enlace ya no es válido. Solicita uno nuevo.",
+      "continue": "Continuar"
+    },
+    "password": {
+      "forgotTitle": "Restablece tu contraseña",
+      "forgotSubtitle": "Te enviaremos un enlace por correo para crear una nueva.",
+      "forgotSubmit": "Enviar enlace",
+      "forgotSent": "Si esa dirección tiene una cuenta, el enlace va en camino.",
+      "resetTitle": "Elige una contraseña nueva",
+      "resetSubmit": "Guardar contraseña",
+      "resetDone": "Tu contraseña se ha cambiado. Ya puedes iniciar sesión.",
+      "linkInvalid": "Ese enlace ha caducado. Solicita uno nuevo."
+    },
+    "mfa": {
+      "title": "Un paso más",
+      "subtitle": "Tu cuenta tiene la verificación en dos pasos activada.",
+      "codeLabel": "Código de verificación",
+      "codeHint": "Introduce el código de 6 dígitos de tu aplicación de autenticación.",
+      "recoveryHint": "O introduce uno de tus códigos de recuperación.",
+      "verify": "Verificar",
+      "verifying": "Verificando…",
+      "usePasskey": "Usar una clave de acceso",
+      "passkeyPrompt": "Sigue las indicaciones de tu dispositivo.",
+      "passkeyUnsupported": "Este navegador no admite claves de acceso."
+    },
+    "social": {
+      "dividerWith": "o continúa con",
+      "google": "Continuar con Google",
+      "apple": "Continuar con Apple",
+      "facebook": "Continuar con Facebook",
+      "starting": "Abriendo {provider}…"
+    },
+    "fields": {
+      "email": "Correo electrónico",
+      "phone": "Número de teléfono",
+      "phoneHint": "Incluye el código de país, por ejemplo +34 600 000 000.",
+      "password": "Contraseña",
+      "passwordHint": "Al menos {min} caracteres.",
+      "newPassword": "Contraseña nueva",
+      "displayName": "Nombre visible",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña"
+    },
+    "captcha": {
+      "label": "Verificación anti-bots",
+      "pending": "Completa la verificación para continuar.",
+      "failed": "La verificación no se completó. Inténtalo de nuevo."
+    },
+    "errors": {
+      "generic": "Algo salió mal. Inténtalo de nuevo.",
+      "invalidCredentials": "Ese correo o esa contraseña no son correctos.",
+      "rateLimited": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
+      "captchaRequired": "Completa la verificación anti-bots.",
+      "unverified": "Verifica tu correo electrónico para continuar."
+    }
+  },
+  "settings": {
+    "title": "Ajustes",
+    "sections": {
+      "account": "Cuenta",
+      "privacy": "Privacidad",
+      "modes": "Modos"
+    },
+    "dateMode": {
+      "title": "Modo Cita",
+      "description": "Activa las citas para ver coincidencias, enviar likes y crear Eventos de Cita.",
+      "enabled": "El Modo Cita está activado",
+      "disabled": "El Modo Cita está desactivado",
+      "needsPhone": "Añade y verifica un número de teléfono para activar el Modo Cita.",
+      "addPhone": "Añadir un número de teléfono",
+      "saving": "Guardando…",
+      "effectsTitle": "Qué ocurre al desactivarlo",
+      "effect": "Tu perfil de citas se oculta y dejas de aparecer en Descubrir."
+    }
+  },
+  "errors": {
+    "pageTitle": "Algo salió mal",
+    "pageBody": "No se pudo mostrar esta página. El error ha quedado registrado.",
+    "retry": "Reintentar",
+    "notFoundTitle": "Página no encontrada",
+    "notFoundBody": "La página que buscabas no existe o se ha movido.",
+    "goHome": "Ir al inicio"
+  },
+  "a11y": {
+    "requiredField": "obligatorio",
+    "fieldError": "Error:"
+  }
+}

@@ -1,0 +1,88 @@
+/**
+ * The `(consumer)` route group — everything a signed-in or browsing user sees.
+ *
+ * ## The session is read here and passed down, once
+ *
+ * `hasSessionCookie()` decides which header renders. It is presence, not
+ * validity — the same thing `proxy.ts` checks — because a layout deciding
+ * whether to draw a "Sign in" link does not need the API's opinion, and asking
+ * for one would put a round trip in front of every page.
+ *
+ * Anything that actually *depends* on who you are fetches it itself, which is
+ * how a stale cookie produces a signed-out-looking page rather than a broken
+ * one.
+ *
+ * ## `CanProvider` wraps the tree, not each page
+ *
+ * The entitlement SDK coalesces every key asked for in a tick into one request,
+ * and that only works if every component shares one client. One provider here
+ * means a page with twenty gated controls makes one round trip.
+ *
+ * ## `SessionRefresher` is mounted once
+ *
+ * A refresh token presented twice revokes the session family (ADR-017), so
+ * exactly one timer may exist. Mounting it in the layout rather than in a page
+ * is what guarantees that across navigations.
+ */
+
+import Link from 'next/link';
+import { getTranslations } from 'next-intl/server';
+import { Button, Wordmark } from '@jeiger/ui';
+
+import { MAIN_CONTENT_ID } from '@/components/a11y/skip-link';
+import { CanProvider } from '@/components/can/can-provider';
+import { SessionRefresher } from '@/components/session/session-refresher';
+import { SignOutButton } from '@/components/session/sign-out-button';
+import { csrfToken } from '@/lib/server/csrf';
+import { hasSessionCookie } from '@/lib/server/session';
+
+export default async function ConsumerLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>): Promise<React.JSX.Element> {
+  const [t, signedIn, csrf] = await Promise.all([
+    getTranslations('nav'),
+    hasSessionCookie(),
+    csrfToken(),
+  ]);
+
+  return (
+    <CanProvider>
+      {signedIn ? <SessionRefresher /> : null}
+
+      <div className="flex min-h-dvh flex-col">
+        <header className="sticky top-0 z-10 border-b border-border bg-surface/80 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3">
+            <Link href="/" aria-label="JEIGER home">
+              <Wordmark />
+            </Link>
+
+            {/* A real `<nav>` inside a real `<header>`, so "skip to
+                navigation" and landmark navigation both work. */}
+            <nav aria-label="Primary" className="flex items-center gap-4 text-sm">
+              <Link href="/" className="underline-offset-4 hover:underline">
+                {t('home')}
+              </Link>
+              {signedIn ? (
+                <Link href="/settings" className="underline-offset-4 hover:underline">
+                  {t('settings')}
+                </Link>
+              ) : null}
+            </nav>
+
+            {signedIn ? (
+              <SignOutButton csrf={csrf} />
+            ) : (
+              <Button asChild>
+                <Link href="/login">{t('signIn')}</Link>
+              </Button>
+            )}
+          </div>
+        </header>
+
+        <main id={MAIN_CONTENT_ID} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+          {children}
+        </main>
+      </div>
+    </CanProvider>
+  );
+}
