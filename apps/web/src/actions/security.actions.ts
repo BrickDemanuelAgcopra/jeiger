@@ -32,12 +32,7 @@ import type {
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
-import {
-  failure,
-  success,
-  type ActionFailure,
-  type ActionResult,
-} from '@/actions/action-result';
+import { failure, success, type ActionFailure, type ActionResult } from '@/actions/action-result';
 
 async function guard(form: FormData): Promise<ActionFailure | { token: string }> {
   try {

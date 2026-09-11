@@ -51,12 +51,19 @@ export function DatingForm({ sections, values, csrf }: DatingFormProps): React.J
       {sections.map((section) => (
         <section key={section.section} aria-labelledby={`section-${section.section}`}>
           <h3 id={`section-${section.section}`} className="type-h3 mb-3">
-            {t.has(`sections.${section.section}`) ? t(`sections.${section.section}`) : section.section}
+            {t.has(`sections.${section.section}`)
+              ? t(`sections.${section.section}`)
+              : section.section}
           </h3>
 
           <div className="flex flex-col gap-4">
             {section.fields.map((field) => (
-              <FieldRow key={field.field.key} field={field} value={values[field.field.key]} csrf={csrf} />
+              <FieldRow
+                key={field.field.key}
+                field={field}
+                value={values[field.field.key]}
+                csrf={csrf}
+              />
             ))}
           </div>
         </section>
@@ -78,7 +85,9 @@ function FieldRow({
   const controlId = useId();
   const [result, formAction, pending] = useActionState(saveProfileField, undefined);
 
-  const answered = isAnswered(result?.ok === true ? (result.data as ProfileFieldValueView).value : value);
+  const answered = isAnswered(
+    result?.ok === true ? (result.data as ProfileFieldValueView).value : value,
+  );
 
   if (field.kind === 'uncatalogued') {
     return (
@@ -130,9 +139,7 @@ function FieldRow({
         {field.required ? (
           <span className="type-caption text-foreground-subtle">{t('required')}</span>
         ) : null}
-        {answered ? (
-          <span className="type-caption text-success">{t('answered')}</span>
-        ) : null}
+        {answered ? <span className="type-caption text-success">{t('answered')}</span> : null}
         {field.field.sensitive ? (
           <span className="type-caption text-foreground-subtle">{t('sensitive')}</span>
         ) : null}
@@ -229,7 +236,10 @@ function Control({
         {field.options.map((option) => {
           const isChosen = chosen.has(option.key);
           return (
-            <label key={option.key} className="flex items-center gap-2 type-body-sm text-foreground">
+            <label
+              key={option.key}
+              className="flex items-center gap-2 type-body-sm text-foreground"
+            >
               <input
                 type="checkbox"
                 checked={isChosen}

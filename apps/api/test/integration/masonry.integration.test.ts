@@ -40,6 +40,7 @@ import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateMediaTables1789001000000 } from '../../src/migrations/1789001000000-CreateMediaTables.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
+import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
 import { CreateBusinessTables1789001200000 } from '../../src/migrations/1789001200000-CreateBusinessTables.js';
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
@@ -100,6 +101,10 @@ describe('the masonry feed', () => {
       await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
       await new CreateMediaTables1789001000000().up(runner);
       await new CreateProfileTables1789001100000().up(runner);
+      // P30 gives `user_tokens` its payload columns, which the `UserToken`
+      // entity now declares — a chain that stops short fails on the first
+      // `issue()` with "column payload_encrypted does not exist".
+      await new AddEmailChangeTokens1789002100000().up(runner);
       await new CreateBusinessTables1789001200000().up(runner);
       await new CreateProductTables1789001300000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);

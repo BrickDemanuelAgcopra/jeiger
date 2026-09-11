@@ -155,7 +155,10 @@ export function openRelay(options: RelayOptions): Relay {
     if (options.conversationId !== undefined) {
       chat.emit(CHAT_CLIENT_EVENTS.join, { conversationId: options.conversationId });
     }
-    options.onEvent({ event: RELAY_EVENTS.open, data: { conversationId: options.conversationId ?? null } });
+    options.onEvent({
+      event: RELAY_EVENTS.open,
+      data: { conversationId: options.conversationId ?? null },
+    });
   });
 
   for (const event of [

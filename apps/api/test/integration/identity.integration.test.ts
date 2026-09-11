@@ -38,6 +38,7 @@ import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1
 import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
+import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { AuthResponseFactory } from '../../src/modules/identity/auth-response.factory.js';
 import { AuthenticationService } from '../../src/modules/identity/authentication.service.js';
@@ -71,6 +72,10 @@ import { RevocationCache } from '../../src/modules/identity/session/revocation-c
 import { SessionService } from '../../src/modules/identity/session/session.service.js';
 import { AccessTokenService } from '../../src/modules/identity/tokens/access-token.service.js';
 import { SingleUseTokenService } from '../../src/modules/identity/tokens/single-use-token.service.js';
+import {
+  EmailChangeService,
+  EmailChangeUnavailableError,
+} from '../../src/modules/identity/account/email-change.service.js';
 import { hashOpaqueToken } from '../../src/modules/identity/tokens/opaque-token.js';
 import { UserStore } from '../../src/modules/identity/user-store.service.js';
 import { EnvService } from '../../src/env/env.service.js';
@@ -158,6 +163,8 @@ class RecordingNotifications {
 
 /** Everything the module needs, wired by hand over the real stores. */
 interface Wiring {
+  /** P30 · `AUTH-3`. */
+  emailChange: EmailChangeService;
   users: UserStore;
   sessions: SessionService;
   registration: RegistrationService;
@@ -226,6 +233,10 @@ describe('identity', () => {
       await new CreateGeoHierarchy1789000800000().up(runner);
       await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
       await new CreateProfileTables1789001100000().up(runner);
+      // P30 widens `user_tokens.purpose` and gives it a payload, and repairs
+      // `user_sessions_revoked_reason_check` — which never learned P13's
+      // `impersonation_ended` and so refused a reason the code already wrote.
+      await new AddEmailChangeTokens1789002100000().up(runner);
     } finally {
       await runner.release();
     }
@@ -309,6 +320,19 @@ describe('identity', () => {
     new DatingModeHook(modes, datingMode).onModuleInit();
 
     return {
+      emailChange: new EmailChangeService(
+        dataSource.getRepository(UserCredential),
+        users,
+        passwordHasher,
+        blindIndex,
+        singleUse,
+        identityNotifications,
+        sessions,
+        // Cassandra is not in this suite's container set, so the trail is a
+        // sink here — the same arrangement `AuthenticationService` above uses.
+        { record: async () => undefined } as never,
+        fingerprint,
+      ),
       otp,
       phones,
       datingMode,
@@ -695,6 +719,223 @@ describe('identity', () => {
       await expect(
         wiring.sessions.rotate(registered.tokens.refreshToken, context()),
       ).rejects.toMatchObject({ reason: 'expired' });
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * P30 · `AUTH-3` — moving an account to a different address
+   * -------------------------------------------------------------------------
+   */
+
+  describe('acceptance: change of email address', () => {
+    const MOVED = 'moved.somewhere@example.com';
+
+    async function registered() {
+      return wiring.registration.register({ email: EMAIL, password: PASSWORD }, context());
+    }
+
+    it('writes nothing until the link is clicked, then moves the address', async () => {
+      const session = await registered();
+      const user = await wiring.users.findById(session.user.id);
+      if (user === null) throw new Error('the account should exist');
+
+      const started = await wiring.emailChange.request(user, MOVED, PASSWORD, context());
+      expect(Date.parse(started.expiresAt)).toBeGreaterThan(Date.now());
+
+      // Nothing has changed: the address is still the one it registered with,
+      // because the new one has not been proved reachable.
+      const beforeConfirm = await wiring.users.findById(session.user.id);
+      expect(wiring.users.emailOf(beforeConfirm!)).toBe(EMAIL);
+
+      const token = wiring.notifications.tokenFrom('account.email_change', 'confirmUrl');
+      const confirmed = await wiring.emailChange.confirm(token, context());
+
+      expect(confirmed.email).toBe(MOVED);
+
+      const after = await wiring.users.findById(session.user.id);
+      expect(wiring.users.emailOf(after!)).toBe(MOVED);
+      // Verified, because the link proved it: the account can sign in and reset
+      // a password through the address it just moved to.
+      expect(after!.emailVerifiedAt).not.toBeNull();
+    });
+
+    it('mails the new address and warns the old one', async () => {
+      const session = await registered();
+      const user = await wiring.users.findById(session.user.id);
+
+      await wiring.emailChange.request(user!, MOVED, PASSWORD, context());
+
+      const sent = wiring.notifications.triggers.map((entry) => entry.templateKey);
+      expect(sent).toContain('account.email_change');
+      // The warning goes where the account's mail goes *today*, which is the
+      // one place somebody who has the session but not the inbox cannot reach.
+      expect(sent).toContain('account.security_alert');
+    });
+
+    it('takes the address from the token row, never from the confirm call', async () => {
+      const session = await registered();
+      const user = await wiring.users.findById(session.user.id);
+      await wiring.emailChange.request(user!, MOVED, PASSWORD, context());
+
+      const token = wiring.notifications.tokenFrom('account.email_change', 'confirmUrl');
+      const confirmed = await wiring.emailChange.confirm(token, context());
+
+      // `confirm` takes a token and nothing else — there is no parameter that
+      // could name a different address, which is the whole attack this shape
+      // exists to prevent. Asserted on the outcome: the address is the one the
+      // *request* named.
+      expect(confirmed.email).toBe(MOVED);
+    });
+
+    it('spends the link once', async () => {
+      const session = await registered();
+      const user = await wiring.users.findById(session.user.id);
+      await wiring.emailChange.request(user!, MOVED, PASSWORD, context());
+
+      const token = wiring.notifications.tokenFrom('account.email_change', 'confirmUrl');
+      await wiring.emailChange.confirm(token, context());
+
+      await expect(wiring.emailChange.confirm(token, context())).rejects.toMatchObject({
+        name: 'SingleUseTokenRejectedError',
+      });
+    });
+
+    it('ends every session, including the one that asked', async () => {
+      const session = await registered();
+      const user = await wiring.users.findById(session.user.id);
+      await wiring.emailChange.request(user!, MOVED, PASSWORD, context());
+
+      const token = wiring.notifications.tokenFrom('account.email_change', 'confirmUrl');
+      const confirmed = await wiring.emailChange.confirm(token, context());
+
+      expect(confirmed.sessionsRevoked).toBeGreaterThan(0);
+
+      // The revocation reason reaches the column, which is what P30's migration
+      // repaired: `user_sessions_revoked_reason_check` previously refused both
+      // `email_changed` and P13's `impersonation_ended`.
+      const rows = await dataSource.query<{ revoked_reason: string }[]>(
+        `SELECT revoked_reason FROM user_sessions WHERE user_id = $1 AND revoked_reason IS NOT NULL`,
+        [session.user.id],
+      );
+      expect(rows.map((row) => row.revoked_reason)).toContain('email_changed');
+
+      // And the refresh token that was issued no longer works.
+      await expect(
+        wiring.sessions.rotate(session.tokens.refreshToken, context()),
+      ).rejects.toMatchObject({ reason: expect.any(String) });
+    });
+
+    it('refuses the wrong password, and sends nothing', async () => {
+      const session = await registered();
+      const user = await wiring.users.findById(session.user.id);
+      const before = wiring.notifications.triggers.length;
+
+      await expect(
+        wiring.emailChange.request(user!, MOVED, 'not-the-password', context()),
+      ).rejects.toMatchObject({ name: 'InvalidCredentialsError' });
+
+      expect(wiring.notifications.triggers.length).toBe(before);
+    });
+
+    it('answers a taken address exactly as it answers a free one, and mails nobody', async () => {
+      const holder = await wiring.registration.register(
+        { email: EMAIL, password: PASSWORD },
+        context(),
+      );
+      const second = await wiring.registration.register(
+        { email: 'second.account@example.com', password: PASSWORD },
+        context(),
+      );
+
+      const mover = await wiring.users.findById(second.user.id);
+      const before = wiring.notifications.triggers.length;
+
+      // The address the *first* account holds.
+      const answer = await wiring.emailChange.request(mover!, EMAIL, PASSWORD, context());
+
+      // Same shape, same field — nothing a caller could compare to tell the two
+      // cases apart, which is what stops this being an existence oracle.
+      expect(Object.keys(answer)).toEqual(['expiresAt']);
+      expect(wiring.notifications.triggers.length).toBe(before);
+
+      // And the first account still has it.
+      const untouched = await wiring.users.findById(holder.user.id);
+      expect(wiring.users.emailOf(untouched!)).toBe(EMAIL);
+    });
+
+    it('refuses at confirm time when the address was taken meanwhile', async () => {
+      const mover = await wiring.registration.register(
+        { email: 'mover@example.com', password: PASSWORD },
+        context(),
+      );
+      const user = await wiring.users.findById(mover.user.id);
+
+      await wiring.emailChange.request(user!, MOVED, PASSWORD, context());
+      const token = wiring.notifications.tokenFrom('account.email_change', 'confirmUrl');
+
+      // Somebody else registers it in the meantime.
+      await wiring.registration.register({ email: MOVED, password: PASSWORD }, context());
+
+      await expect(wiring.emailChange.confirm(token, context())).rejects.toBeInstanceOf(
+        EmailChangeUnavailableError,
+      );
+    });
+
+    it('stores the pending address encrypted, with a blind index beside it', async () => {
+      const session = await registered();
+      const user = await wiring.users.findById(session.user.id);
+      await wiring.emailChange.request(user!, MOVED, PASSWORD, context());
+
+      const rows = await dataSource.query<
+        { payload_encrypted: Buffer | null; payload_index: string | null }[]
+      >(`SELECT payload_encrypted, payload_index FROM user_tokens WHERE purpose = 'email_change'`);
+
+      expect(rows).toHaveLength(1);
+      const row = rows[0]!;
+
+      // The ciphertext does not contain the address in any readable form — the
+      // reason this column exists rather than a plain one.
+      expect(row.payload_encrypted).not.toBeNull();
+      expect(row.payload_encrypted!.toString('utf8')).not.toContain('moved.somewhere');
+      expect(row.payload_encrypted!.toString('utf8')).not.toContain('example.com');
+
+      // And the index is the keyed one, so the claim can be looked up without
+      // decrypting every live token.
+      expect(row.payload_index).toBe(wiring.blindIndex.forEmail(MOVED));
+    });
+
+    it('refuses a payload on any other purpose, at the database', async () => {
+      // The CHECK constraint, asserted directly: a payload on a
+      // `password_reset` row would be a second, unreviewed way to influence
+      // what the highest-value token in the table does.
+      const session = await registered();
+
+      await expect(
+        dataSource.query(
+          `INSERT INTO user_tokens (user_id, purpose, token_hash, expires_at, payload_encrypted, payload_index)
+             VALUES ($1, 'password_reset', repeat('a', 64), now() + interval '1 hour', '\\x00'::bytea, 'idx')`,
+          [session.user.id],
+        ),
+      ).rejects.toThrow(/user_tokens_payload_purpose_check/u);
+    });
+
+    it('refuses a ciphertext with no index, and an index with no ciphertext', async () => {
+      const session = await registered();
+
+      for (const [ciphertext, index] of [
+        [`'\\x00'::bytea`, 'NULL'],
+        ['NULL', `'idx'`],
+      ] as const) {
+        // eslint-disable-next-line no-await-in-loop -- each insert is asserted on its own.
+        await expect(
+          dataSource.query(
+            `INSERT INTO user_tokens (user_id, purpose, token_hash, expires_at, payload_encrypted, payload_index)
+               VALUES ($1, 'email_change', repeat('b', 64), now() + interval '1 hour', ${ciphertext}, ${index})`,
+            [session.user.id],
+          ),
+        ).rejects.toThrow(/user_tokens_payload_pair_check/u);
+      }
     });
   });
 

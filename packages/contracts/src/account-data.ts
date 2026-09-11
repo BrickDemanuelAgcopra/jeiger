@@ -140,9 +140,7 @@ export type EmailChangeRequest = z.infer<typeof EmailChangeRequestSchema>;
  * cares to type. A taken address gets the same answer as a free one and simply
  * no mail, which is the posture `RegistrationAvailability` already takes.
  */
-export const EmailChangeResponseSchema = z
-  .object({ expiresAt: IsoDateTimeSchema })
-  .strict();
+export const EmailChangeResponseSchema = z.object({ expiresAt: IsoDateTimeSchema }).strict();
 export type EmailChangeResponse = z.infer<typeof EmailChangeResponseSchema>;
 
 /** Redeeming the link. Public, because it is clicked in a mail client. */

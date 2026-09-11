@@ -30,7 +30,11 @@ import { accessToken } from '@/lib/server/session';
 
 /** One page of the conversation list, newest activity first. */
 export async function conversations(
-  options: { readonly limit?: number; readonly before?: string; readonly includeArchived?: boolean } = {},
+  options: {
+    readonly limit?: number;
+    readonly before?: string;
+    readonly includeArchived?: boolean;
+  } = {},
 ): Promise<readonly Conversation[]> {
   const token = await accessToken();
   if (token === undefined) return [];

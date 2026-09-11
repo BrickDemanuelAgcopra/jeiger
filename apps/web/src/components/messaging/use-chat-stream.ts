@@ -92,7 +92,7 @@ export function useChatStream(
 
     const source = new EventSource(url);
 
-    const parse = <T,>(event: MessageEvent<string>): T | undefined => {
+    const parse = <T>(event: MessageEvent<string>): T | undefined => {
       try {
         return JSON.parse(event.data) as T;
       } catch {
@@ -102,7 +102,7 @@ export function useChatStream(
       }
     };
 
-    const on = <T,>(name: string, handle: (payload: T) => void): void => {
+    const on = <T>(name: string, handle: (payload: T) => void): void => {
       source.addEventListener(name, (event) => {
         const payload = parse<T>(event as MessageEvent<string>);
         if (payload !== undefined) handle(payload);

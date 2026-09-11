@@ -79,7 +79,10 @@ export default async function PrivacySettingsPage(): Promise<React.JSX.Element> 
                 <span className="type-caption text-foreground-muted">
                   {t(`statuses.${request.status}`)}
                 </span>
-                <time dateTime={request.requestedAt} className="type-caption text-foreground-subtle">
+                <time
+                  dateTime={request.requestedAt}
+                  className="type-caption text-foreground-subtle"
+                >
                   {formatWhen(request.requestedAt)}
                 </time>
               </li>

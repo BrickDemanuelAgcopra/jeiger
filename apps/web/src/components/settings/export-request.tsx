@@ -21,9 +21,7 @@ export function ExportRequest({ csrf }: { readonly csrf: string }): React.JSX.El
   const [result, formAction, pending] = useActionState(requestDataExport, undefined);
 
   if (result?.ok === true) {
-    return (
-      <output className="type-body-sm text-success">{t('requested')}</output>
-    );
+    return <output className="type-body-sm text-success">{t('requested')}</output>;
   }
 
   return (

@@ -79,7 +79,9 @@ export function PersonRow({
         )}
       </div>
 
-      {actions === undefined ? null : <span className="flex shrink-0 items-center gap-2">{actions}</span>}
+      {actions === undefined ? null : (
+        <span className="flex shrink-0 items-center gap-2">{actions}</span>
+      )}
     </li>
   );
 }

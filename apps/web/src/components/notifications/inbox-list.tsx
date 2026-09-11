@@ -6,10 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Button, NotificationRow } from '@jeiger/ui';
 import type { InboxItem } from '@jeiger/contracts';
 
-import {
-  markAllNotificationsRead,
-  markNotificationRead,
-} from '@/actions/notification.actions';
+import { markAllNotificationsRead, markNotificationRead } from '@/actions/notification.actions';
 import { useChatStream } from '@/components/messaging/use-chat-stream';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 

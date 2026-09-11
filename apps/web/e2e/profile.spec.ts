@@ -30,7 +30,6 @@ const PREFIX = 'P30 ';
  */
 test.describe.configure({ timeout: 180_000 });
 
-
 test.describe('the profile editor', () => {
   test.beforeAll(async () => {
     test.skip(!(await apiIsUp()), API_REQUIRED);

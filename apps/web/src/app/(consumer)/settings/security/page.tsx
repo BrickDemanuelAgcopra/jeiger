@@ -53,9 +53,7 @@ export default async function SecuritySettingsPage(): Promise<React.JSX.Element>
         <dl className="flex flex-col gap-1">
           <div className="flex gap-2">
             <dt className="type-caption text-foreground-subtle">{t('totp')}</dt>
-            <dd className="type-caption text-foreground">
-              {mfa.totpEnabled ? t('on') : t('off')}
-            </dd>
+            <dd className="type-caption text-foreground">{mfa.totpEnabled ? t('on') : t('off')}</dd>
           </div>
           <div className="flex gap-2">
             <dt className="type-caption text-foreground-subtle">{t('passkeys')}</dt>

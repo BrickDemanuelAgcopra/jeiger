@@ -141,9 +141,7 @@ export function AccountIdentifiers({
         )}
 
         {reset?.ok === true ? (
-          <output className="type-body-sm text-success">
-            {t('resetSent')}
-          </output>
+          <output className="type-body-sm text-success">{t('resetSent')}</output>
         ) : (
           <form action={resetAction} className="flex flex-col gap-3">
             <CsrfField token={csrf} />

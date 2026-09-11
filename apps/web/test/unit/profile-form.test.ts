@@ -54,7 +54,9 @@ describe('which control a field renders as', () => {
   it('decides the three option-free types from the type alone', () => {
     expect(toFormField(field({ type: 'date', maxSelections: 1 })).kind).toBe('date');
     expect(toFormField(field({ type: 'text', maxSelections: 1 })).kind).toBe('text');
-    expect(toFormField(field({ type: 'number', unit: 'cm', maxSelections: 1 })).kind).toBe('number');
+    expect(toFormField(field({ type: 'number', unit: 'cm', maxSelections: 1 })).kind).toBe(
+      'number',
+    );
   });
 
   it('renders an external list as something you connect, not something you type', () => {
@@ -145,7 +147,9 @@ describe('a catalogue nobody has filled in', () => {
       options: { source: 'catalog', catalog: 'prompts' },
     });
 
-    const built = toFormField(prompts, { prompts: [option('two_truths'), option('my_simple_joy', 1)] });
+    const built = toFormField(prompts, {
+      prompts: [option('two_truths'), option('my_simple_joy', 1)],
+    });
 
     expect(built.kind).toBe('composite');
     expect(built.options.map((entry) => entry.key)).toEqual(['two_truths', 'my_simple_joy']);

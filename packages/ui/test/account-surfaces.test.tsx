@@ -143,7 +143,14 @@ describe('ConversationRow', () => {
   it('states muted and archived in words, not only by styling', () => {
     render(
       <ul>
-        <ConversationRow title="Ada" href="/messages/1" unreadCount={0} labels={labels} muted archived />
+        <ConversationRow
+          title="Ada"
+          href="/messages/1"
+          unreadCount={0}
+          labels={labels}
+          muted
+          archived
+        />
       </ul>,
     );
 
@@ -249,7 +256,9 @@ describe('MediaLibraryGrid', () => {
     const onReorder = vi.fn();
     render(<MediaLibraryGrid items={items} onReorder={onReorder} labels={labels} />);
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Move Second photo earlier' }));
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Move Second photo earlier' }));
 
     expect(onReorder).toHaveBeenCalledWith(['b', 'a', 'c']);
   });
@@ -266,7 +275,9 @@ describe('MediaLibraryGrid', () => {
   });
 
   it('names the item in every action, so twenty rows are not twenty identical buttons', () => {
-    render(<MediaLibraryGrid items={items} onReorder={vi.fn()} onRemove={vi.fn()} labels={labels} />);
+    render(
+      <MediaLibraryGrid items={items} onReorder={vi.fn()} onRemove={vi.fn()} labels={labels} />,
+    );
 
     expect(screen.getByRole('button', { name: 'Remove First photo' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Move Third photo earlier' })).toBeInTheDocument();

@@ -117,7 +117,8 @@ export async function markNotificationRead(
   if (isFailure(guarded)) return guarded;
 
   const id = form.get('id');
-  if (typeof id !== 'string' || id.length === 0) return failure('That could not be marked as read.');
+  if (typeof id !== 'string' || id.length === 0)
+    return failure('That could not be marked as read.');
 
   try {
     await apiFetch({

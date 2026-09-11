@@ -25,7 +25,17 @@
  * route on `AuthController` holding the single-use token.
  */
 
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Req,
+} from '@nestjs/common';
 import {
   ApiAcceptedResponse,
   ApiBearerAuth,
@@ -182,7 +192,9 @@ export class MeAccountController {
       '`privacy.export_cooldown_hours` bounds how often a new one may be started.',
   })
   @ApiAcceptedResponse({ type: DataRequestDto })
-  @ApiTooManyRequestsResponse({ description: 'Asked for too recently; `retryAfterSeconds` says when.' })
+  @ApiTooManyRequestsResponse({
+    description: 'Asked for too recently; `retryAfterSeconds` says when.',
+  })
   async requestExport(
     @Req() request: ContextualRequest,
     @CurrentUser() principal: Principal,

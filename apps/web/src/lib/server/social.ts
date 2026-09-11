@@ -46,8 +46,7 @@ export interface NearbyPerson {
 
 /** What a refusal looks like, told apart from "you have none". */
 export type SocialList<T> =
-  | { readonly kind: 'ok'; readonly items: readonly T[] }
-  | { readonly kind: 'unavailable' };
+  { readonly kind: 'ok'; readonly items: readonly T[] } | { readonly kind: 'unavailable' };
 
 async function list<T>(path: string, key = 'items'): Promise<SocialList<T>> {
   const token = await accessToken();

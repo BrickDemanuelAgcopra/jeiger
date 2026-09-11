@@ -113,7 +113,12 @@ export class SingleUseTokenService {
    */
   async payloadIsClaimed(purpose: UserTokenPurpose, index: string): Promise<boolean> {
     const count = await this.tokens.count({
-      where: { purpose, payloadIndex: index, consumedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+      where: {
+        purpose,
+        payloadIndex: index,
+        consumedAt: IsNull(),
+        expiresAt: MoreThan(new Date()),
+      },
     });
     return count > 0;
   }

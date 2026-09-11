@@ -41,7 +41,6 @@ const PREFIX = 'P30M ';
  */
 test.describe.configure({ timeout: 180_000 });
 
-
 /**
  * A named account, registered in its own context and given a profile.
  *

@@ -295,7 +295,9 @@ export async function reorderProfileMedia(
   if (isFailure(guarded)) return guarded;
 
   const userId = field(form, 'userId');
-  const mediaIds = form.getAll('mediaIds').filter((value): value is string => typeof value === 'string');
+  const mediaIds = form
+    .getAll('mediaIds')
+    .filter((value): value is string => typeof value === 'string');
   if (userId === undefined || mediaIds.length === 0) {
     return failure('That order could not be saved.');
   }

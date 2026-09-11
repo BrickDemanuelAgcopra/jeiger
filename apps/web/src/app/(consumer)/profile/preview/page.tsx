@@ -67,7 +67,10 @@ export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
         </Button>
       </div>
 
-      <p role="note" className="rounded-lg border border-border bg-surface-muted p-3 type-body-sm text-foreground-muted">
+      <p
+        role="note"
+        className="rounded-lg border border-border bg-surface-muted p-3 type-body-sm text-foreground-muted"
+      >
         {t('explain', { relation: t(`relations.${view.viewerRelation}`) })}
       </p>
 
@@ -76,9 +79,7 @@ export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
           {view.displayName ?? t('noName')}
         </h2>
 
-        {view.bio === null ? null : (
-          <p className="type-body-sm text-foreground">{view.bio}</p>
-        )}
+        {view.bio === null ? null : <p className="type-body-sm text-foreground">{view.bio}</p>}
 
         <CompletionMeter value={view.completionPct} label={t('completion')} />
 

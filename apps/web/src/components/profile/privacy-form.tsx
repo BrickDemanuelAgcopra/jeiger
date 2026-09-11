@@ -146,9 +146,7 @@ function FieldVisibilityRow({
         <input type="hidden" name="fieldKey" value={field.fieldKey} />
 
         <fieldset className="flex items-center gap-2">
-          <legend className="sr-only">
-            {t('visibilityFor', { field: field.fieldKey })}
-          </legend>
+          <legend className="sr-only">{t('visibilityFor', { field: field.fieldKey })}</legend>
 
           {PROFILE_FIELD_VISIBILITIES.map((option: ProfileFieldVisibility) => (
             <label key={option} className="flex items-center gap-1 type-caption text-foreground">

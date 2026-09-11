@@ -39,6 +39,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-034](ADR-034-ai-provider-abstraction.md)          | One `AI_ENGINE` port behind four gates, a kill switch that defaults on and fails closed, immutable prompt versions, cost in micro-units outside the ledger, and a call log that holds metadata and never the text                      | Accepted |
 | [ADR-035](ADR-035-web-consumer-shell.md)               | HttpOnly session cookies with `server-only` as the boundary, a signed double-submit CSRF minted in the proxy, `Secure` decided by scheme, a nonce CSP that forces dynamic rendering, and the contracts `can()` SDK bound on both sides | Accepted |
 | [ADR-036](ADR-036-consumer-discovery-surfaces.md)      | A search URL that is the API query string, a map with pins and no basemap, `BIZ-5`'s buttons as one shared contract resolved once per page, a missing listing that is `noindex` rather than a 404, two honest placeholders             | Accepted |
+| [ADR-037](ADR-037-consumer-account-surfaces.md)        | Live messages as SSE relayed through the BFF, a receive-only relay, change of address guarded like an account handover, a dating form generated from a catalogue that ships empty, and five defects the surfaces found                 | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 

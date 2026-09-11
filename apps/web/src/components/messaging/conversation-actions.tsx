@@ -122,13 +122,21 @@ export function ConversationActions({
               className="rounded-lg border border-border bg-surface px-2 py-1 type-body-sm"
               defaultValue="harassment"
             >
-              {(['spam', 'harassment', 'impersonation', 'sexual_content', 'scam', 'underage', 'other'] as const).map(
-                (reason) => (
-                  <option key={reason} value={reason}>
-                    {t(`reasons.${reason}`)}
-                  </option>
-                ),
-              )}
+              {(
+                [
+                  'spam',
+                  'harassment',
+                  'impersonation',
+                  'sexual_content',
+                  'scam',
+                  'underage',
+                  'other',
+                ] as const
+              ).map((reason) => (
+                <option key={reason} value={reason}>
+                  {t(`reasons.${reason}`)}
+                </option>
+              ))}
             </select>
           </label>
 

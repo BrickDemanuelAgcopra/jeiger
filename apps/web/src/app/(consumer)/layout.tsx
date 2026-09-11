@@ -67,7 +67,10 @@ export default async function ConsumerLayout({
 
             {/* A real `<nav>` inside a real `<header>`, so "skip to
                 navigation" and landmark navigation both work. */}
-            <nav aria-label="Primary" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <nav
+              aria-label="Primary"
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
+            >
               <Link href="/" className="underline-offset-4 hover:underline">
                 {t('home')}
               </Link>

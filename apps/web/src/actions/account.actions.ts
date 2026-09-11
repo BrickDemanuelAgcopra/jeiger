@@ -107,7 +107,9 @@ export async function requestEmailChange(
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       return failure('That password is not right.', {
-        fieldErrors: [{ path: 'password', code: 'invalid', message: 'That password is not right.' }],
+        fieldErrors: [
+          { path: 'password', code: 'invalid', message: 'That password is not right.' },
+        ],
         code: 'invalid_credentials',
       });
     }
@@ -203,7 +205,9 @@ export async function deleteAccount(
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       return failure('That password is not right.', {
-        fieldErrors: [{ path: 'password', code: 'invalid', message: 'That password is not right.' }],
+        fieldErrors: [
+          { path: 'password', code: 'invalid', message: 'That password is not right.' },
+        ],
         code: 'invalid_credentials',
       });
     }

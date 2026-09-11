@@ -105,10 +105,14 @@ describe('message catalogues', () => {
       if (locale === DEFAULT_LOCALE) continue;
       const other = leaves(catalogue(locale));
 
-      expect([...reference].filter((key) => !other.has(key)).toSorted(), `missing from ${locale}`)
-        .toStrictEqual([]);
-      expect([...other].filter((key) => !reference.has(key)).toSorted(), `extra in ${locale}`)
-        .toStrictEqual([]);
+      expect(
+        [...reference].filter((key) => !other.has(key)).toSorted(),
+        `missing from ${locale}`,
+      ).toStrictEqual([]);
+      expect(
+        [...other].filter((key) => !reference.has(key)).toSorted(),
+        `extra in ${locale}`,
+      ).toStrictEqual([]);
     }
   });
 
@@ -132,7 +136,9 @@ describe('message catalogues', () => {
         const theirs = [...placeholders(value)].toSorted();
         const ours = [...placeholders(expected)].toSorted();
         if (theirs.join(',') !== ours.join(',')) {
-          mismatched.push(`${key}: ${DEFAULT_LOCALE}=[${ours.join(',')}] ${locale}=[${theirs.join(',')}]`);
+          mismatched.push(
+            `${key}: ${DEFAULT_LOCALE}=[${ours.join(',')}] ${locale}=[${theirs.join(',')}]`,
+          );
         }
       }
 

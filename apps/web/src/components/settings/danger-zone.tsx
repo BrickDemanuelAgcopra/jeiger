@@ -55,10 +55,7 @@ export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.El
           holds a heading — `<output>`, which is what `role="status"` should be
           written as, is phrasing content and an `<h2>` inside one is not.
         */}
-        <div
-          aria-live="polite"
-          className="rounded-lg border border-warning bg-warning-soft p-4"
-        >
+        <div aria-live="polite" className="rounded-lg border border-warning bg-warning-soft p-4">
           <h2 className="type-h3 text-foreground">{t('scheduledHeading')}</h2>
           <p className="type-body-sm text-foreground">
             {t('scheduledBody', { date: formatDate(deletion.data.restoreUntil) })}
@@ -69,9 +66,7 @@ export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.El
         </div>
 
         {erasure?.ok === true ? (
-          <output className="type-body-sm text-foreground-muted">
-            {t('erasureRequested')}
-          </output>
+          <output className="type-body-sm text-foreground-muted">{t('erasureRequested')}</output>
         ) : (
           <form action={eraseAction} className="flex flex-col gap-2">
             <CsrfField token={csrf} />

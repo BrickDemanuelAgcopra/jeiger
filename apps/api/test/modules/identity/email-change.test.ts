@@ -194,10 +194,7 @@ describe('asking to change an address', () => {
 
     await service.request(account(), WANTED, PASSWORD, context());
 
-    expect(mails).toEqual([
-      { kind: 'change', to: WANTED },
-      { kind: 'alert' },
-    ]);
+    expect(mails).toEqual([{ kind: 'change', to: WANTED }, { kind: 'alert' }]);
   });
 
   it('answers a taken address exactly as it answers a free one, and sends nothing', async () => {
@@ -222,7 +219,10 @@ describe('asking to change an address', () => {
 
     await service.request(account(), WANTED, PASSWORD, context());
 
-    expect(tokens.payloadIsClaimed).toHaveBeenCalledWith('email_change', blindIndex.forEmail(WANTED));
+    expect(tokens.payloadIsClaimed).toHaveBeenCalledWith(
+      'email_change',
+      blindIndex.forEmail(WANTED),
+    );
     expect(mails).toEqual([]);
   });
 
@@ -242,7 +242,13 @@ describe('asking to change an address', () => {
     await service.request(account(), WANTED, PASSWORD, context());
 
     expect(recorded).toEqual([
-      { userId: USER, action: 'email_change_requested', outcome: 'success', context: context(), detail: null },
+      {
+        userId: USER,
+        action: 'email_change_requested',
+        outcome: 'success',
+        context: context(),
+        detail: null,
+      },
     ]);
     expect(JSON.stringify(recorded)).not.toContain(WANTED);
     expect(JSON.stringify(recorded)).not.toContain(CURRENT);
@@ -302,7 +308,10 @@ describe('confirming a change', () => {
 
   it('refuses a row that carries no address rather than succeeding emptily', async () => {
     const { service, tokens, setVerifiedEmail } = harness();
-    tokens.consumeWithPayload.mockResolvedValue({ userId: USER, payload: null as unknown as string });
+    tokens.consumeWithPayload.mockResolvedValue({
+      userId: USER,
+      payload: null as unknown as string,
+    });
 
     await expect(service.confirm('token-value', context())).rejects.toThrow(/carried no address/u);
     expect(setVerifiedEmail).not.toHaveBeenCalled();

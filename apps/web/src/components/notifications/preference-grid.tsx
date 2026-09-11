@@ -92,10 +92,7 @@ function FamilyRow({
         <legend className="sr-only">{t('channelsLegend')}</legend>
 
         {NOTIFICATION_CHANNELS.map((channel) => (
-          <label
-            key={channel}
-            className="flex items-center gap-2 type-body-sm text-foreground"
-          >
+          <label key={channel} className="flex items-center gap-2 type-body-sm text-foreground">
             {/* See the header: an unchecked box submits nothing. */}
             <input type="hidden" name={channel} value="false" />
             <input

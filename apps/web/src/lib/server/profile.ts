@@ -164,7 +164,9 @@ export async function catalogsFor(
 ): Promise<Record<string, readonly CatalogItem[]>> {
   const names = [
     ...new Set(
-      fields.flatMap((field) => (field.options.source === 'catalog' ? [field.options.catalog] : [])),
+      fields.flatMap((field) =>
+        field.options.source === 'catalog' ? [field.options.catalog] : [],
+      ),
     ),
   ];
 

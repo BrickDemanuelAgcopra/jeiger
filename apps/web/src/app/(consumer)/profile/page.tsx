@@ -99,7 +99,11 @@ function toLibraryItem(media: MediaView, position: number, fallback: string): Me
       ? {}
       : { width: image.width, height: image.height, srcSet: image.srcSet }),
     status:
-      media.status === 'approved' ? 'approved' : media.status === 'rejected' ? 'rejected' : 'pending',
+      media.status === 'approved'
+        ? 'approved'
+        : media.status === 'rejected'
+          ? 'rejected'
+          : 'pending',
     /*
      * The caption if there is one, otherwise "photo N".
      *

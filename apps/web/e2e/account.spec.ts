@@ -33,7 +33,6 @@ const PREFIX = 'P30A ';
  */
 test.describe.configure({ timeout: 180_000 });
 
-
 test.describe('account settings', () => {
   test.beforeAll(async () => {
     test.skip(!(await apiIsUp()), API_REQUIRED);
@@ -50,7 +49,9 @@ test.describe('account settings', () => {
     await registerThroughForm(page, account);
 
     await page.goto('/settings/danger');
-    await expect(page.getByRole('heading', { level: 1, name: /delete your account/iu })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: /delete your account/iu }),
+    ).toBeVisible();
 
     await page.getByLabel(/your password/iu).fill(account.password);
     await page.getByRole('button', { name: /delete my account/iu }).click();
@@ -119,7 +120,9 @@ test.describe('account settings', () => {
     await registerThroughForm(page, account);
 
     await page.goto('/settings/account');
-    await page.getByLabel(/new email address/iu).fill(`moved-${Date.now().toString(36)}@example.test`);
+    await page
+      .getByLabel(/new email address/iu)
+      .fill(`moved-${Date.now().toString(36)}@example.test`);
     await page.getByLabel(/your password/iu).fill(account.password);
     await page.getByRole('button', { name: /send the link/iu }).click();
 
@@ -169,7 +172,9 @@ test.describe('account settings', () => {
     await registerThroughForm(page, account);
 
     await page.goto('/settings/security');
-    await expect(page.getByRole('heading', { level: 2, name: /signed-in devices/iu })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: /signed-in devices/iu }),
+    ).toBeVisible();
     await expect(page.getByText(/\(this device\)/iu)).toBeVisible();
 
     // No IP address, in any form — PDD §15 makes location history conditional

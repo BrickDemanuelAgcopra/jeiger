@@ -205,9 +205,7 @@ export function ReviewComposer({
       className="flex flex-col gap-4 rounded-lg border border-border p-4"
       aria-label={existing === null ? t('writeHeading') : t('editHeading')}
     >
-      <h2 className="type-h3">
-        {existing === null ? t('writeHeading') : t('editHeading')}
-      </h2>
+      <h2 className="type-h3">{existing === null ? t('writeHeading') : t('editHeading')}</h2>
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium">{t('ratingLegend')}</legend>

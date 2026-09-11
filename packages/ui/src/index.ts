@@ -153,20 +153,11 @@ export { RatingStars, type RatingStarsProps } from './components/rating-stars.js
 
 /* --- Account surfaces (P30 · PROF-*, SOC-1, NOT-1) ----------------------- */
 
-export {
-  CompletionMeter,
-  type CompletionMeterProps,
-} from './components/completion-meter.js';
+export { CompletionMeter, type CompletionMeterProps } from './components/completion-meter.js';
 export { PersonRow, type PersonRowProps } from './components/person-row.js';
 export { MessageBubble, type MessageBubbleProps } from './components/message-bubble.js';
-export {
-  ConversationRow,
-  type ConversationRowProps,
-} from './components/conversation-row.js';
-export {
-  NotificationRow,
-  type NotificationRowProps,
-} from './components/notification-row.js';
+export { ConversationRow, type ConversationRowProps } from './components/conversation-row.js';
+export { NotificationRow, type NotificationRowProps } from './components/notification-row.js';
 export {
   MediaLibraryGrid,
   type MediaLibraryGridProps,

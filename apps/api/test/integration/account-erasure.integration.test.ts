@@ -48,6 +48,7 @@ import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1
 import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
+import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { CreateMfaAndDataRequests1789000500000 } from '../../src/migrations/1789000500000-CreateMfaAndDataRequests.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
@@ -222,6 +223,10 @@ describe('account erasure across every store (AUTH-6)', () => {
       await new CreateGeoHierarchy1789000800000().up(runner);
       await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
       await new CreateProfileTables1789001100000().up(runner);
+      // P30 gives `user_tokens` its payload columns, which the `UserToken`
+      // entity now declares — a chain that stops short fails on the first
+      // `issue()` with "column payload_encrypted does not exist".
+      await new AddEmailChangeTokens1789002100000().up(runner);
     } finally {
       await runner.release();
     }

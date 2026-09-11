@@ -14,19 +14,14 @@ export interface RestoreAccountFormProps {
 }
 
 /** The button that redeems a restore link (`AUTH-6`). */
-export function RestoreAccountForm({
-  token,
-  csrf,
-}: RestoreAccountFormProps): React.JSX.Element {
+export function RestoreAccountForm({ token, csrf }: RestoreAccountFormProps): React.JSX.Element {
   const t = useTranslations('account.restore');
   const [result, formAction, pending] = useActionState(restoreAccount, undefined);
 
   if (result?.ok === true) {
     return (
       <div className="flex flex-col gap-3">
-        <output className="type-body-sm text-success">
-          {t('restored')}
-        </output>
+        <output className="type-body-sm text-success">{t('restored')}</output>
         <Button asChild className="self-start">
           <Link href="/login">{t('signIn')}</Link>
         </Button>
