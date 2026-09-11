@@ -1,0 +1,187 @@
+/**
+ * The Content Security Policy, as a pure function of the nonce and the mode.
+ *
+ * It is a module rather than a string inside `proxy.ts` for one reason: a
+ * policy nobody can test is a policy nobody can change safely. `buildCsp` takes
+ * everything it depends on as an argument and returns a string, so
+ * `test/lib/csp.test.ts` asserts the directives that matter — `object-src`
+ * is `'none'`, `frame-ancestors` is `'none'`, `script-src` never contains
+ * `'unsafe-inline'` in production — without booting Next.
+ *
+ * ## Report-Only, deliberately, and it is the acceptance criterion
+ *
+ * P28's criterion is "CSP report-only clean on all pages". Shipping
+ * `Content-Security-Policy-Report-Only` first is how a strict policy is rolled
+ * out without an outage: violations arrive at `/api/csp-report` and nothing
+ * breaks. {@link CSP_HEADER} is the one place the mode is decided, so promoting
+ * the policy to enforcing is a single edit with a test that already covers it.
+ * Recorded as a PRD §12 open question.
+ *
+ * ## The nonce forces dynamic rendering, and that is a trade this app makes
+ *
+ * Next extracts the nonce from the CSP header during server rendering and
+ * stamps it onto its own script tags. A statically prerendered shell is built
+ * with no request, so its inline bootstrap script would carry no nonce and
+ * would be reported on every view. This app is authenticated and personalised,
+ * so every route is dynamic anyway — `"use cache"` caches *data* rather than
+ * page shells (`lib/server/cached.ts`). ADR-035 states the alternative
+ * (`experimental.sri`, hash-based) and why it is not taken yet.
+ */
+
+/**
+ * The header the **browser** is given.
+ *
+ * Report-Only, which is P28's acceptance criterion and the way a strict policy
+ * is rolled out without an outage. Change this one constant to enforce rather
+ * than observe.
+ */
+export const CSP_RESPONSE_HEADER = 'Content-Security-Policy-Report-Only' as const;
+
+/**
+ * The header the **renderer** is given, on the request.
+ *
+ * It must be the canonical, enforcing name even though the browser receives
+ * Report-Only: Next extracts the nonce by parsing `Content-Security-Policy` off
+ * the incoming request and stamping the value onto its own script and style
+ * tags. Given only the Report-Only name it finds nothing, emits unnonced tags,
+ * and every page reports a `script-src-elem` violation for Next's own chunks —
+ * which is exactly what `e2e/csp.spec.ts` caught.
+ *
+ * So the two names are deliberately different, and this is the subtlety worth
+ * knowing about nonce-based CSP in Next.
+ */
+export const CSP_REQUEST_HEADER = 'Content-Security-Policy' as const;
+
+/** @deprecated Use {@link CSP_RESPONSE_HEADER}. Kept so a stale import fails loudly. */
+export const CSP_HEADER = CSP_RESPONSE_HEADER;
+
+/** Where a violation is posted. Same-origin, so no third party sees the report. */
+export const CSP_REPORT_PATH = '/api/csp-report';
+
+export interface CspOptions {
+  /**
+   * Development needs `'unsafe-eval'` — React rebuilds server error stacks in
+   * the browser with `eval`, and without it every dev page reports. Neither
+   * React nor Next uses `eval` in a production build.
+   */
+  readonly dev: boolean;
+  /** The API origin the browser talks to directly, if any. */
+  readonly apiOrigin?: string | undefined;
+  /** The Colyseus origin for the RPS room socket (P34+). */
+  readonly socketOrigin?: string | undefined;
+  /** The CDN serving media (MED-*). */
+  readonly cdnOrigin?: string | undefined;
+}
+
+/** A 128-bit nonce, base64. Fresh per request — a reused nonce is no nonce. */
+export function createNonce(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/**
+ * Build the policy for one request.
+ *
+ * `'strict-dynamic'` is what makes the nonce worth having: with it a browser
+ * trusts scripts loaded *by* a nonced script and ignores host allow-lists
+ * entirely, so a future third-party tag cannot be smuggled in by adding a
+ * domain to a list somebody forgot to review.
+ */
+export function buildCsp(nonce: string, options: CspOptions): string {
+  const { dev, apiOrigin, socketOrigin, cdnOrigin } = options;
+
+  const connect = ['\'self\'', apiOrigin, socketOrigin, cdnOrigin].filter(isPresent);
+  // Media comes from the CDN and from `blob:`/`data:` for a local preview of a
+  // file the user has picked but not yet uploaded.
+  const img = ['\'self\'', 'blob:', 'data:', cdnOrigin].filter(isPresent);
+
+  const directives: Record<string, readonly string[]> = {
+    'default-src': ['\'self\''],
+    'script-src': [
+      '\'self\'',
+      `'nonce-${nonce}'`,
+      '\'strict-dynamic\'',
+      ...(dev ? ['\'unsafe-eval\''] : []),
+    ],
+    /*
+     * Styles are nonced in production and `'unsafe-inline'` in development.
+     * Next injects its hot-reload stylesheet inline without a nonce, so a
+     * strict style policy in dev reports on every page and teaches everyone to
+     * ignore the reports — which is the failure mode a report-only rollout
+     * exists to avoid.
+     */
+    'style-src': ['\'self\'', dev ? '\'unsafe-inline\'' : `'nonce-${nonce}'`],
+    /*
+     * Style **attributes** — `style="..."` on an element — separately from
+     * style *elements*.
+     *
+     * A nonce cannot authorise an attribute; only `'unsafe-inline'` or a hash
+     * of every value can, and the values here are computed at runtime (Radix
+     * positions its switch thumb, React writes `display` on a collapsed
+     * section). Without this every signed-in page reports, which is how
+     * `/settings` was caught — by the report collector, because the CSP spec
+     * only walks routes a signed-out visitor can reach.
+     *
+     * Splitting the two is what keeps this narrow: `style-src` above still
+     * governs `<style>` elements with a nonce, so an injected style *block* is
+     * reported. A style attribute cannot execute script — the exposure is
+     * presentational, and both routes by which user content could reach one are
+     * already closed: `RichText` strips `style` from untrusted HTML, and
+     * `frame-ancestors 'none'` covers the overlay attack. PRD §12 carries
+     * whether to tighten this with hashes later.
+     */
+    'style-src-attr': ['\'unsafe-inline\''],
+    'img-src': img,
+    // `next/font` self-hosts every face, so no external font origin is needed.
+    'font-src': ['\'self\''],
+    'connect-src': connect,
+    'media-src': ['\'self\'', ...(cdnOrigin === undefined ? [] : [cdnOrigin])],
+    'worker-src': ['\'self\'', 'blob:'],
+    'manifest-src': ['\'self\''],
+    'object-src': ['\'none\''],
+    'base-uri': ['\'self\''],
+    // A form that posts off-origin is how a phished credential leaves.
+    'form-action': ['\'self\''],
+    // Clickjacking. `X-Frame-Options` says the same thing for older agents.
+    'frame-ancestors': ['\'none\''],
+    'frame-src': ['\'none\''],
+    'report-uri': [CSP_REPORT_PATH],
+  };
+
+  const policy = Object.entries(directives)
+    .map(([name, values]) => `${name} ${values.join(' ')}`)
+    .join('; ');
+
+  /*
+   * `upgrade-insecure-requests` is deliberately **absent while the policy is
+   * Report-Only**, because a browser ignores it there and says so in the
+   * console:
+   *
+   * > The Content Security Policy directive 'upgrade-insecure-requests' is
+   * > ignored when delivered in a report-only policy.
+   *
+   * Emitting a directive that cannot take effect is noise in every developer's
+   * console and, worse, reads as protection that is not there. It belongs with
+   * the switch: when {@link CSP_RESPONSE_HEADER} becomes the enforcing name,
+   * add it back here.
+   *
+   * Nothing is lost meanwhile — HSTS already forces HTTPS at the transport
+   * level in production, which is the stronger of the two mechanisms.
+   */
+  return policy;
+}
+
+function isPresent(value: string | undefined): value is string {
+  return value !== undefined && value.length > 0;
+}
+
+/** The origin of a URL, or `undefined` if it is unset or unparseable. */
+export function originOf(url: string | undefined): string | undefined {
+  if (url === undefined || url.length === 0) return undefined;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}

@@ -1,0 +1,125 @@
+/**
+ * The cookie names and attributes, in one place.
+ *
+ * Shared by `proxy.ts` (which only ever *reads*, at the edge, to decide a
+ * redirect) and by `lib/server/session.ts` (which writes them). Neither the
+ * name nor the flags may differ between the two, and a constant is the only way
+ * to guarantee that.
+ *
+ * **No import of `server-only` here**, unlike the rest of the session code:
+ * `proxy.ts` needs the names and runs outside a request scope. It holds names
+ * and flags and never a value, so there is nothing here to leak.
+ */
+
+/**
+ * The access token. `HttpOnly`, so no script can read it.
+ *
+ * CLAUDE.md's prohibition is "tokens in AsyncStorage/localStorage" and this is
+ * the web half of it: the token never enters the JavaScript heap. A component
+ * that needs to call the API calls a BFF route handler instead, which attaches
+ * the token server-side.
+ */
+export const ACCESS_COOKIE = 'jg_at';
+
+/**
+ * The refresh token, scoped to the one path that may use it.
+ *
+ * `Path=/api/auth` rather than `/`: a refresh token is the credential that can
+ * mint new access tokens, so it is sent on the two requests that rotate it and
+ * on nothing else. A CSRF against any other endpoint therefore cannot carry it,
+ * and it is absent from every page render.
+ */
+export const REFRESH_COOKIE = 'jg_rt';
+export const REFRESH_COOKIE_PATH = '/api/auth';
+
+/**
+ * When the access token expires, as a millisecond timestamp.
+ *
+ * **Readable by script, and that is the point.** The client needs to know when
+ * to refresh *without* being able to read the token itself. It carries no
+ * secret — an expiry is not a credential — and it is what lets the silent
+ * refresh happen before a request fails rather than after.
+ */
+export const EXPIRES_COOKIE = 'jg_at_exp';
+
+/** The chosen locale, so a returning visitor gets the language they picked. */
+export const LOCALE_COOKIE = 'jg_locale';
+
+/**
+ * `SameSite=Lax`, which CLAUDE.md names.
+ *
+ * `Strict` would break the one flow this app cannot break: an emailed
+ * verification or invitation link is a cross-site top-level navigation, and
+ * under `Strict` the session cookie is withheld on it — so somebody following
+ * a link from their inbox arrives signed out. `Lax` sends it on exactly that
+ * navigation and withholds it on cross-site subrequests, which is the actual
+ * CSRF vector, and the double-submit token in `lib/server/csrf.ts` covers what
+ * remains.
+ */
+export const SAME_SITE = 'lax' as const;
+
+export interface CookieFlags {
+  readonly httpOnly: boolean;
+  readonly secure: boolean;
+  readonly sameSite: typeof SAME_SITE;
+  readonly path: string;
+  readonly maxAge?: number;
+}
+
+/**
+ * Whether cookies may carry `Secure`, from the app's own origin.
+ *
+ * **Derived from the scheme, not from `NODE_ENV`**, and the difference is not
+ * academic: a browser silently *discards* a `Secure` cookie delivered over
+ * plain HTTP. A production build served on `http://127.0.0.1:3000` — which is
+ * `infra/docker/docker-compose.apps.yml`'s local stack, and Playwright's
+ * `webServer` — therefore sets a session cookie the browser never keeps, and
+ * every request afterwards looks signed-out with no error anywhere.
+ *
+ * That is exactly how `e2e/auth.spec.ts` failed: registration succeeded, the
+ * CSRF cookie vanished, and the next submit was refused as unverifiable.
+ *
+ * Keying on the scheme gets both cases right — HTTPS in production sets
+ * `Secure`, plain HTTP anywhere does not — and never relies on a build flag to
+ * describe a transport.
+ */
+export function cookiesAreSecure(siteUrl: string | undefined): boolean {
+  if (siteUrl === undefined || siteUrl.length === 0) return true;
+  try {
+    return new URL(siteUrl).protocol === 'https:';
+  } catch {
+    // An unparseable site URL is a misconfiguration; erring toward `Secure`
+    // fails visibly on HTTP rather than silently shipping an insecure cookie.
+    return true;
+  }
+}
+
+/** Flags for a cookie the browser must not read. */
+export function httpOnlyFlags(options: {
+  readonly secure: boolean;
+  readonly path?: string;
+  readonly maxAge?: number;
+}): CookieFlags {
+  return {
+    httpOnly: true,
+    secure: options.secure,
+    sameSite: SAME_SITE,
+    path: options.path ?? '/',
+    ...(options.maxAge === undefined ? {} : { maxAge: options.maxAge }),
+  };
+}
+
+/** Flags for a cookie the browser is meant to read — an expiry, a CSRF token, a locale. */
+export function readableFlags(options: {
+  readonly secure: boolean;
+  readonly path?: string;
+  readonly maxAge?: number;
+}): CookieFlags {
+  return {
+    httpOnly: false,
+    secure: options.secure,
+    sameSite: SAME_SITE,
+    path: options.path ?? '/',
+    ...(options.maxAge === undefined ? {} : { maxAge: options.maxAge }),
+  };
+}

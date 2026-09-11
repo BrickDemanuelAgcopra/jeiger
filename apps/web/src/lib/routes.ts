@@ -1,0 +1,92 @@
+/**
+ * Which paths need a session and which do not — the one list `proxy.ts` and
+ * every page agree on.
+ *
+ * It is data rather than a chain of `if`s in the proxy because "is this route
+ * public?" is asked in two places (the redirect at the edge, and the layout
+ * that decides whether to render a signed-in header) and two answers that can
+ * drift is how a page ends up reachable without a session.
+ *
+ * **This module has no imports and no side effects.** `proxy.ts` runs on every
+ * request, and a route table that pulled in the env parser or a UI component
+ * would put both on that path.
+ */
+
+/** Paths that render for a signed-out visitor. Prefix match on a path segment. */
+const PUBLIC_PREFIXES: readonly string[] = [
+  '/login',
+  '/register',
+  '/verify-email',
+  '/password',
+  '/mfa',
+  // The masonry home feed is the landing page for signed-out visitors — the
+  // same reason `/flags/evaluate` is `@Public()` on the API.
+  '/',
+];
+
+/** Paths that are never redirected, whatever the session says. */
+const UNGUARDED_PREFIXES: readonly string[] = [
+  '/api',
+  '/.well-known',
+  '/_next',
+  '/favicon.ico',
+  '/icon',
+  '/robots.txt',
+  '/sitemap.xml',
+];
+
+/** Where a signed-in visitor is sent if they ask for an auth page. */
+export const AFTER_SIGN_IN = '/';
+
+/** Where a signed-out visitor is sent, with `?next=` so they land where they meant to. */
+export const SIGN_IN_PATH = '/login';
+
+/** The query parameter carrying the path to return to after signing in. */
+export const RETURN_TO_PARAM = 'next';
+
+export function isUnguarded(pathname: string): boolean {
+  return UNGUARDED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+/** True for a path a signed-out visitor may see. */
+export function isPublicPath(pathname: string): boolean {
+  if (pathname === '/') return true;
+  return PUBLIC_PREFIXES.some((prefix) => prefix !== '/' && isUnder(pathname, prefix));
+}
+
+/** True for an auth page, which a signed-in visitor has no use for. */
+export function isAuthPath(pathname: string): boolean {
+  return (
+    isUnder(pathname, '/login') ||
+    isUnder(pathname, '/register') ||
+    isUnder(pathname, '/password') ||
+    isUnder(pathname, '/mfa')
+  );
+}
+
+/**
+ * Segment-aware prefix match.
+ *
+ * `/logging` is not under `/log`, and treating it as though it were is how a
+ * route becomes unexpectedly public.
+ */
+function isUnder(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+/**
+ * A `?next=` value that is safe to redirect to.
+ *
+ * Only a same-origin absolute path, and never one starting `//` — which a
+ * browser reads as a protocol-relative URL to another host, and which is the
+ * whole of the open-redirect bug class. Anything else falls back to the home
+ * feed rather than being rejected, because a bad `next` is not worth an error
+ * page in the middle of signing in.
+ */
+export function safeReturnTo(value: string | null | undefined): string {
+  if (value === undefined || value === null) return AFTER_SIGN_IN;
+  if (!value.startsWith('/')) return AFTER_SIGN_IN;
+  if (value.startsWith('//')) return AFTER_SIGN_IN;
+  if (value.includes('\\')) return AFTER_SIGN_IN;
+  return value;
+}
