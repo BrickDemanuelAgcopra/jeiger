@@ -115,19 +115,12 @@ export function PasskeyButton({ mfaToken, next }: PasskeyButtonProps): React.JSX
   }
 
   if (!supported) {
-    return (
-      <p className="text-sm text-foreground-muted">{t('passkeyUnsupported')}</p>
-    );
+    return <p className="text-sm text-foreground-muted">{t('passkeyUnsupported')}</p>;
   }
 
   return (
     <div className="flex flex-col gap-1">
-      <Button
-        type="button"
-        variant="secondary"
-        loading={pending}
-        onClick={() => void signIn()}
-      >
+      <Button type="button" variant="secondary" loading={pending} onClick={() => void signIn()}>
         {pending ? t('passkeyPrompt') : t('usePasskey')}
       </Button>
       {error === undefined ? null : (

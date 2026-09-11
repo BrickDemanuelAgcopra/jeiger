@@ -89,9 +89,7 @@ export function SessionRefresher(): null {
 function readExpiry(): number | undefined {
   if (typeof document === 'undefined') return undefined;
 
-  const match = document.cookie
-    .split('; ')
-    .find((entry) => entry.startsWith(`${EXPIRES_COOKIE}=`));
+  const match = document.cookie.split('; ').find((entry) => entry.startsWith(`${EXPIRES_COOKIE}=`));
   if (match === undefined) return undefined;
 
   const parsed = Number.parseInt(match.slice(EXPIRES_COOKIE.length + 1), 10);

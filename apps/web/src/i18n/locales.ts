@@ -113,7 +113,8 @@ export function localeFromAcceptLanguage(header: string | null | undefined): Loc
         .find((match) => match !== null);
       return {
         language: (tag ?? '').trim().toLowerCase().split('-')[0] ?? '',
-        quality: quality === undefined || quality === null ? 1 : Number.parseFloat(quality[1] ?? '0'),
+        quality:
+          quality === undefined || quality === null ? 1 : Number.parseFloat(quality[1] ?? '0'),
       };
     })
     .filter((entry) => entry.language.length > 0 && Number.isFinite(entry.quality))

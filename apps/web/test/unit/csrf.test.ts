@@ -14,11 +14,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  csrfMatches,
-  mintCsrfToken,
-  verifyCsrfSignature,
-} from '@/lib/security/csrf-token';
+import { csrfMatches, mintCsrfToken, verifyCsrfSignature } from '@/lib/security/csrf-token';
 
 const SECRET = 'a-secret-that-never-leaves-the-server';
 const OTHER_SECRET = 'a-different-deployments-secret';

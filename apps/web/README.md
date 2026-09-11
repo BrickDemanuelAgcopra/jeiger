@@ -15,16 +15,16 @@ cp apps/web/.env.example apps/web/.env
 pnpm --filter @jeiger/web dev                  # http://localhost:3000
 ```
 
-| Script | What it does |
-| --- | --- |
-| `dev` | `next dev` on port 3000 |
-| `build` | `next build` — emits `.next/standalone`, which the Dockerfile copies |
-| `start` | `next start`. For the **deployed** shape use `node scripts/serve-standalone.mjs` |
-| `lint` | oxlint over `src` and `e2e` (ADR-008) |
-| `typecheck` | `tsc --noEmit` |
-| `test` | Vitest, jsdom — the pure logic and the components |
-| `test:bundle` | Greps the **built** chunks for server-only values. Needs `build` first |
-| `test:e2e` | Playwright. Builds, serves the standalone output, runs Chromium + WebKit |
+| Script        | What it does                                                                     |
+| ------------- | -------------------------------------------------------------------------------- |
+| `dev`         | `next dev` on port 3000                                                          |
+| `build`       | `next build` — emits `.next/standalone`, which the Dockerfile copies             |
+| `start`       | `next start`. For the **deployed** shape use `node scripts/serve-standalone.mjs` |
+| `lint`        | oxlint over `src` and `e2e` (ADR-008)                                            |
+| `typecheck`   | `tsc --noEmit`                                                                   |
+| `test`        | Vitest, jsdom — the pure logic and the components                                |
+| `test:bundle` | Greps the **built** chunks for server-only values. Needs `build` first           |
+| `test:e2e`    | Playwright. Builds, serves the standalone output, runs Chromium + WebKit         |
 
 ## How a request flows
 
@@ -36,8 +36,8 @@ browser → proxy.ts ─ nonce, CSP, security headers, CSRF mint, auth redirect
 ```
 
 Authorisation happens **twice** and neither time is in the proxy: the proxy
-decides *routing* on whether a session cookie exists, and the API decides
-*access*. A forged cookie therefore buys a rendered page frame whose every
+decides _routing_ on whether a session cookie exists, and the API decides
+_access_. A forged cookie therefore buys a rendered page frame whose every
 request 401s.
 
 ## The five rules worth knowing before editing
@@ -90,4 +90,4 @@ but the web app.
 One axe rule, `color-contrast`, is tracked by a `test.fail()` test rather than
 blocking: the JEIGER brand orange is 4.15:1 on the primary button against AA's
 4.5:1. That is a palette defect P28 found and did not invent a fix for — PRD §12
-carries it, and the test flips to an *unexpected pass* when somebody does.
+carries it, and the test flips to an _unexpected pass_ when somebody does.

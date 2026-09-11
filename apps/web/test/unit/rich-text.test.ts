@@ -56,7 +56,7 @@ describe('sanitizeRichText — what it removes', () => {
     expect(clean).toContain('Hi');
   });
 
-  it('removes `class` and `id`, which would collide with the app\'s own selectors', () => {
+  it("removes `class` and `id`, which would collide with the app's own selectors", () => {
     // `id` in particular: `#main-content` is what the skip link targets, and a
     // duplicate would break it.
     const clean = sanitizeRichText('<p class="jg-skip-link" id="main-content">Hi</p>');

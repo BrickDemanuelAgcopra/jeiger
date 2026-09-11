@@ -31,7 +31,7 @@ Component that imports one fails `next build`, which CI runs on every push.
 `Viewer` is the only session shape that may cross to the client: no token, no
 email, no phone, no session id. `writeSession` takes the API's
 `AuthSessionResponse` and returns a `Viewer`, so there is no code path that
-*could* hand a caller a token to forward.
+_could_ hand a caller a token to forward.
 
 **`experimental.taint` is deliberately not enabled.** CLAUDE.md names `taint`,
 but Next's own docs say the flag "also enables the React `experimental` channel
@@ -44,7 +44,7 @@ holds the call sites behind one boolean. Confirmed with the user; PRD §12 Q114.
 ### 2. Authorisation happens twice, and neither time is in the proxy
 
 `proxy.ts` checks whether a session cookie **exists** and redirects. It does not
-verify the token, call the API or read a claim — that is a *routing* decision,
+verify the token, call the API or read a claim — that is a _routing_ decision,
 and a database round trip at the edge would re-make an assertion the page and
 the API both have to make anyway.
 
@@ -52,14 +52,14 @@ The page reads the session server-side; the API re-runs the whole `can()`
 pipeline behind `@Requires()`. A forged cookie therefore buys a rendered page
 frame whose every request 401s, not access.
 
-### 3. CSRF is a *signed* double-submit, minted in the proxy
+### 3. CSRF is a _signed_ double-submit, minted in the proxy
 
 `SameSite=Lax` covers the cross-site subrequest but is sent on a cross-site
 top-level navigation — which is what an attacker's `<form method="post">`
 becomes. Next checks `Origin` for Server Actions; a BFF route handler has no
 such check and this app has several. So both: an `Origin` check and a token.
 
-Signing matters. A bare double-submit trusts that an attacker cannot *write* the
+Signing matters. A bare double-submit trusts that an attacker cannot _write_ the
 cookie, and on a shared registrable domain they can. The token is
 `<random>.<hmac>` over `CSRF_SECRET`, so a forged pair that agrees with itself
 still fails — asserted directly in `test/unit/csrf.test.ts`.
@@ -100,7 +100,7 @@ Four subtleties, each of which cost a failing test to find:
   Report-Only name it emits unnonced tags and every page reports.
 - **`style-src-attr` is separate.** A nonce cannot authorise a `style="…"`
   attribute, and Radix and React both write them at runtime. `style-src` stays
-  nonce-only, so an injected `<style>` *block* is still reported.
+  nonce-only, so an injected `<style>` _block_ is still reported.
 - **`upgrade-insecure-requests` is omitted** while Report-Only, because browsers
   ignore it there and say so in the console. HSTS does the real work.
 - **There is no `app/loading.tsx`.** Next 16.3.4 emits the loading boundary's
@@ -113,15 +113,15 @@ Which follows from §5: there are no static shells to cache. `lib/server/cached.
 holds the anonymous reads — the OAuth provider list, public flag evaluation —
 with an explicit `cacheLife` per scope and a `cacheTag` for `updateTag` to
 invalidate. A `"use cache"` scope cannot read `cookies()` or `headers()`, and
-that failure is at *runtime* on a dynamic route, so everything cached here is
+that failure is at _runtime_ on a dynamic route, so everything cached here is
 anonymous by construction.
 
 ### 7. The `can()` client is the contracts SDK, bound twice
 
 `createEntitlementClient` is transport-free by design. `lib/server/can.ts` binds
 it to the internal API URL and a bearer token, scoped per request with
-`React.cache` — a module-level singleton would share its 30-second memo *across
-users*, answering one person's entitlements for another. `CanProvider` binds the
+`React.cache` — a module-level singleton would share its 30-second memo _across
+users_, answering one person's entitlements for another. `CanProvider` binds the
 same SDK to `/api/v1/me/can`, one narrow BFF route rather than a catch-all
 proxy, which would hand the browser the whole authenticated API surface with
 this app's credentials.
@@ -155,7 +155,7 @@ which is the entire subject of the criterion.
   app whose every page is personalised the saving was small; `experimental.sri`
   would buy it back with hash-based CSP and is PRD §12 Q118.
 - **Credential endpoints get a 20-second timeout, not 10.** Argon2id is
-  deliberately expensive. At 10s the API *completed* a registration while the
+  deliberately expensive. At 10s the API _completed_ a registration while the
   web app aborted — leaving an account its owner could not reach, with a generic
   error. The worst failure mode available, and only visible end to end.
 - **Three defects were found in packages this task consumes, and two were

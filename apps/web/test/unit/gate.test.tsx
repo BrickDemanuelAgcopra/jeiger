@@ -44,20 +44,31 @@ describe('<Gate>', () => {
   it('renders the control when the capability is allowed', async () => {
     stubCan({ [KEY]: { allowed: true } as Decision });
 
-    render(withProvider(<Gate feature={KEY}>
-      <button type="button">Create a Date Event</button>
-    </Gate>));
+    render(
+      withProvider(
+        <Gate feature={KEY}>
+          <button type="button">Create a Date Event</button>
+        </Gate>,
+      ),
+    );
 
     expect(await screen.findByRole('button', { name: 'Create a Date Event' })).toBeInTheDocument();
   });
 
   it('renders nothing before the first answer arrives', () => {
     // Never resolves, so the component stays pending.
-    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
 
-    render(withProvider(<Gate feature={KEY}>
-      <button type="button">Create a Date Event</button>
-    </Gate>));
+    render(
+      withProvider(
+        <Gate feature={KEY}>
+          <button type="button">Create a Date Event</button>
+        </Gate>,
+      ),
+    );
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
@@ -65,11 +76,13 @@ describe('<Gate>', () => {
   it('renders the upgrade prompt for a plan denial', async () => {
     stubCan({ [KEY]: { allowed: false, reason: 'plan' } as Decision });
 
-    render(withProvider(
-      <Gate feature={KEY} upgrade={<a href="/upgrade">Upgrade</a>}>
-        <button type="button">Create a Date Event</button>
-      </Gate>,
-    ));
+    render(
+      withProvider(
+        <Gate feature={KEY} upgrade={<a href="/upgrade">Upgrade</a>}>
+          <button type="button">Create a Date Event</button>
+        </Gate>,
+      ),
+    );
 
     expect(await screen.findByRole('link', { name: 'Upgrade' })).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -78,11 +91,13 @@ describe('<Gate>', () => {
   it('renders the upgrade prompt for a quota denial', async () => {
     stubCan({ [KEY]: { allowed: false, reason: 'quota' } as Decision });
 
-    render(withProvider(
-      <Gate feature={KEY} upgrade={<a href="/upgrade">Upgrade</a>}>
-        <button type="button">Go</button>
-      </Gate>,
-    ));
+    render(
+      withProvider(
+        <Gate feature={KEY} upgrade={<a href="/upgrade">Upgrade</a>}>
+          <button type="button">Go</button>
+        </Gate>,
+      ),
+    );
 
     expect(await screen.findByRole('link', { name: 'Upgrade' })).toBeInTheDocument();
   });
@@ -92,11 +107,13 @@ describe('<Gate>', () => {
     async (reason) => {
       stubCan({ [KEY]: { allowed: false, reason } as Decision });
 
-      const { container } = render(withProvider(
-        <Gate feature={KEY} upgrade={<a href="/upgrade">Upgrade</a>}>
-          <button type="button">Go</button>
-        </Gate>,
-      ));
+      const { container } = render(
+        withProvider(
+          <Gate feature={KEY} upgrade={<a href="/upgrade">Upgrade</a>}>
+            <button type="button">Go</button>
+          </Gate>,
+        ),
+      );
 
       await waitFor(() => {
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -109,11 +126,18 @@ describe('<Gate>', () => {
   it('hides the control when the endpoint cannot be reached', async () => {
     // The SDK's documented `UNREACHABLE` posture: fail in the direction where
     // a capability does not leak.
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })),
+    );
 
-    render(withProvider(<Gate feature={KEY}>
-      <button type="button">Go</button>
-    </Gate>));
+    render(
+      withProvider(
+        <Gate feature={KEY}>
+          <button type="button">Go</button>
+        </Gate>,
+      ),
+    );
 
     await waitFor(() => {
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -124,11 +148,13 @@ describe('<Gate>', () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
 
-    render(withProvider(
-      <Gate feature={KEY} initial={{ allowed: true } as Decision}>
-        <button type="button">Go</button>
-      </Gate>,
-    ));
+    render(
+      withProvider(
+        <Gate feature={KEY} initial={{ allowed: true } as Decision}>
+          <button type="button">Go</button>
+        </Gate>,
+      ),
+    );
 
     // Correct on first paint, which is the pattern P29 and P30 copy.
     expect(screen.getByRole('button', { name: 'Go' })).toBeInTheDocument();
@@ -143,9 +169,13 @@ describe('<Gate>', () => {
     }));
     vi.stubGlobal('fetch', fetchSpy);
 
-    render(withProvider(<Gate feature={KEY}>
-      <button type="button">Go</button>
-    </Gate>));
+    render(
+      withProvider(
+        <Gate feature={KEY}>
+          <button type="button">Go</button>
+        </Gate>,
+      ),
+    );
 
     await screen.findByRole('button', { name: 'Go' });
 

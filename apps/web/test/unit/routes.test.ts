@@ -9,13 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  AFTER_SIGN_IN,
-  isAuthPath,
-  isPublicPath,
-  isUnguarded,
-  safeReturnTo,
-} from '@/lib/routes';
+import { AFTER_SIGN_IN, isAuthPath, isPublicPath, isUnguarded, safeReturnTo } from '@/lib/routes';
 
 describe('isPublicPath', () => {
   it('lets a signed-out visitor reach the home feed', () => {

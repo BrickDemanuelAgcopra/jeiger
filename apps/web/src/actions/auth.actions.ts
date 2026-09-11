@@ -133,7 +133,12 @@ export async function loginAction(
   let result;
   try {
     result = LoginResultSchema.parse(
-      await apiFetch<unknown>({ method: 'POST', path: '/auth/login', body: parsed.data, timeoutMs: CREDENTIAL_TIMEOUT_MS }),
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: '/auth/login',
+        body: parsed.data,
+        timeoutMs: CREDENTIAL_TIMEOUT_MS,
+      }),
     );
   } catch (error) {
     return fromApi(error, 'That email address or password is not right.');
@@ -162,7 +167,9 @@ export async function registerAction(
   const parsed = RegisterRequestSchema.safeParse({
     email: field(form, 'email'),
     password: form.get('password'),
-    ...(field(form, 'displayName') === undefined ? {} : { displayName: field(form, 'displayName') }),
+    ...(field(form, 'displayName') === undefined
+      ? {}
+      : { displayName: field(form, 'displayName') }),
     device: { platform: 'web' as const },
   });
   if (!parsed.success) return fromZod(parsed.error, 'Check the fields below.');
@@ -269,7 +276,9 @@ export async function registerByPhoneAction(
     challengeId: field(form, 'challengeId'),
     code: field(form, 'code'),
     password: form.get('password'),
-    ...(field(form, 'displayName') === undefined ? {} : { displayName: field(form, 'displayName') }),
+    ...(field(form, 'displayName') === undefined
+      ? {}
+      : { displayName: field(form, 'displayName') }),
     device: { platform: 'web' as const },
   });
   if (!parsed.success) return fromZod(parsed.error, 'Check the code and try again.');
@@ -375,7 +384,12 @@ export async function resetPasswordAction(
   if (!parsed.success) return fromZod(parsed.error, 'Check the password and try again.');
 
   try {
-    await apiFetch({ method: 'POST', path: '/auth/password/reset', body: parsed.data, timeoutMs: CREDENTIAL_TIMEOUT_MS });
+    await apiFetch({
+      method: 'POST',
+      path: '/auth/password/reset',
+      body: parsed.data,
+      timeoutMs: CREDENTIAL_TIMEOUT_MS,
+    });
   } catch (error) {
     return fromApi(error, 'That reset link has expired.');
   }

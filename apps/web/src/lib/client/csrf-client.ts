@@ -24,9 +24,7 @@ import { CSRF_COOKIE, CSRF_HEADER } from '@/lib/csrf-field';
 export function readCsrfCookie(): string {
   if (typeof document === 'undefined') return '';
 
-  const match = document.cookie
-    .split('; ')
-    .find((entry) => entry.startsWith(`${CSRF_COOKIE}=`));
+  const match = document.cookie.split('; ').find((entry) => entry.startsWith(`${CSRF_COOKIE}=`));
 
   return match === undefined ? '' : decodeURIComponent(match.slice(CSRF_COOKIE.length + 1));
 }

@@ -49,7 +49,10 @@ test.describe('register → verify → login → logout', () => {
     test.skip(!(await apiIsUp()), API_REQUIRED);
   });
 
-  test('completes the chain and holds the session in HttpOnly cookies', async ({ page, context }) => {
+  test('completes the chain and holds the session in HttpOnly cookies', async ({
+    page,
+    context,
+  }) => {
     const account = freshAccount();
 
     /* ---------------------------------------------------------- register */
@@ -223,7 +226,10 @@ test.describe('the BFF', () => {
   });
 
   test('serves the app-link files uncredentialed and as JSON', async ({ request }) => {
-    for (const path of ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json']) {
+    for (const path of [
+      '/.well-known/apple-app-site-association',
+      '/.well-known/assetlinks.json',
+    ]) {
       const response = await request.get(path);
 
       expect(response.status(), path).toBe(200);

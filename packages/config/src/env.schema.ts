@@ -373,7 +373,9 @@ export const nextPublicEnv = {
    * and recorded as a PRD §12 open question — a public `/auth/config` endpoint
    * is the better long-term answer.
    */
-  NEXT_PUBLIC_CAPTCHA_PROVIDER: z.enum(['none', 'turnstile', 'hcaptcha', 'recaptcha']).default('none'),
+  NEXT_PUBLIC_CAPTCHA_PROVIDER: z
+    .enum(['none', 'turnstile', 'hcaptcha', 'recaptcha'])
+    .default('none'),
   NEXT_PUBLIC_CAPTCHA_SITE_KEY: z.string().min(1).optional(),
 } as const;
 

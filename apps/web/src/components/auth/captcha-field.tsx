@@ -64,7 +64,9 @@ export interface CaptchaFieldProps {
   readonly name?: string;
 }
 
-export function CaptchaField({ name = 'captchaToken' }: CaptchaFieldProps): React.JSX.Element | null {
+export function CaptchaField({
+  name = 'captchaToken',
+}: CaptchaFieldProps): React.JSX.Element | null {
   const t = useTranslations('auth.captcha');
   const containerId = useId();
   const container = useRef<HTMLDivElement>(null);
@@ -87,8 +89,7 @@ export function CaptchaField({ name = 'captchaToken' }: CaptchaFieldProps): Reac
     if (widgetId.current !== undefined) return;
 
     const api = (globalThis as Record<string, unknown>)[GLOBAL_NAME[active]] as
-      | CaptchaGlobal
-      | undefined;
+      CaptchaGlobal | undefined;
     if (api === undefined) return;
 
     widgetId.current = api.render(container.current, {
@@ -105,11 +106,7 @@ export function CaptchaField({ name = 'captchaToken' }: CaptchaFieldProps): Reac
 
   return (
     <div className="flex flex-col gap-2">
-      <Script
-        src={SCRIPT_SRC[active]}
-        strategy="lazyOnload"
-        onReady={() => setReady(true)}
-      />
+      <Script src={SCRIPT_SRC[active]} strategy="lazyOnload" onReady={() => setReady(true)} />
       {/* The widget is an iframe with its own accessible name from the vendor;
           this label names the *group* so the field has a purpose in the form. */}
       <span className="text-sm text-foreground-muted" id={`${containerId}-label`}>

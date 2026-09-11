@@ -30,14 +30,13 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     // A phone registration is the one carrying a verified challenge. Choosing
     // the endpoint from the payload keeps the OTP step from being skippable.
-    const isPhone =
-      typeof body === 'object' && body !== null && 'challengeId' in body;
+    const isPhone = typeof body === 'object' && body !== null && 'challengeId' in body;
 
     const session = AuthSessionResponseSchema.parse(
       await apiFetch<unknown>({
         method: 'POST',
         path: isPhone ? '/auth/register/phone' : '/auth/register',
-      timeoutMs: CREDENTIAL_TIMEOUT_MS,
+        timeoutMs: CREDENTIAL_TIMEOUT_MS,
         body,
         forward: forwardedFrom(request),
       }),

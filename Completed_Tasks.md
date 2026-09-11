@@ -3074,7 +3074,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     accounts → `GET /friends` refused 403 with `details.reason = flag` while
     `friends_enabled` was off → flag enabled → request/accept round trip →
     `/friends/activity` answers `{items:[],sources:[]}` → open a direct conversation
-    with a first message → opening again returns *the same* thread → reply with a
+    with a first message → opening again returns _the same_ thread → reply with a
     `clientToken` → the same token returns the same message id → the thread reads
     back newest-first → mark read, `unreadCount` 0 → both accounts given profiles,
     profile reads 200/200 → **block** → profile reads 404/404, friendship gone,
@@ -3097,7 +3097,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   **Three defects, and two of them only a running server could find**
 
   - **The `friends_enabled` refusal was a 503, and a 503 says nothing.**
-    `AllExceptionsFilter` replaces the message of *every* 5xx with
+    `AllExceptionsFilter` replaces the message of _every_ 5xx with
     `An unexpected error occurred.` — deliberately, so an internal failure cannot
     leak a cause — so the refusal reached the client as a status and nothing else.
     It is now a **403 carrying `details.reason = 'flag'`**, the shape `@Requires()`
@@ -3106,7 +3106,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     neither.
   - **Every brand-new account was unmessageable.** `MessagingPolicyService` read a
     missing `profiles` row as "expressed no preference, deny". But
-    `ProfileStore.ensure` writes that row *lazily*, and
+    `ProfileStore.ensure` writes that row _lazily_, and
     `DEFAULT_PROFILE_PRIVACY.dmControl = 'anyone'` exists precisely because "a
     platform that shipped `none` would deliver a product where no first message is
     possible until every user changes a setting". The fail-closed posture belongs to
@@ -3120,29 +3120,29 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
 
   **Decisions worth re-reading (ADR-031)**
 
-  - **A friendship is one row per *pair*, normalised** (`CHECK (low < high)`), so two
+  - **A friendship is one row per _pair_, normalised** (`CHECK (low < high)`), so two
     people cannot each hold a pending request to the other and "are we friends" is
-    one lookup. A follow is one row per *direction*, because following is something
+    one lookup. A follow is one row per _direction_, because following is something
     one party does and the other is not asked about.
   - **Blocking severs and never explains.** The friendship and both follows go in
-    the same transaction, and the friendship is *deleted* rather than moved to
+    the same transaction, and the friendship is _deleted_ rather than moved to
     `removed` — `removed` is a state a later request may reopen after the cool-off,
     and a blocked pair must not keep a path back to a friendship neither of them
     asked for again. `SOCIAL_GRAPH` has no method that could tell the two directions
     of a block apart, and `social.blocked` carries a sorted pair and no reason.
   - **`dm.unlimited` lifts a cap; it does not gate a route.** Feature map §29 sells
-    *unlimited* DMs, so `@Requires('dm.unlimited')` would refuse every free account's
+    _unlimited_ DMs, so `@Requires('dm.unlimited')` would refuse every free account's
     first message. The full six-step pipeline is consulted with `consume: false` and
     its answer decides whether `messaging.free_dm_daily_limit` applies — so a refusal
     is a 429 with a retry, not a 403 with an upgrade path.
   - **The two safety rate buckets fail closed and the commercial ceiling fails
     open.** A control that opens when its store is unreachable is one an attacker can
-    arrange to be absent; a *billing* ceiling that closed would turn a Redis blip into
+    arrange to be absent; a _billing_ ceiling that closed would turn a Redis blip into
     an outage that looks like a payment failure. Both directions are asserted,
     because getting either backwards is invisible until it matters.
   - **Two Cassandra tables PDD §5.1 does not name, each earning its keep.**
     `messages_by_user` is what makes `AUTH-6` erasure possible at all — the thread's
-    partition key is the *conversation* — and `conversation_timeline_position` is
+    partition key is the _conversation_ — and `conversation_timeline_position` is
     what stops an inbox showing one conversation once per message ever sent to it,
     because `last_message_at` is a clustering column and cannot be updated in place.
     The integration suite asserts the second by bumping five times and expecting one
@@ -3201,7 +3201,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     tells "nothing to show" from "nothing can contribute". P42 and P43.
   - **`pnpm format:check` still fails on the same pre-existing files P14 and P17–P23
     recorded.** Checked explicitly rather than asserted: `prettier --list-different`
-    over the 35 changed files named 28, of which 15 were *already* unformatted at
+    over the 35 changed files named 28, of which 15 were _already_ unformatted at
     `HEAD` (verified per file against `git show HEAD:<path>`). The other 13 were this
     task's and were formatted; lint, typecheck and the full unit and integration
     suites were re-run afterwards and are unchanged.
@@ -3216,12 +3216,12 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
 
   **The four acceptance criteria, and where each is executed**
 
-  | Criterion | Where | Result |
-  | --- | --- | --- |
-  | report → case → action → audit chain | `test/integration/trust.integration.test.ts` (real PostgreSQL) | ✅ a report opens a case on the right desk, a decision appends to `cases.actions_json` **and** writes `admin_audit` in the same transaction, and a later `UPDATE`/`DELETE` on that audit row **raises** — the P07 trigger, asserted rather than assumed |
-  | restricted user cannot create events (`can()` deny) | `test/modules/trust/restrictions.test.ts` | ✅ through the **real** `EntitlementResolver`: `deny('mode')` with **no `upgradePath`**, for both `event.create.date` and `event.create.meetup`, and allowed again the moment the restriction is lifted or lapses |
-  | appeal state machine | `packages/contracts/test/trust.test.ts` + `test/modules/trust/appeals.test.ts` | ✅ every allowed **and** every forbidden pair enumerated from the total transition table, plus the three rules a table cannot state (decided case, window, ceiling) and the overturn path |
-  | moderator role separation | `packages/contracts/test/trust.test.ts` + `test/modules/trust/enforcement.test.ts` | ✅ roles seeded from the **real** `roleDefinition(...)` grants: Content Moderator works `content` only and cannot ban; Review Moderator works `reviews` only; Trust & Safety works three desks and cannot revoke a badge |
+  | Criterion                                           | Where                                                                              | Result                                                                                                                                                                                                                                                  |
+  | --------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | report → case → action → audit chain                | `test/integration/trust.integration.test.ts` (real PostgreSQL)                     | ✅ a report opens a case on the right desk, a decision appends to `cases.actions_json` **and** writes `admin_audit` in the same transaction, and a later `UPDATE`/`DELETE` on that audit row **raises** — the P07 trigger, asserted rather than assumed |
+  | restricted user cannot create events (`can()` deny) | `test/modules/trust/restrictions.test.ts`                                          | ✅ through the **real** `EntitlementResolver`: `deny('mode')` with **no `upgradePath`**, for both `event.create.date` and `event.create.meetup`, and allowed again the moment the restriction is lifted or lapses                                       |
+  | appeal state machine                                | `packages/contracts/test/trust.test.ts` + `test/modules/trust/appeals.test.ts`     | ✅ every allowed **and** every forbidden pair enumerated from the total transition table, plus the three rules a table cannot state (decided case, window, ceiling) and the overturn path                                                               |
+  | moderator role separation                           | `packages/contracts/test/trust.test.ts` + `test/modules/trust/enforcement.test.ts` | ✅ roles seeded from the **real** `roleDefinition(...)` grants: Content Moderator works `content` only and cannot ban; Review Moderator works `reviews` only; Trust & Safety works three desks and cannot revoke a badge                                |
 
   **Verification output**
 
@@ -3353,7 +3353,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   1. **Subscription create → webhook → entitlement cache invalidated.** `test/integration/commerce.integration.test.ts`, four tests. A real `billing_subscriptions` row, a real `user_subscriptions` projection through `SUBSCRIPTION_WRITER`, a real `subscription.changed` publish, and a **real signature verification** — the payload is signed with `Stripe.webhooks.generateTestHeaderString` against a real `whsec_` secret and verified by the same `constructEvent` the controller calls. A forged signature is refused. A delivery that changes nothing an entitlement depends on publishes nothing.
   2. **Fee-resolver property tests.** `packages/contracts/test/fees.test.ts`, 25 tests over a seeded 3 000-case sweep per property: a fee is never negative or fractional, never exceeds the base for a percentage at or below 100%, is monotonic in the base, and stays inside `min`/`max`. Plus the specificity table — partner > plan > region > global, the configured order honoured, a dimension the context cannot answer not matching, and determinism on a tie.
   3. **Ledger invariant test.** `packages/contracts/test/commerce.test.ts` (the rules, pure), `test/modules/commerce/ledger.test.ts` (the service) and nine integration tests against the real constraints: the immutability trigger refuses a money edit and **permits** the payer/payee nulling an `AUTH-6` erasure does, `TRUNCATE` is refused twice over, and `transactions_refund_within_parent()` rejects concurrent refunds that would exceed the charge — `Promise.all` of two 700-unit refunds against a 1 000-unit charge leaves exactly one.
-  4. **A replayed webhook is a no-op.** Two integration tests: sequential deliveries answer `processed` then `duplicate` with one `webhook_events` row and one dispatch, and two *simultaneous* deliveries through `Promise.all` resolve to the same.
+  4. **A replayed webhook is a no-op.** Two integration tests: sequential deliveries answer `processed` then `duplicate` with one `webhook_events` row and one dispatch, and two _simultaneous_ deliveries through `Promise.all` resolve to the same.
 
   **Executed output**
 
@@ -3470,7 +3470,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
      `DELETE` throughout, children before parents.
   2. **`TRUNCATE transactions` never reaches the trigger at all.** PostgreSQL refuses it first,
      because `disputes.transaction_id` and the table's own `parent_transaction_id` reference it. The
-     test now asserts *both* mechanisms: the foreign-key refusal, and the trigger's own refusal under
+     test now asserts _both_ mechanisms: the foreign-key refusal, and the trigger's own refusal under
      `CASCADE` — which is the one this migration installed on purpose.
 
   Also caught before it shipped: `ConnectController` declared `scopeParam: 'businessId'` against a
@@ -3518,9 +3518,9 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
 
   **The four acceptance criteria, executed**
 
-  1. **Kill switch: all calls short-circuit.** `test/modules/ai/kill-switch.test.ts`, 8 tests. Every assertion ends at `provider.callCount === 0`, because a switch that refuses *after* the provider has been paid would look identical from the outside and be worthless in the incident it exists for. `run` and `embed` both short-circuit; the refusal happens **before** `can()` is asked, so a deployment with AI off does not consume an allowance to discover it; and the switch **fails closed** — an unreadable config store answers "off".
-  2. **Quota deny.** `test/modules/ai/quota.test.ts`, 11 tests over the two ceilings that are not the same ceiling: `can()` step 6 bounds the *feature* per plan, `ai_prompts.daily_limit` bounds *this prompt*. Both refuse before the provider. `can()` is called with `consume: true` — a peek would make `event.ai_generate` a label rather than a quota and nothing else in the system would notice. A refusal is recorded and deliberately **not** counted as a call.
-  3. **Cost accounting with a mocked provider.** `test/modules/ai/cost-accounting.test.ts`, 14 tests. Micro-units per million tokens with the division **last** and floored; an unpriced model costs zero and the call is still counted; the model that *answered* is priced, not the one asked for; and a **failed** call is recorded as a call with an error, because a provider that read the prompt was paid for reading it. The recorded error code is a short machine string and never the vendor's message, which can carry a prompt fragment.
+  1. **Kill switch: all calls short-circuit.** `test/modules/ai/kill-switch.test.ts`, 8 tests. Every assertion ends at `provider.callCount === 0`, because a switch that refuses _after_ the provider has been paid would look identical from the outside and be worthless in the incident it exists for. `run` and `embed` both short-circuit; the refusal happens **before** `can()` is asked, so a deployment with AI off does not consume an allowance to discover it; and the switch **fails closed** — an unreadable config store answers "off".
+  2. **Quota deny.** `test/modules/ai/quota.test.ts`, 11 tests over the two ceilings that are not the same ceiling: `can()` step 6 bounds the _feature_ per plan, `ai_prompts.daily_limit` bounds _this prompt_. Both refuse before the provider. `can()` is called with `consume: true` — a peek would make `event.ai_generate` a label rather than a quota and nothing else in the system would notice. A refusal is recorded and deliberately **not** counted as a call.
+  3. **Cost accounting with a mocked provider.** `test/modules/ai/cost-accounting.test.ts`, 14 tests. Micro-units per million tokens with the division **last** and floored; an unpriced model costs zero and the call is still counted; the model that _answered_ is priced, not the one asked for; and a **failed** call is recorded as a call with an error, because a provider that read the prompt was paid for reading it. The recorded error code is a short machine string and never the vendor's message, which can carry a prompt fragment.
   4. **PII scrub.** `test/modules/ai/guardrails.test.ts`, 18 tests, plus `packages/contracts/test/pii.test.ts`. The detectors and their false positives (an order number that is not a card, a quad that cannot be an address), and then the claim that matters: the scrubbed text is **what the provider actually receives** — asserted through `AiService.run` against the literal string handed to the model, not against the function in isolation.
 
   **Executed output**
@@ -3578,7 +3578,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   **Design decisions that are not transcribed from a document**
 
   - **`ai.enabled` defaults to `true`.** A kill switch whose default is "killed" is one nobody exercises
-    until the day they need it. It is safe because everything *else* is empty: `ai_prompts` ships with no
+    until the day they need it. It is safe because everything _else_ is empty: `ai_prompts` ships with no
     rows and the three purchasing keys have no default, so a fresh deployment refuses every call at
     `unknown_prompt` or `no_provider`. Asserted by two tests. PRD §12 question 109.
   - **`ai_prompts.plan_required` is stored, shown and never read by any code.** The P27 prompt names the
@@ -3588,7 +3588,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     cent; and a provider's invoice is a platform operating cost, not a movement between a payer and a
     payee. PRD §12 question 107.
   - **The call log holds metadata and never the text** — confirmed with the user. Prompt key and version,
-    model, provider, token counts, cost, latency, outcome and the *count* of redactions. Asserted as an
+    model, provider, token counts, cost, latency, outcome and the _count_ of redactions. Asserted as an
     absence: a test enumerates every key of every log row. PRD §12 question 108.
   - **Two sinks.** Cassandra `analytics_events` is population-level and carries no `user_id` (P21's rule,
     P89 owns changing it); Postgres `ai_usage_daily` is per-account and therefore gets an erasure
@@ -3606,7 +3606,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
 
   `PromptStore.createVersion` originally took `setLock('pessimistic_write')` on a `MAX(version)` aggregate.
   PostgreSQL refuses `FOR UPDATE` with an aggregate function, and a row lock would have been the wrong shape
-  anyway — the *first* version of a key has no rows to lock, which is exactly the case two administrators
+  anyway — the _first_ version of a key has no rows to lock, which is exactly the case two administrators
   creating the same new prompt would hit. Replaced with `pg_advisory_xact_lock(hashtext(key))`, which locks
   the key itself and is released at commit. Two concurrent writers now get versions 1 and 2, asserted.
 
@@ -3643,7 +3643,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   - **`run()` blocks for up to `ai.timeout_ms` (60 s)** and there is no queued variant. A synchronous HTTP
     handler needs its own shorter bound. P84 owns the queue; PRD §12 question 112.
   - **No streaming**, and the port has no vocabulary for it — there is no caller to design it against.
-  - **Google speech is not wired.** `PROVIDER_CAPABILITIES.google` states what the *vendor* offers;
+  - **Google speech is not wired.** `PROVIDER_CAPABILITIES.google` states what the _vendor_ offers;
     `GoogleAdapter` implements chat, embed and vision. The registry distinguishes the two as `unsupported`
     versus `no_adapter`, which are different problems with different fixes. P99 owns the rest.
   - **No vendor keys are deployed.** Every adapter reports itself unconfigured, which is the
@@ -3712,11 +3712,11 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
   - **`Secure` is decided by the site URL's scheme, not by `NODE_ENV`.** A browser discards a
     `Secure` cookie over plain HTTP, so a production build on the local compose stack set a
     session cookie the browser never kept. Found by the e2e suite.
-  - **Credential endpoints get a 20-second timeout.** At 10s the API *completed* a
+  - **Credential endpoints get a 20-second timeout.** At 10s the API _completed_ a
     registration while the web app aborted — an account its owner could not reach.
   - **The CSP is Report-Only with a nonce, which forces dynamic rendering.** Every route is
     blocking (`instant = false`, declared once in the root layout) and `"use cache"` caches
-    *data* rather than page shells. PRD §12 questions 118–119.
+    _data_ rather than page shells. PRD §12 questions 118–119.
   - **Two message catalogues, no locale in the URL.** Translated copy is content; an
     invitation token is bound to a path. PRD §12 question 116.
 
@@ -3737,7 +3737,7 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
      **3.98:1** for body links, against 4.5:1. jsdom cannot evaluate colour, so axe silently
      skips the rule in `packages/ui`'s audit. Darkening a brand colour is a design decision,
      so it is recorded rather than changed — PRD §12 question 117 — and tracked by a
-     `test.fail()` test that flips to an *unexpected pass* when somebody fixes it.
+     `test.fail()` test that flips to an _unexpected pass_ when somebody fixes it.
 
   **Two bugs in my own code that only the browser found**
 
@@ -3763,10 +3763,10 @@ quota` — plus `@Requires()`, `GET /me/can`, the `PLAN-1` plan builder and the
     `(auth)/` layout + six pages, `(consumer)/` layout + home + settings.
   - Components: `a11y/skip-link`, `theme-script`, `page-skeleton`, `rich-text`,
     `can/{can-provider,use-can,gate}`, `auth/{login-form,register-form,phone-otp-form,mfa-form,
-    passkey-button,social-buttons,captcha-field,form-parts,password-forms,resend-verification}`,
+passkey-button,social-buttons,captcha-field,form-parts,password-forms,resend-verification}`,
     `session/{session-refresher,sign-out-button}`, `settings/date-mode-toggle`.
   - Tests: `test/setup.ts`, `test/stubs/server-only.ts`, `test/unit/{csp,csrf,routes,locales,
-    rich-text,gate}`, `test/bundle/client-env`, `e2e/{auth,csp,a11y}.spec.ts`,
+rich-text,gate}`, `test/bundle/client-env`, `e2e/{auth,csp,a11y}.spec.ts`,
     `e2e/support/{api,csp}.ts`; `packages/ui/test/use-client-boundary.test.ts`.
   - `docs/adr/ADR-035-web-consumer-shell.md`.
 

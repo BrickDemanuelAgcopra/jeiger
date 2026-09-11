@@ -46,7 +46,14 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { ACCESS_COOKIE, cookiesAreSecure, readableFlags } from '@/lib/cookies';
 import { CSRF_COOKIE, CSRF_HEADER } from '@/lib/csrf-field';
 import { CSRF_TTL_SECONDS, mintCsrfToken, verifyCsrfSignature } from '@/lib/security/csrf-token';
-import { isAuthPath, isPublicPath, isUnguarded, AFTER_SIGN_IN, RETURN_TO_PARAM, SIGN_IN_PATH } from '@/lib/routes';
+import {
+  isAuthPath,
+  isPublicPath,
+  isUnguarded,
+  AFTER_SIGN_IN,
+  RETURN_TO_PARAM,
+  SIGN_IN_PATH,
+} from '@/lib/routes';
 import {
   buildCsp,
   createNonce,
@@ -121,12 +128,7 @@ export default function proxy(request: NextRequest): NextResponse {
  * request copy is what `headers()` returns inside a Server Component, and the
  * response copy is what the browser enforces against.
  */
-function passThrough(
-  request: NextRequest,
-  nonce: string,
-  csp: string,
-  csrf: string,
-): NextResponse {
+function passThrough(request: NextRequest, nonce: string, csp: string, csrf: string): NextResponse {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(NONCE_HEADER, nonce);
   // The canonical name, not the Report-Only one: this copy is what Next parses
@@ -178,7 +180,8 @@ export const config = {
        * BFF call; `.well-known` because the app-link files must be reachable
        * to a crawler with no session at all.
        */
-      source: '/((?!api|_next/static|_next/image|\\.well-known|favicon.ico|robots.txt|sitemap.xml).*)',
+      source:
+        '/((?!api|_next/static|_next/image|\\.well-known|favicon.ico|robots.txt|sitemap.xml).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

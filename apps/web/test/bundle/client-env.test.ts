@@ -85,7 +85,7 @@ describe('the client bundle', () => {
     expect(bundle).not.toContain('This module cannot be imported from a Client Component');
   });
 
-  it('contains the app\'s own client code, so the test is not vacuously green', () => {
+  it("contains the app's own client code, so the test is not vacuously green", () => {
     /*
      * The converse assertion, and the one that makes the others meaningful: if
      * the chunks held only framework code — a changed build layout, a moved

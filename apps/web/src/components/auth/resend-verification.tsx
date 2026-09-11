@@ -22,7 +22,13 @@ import { Input } from '@jeiger/ui';
 
 import { resendVerificationAction } from '@/actions/auth.actions';
 import type { ActionResult } from '@/actions/action-result';
-import { CsrfField, errorFor, FormError, FormSuccess, SubmitButton } from '@/components/auth/form-parts';
+import {
+  CsrfField,
+  errorFor,
+  FormError,
+  FormSuccess,
+  SubmitButton,
+} from '@/components/auth/form-parts';
 
 export function ResendVerification({ csrf }: { readonly csrf: string }): React.JSX.Element {
   const t = useTranslations('auth.verifyEmail');

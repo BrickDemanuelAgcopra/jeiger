@@ -53,10 +53,7 @@ export function FormError<T>({
 }
 
 /** The message for one field, or `undefined`. Fed to `Input`'s `error` prop. */
-export function errorFor<T>(
-  result: ActionResult<T> | undefined,
-  path: string,
-): string | undefined {
+export function errorFor<T>(result: ActionResult<T> | undefined, path: string): string | undefined {
   if (result === undefined || result.ok) return undefined;
   return result.fieldErrors.find((error: FieldError) => error.path === path)?.message;
 }
@@ -87,7 +84,11 @@ export function SubmitButton({
 }
 
 /** A success line, announced politely — nothing is waiting on it. */
-export function FormSuccess({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
+export function FormSuccess({
+  children,
+}: {
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
   return (
     <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
       {children}

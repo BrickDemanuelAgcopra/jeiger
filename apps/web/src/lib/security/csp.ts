@@ -91,18 +91,18 @@ export function createNonce(): string {
 export function buildCsp(nonce: string, options: CspOptions): string {
   const { dev, apiOrigin, socketOrigin, cdnOrigin } = options;
 
-  const connect = ['\'self\'', apiOrigin, socketOrigin, cdnOrigin].filter(isPresent);
+  const connect = ["'self'", apiOrigin, socketOrigin, cdnOrigin].filter(isPresent);
   // Media comes from the CDN and from `blob:`/`data:` for a local preview of a
   // file the user has picked but not yet uploaded.
-  const img = ['\'self\'', 'blob:', 'data:', cdnOrigin].filter(isPresent);
+  const img = ["'self'", 'blob:', 'data:', cdnOrigin].filter(isPresent);
 
   const directives: Record<string, readonly string[]> = {
-    'default-src': ['\'self\''],
+    'default-src': ["'self'"],
     'script-src': [
-      '\'self\'',
+      "'self'",
       `'nonce-${nonce}'`,
-      '\'strict-dynamic\'',
-      ...(dev ? ['\'unsafe-eval\''] : []),
+      "'strict-dynamic'",
+      ...(dev ? ["'unsafe-eval'"] : []),
     ],
     /*
      * Styles are nonced in production and `'unsafe-inline'` in development.
@@ -111,7 +111,7 @@ export function buildCsp(nonce: string, options: CspOptions): string {
      * ignore the reports — which is the failure mode a report-only rollout
      * exists to avoid.
      */
-    'style-src': ['\'self\'', dev ? '\'unsafe-inline\'' : `'nonce-${nonce}'`],
+    'style-src': ["'self'", dev ? "'unsafe-inline'" : `'nonce-${nonce}'`],
     /*
      * Style **attributes** — `style="..."` on an element — separately from
      * style *elements*.
@@ -131,21 +131,21 @@ export function buildCsp(nonce: string, options: CspOptions): string {
      * `frame-ancestors 'none'` covers the overlay attack. PRD §12 carries
      * whether to tighten this with hashes later.
      */
-    'style-src-attr': ['\'unsafe-inline\''],
+    'style-src-attr': ["'unsafe-inline'"],
     'img-src': img,
     // `next/font` self-hosts every face, so no external font origin is needed.
-    'font-src': ['\'self\''],
+    'font-src': ["'self'"],
     'connect-src': connect,
-    'media-src': ['\'self\'', ...(cdnOrigin === undefined ? [] : [cdnOrigin])],
-    'worker-src': ['\'self\'', 'blob:'],
-    'manifest-src': ['\'self\''],
-    'object-src': ['\'none\''],
-    'base-uri': ['\'self\''],
+    'media-src': ["'self'", ...(cdnOrigin === undefined ? [] : [cdnOrigin])],
+    'worker-src': ["'self'", 'blob:'],
+    'manifest-src': ["'self'"],
+    'object-src': ["'none'"],
+    'base-uri': ["'self'"],
     // A form that posts off-origin is how a phished credential leaves.
-    'form-action': ['\'self\''],
+    'form-action': ["'self'"],
     // Clickjacking. `X-Frame-Options` says the same thing for older agents.
-    'frame-ancestors': ['\'none\''],
-    'frame-src': ['\'none\''],
+    'frame-ancestors': ["'none'"],
+    'frame-src': ["'none'"],
     'report-uri': [CSP_REPORT_PATH],
   };
 

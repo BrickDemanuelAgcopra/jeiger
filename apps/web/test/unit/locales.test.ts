@@ -49,7 +49,21 @@ describe('formattingFor', () => {
   it('names a real IANA zone for every market', () => {
     // A typo'd zone throws inside `Intl` at render time, on a page that was
     // fine in every other market.
-    for (const country of ['US', 'CA', 'GB', 'IE', 'AU', 'NZ', 'ES', 'MX', 'AR', 'CO', 'CL', 'DE', 'FR']) {
+    for (const country of [
+      'US',
+      'CA',
+      'GB',
+      'IE',
+      'AU',
+      'NZ',
+      'ES',
+      'MX',
+      'AR',
+      'CO',
+      'CL',
+      'DE',
+      'FR',
+    ]) {
       const { timeZone } = formattingFor(country);
       expect(() => new Intl.DateTimeFormat('en', { timeZone }), country).not.toThrow();
     }
