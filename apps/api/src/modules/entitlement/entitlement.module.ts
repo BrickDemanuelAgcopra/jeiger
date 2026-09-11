@@ -76,6 +76,10 @@ import { EntitlementMatrixService } from './matrix/entitlement-matrix.service.js
 import { SubscriptionChangedListener } from './matrix/subscription-changed.listener.js';
 import { AdminPlansController } from './plans/admin-plans.controller.js';
 import { PlanService } from './plans/plan.service.js';
+import { PLAN_PRICING } from './subscriptions/plan-pricing.port.js';
+import { PlanPricingService } from './subscriptions/plan-pricing.service.js';
+import { SUBSCRIPTION_WRITER } from './subscriptions/subscription-writer.port.js';
+import { SubscriptionWriterService } from './subscriptions/subscription-writer.service.js';
 import { EntitlementSupportContributor } from './support/entitlement-support.contributor.js';
 import { QuotaProcessor } from './quota/quota.processor.js';
 import { QuotaScheduler } from './quota/quota.scheduler.js';
@@ -130,6 +134,20 @@ export class EntitlementModule {
         EntitlementInterceptor,
         PlanService,
         /*
+         * P26 · `PLAN-3`. The write half of `user_subscriptions` that
+         * `modules/commerce` reaches through `SUBSCRIPTION_WRITER` — a port,
+         * because the table belongs to this module and the Stripe lifecycle
+         * belongs to that one. Deliberately not part of `PlanService`: that
+         * service audits every write, and a renewal arriving from a provider
+         * has no actor and is not an administrator's decision.
+         */
+        SubscriptionWriterService,
+        { provide: SUBSCRIPTION_WRITER, useExisting: SubscriptionWriterService },
+        // The read half: what a plan costs, resolved through geo pricing and any
+        // intro offer, so `commerce` cannot get that precedence wrong.
+        PlanPricingService,
+        { provide: PLAN_PRICING, useExisting: PlanPricingService },
+        /*
          * P25 · feature map §38. Two of the support console's nine panels —
          * "subscription status" and "entitlement status" — answered by the
          * module that owns both, through `SupportConsoleRegistry`.
@@ -146,6 +164,10 @@ export class EntitlementModule {
         // class from the module that declares the controller.
         RequiresGuard,
         EntitlementInterceptor,
+        // P26. The one seam `modules/commerce` uses to project a Stripe or
+        // store subscription into `user_subscriptions`; see its port.
+        SUBSCRIPTION_WRITER,
+        PLAN_PRICING,
       ],
     };
   }
