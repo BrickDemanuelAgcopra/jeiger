@@ -1,23 +1,32 @@
 /**
- * `/settings` — the account screen, and P28's home for the Date Mode toggle.
+ * `/settings` — the index, plus the one section feature map §1 puts here.
  *
- * `proxy.ts` has already redirected a visitor with no session cookie, so this
- * page is only reached with one. It still checks: the cookie's *presence* is a
- * routing decision and its *validity* is the API's, and a stale cookie must
- * produce a sign-in redirect rather than a page full of empty sections.
- *
- * P30 fills in the rest of this screen (profile, privacy, deletion and export).
- * P28 ships the frame plus the one section feature map §1 assigns to it.
+ * P28 shipped this page with the Date Mode toggle and said P30 would fill in
+ * the rest. It did not become one long page: the account, security, privacy,
+ * notification and deletion sections are five different shapes of form against
+ * five different endpoints, and a single screen of all of them is one nobody
+ * can find anything on. This is the index over them.
  */
 
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 
 import { readDatingMode } from '@/actions/mode.actions';
 import { DateModeToggle } from '@/components/settings/date-mode-toggle';
 import { csrfToken } from '@/lib/server/csrf';
 import { RETURN_TO_PARAM, SIGN_IN_PATH } from '@/lib/routes';
+
+/** The sections, in the order feature map §1 lists their rows. */
+const SECTIONS = [
+  { href: '/settings/account', key: 'account' },
+  { href: '/settings/security', key: 'security' },
+  { href: '/settings/notifications', key: 'notifications' },
+  { href: '/settings/privacy', key: 'privacy' },
+  { href: '/profile/privacy', key: 'profilePrivacy' },
+  { href: '/settings/danger', key: 'danger' },
+] as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('settings');
@@ -41,6 +50,26 @@ export default async function SettingsPage(): Promise<React.JSX.Element> {
   return (
     <div className="flex max-w-2xl flex-col gap-10">
       <h1 className="type-h1">{t('title')}</h1>
+
+      <nav aria-label={t('sectionsLabel')}>
+        <ul className="flex flex-col gap-2">
+          {SECTIONS.map((section) => (
+            <li key={section.href}>
+              <Link
+                href={section.href}
+                className="flex flex-col rounded-lg border border-border bg-surface px-4 py-3 underline-offset-4 hover:underline"
+              >
+                <span className="type-body-sm text-foreground">
+                  {t(`index.${section.key}.title`)}
+                </span>
+                <span className="type-caption text-foreground-muted">
+                  {t(`index.${section.key}.detail`)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       <section aria-labelledby="modes-heading" className="flex flex-col gap-4">
         <h2 id="modes-heading" className="sr-only">

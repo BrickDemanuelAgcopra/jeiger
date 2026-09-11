@@ -47,11 +47,18 @@ export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.El
     return (
       <div className="flex flex-col gap-4">
         {/*
-          `role="status"` rather than `alert`: this is the outcome of something
-          the person just did, not an interruption, and it is already the only
-          thing on the screen.
+          A polite live region rather than `role="alert"`: this is the outcome of
+          something the person just did, not an interruption, and it is already
+          the only thing on the screen.
+
+          `aria-live` directly rather than `role="status"` because the block
+          holds a heading — `<output>`, which is what `role="status"` should be
+          written as, is phrasing content and an `<h2>` inside one is not.
         */}
-        <div role="status" className="rounded-lg border border-warning bg-warning-soft p-4">
+        <div
+          aria-live="polite"
+          className="rounded-lg border border-warning bg-warning-soft p-4"
+        >
           <h2 className="type-h3 text-foreground">{t('scheduledHeading')}</h2>
           <p className="type-body-sm text-foreground">
             {t('scheduledBody', { date: formatDate(deletion.data.restoreUntil) })}
@@ -62,9 +69,9 @@ export function DangerZone({ csrf, hasPassword }: DangerZoneProps): React.JSX.El
         </div>
 
         {erasure?.ok === true ? (
-          <p role="status" className="type-body-sm text-foreground-muted">
+          <output className="type-body-sm text-foreground-muted">
             {t('erasureRequested')}
-          </p>
+          </output>
         ) : (
           <form action={eraseAction} className="flex flex-col gap-2">
             <CsrfField token={csrf} />

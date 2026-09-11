@@ -42,6 +42,28 @@ const PUBLIC_PREFIXES: readonly string[] = [
    * `GET /collections/shared/:shareSlug` is `@Public()`.
    */
   '/c',
+  /*
+   * The four links the API emails (`AUTH_LINK_PATHS`), and they have to be
+   * public for the same reason `/login` is: three of them are clicked by
+   * somebody who is not signed in, and one — the change-of-address
+   * confirmation — is clicked by somebody whose session is about to end.
+   *
+   * `/account/restore` is the strongest case: a deleted account **cannot**
+   * authenticate, which is what the status is for, so a redirect to `/login`
+   * would make the 28-day window unreachable by the person it is for.
+   */
+  '/auth/verify-email',
+  '/auth/reset-password',
+  '/account/restore',
+  '/account/email',
+  /*
+   * An invitation and a Play link (P53, P56). Both are placeholders today and
+   * both are claimed by the universal-link association, so both have to answer
+   * for a visitor who followed a link from an email or a message — which is the
+   * only way either is ever reached.
+   */
+  '/i',
+  '/play',
 ];
 
 /** Paths that are never redirected, whatever the session says. */

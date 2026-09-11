@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
-import { Button, MediaLibraryGrid, type MediaLibraryItem } from '@jeiger/ui';
+import { MediaLibraryGrid, type MediaLibraryItem } from '@jeiger/ui';
 
 import { deleteProfileMedia, reorderProfileMedia } from '@/actions/profile.actions';
 import { readCsrfCookie } from '@/lib/client/csrf-client';

@@ -8,7 +8,6 @@ import type { Message, ProfilePreview } from '@jeiger/contracts';
 import { sendMessage } from '@/actions/messaging.actions';
 import { CsrfField } from '@/components/forms/form-parts';
 import { useChatStream } from '@/components/messaging/use-chat-stream';
-import { CSRF_FIELD } from '@/lib/csrf-field';
 
 export interface MessageThreadProps {
   readonly conversationId: string;
@@ -120,13 +119,22 @@ export function MessageThread({
     undefined,
   );
 
-  // Follow the conversation as it grows. `block: 'nearest'` rather than a
-  // smooth scroll: a thread that animates on every arrival is unusable while
-  // somebody is reading further up, and `prefers-reduced-motion` would have to
-  // be honoured separately.
+  /*
+   * Follow the conversation as it grows.
+   *
+   * `block: 'nearest'` rather than a smooth scroll: a thread that animates on
+   * every arrival is unusable while somebody is reading further up, and
+   * `prefers-reduced-motion` would have to be honoured separately.
+   *
+   * The count is read *inside* the effect as well as being its dependency —
+   * an effect whose body uses none of its dependencies is one the linter
+   * cannot distinguish from a mistake, and it would be right to ask.
+   */
+  const messageCount = messages.length;
   useEffect(() => {
+    if (messageCount === 0) return;
     endRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [messages.length]);
+  }, [messageCount]);
 
   const typingNames = [...typingBy].map((id) => nameOf(id, people, t('someone')));
 

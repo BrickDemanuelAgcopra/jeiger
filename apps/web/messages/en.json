@@ -16,7 +16,10 @@
     "register": "Create account",
     "account": "Account menu",
     "collections": "Collections",
-    "addBusiness": "Add a business"
+    "addBusiness": "Add a business",
+    "notifications": "Notifications",
+    "friends": "Friends",
+    "profile": "Profile"
   },
   "home": {
     "title": "Discover what's around you",
@@ -146,6 +149,141 @@
       "saving": "Saving…",
       "effectsTitle": "What happens when you turn it off",
       "effect": "Your dating profile is hidden and you stop appearing in Discover."
+    },
+    "sectionsLabel": "Settings sections",
+    "backToSettings": "Back to settings",
+    "index": {
+      "account": {
+        "title": "Account",
+        "detail": "Email address, phone number and password."
+      },
+      "security": {
+        "title": "Security",
+        "detail": "Two-factor authentication, passkeys and signed-in devices."
+      },
+      "notifications": {
+        "title": "Notifications",
+        "detail": "What we send you, and how."
+      },
+      "privacy": {
+        "title": "Your data",
+        "detail": "Download a copy, and see your activity."
+      },
+      "profilePrivacy": {
+        "title": "Profile privacy",
+        "detail": "Who can see what, and who can message you."
+      },
+      "danger": {
+        "title": "Delete your account",
+        "detail": "With 28 days to change your mind."
+      }
+    },
+    "account": {
+      "title": "Account",
+      "emailHeading": "Email address",
+      "phoneHeading": "Phone number",
+      "passwordHeading": "Password",
+      "currentHidden": "What is set today is not shown here yet.",
+      "newEmail": "New email address",
+      "newEmailHint": "We will send a link there. Nothing changes until you use it.",
+      "confirmPassword": "Your password",
+      "changeEmail": "Send the link",
+      "emailSent": "Check that inbox. The link works until {expires}.",
+      "changePhone": "Add or change your phone number",
+      "passwordHint": "We will email you a link to set a new one. Using it signs you out everywhere.",
+      "resetEmail": "Your email address",
+      "sendReset": "Email me a reset link",
+      "resetSent": "If that address has an account, a link is on its way.",
+      "noPassword": "This account signs in without a password.",
+      "sending": "Sending…"
+    },
+    "security": {
+      "title": "Security",
+      "factorsHeading": "Sign-in factors",
+      "devicesHeading": "Signed-in devices",
+      "totp": "Authenticator app",
+      "passkeys": "Passkeys",
+      "policy": "Policy",
+      "on": "On",
+      "off": "Off",
+      "enrolElsewhere": "Setting up an authenticator app or a passkey arrives with a later release.",
+      "policies": {
+        "optional": "Optional",
+        "required": "Required",
+        "disabled": "Not available"
+      }
+    },
+    "devices": {
+      "none": "No other devices are signed in.",
+      "unknownDevice": "Unrecognised device",
+      "thisDevice": "(this device)",
+      "lastUsed": "Last used {when}",
+      "signOut": "Sign out",
+      "signOutDevice": "Sign out {device}",
+      "signingOut": "Signing out…",
+      "revokeAll": "Sign out every other device",
+      "revokeAllHint": "This keeps you signed in here and ends every other session.",
+      "revoked": "Signed out {count} devices."
+    },
+    "privacy": {
+      "title": "Your data",
+      "exportHeading": "Download your data",
+      "exportHint": "We will build a copy and email you a link. You can ask again after a while.",
+      "requestExport": "Request a copy",
+      "requesting": "Requesting…",
+      "requested": "Your copy is being prepared.",
+      "requestsHeading": "Your requests",
+      "noRequests": "You have not asked for anything yet.",
+      "activityHeading": "Activity",
+      "noActivity": "Nothing recorded yet.",
+      "statuses": {
+        "pending": "Waiting",
+        "in_progress": "In progress",
+        "completed": "Ready",
+        "failed": "Failed",
+        "rejected": "Declined",
+        "expired": "Expired"
+      }
+    },
+    "danger": {
+      "title": "Delete your account",
+      "explain": "Your account is hidden straight away. You have 28 days to change your mind, and after that nobody can bring it back.",
+      "password": "Your password",
+      "reason": "Why are you leaving? (optional)",
+      "reasonHint": "This is only read by our team.",
+      "delete": "Delete my account",
+      "deleting": "Deleting…",
+      "scheduledHeading": "Your account is scheduled for deletion",
+      "scheduledBody": "You can restore it until {date}. We have emailed you the link.",
+      "scheduledSessions": "You were signed out on {count} devices.",
+      "eraseNow": "Erase everything now",
+      "eraseNowHint": "This gives up the 28 days. Nothing can be restored afterwards.",
+      "erasing": "Requesting…",
+      "erasureRequested": "Your erasure request has been received."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "marketing": "Also send me tips and offers about this",
+      "alwaysSent": "These are always sent — they are about your account and its security.",
+      "transactionalNote": "Messages about your account, sign-in codes and security alerts are always sent.",
+      "channelsLegend": "Where to send these",
+      "channels": {
+        "email": "Email",
+        "sms": "SMS",
+        "push": "Push",
+        "inbox": "In the app"
+      },
+      "families": {
+        "account": "Your account",
+        "reviews_content": "Reviews and content",
+        "business": "Businesses",
+        "events": "Events",
+        "dating": "Dating",
+        "new": "Invitations, games and gifts"
+      }
     }
   },
   "errors": {
@@ -560,6 +698,269 @@
     "sent": "Your message has been sent.",
     "comingSoon": "The full conversation view arrives with the next release.",
     "comingSoonDetail": "Replies will appear here.",
+    "backToFeed": "Back to the feed",
+    "none": "No conversations yet.",
+    "listLabel": "Your conversations",
+    "backToList": "Back to your messages",
+    "findPeople": "Find people",
+    "someone": "Someone",
+    "unread": "unread",
+    "muted": "Muted",
+    "archived": "Archived",
+    "start": {
+      "heading": "Message {name}",
+      "firstMessage": "Your message",
+      "send": "Send",
+      "sending": "Sending…"
+    },
+    "thread": {
+      "listLabel": "Messages in this conversation",
+      "composerLabel": "Your message",
+      "composerPlaceholder": "Write a message",
+      "send": "Send",
+      "sending": "Sending…",
+      "deleted": "This message was deleted",
+      "typing": "{names} is typing…",
+      "announce": "New message from {name}",
+      "reconnecting": "Reconnecting…"
+    },
+    "actions": {
+      "archive": "Archive",
+      "mute": "Mute for 8 hours",
+      "leave": "Leave",
+      "block": "Block",
+      "report": "Report",
+      "reported": "Thank you. Our team will look at this.",
+      "reportReason": "Reason",
+      "reasons": {
+        "spam": "Spam",
+        "harassment": "Harassment",
+        "impersonation": "Pretending to be someone else",
+        "sexual_content": "Sexual content",
+        "scam": "A scam",
+        "underage": "Under age",
+        "other": "Something else"
+      }
+    }
+  },
+  "profile": {
+    "title": "Your profile",
+    "sectionsLabel": "Profile sections",
+    "basicsHeading": "About you",
+    "mediaHeading": "Photos and video",
+    "nav": {
+      "dating": "Dating profile",
+      "privacy": "Privacy",
+      "preview": "Preview"
+    },
+    "editor": {
+      "completion": "Profile completion",
+      "missing": "Still to fill in",
+      "displayName": "Display name",
+      "displayNameHint": "This is what other people see.",
+      "bio": "About you",
+      "language": "Language",
+      "languageHint": "A language tag such as en or es-MX.",
+      "homeLocation": "Home location",
+      "homeLocationSet": "A home location is set.",
+      "homeLocationUnset": "No home location set.",
+      "homeLocationClear": "Clear my home location",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "saved": "Saved."
+    },
+    "media": {
+      "gridLabel": "Your photos and video, in order",
+      "moveEarlier": "Move {name} earlier",
+      "moveLater": "Move {name} later",
+      "remove": "Remove {name}",
+      "position": "{name} is now number {position}",
+      "pending": "Being checked",
+      "rejected": "Not approved",
+      "empty": "You have not added any photos yet.",
+      "itemFallback": "Photo {position}",
+      "addLabel": "Add a photo or video",
+      "addHint": "New uploads are checked before anybody else sees them.",
+      "uploading": "Uploading…",
+      "uploadFailed": "That file could not be uploaded."
+    },
+    "dating": {
+      "title": "Dating profile",
+      "intro": "These answers appear on your profile in Date Mode. Each one saves on its own.",
+      "backToProfile": "Back to your profile",
+      "noFields": "No dating fields have been set up yet.",
+      "noOptions": "No options have been set up for this yet.",
+      "noCatalogue": "The {catalog} list has not been written yet.",
+      "externalHint": "This is filled in by connecting an account.",
+      "compositePending": "Up to {max}. The editor for these arrives with a later release.",
+      "choose": "Choose…",
+      "cap": "(up to {max})",
+      "save": "Save",
+      "saving": "Saving…",
+      "required": "Required",
+      "answered": "Saved",
+      "sensitive": "Hidden by default",
+      "sections": {
+        "basics": "Basics",
+        "lifestyle": "Lifestyle",
+        "dating": "Dating",
+        "interests": "Interests",
+        "expression": "In your words"
+      }
+    },
+    "privacy": {
+      "title": "Profile privacy",
+      "backToProfile": "Back to your profile",
+      "visibilityHeading": "What to hide",
+      "dmHeading": "Who can message you",
+      "dmHint": "This decides who may start a conversation with you.",
+      "fieldHeading": "Who can see each answer",
+      "noAnswers": "You have not answered any profile fields yet.",
+      "sensitive": "Sensitive",
+      "visibilityFor": "Who can see {field}",
+      "apply": "Apply",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "fields": {
+        "hideGroups": "Hide the groups I belong to",
+        "hideInterests": "Hide my interests",
+        "hideStats": "Hide my activity statistics"
+      },
+      "dm": {
+        "anyone": "Anyone",
+        "matches": "People I have matched with",
+        "friends": "My friends",
+        "none": "Nobody"
+      },
+      "visibility": {
+        "public": "Everyone",
+        "matches": "Matches",
+        "hidden": "Only me"
+      }
+    },
+    "preview": {
+      "title": "Preview your profile",
+      "backToProfile": "Back to your profile",
+      "explain": "This is your profile as {relation} sees it.",
+      "completion": "Profile completion",
+      "badges": "Badges",
+      "noName": "No display name yet",
+      "noAnswers": "Nothing to show yet.",
+      "relations": {
+        "self": "you",
+        "match": "a match",
+        "stranger": "somebody who is not connected to you"
+      }
+    },
+    "public": {
+      "title": "Profile",
+      "noName": "This person has not set a name",
+      "badges": "Badges",
+      "completion": "Profile completion",
+      "message": "Send a message",
+      "stats": {
+        "member_since": "Member since",
+        "review_count": "Reviews",
+        "rsvp_count": "Events attended"
+      }
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "Nothing here yet.",
+    "unread": "unread",
+    "unreadCount": "{count} unread",
+    "mark": "Mark as read",
+    "markOne": "Mark “{title}” as read",
+    "markAll": "Mark all as read",
+    "marking": "Marking…",
+    "families": {
+      "account": "Your account",
+      "reviews_content": "Reviews and content",
+      "business": "Businesses",
+      "events": "Events",
+      "dating": "Dating",
+      "new": "Invitations, games and gifts"
+    }
+  },
+  "social": {
+    "friendsTitle": "Friends",
+    "nearbyTitle": "Nearby",
+    "followingTitle": "Following",
+    "sectionsLabel": "Social sections",
+    "friendsHeading": "Your friends",
+    "requestsHeading": "Requests",
+    "backToFriends": "Back to friends",
+    "unavailable": "Friends are not available here yet.",
+    "noFriends": "You have not added any friends yet.",
+    "noRequests": "No requests waiting.",
+    "noNearby": "Nobody nearby yet.",
+    "noFollows": "You are not following anything yet.",
+    "someone": "Someone",
+    "kilometresAway": "{km} km away",
+    "accept": "Accept",
+    "acceptFrom": "Accept the request from {name}",
+    "decline": "Decline",
+    "declineFrom": "Decline the request from {name}",
+    "cancel": "Cancel",
+    "cancelTo": "Cancel the request to {name}",
+    "remove": "Remove",
+    "removeFriend": "Remove {name} from your friends",
+    "addFriend": "Add friend",
+    "addFriendTo": "Send {name} a friend request",
+    "block": "Block",
+    "blockPerson": "Block {name}",
+    "unblock": "Unblock",
+    "unblockPerson": "Unblock {name}",
+    "unfollow": "Unfollow",
+    "unfollowPerson": "Unfollow {name}",
+    "targets": {
+      "user": "Person",
+      "collection": "Collection",
+      "business": "Business"
+    }
+  },
+  "account": {
+    "restore": {
+      "title": "Restore your account",
+      "explain": "Using this link brings your account back. You will sign in as usual afterwards.",
+      "restore": "Restore my account",
+      "restoring": "Restoring…",
+      "restored": "Your account is back. You can sign in now.",
+      "signIn": "Sign in"
+    },
+    "confirmEmail": {
+      "title": "Confirm your new email address",
+      "explain": "This makes the address you asked for the one you sign in with.",
+      "willSignOut": "Confirming signs you out on every device, including this one.",
+      "confirm": "Confirm the change",
+      "confirming": "Confirming…",
+      "confirmed": "Your address is now {email}.",
+      "signedOut": "You were signed out on {count} devices.",
+      "signIn": "Sign in"
+    },
+    "exports": {
+      "title": "Your data download",
+      "ready": "Your copy is ready.",
+      "download": "Download",
+      "preparing": "Your copy is still being prepared. Try again shortly.",
+      "missing": "We could not find that download.",
+      "expired": "That download has expired and the file has been removed.",
+      "unavailable": "That download is not available.",
+      "expires": "The link works until {expires}."
+    }
+  },
+  "invitation": {
+    "heading": "Your invitation",
+    "comingSoon": "The invitation form arrives with a later release.",
+    "reference": "Reference: {id}",
+    "backToFeed": "Back to the feed"
+  },
+  "play": {
+    "heading": "Rock, paper, scissors",
+    "comingSoon": "The game arrives with a later release.",
+    "reference": "Game: {id}",
     "backToFeed": "Back to the feed"
   }
 }

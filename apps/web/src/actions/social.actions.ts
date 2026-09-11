@@ -109,17 +109,24 @@ export async function requestFriend(
   }
 }
 
-/** `POST /friends/requests/:userId/accept`. */
-export function acceptFriend(
-  previous: ActionResult<{ state: FriendshipState }> | undefined,
+/**
+ * `POST /friends/requests/:userId/accept`.
+ *
+ * `async` rather than a function that returns a promise, and the difference is
+ * not style: a `'use server'` module may export **only** async functions, and
+ * Next drops the ones that are not — leaving an import that typechecks and is
+ * missing at runtime.
+ */
+export async function acceptFriend(
+  _previous: ActionResult<{ state: FriendshipState }> | undefined,
   form: FormData,
 ): Promise<ActionResult<{ state: FriendshipState }>> {
   return respondToRequest(form, 'accept');
 }
 
 /** `POST /friends/requests/:userId/decline`. */
-export function declineFriend(
-  previous: ActionResult<{ state: FriendshipState }> | undefined,
+export async function declineFriend(
+  _previous: ActionResult<{ state: FriendshipState }> | undefined,
   form: FormData,
 ): Promise<ActionResult<{ state: FriendshipState }>> {
   return respondToRequest(form, 'decline');

@@ -32,15 +32,11 @@ import 'server-only';
 import {
   NOTIFICATION_CATEGORIES,
   type InboxItem,
-  type NotificationCategory,
   type NotificationPreference,
 } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
 import { accessToken } from '@/lib/server/session';
-
-/** The only family whose messages ignore the toggles. */
-export const TRANSACTIONAL_CATEGORY: NotificationCategory = 'account';
 
 /** One page of the inbox, with the unread count the badge renders from. */
 export interface InboxPage {

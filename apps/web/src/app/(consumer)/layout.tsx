@@ -18,6 +18,15 @@
  * and that only works if every component shares one client. One provider here
  * means a page with twenty gated controls makes one round trip.
  *
+ * ## The nav grew, and did not become a menu
+ *
+ * P30 adds messages, notifications, friends and the profile to the signed-in
+ * half. A dropdown would hide four destinations behind a control that has to be
+ * opened, discovered and operated — and every one of them is a place somebody
+ * goes repeatedly. It wraps instead, which costs a line on a narrow screen and
+ * nothing at all in reachability. `Add a business` moved to `/biz/add`'s own
+ * page, which the search results already link to.
+ *
  * ## `SessionRefresher` is mounted once
  *
  * A refresh token presented twice revokes the session family (ADR-017), so
@@ -58,7 +67,7 @@ export default async function ConsumerLayout({
 
             {/* A real `<nav>` inside a real `<header>`, so "skip to
                 navigation" and landmark navigation both work. */}
-            <nav aria-label="Primary" className="flex items-center gap-4 text-sm">
+            <nav aria-label="Primary" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
               <Link href="/" className="underline-offset-4 hover:underline">
                 {t('home')}
               </Link>
@@ -66,18 +75,27 @@ export default async function ConsumerLayout({
                 {t('search')}
               </Link>
               {/*
-                Collections and Add a business need an account, so they are not
-                drawn without one — `proxy.ts` would bounce a signed-out visitor
-                to `/login` anyway, and a link that always redirects is a link
-                that lies about where it goes.
+                Every one of these needs an account, so none is drawn without
+                one — `proxy.ts` would bounce a signed-out visitor to `/login`
+                anyway, and a link that always redirects is a link that lies
+                about where it goes.
               */}
               {signedIn ? (
                 <>
                   <Link href="/collections" className="underline-offset-4 hover:underline">
                     {t('collections')}
                   </Link>
-                  <Link href="/biz/add" className="underline-offset-4 hover:underline">
-                    {t('addBusiness')}
+                  <Link href="/messages" className="underline-offset-4 hover:underline">
+                    {t('messages')}
+                  </Link>
+                  <Link href="/notifications" className="underline-offset-4 hover:underline">
+                    {t('notifications')}
+                  </Link>
+                  <Link href="/friends" className="underline-offset-4 hover:underline">
+                    {t('friends')}
+                  </Link>
+                  <Link href="/profile" className="underline-offset-4 hover:underline">
+                    {t('profile')}
                   </Link>
                   <Link href="/settings" className="underline-offset-4 hover:underline">
                     {t('settings')}

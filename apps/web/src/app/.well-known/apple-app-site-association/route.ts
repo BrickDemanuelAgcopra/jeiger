@@ -52,6 +52,13 @@ const CLAIMED_PATHS: readonly string[] = [
   '/products/*',
   '/p/*',
   '/games/*',
+  /*
+   * P30: the Play deep link. P57 sends `https://jeiger.app/play/{gameId}` in
+   * `rps.challenge`, `rps.cycle_opened` and the countdown reminders, and
+   * `/games/*` above claims a path nothing sends — so the link that exists was
+   * the one not claimed, and would have opened Safari rather than the app.
+   */
+  '/play/*',
 ];
 
 /** Paths the app must never claim, listed first because iOS matches in order. */

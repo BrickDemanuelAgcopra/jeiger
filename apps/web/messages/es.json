@@ -16,7 +16,10 @@
     "register": "Crear cuenta",
     "account": "Menú de la cuenta",
     "collections": "Colecciones",
-    "addBusiness": "Añadir un negocio"
+    "addBusiness": "Añadir un negocio",
+    "notifications": "Notificaciones",
+    "friends": "Amigos",
+    "profile": "Perfil"
   },
   "home": {
     "title": "Descubre lo que hay cerca",
@@ -146,6 +149,141 @@
       "saving": "Guardando…",
       "effectsTitle": "Qué ocurre al desactivarlo",
       "effect": "Tu perfil de citas se oculta y dejas de aparecer en Descubrir."
+    },
+    "sectionsLabel": "Secciones de ajustes",
+    "backToSettings": "Volver a ajustes",
+    "index": {
+      "account": {
+        "title": "Cuenta",
+        "detail": "Correo electrónico, teléfono y contraseña."
+      },
+      "security": {
+        "title": "Seguridad",
+        "detail": "Verificación en dos pasos, passkeys y dispositivos."
+      },
+      "notifications": {
+        "title": "Notificaciones",
+        "detail": "Qué te enviamos y cómo."
+      },
+      "privacy": {
+        "title": "Tus datos",
+        "detail": "Descarga una copia y consulta tu actividad."
+      },
+      "profilePrivacy": {
+        "title": "Privacidad del perfil",
+        "detail": "Quién ve qué y quién puede escribirte."
+      },
+      "danger": {
+        "title": "Eliminar tu cuenta",
+        "detail": "Con 28 días para cambiar de opinión."
+      }
+    },
+    "account": {
+      "title": "Cuenta",
+      "emailHeading": "Correo electrónico",
+      "phoneHeading": "Teléfono",
+      "passwordHeading": "Contraseña",
+      "currentHidden": "Todavía no mostramos aquí lo que hay configurado.",
+      "newEmail": "Nuevo correo electrónico",
+      "newEmailHint": "Enviaremos un enlace ahí. Nada cambia hasta que lo uses.",
+      "confirmPassword": "Tu contraseña",
+      "changeEmail": "Enviar el enlace",
+      "emailSent": "Revisa esa bandeja. El enlace funciona hasta el {expires}.",
+      "changePhone": "Añadir o cambiar tu teléfono",
+      "passwordHint": "Te enviaremos un enlace para poner una nueva. Al usarlo se cierra la sesión en todas partes.",
+      "resetEmail": "Tu correo electrónico",
+      "sendReset": "Enviarme un enlace",
+      "resetSent": "Si esa dirección tiene una cuenta, el enlace va de camino.",
+      "noPassword": "Esta cuenta inicia sesión sin contraseña.",
+      "sending": "Enviando…"
+    },
+    "security": {
+      "title": "Seguridad",
+      "factorsHeading": "Factores de acceso",
+      "devicesHeading": "Dispositivos con sesión iniciada",
+      "totp": "Aplicación de autenticación",
+      "passkeys": "Passkeys",
+      "policy": "Política",
+      "on": "Activado",
+      "off": "Desactivado",
+      "enrolElsewhere": "Configurar una aplicación de autenticación o una passkey llegará más adelante.",
+      "policies": {
+        "optional": "Opcional",
+        "required": "Obligatoria",
+        "disabled": "No disponible"
+      }
+    },
+    "devices": {
+      "none": "No hay otros dispositivos con sesión iniciada.",
+      "unknownDevice": "Dispositivo no reconocido",
+      "thisDevice": "(este dispositivo)",
+      "lastUsed": "Usado por última vez el {when}",
+      "signOut": "Cerrar sesión",
+      "signOutDevice": "Cerrar la sesión de {device}",
+      "signingOut": "Cerrando sesión…",
+      "revokeAll": "Cerrar sesión en los demás dispositivos",
+      "revokeAllHint": "Aquí sigues con la sesión abierta y se cierran todas las demás.",
+      "revoked": "Sesión cerrada en {count} dispositivos."
+    },
+    "privacy": {
+      "title": "Tus datos",
+      "exportHeading": "Descargar tus datos",
+      "exportHint": "Prepararemos una copia y te enviaremos un enlace. Puedes volver a pedirla más adelante.",
+      "requestExport": "Pedir una copia",
+      "requesting": "Pidiendo…",
+      "requested": "Tu copia se está preparando.",
+      "requestsHeading": "Tus solicitudes",
+      "noRequests": "Todavía no has pedido nada.",
+      "activityHeading": "Actividad",
+      "noActivity": "Todavía no hay nada registrado.",
+      "statuses": {
+        "pending": "En espera",
+        "in_progress": "En curso",
+        "completed": "Lista",
+        "failed": "Fallida",
+        "rejected": "Rechazada",
+        "expired": "Caducada"
+      }
+    },
+    "danger": {
+      "title": "Eliminar tu cuenta",
+      "explain": "Tu cuenta se oculta enseguida. Tienes 28 días para cambiar de opinión; después nadie puede recuperarla.",
+      "password": "Tu contraseña",
+      "reason": "¿Por qué te vas? (opcional)",
+      "reasonHint": "Solo lo lee nuestro equipo.",
+      "delete": "Eliminar mi cuenta",
+      "deleting": "Eliminando…",
+      "scheduledHeading": "Tu cuenta está programada para eliminarse",
+      "scheduledBody": "Puedes recuperarla hasta el {date}. Te hemos enviado el enlace por correo.",
+      "scheduledSessions": "Se cerró tu sesión en {count} dispositivos.",
+      "eraseNow": "Borrar todo ahora",
+      "eraseNowHint": "Esto renuncia a los 28 días. Después no se puede recuperar nada.",
+      "erasing": "Pidiendo…",
+      "erasureRequested": "Hemos recibido tu solicitud de borrado."
+    },
+    "notifications": {
+      "title": "Notificaciones",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Guardado.",
+      "marketing": "Enviadme también consejos y ofertas sobre esto",
+      "alwaysSent": "Estas se envían siempre: son sobre tu cuenta y su seguridad.",
+      "transactionalNote": "Los mensajes sobre tu cuenta, los códigos de acceso y los avisos de seguridad se envían siempre.",
+      "channelsLegend": "Dónde enviarlas",
+      "channels": {
+        "email": "Correo",
+        "sms": "SMS",
+        "push": "Push",
+        "inbox": "En la app"
+      },
+      "families": {
+        "account": "Tu cuenta",
+        "reviews_content": "Reseñas y contenido",
+        "business": "Negocios",
+        "events": "Eventos",
+        "dating": "Citas",
+        "new": "Invitaciones, juegos y regalos"
+      }
     }
   },
   "errors": {
@@ -560,6 +698,269 @@
     "sent": "Tu mensaje se ha enviado.",
     "comingSoon": "La vista completa de la conversación llega en la próxima versión.",
     "comingSoonDetail": "Las respuestas aparecerán aquí.",
+    "backToFeed": "Volver al feed",
+    "none": "Todavía no hay conversaciones.",
+    "listLabel": "Tus conversaciones",
+    "backToList": "Volver a tus mensajes",
+    "findPeople": "Buscar personas",
+    "someone": "Alguien",
+    "unread": "sin leer",
+    "muted": "Silenciada",
+    "archived": "Archivada",
+    "start": {
+      "heading": "Escribir a {name}",
+      "firstMessage": "Tu mensaje",
+      "send": "Enviar",
+      "sending": "Enviando…"
+    },
+    "thread": {
+      "listLabel": "Mensajes de esta conversación",
+      "composerLabel": "Tu mensaje",
+      "composerPlaceholder": "Escribe un mensaje",
+      "send": "Enviar",
+      "sending": "Enviando…",
+      "deleted": "Este mensaje se ha eliminado",
+      "typing": "{names} está escribiendo…",
+      "announce": "Nuevo mensaje de {name}",
+      "reconnecting": "Reconectando…"
+    },
+    "actions": {
+      "archive": "Archivar",
+      "mute": "Silenciar 8 horas",
+      "leave": "Salir",
+      "block": "Bloquear",
+      "report": "Denunciar",
+      "reported": "Gracias. Nuestro equipo lo revisará.",
+      "reportReason": "Motivo",
+      "reasons": {
+        "spam": "Spam",
+        "harassment": "Acoso",
+        "impersonation": "Se hace pasar por otra persona",
+        "sexual_content": "Contenido sexual",
+        "scam": "Una estafa",
+        "underage": "Menor de edad",
+        "other": "Otra cosa"
+      }
+    }
+  },
+  "profile": {
+    "title": "Tu perfil",
+    "sectionsLabel": "Secciones del perfil",
+    "basicsHeading": "Sobre ti",
+    "mediaHeading": "Fotos y vídeo",
+    "nav": {
+      "dating": "Perfil de citas",
+      "privacy": "Privacidad",
+      "preview": "Vista previa"
+    },
+    "editor": {
+      "completion": "Perfil completado",
+      "missing": "Todavía por rellenar",
+      "displayName": "Nombre visible",
+      "displayNameHint": "Es lo que ven las demás personas.",
+      "bio": "Sobre ti",
+      "language": "Idioma",
+      "languageHint": "Una etiqueta de idioma como es o es-MX.",
+      "homeLocation": "Ubicación principal",
+      "homeLocationSet": "Hay una ubicación principal configurada.",
+      "homeLocationUnset": "Sin ubicación principal.",
+      "homeLocationClear": "Borrar mi ubicación principal",
+      "save": "Guardar cambios",
+      "saving": "Guardando…",
+      "saved": "Guardado."
+    },
+    "media": {
+      "gridLabel": "Tus fotos y vídeos, en orden",
+      "moveEarlier": "Mover {name} antes",
+      "moveLater": "Mover {name} después",
+      "remove": "Quitar {name}",
+      "position": "{name} ahora es el número {position}",
+      "pending": "En revisión",
+      "rejected": "No aprobada",
+      "empty": "Todavía no has añadido ninguna foto.",
+      "itemFallback": "Foto {position}",
+      "addLabel": "Añadir una foto o un vídeo",
+      "addHint": "Revisamos las subidas nuevas antes de que las vea nadie más.",
+      "uploading": "Subiendo…",
+      "uploadFailed": "No se ha podido subir ese archivo."
+    },
+    "dating": {
+      "title": "Perfil de citas",
+      "intro": "Estas respuestas aparecen en tu perfil en Modo Citas. Cada una se guarda por separado.",
+      "backToProfile": "Volver a tu perfil",
+      "noFields": "Todavía no hay campos de citas configurados.",
+      "noOptions": "Todavía no hay opciones configuradas para esto.",
+      "noCatalogue": "La lista de {catalog} todavía no se ha escrito.",
+      "externalHint": "Esto se rellena conectando una cuenta.",
+      "compositePending": "Hasta {max}. El editor llegará en una versión posterior.",
+      "choose": "Elige…",
+      "cap": "(hasta {max})",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "required": "Obligatorio",
+      "answered": "Guardado",
+      "sensitive": "Oculto por defecto",
+      "sections": {
+        "basics": "Datos básicos",
+        "lifestyle": "Estilo de vida",
+        "dating": "Citas",
+        "interests": "Intereses",
+        "expression": "En tus palabras"
+      }
+    },
+    "privacy": {
+      "title": "Privacidad del perfil",
+      "backToProfile": "Volver a tu perfil",
+      "visibilityHeading": "Qué ocultar",
+      "dmHeading": "Quién puede escribirte",
+      "dmHint": "Esto decide quién puede iniciar una conversación contigo.",
+      "fieldHeading": "Quién puede ver cada respuesta",
+      "noAnswers": "Todavía no has respondido ningún campo del perfil.",
+      "sensitive": "Sensible",
+      "visibilityFor": "Quién puede ver {field}",
+      "apply": "Aplicar",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Guardado.",
+      "fields": {
+        "hideGroups": "Ocultar los grupos a los que pertenezco",
+        "hideInterests": "Ocultar mis intereses",
+        "hideStats": "Ocultar mis estadísticas de actividad"
+      },
+      "dm": {
+        "anyone": "Cualquiera",
+        "matches": "Personas con las que he hecho match",
+        "friends": "Mis amigos",
+        "none": "Nadie"
+      },
+      "visibility": {
+        "public": "Todo el mundo",
+        "matches": "Matches",
+        "hidden": "Solo yo"
+      }
+    },
+    "preview": {
+      "title": "Vista previa de tu perfil",
+      "backToProfile": "Volver a tu perfil",
+      "explain": "Así ve tu perfil {relation}.",
+      "completion": "Perfil completado",
+      "badges": "Distintivos",
+      "noName": "Todavía sin nombre visible",
+      "noAnswers": "Todavía no hay nada que mostrar.",
+      "relations": {
+        "self": "tú",
+        "match": "un match",
+        "stranger": "alguien que no está conectado contigo"
+      }
+    },
+    "public": {
+      "title": "Perfil",
+      "noName": "Esta persona no ha puesto un nombre",
+      "badges": "Distintivos",
+      "completion": "Perfil completado",
+      "message": "Enviar un mensaje",
+      "stats": {
+        "member_since": "Miembro desde",
+        "review_count": "Reseñas",
+        "rsvp_count": "Eventos asistidos"
+      }
+    }
+  },
+  "notifications": {
+    "title": "Notificaciones",
+    "empty": "Todavía no hay nada aquí.",
+    "unread": "sin leer",
+    "unreadCount": "{count} sin leer",
+    "mark": "Marcar como leída",
+    "markOne": "Marcar «{title}» como leída",
+    "markAll": "Marcar todas como leídas",
+    "marking": "Marcando…",
+    "families": {
+      "account": "Tu cuenta",
+      "reviews_content": "Reseñas y contenido",
+      "business": "Negocios",
+      "events": "Eventos",
+      "dating": "Citas",
+      "new": "Invitaciones, juegos y regalos"
+    }
+  },
+  "social": {
+    "friendsTitle": "Amigos",
+    "nearbyTitle": "Cerca de ti",
+    "followingTitle": "Siguiendo",
+    "sectionsLabel": "Secciones sociales",
+    "friendsHeading": "Tus amigos",
+    "requestsHeading": "Solicitudes",
+    "backToFriends": "Volver a amigos",
+    "unavailable": "Los amigos todavía no están disponibles aquí.",
+    "noFriends": "Todavía no has añadido amigos.",
+    "noRequests": "No hay solicitudes pendientes.",
+    "noNearby": "Todavía no hay nadie cerca.",
+    "noFollows": "Todavía no sigues nada.",
+    "someone": "Alguien",
+    "kilometresAway": "a {km} km",
+    "accept": "Aceptar",
+    "acceptFrom": "Aceptar la solicitud de {name}",
+    "decline": "Rechazar",
+    "declineFrom": "Rechazar la solicitud de {name}",
+    "cancel": "Cancelar",
+    "cancelTo": "Cancelar la solicitud a {name}",
+    "remove": "Quitar",
+    "removeFriend": "Quitar a {name} de tus amigos",
+    "addFriend": "Añadir amigo",
+    "addFriendTo": "Enviar una solicitud a {name}",
+    "block": "Bloquear",
+    "blockPerson": "Bloquear a {name}",
+    "unblock": "Desbloquear",
+    "unblockPerson": "Desbloquear a {name}",
+    "unfollow": "Dejar de seguir",
+    "unfollowPerson": "Dejar de seguir a {name}",
+    "targets": {
+      "user": "Persona",
+      "collection": "Colección",
+      "business": "Negocio"
+    }
+  },
+  "account": {
+    "restore": {
+      "title": "Recuperar tu cuenta",
+      "explain": "Con este enlace vuelve tu cuenta. Después inicias sesión como siempre.",
+      "restore": "Recuperar mi cuenta",
+      "restoring": "Recuperando…",
+      "restored": "Tu cuenta ha vuelto. Ya puedes iniciar sesión.",
+      "signIn": "Iniciar sesión"
+    },
+    "confirmEmail": {
+      "title": "Confirma tu nuevo correo electrónico",
+      "explain": "Esto convierte la dirección que pediste en la que usas para iniciar sesión.",
+      "willSignOut": "Al confirmar se cierra tu sesión en todos los dispositivos, incluido este.",
+      "confirm": "Confirmar el cambio",
+      "confirming": "Confirmando…",
+      "confirmed": "Tu dirección ahora es {email}.",
+      "signedOut": "Se cerró tu sesión en {count} dispositivos.",
+      "signIn": "Iniciar sesión"
+    },
+    "exports": {
+      "title": "Tu descarga de datos",
+      "ready": "Tu copia está lista.",
+      "download": "Descargar",
+      "preparing": "Tu copia todavía se está preparando. Inténtalo en un rato.",
+      "missing": "No hemos encontrado esa descarga.",
+      "expired": "Esa descarga ha caducado y el archivo se ha eliminado.",
+      "unavailable": "Esa descarga no está disponible.",
+      "expires": "El enlace funciona hasta el {expires}."
+    }
+  },
+  "invitation": {
+    "heading": "Tu invitación",
+    "comingSoon": "El formulario de invitación llegará más adelante.",
+    "reference": "Referencia: {id}",
+    "backToFeed": "Volver al feed"
+  },
+  "play": {
+    "heading": "Piedra, papel o tijera",
+    "comingSoon": "El juego llegará más adelante.",
+    "reference": "Partida: {id}",
     "backToFeed": "Volver al feed"
   }
 }

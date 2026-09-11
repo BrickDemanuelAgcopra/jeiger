@@ -52,9 +52,9 @@ export default getRequestConfig(async () => {
 
   return {
     locale,
-    // The catalogue. A locale with no file would be a build error rather than a
-    // runtime one, because `LOCALES` and `messages/` are checked against each
-    // other by `test/i18n/catalogues.test.ts`.
+    // The catalogue. `LOCALES` and `messages/` are checked against each other
+    // by `test/unit/catalogues.test.ts` — which P30 wrote, after this comment
+    // had cited a file that did not exist since P28.
     messages: (await import(`../../messages/${locale}.json`)).default as Record<string, unknown>,
     timeZone: formatting.timeZone,
     formats: {

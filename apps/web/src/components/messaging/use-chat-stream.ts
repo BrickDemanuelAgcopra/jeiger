@@ -74,9 +74,15 @@ export function useChatStream(
    * which is every parent that does not memoise — would otherwise tear the
    * stream down and open a new one on each render, and the reconnection would
    * look like flapping rather than like a bug.
+   *
+   * The ref is updated in an effect rather than during render: a render can be
+   * discarded or replayed, and a ref written during one that never commits
+   * would leave the stream calling a handler from a render that did not happen.
    */
   const latest = useRef(handlers);
-  latest.current = handlers;
+  useEffect(() => {
+    latest.current = handlers;
+  }, [handlers]);
 
   useEffect(() => {
     const url =

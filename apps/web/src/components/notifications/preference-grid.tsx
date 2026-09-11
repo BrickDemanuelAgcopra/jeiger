@@ -12,7 +12,7 @@ import {
 
 import { saveNotificationPreference } from '@/actions/notification.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
-import { TRANSACTIONAL_CATEGORY } from '@/lib/server/notifications';
+import { TRANSACTIONAL_CATEGORY } from '@/lib/notification-families';
 
 export interface PreferenceGridProps {
   readonly preferences: readonly NotificationPreference[];
