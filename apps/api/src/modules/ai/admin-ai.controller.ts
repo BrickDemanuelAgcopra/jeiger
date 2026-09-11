@@ -12,6 +12,11 @@
  * `GET /admin/ai/status` shows its state so the console does not have to send
  * an operator to another screen to read it.
  *
+ * **No `@Requires()`.** PDD §6's `can()` gates *user* capabilities against a
+ * plan; an internal operator reading a cost dashboard has no plan, and a
+ * feature key here would be the wrong question asked of the wrong subject. The
+ * position every admin console has taken since P08.
+ *
  * Every route carries `@AdminOnly()` **and** `@RequiresPermission`, which
  * `test/admin-routes.e2e.test.ts` sweeps the shipped router for. They name
  * `permission.ai.manage`, the catalogue's single AI permission — its own

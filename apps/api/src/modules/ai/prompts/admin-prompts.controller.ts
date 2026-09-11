@@ -13,6 +13,9 @@
  * version; "stop using this" is `DELETE /:key/active`, which deactivates rather
  * than destroys.
  *
+ * **No `@Requires()`**, for the reason `AdminAiController`'s header gives: an
+ * internal operator writing a prompt has no plan to check one against.
+ *
  * Every route is `@AdminOnly()` plus `@RequiresPermission('permission.ai.manage')`,
  * and every mutation writes `admin_audit` in the same transaction as the change
  * (`PromptService` → `AuditService.record`). A prompt decides what a model is
