@@ -198,6 +198,15 @@ export const AUTH_LINK_PATHS = {
   restoreAccount: '/account/restore',
   /** `AUTH-6`: where the `account.data_export_ready` link points. */
   downloadExport: '/account/exports',
+  /**
+   * `AUTH-3` (P30): confirming a new address.
+   *
+   * Outside `/auth/` deliberately, beside `restoreAccount`: the two paths under
+   * `/auth/` belong to somebody who is signed out, and this link is clicked by
+   * somebody whose session is very much alive — right up until the moment the
+   * change revokes it.
+   */
+  changeEmail: '/account/email',
 } as const;
 
 /**

@@ -262,6 +262,7 @@ describe('identity', () => {
     const singleUse = new SingleUseTokenService(
       dataSource.getRepository(UserToken),
       config as never,
+      cipher,
     );
     const notifications = new RecordingNotifications();
     const identityNotifications = new IdentityNotifications(

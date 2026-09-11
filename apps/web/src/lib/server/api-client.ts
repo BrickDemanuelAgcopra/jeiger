@@ -120,6 +120,22 @@ export interface ForwardedHeaders {
   readonly userAgent?: string | undefined;
   readonly forwardedFor?: string | undefined;
   readonly acceptLanguage?: string | undefined;
+  /**
+   * The edge's geolocation headers, verbatim.
+   *
+   * `GeoContextMiddleware` "reads headers and nothing else", and what it reads
+   * is named by `geo.ip_headers` — Cloudflare's set by default. Without them
+   * every call from this app arrives with no country, and PDD §6's step 2 and
+   * `PROF-3`'s region rules both **fail closed**: a field restricted to a
+   * country is hidden from everyone, and `opening_moves` — required in Canada —
+   * is required everywhere.
+   *
+   * Passed as a map rather than as named fields because the *names* are a
+   * config row on the API side. A deployment behind a different edge changes
+   * that row; this app forwards whatever of the catalogued default set the
+   * request carried, and a header that is not there is simply absent.
+   */
+  readonly geo?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
@@ -169,6 +185,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
   if (forward?.userAgent !== undefined) headers['User-Agent'] = forward.userAgent;
   if (forward?.forwardedFor !== undefined) headers['X-Forwarded-For'] = forward.forwardedFor;
   if (forward?.acceptLanguage !== undefined) headers['Accept-Language'] = forward.acceptLanguage;
+  for (const [name, value] of Object.entries(forward?.geo ?? {})) headers[name] = value;
 
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);

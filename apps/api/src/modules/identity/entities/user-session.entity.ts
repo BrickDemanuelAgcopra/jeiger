@@ -45,6 +45,15 @@ export const SESSION_REVOCATION_REASONS = [
   'account_status',
   /** P13: the operator stopped impersonating, or the window closed. */
   'impersonation_ended',
+  /**
+   * P30, `AUTH-3`: the account's address was moved to a new one.
+   *
+   * Its own reason rather than `revoke_all` because the device list shows it
+   * and "you were signed out everywhere" is a different thing to read than
+   * "you were signed out everywhere because the address changed" — which is
+   * the line that tells somebody their account has been taken over.
+   */
+  'email_changed',
 ] as const;
 export type SessionRevocationReason = (typeof SESSION_REVOCATION_REASONS)[number];
 

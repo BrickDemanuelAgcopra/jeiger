@@ -34,11 +34,21 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryColumn } from 'typeorm'
  * account cannot authenticate, which is the whole point of the status — so the
  * link *is* the credential, and it belongs under the same rules as the other
  * two rather than under a fourth set somebody would have to review.
+ *
+ * `email_change` (P30, `AUTH-3`) is the fourth and the only one with a payload.
+ * See `payloadEncrypted` below.
  */
 export const USER_TOKEN_PURPOSES = [
   'email_verification',
   'password_reset',
   'account_restore',
+  /*
+   * P30, `AUTH-3`. The fourth, and the first that carries a payload: the link
+   * has to remember *which* address it was asked to move to, because the
+   * address is not the account's until the link is clicked and a request body
+   * at confirm time could name any address at all.
+   */
+  'email_change',
 ] as const;
 export type UserTokenPurpose = (typeof USER_TOKEN_PURPOSES)[number];
 
@@ -77,4 +87,27 @@ export class UserToken {
    */
   @Column({ name: 'requested_ip_hash', type: 'text', nullable: true })
   requestedIpHash!: string | null;
+
+  /**
+   * What the link will do when it is clicked, for the one purpose that needs
+   * to remember something — `email_change`'s new address (`AUTH-3`).
+   *
+   * AES-256-GCM under its own AAD (`user_tokens.payload`), because an address
+   * sitting in plaintext beside a token hash would make this table a second,
+   * unindexed copy of the identifier column that `users` goes to such lengths
+   * to encrypt. `null` for the three purposes that carry nothing.
+   */
+  @Column({ name: 'payload_encrypted', type: 'bytea', nullable: true })
+  payloadEncrypted!: Buffer | null;
+
+  /**
+   * The keyed blind index of {@link payloadEncrypted}.
+   *
+   * Present so "is this address already spoken for?" can be asked of pending
+   * changes as well as of live accounts, without decrypting every outstanding
+   * token. Two people cannot both be halfway through moving to the same
+   * address and discover it at confirm time.
+   */
+  @Column({ name: 'payload_index', type: 'text', nullable: true })
+  payloadIndex!: string | null;
 }

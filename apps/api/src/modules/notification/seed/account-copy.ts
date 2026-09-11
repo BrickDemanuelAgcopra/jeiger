@@ -87,6 +87,25 @@ export const ACCOUNT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
     },
   },
 
+  /*
+   * Sent to the **new** address, which the account does not own yet — so the
+   * copy names neither the old address nor the account beyond its display
+   * name. Somebody who received this by a typo learns only that a stranger
+   * mistyped an address, which is the least this mail can disclose and still
+   * be actionable.
+   *
+   * The matching warning to the *old* address is `account.security_alert`.
+   */
+  'account.email_change': {
+    email: {
+      subject: 'Confirm your new {{siteName}} email address',
+      body: emailLayout(`        <mj-text>Hi {{displayName}},</mj-text>
+        <mj-text>Confirm this address to make it the one you sign in with. The link works once and expires in {{expiresInHours}} hours.</mj-text>
+        <mj-button href="{{confirmUrl}}" background-color="#ff5a1f" border-radius="8px">Confirm new address</mj-button>
+        <mj-text font-size="13px" color="#7b8794">Until you confirm, nothing has changed. If you were not expecting this, ignore the message — someone probably mistyped their own address.</mj-text>`),
+    },
+  },
+
   'account.password_reset': {
     email: {
       subject: 'Reset your {{siteName}} password',

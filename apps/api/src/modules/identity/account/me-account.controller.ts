@@ -15,7 +15,14 @@
  *
  * **No `@Requires()`.** Exercising a data-protection right is not a plan
  * capability, and an entitlement check on one would be the wrong thing in a way
- * a regulator would notice.
+ * a regulator would notice. The same holds for changing an address: an account
+ * that could not correct its own recovery credential because of its plan would
+ * be an account nobody could get back into.
+ *
+ * **Confirming a change of address is not here**, for the reason restore is
+ * not: the link is clicked from a mail client, and by the time it is clicked
+ * the session that asked may be on another device entirely. It is a `@Public()`
+ * route on `AuthController` holding the single-use token.
  */
 
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
@@ -42,6 +49,8 @@ import {
   DataRequestListDto,
   DeleteAccountDto,
   DownloadGrantDto,
+  EmailChangeRequestDto,
+  EmailChangeStartedDto,
   ErasureRequestedDto,
 } from '../dto/account.dto.js';
 import { InvalidCredentialsError, type Principal } from '../identity.types.js';
@@ -49,6 +58,7 @@ import { buildRequestContext, type ContextualRequest } from '../request-context.
 import { UserStore } from '../user-store.service.js';
 import { DataRequestService } from './data-request.service.js';
 import { DeletionService } from './deletion.service.js';
+import { EmailChangeService } from './email-change.service.js';
 import { toDataRequest } from './data-request.mapper.js';
 
 /** `:id` is a uuid, so a malformed one is a 400 rather than a query. */
@@ -74,8 +84,40 @@ export class MeAccountController {
   constructor(
     private readonly deletion: DeletionService,
     private readonly requests: DataRequestService,
+    private readonly emailChange: EmailChangeService,
     private readonly users: UserStore,
   ) {}
+
+  @Post('email')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Move this account to a different email address (AUTH-3).',
+    description:
+      'Nothing changes until the new address is confirmed through the link this sends — an ' +
+      'address adopted before it is proved reachable is a typo that locks somebody out ' +
+      'permanently. A warning also goes to the current address, which is the one place ' +
+      'somebody who has the session but not the inbox cannot reach. The answer is the same ' +
+      'whether or not the address is already registered: this route is not an account-existence ' +
+      'oracle.',
+  })
+  @ApiAcceptedResponse({ type: EmailChangeStartedDto })
+  @ApiUnauthorizedResponse({ description: 'The account has a password and it was not re-entered.' })
+  async changeEmail(
+    @Req() request: ContextualRequest,
+    @CurrentUser() principal: Principal,
+    @Body() body: EmailChangeRequestDto,
+  ): Promise<EmailChangeStartedDto> {
+    try {
+      return await this.emailChange.request(
+        await this.require(principal),
+        body.email,
+        body.password,
+        buildRequestContext(request),
+      );
+    } catch (error) {
+      rethrowAsHttp(error);
+    }
+  }
 
   @Delete()
   @HttpCode(HttpStatus.OK)

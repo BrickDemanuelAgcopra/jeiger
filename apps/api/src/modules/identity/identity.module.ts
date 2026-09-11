@@ -71,6 +71,7 @@ import { AdminDataRequestsController } from './account/admin-data-requests.contr
 import { AccountExportService } from './account/account-export.service.js';
 import { DataRequestService } from './account/data-request.service.js';
 import { DeletionService } from './account/deletion.service.js';
+import { EmailChangeService } from './account/email-change.service.js';
 import { ErasureScheduler } from './account/erasure-scheduler.js';
 import { ErasureService } from './account/erasure.service.js';
 import { MeAccountController } from './account/me-account.controller.js';
@@ -242,6 +243,10 @@ export class IdentityModule {
         // `AUTH-8`, and a dependency of almost everything below it: every
         // security-relevant path in this module records a line.
         ActivityTrailService,
+
+        // `AUTH-3`. Moving an address that already works — see the service
+        // header on why it is guarded like an account handover.
+        EmailChangeService,
 
         // `AUTH-6`.
         DeletionService,

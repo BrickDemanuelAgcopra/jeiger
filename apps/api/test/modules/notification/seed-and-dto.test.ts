@@ -137,6 +137,8 @@ describe('the Account copy', () => {
       unsubscribeUrl: '',
       verifyUrl: 'https://jeiger.app/verify',
       resetUrl: 'https://jeiger.app/auth/reset-password?token=x',
+      // P30, `AUTH-3`: the change-of-address confirmation link.
+      confirmUrl: 'https://jeiger.app/account/email/abc',
       restoreUrl: 'https://jeiger.app/restore',
       billingUrl: 'https://jeiger.app/billing',
       expiresInHours: 24,

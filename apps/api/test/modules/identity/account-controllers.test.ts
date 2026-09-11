@@ -131,6 +131,9 @@ describe('MeAccountController', () => {
         })),
       },
       users: { findById: vi.fn(async () => ({ id: USER, country: 'CA' })) },
+      emailChange: {
+        request: vi.fn(async () => ({ expiresAt: '2026-09-12T10:00:00.000Z' })),
+      },
       ...overrides,
     };
 
@@ -138,6 +141,7 @@ describe('MeAccountController', () => {
       controller: new MeAccountController(
         services.deletion as never,
         services.requests as never,
+        services.emailChange as never,
         services.users as never,
       ),
       services,

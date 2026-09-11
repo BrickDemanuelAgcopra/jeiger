@@ -65,6 +65,47 @@ export class DeleteAccountDto {
   reason?: string;
 }
 
+/**
+ * `POST /me/account/email` — ask to move to a new address (`AUTH-3`).
+ *
+ * The password is optional here for the same reason it is on `DeleteAccountDto`
+ * and demanded by the service on the same condition: an account that has one
+ * must re-enter it, and a social-only account has nothing to re-enter.
+ */
+export class EmailChangeRequestDto {
+  @ApiProperty({ description: 'The address to move to. Nothing changes until it is confirmed.' })
+  @IsEmail()
+  @Length(3, 320)
+  email!: string;
+
+  @ApiPropertyOptional({ description: 'Re-entered. Required when the account has a password.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 256)
+  password?: string;
+}
+
+export class EmailChangeStartedDto {
+  @ApiProperty({ description: 'When the confirmation link stops working.' })
+  expiresAt!: string;
+}
+
+/** `POST /auth/email/confirm` — the token from the link, and nothing else. */
+export class EmailChangeConfirmDto {
+  @ApiProperty({ description: 'From the emailed link. Single-use.' })
+  @IsString()
+  @Length(20, 500)
+  token!: string;
+}
+
+export class EmailChangeConfirmedDto {
+  @ApiProperty({ description: 'The address the account now signs in with.' })
+  email!: string;
+  @ApiProperty() changedAt!: string;
+  @ApiProperty({ description: 'Every session ends, including the one that asked.' })
+  sessionsRevoked!: number;
+}
+
 export class AccountDeletionDto {
   @ApiProperty() deletedAt!: string;
   @ApiProperty({ description: 'After this instant nobody, support included, can restore it.' })

@@ -27,9 +27,25 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, MoreThan, Repository } from 'typeorm';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import { PiiCipher, type PiiField } from '../crypto/pii-cipher.js';
 import { UserToken, type UserTokenPurpose } from '../entities/user-token.entity.js';
 import { SingleUseTokenRejectedError } from '../identity.types.js';
 import { hashOpaqueToken, mintOpaqueToken } from './opaque-token.js';
+
+/** The AAD every token payload is sealed under. See `PiiField`. */
+const PAYLOAD_FIELD: PiiField = 'user_tokens.payload';
+
+/**
+ * What a link carries, for the one purpose that carries anything.
+ *
+ * The blind index is supplied by the caller rather than computed here, because
+ * `BlindIndex.forEmail` normalises an address the way the `users` lookup does
+ * and this service has no business deciding what "the same address" means.
+ */
+export interface TokenPayload {
+  readonly value: string;
+  readonly index: string;
+}
 
 /** A link's token and when it stops working. */
 export interface IssuedSingleUseToken {
@@ -45,13 +61,23 @@ export class SingleUseTokenService {
   constructor(
     @InjectRepository(UserToken) private readonly tokens: Repository<UserToken>,
     private readonly config: ConfigStore,
+    private readonly cipher: PiiCipher,
   ) {}
 
-  /** Issue a link for one purpose, invalidating any outstanding one. */
+  /**
+   * Issue a link for one purpose, invalidating any outstanding one.
+   *
+   * `payload` is what the link will act on when it is clicked, and only
+   * `email_change` has one (`AUTH-3`). It is stored encrypted with its blind
+   * index beside it, and the two are written together or not at all — a
+   * ciphertext nothing can look up is a row findable only by decrypting every
+   * candidate.
+   */
   async issue(
     userId: string,
     purpose: UserTokenPurpose,
     ipHash: string | null,
+    payload?: TokenPayload,
   ): Promise<IssuedSingleUseToken> {
     const ttlMinutes = await this.ttlMinutesFor(purpose);
     const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
@@ -68,10 +94,28 @@ export class SingleUseTokenService {
         tokenHash: minted.hash,
         expiresAt,
         requestedIpHash: ipHash,
+        payloadEncrypted:
+          payload === undefined ? null : this.cipher.encrypt(PAYLOAD_FIELD, payload.value),
+        payloadIndex: payload?.index ?? null,
       }),
     );
 
     return { token: minted.token, expiresAt, ttlMinutes };
+  }
+
+  /**
+   * Whether an outstanding, unexpired token of one purpose already claims a
+   * payload — "is somebody already moving to this address?".
+   *
+   * Consumed and expired rows are deliberately not counted: a link that was
+   * used or has lapsed claims nothing, and treating it as a claim would make
+   * an address unusable forever after one abandoned attempt.
+   */
+  async payloadIsClaimed(purpose: UserTokenPurpose, index: string): Promise<boolean> {
+    const count = await this.tokens.count({
+      where: { purpose, payloadIndex: index, consumedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+    });
+    return count > 0;
   }
 
   /**
@@ -83,6 +127,20 @@ export class SingleUseTokenService {
    * "never existed" told apart is a probe for valid tokens.
    */
   async consume(purpose: UserTokenPurpose, token: string): Promise<string> {
+    return (await this.consumeWithPayload(purpose, token)).userId;
+  }
+
+  /**
+   * Consume a link and return what it was carrying.
+   *
+   * The payload comes from the **row**, never from the request: the whole
+   * reason `email_change` stores one is that a confirm call could otherwise
+   * name any address it liked and the link would authorise it.
+   */
+  async consumeWithPayload(
+    purpose: UserTokenPurpose,
+    token: string,
+  ): Promise<{ userId: string; payload: string | null }> {
     const row = await this.tokens.findOne({
       where: { purpose, tokenHash: hashOpaqueToken(token) },
     });
@@ -98,7 +156,13 @@ export class SingleUseTokenService {
     // told the link is spent, which is exactly what happened.
     if (consumed.affected !== 1) throw new SingleUseTokenRejectedError('consumed');
 
-    return row.userId;
+    return {
+      userId: row.userId,
+      payload:
+        row.payloadEncrypted === null
+          ? null
+          : this.cipher.decrypt(PAYLOAD_FIELD, row.payloadEncrypted),
+    };
   }
 
   /**
@@ -119,6 +183,9 @@ export class SingleUseTokenService {
     if (purpose === 'account_restore') {
       return (await this.config.get('privacy.deletion_restore_window_days')) * 24 * 60;
     }
+    // `email_verification` and `email_change` share the key deliberately: both
+    // prove somebody receives mail at an address, and a deployment that
+    // shortens one has the same reason to shorten the other.
     return (await this.config.get('security.email_verification_ttl_hours')) * 60;
   }
 }

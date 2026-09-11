@@ -494,6 +494,13 @@ describe('AuthController', () => {
           Promise.resolve(),
         ),
       },
+      emailChange: {
+        confirm: vi.fn(async () => ({
+          email: 'new@example.test',
+          changedAt: '2026-09-11T10:00:00.000Z',
+          sessionsRevoked: 3,
+        })),
+      },
       ...overrides,
     };
 
@@ -505,6 +512,7 @@ describe('AuthController', () => {
       new UserStore({} as never, cipher, blindIndex),
       fingerprint,
       services.deletion as never,
+      services.emailChange as never,
       services.requests as never,
       services.notifications as never,
     );

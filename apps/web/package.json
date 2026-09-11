@@ -8,7 +8,7 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
-    "lint": "oxlint --config ../../packages/config/oxlint/react.json --deny-warnings --no-error-on-unmatched-pattern src e2e",
+    "lint": "oxlint --config ../../packages/config/oxlint/a11y.json --deny-warnings --no-error-on-unmatched-pattern src e2e",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit",
     "test:bundle": "vitest run --project bundle",
@@ -21,11 +21,12 @@
     "@jeiger/ui": "workspace:*",
     "@simplewebauthn/browser": "14.0.0",
     "isomorphic-dompurify": "4.2.0",
-    "next": "16.3.4",
+    "next": "16.3.5",
     "next-intl": "4.14.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "0.0.1",
+    "socket.io-client": "4.8.3",
     "zod": "4.6.2"
   },
   "devDependencies": {

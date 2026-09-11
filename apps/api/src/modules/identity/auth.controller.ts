@@ -68,10 +68,17 @@ import {
   SessionRevocationDto,
   VerifyEmailDto,
 } from './dto/auth.dto.js';
-import { AccountRecoveryDto, AccountRestoredDto, RestoreAccountDto } from './dto/account.dto.js';
+import {
+  AccountRecoveryDto,
+  AccountRestoredDto,
+  EmailChangeConfirmDto,
+  EmailChangeConfirmedDto,
+  RestoreAccountDto,
+} from './dto/account.dto.js';
 import { LoginResultDto } from './dto/mfa.dto.js';
 import { DataRequestService } from './account/data-request.service.js';
 import { DeletionService } from './account/deletion.service.js';
+import { EmailChangeService } from './account/email-change.service.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { IdentityNotifications } from './identity-notifications.service.js';
 import { PasswordService } from './password.service.js';
@@ -96,6 +103,7 @@ export class AuthController {
     private readonly users: UserStore,
     private readonly fingerprint: RequestFingerprint,
     private readonly deletion: DeletionService,
+    private readonly emailChange: EmailChangeService,
     private readonly requests: DataRequestService,
     private readonly notifications: IdentityNotifications,
   ) {}
@@ -299,6 +307,32 @@ export class AuthController {
     try {
       await this.deletion.restore(body.token, buildRequestContext(request));
       return { restored: true };
+    } catch (error) {
+      rethrowAsHttp(error);
+    }
+  }
+
+  @Post('email/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirm a new email address (AUTH-3).',
+    description:
+      'Public, and it has to be: the link is clicked from a mail client, and by then the ' +
+      'session that asked may be on another device. The address comes from the token row and ' +
+      'never from this request — a confirm call that named its own address would let a link ' +
+      'issued for one address move the account to another. Succeeding ends every session on ' +
+      'the account, this one included, because the credential that can reset the password has ' +
+      'moved.',
+  })
+  @ApiOkResponse({ type: EmailChangeConfirmedDto })
+  @ApiGoneResponse({ description: 'That link is no longer valid.' })
+  @ApiConflictResponse({ description: 'The address was registered by somebody else meanwhile.' })
+  async confirmEmailChange(
+    @Req() request: ContextualRequest,
+    @Body() body: EmailChangeConfirmDto,
+  ): Promise<EmailChangeConfirmedDto> {
+    try {
+      return await this.emailChange.confirm(body.token, buildRequestContext(request));
     } catch (error) {
       rethrowAsHttp(error);
     }

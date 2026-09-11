@@ -64,6 +64,55 @@ export class IdentityNotifications {
     });
   }
 
+  /**
+   * `account.email_change` — the confirmation link, sent to the **new**
+   * address (`AUTH-3`).
+   *
+   * The only mail in this file addressed somewhere other than the account's own
+   * identifiers, and it has to be: the whole point is to prove that somebody
+   * receives mail at an address the account does not own yet. It therefore goes
+   * through `trigger` directly rather than through `send()`, which offers the
+   * stored address and number and lets the engine choose.
+   *
+   * No `userId` on the recipient, and that is the other half of the same
+   * decision: a recipient carrying one would have the engine apply this
+   * account's preferences and suppression list to a stranger's inbox — and, if
+   * the address turned out to be a typo, file a bounce against a person who has
+   * nothing to do with it.
+   */
+  async sendEmailChange(
+    user: User,
+    newEmail: string,
+    token: string,
+    ttlMinutes: number,
+  ): Promise<void> {
+    const displayName = user.displayName ?? 'there';
+    try {
+      await this.notifications.trigger({
+        templateKey: 'account.email_change',
+        recipients: [
+          {
+            email: newEmail,
+            displayName,
+            ...(user.locale === null ? {} : { locale: user.locale }),
+            ...(user.country === null ? {} : { country: user.country }),
+            userType: user.userType,
+          },
+        ],
+        variables: {
+          displayName,
+          confirmUrl: await this.link(AUTH_LINK_PATHS.changeEmail, token),
+          expiresInHours: Math.max(1, Math.round(ttlMinutes / 60)),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `could not enqueue account.email_change for user ${user.id}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+
   /** `account.password_reset` — added to the catalogue by this prompt. */
   async sendPasswordReset(user: User, token: string, ttlMinutes: number): Promise<void> {
     await this.send('account.password_reset', user, {

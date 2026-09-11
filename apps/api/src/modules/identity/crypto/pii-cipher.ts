@@ -50,7 +50,16 @@ export type PiiField =
    */
   | 'user_totp.secret'
   /** P12, `AUTH-6`. The identifier a support-recovery request claimed. */
-  | 'data_requests.subject';
+  | 'data_requests.subject'
+  /**
+   * P30, `AUTH-3`. The address a change-of-email link will move the account
+   * to, held on the token row until it is confirmed.
+   *
+   * Its own AAD rather than `users.email` precisely because it is *not* the
+   * account's address yet: a ciphertext written here must not be readable as —
+   * or writable into — the column that decides who can reset the password.
+   */
+  | 'user_tokens.payload';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

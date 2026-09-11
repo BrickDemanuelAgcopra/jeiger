@@ -22,6 +22,7 @@ import 'server-only';
  * failures.
  */
 
+import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import type { ErrorEnvelope } from '@jeiger/contracts';
 
@@ -29,14 +30,65 @@ import { ApiError } from '@/lib/server/api-client';
 import { assertCsrfRequest, assertSameOrigin, CsrfError } from '@/lib/server/csrf';
 import type { ForwardedHeaders } from '@/lib/server/api-client';
 
+/**
+ * The default `geo.ip_headers` names, which is what an unconfigured deployment
+ * behind Cloudflare sends.
+ *
+ * Stated here as well as in the API's config catalogue, and the duplication is
+ * deliberate: these are *header names on an inbound request*, which this app
+ * has to know before it can ask the API anything, and reading the API's config
+ * to learn what to forward to the API would be circular. A deployment behind a
+ * different edge changes the config row and adds its names here — recorded in
+ * PRD §12 as the one place the two lists have to be kept in step.
+ */
+const GEO_HEADERS: readonly string[] = [
+  'cf-ipcountry',
+  'cf-region-code',
+  'cf-ipcity',
+  'cf-iplatitude',
+  'cf-iplongitude',
+];
+
 /** What the API's throttler and audit trail need to see the real client. */
 export function forwardedFrom(request: Request): ForwardedHeaders {
+  const geo: Record<string, string> = {};
+  for (const name of GEO_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null && value.length > 0) geo[name] = value;
+  }
+
   return {
     userAgent: request.headers.get('user-agent') ?? undefined,
     // The ingress sets this; passing our own hop through unchanged is what lets
     // the API rate-limit by client rather than by this pod.
     forwardedFor: request.headers.get('x-forwarded-for') ?? undefined,
     acceptLanguage: request.headers.get('accept-language') ?? undefined,
+    // Without these the API sees no country, and every region rule fails
+    // closed. See `ForwardedHeaders.geo`.
+    ...(Object.keys(geo).length === 0 ? {} : { geo }),
+  };
+}
+
+/**
+ * The same, for a Server Component or a Server Action, which has no `Request`.
+ *
+ * `headers()` is the inbound request's headers, so this is the identical set —
+ * it exists because the two contexts reach them differently, not because they
+ * forward anything different.
+ */
+export async function forwardedFromHeaders(): Promise<ForwardedHeaders> {
+  const inbound = await headers();
+  const geo: Record<string, string> = {};
+  for (const name of GEO_HEADERS) {
+    const value = inbound.get(name);
+    if (value !== null && value.length > 0) geo[name] = value;
+  }
+
+  return {
+    userAgent: inbound.get('user-agent') ?? undefined,
+    forwardedFor: inbound.get('x-forwarded-for') ?? undefined,
+    acceptLanguage: inbound.get('accept-language') ?? undefined,
+    ...(Object.keys(geo).length === 0 ? {} : { geo }),
   };
 }
 

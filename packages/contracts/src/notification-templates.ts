@@ -109,6 +109,27 @@ const accountTemplates = [
     placeholder: false,
   }),
   define({
+    key: 'account.email_change',
+    category: 'account',
+    description: 'Confirmation link for a new address, sent to the new address (AUTH-3).',
+    // Feature map §32 does not list it and PRD AUTH-3 does not name it either;
+    // what asks for it is feature map §1's "Email verification | Verify" row on
+    // an account that already has an address. It is a separate key rather than
+    // a second use of `account.verification` because the two go to different
+    // places — this one to an address the account does not yet own — and an
+    // operator editing the welcome-verification copy must not silently reword
+    // the one that moves a recovery credential.
+    //
+    // The *notice* to the old address is deliberately not a key of its own:
+    // "your address was changed" is what `account.security_alert` is for, and a
+    // second template saying the same thing is a second thing to keep in step.
+    source: 'Feature map §1 (Email verification); PRD AUTH-3; P30 prompt',
+    channels: ['email'],
+    variables: ['displayName', 'confirmUrl', 'expiresInHours'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
     key: 'account.password_reset',
     category: 'account',
     description: 'Single-use password-reset link (AUTH-3).',

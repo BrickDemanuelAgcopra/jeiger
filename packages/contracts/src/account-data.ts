@@ -103,6 +103,72 @@ export type AccountDeletionRequest = z.infer<typeof AccountDeletionRequestSchema
 
 /*
  * ---------------------------------------------------------------------------
+ * Change of address (`AUTH-3`, feature map §1 "Email verification")
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Asking to move the account to a different address.
+ *
+ * **The password is re-entered**, for the reason `AccountDeletionRequestSchema`
+ * gives and one more: the address is a *recovery credential*. Whoever receives
+ * mail at it can reset the password, so moving it is the single change that
+ * most resembles handing the account over — and a borrowed unlocked laptop must
+ * not be enough. Optional in the schema and demanded by the server only where a
+ * password exists, so a social-only account is not locked out of its own
+ * settings screen.
+ *
+ * Nothing changes when this is accepted. The new address has to be proved
+ * reachable first, which is what `EmailChangeConfirmSchema` is for — an
+ * unverified address adopted straight away would be a typo that locks somebody
+ * out permanently.
+ */
+export const EmailChangeRequestSchema = z
+  .object({
+    email: z.email().max(320),
+    password: z.string().min(1).max(256).optional(),
+  })
+  .strict();
+export type EmailChangeRequest = z.infer<typeof EmailChangeRequestSchema>;
+
+/**
+ * What asking answers with — never the address, and never whether it was taken.
+ *
+ * `expiresAt` is what a "check your inbox" screen counts down to. There is no
+ * field saying the new address is already registered: that would turn the
+ * settings screen into an account-existence oracle for any address somebody
+ * cares to type. A taken address gets the same answer as a free one and simply
+ * no mail, which is the posture `RegistrationAvailability` already takes.
+ */
+export const EmailChangeResponseSchema = z
+  .object({ expiresAt: IsoDateTimeSchema })
+  .strict();
+export type EmailChangeResponse = z.infer<typeof EmailChangeResponseSchema>;
+
+/** Redeeming the link. Public, because it is clicked in a mail client. */
+export const EmailChangeConfirmSchema = z
+  .object({ token: z.string().trim().min(20).max(500) })
+  .strict();
+export type EmailChangeConfirm = z.infer<typeof EmailChangeConfirmSchema>;
+
+/**
+ * What confirming answers with.
+ *
+ * `sessionsRevoked` is on the wire because the screen has to explain why every
+ * other device just signed out — a silent mass revocation reads as a bug, and
+ * the user is about to see it happen.
+ */
+export const EmailChangeConfirmedSchema = z
+  .object({
+    email: z.email().max(320),
+    changedAt: IsoDateTimeSchema,
+    sessionsRevoked: z.int().nonnegative(),
+  })
+  .strict();
+export type EmailChangeConfirmed = z.infer<typeof EmailChangeConfirmedSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
  * Data requests — export, immediate erasure, support recovery
  * ---------------------------------------------------------------------------
  */
@@ -536,6 +602,16 @@ export const ACTIVITY_ACTIONS = [
   'password_changed',
   'password_reset_requested',
   'email_verified',
+  /*
+   * `AUTH-3`, added by P30. Two rows rather than one, because the gap between
+   * them is the interesting part of an account-takeover report: a request with
+   * no matching confirmation is somebody who tried, and a confirmation is the
+   * moment the recovery address moved. Neither row carries either address —
+   * the trail is exportable under `AUTH-6`, and writing the old address into it
+   * would outlive the erasure of the column it came from.
+   */
+  'email_change_requested',
+  'email_changed',
   'phone_verified',
   'social_linked',
   'social_unlinked',

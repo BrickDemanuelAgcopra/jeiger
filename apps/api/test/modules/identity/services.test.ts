@@ -103,7 +103,21 @@ class TokenRepository {
 
 const tokenService = (repository = new TokenRepository()) => ({
   repository,
-  service: new SingleUseTokenService(repository as never, new FakeConfig() as never),
+  service: new SingleUseTokenService(
+    repository as never,
+    new FakeConfig() as never,
+    // P30 gave the service a cipher for `email_change`'s payload. The three
+    // purposes exercised here carry none, so a cipher that throws if it is
+    // ever reached proves these paths still do not touch one.
+    {
+      encrypt: () => {
+        throw new Error('no payload expected');
+      },
+      decrypt: () => {
+        throw new Error('no payload expected');
+      },
+    } as never,
+  ),
 });
 
 describe('SingleUseTokenService', () => {

@@ -291,7 +291,7 @@ describe('account erasure across every store (AUTH-6)', () => {
       dataSource,
       new PasswordHasher(config as never),
       sessions,
-      new SingleUseTokenService(dataSource.getRepository(UserToken), config as never),
+      new SingleUseTokenService(dataSource.getRepository(UserToken), config as never, cipher),
       { sendDeletionScheduled: async () => {} } as never,
       activity,
       fingerprint,

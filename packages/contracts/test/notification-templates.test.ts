@@ -20,11 +20,15 @@ import {
  * and feature map §32's example list happens not to mention it, plus the two
  * P12 added — `AUTH-6`'s export needs a link to be sent somewhere, and feature
  * map §1's "Account recovery via support" needs an acknowledgement that does
- * not confirm whether the identifier matched.
+ * not confirm whether the identifier matched — plus `account.email_change`,
+ * which P30 added because feature map §1's "Email verification" row applies to
+ * an account that already has an address and moving one is a different mail to
+ * a different place.
  */
 const ACCOUNT_KEYS = [
   'account.registration',
   'account.verification',
+  'account.email_change',
   'account.password_reset',
   'account.otp',
   'account.security_alert',
