@@ -1,0 +1,64 @@
+/**
+ * Whether the API is reachable, and a unique identity per run.
+ *
+ * ## Skipping is the honest failure, not a green tick
+ *
+ * `auth.spec.ts` needs `apps/api` and a real PostgreSQL. When they are not
+ * running it **skips with a message naming what to start**, rather than
+ * mocking the API — a mock would prove the forms post and nothing about whether
+ * the cookies this app sets are the ones the API issued, which is the whole
+ * subject of the criterion.
+ *
+ * A skipped run is visible in the report. A mocked one looks like a pass.
+ */
+
+/** Where `apps/api` is expected to be. Matches `apps/web/.env.example`. */
+const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
+
+/**
+ * The API mounts everything under `/api/v1` — URI versioning (CLAUDE.md).
+ *
+ * Getting this path wrong is silent: the probe 404s, `apiIsUp` answers false,
+ * and the whole spec skips while looking like it ran. It did, on the first
+ * attempt.
+ */
+const READY_PROBE = `${API_URL}/api/v1/health/ready`;
+
+export const API_REQUIRED =
+  `This spec needs apps/api and its stores. Start them with:\n` +
+  `  pnpm infra:up\n` +
+  `  pnpm --filter api db:migrate && pnpm --filter api db:seed\n` +
+  `  pnpm --filter api start\n` +
+  `Expected the API's readiness probe at ${READY_PROBE}.`;
+
+/** True when the API answers its readiness probe. */
+export async function apiIsUp(): Promise<boolean> {
+  try {
+    const response = await fetch(READY_PROBE, { signal: AbortSignal.timeout(3_000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A fresh identity for one test.
+ *
+ * Unique per call because registration is idempotent in the sense that a second
+ * attempt with the same address *fails* — and a suite that reused an address
+ * would pass once and then fail forever on the same machine.
+ *
+ * `@example.test` is a reserved TLD, so a stray email can never be delivered to
+ * a real person.
+ */
+export function freshAccount(): { email: string; password: string; displayName: string } {
+  const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+  return {
+    email: `p28-${unique}@example.test`,
+    // Long and mixed, so it satisfies any `security.password_min_length` a
+    // deployment has set without the test knowing the number.
+    password: `Jeiger-P28-${unique}-Aa1!`,
+    displayName: `P28 ${unique.slice(0, 6)}`,
+  };
+}

@@ -1,0 +1,173 @@
+/**
+ * The Content Security Policy — P28's third acceptance criterion, at the level
+ * a unit test can reach.
+ *
+ * The end-to-end half ("CSP report-only clean on all pages") is
+ * `e2e/csp.spec.ts`, which loads every route in a real browser and collects
+ * violations. What is asserted here is the *policy itself*: that the directives
+ * a reviewer would look for are present, and — more usefully — that the ones
+ * that would quietly defeat it are absent.
+ *
+ * A policy nobody can test is a policy nobody can change safely, which is why
+ * `buildCsp` takes everything it depends on as an argument.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  buildCsp,
+  createNonce,
+  CSP_REQUEST_HEADER,
+  CSP_REPORT_PATH,
+  CSP_RESPONSE_HEADER,
+  originOf,
+} from '@/lib/security/csp';
+
+const PROD = { dev: false } as const;
+
+/** Pull one directive's values out of a policy string. */
+function directive(policy: string, name: string): string[] {
+  const found = policy
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part === name || part.startsWith(`${name} `));
+
+  if (found === undefined) return [];
+  return found.split(/\s+/u).slice(1);
+}
+
+describe('buildCsp', () => {
+  it('ships Report-Only to the browser, which is the rollout posture P28 commits to', () => {
+    expect(CSP_RESPONSE_HEADER).toBe('Content-Security-Policy-Report-Only');
+  });
+
+  it('gives the renderer the canonical header name, so Next can find the nonce', () => {
+    /*
+     * The subtlety `e2e/csp.spec.ts` caught: Next parses
+     * `Content-Security-Policy` off the *request* to extract the nonce. Given
+     * only the Report-Only name it emits unnonced script tags and every page
+     * reports a violation for Next's own chunks.
+     */
+    expect(CSP_REQUEST_HEADER).toBe('Content-Security-Policy');
+    expect(CSP_REQUEST_HEADER).not.toBe(CSP_RESPONSE_HEADER);
+  });
+
+  it('carries the nonce and `strict-dynamic` on scripts', () => {
+    const policy = buildCsp('abc123', PROD);
+
+    expect(directive(policy, 'script-src')).toContain("'nonce-abc123'");
+    expect(directive(policy, 'script-src')).toContain("'strict-dynamic'");
+  });
+
+  it('never allows inline script in production', () => {
+    // The single directive that would make the whole policy decorative.
+    expect(directive(buildCsp('n', PROD), 'script-src')).not.toContain("'unsafe-inline'");
+    expect(directive(buildCsp('n', PROD), 'script-src')).not.toContain("'unsafe-eval'");
+  });
+
+  it('allows `unsafe-eval` in development only', () => {
+    // React rebuilds server error stacks in the browser with `eval`, so without
+    // this every dev page reports and everyone learns to ignore the reports.
+    expect(directive(buildCsp('n', { dev: true }), 'script-src')).toContain("'unsafe-eval'");
+  });
+
+  it('nonces styles in production and relaxes them in development', () => {
+    expect(directive(buildCsp('n', PROD), 'style-src')).toContain("'nonce-n'");
+    // Next injects its hot-reload stylesheet inline without a nonce.
+    expect(directive(buildCsp('n', { dev: true }), 'style-src')).toContain("'unsafe-inline'");
+  });
+
+  it('forbids plugins, framing and off-origin form posts', () => {
+    const policy = buildCsp('n', PROD);
+
+    expect(directive(policy, 'object-src')).toEqual(["'none'"]);
+    // Clickjacking.
+    expect(directive(policy, 'frame-ancestors')).toEqual(["'none'"]);
+    // A form posting off-origin is how a phished credential leaves.
+    expect(directive(policy, 'form-action')).toEqual(["'self'"]);
+    // `base-uri` unset would let an injected <base> retarget every relative URL.
+    expect(directive(policy, 'base-uri')).toEqual(["'self'"]);
+  });
+
+  it('points reports at a same-origin collector', () => {
+    expect(directive(buildCsp('n', PROD), 'report-uri')).toEqual([CSP_REPORT_PATH]);
+    expect(CSP_REPORT_PATH.startsWith('/')).toBe(true);
+  });
+
+  it('admits the API, socket and CDN origins to `connect-src` and nothing else', () => {
+    const policy = buildCsp('n', {
+      dev: false,
+      apiOrigin: 'https://api.jeiger.app',
+      socketOrigin: 'wss://rps.jeiger.app',
+      cdnOrigin: 'https://cdn.jeiger.app',
+    });
+
+    expect(directive(policy, 'connect-src')).toEqual([
+      "'self'",
+      'https://api.jeiger.app',
+      'wss://rps.jeiger.app',
+      'https://cdn.jeiger.app',
+    ]);
+  });
+
+  it('omits an origin that is not configured rather than emitting an empty token', () => {
+    // An empty entry in a directive is a parse error that browsers handle
+    // inconsistently — some drop the directive entirely, which fails open.
+    const policy = buildCsp('n', { dev: false });
+
+    expect(directive(policy, 'connect-src')).toEqual(["'self'"]);
+    expect(policy).not.toContain('  ');
+  });
+
+  it('keeps style *elements* nonce-only while allowing style attributes', () => {
+    /*
+     * The split is the point. A nonce cannot authorise a `style="..."`
+     * attribute, and Radix and React both write them at runtime — so
+     * `style-src-attr` is `'unsafe-inline'` and `style-src-elem` is not, which
+     * means an injected `<style>` block is still reported.
+     */
+    const policy = buildCsp('n', PROD);
+
+    expect(directive(policy, 'style-src-attr')).toEqual(["'unsafe-inline'"]);
+    expect(directive(policy, 'style-src')).not.toContain("'unsafe-inline'");
+  });
+
+  it('loads fonts only from this origin, because `next/font` self-hosts them', () => {
+    expect(directive(buildCsp('n', PROD), 'font-src')).toEqual(["'self'"]);
+  });
+
+  it('omits `upgrade-insecure-requests`, which a report-only policy ignores', () => {
+    /*
+     * Browsers warn in the console that the directive has no effect in a
+     * report-only policy. Emitting it anyway is noise that reads as protection
+     * which is not there; HSTS does the real work in production. It comes back
+     * when the policy is promoted to enforcing.
+     */
+    expect(buildCsp('n', PROD)).not.toContain('upgrade-insecure-requests');
+    expect(buildCsp('n', { dev: true })).not.toContain('upgrade-insecure-requests');
+  });
+});
+
+describe('createNonce', () => {
+  it('is unpredictable and never repeats', () => {
+    const nonces = new Set(Array.from({ length: 500 }, () => createNonce()));
+    expect(nonces.size).toBe(500);
+  });
+
+  it('is at least 128 bits, which is what makes guessing it infeasible', () => {
+    // 16 bytes → 24 base64 characters including padding.
+    expect(createNonce().length).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe('originOf', () => {
+  it('reduces a URL to its origin', () => {
+    expect(originOf('https://cdn.jeiger.app/media-public/')).toBe('https://cdn.jeiger.app');
+  });
+
+  it('answers undefined for anything unusable, so the caller omits it', () => {
+    expect(originOf(undefined)).toBeUndefined();
+    expect(originOf('')).toBeUndefined();
+    expect(originOf('not a url')).toBeUndefined();
+  });
+});

@@ -1,0 +1,95 @@
+/**
+ * P28 acceptance criterion: **CSP report-only clean on all pages.**
+ *
+ * Loads every route this app serves and fails if the browser reports a single
+ * Content-Security-Policy violation.
+ *
+ * ## Why `securitypolicyviolation` and not the console
+ *
+ * A CSP violation *also* prints to the console, but so does everything else,
+ * and a console-scraping test goes stale the first time a library logs a
+ * warning. The DOM event is the browser's structured report: it carries the
+ * directive, the blocked URI and the disposition, so a failure message names
+ * exactly which rule to fix.
+ *
+ * ## It needs no API
+ *
+ * Every route here renders for a signed-out visitor — that is the point of
+ * `/` being public — and a page whose data fetch fails still renders its shell,
+ * scripts and styles, which is what the policy governs.
+ */
+
+import { expect, test } from '@playwright/test';
+
+import { collectCspViolations, describeViolations } from './support/csp.js';
+
+/** Pull the nonce out of a policy header. At module scope: it captures nothing. */
+function nonceOf(value: string | undefined): string {
+  return /'nonce-([A-Za-z0-9+/=]+)'/u.exec(value ?? '')?.[1] ?? '';
+}
+
+/** Every route the app serves to a signed-out visitor. */
+const ROUTES = [
+  '/',
+  '/login',
+  '/register',
+  '/register/phone',
+  '/verify-email',
+  '/password/forgot',
+  '/password/reset',
+  // A 404 still renders a full document, with the same scripts and the same
+  // policy, and is the page most likely to be forgotten.
+  '/this-route-does-not-exist',
+] as const;
+
+test.describe('Content Security Policy', () => {
+  for (const route of ROUTES) {
+    test(`${route} reports no violations`, async ({ page }) => {
+      const violations = await collectCspViolations(page);
+
+      await page.goto(route, { waitUntil: 'networkidle' });
+      // Hydration and any lazily-injected script happen after load; a check
+      // that ran at `domcontentloaded` would miss exactly the violations a
+      // nonce policy is most likely to produce.
+      await page.waitForTimeout(1_000);
+
+      expect(violations, describeViolations(route, violations)).toEqual([]);
+    });
+  }
+
+  test('sends the policy as Report-Only with a nonce', async ({ page }) => {
+    const response = await page.goto('/login');
+    const policy = response?.headers()['content-security-policy-report-only'];
+
+    // Report-Only is the rollout posture; an enforcing header here would mean
+    // somebody promoted the policy without updating this test.
+    expect(policy, 'no Content-Security-Policy-Report-Only header').toBeDefined();
+    expect(policy).toMatch(/'nonce-[A-Za-z0-9+/=]+'/u);
+    expect(policy).toContain("'strict-dynamic'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+  });
+
+  test('mints a different nonce for every request', async ({ page }) => {
+    // A reused nonce is no nonce at all.
+    const first = await page.goto('/login');
+    const second = await page.goto('/register');
+
+    expect(nonceOf(first?.headers()['content-security-policy-report-only'])).not.toBe(
+      nonceOf(second?.headers()['content-security-policy-report-only']),
+    );
+  });
+
+  test('carries the other security headers on every response', async ({ page }) => {
+    const response = await page.goto('/');
+    const headers = response?.headers() ?? {};
+
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(headers['permissions-policy']).toContain('geolocation=()');
+    expect(headers['cross-origin-opener-policy']).toBe('same-origin');
+    // The framework and its version, told to anyone who asks.
+    expect(headers['x-powered-by']).toBeUndefined();
+  });
+});
