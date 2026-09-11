@@ -41,12 +41,14 @@ function context(overrides: Partial<BusinessActionContext> = {}): BusinessAction
 
 describe('the catalogue', () => {
   it('has an entry for every action and no others', () => {
-    expect(Object.keys(BUSINESS_ACTION_DEFINITIONS).sort()).toEqual([...BUSINESS_ACTIONS].sort());
+    expect(Object.keys(BUSINESS_ACTION_DEFINITIONS).toSorted()).toEqual(
+      [...BUSINESS_ACTIONS].toSorted(),
+    );
   });
 
   it('names only real feature keys', () => {
     const keys = Object.values(BUSINESS_ACTION_DEFINITIONS).flatMap((definition) =>
-      definition.requires.kind === 'feature' ? [...definition.requires.anyOf] : [],
+      definition.requires.kind === 'feature' ? definition.requires.anyOf : [],
     );
 
     expect(keys.length).toBeGreaterThan(0);
@@ -59,9 +61,8 @@ describe('the catalogue', () => {
     );
 
     expect(flags.length).toBeGreaterThan(0);
-    for (const flag of flags) {
-      expect(FLAG_KEYS.map((entry) => entry.key)).toContain(flag);
-    }
+    const catalogued = new Set<string>(FLAG_KEYS.map((entry) => entry.key));
+    for (const flag of flags) expect(catalogued).toContain(flag);
   });
 
   it('gives every action exactly one precondition', () => {

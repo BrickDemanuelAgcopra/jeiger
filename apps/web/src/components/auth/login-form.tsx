@@ -25,7 +25,7 @@ import { Input } from '@jeiger/ui';
 
 import { loginAction, type LoginOutcome } from '@/actions/auth.actions';
 import type { ActionResult } from '@/actions/action-result';
-import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/auth/form-parts';
+import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/forms/form-parts';
 import { MfaForm } from '@/components/auth/mfa-form';
 
 export interface LoginFormProps {

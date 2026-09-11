@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { userEvent } from '@testing-library/user-event';
 import type { FeedProduct } from '@jeiger/contracts';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -52,9 +52,16 @@ function FrameworkLink({ href, children, ...rest }: ComponentProps<'a'>) {
   );
 }
 
-/** Open the meatball menu and wait for its items. */
+/**
+ * Open the meatball menu and wait for its items.
+ *
+ * `userEvent.setup()` per interaction rather than the bare default export: the
+ * default is the legacy direct API, and `setup()` is what installs the pointer
+ * and keyboard state Radix's menu reads. The whole repository uses `setup()`
+ * for the same reason — see `test/form.test.tsx`.
+ */
 async function openMenu(): Promise<void> {
-  await userEvent.click(screen.getByRole('button', { name: /more actions for/iu }));
+  await userEvent.setup().click(screen.getByRole('button', { name: /more actions for/iu }));
 }
 
 describe('the overlay icons', () => {
@@ -111,7 +118,7 @@ describe('the meatball menu', () => {
     const entry = screen.getByRole('menuitem', { name: /gift this/iu });
     expect(entry).toHaveTextContent('Upgrade');
 
-    await userEvent.click(entry);
+    await userEvent.setup().click(entry);
     expect(onAction).toHaveBeenCalledWith('gift', product);
   });
 
@@ -128,7 +135,7 @@ describe('the meatball menu', () => {
     renderCard({ available: { 'create-date-event': 'hide' } });
     await openMenu();
 
-    await userEvent.click(screen.getByRole('menuitem', { name: /create event/iu }));
+    await userEvent.setup().click(screen.getByRole('menuitem', { name: /create event/iu }));
 
     expect(await screen.findByRole('menuitem', { name: /meetup event/iu })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /date event/iu })).not.toBeInTheDocument();
@@ -151,7 +158,7 @@ describe('the title', () => {
     const title = screen.getByRole('link', { name: product.name });
     expect(title).toHaveAttribute('href', '/biz/bramble-oak/products#cedar-hand-plane');
 
-    await userEvent.click(title);
+    await userEvent.setup().click(title);
     expect(onAction).toHaveBeenCalledWith('open', product);
   });
 

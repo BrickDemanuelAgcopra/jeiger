@@ -62,10 +62,27 @@ export default async function ConsumerLayout({
               <Link href="/" className="underline-offset-4 hover:underline">
                 {t('home')}
               </Link>
+              <Link href="/search" className="underline-offset-4 hover:underline">
+                {t('search')}
+              </Link>
+              {/*
+                Collections and Add a business need an account, so they are not
+                drawn without one — `proxy.ts` would bounce a signed-out visitor
+                to `/login` anyway, and a link that always redirects is a link
+                that lies about where it goes.
+              */}
               {signedIn ? (
-                <Link href="/settings" className="underline-offset-4 hover:underline">
-                  {t('settings')}
-                </Link>
+                <>
+                  <Link href="/collections" className="underline-offset-4 hover:underline">
+                    {t('collections')}
+                  </Link>
+                  <Link href="/biz/add" className="underline-offset-4 hover:underline">
+                    {t('addBusiness')}
+                  </Link>
+                  <Link href="/settings" className="underline-offset-4 hover:underline">
+                    {t('settings')}
+                  </Link>
+                </>
               ) : null}
             </nav>
 

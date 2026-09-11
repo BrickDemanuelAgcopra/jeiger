@@ -14,14 +14,22 @@
     "signIn": "Iniciar sesión",
     "signOut": "Cerrar sesión",
     "register": "Crear cuenta",
-    "account": "Menú de la cuenta"
+    "account": "Menú de la cuenta",
+    "collections": "Colecciones",
+    "addBusiness": "Añadir un negocio"
   },
   "home": {
-    "title": "Descubre lo que tienes cerca",
-    "subtitle": "Negocios locales, eventos de grupo y la gente que asiste.",
+    "title": "Descubre lo que hay cerca",
+    "subtitle": "Negocios locales, eventos de grupo y la gente que va a ellos.",
     "signedOutCta": "Crea una cuenta para guardar productos y unirte a eventos.",
     "feedComingSoon": "El muro de productos llega en la próxima versión.",
-    "feedComingSoonDetail": "Esta estructura es donde se renderizará el muro de productos."
+    "feedComingSoonDetail": "Esta estructura es donde se renderizará el muro de productos.",
+    "signedOutLink": "Crear una cuenta",
+    "createDateEvent": "Crear un Date Event",
+    "upgradeToCreateDateEvent": "Mejora tu plan para crear Date Events",
+    "feedUnavailable": "El feed de productos aún no está activado.",
+    "feedUnavailableDetail": "Mientras tanto, busca en el directorio.",
+    "browseInstead": "Explorar el directorio"
   },
   "auth": {
     "signIn": {
@@ -151,5 +159,405 @@
   "a11y": {
     "requiredField": "obligatorio",
     "fieldError": "Error:"
+  },
+  "feed": {
+    "gridLabel": "Productos de negocios locales",
+    "loadMore": "Ver más",
+    "loading": "Cargando más…",
+    "loadFailed": "No se pudieron cargar más productos. Inténtalo de nuevo.",
+    "endOfFeed": "Eso es todo por ahora.",
+    "liked": "Te gusta.",
+    "wishlisted": "Añadido a tu lista de deseos.",
+    "rated": "Gracias: tu valoración se ha guardado.",
+    "likeLimitReached": "Has alcanzado el límite de «me gusta» de hoy.",
+    "upgradeToCreate": "Tu plan todavía no incluye esto.",
+    "upgradeLabel": "Mejorar",
+    "giftUnavailable": "Regalar aún no está disponible.",
+    "rate": {
+      "title": "Valorar {name}",
+      "description": "De una a cinco estrellas. Puedes escribir una reseña en la página del negocio.",
+      "legend": "Tu valoración",
+      "star": "{value} estrellas",
+      "cancel": "Cancelar",
+      "submit": "Guardar valoración",
+      "saving": "Guardando…"
+    },
+    "share": {
+      "title": "Compartir",
+      "description": "Envía {name} a alguien.",
+      "linkLabel": "Enlace",
+      "copy": "Copiar enlace",
+      "copied": "Enlace copiado.",
+      "copyFailed": "Copia el enlace del campo de arriba.",
+      "native": "Compartir…"
+    }
+  },
+  "search": {
+    "title": "Buscar",
+    "titleFor": "Resultados de “{query}”",
+    "resultCount": "{count, plural, =0 {Sin resultados} one {Unos # resultado} other {Unos # resultados}}",
+    "noResults": "No hay coincidencias. Prueba con menos filtros.",
+    "loading": "Cargando más…",
+    "loadMore": "Ver más",
+    "loadFailed": "No se pudieron cargar más resultados. Inténtalo de nuevo.",
+    "field": {
+      "label": "Buscar productos, lugares, grupos y personas",
+      "placeholder": "Busca productos, lugares, grupos, personas…",
+      "submit": "Buscar",
+      "suggestions": "Sugerencias",
+      "clearRecent": "Borrar búsquedas recientes",
+      "kind": {
+        "recent": "búsqueda reciente",
+        "trending": "en tendencia",
+        "category": "categoría"
+      }
+    },
+    "map": {
+      "heading": "Resultados en un mapa",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "searchThisArea": "Buscar en esta zona",
+      "noBasemap": "Solo marcadores: esta instalación no tiene imágenes de mapa configuradas."
+    },
+    "filters": {
+      "heading": "Filtros",
+      "clear": "Borrar {count} filtros",
+      "ignored": "Estos filtros no se entendieron y se ignoraron: {names}.",
+      "types": "Mostrar",
+      "type": {
+        "business": "Lugares",
+        "product": "Productos",
+        "group": "Grupos",
+        "event": "Eventos",
+        "people": "Personas"
+      },
+      "business": "Lugar",
+      "openNow": "Abierto ahora",
+      "venueCapable": "Puede alojar eventos",
+      "hasMedia": "Con fotos",
+      "price": "Precio",
+      "priceLevel": "Nivel de precio {level} de 4",
+      "rating": "Valoración",
+      "minRating": "{rating}+ estrellas",
+      "distance": "Distancia",
+      "withinKm": "A menos de {km} km",
+      "events": "Eventos",
+      "format": {
+        "online": "En línea",
+        "in_person": "Presencial",
+        "hybrid": "Híbrido"
+      },
+      "timeOfDay": {
+        "morning": "Mañana",
+        "afternoon": "Tarde",
+        "evening": "Noche",
+        "night": "Madrugada"
+      },
+      "sort": "Ordenar",
+      "sortBy": {
+        "relevance": "Más relevante",
+        "distance": "Más cerca",
+        "rating": "Mejor valorado",
+        "newest": "Más reciente",
+        "popularity": "Más popular"
+      }
+    }
+  },
+  "business": {
+    "about": "Acerca de",
+    "specialties": "Especialidades",
+    "history": "Historia",
+    "yearsInBusiness": "{years} años de actividad",
+    "noRatingYet": "Aún sin valoración",
+    "ratingLabel": "{value} de {max}",
+    "open": "Abierto",
+    "closed": "Cerrado",
+    "closedTemporarily": "Cerrado temporalmente",
+    "closedPermanently": "Cerrado permanentemente",
+    "address": "Dirección",
+    "phone": "Teléfono",
+    "website": "Sitio web",
+    "suggestAnEdit": "Sugerir un cambio o denunciar esta ficha",
+    "badge": {
+      "hotAndNew": "Nuevo y popular",
+      "claimed": "Reclamado",
+      "verified": "Verificado",
+      "verifiedLicense": "Licencia verificada",
+      "responseQuality": "Responde rápido"
+    },
+    "tabs": {
+      "label": "Secciones de esta ficha",
+      "overview": "Resumen",
+      "products": "Productos",
+      "photos": "Fotos",
+      "reviews": "Reseñas"
+    },
+    "venue": {
+      "heading": "Como espacio",
+      "available": "Disponible para alojar eventos",
+      "capacity": "Hasta {capacity} personas"
+    },
+    "actions": {
+      "label": "Lo que puedes hacer aquí",
+      "call": "Llamar",
+      "directions": "Cómo llegar",
+      "website": "Sitio web",
+      "message": "Mensaje",
+      "requestQuote": "Pedir presupuesto",
+      "book": "Reservar cita",
+      "reserve": "Reservar mesa",
+      "joinWaitlist": "Lista de espera",
+      "order": "Pedir",
+      "save": "Guardar",
+      "saved": "Guardado",
+      "share": "Compartir",
+      "checkIn": "Registrarse",
+      "createEvent": "Crear un evento aquí",
+      "viewProducts": "Ver productos",
+      "upgrade": "Mejorar",
+      "saveUnavailable": "Todavía no tienes una colección donde guardarlo.",
+      "notAvailableYet": "Eso aún no está disponible."
+    },
+    "message": {
+      "title": "Enviar un mensaje a {name}",
+      "description": "Tu mensaje llega a quienes gestionan esta ficha.",
+      "bodyLabel": "Mensaje",
+      "placeholder": "Haz una pregunta o di qué necesitas.",
+      "cancel": "Cancelar",
+      "send": "Enviar",
+      "sending": "Enviando…"
+    },
+    "hours": {
+      "heading": "Horario",
+      "caption": "Horario de apertura para cada día de la semana",
+      "closed": "Cerrado",
+      "timezone": "Las horas son las locales del negocio ({zone}).",
+      "specialHeading": "Horario especial",
+      "closuresHeading": "Cierres",
+      "closedFrom": "Cerrado desde el {from}",
+      "closedBetween": "Cerrado del {from} al {to}",
+      "permanentlyClosed": "Cerrado permanentemente desde el {date}.",
+      "day": {
+        "sunday": "Domingo",
+        "monday": "Lunes",
+        "tuesday": "Martes",
+        "wednesday": "Miércoles",
+        "thursday": "Jueves",
+        "friday": "Viernes",
+        "saturday": "Sábado"
+      }
+    },
+    "photos": {
+      "heading": "{count, plural, =0 {Fotos} one {# foto} other {# fotos}}",
+      "photoNumber": "Foto {index} de {count}",
+      "viewerTitle": "Foto {index} de {count}",
+      "noCaption": "Sin pie de foto",
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "none": "Todavía no hay fotos."
+    },
+    "products": {
+      "heading": "{count, plural, =0 {Productos} one {# producto} other {# productos}}",
+      "none": "Todavía no hay productos.",
+      "noPrice": "Precio a consultar",
+      "featured": "Destacado",
+      "stock": {
+        "inStock": "En stock",
+        "outOfStock": "Agotado",
+        "preorder": "Reserva",
+        "discontinued": "Descatalogado"
+      }
+    },
+    "report": {
+      "heading": "Sugerir un cambio o denunciar esta ficha",
+      "kindLegend": "¿Qué quieres hacer con {name}?",
+      "kind": {
+        "duplicate": "Denunciar una ficha duplicada",
+        "fraud": "Denunciar una ficha fraudulenta",
+        "suggested_edit": "Sugerir un cambio"
+      },
+      "duplicateOfLabel": "Identificador de la otra ficha",
+      "duplicateOfHint": "Abre la ficha duplicada y copia el identificador de la barra de direcciones.",
+      "noteLabel": "Algo más que debamos saber",
+      "fraudReasonLabel": "¿Qué le pasa a esta ficha?",
+      "editHint": "Cambia solo lo que esté mal. Lo que dejes igual no se propondrá.",
+      "nameLabel": "Nombre",
+      "phoneLabel": "Teléfono",
+      "websiteLabel": "Sitio web",
+      "line1Label": "Dirección",
+      "cityLabel": "Ciudad",
+      "submit": "Enviar",
+      "sending": "Enviando…",
+      "sent": "Gracias: un moderador lo revisará."
+    },
+    "add": {
+      "heading": "Añadir un negocio",
+      "intro": "Comprobamos cada envío por si ya existe una ficha antes de añadirlo.",
+      "nameLabel": "Nombre del negocio",
+      "categoriesLegend": "Categorías",
+      "noCategories": "Todavía no se han configurado categorías.",
+      "addressLegend": "Dirección",
+      "line1Label": "Dirección",
+      "line2Label": "Dirección línea 2",
+      "cityLabel": "Ciudad",
+      "regionLabel": "Región o provincia",
+      "postalCodeLabel": "Código postal",
+      "countryLabel": "País",
+      "countryHint": "Código de país de dos letras, por ejemplo ES.",
+      "pinLabel": "Marcador en el mapa",
+      "pinHint": "Haz clic en el mapa para poner un marcador, o escribe las coordenadas si las conoces.",
+      "latitudeLabel": "Latitud",
+      "longitudeLabel": "Longitud",
+      "phoneLabel": "Teléfono",
+      "websiteLabel": "Sitio web",
+      "contactEmailLabel": "Tu correo electrónico",
+      "contactEmailHint": "Te enviaremos un enlace para confirmarlo antes de revisar el envío.",
+      "submit": "Enviar",
+      "submitting": "Enviando…",
+      "submitted": "Gracias: busca el enlace de confirmación en tu correo."
+    },
+    "claim": {
+      "heading": "Reclamar una ficha",
+      "intro": "Cuéntanos cómo te relacionas con {name} y adjunta algo que lo demuestre.",
+      "contactEmailLabel": "Tu correo electrónico",
+      "contactEmailHint": "Te enviaremos un enlace para confirmarlo antes de revisar la reclamación.",
+      "statementLabel": "¿Cómo te relacionas con este negocio?",
+      "evidenceLabel": "Documentos de apoyo",
+      "evidenceHint": "Una licencia, una factura, o cualquier cosa que muestre que gestionas el negocio.",
+      "uploading": "Subiendo {count} archivos…",
+      "someUploadsFailed": "{uploaded} de {total} archivos subidos.",
+      "submit": "Enviar reclamación",
+      "submitting": "Enviando…",
+      "submitted": "Gracias: busca el enlace de confirmación en tu correo."
+    }
+  },
+  "reviews": {
+    "heading": "{count, plural, =0 {Reseñas} one {# reseña} other {# reseñas}}",
+    "belowThreshold": "Aún no hay reseñas suficientes para mostrar una valoración",
+    "ratingLabel": "{value} de {max}",
+    "sortLabel": "Ordenar reseñas",
+    "sort": {
+      "default": "Más relevante",
+      "recency": "Más reciente",
+      "highest": "Mejor valorada",
+      "lowest": "Peor valorada"
+    },
+    "none": "Todavía no hay reseñas.",
+    "more": "Ver más reseñas",
+    "noRating": "Sin valoración",
+    "edited": "Editada",
+    "notRecommended": "No recomendada",
+    "helpful": "{count, plural, =0 {Útil} other {Útil (#)}}",
+    "helpfulCount": "{count, plural, =0 {Nadie la ha encontrado útil todavía} one {# persona la encontró útil} other {# personas la encontraron útil}}",
+    "report": "Denunciar",
+    "reply": "Responder",
+    "replyFrom": "Respuesta",
+    "privateReply": "Privada",
+    "replyLabel": "Tu respuesta",
+    "sendReply": "Enviar respuesta",
+    "reportReason": "Motivo",
+    "reportDetail": "Algo más que debamos saber",
+    "sendReport": "Enviar denuncia",
+    "cancel": "Cancelar",
+    "composer": {
+      "writeHeading": "Escribir una reseña",
+      "editHeading": "Editar tu reseña",
+      "ratingLegend": "Tu valoración",
+      "star": "{value} estrellas",
+      "textLabel": "Tu reseña",
+      "photosLabel": "Fotos",
+      "photosHint": "Las fotos se revisan antes de aparecer.",
+      "saving": "Guardando…",
+      "saved": "Tu reseña se ha guardado.",
+      "savedWithoutPhotos": "Tu reseña se guardó, pero no se pudieron subir las fotos.",
+      "uploading": "Subiendo {count} fotos…",
+      "uploaded": "subida",
+      "uploadFailed": "no se pudo subir",
+      "submit": "Publicar reseña",
+      "update": "Actualizar reseña"
+    }
+  },
+  "collections": {
+    "heading": "Tus colecciones",
+    "defaults": "Guardado por defecto",
+    "custom": "Tus propias colecciones",
+    "editorial": "Colecciones destacadas",
+    "noDefaults": "Tus colecciones por defecto aparecerán aquí.",
+    "noCustom": "Todavía no has creado una colección.",
+    "noEditorial": "Nada destacado ahora mismo.",
+    "empty": "Todavía no hay nada guardado aquí.",
+    "unavailable": "Ya no está disponible",
+    "eventEntry": "Evento guardado",
+    "remove": "Quitar {name} de esta colección",
+    "meta": "{items} guardados · {followers} seguidores · {collaborators} colaboradores",
+    "collaborators": "Colaboradores",
+    "sharedWithYou": "Compartido contigo",
+    "inviteStatus": {
+      "pending": "invitado",
+      "accepted": "colaborando",
+      "declined": "rechazado",
+      "revoked": "retirado"
+    },
+    "create": {
+      "open": "Nueva colección",
+      "nameLabel": "Nombre",
+      "descriptionLabel": "Descripción",
+      "visibilityLabel": "Quién puede verla",
+      "visibility": {
+        "private": "Solo tú",
+        "unlisted": "Cualquiera con el enlace",
+        "public": "Cualquiera"
+      },
+      "submit": "Crear",
+      "cancel": "Cancelar"
+    },
+    "settings": {
+      "manage": "Gestionar",
+      "follow": "Seguir",
+      "following": "Siguiendo",
+      "shareLink": "Enlace para compartir",
+      "nameLabel": "Nombre",
+      "descriptionLabel": "Descripción",
+      "visibilityLabel": "Quién puede verla",
+      "visibilityHint": "Solo se puede crear un enlace para una colección no listada o pública.",
+      "visibility": {
+        "private": "Solo tú",
+        "unlisted": "Cualquiera con el enlace",
+        "public": "Cualquiera"
+      },
+      "save": "Guardar cambios",
+      "createLink": "Crear un enlace",
+      "replaceLink": "Reemplazar el enlace",
+      "revokeLink": "Revocar el enlace",
+      "shareNeedsVisibility": "Haz la colección no listada o pública primero.",
+      "inviteLabel": "Invitar por identificador de cuenta",
+      "inviteHint": "Podrá añadir y quitar entradas.",
+      "invite": "Invitar"
+    }
+  },
+  "events": {
+    "new": {
+      "heading": "Nuevo evento",
+      "comingSoon": "El formulario de eventos llega en la próxima versión.",
+      "comingSoonDetail": "Tu borrador está guardado y se abrirá aquí cuando llegue.",
+      "draftHeading": "Tu borrador",
+      "draftType": "Tipo",
+      "draftTheme": "Tema",
+      "draftCurrency": "Moneda",
+      "draftVenue": "Espacio sugerido",
+      "venueHeading": "Espacio",
+      "backToFeed": "Volver al feed",
+      "type": {
+        "meetup": "Meetup Event",
+        "date": "Date Event"
+      }
+    }
+  },
+  "messages": {
+    "heading": "Mensaje",
+    "sent": "Tu mensaje se ha enviado.",
+    "comingSoon": "La vista completa de la conversación llega en la próxima versión.",
+    "comingSoonDetail": "Las respuestas aparecerán aquí.",
+    "backToFeed": "Volver al feed"
   }
 }

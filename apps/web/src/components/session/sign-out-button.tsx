@@ -22,7 +22,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
 
 import { logoutAction } from '@/actions/auth.actions';
-import { CsrfField } from '@/components/auth/form-parts';
+import { CsrfField } from '@/components/forms/form-parts';
 
 export function SignOutButton({ csrf }: { readonly csrf: string }): React.JSX.Element {
   const t = useTranslations('nav');

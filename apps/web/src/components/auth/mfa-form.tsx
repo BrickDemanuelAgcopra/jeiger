@@ -35,7 +35,7 @@ import type { MfaChallengeResponse } from '@jeiger/contracts';
 import { verifyMfaAction } from '@/actions/auth.actions';
 import type { ActionResult } from '@/actions/action-result';
 import type { Viewer } from '@/lib/viewer';
-import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/auth/form-parts';
+import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/forms/form-parts';
 import { PasskeyButton } from '@/components/auth/passkey-button';
 
 export interface MfaFormProps {

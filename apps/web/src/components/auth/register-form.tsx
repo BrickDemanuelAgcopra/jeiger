@@ -27,7 +27,7 @@ import { registerAction } from '@/actions/auth.actions';
 import type { ActionResult } from '@/actions/action-result';
 import type { Viewer } from '@/lib/viewer';
 import { CaptchaField } from '@/components/auth/captcha-field';
-import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/auth/form-parts';
+import { CsrfField, errorFor, FormError, SubmitButton } from '@/components/forms/form-parts';
 
 export function RegisterForm({ csrf }: { readonly csrf: string }): React.JSX.Element {
   const t = useTranslations('auth.register');

@@ -1,0 +1,474 @@
+'use client';
+
+/**
+ * The Pinterest-style product masonry (`HOME-1`, `HOME-2`, `HOME-3`, `HOME-4`,
+ * `HOME-7`; PDD §7; feature map §6).
+ *
+ * ## What is a client component, and what is not
+ *
+ * The first page is **server-rendered** and arrives as a prop: a home feed
+ * whose first paint waits on a browser fetch is a blank page for a round trip,
+ * and it is the page a crawler sees. What needs the browser is only what comes
+ * after — the cursor, the intersection observer, the optimistic like state and
+ * the two dialogs.
+ *
+ * ## The columns come from an administrator, not from this file
+ *
+ * `HOME-7` puts "breakpoints" under Super Admin and `MasonryPage.columns`
+ * carries the ladder on every page. It is passed straight to `MasonryGrid`,
+ * which lands it on the element as custom properties — so changing the layout
+ * is a config write rather than a deployment. Writing `lg:columns-4` here would
+ * be exactly the thing that requirement forbids.
+ *
+ * `colMinPx` is the default mechanism and the ladder is the override; both are
+ * served precisely so this component does not have to know which one the
+ * operator chose.
+ *
+ * ## Which actions exist is decided once, per page, by the server
+ *
+ * `MasonryPage.actions` is a `can()` decision per action for *this caller*,
+ * resolved once rather than per card — "every gate is a property of the caller,
+ * not of the product". It is turned into `GateOutcome`s by `cardAvailability`
+ * and handed to every card, so a hidden action cannot be clicked and an
+ * upgrade-gated one is marked rather than silently broken.
+ *
+ * This is an affordance, not the enforcement. The enforcement is `@Requires` on
+ * the API, which runs the same resolver — a forged click reaches a 403.
+ *
+ * ## Optimistic state is local and narrow
+ *
+ * Like and Wishlist flip immediately and revert on failure. There is no
+ * per-viewer "have I liked this" on the wire — `ProductStats` carries counts
+ * and nothing else — so the initial state of every card is "not liked", and
+ * that is honest rather than wrong: it reflects this session. Recorded in
+ * PRD §12.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import {
+  Button,
+  MasonryGrid,
+  ProductCard,
+  Skeleton,
+  type ProductCardAction,
+  type ProductCardAvailability,
+} from '@jeiger/ui';
+import type { FeedProduct, MasonryCard, MasonryColumnLadder } from '@jeiger/contracts';
+
+import { CSRF_FIELD } from '@/lib/csrf-field';
+import { createEventDraft, recordProductAction } from '@/actions/product.actions';
+import { FeedStatus } from '@/components/feed/feed-status';
+import { RateDialog } from '@/components/feed/rate-dialog';
+import { ShareDialog, type ShareTarget } from '@/components/feed/share-dialog';
+
+export interface MasonryFeedProps {
+  readonly csrf: string;
+  readonly signedIn: boolean;
+  readonly initialItems: readonly MasonryCard[];
+  readonly initialCursor: string | null;
+  readonly initialHasMore: boolean;
+  readonly columns: MasonryColumnLadder;
+  readonly availability: ProductCardAvailability;
+  /** Narrows the feed, from a category chip. Echoed on every page request. */
+  readonly categoryId?: string | undefined;
+}
+
+/** How many skeleton tiles stand in for a page being fetched. */
+const SKELETON_COUNT = 8;
+
+/**
+ * How far ahead of the last card the next page starts loading.
+ *
+ * Generous on purpose: a feed that waits until the sentinel is *visible* shows
+ * a spinner on every scroll, and the request is cheap next to that.
+ */
+const PREFETCH_MARGIN = '800px';
+
+export function MasonryFeed({
+  csrf,
+  signedIn,
+  initialItems,
+  initialCursor,
+  initialHasMore,
+  columns,
+  availability,
+  categoryId,
+}: MasonryFeedProps): React.JSX.Element {
+  const t = useTranslations('feed');
+  const router = useRouter();
+
+  const [items, setItems] = useState<readonly MasonryCard[]>(initialItems);
+  const [cursor, setCursor] = useState<string | null>(initialCursor);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<{ text: string; tone: 'info' | 'error' }>({
+    text: '',
+    tone: 'info',
+  });
+
+  const [liked, setLiked] = useState<ReadonlySet<string>>(new Set());
+  const [wishlisted, setWishlisted] = useState<ReadonlySet<string>>(new Set());
+
+  const [rating, setRating] = useState<{ id: string; name: string } | null>(null);
+  const [sharing, setSharing] = useState<ShareTarget | null>(null);
+  const [, startTransition] = useTransition();
+
+  const sentinel = useRef<HTMLDivElement>(null);
+  /*
+   * The request in flight, so the observer firing twice — which it does, on a
+   * fast scroll — cannot fetch the same cursor twice and append it twice.
+   * A ref rather than the `loading` state: state updates are batched and the
+   * second call would read the old value.
+   */
+  const inFlight = useRef(false);
+
+  const loadMore = useCallback(async (): Promise<void> => {
+    if (inFlight.current || !hasMore || cursor === null) return;
+
+    inFlight.current = true;
+    setLoading(true);
+
+    try {
+      const params = new URLSearchParams({ cursor });
+      if (categoryId !== undefined) params.set('categoryId', categoryId);
+
+      const response = await fetch(`/api/feed/masonry?${params.toString()}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error('feed');
+
+      const page = (await response.json()) as {
+        items?: MasonryCard[];
+        nextCursor?: string | null;
+        hasMore?: boolean;
+      };
+
+      setItems((current) => [...current, ...(page.items ?? [])]);
+      setCursor(page.nextCursor ?? null);
+      setHasMore(page.hasMore === true && (page.nextCursor ?? null) !== null);
+    } catch {
+      // The feed keeps what it has and offers a retry. An infinite scroller
+      // that replaces the page with an error has thrown away everything the
+      // reader had already scrolled past.
+      setHasMore(false);
+      setStatus({ text: t('loadFailed'), tone: 'error' });
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
+  }, [categoryId, cursor, hasMore, t]);
+
+  useEffect(() => {
+    const node = sentinel.current;
+    if (node === null || !hasMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+      },
+      { rootMargin: PREFETCH_MARGIN },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loadMore]);
+
+  /** One card action, recorded through the Server Action. */
+  const record = useCallback(
+    (productId: string, type: string, onDone?: (url?: string) => void): void => {
+      const form = new FormData();
+      form.set(CSRF_FIELD, csrf);
+      form.set('productId', productId);
+      form.set('type', type);
+
+      startTransition(async () => {
+        const outcome = await recordProductAction(undefined, form);
+        if (outcome.ok) {
+          onDone?.(outcome.data.url);
+          return;
+        }
+        setStatus({
+          text:
+            outcome.code === 'rate_limited' ? t('likeLimitReached') : outcome.message,
+          tone: 'error',
+        });
+      });
+    },
+    [csrf, t],
+  );
+
+  const toggle = useCallback(
+    (
+      productId: string,
+      type: 'like' | 'wishlist',
+      set: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>,
+    ): void => {
+      const willAdd = !(type === 'like' ? liked : wishlisted).has(productId);
+
+      // Optimistic, then reverted by the failure branch of `record`. A feed
+      // where a like takes a round trip to appear feels broken.
+      set((current) => {
+        const next = new Set(current);
+        if (willAdd) next.add(productId);
+        else next.delete(productId);
+        return next;
+      });
+
+      const form = new FormData();
+      form.set(CSRF_FIELD, csrf);
+      form.set('productId', productId);
+      form.set('type', type);
+
+      startTransition(async () => {
+        const outcome = await recordProductAction(undefined, form);
+        if (outcome.ok) {
+          setStatus({
+            text: type === 'like' ? t('liked') : t('wishlisted'),
+            tone: 'info',
+          });
+          return;
+        }
+
+        set((current) => {
+          const next = new Set(current);
+          if (willAdd) next.delete(productId);
+          else next.add(productId);
+          return next;
+        });
+        setStatus({
+          text: outcome.code === 'rate_limited' ? t('likeLimitReached') : outcome.message,
+          tone: 'error',
+        });
+      });
+    },
+    [csrf, liked, t, wishlisted],
+  );
+
+  /** `HOME-4` — the pre-filled draft, then the form. */
+  const startEvent = useCallback(
+    (productId: string, type: 'meetup' | 'date'): void => {
+      const form = new FormData();
+      form.set(CSRF_FIELD, csrf);
+      form.set('productId', productId);
+      form.set('type', type);
+
+      startTransition(async () => {
+        const outcome = await createEventDraft(undefined, form);
+        if (outcome.ok) {
+          router.push(`/events/new?draft=${outcome.data.id}`);
+          return;
+        }
+        setStatus({
+          text: outcome.code === 'plan' ? t('upgradeToCreate') : outcome.message,
+          tone: 'error',
+        });
+      });
+    },
+    [csrf, router, t],
+  );
+
+  const onAction = useCallback(
+    (action: ProductCardAction, product: FeedProduct): void => {
+      const card = items.find((item) => item.productId === product.id);
+      if (card === undefined) return;
+
+      // An action the caller marked `upgrade` is rendered but must not be
+      // *performed*: the API would refuse it, and a 403 rendered as a generic
+      // error tells the person nothing about what to do. The prompt does.
+      if (availability[action] === 'upgrade') {
+        setStatus({ text: t('upgradeToCreate'), tone: 'error' });
+        return;
+      }
+
+      switch (action) {
+        case 'open':
+          // The card's title is an anchor; the click is already navigating.
+          // Recorded nowhere: `PRODUCT_ACTION_TYPES` has no `open`.
+          break;
+        case 'share':
+          setSharing({
+            productId: card.productId,
+            name: card.name,
+            url: card.share.url,
+            appUrl: card.share.appUrl,
+          });
+          break;
+        case 'visit':
+          /*
+           * The API answers with the moderated URL rather than redirecting,
+           * "so the client chooses how to open it and this endpoint never
+           * becomes an open redirector". A new tab with `noopener` is that
+           * choice; `card.visitUrl` is the same value and is used when the
+           * counter write fails, so a dead counter never costs a click.
+           */
+          record(card.productId, 'visit', (url) => {
+            const target = url ?? card.visitUrl;
+            if (target !== null && target !== undefined) {
+              globalThis.open(target, '_blank', 'noopener,noreferrer');
+            }
+          });
+          break;
+        case 'like':
+          toggle(card.productId, 'like', setLiked);
+          break;
+        case 'wishlist':
+          toggle(card.productId, 'wishlist', setWishlisted);
+          break;
+        case 'rate':
+          setRating({ id: card.productId, name: card.name });
+          break;
+        case 'gift':
+          // Unreachable while `gift_this` is off, which is its shipped state —
+          // the entry is absent from the menu. `HOME-5` is P76's.
+          setStatus({ text: t('giftUnavailable'), tone: 'error' });
+          break;
+        case 'create-meetup-event':
+          startEvent(card.productId, 'meetup');
+          break;
+        case 'create-date-event':
+          startEvent(card.productId, 'date');
+          break;
+      }
+    },
+    [availability, items, record, startEvent, t, toggle],
+  );
+
+  /** `MasonryCard` → the presentational shape `packages/ui` renders. */
+  const cards = useMemo(
+    () =>
+      items.map((card) => ({
+        card,
+        product: toFeedProduct(card),
+      })),
+    [items],
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FeedStatus message={status.text} tone={status.tone} />
+
+      <MasonryGrid
+        columns={columns}
+        colMin={`${columns.colMinPx}px`}
+        gap={`${columns.gapPx}px`}
+        aria-label={t('gridLabel')}
+      >
+        {cards.map(({ card, product }) => (
+          <ProductCard
+            key={card.productId}
+            product={product}
+            // The business page's products tab, anchored at this product. No
+            // product detail page exists: `HOME-*` and `BIZ-*` name none, and
+            // feature map §6 says Visit Site opens the business's own page.
+            href={`/biz/${card.businessSlug}/products#${card.productSlug}`}
+            linkComponent={Link}
+            available={availability}
+            upgradeLabel={t('upgradeLabel')}
+            liked={liked.has(card.productId)}
+            wishlisted={wishlisted.has(card.productId)}
+            onAction={onAction}
+            headingLevel={3}
+          />
+        ))}
+
+        {loading
+          ? Array.from({ length: SKELETON_COUNT }, (_, index) => (
+              // `aria-hidden`, because a placeholder is not content: a screen
+              // reader hears the live region say "loading" instead.
+              <Skeleton
+                key={`skeleton-${index}`}
+                aria-hidden="true"
+                className="jg-masonry-item mb-(--masonry-gap) h-64 w-full rounded-card"
+              />
+            ))
+          : null}
+      </MasonryGrid>
+
+      {hasMore ? (
+        <>
+          <div ref={sentinel} aria-hidden="true" className="h-px w-full" />
+          {/*
+            The manual control is not a fallback for a broken observer — it is
+            the control for anybody whose browser or settings make an
+            intersection-driven feed unusable, and for a keyboard user who never
+            scrolls the sentinel into view at all (WCAG 2.1.1).
+          */}
+          <Button
+            type="button"
+            variant="secondary"
+            className="self-center"
+            loading={loading}
+            onClick={() => void loadMore()}
+          >
+            {loading ? t('loading') : t('loadMore')}
+          </Button>
+        </>
+      ) : items.length > 0 ? (
+        <p className="self-center text-sm text-foreground-muted">{t('endOfFeed')}</p>
+      ) : null}
+
+      {/*
+        Sharing needs no account, so the sheet is mounted for everybody — it is
+        one of the three things `feed.ts`'s `SIGNED_OUT_AVAILABILITY` leaves
+        open, and the reason a logged-out home feed is worth having.
+
+        Rating does need one, and the dialog is not mounted without a session:
+        `rate` is already hidden on every card, so this is the second half of
+        the same decision rather than a duplicate check.
+      */}
+      <ShareDialog
+        csrf={csrf}
+        target={sharing}
+        onOpenChange={(open) => {
+          if (!open) setSharing(null);
+        }}
+      />
+
+      {signedIn ? (
+        <RateDialog
+          csrf={csrf}
+          product={rating}
+          onOpenChange={(open) => {
+            if (!open) setRating(null);
+          }}
+          onRated={() => setStatus({ text: t('rated'), tone: 'info' })}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The wire card → the presentational one.
+ *
+ * Two shapes on purpose, and `MasonryCardSchema`'s header says why: the wire
+ * card carries the ids an action posts to and the slugs a link is built from,
+ * while `FeedProduct` is "the smaller presentational shape" three surfaces
+ * render. The conversion is here, once.
+ *
+ * `priceMinor` is the one field that does not map cleanly: the wire allows
+ * `null` for a product with no price, and `FeedProduct` does not. `0` is the
+ * honest rendering — `formatMoney` gives "£0.00", which is what a product with
+ * no price set looks like until somebody sets one — and it keeps every amount
+ * an integer in minor units, which is the rule that matters.
+ *
+ * The widest variant is chosen for `imageUrl`: the ladder is ascending by
+ * width, and a masonry tile is the largest thing on the page on a phone.
+ */
+function toFeedProduct(card: MasonryCard): FeedProduct {
+  const widest = card.image.variants[card.image.variants.length - 1];
+
+  return {
+    id: card.productId,
+    name: card.name,
+    business: card.businessName,
+    priceMinor: card.priceMinor ?? 0,
+    currency: card.currency,
+    ...(widest === undefined ? {} : { imageUrl: widest.url }),
+    aspect: card.image.aspect,
+    featured: card.featured,
+  };
+}

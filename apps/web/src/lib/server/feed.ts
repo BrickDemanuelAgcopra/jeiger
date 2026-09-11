@@ -1,0 +1,131 @@
+import 'server-only';
+
+/**
+ * The masonry home feed's server read (`HOME-1`, `HOME-7`, PDD §7).
+ *
+ * One request gets a whole home page: the cards, the column ladder an
+ * administrator configured, this caller's card-action availability and any CMS
+ * bands. `MasonryPageSchema`'s own header explains why they travel together —
+ * "a home page that needs four requests before it can render anything is a home
+ * page with a blank first paint".
+ *
+ * ## A 403 here is not an error
+ *
+ * `masonry_home_v2` ships **off**, like every flag, and `GET /feed/masonry`
+ * answers `403 { reason: 'flag' }` when it is. The endpoint's own Swagger says
+ * what to do: *"render the v1 home page rather than an error"*. So this module
+ * returns {@link FEED_DISABLED} and `/` renders its pre-masonry content. An
+ * error boundary on the landing page because a rollout flag has not been turned
+ * on yet would be the worst possible reading of `FLAG-1`.
+ *
+ * Every other failure resolves the same way, for the reason `cachedPublicFlags`
+ * gives: a home page that cannot reach the feed service should still be a home
+ * page.
+ *
+ * ## The read is per-caller, so it is not cached
+ *
+ * `actions` is resolved from `can()` for whoever is asking, and the page order
+ * comes from a per-region daily seed. There is nothing here a `"use cache"`
+ * scope could safely hold, and the attempt would be the worst class of cache
+ * bug — one visitor's entitlements answered for another. `lib/server/cached.ts`
+ * says the same thing from the other direction.
+ */
+
+import {
+  MasonryPageSchema,
+  gateOutcome,
+  type Decision,
+  type MasonryPage,
+  type ProductCardAction,
+} from '@jeiger/contracts';
+import type { ProductCardAvailability } from '@jeiger/ui';
+
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { accessToken } from '@/lib/server/session';
+
+/** The feed is switched off for this caller. Not a failure — see the header. */
+export const FEED_DISABLED = 'disabled' as const;
+
+export type FeedResult = MasonryPage | typeof FEED_DISABLED;
+
+export interface FeedRequest {
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly categoryId?: string | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/** One screenful of `HOME-1`, or `FEED_DISABLED`. */
+export async function masonryPage(request: FeedRequest = {}): Promise<FeedResult> {
+  const params = new URLSearchParams();
+  if (request.cursor !== undefined) params.set('cursor', request.cursor);
+  if (request.limit !== undefined) params.set('limit', String(request.limit));
+  if (request.categoryId !== undefined) params.set('categoryId', request.categoryId);
+
+  const query = params.size === 0 ? '' : `?${params.toString()}`;
+
+  try {
+    const payload = await apiFetch<unknown>({
+      path: `/feed/masonry${query}`,
+      // Present for a signed-in visitor and absent for everybody else. The
+      // route is `@Public()`, so both are valid — what changes is `actions`.
+      accessToken: await accessToken(),
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
+    });
+
+    /*
+     * Parsed, not cast. The page is rendered from `columns` and `actions`
+     * without a second look, so a field the API stopped sending has to fail
+     * here — where the fallback is the v1 home page — rather than three
+     * components deeper as `undefined.sm`.
+     */
+    const parsed = MasonryPageSchema.safeParse(payload);
+    return parsed.success ? parsed.data : FEED_DISABLED;
+  } catch (error) {
+    if (error instanceof ApiError && error.denyReason === 'flag') return FEED_DISABLED;
+    // Every other failure resolves the same way. See the header.
+    return FEED_DISABLED;
+  }
+}
+
+/**
+ * `MasonryPage.actions` → the map `ProductCard` takes.
+ *
+ * Two types for the same idea, and neither is wrong: the API answers with the
+ * full `Decision` because a caller may want the reason, and the card takes a
+ * `GateOutcome` because a component may not read one. `gateOutcome` is the
+ * conversion and it lives in `@jeiger/contracts`, so this is four lines rather
+ * than a policy.
+ */
+export function cardAvailability(
+  actions: Partial<Record<ProductCardAction, Decision>>,
+): ProductCardAvailability {
+  const availability: ProductCardAvailability = {};
+
+  for (const [action, decision] of Object.entries(actions) as [ProductCardAction, Decision][]) {
+    availability[action] = gateOutcome(decision);
+  }
+
+  return availability;
+}
+
+/**
+ * The availability a signed-out visitor gets.
+ *
+ * Everything that writes something is hidden; everything that reads or shares
+ * is not. This is not a duplicate of the `can()` pipeline — an anonymous caller
+ * resolves every gated key to denied there too — it is what the page uses when
+ * there is no session to ask about, so a logged-out home feed makes no request
+ * at all before it can render.
+ *
+ * `open`, `share` and `visit` stay: a directory a visitor cannot share is not a
+ * directory, and those three are the reason `/` is public in `lib/routes.ts`.
+ */
+export const SIGNED_OUT_AVAILABILITY: ProductCardAvailability = {
+  like: 'hide',
+  wishlist: 'hide',
+  rate: 'hide',
+  gift: 'hide',
+  'create-meetup-event': 'hide',
+  'create-date-event': 'hide',
+};

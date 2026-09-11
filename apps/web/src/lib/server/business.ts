@@ -1,0 +1,380 @@
+import 'server-only';
+
+/**
+ * The business detail page's reads (`BIZ-5`, `BIZ-6`, `BIZ-7`, feature map §7,
+ * §8, §9).
+ *
+ * Six endpoints, all `@Public()`, assembled here so the page is a layout rather
+ * than a fetch orchestrator — and so the one piece of *logic* on the page has a
+ * single home: turning a listing plus a taxonomy plus a set of flags plus a set
+ * of `can()` outcomes into `BIZ-5`'s action row, which is
+ * `resolveBusinessActions` in `@jeiger/contracts` and is called from exactly
+ * one place below.
+ *
+ * ## `openState` comes from the API and is never recomputed here
+ *
+ * `GET /businesses/:idOrSlug` answers with `openState` and `timezone` already
+ * resolved, against the listing's regular hours, its special dates, an adopted
+ * holiday template and its approved closures. Recomputing that in this app
+ * would mean shipping a second implementation of `evaluateOpenState` and
+ * discovering the two disagree on a bank holiday.
+ *
+ * What this module *does* use `@jeiger/contracts` for is **formatting**: "Closes
+ * 23:00" is a time in the *listing's* zone, not the viewer's, and `Intl` needs
+ * to be told which. That is the only thing `timezone` is for.
+ *
+ * ## The attribute join, and why it is a join at all
+ *
+ * A listing carries `attributes: [{ attributeId, value }]` — opaque uuids. The
+ * action row asks about *keys* (`reservations`, `raq`), because a key is stable
+ * and a uuid differs per installation. `GET /taxonomy/attributes` is the only
+ * thing that maps one to the other, it is `@Public()`, and it is identical for
+ * every visitor — so it is cached for `hours` and the join costs nothing.
+ */
+
+import { cacheLife, cacheTag } from 'next/cache';
+import {
+  isSupportedTimezone,
+  resolveBusinessActions,
+  type AttributeGroupWithAttributes,
+  type BusinessAction,
+  type BusinessActionOutcome,
+  type FeatureKey,
+  type GateOutcome,
+  type OpenStateName,
+} from '@jeiger/contracts';
+
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+
+/* --------------------------------------------------------------- the shapes */
+
+/** `OpenStateResponse` — the API's already-resolved answer. */
+export interface ApiOpenState {
+  readonly state: OpenStateName;
+  readonly closesAt?: string | null;
+  readonly opensAt?: string | null;
+  readonly label?: string | null;
+}
+
+export interface ApiBusinessAddress {
+  readonly line1?: string | null;
+  readonly line2?: string | null;
+  readonly city?: string | null;
+  readonly region?: string | null;
+  readonly postalCode?: string | null;
+  readonly country?: string | null;
+}
+
+/** `BusinessResponse`. Narrowed to what the consumer pages actually render. */
+export interface ApiBusiness {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly specialties: readonly string[];
+  readonly history: string | null;
+  readonly address: ApiBusinessAddress | null;
+  readonly coordinates: { readonly latitude: number; readonly longitude: number } | null;
+  readonly locationId: string | null;
+  readonly phone: string | null;
+  readonly website: string | null;
+  readonly priceLevel: 1 | 2 | 3 | 4 | null;
+  readonly yearsInBusiness: number | null;
+  readonly categoryIds: readonly string[];
+  readonly primaryCategoryId: string | null;
+  readonly attributes: readonly { readonly attributeId: string; readonly value: unknown }[];
+  readonly highlights: readonly string[];
+  readonly venueCapable: boolean;
+  readonly venueCapacity: number | null;
+  readonly status: string;
+  readonly claimedAt: string | null;
+  readonly verifiedAt: string | null;
+  readonly licenseVerifiedAt: string | null;
+  readonly badges: readonly string[];
+  readonly openState: ApiOpenState | null;
+  readonly timezone: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** `ScheduleResponse` — the whole calendar, for the hours table. */
+export interface ApiSchedule {
+  readonly weekly: Readonly<
+    Record<string, readonly { readonly opens: string; readonly closes: string }[]>
+  >;
+  readonly special: readonly ApiDatedHours[];
+  readonly holidays: readonly ApiDatedHours[];
+  readonly closures: readonly ApiClosure[];
+  readonly timezone: string | null;
+  readonly openState: ApiOpenState | null;
+}
+
+export interface ApiDatedHours {
+  readonly date: string;
+  readonly intervals: readonly { readonly opens: string; readonly closes: string }[];
+  readonly label?: string | null;
+}
+
+export interface ApiClosure {
+  readonly kind: 'temporary' | 'permanent';
+  readonly startsOn: string;
+  readonly endsOn: string | null;
+  readonly reason: string | null;
+  readonly status: string;
+}
+
+/** `ProductSummaryResponse` — the masonry card and the products grid. */
+export interface ApiProductSummary {
+  readonly id: string;
+  readonly businessId: string;
+  readonly businessName: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly priceMinor: number | null;
+  readonly currency: string;
+  readonly imageId: string | null;
+  readonly stockStatus: string;
+  readonly featured: boolean;
+}
+
+export interface ApiMedia {
+  readonly id: string;
+  readonly kind: string;
+  readonly status: string;
+  readonly caption: string | null;
+  readonly label: string | null;
+  readonly variants: Record<
+    string,
+    { readonly width: number; readonly height: number; readonly url?: string; readonly signedUrl?: string }
+  >;
+}
+
+/* ----------------------------------------------------------------- the reads */
+
+export const BUSINESS_CACHE_TAG = 'business';
+export const ATTRIBUTE_CACHE_TAG = 'taxonomy-attributes';
+
+/** A listing, or `null` when there is no published one under that slug. */
+export async function business(idOrSlug: string): Promise<ApiBusiness | null> {
+  try {
+    return await apiFetch<ApiBusiness>({ path: `/businesses/${encodeURIComponent(idOrSlug)}` });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * The schedule. `null` rather than a throw, because the hours table is one
+ * section of a page and a listing without one is still a listing.
+ */
+export async function schedule(idOrSlug: string): Promise<ApiSchedule | null> {
+  try {
+    return await apiFetch<ApiSchedule>({
+      path: `/businesses/${encodeURIComponent(idOrSlug)}/hours`,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** `BIZ-3`'s catalogue, for the products grid and "View products". */
+export async function products(
+  businessId: string,
+  options: { readonly limit?: number; readonly offset?: number; readonly featuredOnly?: boolean } = {},
+): Promise<{ items: readonly ApiProductSummary[]; hasMore: boolean }> {
+  const params = new URLSearchParams({ businessId });
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.offset !== undefined) params.set('offset', String(options.offset));
+  if (options.featuredOnly === true) params.set('featuredOnly', 'true');
+
+  try {
+    return await apiFetch<{ items: ApiProductSummary[]; hasMore: boolean }>({
+      path: `/products/search?${params.toString()}`,
+    });
+  } catch {
+    return { items: [], hasMore: false };
+  }
+}
+
+/** The photo gallery (`MED-1`, feature map §17). */
+export async function gallery(
+  ownerType: 'business' | 'product',
+  ownerId: string,
+  options: { readonly order?: 'position' | 'popular' | 'recent'; readonly limit?: number } = {},
+): Promise<readonly ApiMedia[]> {
+  const params = new URLSearchParams();
+  params.set('order', options.order ?? 'position');
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+
+  try {
+    return await apiFetch<ApiMedia[]>({
+      path: `/galleries/${ownerType}/${ownerId}?${params.toString()}`,
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The attribute catalogue, keyed by id.
+ *
+ * Cached for `hours`: an administrator adding an attribute is a deliberate act
+ * and taking up to an hour to appear is the documented trade `cachedOauthProviders`
+ * already makes. Anonymous by construction — no token is read, and a
+ * `"use cache"` scope could not read one.
+ */
+export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(ATTRIBUTE_CACHE_TAG);
+
+  try {
+    const groups = await apiFetch<AttributeGroupWithAttributes[]>({ path: '/taxonomy/attributes' });
+
+    return new Map(
+      groups.flatMap((group) => group.attributes.map((attribute) => [attribute.id, attribute.key])),
+    );
+  } catch {
+    // No catalogue means no attribute-backed action renders, which is the same
+    // outcome as a catalogue with nothing in it — and that is today's, since
+    // `TAX-3` seeds no attributes.
+    return new Map();
+  }
+}
+
+/* -------------------------------------------------------------- the decision */
+
+/**
+ * Which taxonomy attributes this listing actually declares.
+ *
+ * "Declares" means a truthy value, not merely a row: an attribute explicitly
+ * set to `false` — "no, we do not take reservations" — must not produce a
+ * Reserve button. A `0` is likewise not a declaration, while any non-empty
+ * string or list is.
+ */
+export function declaredAttributeKeys(
+  listing: Pick<ApiBusiness, 'attributes'>,
+  keysById: ReadonlyMap<string, string>,
+): readonly string[] {
+  const keys: string[] = [];
+
+  for (const attribute of listing.attributes) {
+    const key = keysById.get(attribute.attributeId);
+    if (key !== undefined && isDeclared(attribute.value)) keys.push(key);
+  }
+
+  return keys;
+}
+
+function isDeclared(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
+/** The feature keys `BIZ-5`'s action row asks `can()` about. */
+export const BUSINESS_ACTION_FEATURE_KEYS: readonly FeatureKey[] = [
+  'event.create.meetup',
+  'event.create.date',
+];
+
+/**
+ * `BIZ-5`'s row, resolved.
+ *
+ * Everything it needs arrives as an argument. The *policy* — which of the
+ * fourteen depends on what — is `resolveBusinessActions` in `@jeiger/contracts`,
+ * shared with `apps/mobile`; this is the one place in `apps/web` that gathers
+ * its inputs, so a page cannot accidentally ask a different question.
+ */
+export function businessActions(input: {
+  readonly listing: ApiBusiness;
+  readonly attributeKeys: readonly string[];
+  readonly flags: Readonly<Record<string, boolean>>;
+  readonly features: Partial<Record<FeatureKey, GateOutcome>>;
+  readonly signedIn: boolean;
+}): Readonly<Record<BusinessAction, BusinessActionOutcome>> {
+  const { listing } = input;
+
+  return resolveBusinessActions({
+    listing: {
+      phone: listing.phone !== null && listing.phone.length > 0,
+      website: listing.website !== null && listing.website.length > 0,
+      // Either is enough to send somebody somewhere: coordinates give a pin,
+      // and an address gives a maps query when there is no pin.
+      location: listing.coordinates !== null || listing.address !== null,
+    },
+    attributeKeys: input.attributeKeys,
+    flags: input.flags,
+    features: input.features,
+    signedIn: input.signedIn,
+  });
+}
+
+/* ------------------------------------------------------------- presentation */
+
+/**
+ * "Closes 23:00", in the **listing's** timezone.
+ *
+ * The zone is the listing's because the hours are: a bar in Tokyo closes at
+ * 23:00 Tokyo time whoever is reading. Rendering that instant in the viewer's
+ * zone would print "15:00" to somebody in London and be wrong in a way that
+ * looks right.
+ *
+ * `isSupportedTimezone` is `@jeiger/contracts`' own guard: an unknown zone
+ * string makes `Intl.DateTimeFormat` throw, and it would throw during a server
+ * render, on one listing, in production.
+ */
+export function openStateLabel(
+  open: ApiOpenState | null,
+  timezone: string | null,
+  locale: string,
+): string | undefined {
+  if (open === null) return undefined;
+
+  const instant = open.state === 'open' ? open.closesAt : open.opensAt;
+  if (instant === null || instant === undefined) return undefined;
+
+  const parsed = Date.parse(instant);
+  if (Number.isNaN(parsed)) return undefined;
+
+  const zone = timezone !== null && isSupportedTimezone(timezone) ? timezone : 'UTC';
+
+  return new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: zone,
+  }).format(new Date(parsed));
+}
+
+/** A one-line address, skipping the parts a listing does not carry. */
+export function formatAddress(address: ApiBusinessAddress | null): string | undefined {
+  if (address === null) return undefined;
+
+  const parts = [address.line1, address.line2, address.city, address.region, address.postalCode]
+    .map((part) => part?.trim())
+    .filter((part): part is string => part !== undefined && part.length > 0);
+
+  return parts.length === 0 ? undefined : parts.join(', ');
+}
+
+/**
+ * Where "Directions" goes.
+ *
+ * A `geo:` URI when there is a pin and a maps query when there is only an
+ * address. `geo:` is the platform-neutral scheme every mobile OS registers, so
+ * this app names no map vendor — the same position `geo.geocoder_provider`
+ * takes, and the reason the search map draws no tiles.
+ */
+export function directionsHref(listing: ApiBusiness): string | undefined {
+  if (listing.coordinates !== null) {
+    const { latitude, longitude } = listing.coordinates;
+    return `geo:${latitude},${longitude}?q=${encodeURIComponent(listing.name)}`;
+  }
+
+  const address = formatAddress(listing.address);
+  return address === undefined ? undefined : `geo:0,0?q=${encodeURIComponent(address)}`;
+}

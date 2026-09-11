@@ -28,7 +28,7 @@ import {
   FormError,
   FormSuccess,
   SubmitButton,
-} from '@/components/auth/form-parts';
+} from '@/components/forms/form-parts';
 
 export function ResendVerification({ csrf }: { readonly csrf: string }): React.JSX.Element {
   const t = useTranslations('auth.verifyEmail');

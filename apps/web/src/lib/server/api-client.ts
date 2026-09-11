@@ -84,6 +84,21 @@ export interface ApiRequest {
   readonly method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly body?: unknown;
+  /**
+   * A body to forward untouched, for the one route that is not JSON.
+   *
+   * `POST /media` is `multipart/form-data` (`MED-1`: the file's **magic bytes**
+   * decide what it is), and re-encoding a file through this app to satisfy a
+   * JSON contract would mean base64 in memory for every upload. So the BFF
+   * route streams the browser's own `FormData` straight through, and the
+   * `Content-Type` header — which carries the multipart boundary — is left for
+   * `fetch` to set, because a boundary this app invented would not match the
+   * body the browser produced.
+   *
+   * Mutually exclusive with `body`, which is asserted rather than documented:
+   * sending both would silently send one.
+   */
+  readonly rawBody?: BodyInit;
   /** The caller's access token, when the route needs one. */
   readonly accessToken?: string | undefined;
   /** Forwarded so the API's throttler and audit trail see the real client. */
@@ -133,6 +148,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
     method = 'GET',
     path,
     body,
+    rawBody,
     accessToken,
     forward,
     timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -140,7 +156,13 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
     signal,
   } = request;
 
+  if (body !== undefined && rawBody !== undefined) {
+    throw new TypeError('An API request carries a JSON body or a raw body, never both.');
+  }
+
   const headers: Record<string, string> = { Accept: 'application/json' };
+  // Never set for `rawBody`: `fetch` derives it from the body, and a multipart
+  // Content-Type without the matching boundary is unparseable at the other end.
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken !== undefined) headers['Authorization'] = `Bearer ${accessToken}`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
@@ -156,6 +178,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
       method,
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(rawBody === undefined ? {} : { body: rawBody }),
       signal: combined,
       /*
        * Never cached by Next's fetch layer. Every call through here is either

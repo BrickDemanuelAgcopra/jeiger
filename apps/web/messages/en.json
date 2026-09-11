@@ -14,14 +14,22 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "register": "Create account",
-    "account": "Account menu"
+    "account": "Account menu",
+    "collections": "Collections",
+    "addBusiness": "Add a business"
   },
   "home": {
     "title": "Discover what's around you",
     "subtitle": "Local businesses, group events and the people going to them.",
     "signedOutCta": "Create an account to save products and join events.",
     "feedComingSoon": "The product feed arrives with the next release.",
-    "feedComingSoonDetail": "This shell is what the masonry home feed renders into."
+    "feedComingSoonDetail": "This shell is what the masonry home feed renders into.",
+    "signedOutLink": "Create an account",
+    "createDateEvent": "Create a Date Event",
+    "upgradeToCreateDateEvent": "Upgrade to create Date Events",
+    "feedUnavailable": "The product feed is not switched on yet.",
+    "feedUnavailableDetail": "Search the directory in the meantime.",
+    "browseInstead": "Browse the directory"
   },
   "auth": {
     "signIn": {
@@ -151,5 +159,405 @@
   "a11y": {
     "requiredField": "required",
     "fieldError": "Error:"
+  },
+  "feed": {
+    "gridLabel": "Products from local businesses",
+    "loadMore": "Show more",
+    "loading": "Loading more…",
+    "loadFailed": "More products could not be loaded. Try again.",
+    "endOfFeed": "That's everything for now.",
+    "liked": "Liked.",
+    "wishlisted": "Added to your Wishlist.",
+    "rated": "Thanks — your rating was saved.",
+    "likeLimitReached": "You've reached today's like limit.",
+    "upgradeToCreate": "Your plan doesn't include this yet.",
+    "upgradeLabel": "Upgrade",
+    "giftUnavailable": "Gifting isn't available yet.",
+    "rate": {
+      "title": "Rate {name}",
+      "description": "One to five stars. You can add a written review on the business page.",
+      "legend": "Your rating",
+      "star": "{value} stars",
+      "cancel": "Cancel",
+      "submit": "Save rating",
+      "saving": "Saving…"
+    },
+    "share": {
+      "title": "Share",
+      "description": "Send {name} to someone.",
+      "linkLabel": "Link",
+      "copy": "Copy link",
+      "copied": "Link copied.",
+      "copyFailed": "Copy the link from the field above.",
+      "native": "Share…"
+    }
+  },
+  "search": {
+    "title": "Search",
+    "titleFor": "Results for “{query}”",
+    "resultCount": "{count, plural, =0 {No results} one {About # result} other {About # results}}",
+    "noResults": "Nothing matched. Try fewer filters.",
+    "loading": "Loading more…",
+    "loadMore": "Show more",
+    "loadFailed": "More results could not be loaded. Try again.",
+    "field": {
+      "label": "Search products, places, groups and people",
+      "placeholder": "Search products, places, groups, people…",
+      "submit": "Search",
+      "suggestions": "Suggestions",
+      "clearRecent": "Clear recent searches",
+      "kind": {
+        "recent": "recent search",
+        "trending": "trending",
+        "category": "category"
+      }
+    },
+    "map": {
+      "heading": "Results on a map",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "searchThisArea": "Search this area",
+      "noBasemap": "Pins only — no map imagery is configured for this deployment."
+    },
+    "filters": {
+      "heading": "Filters",
+      "clear": "Clear {count} filters",
+      "ignored": "These filters were not understood and were ignored: {names}.",
+      "types": "Show",
+      "type": {
+        "business": "Places",
+        "product": "Products",
+        "group": "Groups",
+        "event": "Events",
+        "people": "People"
+      },
+      "business": "Place",
+      "openNow": "Open now",
+      "venueCapable": "Can host events",
+      "hasMedia": "Has photos",
+      "price": "Price",
+      "priceLevel": "Price level {level} of 4",
+      "rating": "Rating",
+      "minRating": "{rating}+ stars",
+      "distance": "Distance",
+      "withinKm": "Within {km} km",
+      "events": "Events",
+      "format": {
+        "online": "Online",
+        "in_person": "In person",
+        "hybrid": "Hybrid"
+      },
+      "timeOfDay": {
+        "morning": "Morning",
+        "afternoon": "Afternoon",
+        "evening": "Evening",
+        "night": "Night"
+      },
+      "sort": "Sort",
+      "sortBy": {
+        "relevance": "Most relevant",
+        "distance": "Nearest",
+        "rating": "Highest rated",
+        "newest": "Newest",
+        "popularity": "Most popular"
+      }
+    }
+  },
+  "business": {
+    "about": "About",
+    "specialties": "Specialties",
+    "history": "History",
+    "yearsInBusiness": "{years} years in business",
+    "noRatingYet": "No rating yet",
+    "ratingLabel": "{value} out of {max}",
+    "open": "Open",
+    "closed": "Closed",
+    "closedTemporarily": "Temporarily closed",
+    "closedPermanently": "Permanently closed",
+    "address": "Address",
+    "phone": "Phone",
+    "website": "Website",
+    "suggestAnEdit": "Suggest an edit or report this listing",
+    "badge": {
+      "hotAndNew": "Hot & new",
+      "claimed": "Claimed",
+      "verified": "Verified",
+      "verifiedLicense": "Verified licence",
+      "responseQuality": "Responsive"
+    },
+    "tabs": {
+      "label": "Sections of this listing",
+      "overview": "Overview",
+      "products": "Products",
+      "photos": "Photos",
+      "reviews": "Reviews"
+    },
+    "venue": {
+      "heading": "As a venue",
+      "available": "Available to host events",
+      "capacity": "Hosts up to {capacity} people"
+    },
+    "actions": {
+      "label": "Things you can do here",
+      "call": "Call",
+      "directions": "Directions",
+      "website": "Website",
+      "message": "Message",
+      "requestQuote": "Request a quote",
+      "book": "Book",
+      "reserve": "Reserve",
+      "joinWaitlist": "Join waitlist",
+      "order": "Order",
+      "save": "Save",
+      "saved": "Saved",
+      "share": "Share",
+      "checkIn": "Check in",
+      "createEvent": "Create Event here",
+      "viewProducts": "View products",
+      "upgrade": "Upgrade",
+      "saveUnavailable": "You have no collection to save this to yet.",
+      "notAvailableYet": "That isn't available yet."
+    },
+    "message": {
+      "title": "Message {name}",
+      "description": "Your message goes to the people who manage this listing.",
+      "bodyLabel": "Message",
+      "placeholder": "Ask a question, or say what you need.",
+      "cancel": "Cancel",
+      "send": "Send",
+      "sending": "Sending…"
+    },
+    "hours": {
+      "heading": "Opening hours",
+      "caption": "Opening hours for each day of the week",
+      "closed": "Closed",
+      "timezone": "Times are local to the business ({zone}).",
+      "specialHeading": "Special hours",
+      "closuresHeading": "Closures",
+      "closedFrom": "Closed from {from}",
+      "closedBetween": "Closed {from} to {to}",
+      "permanentlyClosed": "Permanently closed since {date}.",
+      "day": {
+        "sunday": "Sunday",
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday"
+      }
+    },
+    "photos": {
+      "heading": "{count, plural, =0 {Photos} one {# photo} other {# photos}}",
+      "photoNumber": "Photo {index} of {count}",
+      "viewerTitle": "Photo {index} of {count}",
+      "noCaption": "No caption",
+      "previous": "Previous",
+      "next": "Next",
+      "none": "No photos yet."
+    },
+    "products": {
+      "heading": "{count, plural, =0 {Products} one {# product} other {# products}}",
+      "none": "No products listed yet.",
+      "noPrice": "Price on request",
+      "featured": "Featured",
+      "stock": {
+        "inStock": "In stock",
+        "outOfStock": "Out of stock",
+        "preorder": "Pre-order",
+        "discontinued": "Discontinued"
+      }
+    },
+    "report": {
+      "heading": "Suggest an edit or report this listing",
+      "kindLegend": "What would you like to do about {name}?",
+      "kind": {
+        "duplicate": "Report a duplicate listing",
+        "fraud": "Report a fraudulent listing",
+        "suggested_edit": "Suggest an edit"
+      },
+      "duplicateOfLabel": "The other listing's id",
+      "duplicateOfHint": "Open the duplicate and copy the id from its address bar.",
+      "noteLabel": "Anything else we should know",
+      "fraudReasonLabel": "What is wrong with this listing?",
+      "editHint": "Change only what is wrong. Anything you leave as it is will not be proposed.",
+      "nameLabel": "Name",
+      "phoneLabel": "Phone",
+      "websiteLabel": "Website",
+      "line1Label": "Street address",
+      "cityLabel": "City",
+      "submit": "Send",
+      "sending": "Sending…",
+      "sent": "Thanks — a moderator will look at this."
+    },
+    "add": {
+      "heading": "Add a business",
+      "intro": "We check every submission for an existing listing before adding it.",
+      "nameLabel": "Business name",
+      "categoriesLegend": "Categories",
+      "noCategories": "No categories have been set up yet.",
+      "addressLegend": "Address",
+      "line1Label": "Street address",
+      "line2Label": "Address line 2",
+      "cityLabel": "City",
+      "regionLabel": "Region or state",
+      "postalCodeLabel": "Postcode",
+      "countryLabel": "Country",
+      "countryHint": "Two-letter country code, for example GB.",
+      "pinLabel": "Map pin",
+      "pinHint": "Click the map to place a pin, or type the coordinates if you know them.",
+      "latitudeLabel": "Latitude",
+      "longitudeLabel": "Longitude",
+      "phoneLabel": "Phone",
+      "websiteLabel": "Website",
+      "contactEmailLabel": "Your email address",
+      "contactEmailHint": "We'll email a link to confirm it before the submission is reviewed.",
+      "submit": "Submit",
+      "submitting": "Submitting…",
+      "submitted": "Thanks — check your inbox for the confirmation link."
+    },
+    "claim": {
+      "heading": "Claim a listing",
+      "intro": "Tell us how you're connected to {name}, and attach anything that shows it.",
+      "contactEmailLabel": "Your email address",
+      "contactEmailHint": "We'll email a link to confirm it before the claim is reviewed.",
+      "statementLabel": "How are you connected to this business?",
+      "evidenceLabel": "Supporting documents",
+      "evidenceHint": "A licence, a utility bill, or anything showing you manage the business.",
+      "uploading": "Uploading {count} files…",
+      "someUploadsFailed": "{uploaded} of {total} files uploaded.",
+      "submit": "Submit claim",
+      "submitting": "Submitting…",
+      "submitted": "Thanks — check your inbox for the confirmation link."
+    }
+  },
+  "reviews": {
+    "heading": "{count, plural, =0 {Reviews} one {# review} other {# reviews}}",
+    "belowThreshold": "Not enough reviews to show a rating yet",
+    "ratingLabel": "{value} out of {max}",
+    "sortLabel": "Sort reviews",
+    "sort": {
+      "default": "Most relevant",
+      "recency": "Newest",
+      "highest": "Highest rated",
+      "lowest": "Lowest rated"
+    },
+    "none": "No reviews yet.",
+    "more": "Show more reviews",
+    "noRating": "No rating",
+    "edited": "Edited",
+    "notRecommended": "Not recommended",
+    "helpful": "{count, plural, =0 {Useful} other {Useful (#)}}",
+    "helpfulCount": "{count, plural, =0 {No one found this useful yet} one {# person found this useful} other {# people found this useful}}",
+    "report": "Report",
+    "reply": "Reply",
+    "replyFrom": "Reply",
+    "privateReply": "Private",
+    "replyLabel": "Your reply",
+    "sendReply": "Send reply",
+    "reportReason": "Reason",
+    "reportDetail": "Anything else we should know",
+    "sendReport": "Send report",
+    "cancel": "Cancel",
+    "composer": {
+      "writeHeading": "Write a review",
+      "editHeading": "Edit your review",
+      "ratingLegend": "Your rating",
+      "star": "{value} stars",
+      "textLabel": "Your review",
+      "photosLabel": "Photos",
+      "photosHint": "Photos are checked before they appear.",
+      "saving": "Saving…",
+      "saved": "Your review was saved.",
+      "savedWithoutPhotos": "Your review was saved, but the photos could not be uploaded.",
+      "uploading": "Uploading {count} photos…",
+      "uploaded": "uploaded",
+      "uploadFailed": "could not be uploaded",
+      "submit": "Post review",
+      "update": "Update review"
+    }
+  },
+  "collections": {
+    "heading": "Your collections",
+    "defaults": "Saved by default",
+    "custom": "Your own collections",
+    "editorial": "Featured collections",
+    "noDefaults": "Your default collections will appear here.",
+    "noCustom": "You haven't made a collection yet.",
+    "noEditorial": "Nothing featured right now.",
+    "empty": "Nothing saved here yet.",
+    "unavailable": "No longer available",
+    "eventEntry": "Saved event",
+    "remove": "Remove {name} from this collection",
+    "meta": "{items} saved · {followers} followers · {collaborators} collaborators",
+    "collaborators": "Collaborators",
+    "sharedWithYou": "Shared with you",
+    "inviteStatus": {
+      "pending": "invited",
+      "accepted": "collaborating",
+      "declined": "declined",
+      "revoked": "removed"
+    },
+    "create": {
+      "open": "New collection",
+      "nameLabel": "Name",
+      "descriptionLabel": "Description",
+      "visibilityLabel": "Who can see it",
+      "visibility": {
+        "private": "Only you",
+        "unlisted": "Anyone with the link",
+        "public": "Anyone"
+      },
+      "submit": "Create",
+      "cancel": "Cancel"
+    },
+    "settings": {
+      "manage": "Manage",
+      "follow": "Follow",
+      "following": "Following",
+      "shareLink": "Share link",
+      "nameLabel": "Name",
+      "descriptionLabel": "Description",
+      "visibilityLabel": "Who can see it",
+      "visibilityHint": "A link can only be created for an unlisted or public collection.",
+      "visibility": {
+        "private": "Only you",
+        "unlisted": "Anyone with the link",
+        "public": "Anyone"
+      },
+      "save": "Save changes",
+      "createLink": "Create a link",
+      "replaceLink": "Replace the link",
+      "revokeLink": "Revoke the link",
+      "shareNeedsVisibility": "Make this collection unlisted or public first.",
+      "inviteLabel": "Invite someone by account id",
+      "inviteHint": "They'll be able to add and remove entries.",
+      "invite": "Invite"
+    }
+  },
+  "events": {
+    "new": {
+      "heading": "New event",
+      "comingSoon": "The event form arrives with the next release.",
+      "comingSoonDetail": "Your draft is saved and will open here when it does.",
+      "draftHeading": "Your draft",
+      "draftType": "Kind",
+      "draftTheme": "Theme",
+      "draftCurrency": "Currency",
+      "draftVenue": "Suggested venue",
+      "venueHeading": "Venue",
+      "backToFeed": "Back to the feed",
+      "type": {
+        "meetup": "Meetup Event",
+        "date": "Date Event"
+      }
+    }
+  },
+  "messages": {
+    "heading": "Message",
+    "sent": "Your message has been sent.",
+    "comingSoon": "The full conversation view arrives with the next release.",
+    "comingSoonDetail": "Replies will appear here.",
+    "backToFeed": "Back to the feed"
   }
 }

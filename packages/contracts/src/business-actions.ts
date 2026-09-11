@@ -238,9 +238,13 @@ export function resolveBusinessActions(
   context: BusinessActionContext,
 ): Readonly<Record<BusinessAction, BusinessActionOutcome>> {
   const resolved = {} as Record<BusinessAction, BusinessActionOutcome>;
+  // Built once rather than per action: fourteen linear scans of the same list is
+  // the difference between a lookup and a search, on a function every listing
+  // page calls.
+  const declared = new Set(context.attributeKeys);
 
   for (const action of BUSINESS_ACTIONS) {
-    resolved[action] = resolveOne(BUSINESS_ACTION_DEFINITIONS[action], context);
+    resolved[action] = resolveOne(BUSINESS_ACTION_DEFINITIONS[action], context, declared);
   }
 
   return resolved;
@@ -256,6 +260,7 @@ export function visibleBusinessActions(
 function resolveOne(
   definition: BusinessActionDefinition,
   context: BusinessActionContext,
+  declared: ReadonlySet<string>,
 ): BusinessActionOutcome {
   const { requires, needsAccount } = definition;
 
@@ -272,7 +277,7 @@ function resolveOne(
       if (context.listing[requires.field] !== true) return 'hide';
       break;
     case 'attribute':
-      if (!context.attributeKeys.includes(requires.attributeKey)) return 'hide';
+      if (!declared.has(requires.attributeKey)) return 'hide';
       break;
     case 'flag':
       // Absent is off — every failure resolves a flag off, `modules/flags`' rule.
@@ -285,9 +290,9 @@ function resolveOne(
        * viewer whose only refusal is their plan sees the upgrade prompt.
        * Nothing here branches on a plan name — these are `can()` outcomes.
        */
-      const outcomes = requires.anyOf.map((key) => context.features[key] ?? 'hide');
-      if (outcomes.includes('allow')) break;
-      if (outcomes.includes('upgrade')) return context.signedIn ? 'upgrade' : 'signin';
+      const outcomes = new Set(requires.anyOf.map((key) => context.features[key] ?? 'hide'));
+      if (outcomes.has('allow')) break;
+      if (outcomes.has('upgrade')) return context.signedIn ? 'upgrade' : 'signin';
       return 'hide';
     }
   }

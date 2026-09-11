@@ -33,7 +33,7 @@ import type { DatingModeResponse } from '@jeiger/contracts';
 
 import { setDatingModeAction } from '@/actions/mode.actions';
 import type { ActionResult } from '@/actions/action-result';
-import { CsrfField, FormError } from '@/components/auth/form-parts';
+import { CsrfField, FormError } from '@/components/forms/form-parts';
 
 export interface DateModeToggleProps {
   readonly csrf: string;

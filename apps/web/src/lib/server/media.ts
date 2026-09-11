@@ -1,0 +1,165 @@
+import 'server-only';
+
+/**
+ * Media ids → something a page can put in an `<img>` (`MED-1`, `BIZ-6`).
+ *
+ * ## Why this file exists at all
+ *
+ * `SearchResultCardSchema` carries `imageIds` and says so in its own comment —
+ * "Media ids, first is the card image. **Resolved to URLs by the caller.**"
+ * The masonry feed does not need this (its cards arrive with variants already
+ * attached), but a page of twenty search results does, and there is **no batch
+ * media endpoint**: `MediaCardsPort.cardsFor` is internal to `apps/api` and the
+ * only public read is `GET /media/:id`.
+ *
+ * So twenty results cost twenty reads. Two things make that acceptable rather
+ * than merely tolerated:
+ *
+ * 1. **They are cached.** `GET /media/:id` is `@Public()` and its answer is
+ *    identical for every visitor, so `"use cache"` applies with nothing
+ *    personal to key on — the second visitor to a popular search pays nothing.
+ * 2. **They are concurrent and they are on the cluster network**, not the
+ *    public ingress; `apps/web` talks to `api-core` directly.
+ *
+ * A batch endpoint would still be better and is recorded in PRD §12.
+ *
+ * ## `minutes`, and the reason is not staleness
+ *
+ * A media row barely changes. The lifetime is short because a **private**
+ * item's URL is signed and bounded by `media.signed_url_ttl_seconds`, and a
+ * cached signed URL that outlives its signature is a broken image with no
+ * error. `minutes` is comfortably inside any sane TTL; a longer profile would
+ * be trading a real failure for a saving nobody would notice.
+ *
+ * ## A missing image is not an error
+ *
+ * Every failure here resolves to `undefined` and the card renders its
+ * placeholder. A moderated-away photo, an id from a stale index, an API blip —
+ * none of them should cost the visitor a result.
+ */
+
+import { cacheLife, cacheTag } from 'next/cache';
+
+import { apiFetch } from '@/lib/server/api-client';
+
+/** The variant names, widest last. Mirrors the pipeline's ladder in `MED-1`. */
+const PREFERRED_VARIANTS = ['card', 'medium', 'large', 'thumb', 'original'] as const;
+
+export interface ResolvedImage {
+  readonly url: string;
+  readonly width: number;
+  readonly height: number;
+  /** Height ÷ width, so a card can reserve the space before the bytes arrive. */
+  readonly aspect: number;
+}
+
+interface MediaVariantPayload {
+  readonly width: number;
+  readonly height: number;
+  readonly url?: string;
+  readonly signedUrl?: string;
+}
+
+interface MediaPayload {
+  readonly id: string;
+  readonly status: string;
+  readonly variants: Record<string, MediaVariantPayload>;
+}
+
+/** The cache tag for one item, so a moderation action could invalidate it precisely. */
+export function mediaCacheTag(mediaId: string): string {
+  return `media:${mediaId}`;
+}
+
+/**
+ * One media item, as a URL and its dimensions.
+ *
+ * Anonymous by construction: no token is read here and none could be — a
+ * `"use cache"` scope may not call `cookies()`. That is what makes the answer
+ * shareable between visitors.
+ */
+export async function cachedImage(mediaId: string): Promise<ResolvedImage | undefined> {
+  'use cache';
+  cacheLife('minutes');
+  cacheTag(mediaCacheTag(mediaId));
+
+  try {
+    const media = await apiFetch<MediaPayload>({ path: `/media/${mediaId}` });
+    return pickVariant(media);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Several at once.
+ *
+ * `Promise.all` rather than a loop, because the round trips are independent and
+ * a page of twenty results served sequentially would be twenty latencies in a
+ * row. The cache means a repeated id across two cards is one fetch.
+ */
+export async function cachedImages(
+  mediaIds: readonly string[],
+): Promise<Map<string, ResolvedImage>> {
+  const resolved = await Promise.all(
+    mediaIds.map(async (id) => [id, await cachedImage(id)] as const),
+  );
+
+  return new Map(
+    resolved.filter((entry): entry is [string, ResolvedImage] => entry[1] !== undefined),
+  );
+}
+
+/** The first image of each of several entities, keyed by the id the caller gave. */
+export async function cardImages(
+  entities: readonly { readonly id: string; readonly imageIds: readonly string[] }[],
+): Promise<Map<string, ResolvedImage>> {
+  const firsts = entities
+    .map((entity) => ({ id: entity.id, mediaId: entity.imageIds[0] }))
+    .filter((entry): entry is { id: string; mediaId: string } => entry.mediaId !== undefined);
+
+  const images = await cachedImages(firsts.map((entry) => entry.mediaId));
+
+  const byEntity = new Map<string, ResolvedImage>();
+  for (const entry of firsts) {
+    const image = images.get(entry.mediaId);
+    if (image !== undefined) byEntity.set(entry.id, image);
+  }
+  return byEntity;
+}
+
+/**
+ * The variant to render, and its URL.
+ *
+ * `url` is a CDN path on an approved item whose owner type is public;
+ * `signedUrl` is the short-TTL alternative. Exactly one is present per variant
+ * (`MediaPublicationService.linksFor`), so this takes whichever it finds rather
+ * than deciding which one a listing "should" have — that decision is `MED-1`'s
+ * and is made on the server that knows the moderation state.
+ */
+function pickVariant(media: MediaPayload): ResolvedImage | undefined {
+  // Never render a pending or rejected item. The API already filters these out
+  // of a gallery; a card that resolved one by id would be the hole in that.
+  if (media.status !== 'approved') return undefined;
+
+  for (const name of PREFERRED_VARIANTS) {
+    const variant = media.variants[name];
+    const url = variant?.url ?? variant?.signedUrl;
+    if (variant !== undefined && url !== undefined && variant.width > 0 && variant.height > 0) {
+      return { url, width: variant.width, height: variant.height, aspect: variant.height / variant.width };
+    }
+  }
+
+  // A deployment that has renamed its ladder (`media.image_variants` is config)
+  // still gets an image: take whatever the row actually carries.
+  for (const variant of Object.values(media.variants)) {
+    const url = variant.url ?? variant.signedUrl;
+    if (url !== undefined && variant.width > 0 && variant.height > 0) {
+      return { url, width: variant.width, height: variant.height, aspect: variant.height / variant.width };
+    }
+  }
+
+  // A video whose transcode has not finished has no variants at all. Not an
+  // error — the poster arrives later.
+  return undefined;
+}

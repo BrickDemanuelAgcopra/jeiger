@@ -1,47 +1,119 @@
 /**
- * `/` — the home feed's shell (`HOME-1`, feature map §6).
+ * `/` — the Pinterest-style product masonry home feed (`HOME-1`..`HOME-4`,
+ * `HOME-7`; PDD §7; feature map §6).
  *
- * **The masonry feed itself is P29's.** What P28 ships is the shape it renders
- * into: a public page that a signed-out visitor can reach, reading its data
- * through the `"use cache"` layer, with a gated control demonstrating the
- * `can()` path end to end.
+ * ## One request renders the whole page
+ *
+ * `GET /feed/masonry` answers with the cards, the administrator's column
+ * ladder, this caller's action availability and any CMS bands together —
+ * `MasonryPageSchema`'s header explains the choice — so this page has a single
+ * `await` before it can paint.
+ *
+ * ## The flag being off is a state this page renders, not an error
+ *
+ * `masonry_home_v2` ships **off**, like every flag, and the endpoint answers
+ * 403 `reason: 'flag'`. Its own Swagger says what to do — *"render the v1 home
+ * page rather than an error"* — and that is the `<PreMasonryHome>` below: the
+ * shell P28 shipped, with the sign-in and Create Date Event affordances intact.
+ * An error boundary on the landing page because a rollout flag has not been
+ * turned on would be the worst possible reading of `FLAG-1`.
  *
  * ## It is the landing page for signed-out visitors
  *
- * That is why `/` is public in `lib/routes.ts` and why `/flags/evaluate` is
- * `@Public()` on the API — the flag endpoint's own header gives this page as
- * the reason it exists. A visitor with no session sees the feed and a prompt to
- * create an account; they do not see a redirect.
+ * `/` is public in `lib/routes.ts`, which is why `/flags/evaluate` is
+ * `@Public()` on the API. A visitor with no session sees the feed and a prompt
+ * to create an account; they do not see a redirect. What changes is the card
+ * menu: `SIGNED_OUT_AVAILABILITY` leaves open, share and visit and hides the
+ * six that write something.
  *
- * ## The `Gate` here is a real demonstration, not a placeholder
+ * ## No `<Suspense>` around the feed, deliberately
  *
- * `event.create.date` is the key PRD §5.3 uses as its example of the rule
- * ("Clients ask `can(user, 'event.create.date')`, never
- * `if (plan === 'premium')`"). The decision is resolved *server-side* and
- * passed in, so the control renders correctly on first paint with no request —
- * which is the pattern P29 and P30 should copy.
+ * P28 recorded why this app has no `app/loading.tsx`: Next 16.3.4 emits the
+ * loading boundary's chunk without a CSP nonce. The same applies to a streamed
+ * Suspense boundary here. The feed read is one internal call on the cluster
+ * network, so the page blocks on it and the skeleton lives *inside* the client
+ * component, where it belongs anyway — it is the infinite scroller's, not the
+ * page's.
  */
 
-import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
+import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
 import { Gate } from '@/components/can/gate';
+import { FeedSections } from '@/components/feed/feed-sections';
+import { MasonryFeed } from '@/components/feed/masonry-feed';
 import { can } from '@/lib/server/can';
-import { cachedPublicFlags } from '@/lib/server/cached';
+import { csrfToken } from '@/lib/server/csrf';
+import { cardAvailability, FEED_DISABLED, masonryPage, SIGNED_OUT_AVAILABILITY } from '@/lib/server/feed';
 import { hasSessionCookie } from '@/lib/server/session';
 
 export default async function HomePage(): Promise<React.JSX.Element> {
-  const [t, signedIn, flags] = await Promise.all([
+  const [t, signedIn, csrf, page] = await Promise.all([
     getTranslations('home'),
     hasSessionCookie(),
-    // Cached for `minutes` and anonymous by construction — a `"use cache"`
-    // scope cannot read a cookie, which is what keeps it shareable.
-    cachedPublicFlags(),
+    csrfToken(),
+    masonryPage(),
   ]);
 
-  // Resolved server-side so the gated control is correct on first paint. An
-  // anonymous visitor resolves to denied, and the control simply is not drawn.
+  if (page === FEED_DISABLED) return <PreMasonryHome signedIn={signedIn} />;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-heading-lg">{t('title')}</h1>
+        <p className="text-foreground-muted">{t('subtitle')}</p>
+        {signedIn ? null : (
+          <p className="text-sm text-foreground-muted">
+            {t('signedOutCta')}{' '}
+            <Link href="/register" className="underline underline-offset-4">
+              {t('signedOutLink')}
+            </Link>
+          </p>
+        )}
+      </div>
+
+      {/* Position 0 is above the grid. Empty until P90 registers a provider. */}
+      <FeedSections sections={page.sections} position={0} />
+
+      <MasonryFeed
+        csrf={csrf}
+        signedIn={signedIn}
+        initialItems={page.items}
+        initialCursor={page.nextCursor}
+        initialHasMore={page.hasMore}
+        columns={page.columns}
+        /*
+         * A signed-out visitor's availability is decided here rather than
+         * fetched: `can()` resolves every gated key to denied for a caller with
+         * no identity, so asking would spend a round trip to learn what the
+         * absence of a cookie already says.
+         */
+        availability={signedIn ? cardAvailability(page.actions) : SIGNED_OUT_AVAILABILITY}
+      />
+    </div>
+  );
+}
+
+/**
+ * The home page before the masonry — what `masonry_home_v2` being off looks
+ * like.
+ *
+ * This is P28's page, kept rather than deleted, because "render the v1 home
+ * page" needs a v1 home page to exist. The `Gate` on `event.create.date` is the
+ * same end-to-end demonstration of the `can()` path it always was: the decision
+ * is resolved server-side and passed in, so the control is correct on first
+ * paint with no request.
+ */
+async function PreMasonryHome({
+  signedIn,
+}: {
+  readonly signedIn: boolean;
+}): Promise<React.JSX.Element> {
+  const [t, nav] = await Promise.all([getTranslations('home'), getTranslations('nav')]);
+
+  // Anonymous callers resolve to denied, so the question is only worth asking
+  // when there is somebody to ask about.
   const createDateEvent = signedIn ? await can('event.create.date') : undefined;
 
   return (
@@ -56,19 +128,19 @@ export default async function HomePage(): Promise<React.JSX.Element> {
             initial={createDateEvent}
             upgrade={
               <Button asChild variant="secondary">
-                <Link href="/settings">Upgrade to create Date Events</Link>
+                <Link href="/settings">{t('upgradeToCreateDateEvent')}</Link>
               </Button>
             }
           >
             <Button asChild>
-              <Link href="/events/new">Create a Date Event</Link>
+              <Link href="/events/new">{t('createDateEvent')}</Link>
             </Button>
           </Gate>
         ) : (
           <div className="flex flex-col gap-2">
             <p className="text-sm text-foreground-muted">{t('signedOutCta')}</p>
             <Button asChild className="self-start">
-              <Link href="/register">{(await getTranslations('nav'))('register')}</Link>
+              <Link href="/register">{nav('register')}</Link>
             </Button>
           </div>
         )}
@@ -79,14 +151,12 @@ export default async function HomePage(): Promise<React.JSX.Element> {
         className="rounded-lg border border-dashed border-border p-8 text-center"
       >
         <h2 id="feed-heading" className="text-heading-sm">
-          {t('feedComingSoon')}
+          {t('feedUnavailable')}
         </h2>
-        <p className="text-sm text-foreground-muted">{t('feedComingSoonDetail')}</p>
-        {/* Proves the cached anonymous read reached the render. P29 replaces
-            this block with the masonry grid. */}
-        <p className="sr-only" data-testid="flag-count">
-          {Object.keys(flags).length} flags resolved
-        </p>
+        <p className="text-sm text-foreground-muted">{t('feedUnavailableDetail')}</p>
+        <Button asChild variant="secondary" className="mt-4">
+          <Link href="/search">{t('browseInstead')}</Link>
+        </Button>
       </section>
     </div>
   );

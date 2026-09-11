@@ -1,0 +1,349 @@
+import 'server-only';
+
+/**
+ * Collections and reviews, as this app reads them (`COL-1`, `REV-1`, feature
+ * map §16, §18).
+ *
+ * Both live in `apps/api`'s `content` module and both follow the same rule
+ * there, which is worth restating because it decides how this file is written:
+ * **the reads are `@Public()` and the writes are not**. A collection's public
+ * page and a listing's reviews are things a logged-out visitor sees; saving,
+ * voting, replying and reporting are not. So every function below takes an
+ * optional token and the ones that need one say so in their name.
+ *
+ * ## `GET /collections/:id/items` gives references, not entities
+ *
+ * A collection item is `{ entityType, entityId, note, position }`. Rendering a
+ * wishlist as product cards therefore means resolving each reference, and there
+ * is no batch route — the same gap `lib/server/media.ts` records. It is
+ * bounded here in a way it is not there: a collection page shows one page of
+ * items, the reads are concurrent, and a failure resolves to a reference the
+ * page renders as "unavailable" rather than dropping silently.
+ *
+ * Recorded in PRD §12 alongside the media one, because the fix is the same
+ * shape: a batch read.
+ */
+
+import type {
+  CaseEntityType,
+  CollectionEntityType,
+  CollectionKind,
+  CollectionRelation,
+  CollectionVisibility,
+  ReplyVisibility,
+  ReviewEntityType,
+  ReviewSort,
+  ReviewStatus,
+} from '@jeiger/contracts';
+
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { accessToken } from '@/lib/server/session';
+
+/* ------------------------------------------------------------- collections */
+
+/** `CollectionResponse`. */
+export interface ApiCollection {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly kind: CollectionKind;
+  readonly name: string;
+  readonly description: string | null;
+  readonly visibility: CollectionVisibility;
+  readonly shareSlug: string | null;
+  readonly itemCount: number;
+  readonly followerCount: number;
+  readonly collaboratorCount: number;
+  /** What the asking principal may do. Clients render affordances from this. */
+  readonly relation: CollectionRelation;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** `CollectionItemResponse`. */
+export interface ApiCollectionItem {
+  readonly id: string;
+  readonly collectionId: string;
+  readonly entityType: CollectionEntityType;
+  readonly entityId: string;
+  readonly note: string | null;
+  readonly addedBy: string;
+  readonly position: number;
+  readonly createdAt: string;
+}
+
+export interface ApiCollaborator {
+  readonly userId: string;
+  readonly status: 'pending' | 'accepted' | 'declined' | 'revoked';
+  readonly invitedBy: string;
+  readonly invitedAt: string;
+  readonly respondedAt: string | null;
+}
+
+/**
+ * Every collection this account owns or collaborates on.
+ *
+ * `COL-1`'s two defaults — "Want to go" and Wishlist — are created at
+ * registration by `apps/api`, so this is never empty for a real account and the
+ * page never has to create one before it can render.
+ */
+export async function myCollections(): Promise<readonly ApiCollection[]> {
+  const token = await accessToken();
+  if (token === undefined) return [];
+
+  try {
+    const response = await apiFetch<{ items: ApiCollection[] }>({
+      path: '/collections',
+      accessToken: token,
+    });
+    return response.items;
+  } catch {
+    return [];
+  }
+}
+
+/** One collection, public or the caller's own. `null` when it is neither. */
+export async function collection(collectionId: string): Promise<ApiCollection | null> {
+  try {
+    return await apiFetch<ApiCollection>({
+      path: `/collections/${collectionId}`,
+      accessToken: await accessToken(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+    throw error;
+  }
+}
+
+/** A collection by its share link — the logged-out path (`COL-1`, "shareable"). */
+export async function sharedCollection(shareSlug: string): Promise<ApiCollection | null> {
+  try {
+    return await apiFetch<ApiCollection>({
+      path: `/collections/shared/${encodeURIComponent(shareSlug)}`,
+      accessToken: await accessToken(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function collectionItems(collectionId: string): Promise<readonly ApiCollectionItem[]> {
+  try {
+    const response = await apiFetch<{ items: ApiCollectionItem[] }>({
+      path: `/collections/${collectionId}/items`,
+      accessToken: await accessToken(),
+    });
+    return response.items;
+  } catch {
+    return [];
+  }
+}
+
+export async function collaborators(collectionId: string): Promise<readonly ApiCollaborator[]> {
+  try {
+    const response = await apiFetch<{ items: ApiCollaborator[] }>({
+      path: `/collections/${collectionId}/collaborators`,
+      accessToken: await accessToken(),
+    });
+    return response.items;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Which of the caller's own collections already hold this entity.
+ *
+ * What the Save control renders from, and the reason the masonry card can show
+ * "Wishlisted" rather than offering to add a second copy.
+ */
+export async function collectionsHolding(
+  entityType: CollectionEntityType,
+  entityId: string,
+): Promise<readonly { collectionId: string; kind: CollectionKind }[]> {
+  const token = await accessToken();
+  if (token === undefined) return [];
+
+  try {
+    const response = await apiFetch<{ items: { collectionId: string; kind: CollectionKind }[] }>({
+      path: `/collections/saved?entityType=${entityType}&entityId=${entityId}`,
+      accessToken: token,
+    });
+    return response.items;
+  } catch {
+    return [];
+  }
+}
+
+/** Featured, city and Explore Weekly collections for a place (feature map §18). */
+export async function editorialCollections(
+  options: { readonly kind?: string; readonly locationId?: string } = {},
+): Promise<readonly ApiCollection[]> {
+  const params = new URLSearchParams();
+  if (options.kind !== undefined) params.set('kind', options.kind);
+  if (options.locationId !== undefined) params.set('locationId', options.locationId);
+
+  try {
+    const response = await apiFetch<{ items: ApiCollection[] }>({
+      path: `/collections/editorial${params.size === 0 ? '' : `?${params.toString()}`}`,
+    });
+    return response.items;
+  } catch {
+    return [];
+  }
+}
+
+/* ----------------------------------------------------------------- reviews */
+
+export interface ApiReviewReply {
+  readonly id: string;
+  readonly reviewId: string;
+  readonly authorId: string;
+  readonly visibility: ReplyVisibility;
+  readonly body: string;
+  readonly createdAt: string;
+  readonly editedAt: string | null;
+}
+
+/** `ReviewResponse`. */
+export interface ApiReview {
+  readonly id: string;
+  readonly entityType: ReviewEntityType;
+  readonly entityId: string;
+  readonly userId: string;
+  readonly rating: number;
+  readonly text: string | null;
+  readonly mediaIds: readonly string[];
+  readonly status: ReviewStatus;
+  /** `REV-2`'s split. True until a detector says otherwise; P85 owns the detector. */
+  readonly recommended: boolean;
+  readonly helpfulCount: number;
+  readonly votedHelpful: boolean;
+  readonly feedback: readonly { readonly kind: string; readonly key: string }[];
+  readonly replies: readonly ApiReviewReply[];
+  readonly createdAt: string;
+  readonly editedAt: string | null;
+}
+
+/** `ReviewSummaryResponse`. */
+export interface ApiReviewSummary {
+  readonly aggregate: {
+    /** `null` below `review.min_reviews_for_display`; the count stays honest. */
+    readonly rating: number | null;
+    readonly reviewCount: number;
+    readonly displayed: boolean;
+  };
+  readonly feedback: readonly { readonly kind: string; readonly key: string; readonly count: number }[];
+}
+
+export const EMPTY_SUMMARY: ApiReviewSummary = {
+  aggregate: { rating: null, reviewCount: 0, displayed: false },
+  feedback: [],
+};
+
+export interface ReviewListRequest {
+  readonly entityType: ReviewEntityType;
+  readonly entityId: string;
+  readonly sort?: ReviewSort;
+  readonly minRating?: number;
+  readonly hasMedia?: boolean;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export async function reviews(
+  request: ReviewListRequest,
+): Promise<{ items: readonly ApiReview[]; total: number }> {
+  const params = new URLSearchParams();
+  if (request.sort !== undefined) params.set('sort', request.sort);
+  if (request.minRating !== undefined) params.set('minRating', String(request.minRating));
+  if (request.hasMedia !== undefined) params.set('hasMedia', String(request.hasMedia));
+  params.set('limit', String(request.limit ?? 20));
+  if (request.offset !== undefined) params.set('offset', String(request.offset));
+
+  try {
+    return await apiFetch<{ items: ApiReview[]; total: number }>({
+      path: `/reviews/${request.entityType}/${request.entityId}?${params.toString()}`,
+      // Sent when present: it decides `votedHelpful` and whether a private
+      // reply addressed to this reader is included.
+      accessToken: await accessToken(),
+    });
+  } catch {
+    return { items: [], total: 0 };
+  }
+}
+
+export async function reviewSummary(
+  entityType: ReviewEntityType,
+  entityId: string,
+): Promise<ApiReviewSummary> {
+  try {
+    return await apiFetch<ApiReviewSummary>({
+      path: `/reviews/${entityType}/${entityId}/summary`,
+      accessToken: await accessToken(),
+    });
+  } catch {
+    return EMPTY_SUMMARY;
+  }
+}
+
+/**
+ * This account's own review of an entity, or `null`.
+ *
+ * The composer renders from it: `REV-1` gives one review per person per entity,
+ * so the form is "write" or "edit" and never "add another".
+ */
+export async function myReview(
+  entityType: ReviewEntityType,
+  entityId: string,
+): Promise<ApiReview | null> {
+  const token = await accessToken();
+  if (token === undefined) return null;
+
+  try {
+    return await apiFetch<ApiReview | null>({
+      path: `/reviews/${entityType}/${entityId}/mine`,
+      accessToken: token,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The report reasons an administrator has catalogued for one entity type
+ * (`TS-1`, feature map §31).
+ *
+ * **Ships empty.** `report_reasons` is a CMS table and no design document names
+ * a single reason, so a fresh installation answers `[]` — which is why every
+ * report form below falls back to a free-text note rather than requiring a
+ * choice from a list that may have nothing in it.
+ *
+ * Authenticated: the route carries no `@Public()`, so a signed-out visitor gets
+ * a 401 and an empty list, and the form is behind a sign-in prompt anyway.
+ */
+export async function reportReasons(
+  entityType: CaseEntityType,
+): Promise<readonly ApiReportReason[]> {
+  const token = await accessToken();
+  if (token === undefined) return [];
+
+  try {
+    const response = await apiFetch<{ items: ApiReportReason[] }>({
+      path: `/report-reasons?entityType=${encodeURIComponent(entityType)}`,
+      accessToken: token,
+    });
+    return response.items;
+  } catch {
+    return [];
+  }
+}
+
+/** `ReportReasonResponse`. `requiresNote` is what makes the note field required. */
+export interface ApiReportReason {
+  readonly key: string;
+  readonly label: string;
+  readonly description: string | null;
+  readonly position: number;
+  readonly requiresNote: boolean;
+}

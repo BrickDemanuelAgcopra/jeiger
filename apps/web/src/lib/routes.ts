@@ -22,6 +22,26 @@ const PUBLIC_PREFIXES: readonly string[] = [
   // The masonry home feed is the landing page for signed-out visitors — the
   // same reason `/flags/evaluate` is `@Public()` on the API.
   '/',
+  /*
+   * The directory, and it is public for the same reason its API routes are.
+   *
+   * `SearchController`: "A directory that could not be searched logged-out
+   * would not be a directory"; `BusinessesController`: "Everything here is
+   * `@Public()`, because a business listing is a directory". These are also the
+   * pages a search engine crawls, and a redirect to `/login` would make JEIGER
+   * invisible to every crawler.
+   */
+  '/search',
+  '/biz',
+  /*
+   * A shared collection's link (`COL-1`).
+   *
+   * Separate from `/collections`, which needs a session: `/c/:shareSlug` is the
+   * link somebody was *given*, and a share link that demanded an account before
+   * showing anything would not be a share link. The API says the same —
+   * `GET /collections/shared/:shareSlug` is `@Public()`.
+   */
+  '/c',
 ];
 
 /** Paths that are never redirected, whatever the session says. */

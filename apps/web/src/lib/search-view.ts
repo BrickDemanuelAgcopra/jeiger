@@ -1,0 +1,138 @@
+/**
+ * A search result, as the list renders it (`BIZ-6`, feature map §5, §9).
+ *
+ * `SearchResultCard` is the wire shape and carries `imageIds` — "Media ids,
+ * first is the card image. **Resolved to URLs by the caller.**" This module is
+ * that resolution's destination and the mapping onto `BusinessSummary`, which
+ * is what `@jeiger/ui`'s `BusinessCard` renders.
+ *
+ * Pure, and in `lib/` rather than `lib/server/`, because both halves need it:
+ * the first page is mapped during the server render and every later page is
+ * mapped in the browser as it scrolls in.
+ *
+ * ## One card component for five entity types
+ *
+ * `SearchResultCardSchema` is deliberately one shape with four optional blocks
+ * rather than a discriminated union — "a business, a product, a group and an
+ * event all carry a name, categories, media, a rating and a distance". The
+ * mapping below keeps that: every type becomes a `BusinessSummary`, and the
+ * type-specific half becomes the category line. A page that switched on the
+ * type to render four nearly identical cards would be four things to keep in
+ * step.
+ */
+
+import type { SearchEntityType, SearchResultCard } from '@jeiger/contracts';
+import type { BusinessOpenState, BusinessSummary } from '@jeiger/ui';
+
+/** A result with its card image resolved. */
+export interface SearchResultView extends SearchResultCard {
+  /** Absent when the result has no media, or its media is not renderable. */
+  readonly imageUrl?: string;
+}
+
+export interface ResultCardOptions {
+  /** Formats the distance. Units are a locale decision the caller owns. */
+  readonly formatDistance: (km: number) => string;
+  /** Already-formatted "Closes 23:00" / "Opens 17:00", or `undefined`. */
+  readonly openLabel?: (result: SearchResultView) => string | undefined;
+  /** Translated word for the entity type, used when a result has no categories. */
+  readonly typeLabel: (type: SearchEntityType) => string;
+}
+
+/**
+ * `SearchResultCard` → `BusinessSummary`.
+ *
+ * The category line is assembled here because it differs per type and a card
+ * cannot know: a business shows its categories, a product shows its business's
+ * name, an event shows its start, a group shows its member count. That is
+ * presentation of the four optional blocks, and it is the one place in this app
+ * that reads them.
+ */
+export function toBusinessSummary(
+  result: SearchResultView,
+  options: ResultCardOptions,
+): BusinessSummary {
+  return {
+    id: result.id,
+    name: result.name,
+    category: categoryLine(result, options),
+    ...(result.imageUrl === undefined ? {} : { imageUrl: result.imageUrl }),
+    ...(result.distanceKm === null
+      ? {}
+      : { distance: options.formatDistance(result.distanceKm) }),
+    // `null` is "not enough reviews to show an aggregate", which `RatingStars`
+    // renders as a state of its own. Passing `undefined` instead would hide the
+    // review count too, and the count is the honest number.
+    rating: result.rating,
+    reviewCount: result.reviewCount,
+    ...(result.business?.venueCapable === true ? { venueCapable: true } : {}),
+    ...(result.business?.venueCapacity === null || result.business?.venueCapacity === undefined
+      ? {}
+      : { capacity: result.business.venueCapacity }),
+    ...(result.business?.priceLevel === null || result.business?.priceLevel === undefined
+      ? {}
+      : { priceLevel: result.business.priceLevel }),
+    ...(openState(result, options) === undefined ? {} : { openState: openState(result, options)! }),
+    ...(result.sponsored ? { sponsored: true } : {}),
+    ...(result.badges.length === 0 ? {} : { badges: result.badges }),
+    // `BIZ-6`'s "AI snippet", which is OpenSearch's highlighted fragments until
+    // P84 replaces the contents of the field. Joined with an ellipsis because
+    // the fragments are not contiguous text.
+    ...(result.snippet.length === 0
+      ? result.description === null
+        ? {}
+        : { snippet: result.description }
+      : { snippet: result.snippet.join(' … ') }),
+  };
+}
+
+function openState(
+  result: SearchResultView,
+  options: ResultCardOptions,
+): BusinessOpenState | undefined {
+  const state = result.business?.openState;
+  if (state === null || state === undefined) return undefined;
+
+  const label = options.openLabel?.(result);
+  return { state: state.state, ...(label === undefined ? {} : { label }) };
+}
+
+function categoryLine(result: SearchResultView, options: ResultCardOptions): string {
+  const parts: string[] = [];
+
+  if (result.categories.length > 0) {
+    parts.push(result.categories.map((category) => category.label).join(' · '));
+  } else {
+    parts.push(options.typeLabel(result.entityType));
+  }
+
+  // A product's "category" is the shop it belongs to — that is the thing a
+  // reader scanning a mixed result list needs to see first.
+  if (result.product !== undefined) parts.push(result.product.businessName);
+  if (result.group !== undefined) parts.push(`${result.group.memberCount} members`);
+
+  return parts.filter((part) => part.length > 0).join(' · ');
+}
+
+/** Where a result's own page is. Typed loosely: several of these arrive with P42–P52. */
+export function resultHref(result: SearchResultCard): string {
+  switch (result.entityType) {
+    case 'business':
+      return `/biz/${result.slug}`;
+    case 'product':
+      // No product detail page exists — `HOME-*` and `BIZ-*` name none — so a
+      // product result opens its shop's catalogue, anchored at the product.
+      return `/biz/${result.slug}`;
+    case 'group':
+      return `/groups/${result.slug}`;
+    case 'event':
+      return `/events/${result.slug}`;
+    case 'people':
+      return `/people/${result.slug}`;
+  }
+}
+
+/** Results that can be pinned on the map. The rest have no coordinates. */
+export function mappable(results: readonly SearchResultView[]): readonly SearchResultView[] {
+  return results.filter((result) => result.coordinates !== null);
+}

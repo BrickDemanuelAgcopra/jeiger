@@ -1,0 +1,63 @@
+import 'server-only';
+
+/**
+ * The taxonomy, as this app reads it (`TAX-1`, `TAX-2`, feature map §3).
+ *
+ * Every route on `TaxonomyController` is `@Public()` — "feature map §3 puts the
+ * catalogue on every surface" — and every answer is identical for every
+ * visitor, which makes the whole of this file cacheable with nothing to key on.
+ *
+ * `hours`, the same profile `cachedOauthProviders` takes and for the same
+ * reason: an administrator adding a category is a deliberate act, and taking up
+ * to an hour to appear in a filter panel is not a security boundary. An
+ * administrator who wants it sooner has `updateTag`.
+ */
+
+import { cacheLife, cacheTag } from 'next/cache';
+import type { Category, CategoryKind, Topic } from '@jeiger/contracts';
+
+import { apiFetch } from '@/lib/server/api-client';
+
+export const TAXONOMY_CACHE_TAG = 'taxonomy';
+
+/**
+ * The categories of one kind, flat.
+ *
+ * Flat rather than the tree: the filter panel and the add-a-business form both
+ * want a list to pick from, and `GET /taxonomy/categories` serves the flat form
+ * by default. A page that needs the hierarchy asks for it.
+ */
+export async function categories(kind: CategoryKind): Promise<readonly Category[]> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(TAXONOMY_CACHE_TAG);
+
+  try {
+    const result = await apiFetch<Category[]>({ path: `/taxonomy/categories?kind=${kind}` });
+    return result;
+  } catch {
+    // An unreachable taxonomy means a form with no category picker, which the
+    // form renders as such. It is not worth an error page — the rest of a
+    // search still works, and `TAX-1` seeds no categories anyway, so an empty
+    // list is a state every installation starts in.
+    return [];
+  }
+}
+
+/** Category labels by id, for rendering a listing's categories. */
+export async function categoryLabels(kind: CategoryKind): Promise<ReadonlyMap<string, string>> {
+  return new Map((await categories(kind)).map((category) => [category.id, category.name]));
+}
+
+/** Every topic an event or group can be tagged with (`TAX-2`). */
+export async function topics(): Promise<readonly Topic[]> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(TAXONOMY_CACHE_TAG);
+
+  try {
+    return await apiFetch<Topic[]>({ path: '/taxonomy/topics' });
+  } catch {
+    return [];
+  }
+}

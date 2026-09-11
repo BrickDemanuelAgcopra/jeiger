@@ -1,12 +1,16 @@
 'use client';
 
 /**
- * The pieces every auth form repeats: the CSRF field, the error summary, and
- * the submit button's pending state.
+ * The pieces every form in this app repeats: the CSRF field, the error summary,
+ * the field-error lookup, and the submit button's pending state.
  *
- * Written once because the alternative is six forms each with its own idea of
- * how an error is announced — and an error a screen reader never hears is an
+ * Written once because the alternative is a dozen forms each with its own idea
+ * of how an error is announced — and an error a screen reader never hears is an
  * error the user cannot fix (WCAG 3.3.1).
+ *
+ * Lived under `components/auth/` until P29, when the review composer, the
+ * add-a-business form and the report forms all wanted the same four pieces.
+ * Nothing here was ever specific to authentication; the folder was.
  */
 
 import { useFormStatus } from 'react-dom';
