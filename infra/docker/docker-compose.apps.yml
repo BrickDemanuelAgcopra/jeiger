@@ -213,13 +213,15 @@ services:
       - '127.0.0.1:${COLYSEUS_HOST_PORT:-2567}:2567'
 
   # --- the three Next.js apps ----------------------------------------------
-  # Defined but behind the `web` profile, so `docker compose up` does not try to
-  # build images whose apps do not exist yet (apps/web, apps/business and
-  # apps/admin are TASK-001 scaffolds). P28, P33 and P31 create them; at that
-  # point drop the profile here and flip `buildable` in images.json.
+  # `web-business` and `web-admin` stay behind the `web` profile, so
+  # `docker compose up` does not try to build images whose apps do not exist yet
+  # (both are still TASK-001 scaffolds). P33 and P31 create them; at that point
+  # drop the profile and flip `buildable` in images.json, as P28 did here.
+  #
+  # `web-consumer` has no profile since P28: apps/web is a real Next.js app with
+  # `output: 'standalone'`, so the image builds and the service starts.
   web-consumer:
     <<: *hardening
-    profiles: ['web']
     image: ${IMAGE_REGISTRY:-jeiger}/web-consumer:${IMAGE_TAG:-dev}
     build:
       context: ../..

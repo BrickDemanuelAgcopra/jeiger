@@ -110,6 +110,14 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # After the build, because it reads `.next/static` — which is the point.
+      # P28's acceptance criterion is that only `NEXT_PUBLIC_*` reaches the
+      # browser, and the only way to prove that is to grep the chunks a visitor
+      # can actually download. A source-level check would miss it entirely: the
+      # leak would be a build-time substitution, not a line of code.
+      - name: Web client bundle carries nothing secret
+        run: pnpm --filter @jeiger/web test:bundle
+
   # -------------------------------------------------------------------------
   # integration — the Testcontainers suite.
   #
