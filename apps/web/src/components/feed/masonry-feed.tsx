@@ -191,8 +191,7 @@ export function MasonryFeed({
           return;
         }
         setStatus({
-          text:
-            outcome.code === 'rate_limited' ? t('likeLimitReached') : outcome.message,
+          text: outcome.code === 'rate_limited' ? t('likeLimitReached') : outcome.message,
           tone: 'error',
         });
       });

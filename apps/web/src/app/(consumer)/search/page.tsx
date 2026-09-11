@@ -75,9 +75,7 @@ export default async function SearchPage({
 
   const items: readonly SearchResultView[] = results.items.map((item) => {
     const image = images.get(item.id);
-    return image === undefined
-      ? item
-      : { ...item, imageUrl: image.url, imageSrcSet: image.srcSet };
+    return image === undefined ? item : { ...item, imageUrl: image.url, imageSrcSet: image.srcSet };
   });
 
   return (
@@ -126,9 +124,7 @@ export default async function SearchPage({
  * — which also runs in the browser, against the real thing — has one input
  * shape rather than two.
  */
-function toUrlSearchParams(
-  record: Record<string, string | string[] | undefined>,
-): URLSearchParams {
+function toUrlSearchParams(record: Record<string, string | string[] | undefined>): URLSearchParams {
   const params = new URLSearchParams();
 
   for (const [name, value] of Object.entries(record)) {

@@ -62,15 +62,9 @@ export function CollectionSettings({
 
   const [saveResult, saveAction, saving] = useActionState(updateCollection, undefined);
   const [shareResult, shareAction, sharing] = useActionState(shareCollection, undefined);
-  const [revokeResult, revokeAction, revoking] = useActionState(
-    revokeCollectionShare,
-    undefined,
-  );
+  const [revokeResult, revokeAction, revoking] = useActionState(revokeCollectionShare, undefined);
   const [inviteResult, inviteAction, inviting] = useActionState(inviteCollaborator, undefined);
-  const [followResult, followAction, following] = useActionState(
-    setCollectionFollow,
-    undefined,
-  );
+  const [followResult, followAction, following] = useActionState(setCollectionFollow, undefined);
 
   const isOwner = relation === 'owner';
   const isFollowing = followResult?.ok === true ? followResult.data.following : false;

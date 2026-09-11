@@ -210,7 +210,12 @@ export function ReviewCard({
       )}
 
       {replying ? (
-        <ReplyForm csrf={csrf} reviewId={review.id} returnTo={returnTo} onDone={() => setReplying(false)} />
+        <ReplyForm
+          csrf={csrf}
+          reviewId={review.id}
+          returnTo={returnTo}
+          onDone={() => setReplying(false)}
+        />
       ) : null}
 
       {reporting ? (

@@ -125,7 +125,14 @@ export async function BusinessHeader({
               label={t('ratingLabel')}
             />
             {business.openState === null ? null : (
-              <OpenState state={business.openState.state} label={openLabel} openWord={t('open')} closedWord={t('closed')} temporarilyWord={t('closedTemporarily')} permanentlyWord={t('closedPermanently')} />
+              <OpenState
+                state={business.openState.state}
+                label={openLabel}
+                openWord={t('open')}
+                closedWord={t('closed')}
+                temporarilyWord={t('closedTemporarily')}
+                permanentlyWord={t('closedPermanently')}
+              />
             )}
           </div>
 

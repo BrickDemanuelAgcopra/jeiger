@@ -323,7 +323,9 @@ function enums<T extends string>(
   name: string,
   allowed: readonly T[],
 ): readonly T[] | undefined {
-  const values = list(params, name)?.filter((entry): entry is T => (allowed as readonly string[]).includes(entry));
+  const values = list(params, name)?.filter((entry): entry is T =>
+    (allowed as readonly string[]).includes(entry),
+  );
   return values === undefined || values.length === 0 ? undefined : values;
 }
 
@@ -353,9 +355,7 @@ function boolean(params: URLSearchParams, name: string): boolean | undefined {
   return undefined;
 }
 
-function coordinates(
-  params: URLSearchParams,
-): { latitude: number; longitude: number } | undefined {
+function coordinates(params: URLSearchParams): { latitude: number; longitude: number } | undefined {
   const latitude = Number(params.get('lat'));
   const longitude = Number(params.get('lon'));
 

@@ -145,7 +145,12 @@ export interface ApiMedia {
   readonly label: string | null;
   readonly variants: Record<
     string,
-    { readonly width: number; readonly height: number; readonly url?: string; readonly signedUrl?: string }
+    {
+      readonly width: number;
+      readonly height: number;
+      readonly url?: string;
+      readonly signedUrl?: string;
+    }
   >;
 }
 
@@ -188,7 +193,11 @@ export async function schedule(idOrSlug: string): Promise<ApiSchedule | null> {
 /** `BIZ-3`'s catalogue, for the products grid and "View products". */
 export async function products(
   businessId: string,
-  options: { readonly limit?: number; readonly offset?: number; readonly featuredOnly?: boolean } = {},
+  options: {
+    readonly limit?: number;
+    readonly offset?: number;
+    readonly featuredOnly?: boolean;
+  } = {},
 ): Promise<{ items: readonly ApiProductSummary[]; hasMore: boolean }> {
   const params = new URLSearchParams({ businessId });
   if (options.limit !== undefined) params.set('limit', String(options.limit));

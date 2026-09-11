@@ -30,10 +30,7 @@ export default async function ClaimBusinessPage({
   const raw = query['businessId'];
   const businessId = Array.isArray(raw) ? raw[0] : raw;
 
-  const [t, signedIn] = await Promise.all([
-    getTranslations('business.claim'),
-    hasSessionCookie(),
-  ]);
+  const [t, signedIn] = await Promise.all([getTranslations('business.claim'), hasSessionCookie()]);
 
   if (businessId === undefined) notFound();
   if (!signedIn) {

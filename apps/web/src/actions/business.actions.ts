@@ -63,7 +63,8 @@ async function guard(form: FormData): Promise<ActionFailure | { token: string }>
   }
 
   const token = await accessToken();
-  if (token === undefined) return failure('Please sign in to do that.', { code: 'unauthenticated' });
+  if (token === undefined)
+    return failure('Please sign in to do that.', { code: 'unauthenticated' });
   return { token };
 }
 
@@ -116,9 +117,7 @@ export async function addBusiness(
   const longitude = optionalNumber(form, 'longitude');
   if (latitude === undefined || longitude === undefined) {
     return failure('Place a pin on the map so people can find the business.', {
-      fieldErrors: [
-        { path: 'coordinates', code: 'required', message: 'A map pin is required.' },
-      ],
+      fieldErrors: [{ path: 'coordinates', code: 'required', message: 'A map pin is required.' }],
     });
   }
 
@@ -226,7 +225,11 @@ export async function reportBusiness(
 
   const payload =
     kind === 'duplicate'
-      ? { kind, duplicateOfId: field(form, 'duplicateOfId'), ...(note === undefined ? {} : { note }) }
+      ? {
+          kind,
+          duplicateOfId: field(form, 'duplicateOfId'),
+          ...(note === undefined ? {} : { note }),
+        }
       : kind === 'fraud'
         ? { kind, reason: field(form, 'reason') }
         : {

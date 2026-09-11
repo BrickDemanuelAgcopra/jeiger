@@ -123,7 +123,8 @@ export async function ProductGrid({
                   a raw key — the `isProductActionType` posture, applied to a
                   label.
                 */}
-                {product.stockStatus === 'in_stock' || !isStockStatus(product.stockStatus) ? null : (
+                {product.stockStatus === 'in_stock' ||
+                !isStockStatus(product.stockStatus) ? null : (
                   <Badge tone="glass" size="sm">
                     {t(STOCK_KEYS[product.stockStatus])}
                   </Badge>

@@ -364,11 +364,7 @@ function hasAttribute(params: URLSearchParams, field: string, value: string): bo
   return params.getAll('attr').includes(`${field}:${value}`);
 }
 
-function toggleAttribute(
-  params: URLSearchParams,
-  field: string,
-  value: string,
-): URLSearchParams {
+function toggleAttribute(params: URLSearchParams, field: string, value: string): URLSearchParams {
   const entry = `${field}:${value}`;
   const current = params.getAll('attr');
   const next = current.includes(entry)

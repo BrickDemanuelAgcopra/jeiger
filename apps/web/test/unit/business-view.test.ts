@@ -188,15 +188,23 @@ describe('openStateLabel', () => {
 
   it('answers nothing when there is no state, no instant, or an unparseable one', () => {
     expect(openStateLabel(null, 'Europe/London', 'en-GB')).toBeUndefined();
-    expect(openStateLabel({ state: 'open', closesAt: null }, 'Europe/London', 'en-GB')).toBeUndefined();
-    expect(openStateLabel({ state: 'open', closesAt: 'soon' }, 'Europe/London', 'en-GB')).toBeUndefined();
+    expect(
+      openStateLabel({ state: 'open', closesAt: null }, 'Europe/London', 'en-GB'),
+    ).toBeUndefined();
+    expect(
+      openStateLabel({ state: 'open', closesAt: 'soon' }, 'Europe/London', 'en-GB'),
+    ).toBeUndefined();
   });
 
   it('falls back to UTC for a zone Intl does not know, rather than throwing', () => {
     // An unknown zone makes `Intl.DateTimeFormat` throw — during a server
     // render, on one listing, in production.
     expect(
-      openStateLabel({ state: 'open', closesAt: '2026-09-11T14:00:00.000Z' }, 'Mars/Olympus', 'en-GB'),
+      openStateLabel(
+        { state: 'open', closesAt: '2026-09-11T14:00:00.000Z' },
+        'Mars/Olympus',
+        'en-GB',
+      ),
     ).toBe('14:00');
   });
 

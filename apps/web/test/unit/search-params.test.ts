@@ -75,9 +75,9 @@ describe('the round trip', () => {
   it('produces a query the shared schema accepts', () => {
     // The point of the round trip: what comes out goes to `apps/api`, which
     // validates with this exact schema.
-    expect(SearchQuerySchema.safeParse(searchParamsToQuery(queryToSearchParams(FULL)).query).success).toBe(
-      true,
-    );
+    expect(
+      SearchQuerySchema.safeParse(searchParamsToQuery(queryToSearchParams(FULL)).query).success,
+    ).toBe(true);
   });
 });
 
@@ -157,9 +157,9 @@ describe('a malformed URL widens the search, and never errors', () => {
 
   it('drops a backwards date window', () => {
     const raw = 'dateFrom=2026-09-30T00:00:00.000Z&dateTo=2026-09-01T00:00:00.000Z';
-    expect(SearchQuerySchema.safeParse(searchParamsToQuery(new URLSearchParams(raw)).query).success).toBe(
-      true,
-    );
+    expect(
+      SearchQuerySchema.safeParse(searchParamsToQuery(new URLSearchParams(raw)).query).success,
+    ).toBe(true);
   });
 
   it('answers an empty query for input it cannot make sense of at all', () => {

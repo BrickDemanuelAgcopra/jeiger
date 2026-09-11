@@ -433,7 +433,9 @@ function clientConfig(url: string): ClientConfig {
 }
 
 /** The certificate `pnpm infra:up` generates, relative to this file. */
-const DEFAULT_CA_PATH = fileURLToPath(new URL('../../../../infra/local/certs/ca.crt', import.meta.url));
+const DEFAULT_CA_PATH = fileURLToPath(
+  new URL('../../../../infra/local/certs/ca.crt', import.meta.url),
+);
 
 function readCa(path: string): string | undefined {
   try {
@@ -448,7 +450,10 @@ function readCa(path: string): string | undefined {
 
 /** A stable uuid derived from a prefix, so a re-run reuses its own rows. */
 function idFor(prefix: string, kind: string): string {
-  const hash = [...`${prefix}:${kind}`].reduce((sum, char) => (sum * 31 + char.codePointAt(0)!) >>> 0, 7);
+  const hash = [...`${prefix}:${kind}`].reduce(
+    (sum, char) => (sum * 31 + char.codePointAt(0)!) >>> 0,
+    7,
+  );
   const hex = hash.toString(16).padStart(8, '0');
   return `${hex}-0000-4000-8000-${hex.repeat(2).slice(0, 12)}`;
 }

@@ -130,7 +130,10 @@ test.describe('search', () => {
     await page.goto(`/search?q=${encodeURIComponent(listing.name)}`);
 
     const result = page.getByRole('link', { name: listing.name });
-    test.skip((await result.count()) === 0, 'Nothing indexed this fixture; the indexer is not running.');
+    test.skip(
+      (await result.count()) === 0,
+      'Nothing indexed this fixture; the indexer is not running.',
+    );
 
     await expect(result.first()).toBeVisible();
   });

@@ -292,7 +292,10 @@ export function SearchMap({
           {pins.map((pin) => {
             const point = project(pin.coordinates, viewport);
             const visible =
-              point.x >= -40 && point.y >= -40 && point.x <= size.width + 40 && point.y <= size.height + 40;
+              point.x >= -40 &&
+              point.y >= -40 &&
+              point.x <= size.width + 40 &&
+              point.y <= size.height + 40;
             if (!visible) return null;
 
             const active = pin.id === activeId;

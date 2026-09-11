@@ -26,11 +26,7 @@ export interface BusinessTabsProps {
   readonly navLabel: string;
 }
 
-export function BusinessTabs({
-  basePath,
-  labels,
-  navLabel,
-}: BusinessTabsProps): React.JSX.Element {
+export function BusinessTabs({ basePath, labels, navLabel }: BusinessTabsProps): React.JSX.Element {
   const pathname = usePathname();
 
   const tabs = [

@@ -256,7 +256,9 @@ function OpenBadge({ open }: { open: BusinessOpenState }) {
     >
       <Icon name="clock" className="size-3.5" />
       {word}
-      {open.label === undefined ? null : <span className="text-foreground-subtle">{open.label}</span>}
+      {open.label === undefined ? null : (
+        <span className="text-foreground-subtle">{open.label}</span>
+      )}
     </span>
   );
 }

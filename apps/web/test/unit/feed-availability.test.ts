@@ -45,9 +45,7 @@ describe('cardAvailability', () => {
   });
 
   it('converts every action the page carries', () => {
-    const decisions = Object.fromEntries(
-      PRODUCT_CARD_ACTIONS.map((action) => [action, allow()]),
-    );
+    const decisions = Object.fromEntries(PRODUCT_CARD_ACTIONS.map((action) => [action, allow()]));
 
     expect(Object.keys(cardAvailability(decisions))).toHaveLength(PRODUCT_CARD_ACTIONS.length);
   });

@@ -48,11 +48,7 @@
 import { useCallback, useId, useRef, useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Icon, cn } from '@jeiger/ui';
-import {
-  PRODUCT_RATING_MAX,
-  REVIEW_TEXT_CEILING,
-  type ReviewEntityType,
-} from '@jeiger/contracts';
+import { PRODUCT_RATING_MAX, REVIEW_TEXT_CEILING, type ReviewEntityType } from '@jeiger/contracts';
 
 import { CSRF_FIELD, CSRF_HEADER } from '@/lib/csrf-field';
 import { readCsrfCookie } from '@/lib/client/csrf-client';

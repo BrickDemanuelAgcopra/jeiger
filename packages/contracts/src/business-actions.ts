@@ -174,7 +174,11 @@ export const BUSINESS_ACTION_DEFINITIONS = {
   // `qr_checkin` is the flag feature map §14 and `FLAG-1` both name. The
   // capability arrives with P48; the flag is what keeps the button off until it
   // does, without this table needing to know which prompt built it.
-  check_in: { action: 'check_in', requires: { kind: 'flag', flag: 'qr_checkin' }, needsAccount: true },
+  check_in: {
+    action: 'check_in',
+    requires: { kind: 'flag', flag: 'qr_checkin' },
+    needsAccount: true,
+  },
 
   // `BIZ-5`'s "Create Event here" — the venue-preselected draft. Either kind of
   // event qualifies, which is why this is `anyOf` rather than one key: a user

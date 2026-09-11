@@ -235,7 +235,11 @@ export interface ApiReviewSummary {
     readonly reviewCount: number;
     readonly displayed: boolean;
   };
-  readonly feedback: readonly { readonly kind: string; readonly key: string; readonly count: number }[];
+  readonly feedback: readonly {
+    readonly kind: string;
+    readonly key: string;
+    readonly count: number;
+  }[];
 }
 
 export const EMPTY_SUMMARY: ApiReviewSummary = {

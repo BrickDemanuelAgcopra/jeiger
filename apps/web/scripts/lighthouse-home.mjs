@@ -69,8 +69,7 @@ async function main() {
       'Largest Contentful Paint':
         result.lhr.audits['largest-contentful-paint']?.displayValue ?? '—',
       'Total Blocking Time': result.lhr.audits['total-blocking-time']?.displayValue ?? '—',
-      'Cumulative Layout Shift':
-        result.lhr.audits['cumulative-layout-shift']?.displayValue ?? '—',
+      'Cumulative Layout Shift': result.lhr.audits['cumulative-layout-shift']?.displayValue ?? '—',
       'Speed Index': result.lhr.audits['speed-index']?.displayValue ?? '—',
     };
 

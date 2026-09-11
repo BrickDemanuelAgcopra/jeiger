@@ -31,10 +31,7 @@ export interface FeedSectionsProps {
   readonly position: number;
 }
 
-export function FeedSections({
-  sections,
-  position,
-}: FeedSectionsProps): React.JSX.Element | null {
+export function FeedSections({ sections, position }: FeedSectionsProps): React.JSX.Element | null {
   const here = sections.filter((section) => section.afterPosition === position);
   if (here.length === 0) return null;
 

@@ -22,10 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AddBusinessPage(): Promise<React.JSX.Element> {
-  const [t, signedIn] = await Promise.all([
-    getTranslations('business.add'),
-    hasSessionCookie(),
-  ]);
+  const [t, signedIn] = await Promise.all([getTranslations('business.add'), hasSessionCookie()]);
 
   if (!signedIn) redirect(`/login?next=${encodeURIComponent('/biz/add')}`);
 

@@ -11,12 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchEntityType } from '@jeiger/contracts';
 
-import {
-  mappable,
-  resultHref,
-  toBusinessSummary,
-  type SearchResultView,
-} from '@/lib/search-view';
+import { mappable, resultHref, toBusinessSummary, type SearchResultView } from '@/lib/search-view';
 
 const OPTIONS = {
   formatDistance: (km: number) => `${km} km`,

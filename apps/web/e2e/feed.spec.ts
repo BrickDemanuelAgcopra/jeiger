@@ -80,9 +80,7 @@ test.describe('the masonry home feed', () => {
 
     const card = page.getByRole('article').filter({ hasText: listing.productName }).first();
 
-    await expect(
-      card.getByRole('button', { name: `Share ${listing.productName}` }),
-    ).toBeAttached();
+    await expect(card.getByRole('button', { name: `Share ${listing.productName}` })).toBeAttached();
     await expect(card.getByRole('button', { name: `Visit ${listing.name}'s site` })).toBeAttached();
     await expect(
       card.getByRole('button', { name: `More actions for ${listing.productName}` }),

@@ -61,7 +61,9 @@ test.describe('a business listing', () => {
 
     // And the same state after hydration, so the two agree.
     await page.goto(`/biz/${open.slug}`);
-    await expect(page.locator('[data-slot="open-state"], [data-state="open"]').first()).toBeVisible();
+    await expect(
+      page.locator('[data-slot="open-state"], [data-state="open"]').first(),
+    ).toBeVisible();
   });
 
   test('says "Closed" for a listing with no hours', async ({ request }) => {
@@ -151,7 +153,9 @@ test.describe('a business listing', () => {
     }
   });
 
-  test('sends a signed-out visitor to sign in for Save, rather than hiding it', async ({ page }) => {
+  test('sends a signed-out visitor to sign in for Save, rather than hiding it', async ({
+    page,
+  }) => {
     // `signin` is not a denial: the capability exists and there is no account
     // yet. Hiding it would teach somebody the feature does not exist.
     await page.goto(`/biz/${open.slug}`);
@@ -190,7 +194,9 @@ test.describe('a business listing', () => {
     // at once tells a screen-reader user nothing.
     await page.goto(`/biz/${open.slug}/photos`);
 
-    const current = page.locator('nav[aria-label="Sections of this listing"] [aria-current="page"]');
+    const current = page.locator(
+      'nav[aria-label="Sections of this listing"] [aria-current="page"]',
+    );
     await expect(current).toHaveCount(1);
     await expect(current).toHaveText('Photos');
   });

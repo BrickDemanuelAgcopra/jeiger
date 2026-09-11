@@ -24,10 +24,7 @@ import { EventBusConsumer } from '../../src/infra/event-bus/event-bus.consumer.j
 import { EventBusPublisher } from '../../src/infra/event-bus/event-bus.publisher.js';
 import { fieldsToRecord } from '../../src/infra/event-bus/event-envelope.js';
 import { redisOptionsFor } from '../../src/infra/redis/redis.factory.js';
-import type {
-  RedisDuplicableStreams,
-  RedisStreams,
-} from '../../src/infra/redis/redis.types.js';
+import type { RedisDuplicableStreams, RedisStreams } from '../../src/infra/redis/redis.types.js';
 
 const redis = new Redis(process.env['REDIS_URL'] ?? '', redisOptionsFor('streams', 'integration'));
 const streams = redis as unknown as RedisStreams;

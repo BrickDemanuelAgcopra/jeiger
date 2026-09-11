@@ -216,60 +216,60 @@ export function SearchField({
       */}
       <search className="contents">
         <form onSubmit={submit} className="flex gap-2">
-        <div className="relative flex-1">
-          <label htmlFor={inputId} className="sr-only">
-            {t('label')}
-          </label>
-          <Icon
-            name="search"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-foreground-muted"
-          />
-          <input
-            id={inputId}
-            type="search"
-            name="q"
-            value={text}
-            autoComplete="off"
-            role="combobox"
-            aria-expanded={open && suggestions.length > 0}
-            aria-controls={listId}
-            aria-autocomplete="list"
-            {...(activeId === undefined ? {} : { 'aria-activedescendant': activeId })}
-            placeholder={t('placeholder')}
-            onChange={(event) => {
-              setText(event.currentTarget.value);
-              setOpen(true);
-              setCursor(-1);
-            }}
-            onFocus={() => {
-              /*
-               * Recent searches are read here rather than on mount.
-               *
-               * `localStorage` does not exist on the server, so reading it
-               * during render would be a hydration mismatch and reading it in a
-               * mount effect would be a cascading render on every page. Focus is
-               * the event that actually needs the value, and it is also the
-               * moment the list can have changed — another tab may have
-               * searched since this page loaded.
-               */
-              setRecent(readRecent());
-              setOpen(true);
-            }}
-            onKeyDown={onKeyDown}
+          <div className="relative flex-1">
+            <label htmlFor={inputId} className="sr-only">
+              {t('label')}
+            </label>
+            <Icon
+              name="search"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-foreground-muted"
+            />
+            <input
+              id={inputId}
+              type="search"
+              name="q"
+              value={text}
+              autoComplete="off"
+              role="combobox"
+              aria-expanded={open && suggestions.length > 0}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              {...(activeId === undefined ? {} : { 'aria-activedescendant': activeId })}
+              placeholder={t('placeholder')}
+              onChange={(event) => {
+                setText(event.currentTarget.value);
+                setOpen(true);
+                setCursor(-1);
+              }}
+              onFocus={() => {
+                /*
+                 * Recent searches are read here rather than on mount.
+                 *
+                 * `localStorage` does not exist on the server, so reading it
+                 * during render would be a hydration mismatch and reading it in a
+                 * mount effect would be a cascading render on every page. Focus is
+                 * the event that actually needs the value, and it is also the
+                 * moment the list can have changed — another tab may have
+                 * searched since this page loaded.
+                 */
+                setRecent(readRecent());
+                setOpen(true);
+              }}
+              onKeyDown={onKeyDown}
+              className={cn(
+                'w-full rounded-full border border-border bg-surface py-2.5 pr-4 pl-9 text-sm',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              )}
+            />
+          </div>
+          <button
+            type="submit"
             className={cn(
-              'w-full rounded-full border border-border bg-surface py-2.5 pr-4 pl-9 text-sm',
+              'rounded-full bg-brand px-4 text-sm text-brand-foreground',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             )}
-          />
-        </div>
-        <button
-          type="submit"
-          className={cn(
-            'rounded-full bg-brand px-4 text-sm text-brand-foreground',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          )}
-        >
-          {t('submit')}
+          >
+            {t('submit')}
           </button>
         </form>
       </search>
@@ -360,10 +360,7 @@ function readRecent(): readonly string[] {
   }
 }
 
-function rememberSearch(
-  query: string,
-  onChange: (next: readonly string[]) => void,
-): void {
+function rememberSearch(query: string, onChange: (next: readonly string[]) => void): void {
   const next = [query, ...readRecent().filter((entry) => entry !== query)].slice(0, RECENT_MAX);
   onChange(next);
 

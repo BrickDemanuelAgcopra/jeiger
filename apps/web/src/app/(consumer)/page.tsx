@@ -45,7 +45,12 @@ import { FeedSections } from '@/components/feed/feed-sections';
 import { MasonryFeed } from '@/components/feed/masonry-feed';
 import { can } from '@/lib/server/can';
 import { csrfToken } from '@/lib/server/csrf';
-import { cardAvailability, FEED_DISABLED, masonryPage, SIGNED_OUT_AVAILABILITY } from '@/lib/server/feed';
+import {
+  cardAvailability,
+  FEED_DISABLED,
+  masonryPage,
+  SIGNED_OUT_AVAILABILITY,
+} from '@/lib/server/feed';
 import { hasSessionCookie } from '@/lib/server/session';
 
 export default async function HomePage(): Promise<React.JSX.Element> {

@@ -77,7 +77,8 @@ async function guard(form: FormData): Promise<ActionFailure | { token: string }>
   }
 
   const token = await accessToken();
-  if (token === undefined) return failure('Please sign in to do that.', { code: 'unauthenticated' });
+  if (token === undefined)
+    return failure('Please sign in to do that.', { code: 'unauthenticated' });
   return { token };
 }
 

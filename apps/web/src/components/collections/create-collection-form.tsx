@@ -66,7 +66,10 @@ export function CreateCollectionForm({ csrf }: CreateCollectionFormProps): React
   }
 
   return (
-    <form action={formAction} className="flex max-w-md flex-col gap-3 rounded-lg border border-border p-4">
+    <form
+      action={formAction}
+      className="flex max-w-md flex-col gap-3 rounded-lg border border-border p-4"
+    >
       <CsrfField token={csrf} />
 
       <FormError result={result} />

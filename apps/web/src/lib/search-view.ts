@@ -67,9 +67,7 @@ export function toBusinessSummary(
     category: categoryLine(result, options),
     ...(result.imageUrl === undefined ? {} : { imageUrl: result.imageUrl }),
     ...(result.imageSrcSet === undefined ? {} : { imageSrcSet: result.imageSrcSet }),
-    ...(result.distanceKm === null
-      ? {}
-      : { distance: options.formatDistance(result.distanceKm) }),
+    ...(result.distanceKm === null ? {} : { distance: options.formatDistance(result.distanceKm) }),
     // `null` is "not enough reviews to show an aggregate", which `RatingStars`
     // renders as a state of its own. Passing `undefined` instead would hide the
     // review count too, and the count is the honest number.

@@ -246,7 +246,11 @@ export function SearchResults({
 
         {loading
           ? Array.from({ length: SKELETON_COUNT }, (_, index) => (
-              <Skeleton key={`skeleton-${index}`} aria-hidden="true" className="h-20 w-full rounded-lg" />
+              <Skeleton
+                key={`skeleton-${index}`}
+                aria-hidden="true"
+                className="h-20 w-full rounded-lg"
+              />
             ))
           : null}
 
