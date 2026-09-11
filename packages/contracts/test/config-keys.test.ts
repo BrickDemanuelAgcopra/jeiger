@@ -185,7 +185,14 @@ describe('CONFIG_KEYS', () => {
     // becoming unreadable at runtime.
     expect(CONFIG_KEYS_WITHOUT_DEFAULT.toSorted()).toEqual([
       'ads.weights',
+      // P27. Which vendor answers each capability, and what a model costs.
+      // Both are purchasing decisions — the first is also a data-residency
+      // one — and a guess here would ship either as behaviour. A capability
+      // with no provider refuses rather than falling back to another vendor.
+      // (`_` sorts before `s`, so `ai.model_pricing` precedes `ai.models`.)
+      'ai.model_pricing',
       'ai.models',
+      'ai.providers',
       // P26. Feature map §28 says "country restrictions" and "currencies" and
       // names neither; which markets JEIGER may open a payout account in, and
       // which currencies it settles in, are licensing and treasury

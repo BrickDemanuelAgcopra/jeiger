@@ -46,6 +46,11 @@ import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
 import { CaseRoutingRulesSchema } from './trust.js';
+import {
+  AiCapabilitySchema,
+  AiModelPricingSchema,
+  AiProviderNameSchema,
+} from './ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
@@ -1678,6 +1683,152 @@ const aiKeys = [
     source:
       'Feature map §38 ("AI models/prompts"); a pointer at the CMS-managed prompt pack (P90), `null` until one is published',
     description: 'Version of the published prompt pack the AI module renders from.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * The AI runtime (`AI-1`) — P27
+ * ---------------------------------------------------------------------------
+ *
+ * `ai.models` and `ai.prompt_pack_version` above were catalogued by P07 with no
+ * reader. These eight are what `modules/ai` actually resolves at call time.
+ *
+ * Three of them have **no default**, and it is the same argument `ai.models`
+ * already makes: which vendor serves which capability and what a model costs
+ * are purchasing decisions, and a value guessed here would ship one as
+ * behaviour. `ConfigStore` refuses them until an administrator writes one, so
+ * on a fresh database every AI call refuses at the provider-resolution step —
+ * which is the reversible direction and is asserted by a test.
+ */
+const aiRuntimeKeys = [
+  define({
+    key: 'ai.enabled',
+    schema: z.boolean(),
+    /*
+     * **True**, and the direction is deliberate.
+     *
+     * Feature map §33's last row is "disable AI globally", which is a *switch*
+     * rather than a gate: its job is to stop everything during an incident, and
+     * a kill switch whose default is "killed" is one nobody exercises until the
+     * day they need it and discover it was already on.
+     *
+     * It is inert on a fresh deployment regardless, which is what makes the
+     * default safe rather than merely convenient: `ai_prompts` ships empty,
+     * `ai.providers` and `ai.models` have no value, and every AI feature key is
+     * behind a flag that ships off. Four gates, and this is the only one that
+     * starts open.
+     */
+    default: true,
+    scope: 'global',
+    source: 'Feature map §33 ("disable AI globally"); PRD AI-1 — ADR-034',
+    description:
+      'The global AI kill switch. False short-circuits every call in every module before any provider is reached.',
+  }),
+  define({
+    key: 'ai.providers',
+    schema: z.record(AiCapabilitySchema, AiProviderNameSchema),
+    // No default. Which vendor sees JEIGER's prompts is a purchasing and
+    // data-residency decision, and a capability with no entry refuses rather
+    // than falling back — a fallback to another vendor during an outage is that
+    // decision being made by an accident.
+    scope: 'global',
+    source:
+      'PRD AI-1 ("single AI administration"); feature map §33 ("Provider/model config") — a purchasing decision; no default',
+    description:
+      'Which provider answers each capability (chat, embed, vision, transcribe, speak). A capability with no entry is unavailable.',
+  }),
+  define({
+    key: 'ai.model_pricing',
+    schema: AiModelPricingSchema,
+    // No default: a vendor's price list, which changes without notice. A stale
+    // number here would be a cost dashboard that is confidently wrong, which is
+    // worse than one that reports zero for an unpriced model and says so.
+    scope: 'global',
+    source: 'Feature map §33 ("Usage/cost…") — a vendor price list; no default',
+    description:
+      'Cost per model id, per million tokens, in micro-units of the stated currency — the unit vendors quote in.',
+  }),
+  define({
+    key: 'ai.max_input_tokens',
+    schema: z.int().positive().max(2_000_000),
+    /*
+     * The ceiling a prompt's own `token_limit` narrows.
+     *
+     * 100 000 is roughly the largest context every current frontier model
+     * accepts, so it bounds a runaway interpolation — a template that
+     * accidentally embeds a whole review corpus — without refusing a long
+     * document somebody meant to send. It is a guardrail against a *bug*, not a
+     * cost control; the cost control is the quota.
+     */
+    default: 100_000,
+    scope: 'plan',
+    source: 'P27 prompt ("guardrails … max tokens") — no documented number; ADR-034 working default',
+    description: 'Largest rendered prompt, in estimated tokens, any AI call may send.',
+  }),
+  define({
+    key: 'ai.max_output_tokens',
+    schema: z.int().positive().max(200_000),
+    // Enough for a long-form generated description (P84) and far short of a
+    // model's maximum, so a prompt that forgets to bound itself cannot bill for
+    // an essay. A prompt may narrow it, never widen it.
+    default: 4_096,
+    scope: 'plan',
+    source: 'P27 prompt ("guardrails … max tokens") — no documented number; ADR-034 working default',
+    description: 'Most tokens any AI call may generate. A prompt may lower this and never raise it.',
+  }),
+  define({
+    key: 'ai.timeout_ms',
+    schema: z.int().min(1_000).max(600_000),
+    /*
+     * Sixty seconds. Long, and it has to be: a frontier model answering a long
+     * prompt takes tens of seconds, and a timeout below that turns a working
+     * feature into an intermittent one.
+     *
+     * It is also why `AiService.run` is documented as unsuitable for a
+     * synchronous HTTP handler without a shorter caller-side bound — an API
+     * replica holding a request open for a minute is a replica not serving
+     * anything else. P84 owns whether its generation is queued.
+     */
+    default: 60_000,
+    scope: 'global',
+    source: 'P27 prompt (provider abstraction) — no documented number; ADR-034 working default',
+    description: 'How long any single provider call may take before it is abandoned.',
+  }),
+  define({
+    key: 'ai.default_daily_limit',
+    schema: z.int().positive().max(100_000).nullable(),
+    /*
+     * `null` — no per-prompt daily ceiling unless a prompt row states one.
+     *
+     * The entitlement matrix is where an allowance belongs (`ai.assistant`,
+     * `event.ai_generate` are `can()` keys), and a second platform-wide number
+     * here would silently cap a plan somebody sold. A prompt that wants a rate
+     * limit of its own sets `ai_prompts.daily_limit`.
+     */
+    default: null,
+    scope: 'plan',
+    source:
+      'Feature map §33 ("token & daily limits") — the per-prompt column is the mechanism; this is the fallback, off by default',
+    description:
+      'Calls per account per day for a prompt that states no `daily_limit` of its own. Null means only can() bounds it.',
+  }),
+  define({
+    key: 'ai.usage_retention_days',
+    schema: z.int().min(0).max(3_650),
+    /*
+     * How long an `ai_usage_daily` row is kept. Two years: long enough for a
+     * year-on-year cost comparison, short enough that a per-account usage
+     * history is not indefinite.
+     *
+     * `0` disables the sweep and keeps rows for ever, which is a legitimate
+     * choice for a deployment whose finance team wants the whole history — and
+     * is why this is a number rather than a boolean.
+     */
+    default: 730,
+    scope: 'region',
+    source: 'Feature map §33 ("Usage/cost/errors/logs") — no period stated; ADR-034 working default',
+    description: 'How long per-account AI usage aggregates are kept before the nightly sweep removes them.',
   }),
 ] as const;
 
@@ -3553,6 +3704,7 @@ export const CONFIG_KEYS = [
   ...socialKeys,
   ...throttleKeys,
   ...aiKeys,
+  ...aiRuntimeKeys,
   ...moderationAndWeightKeys,
   ...trustKeys,
   ...billingKeys,
