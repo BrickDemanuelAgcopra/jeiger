@@ -35,6 +35,7 @@ Decisions fixed before implementation began, recorded per `docs/IMPLEMENTATION_P
 | [ADR-030](ADR-030-masonry-feed-and-drafts.md)          | A cached whole ordering, a featured ratio that is a ceiling, a draft that is not an event, a selector for `@Requires`              | Accepted |
 | [ADR-031](ADR-031-social-graph-and-messaging.md)       | A normalised friendship pair, a block that severs and never explains, an entitlement that lifts a cap, a socket that only delivers | Accepted |
 | [ADR-032](ADR-032-trust-cases-and-enforcement.md)      | One open case per entity, an audit row that is the record, a restriction at `can()` step 3, role separation by queue               | Accepted |
+| [ADR-033](ADR-033-commerce-fees-and-billing.md)        | Fees in integer basis points with the ladder as a config row, an immutable ledger whose erasure pointers are not, `SUBSCRIPTION_WRITER` rather than a second writer on `user_subscriptions`, a webhook claim before dispatch | Accepted |
 
 **Format.** Each record carries Status · Context · Decision · Consequences · References. A superseded decision keeps its file and gains a "Superseded by ADR-0NN" status line rather than being edited away.
 
