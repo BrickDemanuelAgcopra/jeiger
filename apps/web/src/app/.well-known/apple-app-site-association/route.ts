@@ -1,0 +1,94 @@
+/**
+ * `/.well-known/apple-app-site-association` — universal-link association (iOS).
+ *
+ * PDD §12: "deep links follow `jeiger://` (mobile) and `https://jeiger.app/…`
+ * (web) with universal-link association; the Play button and invitation forms
+ * resolve to the correct surface." CLAUDE.md names this file and its Android
+ * counterpart as P28's to serve.
+ *
+ * ## Why it is a route handler and not a file in `public/`
+ *
+ * Two reasons, and the second is the one that matters:
+ *
+ * 1. Apple requires it served as `application/json` with **no extension** in
+ *    the path. A static file named `apple-app-site-association` is served by
+ *    Next as `application/octet-stream`, and iOS silently ignores it — a
+ *    failure with no error anywhere.
+ * 2. The team and bundle identifiers differ per deployment. Baking a production
+ *    team id into a file in the repository would mean every environment claims
+ *    the same app, and a staging domain would open the production build.
+ *
+ * ## It is public, uncredentialed, and must stay that way
+ *
+ * Apple's CDN fetches it with no cookies and no user agent worth trusting, so
+ * `proxy.ts` excludes `/.well-known` from both the auth redirect and the
+ * matcher. A redirect here is an association that silently never happens.
+ *
+ * ## Unset identifiers answer an empty association, not a 404
+ *
+ * A 404 and an empty `details` array mean the same thing to iOS — no links are
+ * claimed — but the empty document is honest about the endpoint existing, and
+ * makes "the variable is not set" distinguishable from "the route is missing"
+ * when somebody is debugging why a link opened Safari. PRD §12 records the
+ * identifiers themselves as still open.
+ */
+
+import { NextResponse } from 'next/server';
+
+/**
+ * The paths the iOS app claims.
+ *
+ * Deliberately **not** `["*"]`. Claiming every path means the app opens for the
+ * marketing site, the privacy policy and any future page nobody thought about —
+ * and, more importantly, for the OAuth callback, which must complete in the
+ * browser that started it. The list is the set of destinations
+ * `buildDeepLinks` can produce plus the invitation short link.
+ */
+const CLAIMED_PATHS: readonly string[] = [
+  '/i/*',
+  '/events/*',
+  '/groups/*',
+  '/businesses/*',
+  '/products/*',
+  '/p/*',
+  '/games/*',
+];
+
+/** Paths the app must never claim, listed first because iOS matches in order. */
+const EXCLUDED_PATHS: readonly string[] = ['/api/*', '/.well-known/*', '/auth/*'];
+
+export function GET(): NextResponse {
+  const appId = process.env['APPLE_APP_ID'];
+
+  const details =
+    appId === undefined || appId.length === 0
+      ? []
+      : [
+          {
+            appIDs: [appId],
+            components: [
+              ...EXCLUDED_PATHS.map((path) => ({ '/': path, exclude: true })),
+              ...CLAIMED_PATHS.map((path) => ({ '/': path, comment: 'JEIGER deep link' })),
+            ],
+          },
+        ];
+
+  return NextResponse.json(
+    {
+      applinks: { details },
+      // Declared empty rather than omitted: the app handles neither today, and
+      // an absent key and an empty one are read the same way while being
+      // clearer about intent.
+      webcredentials: { apps: appId === undefined ? [] : [appId] },
+    },
+    {
+      headers: {
+        // Apple requires this exact type, extensionless path notwithstanding.
+        'Content-Type': 'application/json',
+        // Apple's CDN caches aggressively anyway; an hour keeps a corrected
+        // association from taking a day to take effect.
+        'Cache-Control': 'public, max-age=3600',
+      },
+    },
+  );
+}
