@@ -46,6 +46,7 @@ import {
 } from '../../modules/commerce/entities/commerce-ops.entity.js';
 import { TransactionRow } from '../../modules/commerce/entities/transaction.entity.js';
 import { FeeScheduleRowEntity } from '../../modules/monetization/entities/fee-schedule.entity.js';
+import { AiPromptRow, AiUsageDailyRow } from '../../modules/ai/entities/ai.entity.js';
 import { CaseRow } from '../../modules/trust/entities/case.entity.js';
 import { ReportRow } from '../../modules/trust/entities/report.entity.js';
 import { UserRestrictionRow } from '../../modules/trust/entities/user-restriction.entity.js';
@@ -218,4 +219,7 @@ export const ENTITIES = [
   PayoutRow,
   DisputeRow,
   WebhookEventRow,
+  // P27 · `AI-1`.
+  AiPromptRow,
+  AiUsageDailyRow,
 ] as const;
