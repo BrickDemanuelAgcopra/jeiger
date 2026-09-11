@@ -284,9 +284,26 @@ export const messagingEnv = {
 
 /** The ai module's provider abstraction (PDD §4). */
 export const aiEnv = {
-  AI_PROVIDER: z.enum(['anthropic', 'openai']),
+  /**
+   * The provider used for a capability `ai.providers` names none for.
+   *
+   * `google` was added by P27 alongside its adapter. It is a *fallback*, not
+   * the selection: which vendor answers which capability is `ai.providers`, a
+   * config row with no default, because it is a purchasing and data-residency
+   * decision rather than a deployment one.
+   */
+  AI_PROVIDER: z.enum(['anthropic', 'openai', 'google']),
   ANTHROPIC_API_KEY: secret().optional(),
   OPENAI_API_KEY: secret().optional(),
+  /**
+   * Gemini's key (P27).
+   *
+   * Optional like the other two, and for the reason `oauth.providers` states: a
+   * provider whose secret is not deployed resolves **unavailable** rather than
+   * broken, so a half-configured environment refuses with "no provider" instead
+   * of a 401 from a vendor.
+   */
+  GOOGLE_AI_API_KEY: secret().optional(),
   /** Model ids are a central setting, not code; this is only the fallback. */
   AI_DEFAULT_MODEL: z.string().min(1),
 } as const;
