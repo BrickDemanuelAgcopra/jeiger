@@ -545,6 +545,31 @@ describe('the inbox', () => {
     expect(page.map((view) => view.conversation.id)).toEqual([CONVERSATION]);
   });
 
+  it('names everybody in the thread, so an inbox is not a list of strangers', async () => {
+    /*
+     * `ConversationSchema` declares `participants` and the inbox returned `[]`
+     * for every row — the field was on the wire and always empty, so a client
+     * could not name a single person in its own message list and fell back to
+     * "Someone" on every conversation. P30 found it from the consumer app.
+     *
+     * One batched query for the page, the same shape `participantStates` uses.
+     */
+    const harness = build();
+    seedDirect(harness);
+    await harness.messageService.send(CONVERSATION, ALICE, { body: 'hi' }, SEND_CONTEXT);
+
+    const page = await harness.conversations.inbox(
+      ALICE,
+      { limit: 10 },
+      { includeArchived: false },
+    );
+
+    expect(page).toHaveLength(1);
+    expect(page[0]?.participants.map((row) => row.userId).toSorted()).toEqual(
+      [ALICE, BOB].toSorted(),
+    );
+  });
+
   it('falls back to PostgreSQL when the timeline is unavailable', async () => {
     // A person whose inbox will not open cannot use the product; slower and
     // correct is the right trade for a read.

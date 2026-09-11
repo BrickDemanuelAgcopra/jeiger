@@ -256,6 +256,58 @@ export async function seedListing(options: {
 }
 
 /**
+ * The id of an account registered through the form, found by its display name.
+ *
+ * ## Why not by email
+ *
+ * `users.email_encrypted` is AES-256-GCM and the only way to look an account up
+ * is `users.email_index`, a keyed blind index — computing one needs the HKDF
+ * subkey, which lives in a file this fixture has no business reading. The
+ * display name is a plain column and `freshAccount()` makes it unique per run,
+ * so it is both findable and unambiguous.
+ *
+ * ## What it is for
+ *
+ * `SOC-1`'s DM round trip needs one account to name another, and nothing in the
+ * consumer app searches for people by name — `PROF-6`'s "recommend a profile"
+ * is P2 and there is no people-search surface. So the test does what a real
+ * user would do through a link somebody sent them: arrive at `/messages?to=<id>`
+ * with an id it was given.
+ */
+export async function userIdByDisplayName(displayName: string): Promise<string> {
+  const client = await connect();
+  try {
+    const result = await client.query<{ id: string }>(
+      `SELECT id FROM users WHERE display_name = $1 LIMIT 1`,
+      [displayName],
+    );
+    const id = result.rows[0]?.id;
+    if (id === undefined) throw new Error(`No account with display name ${displayName}`);
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove the accounts a run created, by display-name prefix.
+ *
+ * `ON DELETE CASCADE` carries the sessions, tokens, credentials and profile
+ * with them. Conversations and messages are *not* cascaded — `conversations`
+ * has no user foreign key and messages live in Cassandra — so they are left
+ * behind deliberately rather than half-deleted: a fixture that reached into a
+ * second store to tidy up would be a fixture with a second way to go wrong.
+ */
+export async function cleanUpAccounts(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM users WHERE display_name LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
  * Turn a feature flag on for everybody.
  *
  * `masonry_home_v2` ships **off**, like every flag, so the home feed answers

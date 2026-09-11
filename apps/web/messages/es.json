@@ -746,7 +746,7 @@
   "profile": {
     "title": "Tu perfil",
     "sectionsLabel": "Secciones del perfil",
-    "basicsHeading": "Sobre ti",
+    "basicsHeading": "Tus datos",
     "mediaHeading": "Fotos y vídeo",
     "nav": {
       "dating": "Perfil de citas",
@@ -851,7 +851,8 @@
         "self": "tú",
         "match": "un match",
         "stranger": "alguien que no está conectado contigo"
-      }
+      },
+      "nothingYet": "Todavía no hay nada que previsualizar. Rellena tu perfil y vuelve."
     },
     "public": {
       "title": "Perfil",

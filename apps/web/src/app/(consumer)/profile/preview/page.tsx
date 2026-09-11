@@ -19,6 +19,7 @@ import { getTranslations } from 'next-intl/server';
 import { Button, CompletionMeter } from '@jeiger/ui';
 
 import { preview } from '@/lib/server/profile';
+import { hasSessionCookie } from '@/lib/server/session';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('profile.preview');
@@ -26,10 +27,35 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProfilePreviewPage(): Promise<React.JSX.Element> {
-  const [t, view] = await Promise.all([getTranslations('profile.preview'), preview()]);
+  const [t, signedIn, view] = await Promise.all([
+    getTranslations('profile.preview'),
+    hasSessionCookie(),
+    preview(),
+  ]);
 
-  if (view === null) {
+  if (!signedIn) {
     redirect(`/login?next=${encodeURIComponent('/profile/preview')}`);
+  }
+
+  /*
+   * A brand-new account has no `profiles` row — `ProfileService.preview` answers
+   * 404 until the first write creates one, while `GET /me/profile` synthesises
+   * the empty view. So "signed in but nothing to preview" is a real state and
+   * not a session problem, and sending somebody to sign in for it would bounce
+   * them straight back out again through the proxy.
+   *
+   * Recorded in PRD §12.
+   */
+  if (view === null) {
+    return (
+      <div className="flex max-w-2xl flex-col gap-4">
+        <h1 className="type-h1">{t('title')}</h1>
+        <p className="type-body-sm text-foreground-muted">{t('nothingYet')}</p>
+        <Button asChild variant="secondary" className="self-start">
+          <Link href="/profile">{t('backToProfile')}</Link>
+        </Button>
+      </div>
+    );
   }
 
   return (

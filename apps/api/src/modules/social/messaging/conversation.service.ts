@@ -295,6 +295,11 @@ export class ConversationService {
    * Cassandra for the order, PostgreSQL for the rows, and the participant row
    * decides what is shown. Conversations the person has left are dropped after
    * hydration — see the header.
+   *
+   * Participants are included, in one batched query. They were not, and the
+   * consequence was not subtle: `ConversationSchema` declares the field, every
+   * client reads it, and it was always `[]` — so an inbox could not name a
+   * single person in it.
    */
   async inbox(
     userId: string,
@@ -304,9 +309,19 @@ export class ConversationService {
     const ids = await this.orderedConversationIds(userId, page);
     if (ids.length === 0) return [];
 
-    const [rows, states] = await Promise.all([
+    const [rows, states, participants] = await Promise.all([
       this.store.hydrate(ids),
       this.store.participantStates(ids, userId),
+      /*
+       * Everyone in each thread, in one query.
+       *
+       * This used to be `participants: []` on every row — the field was on the
+       * wire and always empty, so a client could not name anybody in its own
+       * inbox and fell back to "Someone" for every conversation. One batched
+       * `IN (…)` is the same shape `participantStates` above already uses, so
+       * it costs one query for the page rather than one per row.
+       */
+      this.store.participantsOfEach(ids),
     ]);
 
     const views: ConversationView[] = [];
@@ -325,7 +340,12 @@ export class ConversationService {
        */
       // eslint-disable-next-line no-await-in-loop
       const unreadCount = await this.unreadFor(conversation, self);
-      views.push({ conversation, participants: [], self, unreadCount });
+      views.push({
+        conversation,
+        participants: participants.get(id) ?? [],
+        self,
+        unreadCount,
+      });
     }
     return views;
   }

@@ -48,6 +48,15 @@ const ROUTES = [
   '/verify-email',
   '/password/forgot',
   '/password/reset',
+  // P30: the emailed-link pages and the two placeholders. Every one is reached
+  // by somebody following a link from outside the app, which is exactly where a
+  // policy violation would be least likely to be noticed.
+  '/auth/verify-email/example-token-value-0123456789',
+  '/auth/reset-password/example-token-value-0123456789',
+  '/account/restore/example-token-value-0123456789',
+  '/account/email/example-token-value-0123456789',
+  '/i/11111111-2222-4333-8444-555555555555',
+  '/play/11111111-2222-4333-8444-555555555555',
   // A 404 still renders a full document, with the same scripts and the same
   // policy, and is the page most likely to be forgotten.
   '/this-route-does-not-exist',

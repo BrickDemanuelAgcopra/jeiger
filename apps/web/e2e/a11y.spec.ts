@@ -68,6 +68,19 @@ const PAGES = [
   ['/', 'home feed'],
   ['/search', 'search'],
   ['/search?q=tea&openNow=true', 'search with filters'],
+  /*
+   * P30's pages that need no seeded data.
+   *
+   * The four emailed-link pages render a form around a token they do not
+   * validate, so an obviously fake one is enough — and is what somebody with an
+   * expired link sees. The two placeholders render for any id.
+   */
+  ['/auth/verify-email/example-token-value-0123456789', 'verify email by path'],
+  ['/auth/reset-password/example-token-value-0123456789', 'reset password by path'],
+  ['/account/restore/example-token-value-0123456789', 'restore account'],
+  ['/account/email/example-token-value-0123456789', 'confirm email change'],
+  ['/i/11111111-2222-4333-8444-555555555555', 'invitation placeholder'],
+  ['/play/11111111-2222-4333-8444-555555555555', 'play placeholder'],
 ] as const;
 
 /** WCAG 2.1 A and AA. Not `best-practice` — see the header. */

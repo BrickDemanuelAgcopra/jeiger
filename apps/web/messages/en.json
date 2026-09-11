@@ -746,7 +746,7 @@
   "profile": {
     "title": "Your profile",
     "sectionsLabel": "Profile sections",
-    "basicsHeading": "About you",
+    "basicsHeading": "Your details",
     "mediaHeading": "Photos and video",
     "nav": {
       "dating": "Dating profile",
@@ -851,7 +851,8 @@
         "self": "you",
         "match": "a match",
         "stranger": "somebody who is not connected to you"
-      }
+      },
+      "nothingYet": "There is nothing to preview yet. Fill in your profile and come back."
     },
     "public": {
       "title": "Profile",

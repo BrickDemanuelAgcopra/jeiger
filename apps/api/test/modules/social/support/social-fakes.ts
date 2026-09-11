@@ -518,6 +518,18 @@ export class FakeConversationStore {
     );
   }
 
+  /** The batched `participantsOf`, which is what lets an inbox name people. */
+  async participantsOfEach(
+    ids: readonly string[],
+  ): Promise<Map<string, ConversationParticipantRow[]>> {
+    const byConversation = new Map<string, ConversationParticipantRow[]>();
+    for (const id of ids) {
+      const rows = this.participants.filter((row) => row.conversationId === id);
+      if (rows.length > 0) byConversation.set(id, rows);
+    }
+    return byConversation;
+  }
+
   async conversationIdsFor(userId: string): Promise<string[]> {
     return this.participants
       .filter((row) => row.userId === userId && row.leftAt === null)

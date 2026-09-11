@@ -307,6 +307,33 @@ export class ConversationStore {
   }
 
   /**
+   * Everyone in each of several conversations, in one query.
+   *
+   * The batched form of `participantsOf`, and the reason the inbox can name
+   * anybody: a page of conversations is a page of `IN (…)`, not one query per
+   * row. Ordered by `joined_at` so a thread's participants read the same way
+   * here as they do from the single-conversation view.
+   */
+  async participantsOfEach(
+    ids: readonly string[],
+  ): Promise<Map<string, ConversationParticipantRow[]>> {
+    if (ids.length === 0) return new Map();
+
+    const rows = await this.participants.find({
+      where: { conversationId: In([...ids]) },
+      order: { joinedAt: 'ASC' },
+    });
+
+    const byConversation = new Map<string, ConversationParticipantRow[]>();
+    for (const row of rows) {
+      const existing = byConversation.get(row.conversationId);
+      if (existing === undefined) byConversation.set(row.conversationId, [row]);
+      else existing.push(row);
+    }
+    return byConversation;
+  }
+
+  /**
    * Every conversation this person is still in, newest activity first.
    *
    * The PostgreSQL fallback for the inbox, used when the Cassandra timeline is
