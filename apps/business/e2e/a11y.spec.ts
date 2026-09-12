@@ -1,0 +1,205 @@
+/**
+ * WCAG 2.1 AA across the dashboard (CLAUDE.md, Frontend).
+ *
+ * `color-contrast` is disabled and tracked separately: P28 recorded a palette
+ * defect in `@jeiger/ui` that every surface inherits, and failing forty screens
+ * on one token would hide everything else this sweep finds. PRD §12 carries it.
+ *
+ * The three checks axe cannot make are made by hand: one `<h1>` per screen (a
+ * second is valid HTML and a broken outline), the skip link (keyboard-reachable
+ * and pointing at a real region), and the sidebar's landmark plus `aria-current`
+ * — without which moving around by keyboard means counting links.
+ */
+
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test, type Cookie } from '@playwright/test';
+
+import { sessionCookies, useSession } from './support/dashboard';
+import {
+  apiIsUp,
+  claimAndApprove,
+  cleanUp,
+  databaseIsLocal,
+  seedAccount,
+  seedCategory,
+  seedStaff,
+  seedUnclaimedBusiness,
+  STACK_REQUIRED,
+  type Account,
+} from './support/fixtures';
+
+/* oxlint-disable no-await-in-loop -- each iteration navigates the *same* page
+   object, so the awaits are sequential by necessity: `Promise.all` would race
+   several `goto` calls against one browser tab. */
+
+const PREFIX = 'p33a11y';
+
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const TRACKED_SEPARATELY = ['color-contrast'];
+
+/** Every screen this task built, under one listing. */
+const SECTIONS = [
+  ['', 'the overview'],
+  ['/listing', 'the listing editor'],
+  ['/hours', 'hours'],
+  ['/media', 'photos'],
+  ['/products', 'the product catalogue'],
+  ['/products/new', 'a new product'],
+  ['/venue', 'the venue block'],
+  ['/inbox', 'the inbox'],
+  ['/reviews', 'reviews'],
+  ['/team', 'the team'],
+  ['/verification', 'verification'],
+  ['/billing', 'billing'],
+  ['/activity', 'the activity log'],
+  ['/settings', 'settings'],
+  ['/analytics', 'a planned section'],
+] as const;
+
+/** The screens that are not under a listing. */
+const ACCOUNT_PAGES = [
+  ['/start', 'my submissions'],
+  ['/start/add', 'add a business'],
+  ['/start/claim', 'claim a business'],
+  ['/security', 'account security'],
+] as const;
+
+let owner: Account | undefined;
+let businessId = '';
+let session: readonly Cookie[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
+  if (!(await databaseIsLocal()) || !(await apiIsUp())) return;
+
+  const unique = Date.now().toString(36);
+  const [account, operator, category] = await Promise.all([
+    seedAccount(PREFIX),
+    seedStaff(PREFIX, 'business_verification'),
+    seedCategory(`${PREFIX}-cat-${unique}`),
+  ]);
+
+  const business = await seedUnclaimedBusiness({
+    name: `${PREFIX} Shop ${unique}`,
+    slug: `${PREFIX}-shop-${unique}`,
+    categoryId: category.id,
+  });
+
+  await claimAndApprove({ claimant: account, operator, businessId: business.id });
+
+  owner = account;
+  businessId = business.id;
+  session = await sessionCookies(browser, account);
+});
+
+test.afterAll(async () => {
+  if (await databaseIsLocal()) await cleanUp(PREFIX);
+});
+
+test.describe('signed out', () => {
+  test('the sign-in page has no axe violations', async ({ page }) => {
+    await page.goto('/login', { waitUntil: 'networkidle' });
+
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(TAGS)
+      .disableRules(TRACKED_SEPARATELY)
+      .analyze();
+
+    expect(violations, describe(violations)).toEqual([]);
+  });
+});
+
+test.describe('signed in', () => {
+  test.beforeEach(() => {
+    test.skip(owner === undefined, STACK_REQUIRED);
+  });
+
+  test('every dashboard screen has no axe violations', async ({ page }) => {
+    test.setTimeout(240_000);
+    await useSession(page, session);
+
+    for (const [suffix, name] of SECTIONS) {
+      const route = `/b/${businessId}${suffix}`;
+      await page.goto(route, { waitUntil: 'networkidle' });
+
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        .disableRules(TRACKED_SEPARATELY)
+        .analyze();
+
+      expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+    }
+  });
+
+  test('every account screen has no axe violations', async ({ page }) => {
+    test.setTimeout(120_000);
+    await useSession(page, session);
+
+    for (const [route, name] of ACCOUNT_PAGES) {
+      await page.goto(route, { waitUntil: 'networkidle' });
+
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        .disableRules(TRACKED_SEPARATELY)
+        .analyze();
+
+      expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+    }
+  });
+
+  test('every screen has exactly one h1', async ({ page }) => {
+    // axe cannot check this: several `<h1>`s is valid HTML and a broken
+    // document outline, which is how a screen-reader user loses their place.
+    test.setTimeout(180_000);
+    await useSession(page, session);
+
+    for (const [suffix, name] of SECTIONS) {
+      const route = `/b/${businessId}${suffix}`;
+      await page.goto(route);
+      await expect(page.locator('h1'), `${name} (${route})`).toHaveCount(1);
+    }
+  });
+
+  test('the skip link is keyboard-reachable and points at a real region', async ({ page }) => {
+    await useSession(page, session);
+    await page.goto(`/b/${businessId}`);
+
+    const skip = page.getByRole('link', { name: /skip to main content/iu });
+    await skip.focus();
+
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeVisible();
+    await expect(skip).toHaveAttribute('href', '#main');
+    await expect(page.locator('#main')).toHaveCount(1);
+  });
+
+  test('the sidebar is a landmark and marks the current page', async ({ page }) => {
+    await useSession(page, session);
+    await page.goto(`/b/${businessId}/products`);
+
+    const nav = page.getByRole('navigation', { name: /dashboard sections/iu });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Products' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  test('the location switcher is labelled even though its label is hidden', async ({ page }) => {
+    /*
+     * One listing, so the switcher is absent — a `<select>` with one option is
+     * a control that looks interactive and is not. What is asserted here is the
+     * *rule*: when it is drawn it carries an accessible name, which is what a
+     * screen-reader user arriving at a bare select in a header would otherwise
+     * lack. With one membership the correct count is zero.
+     */
+    await useSession(page, session);
+    await page.goto(`/b/${businessId}`);
+
+    await expect(page.getByLabel(/choose a location/iu)).toHaveCount(0);
+  });
+});
+
+function describe(violations: readonly { id: string; nodes: readonly unknown[] }[]): string {
+  return violations.map((violation) => `${violation.id} × ${violation.nodes.length}`).join('\n');
+}

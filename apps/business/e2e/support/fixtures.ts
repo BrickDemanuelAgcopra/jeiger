@@ -1,0 +1,577 @@
+/**
+ * What the browser specs need in the database before they start.
+ *
+ * P31/P32's fixtures adapted for the dashboard. Two rules carry over unchanged
+ * and both are CLAUDE.md's:
+ *
+ * - **Never against a non-local database.** `databaseIsLocal` checks the
+ *   hostname *and* opens a connection, and the specs skip with the exact
+ *   commands rather than failing when it is not there. A criterion that
+ *   silently passed without an API would be worse than one that says it did not
+ *   run.
+ * - **Through the real routes wherever it matters.** A claim goes through
+ *   `POST /businesses/submissions` so the duplicate engine runs at intake, and
+ *   the approval goes through `/admin/business-submissions/:id` so the grant and
+ *   the `owner_user_id` are written by the code that is supposed to write them.
+ *   SQL is used only for the two things a link in an email would otherwise be
+ *   needed for — verifying an address and verifying a submission — because
+ *   reading `notification_log` is two systems away from what these specs assert.
+ *
+ * ## The display name is the handle
+ *
+ * An account's address is encrypted behind a keyed blind index, so a fixture
+ * cannot look one up by email. `freshAccount` therefore builds a display name
+ * from the **whole** unique suffix — P32 used six characters of a base-36
+ * millisecond clock, which changes every 1.3 seconds, and two accounts seeded in
+ * one second shared it. `onlyAccountNamed` refuses an ambiguous match rather
+ * than taking the first row.
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Redis } from 'ioredis';
+import { Client, type ClientConfig } from 'pg';
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', 'postgres', 'db']);
+
+const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
+const API_BASE = `${API_URL}/api/v1`;
+
+export const STACK_REQUIRED =
+  'These specs need the local stack and a running API. Start them with:\n' +
+  '  pnpm infra:up\n' +
+  '  pnpm --filter api db:migrate && pnpm --filter api db:seed\n' +
+  '  pnpm --filter api start\n' +
+  'and set DATABASE_URL (see apps/api/.env.example).';
+
+export interface Account {
+  readonly userId: string;
+  readonly email: string;
+  readonly password: string;
+  readonly displayName: string;
+}
+
+export async function apiIsUp(): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_BASE}/health/ready`, { signal: AbortSignal.timeout(3_000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function databaseIsLocal(): Promise<boolean> {
+  const url = process.env['DATABASE_URL'];
+  if (url === undefined || url.length === 0) return false;
+
+  try {
+    if (!LOCAL_HOSTS.has(new URL(url).hostname)) return false;
+  } catch {
+    return false;
+  }
+
+  let client: Client;
+  try {
+    client = new Client(clientConfig(url));
+  } catch {
+    return false;
+  }
+
+  try {
+    await client.connect();
+    await client.query('SELECT 1');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
+export function freshAccount(prefix: string): {
+  email: string;
+  password: string;
+  displayName: string;
+} {
+  const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    email: `${prefix}-${unique}@example.test`,
+    password: `Jeiger-P33-${unique}-Aa1!`,
+    displayName: `${prefix} ${unique}`,
+  };
+}
+
+/** A registered, verified account with no role anywhere. */
+export async function seedAccount(prefix: string): Promise<Account> {
+  const account = freshAccount(prefix);
+
+  const response = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: account.email,
+      password: account.password,
+      displayName: account.displayName,
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`Could not register ${account.email}: ${response.status}`);
+
+  const client = await connect();
+  let userId: string;
+  try {
+    userId = await onlyAccountNamed(client, account.displayName);
+    /*
+     * Verified by SQL, because `POST /auth/login` refuses an unverified account
+     * and redeeming the link would mean reading it out of `notification_log`.
+     */
+    await client.query(`UPDATE users SET email_verified_at = now() WHERE id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+
+  return { ...account, userId };
+}
+
+/** The same, plus one internal role — for the operator who approves a claim. */
+export async function seedStaff(prefix: string, role: string): Promise<Account> {
+  const account = await seedAccount(prefix);
+
+  const client = await connect();
+  try {
+    // `roles` is upserted from the catalogue on every deploy, so the row is
+    // already there and this only references it.
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, NULL FROM roles WHERE key = $2`,
+      [account.userId, role],
+    );
+  } finally {
+    await client.end();
+  }
+
+  await redisDel([`rbac:v1:${account.userId}`]);
+  return account;
+}
+
+/** Grant a business-scoped role. How the Billing Only spec gets its subject. */
+export async function grantBusinessRole(options: {
+  readonly userId: string;
+  readonly businessId: string;
+  readonly role: string;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO user_roles (user_id, role_id, scope_id)
+       SELECT $1, id, $2 FROM roles WHERE key = $3`,
+      [options.userId, options.businessId, options.role],
+    );
+  } finally {
+    await client.end();
+  }
+
+  await redisDel([`rbac:v1:${options.userId}`]);
+}
+
+/** A business category, so a listing has something to be filed under. */
+export async function seedCategory(slug: string): Promise<{ id: string }> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO categories (kind, parent_id, name, slug, status)
+       VALUES ('business', NULL, $1, $1, 'active')
+       RETURNING id`,
+      [slug],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error(`Could not seed category ${slug}`);
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A published, unclaimed listing — the thing the claim spec claims.
+ *
+ * By SQL rather than through the `add` queue, because the spec is about the
+ * *claim* and an `add` would need its own approval first. The pin is a real
+ * London coordinate: `validateBusinessCoordinates` refuses `(0, 0)`.
+ */
+export async function seedUnclaimedBusiness(options: {
+  readonly name: string;
+  readonly slug: string;
+  readonly categoryId: string;
+}): Promise<{ id: string }> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO businesses (name, slug, status, address_json, geom, timezone)
+       VALUES ($1, $2, 'published',
+               '{"line1":"1 High Street","locality":"London","country":"GB"}'::jsonb,
+               ST_SetSRID(ST_MakePoint(-0.0785, 51.5265), 4326),
+               'Europe/London')
+       RETURNING id`,
+      [options.name, options.slug],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error(`Could not seed business ${options.slug}`);
+
+    await client.query(
+      `INSERT INTO business_categories (business_id, category_id, is_primary)
+       VALUES ($1, $2, true)`,
+      [id, options.categoryId],
+    );
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Grant a capability on an audience's **default** plan, and bust the cache.
+ *
+ * `entitlements` ships empty — `insertPlanDefaults` seeds the fourteen plans
+ * and not one cell of the matrix, because feature map §29's mapping is a
+ * product decision rather than a default. So on a fresh database *every*
+ * `@Requires()` denies with `reason: 'plan'`, which is the pipeline working and
+ * is also why the venue half of the first criterion needs this.
+ *
+ * The default plan is the audience's free tier, held without a subscription —
+ * which is what a business that has just claimed a listing has.
+ */
+export async function grantEntitlementOnDefaultPlan(options: {
+  readonly audience: string;
+  readonly featureKey: string;
+  /** `true` for a boolean key; a number for a `limit`. */
+  readonly value: unknown;
+  readonly userId: string;
+}): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       SELECT id, $2, $3::jsonb FROM plans WHERE audience = $1 AND is_default
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [options.audience, options.featureKey, JSON.stringify(options.value)],
+    );
+  } finally {
+    await client.end();
+  }
+
+  /*
+   * `EntitlementMatrixService` caches the whole resolved matrix per account and
+   * its own `del` **is** the invalidation. A fixture that wrote rows and walked
+   * away would leave the spec's first call answering from a snapshot taken
+   * before the grant existed — a failure that passes on a re-run, which is the
+   * kind this suite must not have.
+   */
+  await redisDel([`entitlement:v1:${options.userId}`]);
+}
+
+/*
+ * There is deliberately no "make this category venue-eligible" fixture.
+ *
+ * `category_feature_eligibility` ships empty and `evaluateCategoryEligibility`
+ * returns **eligible** when no rule names a key — so every category is already
+ * venue-capable on a fresh database. Writing an `enabled` row for one category
+ * would make the key *governed*, and `evaluateCategoryEligibility`'s third
+ * semantic then refuses a caller with no category at all. The first draft of
+ * this file did exactly that, and it turned a passing venue write into a
+ * `reason: 'mode'` denial — the registry working correctly against a fixture
+ * that had misunderstood it.
+ */
+
+/** Remove the accounts and listings a run created, by name prefix. */
+export async function cleanUp(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM businesses WHERE name LIKE $1`, [`${prefix}%`]);
+    /*
+     * `ON DELETE CASCADE` carries sessions, tokens, credentials and grants.
+     * `admin_audit` rows are **not** removed and must not be: the table is
+     * append-only by database trigger, so a fixture that tried would fail — and
+     * a suite able to delete audit rows would be the one thing this platform's
+     * audit log must not have.
+     */
+    await client.query(`DELETE FROM users WHERE display_name LIKE $1`, [`${prefix}%`]);
+    await client.query(`DELETE FROM categories WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/* ------------------------------------------------------------- API access */
+
+const tokens = new Map<string, string>();
+
+/**
+ * One access token per account, per run.
+ *
+ * `POST /auth/login` is in the `auth` throttle bucket — twenty a minute per
+ * address — and each attempt costs an Argon2id hash. Signing in inside a poll
+ * trips that within seconds and fails the spec with a 429 that looks like a
+ * broken login. Caching is safe: an access token carries identity and
+ * deliberately nothing that goes stale.
+ */
+export async function accessTokenFor(account: Account): Promise<string> {
+  const cached = tokens.get(account.email);
+  if (cached !== undefined) return cached;
+
+  const response = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: account.email, password: account.password }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`Could not sign ${account.email} in: ${response.status}`);
+
+  const payload = (await response.json()) as { tokens?: { accessToken?: string } };
+  const token = payload.tokens?.accessToken;
+  if (token === undefined) throw new Error('Login answered no access token.');
+
+  tokens.set(account.email, token);
+  return token;
+}
+
+/** A call to the API as one account. */
+export async function apiAs(
+  account: Account,
+  path: string,
+  init: { method?: string; body?: unknown; idempotencyKey?: string } = {},
+): Promise<Response> {
+  const token = await accessTokenFor(account);
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (init.idempotencyKey !== undefined) headers['Idempotency-Key'] = init.idempotencyKey;
+
+  return fetch(`${API_BASE}${path}`, {
+    method: init.method ?? 'GET',
+    headers,
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    signal: AbortSignal.timeout(60_000),
+  });
+}
+
+/**
+ * A call with **no** session at all.
+ *
+ * The half of the first criterion that matters: "it saved" and "a visitor can
+ * see it" are different facts, and only an unauthenticated read proves the
+ * second.
+ */
+export async function apiPublic(path: string): Promise<Response> {
+  return fetch(`${API_BASE}${path}`, { signal: AbortSignal.timeout(30_000) });
+}
+
+/**
+ * Drop the masonry's cached ordering.
+ *
+ * `MasonryService` caches a page's order in Redis under `masonry_order:*` for
+ * the life of the seed window, so a product published a moment ago would not
+ * appear until the entry expired. That is correct in production — the feed is
+ * deliberately stable within a window — and it is exactly what would make the
+ * first acceptance criterion fail on a fast machine and pass on a slow one.
+ */
+export async function bustMasonryOrder(): Promise<void> {
+  const url = process.env['REDIS_URL'];
+  if (url === undefined || url.length === 0) return;
+
+  const redis = new Redis(url, { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    /*
+     * `SCAN` rather than `KEYS`: this runs against a developer's own Redis and
+     * `KEYS` on a large one blocks the server. The loop is sequential by
+     * definition — each cursor comes from the previous reply — which is the
+     * case `no-await-in-loop` cannot apply to.
+     */
+    // oxlint-disable-next-line no-await-in-loop -- the cursor is the previous reply
+    for (let cursor = '0'; ; ) {
+      // eslint-disable-next-line no-await-in-loop -- see above
+      const [next, keys] = await redis.scan(cursor, 'MATCH', 'masonry_order:*', 'COUNT', 200);
+      // eslint-disable-next-line no-await-in-loop -- see above
+      if (keys.length > 0) await redis.del(...keys);
+      if (next === '0') break;
+      cursor = next;
+    }
+  } catch {
+    // The spec polls, so an un-bustable cache means it waits rather than fails.
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/**
+ * Turn a feature flag on for the run, and put it back afterwards.
+ *
+ * `feature_flags` rows are seeded **off** — `insertFlagDefaults` does that
+ * deliberately, so a new capability ships dark — and `masonry_home_v2` is the
+ * one the consumer feed is behind. `GET /feed/masonry` answers
+ * `403 { reason: 'flag' }` until an administrator enables it, which is the
+ * pipeline working; the first acceptance criterion needs it on, so the fixture
+ * does what the Super Admin console's toggle does.
+ *
+ * `FlagsService` caches per key, and its own `del` is the invalidation.
+ */
+export async function setFlagState(key: string, state: 'enabled' | 'disabled'): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE feature_flags SET state = $2 WHERE key = $1`, [key, state]);
+  } finally {
+    await client.end();
+  }
+
+  await redisDel([`flags:v1:${key}`]);
+}
+
+/**
+ * A one-pixel PNG, for a spec that needs a product to have a photo.
+ *
+ * Real bytes, because the pipeline reads the **magic bytes** rather than the
+ * filename — a text file renamed `.png` is refused, which is the point. Driven
+ * through the dashboard's own file input with `setInputFiles`, so the upload
+ * path under test is the one that ships.
+ *
+ * A product needs one: the masonry query is `array_length(images, 1) >= 1`, so
+ * a product with no photo is a product the feed never shows.
+ */
+export const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+/* ------------------------------------------------------------------- claim */
+
+/**
+ * A claim, submitted and approved — the first half of the first criterion.
+ *
+ * Both steps through the real routes: the submission so the duplicate engine
+ * runs at intake, the decision so the `business.owner` grant and
+ * `owner_user_id` are written in the transaction that is supposed to write
+ * them. Only the email verification is SQL, because the token exists in an
+ * email and nowhere else by design.
+ */
+export async function claimAndApprove(options: {
+  readonly claimant: Account;
+  readonly operator: Account;
+  readonly businessId: string;
+}): Promise<void> {
+  const submitted = await apiAs(options.claimant, '/businesses/submissions', {
+    method: 'POST',
+    idempotencyKey: `p33-claim-${Date.now().toString(36)}`,
+    body: {
+      kind: 'claim',
+      payload: {
+        businessId: options.businessId,
+        contactEmail: options.claimant.email,
+        evidenceMediaIds: [],
+        statement: 'This is our shop.',
+      },
+    },
+  });
+  if (!submitted.ok) {
+    throw new Error(`Claim refused: ${submitted.status} ${await submitted.text()}`);
+  }
+  const submission = (await submitted.json()) as { id: string };
+
+  const client = await connect();
+  try {
+    await client.query(`UPDATE business_submissions SET email_verified_at = now() WHERE id = $1`, [
+      submission.id,
+    ]);
+  } finally {
+    await client.end();
+  }
+
+  const decided = await apiAs(
+    options.operator,
+    `/admin/business-submissions/${submission.id}/decision`,
+    { method: 'POST', body: { status: 'approved' } },
+  );
+  if (!decided.ok) {
+    throw new Error(`Approval refused: ${decided.status} ${await decided.text()}`);
+  }
+
+  // The grant is new, and `RbacService` caches for sixty seconds.
+  await redisDel([`rbac:v1:${options.claimant.userId}`]);
+}
+
+/* ------------------------------------------------------------------ plumbing */
+
+async function connect(): Promise<Client> {
+  const url = process.env['DATABASE_URL'] ?? '';
+  const client = new Client(clientConfig(url));
+  await client.connect();
+  return client;
+}
+
+/**
+ * The local database speaks TLS, and `sslmode=verify-full` needs the CA.
+ *
+ * `pnpm infra:up` generates one under `infra/local/certs`, and `pg` will not
+ * read a `sslmode` from a connection string — it wants an `ssl` object. Taking
+ * the URL apart into host/port/user/password (the first version of this file)
+ * silently dropped TLS entirely, and the whole suite skipped with
+ * `pg_hba.conf rejects connection … no encryption`, which reads as "no local
+ * database" rather than "the wrong client options".
+ *
+ * No CA is a legitimate configuration — a managed database whose CA the system
+ * already trusts needs none — so that case falls back to the URL's own mode.
+ */
+function clientConfig(url: string): ClientConfig {
+  const ca = readCa(process.env['DATABASE_SSL_CA_PATH'] ?? DEFAULT_CA_PATH);
+  if (ca === undefined) return { connectionString: url };
+
+  const withoutMode = new URL(url);
+  withoutMode.searchParams.delete('sslmode');
+
+  return { connectionString: withoutMode.toString(), ssl: { ca, rejectUnauthorized: true } };
+}
+
+/** The certificate `pnpm infra:up` generates, relative to this file. */
+const DEFAULT_CA_PATH = fileURLToPath(
+  new URL('../../../../infra/local/certs/ca.crt', import.meta.url),
+);
+
+function readCa(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+async function onlyAccountNamed(client: Client, displayName: string): Promise<string> {
+  const found = await client.query<{ id: string }>(
+    `SELECT id FROM users WHERE display_name = $1`,
+    [displayName],
+  );
+  /*
+   * Not `LIMIT 1`. P31's seeder took the first row and P32 found out why that
+   * was wrong: two accounts sharing a display name meant everything downstream
+   * was asserted against the wrong person, and the spec failed somewhere else
+   * entirely.
+   */
+  if (found.rows.length !== 1) {
+    throw new Error(`Expected exactly one account named "${displayName}", found ${found.rows.length}.`);
+  }
+  return found.rows[0]?.id ?? '';
+}
+
+async function redisDel(keys: readonly string[]): Promise<void> {
+  const url = process.env['REDIS_URL'];
+  if (url === undefined || url.length === 0) return;
+
+  const redis = new Redis(url, { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    await redis.del(...keys);
+  } catch {
+    // A cache that could not be busted means a spec waits out the sixty-second
+    // TTL rather than failing, which `expect.poll` already allows for.
+  } finally {
+    redis.disconnect();
+  }
+}
