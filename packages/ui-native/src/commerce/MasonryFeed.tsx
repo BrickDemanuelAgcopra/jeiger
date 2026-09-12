@@ -1,7 +1,7 @@
 import type { FeedProduct } from '@jeiger/contracts';
 import { FlashList } from '@shopify/flash-list';
 import type { ReactElement } from 'react';
-import { useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
 import { ProductCard, type ProductCardProps } from './ProductCard';
@@ -81,7 +81,14 @@ export function MasonryFeed({
       onEndReachedThreshold={0.6}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ padding: inset }}
-      style={style}
+      /*
+       * Flattened, not passed through: FlashList types its `style` as a bare
+       * `ViewStyle`, which is narrower than the `StyleProp<ViewStyle>` every
+       * other React Native component takes — so an array of styles, or the
+       * `cond && styles.x` a caller naturally writes, would not type-check at
+       * the call site of a *shared* component. `flatten` is the boundary.
+       */
+      style={StyleSheet.flatten(style)}
       renderItem={({ item }) => (
         <ProductCard
           product={item}
