@@ -1,0 +1,357 @@
+#!/usr/bin/env bash
+# Harden one Contabo VPS before k3s touches it. Run as root, once per host, and
+# again whenever this file changes — every step checks its own end state first.
+#
+#   ADMIN_USER=jeiger \
+#   ADMIN_SSH_KEY="ssh-ed25519 AAAA... ops@laptop" \
+#   ADMIN_SSH_CIDR=203.0.113.4/32 \
+#   PRIVATE_CIDR=10.0.0.0/24 \
+#   sudo -E ./01-harden-vps.sh
+#
+# What it does, in the order it does it:
+#
+#   1. A non-root sudo user with your key in authorized_keys.
+#   2. SSH: keys only, no root login, no keyboard-interactive.
+#   3. fail2ban, with an sshd jail.
+#   4. unattended-upgrades, without automatic reboots.
+#   5. UFW: 80 and 443 from anywhere, SSH from ADMIN_SSH_CIDR only, and the k3s
+#      ports between nodes on the private network. Nothing else.
+#
+# ------------------------------------------------------------------------------
+# About "UFW: only 80/443 open"
+#
+# CLAUDE.md says the VPS firewall opens only 80 and 443. Taken literally that
+# closes SSH, and a k3s node you cannot reach is a node you cannot operate — the
+# first `kubectl` needs the kubeconfig off the host. So SSH is open to
+# ADMIN_SSH_CIDR and to nothing else: the rule is "only 80/443 are open *to the
+# internet*", which is the constraint the sentence is protecting. PRD §12 records
+# the wording question; this script simply refuses to proceed without a CIDR
+# rather than quietly opening 22 to the world.
+#
+# Contabo hosts reachable only through the provider's web console can pass
+# ADMIN_SSH_CIDR=0.0.0.0/0 deliberately, and the script says what that costs.
+# ------------------------------------------------------------------------------
+
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
+UFW_ONLY=0
+if [[ ${1-} == '--ufw-only' ]]; then
+  # Applies section 5 and nothing else. Used to capture the committed firewall
+  # evidence, and useful on a host whose rules have drifted — it does not touch
+  # the user, sshd, fail2ban or apt.
+  UFW_ONLY=1
+  shift
+elif [[ -n ${1-} ]]; then
+  die "unknown argument: $1 (the only flag is --ufw-only)"
+fi
+
+require_root
+require_env ADMIN_SSH_CIDR PRIVATE_CIDR
+((UFW_ONLY)) || require_cmd apt-get systemctl sshd
+((UFW_ONLY)) || require_env ADMIN_USER ADMIN_SSH_KEY
+
+readonly SSH_PORT="${SSH_PORT:-22}"
+# k3s's defaults. Changing them here without changing 02-install-k3s.sh's
+# --cluster-cidr / --service-cidr gives a cluster whose cross-node pod traffic is
+# dropped by the firewall — which presents as random, partial, intermittent
+# failures rather than as anything firewall-shaped.
+readonly POD_CIDR="${POD_CIDR:-10.42.0.0/16}"
+readonly SERVICE_CIDR="${SERVICE_CIDR:-10.43.0.0/16}"
+
+validate_cidr() {
+  local name="$1" value="$2"
+  [[ $value =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] ||
+    die "\$$name must be a CIDR such as 203.0.113.4/32, not ${value}"
+}
+validate_cidr ADMIN_SSH_CIDR "$ADMIN_SSH_CIDR"
+validate_cidr PRIVATE_CIDR "$PRIVATE_CIDR"
+validate_cidr POD_CIDR "$POD_CIDR"
+validate_cidr SERVICE_CIDR "$SERVICE_CIDR"
+
+if [[ $ADMIN_SSH_CIDR == '0.0.0.0/0' ]]; then
+  confirm_destructive "ADMIN_SSH_CIDR=0.0.0.0/0 opens SSH to the whole internet.
+Password authentication will still be off and fail2ban will still be running, but
+this is a deliberate exception to CLAUDE.md's \"only 80/443 open\"."
+fi
+
+# Sections 1 to 4 are a function so that --ufw-only can skip them: the firewall
+# is the part that gets re-applied on its own, and re-running the user, sshd and
+# apt work to capture a firewall status would be both slow and wrong.
+harden_host() {
+  # ---------------------------------------------------------------------------
+  # 1. The non-root user
+  # ---------------------------------------------------------------------------
+  log "user ${ADMIN_USER}"
+  if id -u "$ADMIN_USER" >/dev/null 2>&1; then
+    skip "user ${ADMIN_USER} exists"
+  else
+    adduser --disabled-password --gecos '' "$ADMIN_USER"
+  fi
+
+  # A locked password, not an empty one: an empty password field means "no password
+  # required" to some PAM stacks, which is the opposite of the intent.
+  passwd --lock "$ADMIN_USER" >/dev/null
+
+  for group in sudo adm; do
+    if id -nG "$ADMIN_USER" | tr ' ' '\n' | grep -qx "$group"; then
+      skip "${ADMIN_USER} is already in ${group}"
+    else
+      usermod --append --groups "$group" "$ADMIN_USER"
+    fi
+  done
+
+  # Passwordless sudo, because the account has no password to type. The validation
+  # matters: a malformed sudoers file locks every sudo out of the host, so it is
+  # written to a temporary file, checked with visudo -c, and only then moved in.
+  readonly SUDOERS="/etc/sudoers.d/90-jeiger-${ADMIN_USER}"
+  printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$ADMIN_USER" >"${SUDOERS}.new"
+  chmod 0440 "${SUDOERS}.new"
+  if visudo -c -f "${SUDOERS}.new" >/dev/null; then
+    if [[ -f $SUDOERS ]] && cmp -s "${SUDOERS}.new" "$SUDOERS"; then
+      rm -f "${SUDOERS}.new"
+      skip 'sudoers entry unchanged'
+    else
+      mv "${SUDOERS}.new" "$SUDOERS"
+      log 'sudoers entry written'
+    fi
+  else
+    rm -f "${SUDOERS}.new"
+    die 'the generated sudoers entry did not validate; nothing was changed.'
+  fi
+
+  readonly HOME_DIR="/home/${ADMIN_USER}"
+  install -d -m 0700 -o "$ADMIN_USER" -g "$ADMIN_USER" "${HOME_DIR}/.ssh"
+  readonly AUTH_KEYS="${HOME_DIR}/.ssh/authorized_keys"
+  touch "$AUTH_KEYS"
+  if grep -qxF "$ADMIN_SSH_KEY" "$AUTH_KEYS"; then
+    skip 'the key is already authorised'
+  else
+    printf '%s\n' "$ADMIN_SSH_KEY" >>"$AUTH_KEYS"
+    log 'key added to authorized_keys'
+  fi
+  chmod 0600 "$AUTH_KEYS"
+  chown "${ADMIN_USER}:${ADMIN_USER}" "$AUTH_KEYS"
+
+  # ---------------------------------------------------------------------------
+  # 2. SSH
+  #
+  # The order here is the whole safety argument: the key is in place above BEFORE
+  # password authentication is turned off, and the config is validated with
+  # `sshd -t` before anything is reloaded. Getting either backwards locks the
+  # operator out of a machine whose only other door is the provider's console.
+  # ---------------------------------------------------------------------------
+  log 'sshd'
+  install -d -m 0755 /etc/ssh/sshd_config.d
+  readonly SSHD_DROPIN='/etc/ssh/sshd_config.d/10-jeiger.conf'
+
+  cat >"${SSHD_DROPIN}.new" <<EOF
+# Managed by infra/k8s/bootstrap/01-harden-vps.sh. Edits here are overwritten.
+Port ${SSH_PORT}
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+ChallengeResponseAuthentication no
+PermitEmptyPasswords no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+# Only this account. A new operator is a new key in its authorized_keys, which is
+# one reviewable change, rather than a new account nobody remembers creating.
+AllowUsers ${ADMIN_USER}
+MaxAuthTries 3
+MaxSessions 10
+LoginGraceTime 20
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding yes
+ClientAliveInterval 300
+ClientAliveCountMax 2
+EOF
+  chmod 0600 "${SSHD_DROPIN}.new"
+
+  if [[ ! -s $AUTH_KEYS ]]; then
+    rm -f "${SSHD_DROPIN}.new"
+    die "${AUTH_KEYS} is empty, so disabling password authentication would lock
+everyone out. Nothing was changed."
+  fi
+
+  if [[ -f $SSHD_DROPIN ]] && cmp -s "${SSHD_DROPIN}.new" "$SSHD_DROPIN"; then
+    rm -f "${SSHD_DROPIN}.new"
+    skip 'sshd drop-in unchanged'
+  else
+    mv "${SSHD_DROPIN}.new" "$SSHD_DROPIN"
+    if sshd -t; then
+      systemctl reload ssh 2>/dev/null || systemctl reload sshd
+      log "sshd reloaded — keys only, root login off, ${ADMIN_USER} only"
+    else
+      rm -f "$SSHD_DROPIN"
+      die 'sshd rejected the generated config; it has been removed and sshd left alone.'
+    fi
+  fi
+
+  # ---------------------------------------------------------------------------
+  # 3 & 4. fail2ban and unattended-upgrades
+  # ---------------------------------------------------------------------------
+  log 'packages: ufw fail2ban unattended-upgrades'
+  export DEBIAN_FRONTEND=noninteractive
+  missing=()
+  for pkg in ufw fail2ban unattended-upgrades apt-listchanges; do
+    dpkg-query --show --showformat='${db:Status-Status}' "$pkg" 2>/dev/null |
+      grep -qx installed || missing+=("$pkg")
+  done
+  if ((${#missing[@]})); then
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends "${missing[@]}"
+  else
+    skip 'all present'
+  fi
+
+  readonly F2B_JAIL='/etc/fail2ban/jail.d/10-jeiger-sshd.local'
+  cat >"${F2B_JAIL}.new" <<EOF
+# Managed by infra/k8s/bootstrap/01-harden-vps.sh.
+[DEFAULT]
+# Never ban the private network: a jail that bans a peer node partitions the
+# cluster, and etcd losing quorum to fail2ban is a very long debugging session.
+ignoreip = 127.0.0.1/8 ::1 ${PRIVATE_CIDR} ${ADMIN_SSH_CIDR}
+backend = systemd
+
+[sshd]
+enabled = true
+port = ${SSH_PORT}
+maxretry = 4
+findtime = 10m
+bantime = 1h
+# Each repeat ban is longer than the last, so a persistent source stops being
+# worth anybody's attention.
+bantime.increment = true
+bantime.factor = 2
+bantime.maxtime = 1w
+EOF
+  if [[ -f $F2B_JAIL ]] && cmp -s "${F2B_JAIL}.new" "$F2B_JAIL"; then
+    rm -f "${F2B_JAIL}.new"
+    skip 'fail2ban jail unchanged'
+  else
+    mv "${F2B_JAIL}.new" "$F2B_JAIL"
+    systemctl enable --now fail2ban >/dev/null
+    systemctl restart fail2ban
+    log 'fail2ban jail written and service restarted'
+  fi
+
+  readonly UU_CONF='/etc/apt/apt.conf.d/52jeiger-unattended-upgrades'
+  cat >"${UU_CONF}.new" <<'EOF'
+// Managed by infra/k8s/bootstrap/01-harden-vps.sh.
+Unattended-Upgrade::Origins-Pattern {
+  "origin=Debian,codename=${distro_codename},label=Debian-Security";
+  "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+  "origin=Ubuntu,archive=${distro_codename}-security";
+};
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+// Deliberately false. A node that reboots itself evicts its pods without being
+// drained first, and on a three-server cluster two of those at once lose etcd
+// quorum. Kernel reboots are `kubectl drain` then reboot, one node at a time —
+// which is also why Unattended-Upgrade::Automatic-Reboot-Time is not set: it
+// would have no effect and would imply the opposite policy.
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::MinimalSteps "true";
+// k3s is pinned in versions.env and installed from a verified script, not from
+// apt, so nothing here can move the Kubernetes version under the cluster.
+EOF
+  cat >"${UU_CONF}.auto" <<'EOF'
+// Managed by infra/k8s/bootstrap/01-harden-vps.sh.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+EOF
+
+  if [[ -f $UU_CONF ]] && cmp -s "${UU_CONF}.new" "$UU_CONF" &&
+    cmp -s "${UU_CONF}.auto" /etc/apt/apt.conf.d/20auto-upgrades; then
+    rm -f "${UU_CONF}.new" "${UU_CONF}.auto"
+    skip 'unattended-upgrades unchanged'
+  else
+    mv "${UU_CONF}.new" "$UU_CONF"
+    mv "${UU_CONF}.auto" /etc/apt/apt.conf.d/20auto-upgrades
+    systemctl enable --now unattended-upgrades >/dev/null
+    log 'unattended-upgrades configured: security only, no automatic reboot'
+  fi
+
+}
+
+# ---------------------------------------------------------------------------
+# 5. UFW
+#
+# Default deny inbound, allow outbound. Then, and only then, the things that are
+# allowed in. `ufw allow` is itself idempotent — a repeat prints "Skipping adding
+# existing rule" — so this section needs no state checks of its own.
+#
+# A function, and reachable on its own with --ufw-only, for one reason: the rule
+# set is the thing CLAUDE.md constrains, and evidence/ufw-status.redacted.txt is
+# produced by running *this* code rather than by somebody retyping the rules into a
+# text file. A transcription drifts; a captured run cannot.
+# ---------------------------------------------------------------------------
+configure_ufw() {
+  log 'ufw'
+  ufw --force reset >/dev/null
+  ufw default deny incoming >/dev/null
+  ufw default allow outgoing >/dev/null
+  ufw default deny routed >/dev/null
+
+  # (a) The public edge. These two, from anywhere, are the whole public surface:
+  #     the ingress controller's DaemonSet binds them on every node.
+  ufw allow 80/tcp comment 'ingress http' >/dev/null
+  ufw allow 443/tcp comment 'ingress https' >/dev/null
+
+  # (b) SSH, from the administrator's network only. See the header.
+  ufw allow from "$ADMIN_SSH_CIDR" to any port "$SSH_PORT" proto tcp \
+    comment 'ssh (admin cidr only)' >/dev/null
+
+  # (c) The k3s control plane and node-to-node traffic, on the private network
+  #     only. Each of these is a port that must NOT be reachable from the internet:
+  #     6443 is the API server, 10250 is the kubelet (which can exec into any pod
+  #     on the node), and 2379-2380 is etcd, which holds every Secret in the
+  #     cluster in plain form to anyone who can read it.
+  ufw allow from "$PRIVATE_CIDR" to any port 6443 proto tcp \
+    comment 'k3s apiserver (nodes)' >/dev/null
+  ufw allow from "$PRIVATE_CIDR" to any port 10250 proto tcp \
+    comment 'kubelet metrics (nodes)' >/dev/null
+  ufw allow from "$PRIVATE_CIDR" to any port 8472 proto udp \
+    comment 'flannel vxlan (nodes)' >/dev/null
+  ufw allow from "$PRIVATE_CIDR" to any port 2379:2380 proto tcp \
+    comment 'embedded etcd (servers)' >/dev/null
+
+  # (d) Pod and Service CIDRs. Flannel encapsulates pod traffic into (c)'s VXLAN,
+  #     but the node's own path to a Service IP and the host-network components
+  #     talk to these ranges directly, and without these rules a node answers its
+  #     own cluster intermittently.
+  ufw allow from "$POD_CIDR" comment 'k3s pod cidr' >/dev/null
+  ufw allow from "$SERVICE_CIDR" comment 'k3s service cidr' >/dev/null
+
+  ufw logging low >/dev/null
+  ufw --force enable >/dev/null
+
+  log 'ufw status:'
+  ufw status verbose
+}
+
+if ((UFW_ONLY)); then
+  require_cmd ufw
+  configure_ufw
+  exit 0
+fi
+
+harden_host
+configure_ufw
+
+cat <<EOF
+
+$(printf '%s' "$C_GREEN")Hardened.$(printf '%s' "$C_OFF") Verify from your own machine, in this order, and do not
+close your current session until the first one succeeds:
+
+  ssh -p ${SSH_PORT} ${ADMIN_USER}@<this host>      # must work
+  ssh -p ${SSH_PORT} root@<this host>               # must be refused
+  ssh -o PreferredAuthentications=password -p ${SSH_PORT} ${ADMIN_USER}@<host>
+                                                    # must be refused
+
+Then 02-install-k3s.sh. The redacted form of the status above belongs in
+evidence/ufw-status.redacted.txt — see README.md, "Evidence".
+EOF
