@@ -22,7 +22,6 @@ import {
   NoProviderConfiguredError,
   type OutboundEmail,
 } from '../../../src/modules/notification/providers/provider.types.js';
-import { PushAdapter } from '../../../src/modules/notification/providers/push.adapter.js';
 import {
   describeSendGridError,
   SendGridEmailAdapter,
@@ -677,18 +676,7 @@ describe('SmsProviderRegistry', () => {
   });
 });
 
-describe('PushAdapter', () => {
-  it('is unconfigured until FCM or APNs credentials exist', () => {
-    expect(new PushAdapter(fakeEnv({})).isConfigured()).toBe(false);
-    expect(new PushAdapter(fakeEnv({ FCM_PROJECT_ID: 'p' })).isConfigured()).toBe(true);
-    expect(new PushAdapter(fakeEnv({ APNS_TEAM_ID: 't' })).isConfigured()).toBe(true);
-  });
-
-  it('rejects rather than silently reporting success, and says which prompt finishes it', async () => {
-    // A silent success would make every push template look healthy for the
-    // twenty-five prompts between here and P34.
-    await expect(
-      new PushAdapter(fakeEnv({})).send({ tokens: ['t'], title: 'a', body: 'b' }),
-    ).rejects.toThrow(/P34/u);
-  });
-});
+// `PushAdapter` and the two transports behind it are tested in
+// `push-adapters.test.ts`: they are a fan-out over two vendors with their own
+// credential flows, and the suite needs a device directory and a fake HTTP
+// client that nothing else here wants.

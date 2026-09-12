@@ -57,6 +57,10 @@ import {
   IsTemplateKeyConstraint,
   IsThrottleRuleConstraint,
 } from './dto/notifications.dto.js';
+import { DeviceTokenRow } from './devices/device-token.entity.js';
+import { DeviceTokenService } from './devices/device-token.service.js';
+import { DeviceTokenStore } from './devices/device-token.store.js';
+import { MeDevicesController } from './devices/me-devices.controller.js';
 import { InboxItemRow } from './entities/inbox-item.entity.js';
 import { NotificationPreferenceRow } from './entities/notification-preference.entity.js';
 import { NotificationTemplate } from './entities/notification-template.entity.js';
@@ -67,6 +71,7 @@ import { MeNotificationsController } from './me-notifications.controller.js';
 import { NotificationDataRightsContributor } from './notification-data-rights.contributor.js';
 import { NotificationLogService } from './notification-log.service.js';
 import { NotificationMetrics } from './notification-metrics.js';
+import { PUSH_TOKEN_DIRECTORY } from './notification.constants.js';
 import { NotificationsService } from './notifications.service.js';
 import { ThrottleGate } from './pipeline/throttle.js';
 import { PreferencesService } from './preferences.service.js';
@@ -77,9 +82,11 @@ import { EmailProcessor } from './processors/email.processor.js';
 import { InboxProcessor } from './processors/inbox.processor.js';
 import { PushProcessor } from './processors/push.processor.js';
 import { SmsProcessor } from './processors/sms.processor.js';
+import { ApnsPushAdapter } from './providers/apns-push.adapter.js';
 import { BrevoEmailAdapter } from './providers/brevo-email.adapter.js';
 import { ConsoleSmsAdapter } from './providers/console-sms.adapter.js';
 import { EmailProviderRegistry } from './providers/email-provider.registry.js';
+import { FcmPushAdapter } from './providers/fcm-push.adapter.js';
 import { PushAdapter } from './providers/push.adapter.js';
 import { SendGridEmailAdapter } from './providers/sendgrid-email.adapter.js';
 import { SmsProviderRegistry } from './providers/sms-provider.registry.js';
@@ -123,6 +130,7 @@ export class NotificationModule {
           NotificationPreferenceRow,
           SuppressionEntry,
           InboxItemRow,
+          DeviceTokenRow,
         ]),
         // See the header: this is what registers BullModule's explorer, and the
         // explorer is what turns a `@Processor()` provider into a running worker.
@@ -133,6 +141,9 @@ export class NotificationModule {
       controllers: [
         MeNotificationsController,
         MeNotificationPreferencesController,
+        // `NOT-1`, P34: where a push goes. In `api-core` as well as the worker,
+        // because registration is a request from a phone and delivery is a job.
+        MeDevicesController,
         AdminNotificationTemplatesController,
         UnsubscribeController,
       ],
@@ -159,11 +170,24 @@ export class NotificationModule {
           useFactory: (redis: RedisCounter) => new ThrottleGate(redis),
         },
 
+        // `NOT-1`, P34 — the push channel's addresses. The store and the
+        // service are in both deployables: `api-core` registers a device from
+        // `/me/devices`, and the worker reads the same rows at dispatch and
+        // prunes the ones a vendor rejects.
+        DeviceTokenStore,
+        DeviceTokenService,
+        { provide: PUSH_TOKEN_DIRECTORY, useExisting: DeviceTokenService },
+
         SmtpEmailAdapter,
         SendGridEmailAdapter,
         BrevoEmailAdapter,
         TwilioAdapter,
         ConsoleSmsAdapter,
+        // Two transports behind one fan-out: the *device* chooses the vendor,
+        // so unlike email these are not interchangeable and there is no
+        // registry to fail over between them.
+        FcmPushAdapter,
+        ApnsPushAdapter,
         PushAdapter,
         {
           provide: EmailProviderRegistry,

@@ -1,12 +1,17 @@
 /**
  * The `notification-push` queue.
  *
- * Real queue, real throttle, real log line — and an adapter that P34 completes
- * (`providers/push.adapter.ts` says why). Until then every push job fails with
+ * Unchanged by P34 except for the shape of a token, which is the claim P09's
+ * adapter header made: *"Nothing else in this module moves — the processor, the
+ * queue, the preference check and the log line are already the ones a real push
+ * will use."* What moved is that `job.recipient.pushTargets` carries a platform
+ * with each token, because `PushAdapter` splits the fan-out between FCM and
+ * APNs and a bare string cannot say which vendor can reach it.
+ *
+ * A deployment with neither vendor's credentials still gets P09's behaviour:
  * `NoProviderConfiguredError`, which `ChannelProcessor` turns into an
- * `UnrecoverableError`: it dead-letters immediately with the reason instead of
- * retrying five times, and the failure is visible in the dashboard rather than
- * silent.
+ * `UnrecoverableError`, so the job dead-letters with the reason instead of
+ * retrying five times.
  *
  * The deep link travels as **data**, not as a URL in the body: a push payload's
  * `data` map is what the mobile router reads to open the right screen, and
@@ -44,9 +49,9 @@ export class PushProcessor extends ChannelProcessor {
   protected async deliver(job: ChannelJob): Promise<DeliveryResult> {
     if (!this.adapter.isConfigured()) throw new NoProviderConfiguredError('push');
 
-    const tokens = job.recipient.pushTokens ?? [];
+    const tokens = job.recipient.pushTargets ?? [];
     /* c8 ignore next 3 -- unreachable: the dispatcher logs `no_address` when the
-       recipient has no token. */
+       recipient has no device. */
     if (tokens.length === 0) {
       throw new Error('A push job reached the processor with no device tokens.');
     }

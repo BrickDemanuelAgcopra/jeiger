@@ -42,6 +42,8 @@ import {
   type NotificationChannel,
 } from '@jeiger/contracts';
 
+import { Inject } from '@nestjs/common';
+
 import { EnvService } from '../../../env/env.service.js';
 import { JeigerWorkerHost } from '../../../infra/queue/base.processor.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
@@ -49,7 +51,12 @@ import { ConfigStore } from '../../config/config-store.service.js';
 import { addressFor, addressHash, recipientKey } from '../address.js';
 import { NotificationLogService } from '../notification-log.service.js';
 import { NotificationMetrics } from '../notification-metrics.js';
-import type { ChannelJob, NotificationRecipient } from '../notification.types.js';
+import { PUSH_TOKEN_DIRECTORY } from '../notification.constants.js';
+import type {
+  ChannelJob,
+  NotificationRecipient,
+  PushTokenDirectory,
+} from '../notification.types.js';
 import type { DispatchJob } from '../notifications.service.js';
 import { matchesAudience } from '../pipeline/audience.js';
 import { planDelay } from '../pipeline/delay-policy.js';
@@ -85,6 +92,16 @@ export class DispatchProcessor extends JeigerWorkerHost<DispatchJob, { enqueued:
     private readonly metrics: NotificationMetrics,
     private readonly config: ConfigStore,
     private readonly env: EnvService,
+    /**
+     * Where a push goes (`NOT-1`, P34).
+     *
+     * Injected here rather than read by the push processor because this is the
+     * step that decides whether a channel *has* an address: `no_address` is a
+     * `notification_log` line, and the log line is written at dispatch. A
+     * worker that discovered the absence later would have enqueued a job for a
+     * recipient with nowhere to send it.
+     */
+    @Inject(PUSH_TOKEN_DIRECTORY) private readonly devices: PushTokenDirectory,
   ) {
     super(queues);
   }
@@ -137,7 +154,8 @@ export class DispatchProcessor extends JeigerWorkerHost<DispatchJob, { enqueued:
     channel: NotificationChannel,
   ): Promise<boolean> {
     const key = recipientKey(recipient);
-    const address = addressFor(channel, recipient);
+    const resolved = await this.withDevices(recipient, channel);
+    const address = addressFor(channel, resolved);
 
     const refuse = async (
       outcome: DeliveryOutcome,
@@ -207,7 +225,11 @@ export class DispatchProcessor extends JeigerWorkerHost<DispatchJob, { enqueued:
     // 6 — render.
     let rendered: ChannelJob;
     try {
-      rendered = await this.render(context, recipient, channel, template, address);
+      // `resolved`, not `recipient`: the channel job is what the worker sends
+      // from, so the push job has to carry the devices. `withDevices` returns
+      // the recipient untouched for every other channel, which is what keeps a
+      // live push token out of an email job sitting in Redis.
+      rendered = await this.render(context, resolved, channel, template, address);
     } catch (error) {
       // A template that will not render will not render on the next attempt
       // either — the body is a stored row and the values are on this job — so the
@@ -234,6 +256,42 @@ export class DispatchProcessor extends JeigerWorkerHost<DispatchJob, { enqueued:
     });
 
     return true;
+  }
+
+  /**
+   * The recipient's devices, for the push channel only (`NOT-1`, P34).
+   *
+   * This is the whole of what P34 adds to the pipeline, and it is here rather
+   * than at every trigger site on purpose: forty-one catalogued templates name
+   * the `push` channel, and not one of the modules that fires them should know
+   * that a `device_tokens` table exists. A caller says *what happened*; the
+   * engine decides where that goes.
+   *
+   * Three properties worth keeping:
+   *
+   * - **Only for `push`.** Reading the table for an email would be a query per
+   *   recipient per channel for data nothing uses.
+   * - **Only when the caller did not supply targets.** An explicit
+   *   `pushTargets` wins, which is what makes a test — and a hypothetical
+   *   caller that genuinely knows a device — possible.
+   * - **Only for a recipient with an account.** A `CS-5` invitee to an email
+   *   address has no devices, and asking about a `userId` that is not there
+   *   would be a lookup on `undefined`.
+   *
+   * A failure inside the directory resolves to no devices (see
+   * `DeviceTokenService`), so the push channel logs `no_address` and the email
+   * half of the same trigger still goes out.
+   */
+  private async withDevices(
+    recipient: NotificationRecipient,
+    channel: NotificationChannel,
+  ): Promise<NotificationRecipient> {
+    if (channel !== 'push') return recipient;
+    if (recipient.pushTargets !== undefined) return recipient;
+    if (recipient.userId === undefined || recipient.userId.length === 0) return recipient;
+
+    const targets = await this.devices.targetsFor(recipient.userId);
+    return targets.length === 0 ? recipient : { ...recipient, pushTargets: targets };
   }
 
   /** Steps 5 and 6 for one channel: subject, body, links, unsubscribe. */

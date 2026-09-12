@@ -53,6 +53,9 @@ import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789
 import { CreateMfaAndDataRequests1789000500000 } from '../../src/migrations/1789000500000-CreateMfaAndDataRequests.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
+import { DeviceTokenRow } from '../../src/modules/notification/devices/device-token.entity.js';
+import { DeviceTokenService } from '../../src/modules/notification/devices/device-token.service.js';
+import { DeviceTokenStore } from '../../src/modules/notification/devices/device-token.store.js';
 import { InboxItemRow } from '../../src/modules/notification/entities/inbox-item.entity.js';
 import { NotificationPreferenceRow } from '../../src/modules/notification/entities/notification-preference.entity.js';
 import { NotificationDataRightsContributor } from '../../src/modules/notification/notification-data-rights.contributor.js';
@@ -257,10 +260,13 @@ describe('account erasure across every store (AUTH-6)', () => {
     // engine's tables without knowing they exist; a suite that registered a fake
     // would prove the fan-out ran and not that it removed anything.
     const registry = new DataRightsRegistry();
+    const deviceStore = new DeviceTokenStore(dataSource.getRepository(DeviceTokenRow));
     new NotificationDataRightsContributor(
       dataSource.getRepository(InboxItemRow),
       dataSource.getRepository(NotificationPreferenceRow),
       keyspaceClient() as never,
+      new DeviceTokenService(deviceStore),
+      deviceStore,
       registry,
     ).onModuleInit();
     // P18 widened this contributor to three tables, so it takes the

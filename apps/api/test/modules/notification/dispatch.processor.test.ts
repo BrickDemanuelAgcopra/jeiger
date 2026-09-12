@@ -40,6 +40,9 @@ interface Harness {
   meter: FakeMeter;
   preferences: { opted: Set<string> };
   suppression: { addresses: Set<string> };
+  /** P34's device directory: `targetsFor` answers from this map. */
+  devices: Map<string, readonly { token: string; platform: 'ios' | 'android' }[]>;
+  disabled: { token: string; reason: string }[];
 }
 
 function harness(): Harness {
@@ -50,6 +53,8 @@ function harness(): Harness {
   const meter = new FakeMeter();
   const preferences = { opted: new Set<string>() };
   const suppression = { addresses: new Set<string>() };
+  const devices = new Map<string, readonly { token: string; platform: 'ios' | 'android' }[]>();
+  const disabled: { token: string; reason: string }[] = [];
 
   const processor = new DispatchProcessor(
     queues as never,
@@ -65,9 +70,25 @@ function harness(): Harness {
     new NotificationMetrics(meter as never),
     { get: async (key: string) => CONFIG[key] } as never,
     { get: () => 'unsubscribe-secret' } as unknown as EnvService,
+    {
+      targetsFor: async (userId: string) => devices.get(userId) ?? [],
+      disable: async (token: string, reason: string) => {
+        disabled.push({ token, reason });
+      },
+    } as never,
   );
 
-  return { processor, queues, log, templates, meter, preferences, suppression };
+  return {
+    processor,
+    queues,
+    log,
+    templates,
+    meter,
+    preferences,
+    suppression,
+    devices,
+    disabled,
+  };
 }
 
 function job(overrides: Record<string, unknown> = {}) {
@@ -345,6 +366,107 @@ describe('DispatchProcessor', () => {
     // `UnrecoverableError`, so the job does not retry four more times for an
     // answer that cannot change.
     expect(h.queues.deadLettered).toHaveLength(1);
+  });
+});
+
+/** A push template for `reviews_content.reply`, whose catalogue entry names push. */
+const pushTemplate = () =>
+  resolvedTemplate({
+    key: 'reviews_content.reply',
+    channel: 'push',
+    subject: 'A reply',
+    body: '{{entityName}} replied.',
+  });
+
+describe('DispatchProcessor — the push channel’s devices (NOT-1, P34)', () => {
+  /** A trigger for a template whose catalogue entry names `push`. */
+  const pushJob = (recipients: unknown[]) =>
+    job({
+      templateKey: 'reviews_content.reply',
+      recipients,
+      variables: { entityName: 'Nori Ramen', reviewUrl: '/reviews/1' },
+    });
+
+  it('resolves the recipient’s devices, so no trigger site knows the table exists', async () => {
+    const h = harness();
+    h.templates.put(pushTemplate());
+    h.devices.set('u1', [
+      { token: 'ios-1', platform: 'ios' },
+      { token: 'android-1', platform: 'android' },
+    ]);
+
+    const result = await run(h, pushJob([{ userId: 'u1', displayName: 'Ada' }]));
+
+    expect(result.enqueued).toBe(1);
+    const data = h.queues.added[0]?.data as ChannelJob | undefined;
+    expect(data?.recipient.pushTargets).toEqual([
+      { token: 'ios-1', platform: 'ios' },
+      { token: 'android-1', platform: 'android' },
+    ]);
+  });
+
+  it('logs `no_address` for an account with no device, and enqueues nothing', async () => {
+    const h = harness();
+    h.templates.put(pushTemplate());
+
+    const result = await run(h, pushJob([{ userId: 'no-phone', displayName: 'Ada' }]));
+
+    expect(result.enqueued).toBe(0);
+    // The catalogue also names `inbox` for this template, and no inbox copy is
+    // registered — so the assertion is on the push line specifically.
+    expect(h.log.entries.find((entry) => entry.channel === 'push')).toMatchObject({
+      outcome: 'no_address',
+      provider: 'none',
+    });
+  });
+
+  it('does not look for devices for a recipient who has no account', async () => {
+    // A CS-5 invitee is an email address. Asking about a `userId` that is not
+    // there would be a lookup on `undefined`.
+    const h = harness();
+    h.templates.put(pushTemplate());
+
+    const result = await run(h, pushJob([{ email: 'invited@example.org' }]));
+
+    expect(result.enqueued).toBe(0);
+    expect(h.log.entries.find((entry) => entry.channel === 'push')).toMatchObject({
+      outcome: 'no_address',
+    });
+  });
+
+  it('honours targets the caller supplied rather than overwriting them', async () => {
+    const h = harness();
+    h.templates.put(pushTemplate());
+    h.devices.set('u1', [{ token: 'from-the-table', platform: 'ios' }]);
+
+    await run(
+      h,
+      pushJob([
+        {
+          userId: 'u1',
+          displayName: 'Ada',
+          pushTargets: [{ token: 'explicit', platform: 'android' }],
+        },
+      ]),
+    );
+
+    const data = h.queues.added[0]?.data as ChannelJob | undefined;
+    expect(data?.recipient.pushTargets).toEqual([{ token: 'explicit', platform: 'android' }]);
+  });
+
+  it('keeps device tokens out of every other channel’s job', async () => {
+    const h = harness();
+    h.templates.put(pushTemplate());
+    h.templates.put(resolvedTemplate({ key: 'reviews_content.reply', channel: 'inbox' }));
+    h.devices.set('u1', [{ token: 'ios-1', platform: 'ios' }]);
+
+    await run(h, pushJob([{ userId: 'u1', displayName: 'Ada' }]));
+
+    const inbox = h.queues.added.find((entry) => entry.queue === 'notification-inbox')?.data as
+      ChannelJob | undefined;
+    // A live push token sitting in an inbox job in Redis is exposure for
+    // nothing: only the push worker can use one.
+    expect(inbox?.recipient.pushTargets).toBeUndefined();
   });
 });
 

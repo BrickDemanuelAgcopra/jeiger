@@ -64,3 +64,14 @@ export const NOTIFICATION_METER_NAME = 'jeiger.notification';
  * genuinely stuck call fails into the retry that is already there.
  */
 export const PROVIDER_TIMEOUT_MS = 10_000;
+
+/**
+ * DI token for {@link PushTokenDirectory}.
+ *
+ * A token rather than the class, for the reason `OIDC_CLIENT` is one in
+ * `identity`: `PushAdapter` and `DispatchProcessor` depend on the *capability*
+ * of finding a recipient's devices, and their unit tests supply two methods
+ * instead of a repository. `DeviceTokenService` is bound to it in
+ * `notification.module.ts`.
+ */
+export const PUSH_TOKEN_DIRECTORY = Symbol('PUSH_TOKEN_DIRECTORY');

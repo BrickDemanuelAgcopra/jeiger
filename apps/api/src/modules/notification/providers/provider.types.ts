@@ -24,6 +24,8 @@
  * have to be translated back into a throw by every caller.
  */
 
+import type { PushTarget } from '../notification.types.js';
+
 /** A message on its way to an email provider. */
 export interface OutboundEmail {
   readonly to: string;
@@ -59,9 +61,18 @@ export interface OutboundVoice {
   readonly message: string;
 }
 
-/** A push notification (P34 completes the adapter). */
+/**
+ * A push notification.
+ *
+ * `tokens` carries the **platform with each token** rather than a bare string
+ * array, which is what P34 changed and why: push is the one channel where the
+ * vendor is chosen by the device, not by the deployment, so `PushAdapter` has
+ * to split the list between FCM and APNs. A `readonly string[]` — which is what
+ * P09 declared, with nothing populating it — could not express that, and the
+ * adapter would have had to guess a transport or query the table itself.
+ */
 export interface OutboundPush {
-  readonly tokens: readonly string[];
+  readonly tokens: readonly PushTarget[];
   readonly title: string;
   readonly body: string;
   /** The deep link, delivered as data so the app can route without parsing. */
@@ -75,7 +86,7 @@ export interface ProviderSendResult {
 }
 
 interface ProviderBase {
-  /** `smtp`, `sendgrid`, `brevo`, `twilio`, `console`, `fcm`, `inbox`. */
+  /** `smtp`, `sendgrid`, `brevo`, `twilio`, `console`, `push`, `inbox`. */
   readonly name: string;
   /** Whether this deployment has what the adapter needs to send. */
   isConfigured(): boolean;

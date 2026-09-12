@@ -41,6 +41,7 @@ import { NotificationMetrics } from '../notification-metrics.js';
 import type { ChannelJob, DeliveryResult } from '../notification.types.js';
 import { ThrottleGate } from '../pipeline/throttle.js';
 import { NoProviderConfiguredError } from '../providers/provider.types.js';
+import { PushTargetsUnusableError } from '../providers/push.adapter.js';
 import { TemplateStore } from '../template-store.service.js';
 import { channelQueueName } from './channel-queues.js';
 
@@ -138,10 +139,10 @@ export abstract class ChannelProcessor extends JeigerWorkerHost<ChannelJob, Deli
       const message = error instanceof Error ? error.message : String(error);
       await record({ outcome: 'failed', provider: this.providerNameFor(error), error: message });
 
-      if (error instanceof NoProviderConfiguredError) {
-        // No number of retries configures a provider. Dead-letter now, with the
-        // reason, rather than four more attempts and a longer wait for the same
-        // answer.
+      if (isUnrecoverable(error)) {
+        // No number of retries configures a provider, and none revives an
+        // uninstalled app. Dead-letter now, with the reason, rather than four
+        // more attempts and a longer wait for the same answer.
         throw new UnrecoverableError(message);
       }
       // Step 12 — retry. `JeigerWorkerHost` dead-letters on the final attempt.
@@ -193,4 +194,18 @@ export abstract class ChannelProcessor extends JeigerWorkerHost<ChannelJob, Deli
   private providerNameFor(error: unknown): string {
     return error instanceof NoProviderConfiguredError ? 'none' : this.channel;
   }
+}
+
+/**
+ * Failures no retry can fix.
+ *
+ * `NoProviderConfiguredError` is P09's — a missing API key is not a transient
+ * fault. `PushTargetsUnusableError` is P34's and has the same shape: every one
+ * of the recipient's devices was rejected as permanently gone, the rows are now
+ * disabled, and four more attempts would collect four more rejections. The
+ * *next* trigger for this recipient logs `no_address`, which is the honest
+ * answer rather than a dead-letter per notification.
+ */
+function isUnrecoverable(error: unknown): boolean {
+  return error instanceof NoProviderConfiguredError || error instanceof PushTargetsUnusableError;
 }

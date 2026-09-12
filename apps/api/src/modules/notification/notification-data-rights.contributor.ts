@@ -5,7 +5,7 @@
 /**
  * What the notification engine erases and exports for one person (`AUTH-6`).
  *
- * The identity module runs both jobs and knows nothing about these four tables
+ * The identity module runs both jobs and knows nothing about these five tables
  * — CLAUDE.md forbids it from reading them, and this is how that rule survives
  * PDD §15's "GDPR/CCPA export jobs" and "hard erasure across Postgres,
  * Cassandra, search and object store". The registration is one call in
@@ -16,8 +16,13 @@
  * rows and an erasure that leaves them are the same bug seen from two
  * directions, and implementing one without the other is not possible here.
  *
- * Four tables, and one deliberate omission.
+ * Five tables, and one deliberate omission.
  *
+ * - `device_tokens` is P34's push addresses. It *does* cascade from `users`,
+ *   unlike the two below it, and is still deleted explicitly here: erasure
+ *   removes a module's rows before PostgreSQL is touched at all, so relying on
+ *   the cascade would leave a live push token behind for whatever part of the
+ *   job runs between the two.
  * - `inbox_items` and `notification_preferences` are this module's PostgreSQL
  *   rows. They carry no foreign key to `users` — they predate it (P09 shipped
  *   before P10 created the table) — so nothing cascades and the deletion is
@@ -45,14 +50,13 @@ import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import {
-  NotificationExportSectionSchema,
-  type NotificationExportSection,
-} from '@jeiger/contracts';
+import { NotificationExportSectionSchema, type NotificationExportSection } from '@jeiger/contracts';
 
 import { CassandraService } from '../../infra/cassandra/cassandra.service.js';
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
+import { DeviceTokenService, toRegisteredDevice } from './devices/device-token.service.js';
+import { DeviceTokenStore } from './devices/device-token.store.js';
 import { InboxItemRow } from './entities/inbox-item.entity.js';
 import { NotificationPreferenceRow } from './entities/notification-preference.entity.js';
 
@@ -74,6 +78,8 @@ export class NotificationDataRightsContributor implements OnModuleInit {
     @InjectRepository(NotificationPreferenceRow)
     private readonly preferences: Repository<NotificationPreferenceRow>,
     private readonly cassandra: CassandraService,
+    private readonly devices: DeviceTokenService,
+    private readonly deviceStore: DeviceTokenStore,
     private readonly registry: DataRightsRegistry,
   ) {}
 
@@ -87,9 +93,10 @@ export class NotificationDataRightsContributor implements OnModuleInit {
 
   /** Idempotent: a second run finds nothing and reports zeroes. */
   private async erase(userId: string): Promise<ErasureOutcome> {
-    const [inbox, preferences] = await Promise.all([
+    const [inbox, preferences, devices] = await Promise.all([
       this.inbox.delete({ userId }),
       this.preferences.delete({ userId }),
+      this.devices.eraseFor(userId),
     ]);
 
     const logLines = await this.eraseDeliveryLog(userId);
@@ -98,6 +105,7 @@ export class NotificationDataRightsContributor implements OnModuleInit {
       removed: {
         inbox_items: inbox.affected ?? 0,
         notification_preferences: preferences.affected ?? 0,
+        device_tokens: devices,
         notification_log: logLines,
       },
     };
@@ -106,8 +114,9 @@ export class NotificationDataRightsContributor implements OnModuleInit {
   /**
    * What this module holds about a person, as JSON (`AUTH-6`).
    *
-   * Preferences and inbox items — the two things the subject would recognise
-   * as *theirs*. The delivery log is deliberately absent: its rows carry an
+   * Preferences, inbox items and registered devices — the three things the
+   * subject would recognise as *theirs*, and the same three a settings screen
+   * shows them. The delivery log is deliberately absent: its rows carry an
    * `address_hash` and a provider message id and describe the platform's
    * operational history rather than the person's own content, and the useful
    * half of it ("what did you send me") is already the inbox. Recorded here so
@@ -118,9 +127,14 @@ export class NotificationDataRightsContributor implements OnModuleInit {
    * recipient's tools cannot read — and this is the last place that can notice.
    */
   private async exportFor(userId: string): Promise<NotificationExportSection> {
-    const [preferences, inbox] = await Promise.all([
+    const [preferences, inbox, devices] = await Promise.all([
       this.preferences.find({ where: { userId }, order: { category: 'ASC' } }),
-      this.inbox.find({ where: { userId }, order: { createdAt: 'DESC' }, take: INBOX_EXPORT_LIMIT }),
+      this.inbox.find({
+        where: { userId },
+        order: { createdAt: 'DESC' },
+        take: INBOX_EXPORT_LIMIT,
+      }),
+      this.deviceStore.listFor(userId),
     ]);
 
     return NotificationExportSectionSchema.parse({
@@ -141,6 +155,16 @@ export class NotificationDataRightsContributor implements OnModuleInit {
         createdAt: item.createdAt.toISOString(),
         readAt: item.readAt?.toISOString() ?? null,
       })),
+      /*
+       * The same projection `/me/devices` answers with, reused rather than
+       * rewritten — which is what keeps the token out of the archive. A
+       * hand-written mapping here is exactly where a `token: row.token` would
+       * one day appear, and an export file is downloaded, forwarded and kept.
+       */
+      devices: devices.map((row) => {
+        const { id: _id, ...device } = toRegisteredDevice(row);
+        return device;
+      }),
     });
   }
 

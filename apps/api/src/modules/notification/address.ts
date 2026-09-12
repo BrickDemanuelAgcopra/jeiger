@@ -91,7 +91,7 @@ export function addressFor(
     readonly userId?: string | undefined;
     readonly email?: string | undefined;
     readonly phone?: string | undefined;
-    readonly pushTokens?: readonly string[] | undefined;
+    readonly pushTargets?: readonly { readonly token: string }[] | undefined;
   },
 ): string | undefined {
   switch (channel) {
@@ -101,8 +101,8 @@ export function addressFor(
       return recipient.phone;
     case 'push':
       // The first token is the address the log records; the adapter sends to
-      // every token the recipient has.
-      return recipient.pushTokens?.[0];
+      // every device the recipient has.
+      return recipient.pushTargets?.[0]?.token;
     case 'inbox':
       return recipient.userId;
   }

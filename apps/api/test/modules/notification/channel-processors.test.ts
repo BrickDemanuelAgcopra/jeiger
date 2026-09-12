@@ -328,7 +328,11 @@ describe('SmsProcessor', () => {
 function pushHarness(configured: boolean) {
   const log = new FakeLog();
   const queues = new FakeQueues();
-  const sent: { tokens: readonly string[]; title: string; data?: unknown }[] = [];
+  const sent: {
+    tokens: readonly { token: string; platform: string }[];
+    title: string;
+    data?: unknown;
+  }[] = [];
   const processor = new PushProcessor(
     queues as never,
     new FakeTemplateStore() as never,
@@ -336,9 +340,13 @@ function pushHarness(configured: boolean) {
     log as never,
     new NotificationMetrics(new FakeMeter() as never),
     {
-      name: 'fcm',
+      name: 'push',
       isConfigured: () => configured,
-      send: async (message: { tokens: readonly string[]; title: string; data?: unknown }) => {
+      send: async (message: {
+        tokens: readonly { token: string; platform: string }[];
+        title: string;
+        data?: unknown;
+      }) => {
         sent.push(message);
         return { messageId: 'fcm-1' };
       },
@@ -347,11 +355,18 @@ function pushHarness(configured: boolean) {
   return { processor, log, queues, sent };
 }
 
+/** A device, as the channel job carries one since P34. */
+function target(token: string, platform: 'ios' | 'android' = 'ios') {
+  return { token, platform } as const;
+}
+
 describe('PushProcessor', () => {
-  it('fails loudly until P34 rather than reporting a silent success', async () => {
+  it('dead-letters immediately when neither vendor is configured', async () => {
     const { processor, log, queues } = pushHarness(false);
     await expect(
-      processor.process(jobOf(channelJob({ channel: 'push', recipient: { pushTokens: ['t'] } }))),
+      processor.process(
+        jobOf(channelJob({ channel: 'push', recipient: { pushTargets: [target('t')] } })),
+      ),
     ).rejects.toThrow(UnrecoverableError);
     expect(log.only()).toMatchObject({ outcome: 'failed', provider: 'none' });
     expect(queues.deadLettered).toHaveLength(1);
@@ -363,13 +378,16 @@ describe('PushProcessor', () => {
       jobOf(
         channelJob({
           channel: 'push',
-          recipient: { pushTokens: ['t1', 't2'] },
+          recipient: { pushTargets: [target('t1'), target('t2', 'android')] },
           linkApp: 'jeiger://events/1',
         }),
       ),
     );
     expect(sent[0]).toMatchObject({
-      tokens: ['t1', 't2'],
+      tokens: [
+        { token: 't1', platform: 'ios' },
+        { token: 't2', platform: 'android' },
+      ],
       data: { deepLink: 'jeiger://events/1' },
     });
   });
@@ -382,7 +400,7 @@ describe('PushProcessor', () => {
           channel: 'push',
           subject: '',
           body: 'Ada liked your photo\nand two others',
-          recipient: { pushTokens: ['t'] },
+          recipient: { pushTargets: [target('t')] },
         }),
       ),
     );

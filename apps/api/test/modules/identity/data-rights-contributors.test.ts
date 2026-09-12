@@ -61,14 +61,24 @@ const buildNotification = (rows: { inbox: unknown[]; preferences: unknown[] }) =
     find: vi.fn(async () => rows.preferences),
   };
 
+  // P34 added `device_tokens` to this contributor. The fakes answer "no
+  // devices", which is what an account that has only ever used the web looks
+  // like — the devices-specific assertions live in the notification suite.
+  const devices = {
+    eraseFor: vi.fn(async () => 0),
+    listFor: vi.fn(async () => []),
+  };
+
   const contributor = new NotificationDataRightsContributor(
     inbox as never,
     preferences as never,
     cassandra as never,
+    devices as never,
+    devices as never,
     registry,
   );
   contributor.onModuleInit();
-  return { registry, cassandra, inbox, preferences };
+  return { registry, cassandra, inbox, preferences, devices };
 };
 
 describe('NotificationDataRightsContributor', () => {

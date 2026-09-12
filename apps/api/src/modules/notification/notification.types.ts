@@ -18,10 +18,43 @@
 
 import type {
   DeliveryOutcome,
+  DeviceDisabledReason,
   NotificationCategory,
   NotificationChannel,
   NotificationTemplateRecord,
+  PushPlatform,
 } from '@jeiger/contracts';
+
+/**
+ * One device a push can go to (`NOT-1`, P34).
+ *
+ * The platform travels **with** the token rather than beside the recipient,
+ * because a person holds an iPhone and an Android tablet and the two go to
+ * different vendors. A `readonly string[]` — which is what P09 declared, with
+ * no populator — could not express that, and the adapter would have had to
+ * guess a transport per token or query the table itself.
+ */
+export interface PushTarget {
+  readonly token: string;
+  readonly platform: PushPlatform;
+}
+
+/**
+ * Where the dispatcher gets a recipient's devices, and how a dead one is pruned.
+ *
+ * A port rather than `DeviceTokenStore` itself, for the reason every other port
+ * in this module exists: the dispatch processor's unit tests supply two methods
+ * instead of a PostgreSQL. `disable` is here rather than on the store's own
+ * surface for the adapters' benefit — a provider that answers "this token is
+ * gone" is reporting a fact, and the fan-out records it without owning a
+ * repository.
+ */
+export interface PushTokenDirectory {
+  /** This account's live devices. Empty is normal — most accounts have none. */
+  targetsFor(userId: string): Promise<readonly PushTarget[]>;
+  /** Record that a provider rejected this token for good. */
+  disable(token: string, reason: DeviceDisabledReason): Promise<void>;
+}
 
 /**
  * Who a message is going to.
@@ -42,8 +75,17 @@ export interface NotificationRecipient {
   readonly email?: string | undefined;
   /** E.164. */
   readonly phone?: string | undefined;
-  /** Device tokens for the push channel; P34 populates them. */
-  readonly pushTokens?: readonly string[] | undefined;
+  /**
+   * The devices the push channel delivers to.
+   *
+   * **Callers leave this alone.** It is resolved by the dispatcher from
+   * `PushTokenDirectory` for any recipient that has a `userId`, which is what
+   * makes push work for all 41 catalogued push templates without a single
+   * trigger site knowing that device tokens exist. It stays on the interface
+   * because a recipient with no account can still, in principle, be handed a
+   * device — and because the channel job carries it to the worker.
+   */
+  readonly pushTargets?: readonly PushTarget[] | undefined;
   /** BCP-47; the locale the template is looked up at. */
   readonly locale?: string | undefined;
   /** ISO-3166-1 alpha-2. */

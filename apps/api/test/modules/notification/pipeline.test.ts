@@ -200,10 +200,15 @@ describe('address derivation', () => {
       userId: 'u1',
       email: 'a@b.c',
       phone: '+1',
-      pushTokens: ['t1', 't2'],
+      pushTargets: [
+        { token: 't1', platform: 'ios' as const },
+        { token: 't2', platform: 'android' as const },
+      ],
     };
     expect(addressFor('email', recipient)).toBe('a@b.c');
     expect(addressFor('sms', recipient)).toBe('+1');
+    // The log records one address per line, so the first device's token is what
+    // the push line names; the adapter still sends to every device.
     expect(addressFor('push', recipient)).toBe('t1');
     expect(addressFor('inbox', recipient)).toBe('u1');
     expect(addressFor('push', { userId: 'u1' })).toBeUndefined();

@@ -49,7 +49,8 @@ there is how a checkout times out.
 | `pipeline/deep-links.ts`      | one stored path → `jeiger://…` and `https://jeiger.app/…`                     |
 | `pipeline/delay-policy.ts`    | immediate / scheduled / batched, and the job id that makes batching real      |
 | `pipeline/throttle.ts`        | the two Redis fixed-window counters                                           |
-| `providers/`                  | SMTP, SendGrid, Brevo, Twilio (SMS + voice), the console sink, push, inbox    |
+| `providers/`                  | SMTP, SendGrid, Brevo, Twilio (SMS + voice), the console sink, FCM, APNs      |
+| `devices/`                    | `device_tokens` — where a push goes, and `/me/devices` (P34)                  |
 | `processors/`                 | the dispatch processor and the four channel processors                        |
 | `seed/`                       | the catalogue as rows: Account with copy and enabled, everything else off     |
 
@@ -57,6 +58,30 @@ The **catalogue** — which templates exist, which family each belongs to, which
 to, which variables a trigger must supply, and whether it is transactional — lives in
 `packages/contracts/src/notification-templates.ts`, with the channel/category/policy vocabulary in
 `notifications.ts`, because the Super Admin template editor validates the same shapes.
+
+## The push channel (`NOT-1`, completed by P34)
+
+P09 built the channel and left the transport as a seam, because device tokens are registered by
+`apps/mobile`. Both halves now exist, and the shape is worth knowing because it is **not** the email
+one:
+
+- **`devices/` owns `device_tokens`.** A push token is a delivery address, not a session — it is
+  deliberately not `identity`'s `user_devices`, which is the PDD §15 session binding. The token is
+  stored in the clear because FCM and APNs are addressed by it; every lookup goes through
+  `token_hash`, and no response or export carries the token, only a twelve-character digest prefix.
+- **`token_hash` is unique across the table, not per user.** A handset that changes hands keeps its
+  token, so a registration _moves_ the row. Two accounts holding one token is one person's
+  notifications on another person's lock screen.
+- **No trigger site knows any of this.** `DispatchProcessor` resolves a recipient's devices from
+  `PushTokenDirectory` when the channel is `push` and the recipient has a `userId`. That is what
+  makes push work for every catalogued push template without a caller changing.
+- **`PushAdapter` is a fan-out, not a registry.** SendGrid and Brevo are interchangeable routes to
+  one address; FCM and APNs are not — _the device_ chooses the vendor, so failing over would be
+  sending an iPhone's token to Google. Either vendor being configured is enough, so Android can ship
+  first.
+- **A dead token is pruned, a slow vendor is retried.** Only FCM `UNREGISTERED` and APNs
+  `410`/`BadDeviceToken` disable a row; a 429 or 503 leaves it alone. Any device receiving the push
+  makes the job a success — retrying would re-deliver to the phones that already got it.
 
 ## Triggering a notification
 
@@ -93,6 +118,10 @@ catalogue entry first, then seeding the row (`db:seed`), then writing the copy t
 - **A processor only runs where `forRoot({ processors: true })` says so.** `api-core` triggers;
   `notification-worker` delivers. That flag also controls the `BullModule.registerQueue` without
   which BullMQ never builds a worker and every job waits forever — silently.
+- **A push has several addresses, so its adapter reports outcomes instead of throwing.** Every other
+  adapter throws on failure, because a vendor failure is a BullMQ retry. "Three phones delivered and
+  one token is dead" is the ordinary case for push, and a throw would lose the three successes;
+  `PushAdapter` is what turns per-token outcomes back into a job result.
 - **An idempotency key may contain colons; a BullMQ job id may not.** `jobIdFor` in
   `infra/queue/job-options.ts` is what reconciles the two, and the comment there says why it is not
   optional.
