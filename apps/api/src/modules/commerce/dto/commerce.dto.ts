@@ -79,7 +79,10 @@ export class PaymentMethodResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ description: '`card`, `sepa_debit`, `link`… Stripe’s own word.' }) kind!: string;
   @ApiProperty({ nullable: true }) brand!: string | null;
-  @ApiProperty({ nullable: true, description: 'The last four digits. No other card data exists here.' })
+  @ApiProperty({
+    nullable: true,
+    description: 'The last four digits. No other card data exists here.',
+  })
   last4!: string | null;
   @ApiProperty({ nullable: true }) expMonth!: number | null;
   @ApiProperty({ nullable: true }) expYear!: number | null;
@@ -134,7 +137,10 @@ export class CreateSubscriptionDto {
 }
 
 export class ChangeSubscriptionDto {
-  @ApiProperty({ format: 'uuid', description: 'The plan to move to. Upgrade and downgrade are one verb.' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'The plan to move to. Upgrade and downgrade are one verb.',
+  })
   @IsUUID()
   planId!: string;
 }
@@ -266,7 +272,6 @@ export class StartConnectOnboardingDto {
   @IsOptional()
   @Matches(/^[A-Z]{3}$/u)
   currency?: string;
-
 }
 
 export class PayoutAccountResponse {
@@ -281,7 +286,8 @@ export class PayoutAccountResponse {
   @ApiProperty() detailsSubmitted!: boolean;
   @ApiProperty({
     type: [String],
-    description: 'What Stripe is still waiting for, so the dashboard can say more than “restricted”.',
+    description:
+      'What Stripe is still waiting for, so the dashboard can say more than “restricted”.',
   })
   currentlyDue!: string[];
   @ApiProperty() createdAt!: string;

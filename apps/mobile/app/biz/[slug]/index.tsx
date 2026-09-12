@@ -248,7 +248,9 @@ export default function BusinessScreen() {
           <Action
             icon="share-2"
             label="Share"
-            onPress={() => setNotice(shareUrlFor(`/biz/${listing.slug}`) ?? 'Could not build a link.')}
+            onPress={() =>
+              setNotice(shareUrlFor(`/biz/${listing.slug}`) ?? 'Could not build a link.')
+            }
             testID="biz-share"
           />
         </View>

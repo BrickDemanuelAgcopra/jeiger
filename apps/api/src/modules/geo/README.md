@@ -3,7 +3,7 @@
 **PRD areas:** `GEO-1`, `GEO-2` · **Implemented by:** P15 · TASK-015 · **Source of truth:** PDD §4, feature map §4 · **Decision:** [ADR-022](../../../../../docs/adr/ADR-022-geo-hierarchy-and-providers.md)
 
 The location hierarchy, geocoding, "where is this caller", regional
-timezone/currency/language, service areas, and the *place* half of PDD §6
+timezone/currency/language, service areas, and the _place_ half of PDD §6
 step 2. `GEO-3` (Travel Mode, spoof detection) belongs to P70 and is not here.
 
 ## What other modules use
@@ -11,13 +11,13 @@ step 2. `GEO-3` (Travel Mode, spoof detection) belongs to P70 and is not here.
 Five services, all reachable without importing anything — the module is
 `@Global()`, for the reason `ConfigModule` and `FlagsModule` are.
 
-| Service                 | For                                                                              |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| `LocationService`       | the hierarchy, point-in-polygon (`containing`), radius search (`search`)          |
-| `LocationResolver`      | `resolveLocation({gps \| ip \| saved})`                                           |
-| `RegionSettingsService` | timezone, currency and language for a location — what P28's i18n layer consumes   |
-| `GeocodingService`      | address ↔ coordinates, through whichever vendor is configured                     |
-| `ServiceAreaService`    | "does this business cover this point?"                                            |
+| Service                 | For                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `LocationService`       | the hierarchy, point-in-polygon (`containing`), radius search (`search`)        |
+| `LocationResolver`      | `resolveLocation({gps \| ip \| saved})`                                         |
+| `RegionSettingsService` | timezone, currency and language for a location — what P28's i18n layer consumes |
+| `GeocodingService`      | address ↔ coordinates, through whichever vendor is configured                   |
+| `ServiceAreaService`    | "does this business cover this point?"                                          |
 
 `LocationStore`, `GeoFeatureRuleService` and the two rule classes are **not**
 exported. A module that could reach the store would write `locations` from
@@ -60,8 +60,8 @@ breaking the thing that reports the country.
 
 **5. `geo_feature_rules` is a sibling of `eligibility_rules`, not part of it.**
 Both are PDD §6 step 2 and the registry ANDs them. `eligibility_rules` (`AUTH-7`)
-is about *people* — a country's law, an age band — and these rows are about
-*places*, where the product has launched. The most specific node on the caller's
+is about _people_ — a country's law, an age band — and these rows are about
+_places_, where the product has launched. The most specific node on the caller's
 path wins; where a key has any `allowed: true` row it becomes an allow-list; an
 empty path denies. Resolving the path is **lazy**, so a fresh installation pays
 one Redis `GET` per gated action and never queries `locations`.
@@ -72,7 +72,7 @@ one Redis `GET` per gated action and never queries `locations`.
 `buildEntitlementContext` and `buildFlagContext` have read since P08 and which
 **nothing populated until P15**. Middleware rather than an interceptor because
 Nest runs middleware → guards → interceptors and the consumer is a guard. It
-reads headers and nothing else; the narrowing from a country code to a *node* is
+reads headers and nothing else; the narrowing from a country code to a _node_ is
 `GeoFeatureRuleHook`'s, lazily, and only when a rule exists.
 
 ## Layout
@@ -93,7 +93,7 @@ import/             the GeoNames import: parser, sources, orchestration, queue
 
 Ten `geo.*` keys plus `locale.default_timezone` and `locale.default_language`,
 all catalogued in `packages/contracts/src/config-keys.ts` with their sources.
-The radius *values* are `search.default_radius_km` and `search.max_radius_km`,
+The radius _values_ are `search.default_radius_km` and `search.max_radius_km`,
 which ADR-014 already catalogued and which are reused rather than restated — so
 the search module and this one cannot disagree about how far "nearby" is. A
 per-location exception goes in `override_json`.
@@ -108,7 +108,7 @@ per-location exception goes in `override_json`.
   sweeps the shipped router and fails one that forgot either.
 - No consumer route here mutates anything, which is why none carries
   `@Requires()`.
-- Product rules are `config` rows. The one thing that is a *constant* is
+- Product rules are `config` rows. The one thing that is a _constant_ is
   `GEO_SRID = 4326`: it is what GPS reports, what RFC 7946 mandates and what
   `::geography` assumes, and two columns disagreeing about it would be a bug
   rather than a setting.

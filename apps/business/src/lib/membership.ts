@@ -26,10 +26,7 @@ export type Membership = MyBusiness;
  * before it writes — so a client that edited its own JavaScript to un-hide a
  * control reaches a 403.
  */
-export function can(
-  membership: Membership | undefined,
-  permission: PermissionKey,
-): boolean {
+export function can(membership: Membership | undefined, permission: PermissionKey): boolean {
   if (membership === undefined) return false;
   return membership.permissions.includes(permission);
 }

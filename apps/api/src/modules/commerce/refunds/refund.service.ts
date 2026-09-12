@@ -41,11 +41,7 @@ export const REFUND_AUDIT_ACTION = 'transaction.refund';
 export class RefundRejectedError extends Error {
   constructor(
     readonly reason:
-      | 'not_found'
-      | 'not_refundable'
-      | 'window_closed'
-      | 'too_large'
-      | 'not_configured',
+      'not_found' | 'not_refundable' | 'window_closed' | 'too_large' | 'not_configured',
     message: string,
   ) {
     super(message);

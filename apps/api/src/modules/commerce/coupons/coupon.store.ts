@@ -48,7 +48,10 @@ export class CouponStore {
         durationInPeriods: input.durationInPeriods ?? null,
         maxRedemptions: input.maxRedemptions ?? null,
         redeemedCount: 0,
-        expiresAt: input.expiresAt === null || input.expiresAt === undefined ? null : new Date(input.expiresAt),
+        expiresAt:
+          input.expiresAt === null || input.expiresAt === undefined
+            ? null
+            : new Date(input.expiresAt),
         planIds: [...input.planIds],
         countries: [...input.countries],
         active: input.active,
@@ -89,40 +92,46 @@ export class CouponStore {
    * @returns `true` when this call claimed it, `false` when it was already
    * claimed or the ceiling was reached.
    */
-  async claim(couponId: string, userId: string, billingSubscriptionId: string | null): Promise<boolean> {
-    return this.dataSource.transaction(async (manager) => {
-      const bumped = await manager
-        .getRepository(CouponRow)
-        .createQueryBuilder()
-        .update(CouponRow)
-        .set({ redeemedCount: () => 'redeemed_count + 1' })
-        .where('id = :couponId', { couponId })
-        .andWhere('active')
-        .andWhere('(expires_at IS NULL OR expires_at > now())')
-        .andWhere('(max_redemptions IS NULL OR redeemed_count < max_redemptions)')
-        .execute();
+  async claim(
+    couponId: string,
+    userId: string,
+    billingSubscriptionId: string | null,
+  ): Promise<boolean> {
+    return this.dataSource
+      .transaction(async (manager) => {
+        const bumped = await manager
+          .getRepository(CouponRow)
+          .createQueryBuilder()
+          .update(CouponRow)
+          .set({ redeemedCount: () => 'redeemed_count + 1' })
+          .where('id = :couponId', { couponId })
+          .andWhere('active')
+          .andWhere('(expires_at IS NULL OR expires_at > now())')
+          .andWhere('(max_redemptions IS NULL OR redeemed_count < max_redemptions)')
+          .execute();
 
-      if ((bumped.affected ?? 0) === 0) return false;
+        if ((bumped.affected ?? 0) === 0) return false;
 
-      const inserted = await manager
-        .getRepository(CouponRedemptionRow)
-        .createQueryBuilder()
-        .insert()
-        .into(CouponRedemptionRow)
-        .values({ couponId, userId, billingSubscriptionId })
-        .orIgnore()
-        .execute();
+        const inserted = await manager
+          .getRepository(CouponRedemptionRow)
+          .createQueryBuilder()
+          .insert()
+          .into(CouponRedemptionRow)
+          .values({ couponId, userId, billingSubscriptionId })
+          .orIgnore()
+          .execute();
 
-      // The account had already redeemed it. Roll the whole transaction back
-      // rather than leaving the counter one ahead of the redemptions.
-      if ((inserted.raw as unknown[]).length === 0) {
-        throw new CouponAlreadyRedeemedSignal();
-      }
-      return true;
-    }).catch((error: unknown) => {
-      if (error instanceof CouponAlreadyRedeemedSignal) return false;
-      throw error;
-    });
+        // The account had already redeemed it. Roll the whole transaction back
+        // rather than leaving the counter one ahead of the redemptions.
+        if ((inserted.raw as unknown[]).length === 0) {
+          throw new CouponAlreadyRedeemedSignal();
+        }
+        return true;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof CouponAlreadyRedeemedSignal) return false;
+        throw error;
+      });
   }
 
   /** How many times each coupon has been redeemed — the finance console's panel. */

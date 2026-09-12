@@ -118,8 +118,8 @@ export default function NewEventScreen() {
               Not finished here yet
             </Badge>
             <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
-              The date, the guest list and the cost split are set on jeiger.app. Your draft is
-              saved — open it there and it will be waiting.
+              The date, the guest list and the cost split are set on jeiger.app. Your draft is saved
+              — open it there and it will be waiting.
             </Text>
           </View>
         </Card>

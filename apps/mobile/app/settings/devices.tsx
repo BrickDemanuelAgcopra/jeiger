@@ -26,7 +26,11 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { RegisteredDevicesSchema, type RegisteredDevice, type SessionSummary } from '@jeiger/contracts';
+import {
+  RegisteredDevicesSchema,
+  type RegisteredDevice,
+  type SessionSummary,
+} from '@jeiger/contracts';
 import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
 
 import { api } from '@/lib/api/client';
@@ -210,7 +214,11 @@ export default function DevicesScreen() {
                 <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>
                   {session.device?.userAgent ?? session.device?.platform ?? 'Unknown device'}
                 </Text>
-                {session.current ? <Badge tone="uv" size="sm">This device</Badge> : null}
+                {session.current ? (
+                  <Badge tone="uv" size="sm">
+                    This device
+                  </Badge>
+                ) : null}
               </View>
 
               {/*

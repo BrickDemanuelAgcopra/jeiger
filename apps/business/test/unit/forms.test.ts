@@ -51,7 +51,9 @@ describe('parseListingForm — absent versus empty', () => {
   it('clears the owner block when the name is emptied', () => {
     // A "meet the owner" section with no name is not a section with an empty
     // heading; it is the absence of one.
-    expect(parseListingForm(form({ ownerName: '', ownerRole: 'Baker' }))['meetTheOwner']).toBeNull();
+    expect(
+      parseListingForm(form({ ownerName: '', ownerRole: 'Baker' }))['meetTheOwner'],
+    ).toBeNull();
   });
 
   it('keeps the owner block when the name is there', () => {

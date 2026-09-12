@@ -51,8 +51,8 @@ export default function InvitationScreen() {
         <Card>
           <View style={{ gap: theme.space[2] }}>
             <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
-              Cost sharing, counter-proposals and the guest list are handled on jeiger.app. The
-              link below is your invitation — it works once.
+              Cost sharing, counter-proposals and the guest list are handled on jeiger.app. The link
+              below is your invitation — it works once.
             </Text>
             <Text style={{ ...theme.type.mono, color: theme.colors.foregroundSubtle }}>
               {eventId ?? 'unknown event'}

@@ -452,7 +452,10 @@ describe('a replayed webhook is a no-op', () => {
       dispatcher.dispatch(delivery),
     ]);
 
-    expect(outcomes.map((outcome) => outcome.status).toSorted()).toEqual(['duplicate', 'processed']);
+    expect(outcomes.map((outcome) => outcome.status).toSorted()).toEqual([
+      'duplicate',
+      'processed',
+    ]);
     expect(await dataSource.getRepository(WebhookEventRow).count()).toBe(1);
   });
 });

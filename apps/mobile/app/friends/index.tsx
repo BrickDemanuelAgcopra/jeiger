@@ -128,69 +128,73 @@ export default function FriendsScreen() {
         }}
         testID={`friends-${section}`}
       >
-        {section === 'friends'
-          ? accepted.length === 0
-            ? <EmptyState icon="users" title="No friends yet" testID="friends-empty" />
-            : accepted.map((friend) => (
+        {section === 'friends' ? (
+          accepted.length === 0 ? (
+            <EmptyState icon="users" title="No friends yet" testID="friends-empty" />
+          ) : (
+            accepted.map((friend) => (
+              <FriendRow
+                key={friend.userId}
+                friend={friend}
+                action={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => void removeFriend(friend.userId).then(read)}
+                    testID={`remove-${friend.userId}`}
+                  >
+                    Remove
+                  </Button>
+                }
+              />
+            ))
+          )
+        ) : null}
+
+        {section === 'requests' ? (
+          pending.length === 0 ? (
+            <EmptyState icon="users" title="No requests" testID="requests-empty" />
+          ) : (
+            pending.map((friend) => {
+              // Incoming means somebody else asked. Outgoing rows get no
+              // accept button, because accepting your own request is not a
+              // thing and offering it would be a 400 waiting to happen.
+              const incoming = friend.requestedBy !== user?.id;
+
+              return (
                 <FriendRow
                   key={friend.userId}
                   friend={friend}
                   action={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => void removeFriend(friend.userId).then(read)}
-                      testID={`remove-${friend.userId}`}
-                    >
-                      Remove
-                    </Button>
+                    incoming ? (
+                      <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+                        <Button
+                          size="sm"
+                          onPress={() => void acceptFriend(friend.userId).then(read)}
+                          testID={`accept-${friend.userId}`}
+                        >
+                          Accept
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onPress={() => void declineFriend(friend.userId).then(read)}
+                          testID={`decline-${friend.userId}`}
+                        >
+                          Decline
+                        </Button>
+                      </View>
+                    ) : (
+                      <Badge size="sm" mono>
+                        Sent
+                      </Badge>
+                    )
                   }
                 />
-              ))
-          : null}
-
-        {section === 'requests'
-          ? pending.length === 0
-            ? <EmptyState icon="users" title="No requests" testID="requests-empty" />
-            : pending.map((friend) => {
-                // Incoming means somebody else asked. Outgoing rows get no
-                // accept button, because accepting your own request is not a
-                // thing and offering it would be a 400 waiting to happen.
-                const incoming = friend.requestedBy !== user?.id;
-
-                return (
-                  <FriendRow
-                    key={friend.userId}
-                    friend={friend}
-                    action={
-                      incoming ? (
-                        <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
-                          <Button
-                            size="sm"
-                            onPress={() => void acceptFriend(friend.userId).then(read)}
-                            testID={`accept-${friend.userId}`}
-                          >
-                            Accept
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onPress={() => void declineFriend(friend.userId).then(read)}
-                            testID={`decline-${friend.userId}`}
-                          >
-                            Decline
-                          </Button>
-                        </View>
-                      ) : (
-                        <Badge size="sm" mono>
-                          Sent
-                        </Badge>
-                      )
-                    }
-                  />
-                );
-              })
-          : null}
+              );
+            })
+          )
+        ) : null}
 
         {section === 'activity' ? (
           <EmptyState

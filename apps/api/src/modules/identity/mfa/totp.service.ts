@@ -158,10 +158,10 @@ export class TotpService {
       .createQueryBuilder()
       .update(UserTotp)
       .set({ lastUsedCounter: String(counter) })
-      .where(
-        'user_id = :userId AND (last_used_counter IS NULL OR last_used_counter < :counter)',
-        { userId, counter: String(counter) },
-      )
+      .where('user_id = :userId AND (last_used_counter IS NULL OR last_used_counter < :counter)', {
+        userId,
+        counter: String(counter),
+      })
       .execute();
 
     if (result.affected === 0) {

@@ -25,11 +25,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import {
-  CouponInputSchema,
-  type Coupon,
-  type CouponRejection,
-} from '@jeiger/contracts';
+import { CouponInputSchema, type Coupon, type CouponRejection } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
@@ -101,7 +97,10 @@ export class CouponService {
      * the rule `GeoEligibilityRegistry` and `FlagsService` both state, and here
      * it is the direction that cannot be exploited by stripping a header.
      */
-    if (row.countries.length > 0 && (args.country === undefined || !row.countries.includes(args.country))) {
+    if (
+      row.countries.length > 0 &&
+      (args.country === undefined || !row.countries.includes(args.country))
+    ) {
       return { ok: false, reason: 'wrong_country' };
     }
 

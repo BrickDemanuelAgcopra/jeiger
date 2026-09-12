@@ -80,7 +80,9 @@ export function metadata(source: Record<string, unknown>, key: string): string |
 /** An array of strings, or an empty array. */
 export function strings(source: Record<string, unknown>, key: string): string[] {
   const value = source[key];
-  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
 }
 
 /** An ISO-4217 code upper-cased, or a fallback. */
@@ -115,11 +117,16 @@ export function subscriptionPeriod(subscription: Record<string, unknown>): {
 } {
   const items = nested(subscription, 'items');
   const data = items['data'];
-  const first = Array.isArray(data) && data.length > 0 ? (data[0] as Record<string, unknown>) : null;
+  const first =
+    Array.isArray(data) && data.length > 0 ? (data[0] as Record<string, unknown>) : null;
 
   return {
-    start: (first === null ? null : seconds(first, 'current_period_start')) ?? seconds(subscription, 'current_period_start'),
-    end: (first === null ? null : seconds(first, 'current_period_end')) ?? seconds(subscription, 'current_period_end'),
+    start:
+      (first === null ? null : seconds(first, 'current_period_start')) ??
+      seconds(subscription, 'current_period_start'),
+    end:
+      (first === null ? null : seconds(first, 'current_period_end')) ??
+      seconds(subscription, 'current_period_end'),
   };
 }
 

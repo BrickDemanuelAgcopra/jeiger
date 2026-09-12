@@ -62,7 +62,8 @@ export default async function SubmissionsPage(): Promise<React.JSX.Element> {
                 <span>
                   <span className="font-mono text-xs">{submission.kind}</span>{' '}
                   {format.dateTime(new Date(submission.createdAt), 'short')}
-                  {submission.decisionNote === null || submission.decisionNote === undefined ? null : (
+                  {submission.decisionNote === null ||
+                  submission.decisionNote === undefined ? null : (
                     <span className="block text-foreground-muted">{submission.decisionNote}</span>
                   )}
                 </span>

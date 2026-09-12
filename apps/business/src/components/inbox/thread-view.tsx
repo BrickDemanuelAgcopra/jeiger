@@ -124,10 +124,10 @@ export function ReplyComposer({
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
   const t = useTranslations('inbox');
-  const [state, action, pending] = useActionState<ActionResult<{ sent: true }> | undefined, FormData>(
-    replyAction,
-    IDLE,
-  );
+  const [state, action, pending] = useActionState<
+    ActionResult<{ sent: true }> | undefined,
+    FormData
+  >(replyAction, IDLE);
   const [attachments, setAttachments] = useState<readonly string[]>([]);
 
   return (

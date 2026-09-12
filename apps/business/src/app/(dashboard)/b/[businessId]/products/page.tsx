@@ -63,11 +63,21 @@ export default async function ProductsPage({
               <caption className="sr-only">{t('title')}</caption>
               <thead>
                 <tr className="border-b border-border text-left">
-                  <th scope="col" className="py-2 pr-4 font-medium">{t('name')}</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">{t('price')}</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">{t('stock')}</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">{t('status')}</th>
-                  <th scope="col" className="py-2 font-medium">{t('featured')}</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    {t('name')}
+                  </th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    {t('price')}
+                  </th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    {t('stock')}
+                  </th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    {t('status')}
+                  </th>
+                  <th scope="col" className="py-2 font-medium">
+                    {t('featured')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -92,7 +102,9 @@ export default async function ProductsPage({
                     </td>
                     <td className="py-2">
                       {product.featured ? (
-                        <Badge size="sm" tone="ember">{t('featured')}</Badge>
+                        <Badge size="sm" tone="ember">
+                          {t('featured')}
+                        </Badge>
                       ) : null}
                     </td>
                   </tr>

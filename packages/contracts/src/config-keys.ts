@@ -46,11 +46,7 @@ import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
 import { CaseRoutingRulesSchema } from './trust.js';
-import {
-  AiCapabilitySchema,
-  AiModelPricingSchema,
-  AiProviderNameSchema,
-} from './ai.js';
+import { AiCapabilitySchema, AiModelPricingSchema, AiProviderNameSchema } from './ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
@@ -1462,7 +1458,8 @@ const messagingKeys = [
     // separately configurable, because the two limits protect different things.
     default: 50,
     scope: 'global',
-    source: 'Feature map §19 ("group conversations"), §38 ("messaging limits"); PDD §21 `event.max_participants` for the magnitude',
+    source:
+      'Feature map §19 ("group conversations"), §38 ("messaging limits"); PDD §21 `event.max_participants` for the magnitude',
     description: 'People one group conversation may hold, the opener included.',
   }),
   define({
@@ -1476,7 +1473,8 @@ const messagingKeys = [
      */
     default: 30,
     scope: 'plan',
-    source: 'Feature map §29 ("unlimited DM (premium)") — the ceiling the `dm.unlimited` entitlement lifts. ADR-014 working default.',
+    source:
+      'Feature map §29 ("unlimited DM (premium)") — the ceiling the `dm.unlimited` entitlement lifts. ADR-014 working default.',
     description: 'Messages an account without `dm.unlimited` may send per day.',
   }),
   define({
@@ -1485,7 +1483,8 @@ const messagingKeys = [
     default: { limit: 20, window_seconds: 3_600 },
     scope: 'global',
     source: 'Feature map §19 ("spam rate limits"), §24 ("anti-spam")',
-    description: 'How many conversations one account may open per window. The first-contact spam bucket.',
+    description:
+      'How many conversations one account may open per window. The first-contact spam bucket.',
   }),
   define({
     key: 'messaging.message_rate',
@@ -1543,7 +1542,8 @@ const messagingKeys = [
      */
     default: { enabled: false, threads_per_day: 5, min_body_length: 0 },
     scope: 'global',
-    source: 'Feature map §24 ("anti-spam"); thresholds are ADR-014 working values, shipped disabled',
+    source:
+      'Feature map §24 ("anti-spam"); thresholds are ADR-014 working values, shipped disabled',
     description: 'When a new business-inbox thread is filed as spam on arrival.',
   }),
 ] as const;
@@ -1599,7 +1599,8 @@ const socialKeys = [
     schema: z.record(z.string().min(1), z.int().positive()),
     default: { user: 7_500, collection: 5_000, business: 5_000 },
     scope: 'plan',
-    source: 'Feature map §19 ("Follower limits/rules"); no numbers stated — ADR-014 working defaults',
+    source:
+      'Feature map §19 ("Follower limits/rules"); no numbers stated — ADR-014 working defaults',
     description: 'How many of each target type one account may follow.',
   }),
   define({
@@ -1609,7 +1610,8 @@ const socialKeys = [
     // is nearby"; a second, different number would make two screens disagree.
     default: 25,
     scope: 'region',
-    source: 'Feature map §19 ("nearby discovery", "geo config"); magnitude from `search.default_radius_km`',
+    source:
+      'Feature map §19 ("nearby discovery", "geo config"); magnitude from `search.default_radius_km`',
     description: 'Radius the friends nearby-discovery search uses when the caller names none.',
   }),
   define({
@@ -1763,7 +1765,8 @@ const aiRuntimeKeys = [
      */
     default: 100_000,
     scope: 'plan',
-    source: 'P27 prompt ("guardrails … max tokens") — no documented number; ADR-034 working default',
+    source:
+      'P27 prompt ("guardrails … max tokens") — no documented number; ADR-034 working default',
     description: 'Largest rendered prompt, in estimated tokens, any AI call may send.',
   }),
   define({
@@ -1774,8 +1777,10 @@ const aiRuntimeKeys = [
     // an essay. A prompt may narrow it, never widen it.
     default: 4_096,
     scope: 'plan',
-    source: 'P27 prompt ("guardrails … max tokens") — no documented number; ADR-034 working default',
-    description: 'Most tokens any AI call may generate. A prompt may lower this and never raise it.',
+    source:
+      'P27 prompt ("guardrails … max tokens") — no documented number; ADR-034 working default',
+    description:
+      'Most tokens any AI call may generate. A prompt may lower this and never raise it.',
   }),
   define({
     key: 'ai.timeout_ms',
@@ -1827,8 +1832,10 @@ const aiRuntimeKeys = [
      */
     default: 730,
     scope: 'region',
-    source: 'Feature map §33 ("Usage/cost/errors/logs") — no period stated; ADR-034 working default',
-    description: 'How long per-account AI usage aggregates are kept before the nightly sweep removes them.',
+    source:
+      'Feature map §33 ("Usage/cost/errors/logs") — no period stated; ADR-034 working default',
+    description:
+      'How long per-account AI usage aggregates are kept before the nightly sweep removes them.',
   }),
 ] as const;
 
@@ -2060,12 +2067,21 @@ const billingKeys = [
      */
     default: 'create_prorations',
     scope: 'plan',
-    source: 'Feature map §29 ("upgrades/downgrades") — no behaviour stated; ADR-033 working default',
+    source:
+      'Feature map §29 ("upgrades/downgrades") — no behaviour stated; ADR-033 working default',
     description: 'How a mid-period plan change is billed.',
   }),
   define({
     key: 'billing.dunning_schedule_hours',
-    schema: z.array(z.int().min(1).max(24 * 30)).min(1).max(10),
+    schema: z
+      .array(
+        z
+          .int()
+          .min(1)
+          .max(24 * 30),
+      )
+      .min(1)
+      .max(10),
     /*
      * Feature map §29's "failed-payment recovery", as offsets from the failure:
      * a day, three days, a week.
@@ -2082,9 +2098,9 @@ const billingKeys = [
      */
     default: [24, 72, 168],
     scope: 'region',
-    source: 'Feature map §29 ("failed-payment recovery") — no cadence stated; ADR-033 working default',
-    description:
-      'Hours after a failed renewal at which each dunning retry is attempted, in order.',
+    source:
+      'Feature map §29 ("failed-payment recovery") — no cadence stated; ADR-033 working default',
+    description: 'Hours after a failed renewal at which each dunning retry is attempted, in order.',
   }),
   define({
     key: 'billing.dunning_max_attempts',
@@ -2111,7 +2127,8 @@ const billingKeys = [
      */
     default: 90,
     scope: 'plan',
-    source: 'Feature map §29 ("snooze keeps subscription") — no bound stated; ADR-033 working default',
+    source:
+      'Feature map §29 ("snooze keeps subscription") — no bound stated; ADR-033 working default',
     description: 'The longest a subscriber may pause billing while keeping their entitlements.',
   }),
   define({
@@ -2163,7 +2180,10 @@ const billingKeys = [
       .trim()
       .min(5)
       .max(22)
-      .regex(/^[A-Za-z0-9 .\-*]+$/u, 'Card networks accept letters, digits, space, `.`, `-` and `*`.'),
+      .regex(
+        /^[A-Za-z0-9 .\-*]+$/u,
+        'Card networks accept letters, digits, space, `.`, `-` and `*`.',
+      ),
     /*
      * What a cardholder sees on their statement. The brand name, because the
      * single most common cause of a chargeback marked "unrecognised" is a

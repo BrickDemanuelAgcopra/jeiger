@@ -223,18 +223,20 @@ export class AccountExportService {
     const prefix = `${USER_OBJECT_PREFIX}/${userId}/`;
     const objects = await this.storage.listPrefix('private', prefix);
 
-    return objects
-      // The export document itself lives under the same prefix; listing a
-      // previous export inside the current one is noise at best and an
-      // ever-growing chain at worst.
-      .filter((object) => !object.key.includes('/exports/'))
-      .map((object) => ({
-        key: object.key,
-        contentType: contentTypeOf(object.key),
-        sizeBytes: object.sizeBytes,
-        sha256: createHash('sha256').update(object.key, 'utf8').digest('hex'),
-        uploadedAt: object.lastModified?.toISOString() ?? null,
-      }));
+    return (
+      objects
+        // The export document itself lives under the same prefix; listing a
+        // previous export inside the current one is noise at best and an
+        // ever-growing chain at worst.
+        .filter((object) => !object.key.includes('/exports/'))
+        .map((object) => ({
+          key: object.key,
+          contentType: contentTypeOf(object.key),
+          sizeBytes: object.sizeBytes,
+          sha256: createHash('sha256').update(object.key, 'utf8').digest('hex'),
+          uploadedAt: object.lastModified?.toISOString() ?? null,
+        }))
+    );
   }
 }
 

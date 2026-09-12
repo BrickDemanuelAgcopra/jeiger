@@ -34,13 +34,7 @@
 import type { StandardSchemaV1 } from '@jeiger/contracts';
 
 import { accessToken, refreshSession } from '../session/session-store';
-import {
-  ApiError,
-  CREDENTIAL_TIMEOUT_MS,
-  fetchJson,
-  fetchVoid,
-  type HttpRequest,
-} from './http';
+import { ApiError, CREDENTIAL_TIMEOUT_MS, fetchJson, fetchVoid, type HttpRequest } from './http';
 
 export { ApiError, NetworkError, CREDENTIAL_TIMEOUT_MS } from './http';
 
@@ -57,9 +51,7 @@ export async function api<T>(
   request: ApiRequest,
   schema: StandardSchemaV1<unknown, T>,
 ): Promise<T> {
-  return withRetry(request, async (token) =>
-    fetchJson({ ...request, accessToken: token }, schema),
-  );
+  return withRetry(request, async (token) => fetchJson({ ...request, accessToken: token }, schema));
 }
 
 /** The same, for a route whose success has no body. */

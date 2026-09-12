@@ -9,22 +9,22 @@ ledger, refunds, and the Super Admin finance console.
 
 PDD §4 files six things here. Two are built:
 
-| Built (P26) | Not yet |
-| --- | --- |
-| Stripe web billing (`PAY-1`) | App-store billing (`PAY-1` mobile) — **P78** |
-| The subscription lifecycle (`PLAN-3`) | The consumables wallet (`PAY-2`) — **P68** |
-| The ledger, refunds, disputes, payouts | Gifts (`HOME-5`) — **P76** |
-| Connect Express onboarding | Settlements and the RPS-loser charge (`CS-8`, `PAY-3`) — **P77** |
+| Built (P26)                            | Not yet                                                          |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| Stripe web billing (`PAY-1`)           | App-store billing (`PAY-1` mobile) — **P78**                     |
+| The subscription lifecycle (`PLAN-3`)  | The consumables wallet (`PAY-2`) — **P68**                       |
+| The ledger, refunds, disputes, payouts | Gifts (`HOME-5`) — **P76**                                       |
+| Connect Express onboarding             | Settlements and the RPS-loser charge (`CS-8`, `PAY-3`) — **P77** |
 
 The **fee engine** is not here: `MON-1`'s `fee_schedule` is `modules/monetization`, because eight
 modules read it and none of them should have to import this one.
 
 ## Two exports, and both are ports
 
-| Export | Asked by | Answers |
-| --- | --- | --- |
-| `LEDGER` | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
-| `STRIPE_GATEWAY` | mobile billing (P78) for receipts, settlements (P77) for transfers | talk to Stripe through a narrow port |
+| Export           | Asked by                                                                          | Answers                                                                   |
+| ---------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `LEDGER`         | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
+| `STRIPE_GATEWAY` | mobile billing (P78) for receipts, settlements (P77) for transfers                | talk to Stripe through a narrow port                                      |
 
 No store is exported and no service is. A module that wants to charge somebody records a ledger row
 and calls the gateway; a module that wants to change a subscription does it over HTTP, because that
@@ -45,7 +45,7 @@ the projection. A failure between them leaves the account entitled for at most
 entitlement claiming something commerce has no record of, and nothing would correct it.
 
 **3. No card data touches JEIGER.** The whole of the save-a-card flow is a SetupIntent client
-secret. `BillingService.sync` reads a method's brand and last four *from Stripe*, never from a
+secret. `BillingService.sync` reads a method's brand and last four _from Stripe_, never from a
 request body — a client could otherwise describe a card it does not own.
 
 **4. The ledger's money is immutable in the database.** A `BEFORE UPDATE` trigger refuses any change
@@ -55,7 +55,7 @@ list: an `AUTH-6` erasure may not delete a financial record, so detaching it is 
 do. A refund is a new row pointing at the old one, never an edit.
 
 **5. A replayed webhook is a no-op, and the database says so.** `webhook_events (provider, event_id)`
-is unique and the handler claims the delivery *before* it dispatches, so two deliveries racing
+is unique and the handler claims the delivery _before_ it dispatches, so two deliveries racing
 resolve to one dispatch. A replay is recorded as `duplicate` rather than silently doing nothing.
 
 **6. Signature verification is not behind the port.** It is a security control rather than an API

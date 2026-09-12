@@ -92,22 +92,19 @@ export default function SearchScreen() {
     };
   }, []);
 
-  const run = useCallback(
-    async (input: SearchInput): Promise<void> => {
-      setPhase('loading');
-      setError(null);
+  const run = useCallback(async (input: SearchInput): Promise<void> => {
+    setPhase('loading');
+    setError(null);
 
-      try {
-        const response = await search(input);
-        setResults(response.items);
-        setPhase('ready');
-      } catch (caught) {
-        setError(describeError(caught));
-        setPhase('failed');
-      }
-    },
-    [],
-  );
+    try {
+      const response = await search(input);
+      setResults(response.items);
+      setPhase('ready');
+    } catch (caught) {
+      setError(describeError(caught));
+      setPhase('failed');
+    }
+  }, []);
 
   const submit = (): void => {
     const trimmed = text.trim();
@@ -156,13 +153,7 @@ export default function SearchScreen() {
         />
       </View>
 
-      <Results
-        phase={phase}
-        results={results}
-        error={error}
-        view={view}
-        onRetry={submit}
-      />
+      <Results phase={phase} results={results} error={error} view={view} onRetry={submit} />
 
       <FilterSheet
         // Remounted per opening, so the draft starts from the applied filters

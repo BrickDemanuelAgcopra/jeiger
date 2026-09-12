@@ -38,7 +38,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { ConfigStore } from '../../config/config-store.service.js';
-import { PLAN_PRICING, type PlanPricingPort } from '../../entitlement/subscriptions/plan-pricing.port.js';
+import {
+  PLAN_PRICING,
+  type PlanPricingPort,
+} from '../../entitlement/subscriptions/plan-pricing.port.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';

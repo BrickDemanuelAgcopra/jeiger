@@ -65,10 +65,7 @@ import { BillingService } from './billing/billing.service.js';
 import { BillingStore } from './billing/billing.store.js';
 import { MeBillingController } from './billing/me-billing.controller.js';
 import { CommerceDataRightsContributor } from './commerce-data-rights.contributor.js';
-import {
-  BusinessPayoutsController,
-  MePayoutsController,
-} from './connect/connect.controller.js';
+import { BusinessPayoutsController, MePayoutsController } from './connect/connect.controller.js';
 import { ConnectService } from './connect/connect.service.js';
 import { ConnectStore } from './connect/connect.store.js';
 import { AdminCouponsController } from './coupons/admin-coupons.controller.js';

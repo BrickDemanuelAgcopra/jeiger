@@ -66,9 +66,8 @@ class FakeLedgerStore {
 
   async findByProviderRef(provider: string, ref: string): Promise<Transaction | null> {
     return (
-      [...this.rows.values()].find(
-        (row) => row.provider === provider && row.providerRef === ref,
-      ) ?? null
+      [...this.rows.values()].find((row) => row.provider === provider && row.providerRef === ref) ??
+      null
     );
   }
 
@@ -76,7 +75,11 @@ class FakeLedgerStore {
     return [...this.rows.values()].filter((row) => row.parentTransactionId === parentId);
   }
 
-  async setStatus(id: string, status: Transaction['status'], options: { providerRef?: string } = {}) {
+  async setStatus(
+    id: string,
+    status: Transaction['status'],
+    options: { providerRef?: string } = {},
+  ) {
     const row = this.rows.get(id);
     if (row === undefined) return;
     this.rows.set(id, {

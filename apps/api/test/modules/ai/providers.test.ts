@@ -66,11 +66,7 @@ describe('ProviderRegistry', () => {
     adapters: FakeAiProvider[],
     overrides: Record<string, unknown> = {},
   ): ProviderRegistry =>
-    new ProviderRegistry(
-      adapters as never,
-      new FakeConfigStore(overrides as never) as never,
-      env,
-    );
+    new ProviderRegistry(adapters as never, new FakeConfigStore(overrides as never) as never, env);
 
   it('resolves the selected provider and the configured model', async () => {
     const registry = build([new FakeAiProvider({ name: 'openai' })], {

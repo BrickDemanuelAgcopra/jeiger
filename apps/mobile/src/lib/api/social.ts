@@ -167,10 +167,7 @@ export async function messages(
 
 export async function createConversation(input: CreateConversationInput): Promise<Conversation> {
   const body = CreateConversationInputSchema.parse(input);
-  return api(
-    { method: 'POST', path: '/conversations', body },
-    ConversationSchema.loose(),
-  );
+  return api({ method: 'POST', path: '/conversations', body }, ConversationSchema.loose());
 }
 
 /**
@@ -200,10 +197,7 @@ export async function sendMessage(
  * ahead of what was shown hides a message that arrived between the fetch and
  * the write.
  */
-export async function markConversationRead(
-  conversationId: string,
-  readAt?: string,
-): Promise<void> {
+export async function markConversationRead(conversationId: string, readAt?: string): Promise<void> {
   const body = MarkReadInputSchema.parse(readAt === undefined ? {} : { readAt });
   await api({ method: 'POST', path: `/conversations/${conversationId}/read`, body }, z.unknown());
 }

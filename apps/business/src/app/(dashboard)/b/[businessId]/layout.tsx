@@ -33,11 +33,7 @@ export default async function BusinessLayout({
   readonly children: React.ReactNode;
   readonly params: Promise<{ businessId: string }>;
 }): Promise<React.JSX.Element> {
-  const [{ businessId }, mine, t] = await Promise.all([
-    params,
-    memberships(),
-    getTranslations(),
-  ]);
+  const [{ businessId }, mine, t] = await Promise.all([params, memberships(), getTranslations()]);
 
   const current = mine.find((entry) => entry.id === businessId);
   if (current === undefined) notFound();

@@ -27,14 +27,7 @@
  * with its own statutory retention; see `CommerceDataRightsContributor`.
  */
 
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  PrimaryColumn,
-  UpdateDateColumn,
-} from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 import type {
   CommerceSurface,
   CurrencyCode,

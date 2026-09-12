@@ -116,7 +116,13 @@ describe('the ledger', () => {
     // A refund that failed moved no money. Counting it would exhaust the
     // parent's balance and make the retry impossible.
     const violations = ledgerViolations(transaction({ amount: 1_000, refundedAmount: 1_000 }), [
-      transaction({ id: CHILD, type: 'refund', amount: 1_000, status: 'failed', parentTransactionId: PARENT }),
+      transaction({
+        id: CHILD,
+        type: 'refund',
+        amount: 1_000,
+        status: 'failed',
+        parentTransactionId: PARENT,
+      }),
       transaction({
         id: '00000000-0000-4000-8000-000000000003',
         type: 'refund',
@@ -130,7 +136,13 @@ describe('the ledger', () => {
 
   it('refuses a child in another currency', () => {
     const violations = ledgerViolations(transaction(), [
-      transaction({ id: CHILD, type: 'refund', currency: 'EUR', amount: 10, parentTransactionId: PARENT }),
+      transaction({
+        id: CHILD,
+        type: 'refund',
+        currency: 'EUR',
+        amount: 10,
+        parentTransactionId: PARENT,
+      }),
     ]);
     expect(violations.map((entry) => entry.rule)).toContain('currency_matches_parent');
   });
@@ -225,7 +237,9 @@ describe('subscriptionStatusFromStripe', () => {
     // Feature map §29's "grace period", which is the whole reason the function
     // takes a window rather than being a lookup table.
     expect(subscriptionStatusFromStripe('past_due', { now, graceEndsAt: later })).toBe('grace');
-    expect(subscriptionStatusFromStripe('past_due', { now, graceEndsAt: earlier })).toBe('past_due');
+    expect(subscriptionStatusFromStripe('past_due', { now, graceEndsAt: earlier })).toBe(
+      'past_due',
+    );
     expect(subscriptionStatusFromStripe('past_due', { now, graceEndsAt: null })).toBe('past_due');
     expect(subscriptionStatusFromStripe('unpaid', { now, graceEndsAt: later })).toBe('grace');
   });
@@ -241,7 +255,9 @@ describe('subscriptionStatusFromStripe', () => {
     // strength of a word from a future API version.
     expect(subscriptionEntitles(subscriptionStatusFromStripe('incomplete', { now }))).toBe(false);
     expect(subscriptionStatusFromStripe('incomplete_expired', { now })).toBe('expired');
-    expect(subscriptionEntitles(subscriptionStatusFromStripe('something_new', { now }))).toBe(false);
+    expect(subscriptionEntitles(subscriptionStatusFromStripe('something_new', { now }))).toBe(
+      false,
+    );
   });
 
   it('maps a cancellation to `cancelled`, which does not entitle', () => {
@@ -256,7 +272,8 @@ describe('cancellation', () => {
     // nothing, which is the bucket most people pick.
     expect(CancelSubscriptionInputSchema.safeParse({ reason: 'other' }).success).toBe(false);
     expect(
-      CancelSubscriptionInputSchema.safeParse({ reason: 'other', comment: 'Moving abroad' }).success,
+      CancelSubscriptionInputSchema.safeParse({ reason: 'other', comment: 'Moving abroad' })
+        .success,
     ).toBe(true);
     expect(CancelSubscriptionInputSchema.safeParse({ reason: 'too_expensive' }).success).toBe(true);
   });
@@ -325,7 +342,12 @@ describe('Stripe Connect', () => {
   it('reads a status off the three independent booleans', () => {
     // Stripe has no single status: an account can take money before it can
     // receive it.
-    const base = { detailsSubmitted: true, chargesEnabled: true, payoutsEnabled: true, currentlyDue: [] };
+    const base = {
+      detailsSubmitted: true,
+      chargesEnabled: true,
+      payoutsEnabled: true,
+      currentlyDue: [],
+    };
     expect(connectStatusOf(base)).toBe('enabled');
     expect(connectStatusOf({ ...base, detailsSubmitted: false })).toBe('pending');
     expect(connectStatusOf({ ...base, payoutsEnabled: false, currentlyDue: ['tos'] })).toBe(

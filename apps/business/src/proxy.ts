@@ -45,7 +45,13 @@ import {
   RETURN_TO_PARAM,
   SIGN_IN_PATH,
 } from '@/lib/routes';
-import { buildCsp, createNonce, CSP_REQUEST_HEADER, CSP_RESPONSE_HEADER, originOf } from '@/lib/security/csp';
+import {
+  buildCsp,
+  createNonce,
+  CSP_REQUEST_HEADER,
+  CSP_RESPONSE_HEADER,
+  originOf,
+} from '@/lib/security/csp';
 import { CSRF_TTL_SECONDS, mintCsrfToken, verifyCsrfSignature } from '@/lib/security/csrf-token';
 import { securityHeaders } from '@/lib/security/headers';
 

@@ -64,11 +64,7 @@ export default async function ReviewsPage({
 
       <Panel title={t('title')}>
         {page.ok ? (
-          <ReviewList
-            businessId={businessId}
-            reviews={page.data.items}
-            csrfField={<CsrfField />}
-          />
+          <ReviewList businessId={businessId} reviews={page.data.items} csrfField={<CsrfField />} />
         ) : (
           <ReadNotice reason={page.reason} />
         )}

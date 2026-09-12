@@ -22,10 +22,7 @@ import type { MediaVariantName, MediaView } from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
-export async function gallery(
-  businessId: string,
-  limit = 60,
-): Promise<ReadResult<MediaView[]>> {
+export async function gallery(businessId: string, limit = 60): Promise<ReadResult<MediaView[]>> {
   return readApi<MediaView[]>(
     `/galleries/business/${encodeURIComponent(businessId)}${queryString({ order: 'position', limit })}`,
   );

@@ -66,10 +66,7 @@ export function Screen({ children, scroll = false, insetBottom = false, testID }
   }
 
   return (
-    <View
-      testID={testID}
-      style={{ flex: 1, backgroundColor: theme.colors.canvas, ...padding }}
-    >
+    <View testID={testID} style={{ flex: 1, backgroundColor: theme.colors.canvas, ...padding }}>
       {children}
     </View>
   );
@@ -100,7 +97,10 @@ export function ScreenHeader({
     >
       <View style={{ flex: 1 }}>
         {/* `role="header"` is what lets a screen reader jump between sections. */}
-        <Text accessibilityRole="header" style={{ ...theme.type.h3, color: theme.colors.foreground }}>
+        <Text
+          accessibilityRole="header"
+          style={{ ...theme.type.h3, color: theme.colors.foreground }}
+        >
           {title}
         </Text>
         {subtitle === undefined ? null : (

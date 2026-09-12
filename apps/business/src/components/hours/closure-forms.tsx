@@ -184,8 +184,7 @@ export function ClosureList({
               <>
                 {' · '}
                 <span className="text-foreground-muted">
-                  {t('reopenRequested')}{' '}
-                  {format.dateTime(new Date(row.reopenRequestedAt), 'short')}
+                  {t('reopenRequested')} {format.dateTime(new Date(row.reopenRequestedAt), 'short')}
                 </span>
               </>
             )}

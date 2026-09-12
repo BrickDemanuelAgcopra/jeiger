@@ -179,10 +179,7 @@ export const TRANSACTION_TRANSITIONS: Readonly<
   reversed: [],
 };
 
-export function canTransitionTransaction(
-  from: TransactionStatus,
-  to: TransactionStatus,
-): boolean {
+export function canTransitionTransaction(from: TransactionStatus, to: TransactionStatus): boolean {
   return TRANSACTION_TRANSITIONS[from].includes(to);
 }
 
@@ -400,7 +397,10 @@ export function ledgerViolations(
   }
 
   if (parent.refundedAmount !== returned && children.length > 0) {
-    add('refunded_total_matches', `refunded_amount ${parent.refundedAmount}, children sum ${returned}`);
+    add(
+      'refunded_total_matches',
+      `refunded_amount ${parent.refundedAmount}, children sum ${returned}`,
+    );
   }
 
   return violations;
@@ -539,8 +539,7 @@ export function subscriptionStatusFromStripe(
   options: { readonly graceEndsAt?: Date | null; readonly now?: Date } = {},
 ): SubscriptionStatus {
   const now = options.now ?? new Date();
-  const inGrace =
-    options.graceEndsAt != null && options.graceEndsAt.getTime() > now.getTime();
+  const inGrace = options.graceEndsAt != null && options.graceEndsAt.getTime() > now.getTime();
 
   switch (stripeStatus) {
     case 'trialing':
@@ -641,9 +640,7 @@ export type CreateSubscriptionInput = z.infer<typeof CreateSubscriptionInputSche
  * more and the client should not have to know: `SubscriptionService` computes
  * the direction, and `billing.proration_behavior` decides how it is billed.
  */
-export const ChangeSubscriptionInputSchema = z
-  .object({ planId: IdSchema })
-  .strict();
+export const ChangeSubscriptionInputSchema = z.object({ planId: IdSchema }).strict();
 export type ChangeSubscriptionInput = z.infer<typeof ChangeSubscriptionInputSchema>;
 
 /** `DELETE /me/subscriptions/:id` — `PLAN-3`'s "cancellation reasons". */
@@ -666,9 +663,7 @@ export const CancelSubscriptionInputSchema = z
 export type CancelSubscriptionInput = z.infer<typeof CancelSubscriptionInputSchema>;
 
 /** `POST /me/subscriptions/:id/snooze` — feature map §29's "snooze keeps subscription". */
-export const SnoozeSubscriptionInputSchema = z
-  .object({ days: z.int().min(1).max(365) })
-  .strict();
+export const SnoozeSubscriptionInputSchema = z.object({ days: z.int().min(1).max(365) }).strict();
 export type SnoozeSubscriptionInput = z.infer<typeof SnoozeSubscriptionInputSchema>;
 
 /*
@@ -777,12 +772,11 @@ export type CouponRejection = z.infer<typeof CouponRejectionSchema>;
  * negative charge would be a credit, and a credit is an `adjustment`
  * transaction somebody authorised — not a rounding consequence.
  */
-export function applyCoupon(
-  coupon: Pick<Coupon, 'kind' | 'value'>,
-  amount: number,
-): number {
+export function applyCoupon(coupon: Pick<Coupon, 'kind' | 'value'>, amount: number): number {
   if (!Number.isInteger(amount) || amount < 0) {
-    throw new RangeError(`A coupon base must be a non-negative integer of minor units, got ${amount}`);
+    throw new RangeError(
+      `A coupon base must be a non-negative integer of minor units, got ${amount}`,
+    );
   }
   if (coupon.kind === 'fixed') return Math.max(0, amount - coupon.value);
   // Half-up on the *discount*, so the customer is never charged more than the
@@ -916,11 +910,7 @@ export const DisputeStatusSchema = z.enum(DISPUTE_STATUSES);
 export type DisputeStatus = z.infer<typeof DisputeStatusSchema>;
 
 /** The dispute outcomes that are final. A dispute in any other state is still work. */
-export const CLOSED_DISPUTE_STATUSES: readonly DisputeStatus[] = [
-  'warning_closed',
-  'won',
-  'lost',
-];
+export const CLOSED_DISPUTE_STATUSES: readonly DisputeStatus[] = ['warning_closed', 'won', 'lost'];
 
 export const DisputeSchema = z
   .object({
@@ -964,7 +954,13 @@ export type WebhookProvider = z.infer<typeof WebhookProviderSchema>;
  * able to see that a replay *was* recognised as one rather than infer it from
  * nothing having changed.
  */
-export const WEBHOOK_STATUSES = ['received', 'processed', 'duplicate', 'ignored', 'failed'] as const;
+export const WEBHOOK_STATUSES = [
+  'received',
+  'processed',
+  'duplicate',
+  'ignored',
+  'failed',
+] as const;
 export const WebhookStatusSchema = z.enum(WEBHOOK_STATUSES);
 export type WebhookStatus = z.infer<typeof WebhookStatusSchema>;
 

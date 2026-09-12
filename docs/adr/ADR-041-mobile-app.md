@@ -18,8 +18,8 @@ surface existed (`apps/web`, P28–P30) and none of it existed on a phone, thoug
 
 **`NOT-1`'s push channel had no transport.** 41 catalogued templates name
 `push`, and `providers/push.adapter.ts` reported itself unconfigured — its own
-header saying why: *"device tokens are registered by `apps/mobile`, which does
-not exist yet, so every push would have zero recipients."* Until a device
+header saying why: _"device tokens are registered by `apps/mobile`, which does
+not exist yet, so every push would have zero recipients."_ Until a device
 registered a token, every push job dead-lettered.
 
 The decisions below are the ones that were not obvious, each with what was
@@ -34,7 +34,7 @@ every other per-user delivery row (`notification_preferences`,
 `suppression_list`, `inbox_items`).
 
 The obvious alternative was `identity`'s existing `user_devices`, and it is
-wrong on both counts. That table is the PDD §15 *session* binding — a
+wrong on both counts. That table is the PDD §15 _session_ binding — a
 `device_hash`, a hashed IP, a refresh-token family — and it lives in the module
 whose tables no other module may read. A push token has a different lifecycle
 from a session: it survives a sign-out, it changes when the OS decides to, and
@@ -43,8 +43,8 @@ would have made the notification worker read `identity`'s tables, which the
 module rule forbids for exactly this reason.
 
 **The token is stored in the clear**, with a `token_hash` unique index. The
-precedent is `businesses.email`: *"not an account identifier — which is why it is
-not a `PiiCipher` column."* FCM and APNs are *addressed by* the token, so an
+precedent is `businesses.email`: _"not an account identifier — which is why it is
+not a `PiiCipher` column."_ FCM and APNs are _addressed by_ the token, so an
 encrypted column would have to be decrypted on every send; `PiiCipher` is not
 exported from `identity` anyway; and the hash is what keeps the raw value out of
 an index.
@@ -52,7 +52,7 @@ an index.
 ## 2. `token_hash` is unique across the table, not per user
 
 A handset changes hands. If the index were `(user_id, token_hash)`, the previous
-owner's row would survive and every notification for *their* account would be
+owner's row would survive and every notification for _their_ account would be
 delivered to the new owner's phone — a privacy breach with no symptom on either
 device.
 
@@ -71,7 +71,7 @@ calls this for every push recipient of all 41 templates; one Redis or Postgres
 blip would dead-letter the entire push queue, and BullMQ's retry would replay
 the whole burst. Returning nothing produces exactly one `notification_log` row
 per recipient saying `no_address` — which is the same thing a device-less
-recipient produces, and is the row that makes *"why did this user not get it?"*
+recipient produces, and is the row that makes _"why did this user not get it?"_
 answerable.
 
 ## 4. The native device token, not the Expo push token
@@ -100,7 +100,7 @@ one place to audit.
 
 ## 6. Versions are pinned to the Expo SDK, against CLAUDE.md's own rule
 
-CLAUDE.md says *"install only the latest stable"*. For the packages an Expo SDK
+CLAUDE.md says _"install only the latest stable"_. For the packages an Expo SDK
 bundles, that rule produces a broken app, and `apps/mobile/scripts/check-sdk-pins.mjs`
 enforces the exception by comparing both `apps/mobile` and `packages/ui-native`
 against `expo/bundledNativeModules.json`.
@@ -126,7 +126,7 @@ describing a different runtime, so the type checker stops being evidence.
 `setTimeout` (and must not read `signal.reason`, which the polyfill also lacks);
 `test/http-deadline.test.ts` reproduces the exact `TypeError`.
 
-Jest 30 and TypeScript 7 are the two *deliberate* deviations the other way —
+Jest 30 and TypeScript 7 are the two _deliberate_ deviations the other way —
 `expo install --check` wants 29 and 6 — because they are the monorepo's
 toolchain and do not ship in the app. `jest-expo@57.0.5` declares no peer on
 `jest` at all, so nothing conflicts.
@@ -138,7 +138,7 @@ toolchain and do not ship in the app. `jest-expo@57.0.5` declares no peer on
 compile step over styles or storage, so `backgroundColor: '#E7733A'` is as valid
 to the runtime as a token.
 
-`.oxlintrc.json` covers the *import* of AsyncStorage. The script covers what an
+`.oxlintrc.json` covers the _import_ of AsyncStorage. The script covers what an
 import rule structurally cannot: exactly **one** file may import
 `expo-secure-store` (a second module reading the keychain directly is how a
 token reaches a log line, and no import rule can see that); no storage API
@@ -146,7 +146,7 @@ reached by name; `process.env` in exactly one module; no literal colour, font or
 spacing. A fifth rule, the SDK pin check above, lives in its own script because
 it reads manifests rather than source.
 
-## 8. The Expo Router file tree *is* the deep-link space
+## 8. The Expo Router file tree _is_ the deep-link space
 
 `app/biz/[slug]/index.tsx` is `jeiger://biz/nori-ramen` and
 `https://jeiger.app/biz/nori-ramen`; there is no second routing table to keep in
@@ -192,7 +192,7 @@ deferred to P72/P73, which own their editors.
 
 **Unverified, and recorded under PRD §12 rather than claimed.** The EAS build is
 unrun (no Expo account, no local Android SDK or Xcode); `expo export` for both
-platforms and `expo config --type introspect` are what *is* executed, and they
+platforms and `expo config --type introspect` are what _is_ executed, and they
 are what fails first when a config or a dependency is wrong. The Detox suite is
 unrun for the same reason, compounded by `@config-plugins/detox` peering on
 `expo@^53`; `TASK-035` owns it. FCM and APNs are not exercised against the real

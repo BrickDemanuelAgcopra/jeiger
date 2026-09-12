@@ -132,7 +132,7 @@ if (failures.length > 0) {
     `check-sdk-pins: ${failures.length} ` +
       `${failures.length === 1 ? 'package does' : 'packages do'} not match the versions this ` +
       `Expo SDK was built against\n\n${failures.join('\n\n')}\n\n` +
-      'Take the SDK\'s version. A newer React Native type-checks against a\n' +
+      "Take the SDK's version. A newer React Native type-checks against a\n" +
       'runtime this app does not ship, and `expo export` fails or the app\n' +
       'throws on a call the polyfill does not have.\n',
   );

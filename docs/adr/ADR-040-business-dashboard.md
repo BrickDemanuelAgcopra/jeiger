@@ -41,7 +41,7 @@ per request, answered from a 60-second Redis cache at the API.
 applied each grant's own scope by the time it returns, because the question it
 answers is "what may this account do at all". That is right for a console whose
 every screen is platform-wide and wrong for a dashboard whose first question is
-*which listing*: a Manager at three locations and a Billing Only member at a
+_which listing_: a Manager at three locations and a Billing Only member at a
 fourth get one undifferentiated permission list.
 
 So `GET /me/businesses` is new. It resolves permissions per listing, derived
@@ -99,7 +99,7 @@ in a form — the same mistake as accepting a `name` in `PATCH /businesses/:id`.
 ## 5. `GET /plans` is public, and publishes a price list rather than a matrix
 
 Every read of `plans` was behind `permission.plan.read`, which is correct for a
-plan *builder* and stops being correct the moment a dashboard has to draw a
+plan _builder_ and stops being correct the moment a dashboard has to draw a
 subscribe button. A price list is the most public thing a subscription business
 has. What the route withholds is what an administrator decides in private:
 store product ids, eligibility lists, geo pricing, tax, who last edited it — and
@@ -122,13 +122,13 @@ meant.
 
 The card never exists in this app. `confirmSetup` exchanges it with Stripe
 inside an iframe this origin cannot read, and `POST /me/billing/payment-methods/sync`
-makes the API go and *look* rather than believe a body describing a card.
+makes the API go and _look_ rather than believe a body describing a card.
 
 ## 7. The venue screen has no client-side gate
 
 `GET /me/can` **cannot answer `venue.book`**: PDD §6 step 3 asks the category
 registry whether a business of this kind may be a venue, and the hook needs
-`categoryIds`, which `BusinessCategoryContextGuard` puts on the *write* request
+`categoryIds`, which `BusinessCategoryContextGuard` puts on the _write_ request
 and nowhere else. A `<Gate>` there would resolve `mode` for every listing the
 moment any eligibility rule exists and hide the form from businesses entitled to
 it. The first draft did exactly that and the browser spec caught it.

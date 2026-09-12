@@ -63,10 +63,7 @@ import {
 } from './ai.port.js';
 import { GuardrailViolationError, GuardrailsService } from './guardrails/guardrails.service.js';
 import { guardrailsOf, PromptStore } from './prompts/prompt.store.js';
-import {
-  AiProviderError,
-  AiProviderNotConfiguredError,
-} from './providers/ai-provider.port.js';
+import { AiProviderError, AiProviderNotConfiguredError } from './providers/ai-provider.port.js';
 import {
   AiProviderUnavailableError,
   ProviderRegistry,
@@ -130,7 +127,10 @@ export class AiService implements AiEnginePort {
     const row = await this.prompts.findActive(promptKey);
     if (row === null) {
       await this.refuse(promptKey, 'unknown_prompt', context);
-      throw new AiRefusedError('unknown_prompt', `No active prompt is registered for "${promptKey}".`);
+      throw new AiRefusedError(
+        'unknown_prompt',
+        `No active prompt is registered for "${promptKey}".`,
+      );
     }
 
     // Gate 3 — `can()`, all six PDD §6 steps.

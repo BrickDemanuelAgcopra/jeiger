@@ -110,11 +110,7 @@ export default async function BillingPage({
           )}
 
           {current === undefined || current.cancelAtPeriodEnd ? null : (
-            <CancelForm
-              businessId={businessId}
-              subscription={current}
-              csrfField={<CsrfField />}
-            />
+            <CancelForm businessId={businessId} subscription={current} csrfField={<CsrfField />} />
           )}
         </div>
       </Panel>

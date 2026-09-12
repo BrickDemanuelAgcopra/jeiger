@@ -11,7 +11,7 @@ them — `PAY-1` (Stripe web billing, saved methods, Connect payouts), `PLAN-3`
 (the subscription lifecycle) and `MON-1` (every fee is a `fee_schedule` row) —
 and P14 had already written the sentence this prompt answers into
 `user-subscription.entity.ts`: "the lifecycle … is `PLAN-3` and belongs to P26,
-which owns Stripe and the store webhooks. What P14 needs is to *read* them
+which owns Stripe and the store webhooks. What P14 needs is to _read_ them
 correctly and to invalidate a cache when they change."
 
 PDD §5.2 gives two of the twelve tables and gives them in full. PDD §13 gives
@@ -55,7 +55,7 @@ behaviour depends on a sign it never sees is one nobody can reason about later.
 
 `min` and `max` clamp **after** the calculation and `min` wins: a schedule with
 `min > max` is a contradiction an administrator can write, and applying `max`
-then `min` means the floor survives — the direction that never charges *less*
+then `min` means the floor survives — the direction that never charges _less_
 than the platform stated.
 
 A `tiered` ladder is **marginal**: each band prices only the slice of the amount
@@ -74,7 +74,7 @@ disables a whole rung without deleting anybody's rows.
 Two consequences follow and both are deliberate:
 
 - **A row competes on the most specific column it carries**, not on a score. A
-  row naming both a partner and a region is the *partner's* row. A score would
+  row naming both a partner and a region is the _partner's_ row. A score would
   need a tie-break between "partner + region" and "plan + region" that no
   document answers and no administrator could hold in their head.
 - **A dimension the context cannot answer does not match** — the rule
@@ -129,8 +129,8 @@ That table belongs to `modules/entitlement`. The P26 prompt's "webhooks …
 updating `user_subscriptions`" is satisfied through **`SUBSCRIPTION_WRITER`**, a
 port that module provides, and the read half is **`PLAN_PRICING`**, which
 answers a plan's price with geo pricing and any intro offer already resolved.
-`commerce` decides *what the state is*; `entitlement` decides *what it means for
-a capability*.
+`commerce` decides _what the state is_; `entitlement` decides _what it means for
+a capability_.
 
 `billing_subscriptions` is commerce's own row beside the projection rather than
 six columns added to `user_subscriptions`. Stripe identifiers, a cancellation
@@ -184,8 +184,8 @@ changes nothing else. A schedule shorter than the count repeats its last offset,
 so the two cannot combine into an attempt with no time to happen at.
 
 **Grace and dunning are different clocks.** `plans.grace_days` decides how long
-the account stays *entitled*; the schedule decides how often JEIGER *tries
-again*. The window opens on the **first** failure and is not restarted by later
+the account stays _entitled_; the schedule decides how often JEIGER _tries
+again_. The window opens on the **first** failure and is not restarted by later
 attempts — otherwise three retries would entitle somebody for three times the
 grace the plan promises.
 
@@ -214,7 +214,7 @@ enclosing transaction.
 non-2xx tells Stripe to retry for three days, and an event this code cannot
 handle does not become handleable by arriving a thousand more times — what it
 needs is an operator, and a `failed` row in the webhook log is how they find it.
-The genuinely transient case, the database being unreachable, fails *before* the
+The genuinely transient case, the database being unreachable, fails _before_ the
 recording, so the request throws and Stripe does retry. The split falls out of
 the ordering rather than needing a rule.
 
@@ -250,7 +250,7 @@ networks are.
 ### 11. The integration suite runs against a fake gateway, and the live variant skips itself
 
 This repository has no Stripe test keys. So `STRIPE_GATEWAY` is a port and
-`FakeStripeGateway` implements it — modelling Stripe's *behaviour* (idempotency
+`FakeStripeGateway` implements it — modelling Stripe's _behaviour_ (idempotency
 keys returning the same object, the period on the item, a card that declines)
 rather than re-implementing its types — and the whole chain runs against it:
 a real `billing_subscriptions` row, a real projection, a real
@@ -267,7 +267,7 @@ somebody pastes one in, it starts running with no code change. Recorded as a PRD
 An invoice is a legal document whose layout, numbering, tax wording and
 retention are decided by the jurisdiction it is issued in. Stripe produces one,
 numbers it and keeps it compliant per market, and it is the document the
-cardholder's statement reconciles against. A *second* document with JEIGER's own
+cardholder's statement reconciles against. A _second_ document with JEIGER's own
 layout would be two records of one transaction that can disagree — the one
 property an invoice must not have.
 
@@ -300,7 +300,7 @@ appears in `gross` on the day it is sold, like any other one-off.
 Feature map §28's "fraud alerts" is answered by querying `webhook_events` for
 the `radar.*` and `review.*` families. The payload is already stored and already
 signature-verified; a table whose every row is a copy of one of these would be a
-second thing to keep in step. If Radar alerts ever need to be *worked* —
+second thing to keep in step. If Radar alerts ever need to be _worked_ —
 assigned, resolved — they become cases in `modules/trust` rather than rows here.
 
 ## Consequences
@@ -313,7 +313,7 @@ assigned, resolved — they become cases in `modules/trust` rather than rows her
   the account's preference. Recorded as a PRD §12 open question.
 - **A ledger row survives an erasure**, detached rather than deleted. So does an
   invoice. Both are financial records kept under a legal obligation, and this is
-  the first data-rights contributor in the platform that *retains*.
+  the first data-rights contributor in the platform that _retains_.
 - **`bootstrap.ts` now buffers every request body twice**, bounded by the
   existing 256 kB limit. That is the price of the one security control in the
   payment path being real.

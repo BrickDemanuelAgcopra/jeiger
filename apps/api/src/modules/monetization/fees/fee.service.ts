@@ -23,11 +23,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
-import {
-  FeeScheduleInputSchema,
-  type FeeScheduleRow,
-  type FeeStream,
-} from '@jeiger/contracts';
+import { FeeScheduleInputSchema, type FeeScheduleRow, type FeeStream } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { FeeStore } from './fee.store.js';

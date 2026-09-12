@@ -115,7 +115,13 @@ describe('FeeResolverService', () => {
     const resolver = build([]);
     const resolved = await resolver.resolveFee({ stream: 'commission_gift' }, 10_000, 'USD');
 
-    expect(resolved).toEqual({ feeAmount: 0, rawAmount: 0, clampedBy: null, row: null, currency: 'USD' });
+    expect(resolved).toEqual({
+      feeAmount: 0,
+      rawAmount: 0,
+      clampedBy: null,
+      row: null,
+      currency: 'USD',
+    });
   });
 
   it('fails open: an unreachable table charges no fee rather than blocking a payment', async () => {
@@ -144,16 +150,22 @@ describe('FeeResolverService', () => {
       row({ id: '00000000-2626-4626-8626-00000000000c', planId: PLAN, value: 300 }),
     ]);
 
-    const ladder = await resolver.explain({ stream: 'commission_gift', region: 'US', planId: PLAN });
+    const ladder = await resolver.explain({
+      stream: 'commission_gift',
+      region: 'US',
+      planId: PLAN,
+    });
     expect(ladder.map((entry) => entry.value)).toEqual([300, 400, 500]);
   });
 
   it('applies a fee’s bounds through to the answer', async () => {
     const resolver = build([row({ feeType: 'pct', value: 500, min: 100, max: 250 })]);
 
-    expect((await resolver.resolveFee({ stream: 'commission_gift' }, 100, 'USD')).feeAmount).toBe(100);
-    expect((await resolver.resolveFee({ stream: 'commission_gift' }, 100_000, 'USD')).feeAmount).toBe(
-      250,
+    expect((await resolver.resolveFee({ stream: 'commission_gift' }, 100, 'USD')).feeAmount).toBe(
+      100,
     );
+    expect(
+      (await resolver.resolveFee({ stream: 'commission_gift' }, 100_000, 'USD')).feeAmount,
+    ).toBe(250);
   });
 });

@@ -15,10 +15,16 @@
 import { describe, expect, it } from 'vitest';
 import { connectStatusOf } from '@jeiger/contracts';
 
-import { ConnectRejectedError, ConnectService } from '../../../src/modules/commerce/connect/connect.service.js';
+import {
+  ConnectRejectedError,
+  ConnectService,
+} from '../../../src/modules/commerce/connect/connect.service.js';
 import { CouponService } from '../../../src/modules/commerce/coupons/coupon.service.js';
 import { ConfigValueUnavailableError } from '../../../src/modules/config/config-store.types.js';
-import type { CouponRow, PayoutAccountRow } from '../../../src/modules/commerce/entities/commerce-ops.entity.js';
+import type {
+  CouponRow,
+  PayoutAccountRow,
+} from '../../../src/modules/commerce/entities/commerce-ops.entity.js';
 import {
   ALICE,
   BUSINESS,
@@ -212,12 +218,14 @@ describe('Connect onboarding', () => {
     });
 
     expect(store.accounts[0]?.status).toBe('enabled');
-    expect(connectStatusOf({
-      detailsSubmitted: true,
-      chargesEnabled: true,
-      payoutsEnabled: false,
-      currentlyDue: ['tos'],
-    })).toBe('restricted');
+    expect(
+      connectStatusOf({
+        detailsSubmitted: true,
+        chargesEnabled: true,
+        payoutsEnabled: false,
+        currentlyDue: ['tos'],
+      }),
+    ).toBe('restricted');
   });
 
   it('ignores an update for an account this platform does not hold', async () => {
@@ -285,7 +293,8 @@ class FakeCouponStore {
   async claim(couponId: string, userId: string) {
     const coupon = this.coupons.find((row) => row.id === couponId);
     if (coupon === undefined || !coupon.active) return false;
-    if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions) return false;
+    if (coupon.maxRedemptions !== null && coupon.redeemedCount >= coupon.maxRedemptions)
+      return false;
     if (await this.hasRedeemed(couponId, userId)) return false;
     coupon.redeemedCount += 1;
     this.redemptions.push({ couponId, userId });
@@ -351,7 +360,12 @@ describe('coupons', () => {
 
     store.seed({ code: 'GBONLY', countries: ['GB'] });
     expect(
-      await service.validate({ code: 'GBONLY', userId: ALICE, planId: PREMIUM_PLAN, country: 'US' }),
+      await service.validate({
+        code: 'GBONLY',
+        userId: ALICE,
+        planId: PREMIUM_PLAN,
+        country: 'US',
+      }),
     ).toEqual({ ok: false, reason: 'wrong_country' });
   });
 
@@ -361,17 +375,23 @@ describe('coupons', () => {
     const { service, store } = buildCoupons();
     store.seed({ code: 'GBONLY', countries: ['GB'] });
 
-    expect(await service.validate({ code: 'GBONLY', userId: ALICE, planId: PREMIUM_PLAN })).toEqual({
-      ok: false,
-      reason: 'wrong_country',
-    });
+    expect(await service.validate({ code: 'GBONLY', userId: ALICE, planId: PREMIUM_PLAN })).toEqual(
+      {
+        ok: false,
+        reason: 'wrong_country',
+      },
+    );
   });
 
   it('finds a code case-insensitively', async () => {
     const { service, store } = buildCoupons();
     store.seed({ code: 'WELCOME' });
 
-    const check = await service.validate({ code: '  welcome ', userId: ALICE, planId: PREMIUM_PLAN });
+    const check = await service.validate({
+      code: '  welcome ',
+      userId: ALICE,
+      planId: PREMIUM_PLAN,
+    });
     expect(check.ok).toBe(true);
   });
 
@@ -446,7 +466,10 @@ describe('coupons', () => {
   it('reports every bad field at once rather than the first', async () => {
     const { service } = buildCoupons();
     await expect(
-      service.create({ code: 'X', name: '', kind: 'fixed', value: 0, duration: 'repeating' }, ALICE),
+      service.create(
+        { code: 'X', name: '', kind: 'fixed', value: 0, duration: 'repeating' },
+        ALICE,
+      ),
     ).rejects.toMatchObject({ reason: 'invalid' });
   });
 

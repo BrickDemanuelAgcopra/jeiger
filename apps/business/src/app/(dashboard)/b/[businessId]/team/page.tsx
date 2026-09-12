@@ -43,11 +43,7 @@ export default async function TeamPage({
       <PageHeader title={t('title')} description={t('subtitle')} />
       <Panel title={t('member')}>
         {roster.ok ? (
-          <TeamRoster
-            businessId={businessId}
-            assignments={roster.data}
-            csrfField={<CsrfField />}
-          />
+          <TeamRoster businessId={businessId} assignments={roster.data} csrfField={<CsrfField />} />
         ) : (
           <ReadNotice reason={roster.reason} />
         )}

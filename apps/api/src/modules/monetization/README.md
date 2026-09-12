@@ -12,7 +12,7 @@ dynamic pricing, partner programs — is a later prompt.
 
 > Every fee (ad CPC, commission %, service fee, API overage, referral commission, gift fee,
 > virtual-goods price) is a `fee_schedule` row keyed by `stream × region × plan × partner ×
-> effective_date`.
+effective_date`.
 
 All four of the later features in this module resolve a fee through it — a CPC floor, an overage
 rate, a price-book entry and a referral percentage are all `fee_schedule` rows — so the table is the
@@ -21,11 +21,11 @@ monetization without redeploying".
 
 ## One export, and it is a port
 
-| Export | Asked by | Answers |
-| --- | --- | --- |
+| Export       | Asked by                                                                                                                                                        | Answers                                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `FEE_ENGINE` | `commerce` (P26), then gifts (P76), settlements (P77), mobile billing (P78), ads (P79), tickets (P86), boosts (P87), the public API (P91), virtual goods (P102) | what does JEIGER charge on this amount, and which row said so |
 
-`FeeStore`, `FeeService` and the entity are not exported. A module that wants to *change* a fee does
+`FeeStore`, `FeeService` and the entity are not exported. A module that wants to _change_ a fee does
 it through `/admin/fee-schedule`, which is where the `admin_audit` row is written.
 
 ## The three decisions worth reading before the code
@@ -41,7 +41,7 @@ a constant in the resolver. An operator can disable a whole rung without deletin
 and `rankFeeCandidates` — a pure function in `@jeiger/contracts` — is where the ordering lives, so it
 has a property test rather than a database.
 
-**3. It fails *open*.** An unreachable table charges **no fee**, logged at `error`. That is the
+**3. It fails _open_.** An unreachable table charges **no fee**, logged at `error`. That is the
 opposite of `RESTRICTIONS` and the asymmetry is the point: a restriction leaking through is the
 platform failing to enforce a safety decision, while a fee that fails to resolve costs JEIGER a
 commission on one transaction. Failing closed would mean a database blip stops people paying each

@@ -55,7 +55,10 @@ import {
   type WebhookStatus,
 } from '@jeiger/contracts';
 
-import { PLAN_PRICING, type PlanPricingPort } from '../../entitlement/subscriptions/plan-pricing.port.js';
+import {
+  PLAN_PRICING,
+  type PlanPricingPort,
+} from '../../entitlement/subscriptions/plan-pricing.port.js';
 import { Inject } from '@nestjs/common';
 import { TransactionRow, minorUnits } from '../entities/transaction.entity.js';
 import { InvoiceStore } from '../invoices/invoice.store.js';

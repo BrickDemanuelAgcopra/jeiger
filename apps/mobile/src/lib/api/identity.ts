@@ -56,10 +56,7 @@ import { listOf } from './shapes';
 /** `POST /auth/register` — `AUTH-1`'s email path. */
 export async function register(input: RegisterRequest): Promise<LoginResult> {
   const body = RegisterRequestSchema.parse(input);
-  return apiCredential(
-    { method: 'POST', path: '/auth/register', body },
-    LoginResultSchema,
-  );
+  return apiCredential({ method: 'POST', path: '/auth/register', body }, LoginResultSchema);
 }
 
 /**
@@ -72,10 +69,7 @@ export async function login(input: {
   readonly email: string;
   readonly password: string;
 }): Promise<LoginResult> {
-  return apiCredential(
-    { method: 'POST', path: '/auth/login', body: input },
-    LoginResultSchema,
-  );
+  return apiCredential({ method: 'POST', path: '/auth/login', body: input }, LoginResultSchema);
 }
 
 /**
@@ -231,10 +225,7 @@ export async function completeOauth(
  */
 export async function verifyMfa(input: MfaVerifyRequest): Promise<LoginResult> {
   const body = MfaVerifyRequestSchema.parse(input);
-  return apiCredential(
-    { method: 'POST', path: '/auth/mfa/verify', body },
-    LoginResultSchema,
-  );
+  return apiCredential({ method: 'POST', path: '/auth/mfa/verify', body }, LoginResultSchema);
 }
 
 /* ----------------------------------------------------------------- account */
@@ -271,26 +262,17 @@ export async function deleteAccount(reason?: string): Promise<AccountDeletionRes
 
 /** `POST /me/account/erasure` — skip the restore window (`AUTH-6`). */
 export async function requestErasure(): Promise<DataRequest> {
-  return api(
-    { method: 'POST', path: '/me/account/erasure' },
-    DataRequestSchema.loose(),
-  );
+  return api({ method: 'POST', path: '/me/account/erasure' }, DataRequestSchema.loose());
 }
 
 /** `POST /me/account/exports` — the GDPR/CCPA export job (`AUTH-6`). */
 export async function requestExport(): Promise<DataRequest> {
-  return api(
-    { method: 'POST', path: '/me/account/exports' },
-    DataRequestSchema.loose(),
-  );
+  return api({ method: 'POST', path: '/me/account/exports' }, DataRequestSchema.loose());
 }
 
 /** `GET /me/account/requests` — the status of both kinds. */
 export async function dataRequests(): Promise<readonly DataRequest[]> {
-  const { items } = await api(
-    { path: '/me/account/requests' },
-    listOf(DataRequestSchema.loose()),
-  );
+  const { items } = await api({ path: '/me/account/requests' }, listOf(DataRequestSchema.loose()));
   return items;
 }
 
@@ -303,6 +285,7 @@ export async function dataRequests(): Promise<readonly DataRequest[]> {
  * in a region where it is not lawful sees that rather than blank cells.
  */
 export async function activity(options: { readonly before?: string } = {}) {
-  const search = options.before === undefined ? '' : `?before=${encodeURIComponent(options.before)}`;
+  const search =
+    options.before === undefined ? '' : `?before=${encodeURIComponent(options.before)}`;
   return api({ path: `/me/activity${search}` }, z.unknown());
 }

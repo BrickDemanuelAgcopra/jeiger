@@ -9,7 +9,14 @@
 import { describe, expect, it } from 'vitest';
 import type { MyBusiness } from '@jeiger/contracts';
 
-import { AFTER_SIGN_IN, businessPath, isAuthPath, isPublicPath, isUnguarded, safeReturnTo } from '@/lib/routes';
+import {
+  AFTER_SIGN_IN,
+  businessPath,
+  isAuthPath,
+  isPublicPath,
+  isUnguarded,
+  safeReturnTo,
+} from '@/lib/routes';
 import { badgeKeysOf, can, membershipOf, placeLabel } from '@/lib/membership';
 import { CancelFormSchema, formatMoney } from '@/lib/billing-form';
 import { BUSINESS_ROLE_KEYS, TeamGrantSchema, roleOption } from '@/lib/team-form';

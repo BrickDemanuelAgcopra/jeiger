@@ -60,7 +60,10 @@ export default function MessagesScreen() {
     return (
       <Screen testID="messages-screen">
         <ScreenHeader title="Messages" />
-        <ErrorState message={error ?? 'Could not load your messages.'} onRetry={() => void read()} />
+        <ErrorState
+          message={error ?? 'Could not load your messages.'}
+          onRetry={() => void read()}
+        />
       </Screen>
     );
   }

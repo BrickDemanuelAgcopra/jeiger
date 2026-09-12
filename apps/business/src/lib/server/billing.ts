@@ -38,7 +38,10 @@ export interface PublicPlan {
   readonly price: { readonly amount: number; readonly currency: string } | null;
   readonly interval: string;
   readonly trialDays: number;
-  readonly introOffer: { readonly price: { amount: number; currency: string }; readonly periods: number } | null;
+  readonly introOffer: {
+    readonly price: { amount: number; currency: string };
+    readonly periods: number;
+  } | null;
   readonly upgradePath: string | null;
   readonly isDefault: boolean;
 }
@@ -99,9 +102,7 @@ export async function invoices(): Promise<ReadResult<{ items: InvoiceView[] }>> 
  * the screen branches on the reason rather than treating every non-`ok` as an
  * error.
  */
-export async function payoutAccount(
-  businessId: string,
-): Promise<ReadResult<PayoutAccount>> {
+export async function payoutAccount(businessId: string): Promise<ReadResult<PayoutAccount>> {
   return readApi<PayoutAccount>(`/businesses/${encodeURIComponent(businessId)}/payouts/account`);
 }
 

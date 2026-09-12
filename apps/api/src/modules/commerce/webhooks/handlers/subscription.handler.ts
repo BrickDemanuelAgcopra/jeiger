@@ -30,7 +30,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { subscriptionStatusFromStripe } from '@jeiger/contracts';
 
-import { PLAN_PRICING, type PlanPricingPort } from '../../../entitlement/subscriptions/plan-pricing.port.js';
+import {
+  PLAN_PRICING,
+  type PlanPricingPort,
+} from '../../../entitlement/subscriptions/plan-pricing.port.js';
 import { SubscriptionService } from '../../subscriptions/subscription.service.js';
 import { SubscriptionStore } from '../../subscriptions/subscription.store.js';
 import { bool, objectOf, seconds, str, subscriptionPeriod } from '../stripe-events.js';

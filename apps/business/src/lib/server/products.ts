@@ -67,9 +67,7 @@ export async function products(
     limit: filter.limit ?? 50,
     offset: filter.offset ?? 0,
   });
-  return readApi<ProductPage>(
-    `/businesses/${encodeURIComponent(businessId)}/products${query}`,
-  );
+  return readApi<ProductPage>(`/businesses/${encodeURIComponent(businessId)}/products${query}`);
 }
 
 export async function product(

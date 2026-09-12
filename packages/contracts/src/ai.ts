@@ -95,9 +95,7 @@ export type AiProviderName = z.infer<typeof AiProviderNameSchema>;
  * deployment still has to select a provider per capability in `ai.providers`
  * and deploy its key.
  */
-export const PROVIDER_CAPABILITIES: Readonly<
-  Record<AiProviderName, readonly AiCapability[]>
-> = {
+export const PROVIDER_CAPABILITIES: Readonly<Record<AiProviderName, readonly AiCapability[]>> = {
   openai: ['chat', 'embed', 'vision', 'transcribe', 'speak'],
   anthropic: ['chat', 'vision'],
   google: ['chat', 'embed', 'vision', 'transcribe', 'speak'],

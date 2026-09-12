@@ -35,12 +35,7 @@ import { Button, Input, useTheme } from '@jeiger/ui-native';
 
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
-import {
-  completeOauth,
-  login,
-  oauthProviders,
-  startOauth,
-} from '@/lib/api/identity';
+import { completeOauth, login, oauthProviders, startOauth } from '@/lib/api/identity';
 import { resetEntitlements } from '@/lib/can';
 import { adoptSession } from '@/lib/session/session-store';
 

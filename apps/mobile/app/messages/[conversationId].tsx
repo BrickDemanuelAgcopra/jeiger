@@ -100,9 +100,7 @@ export default function ConversationScreen() {
         setItems((previous) =>
           // De-duplicated by id: the sender's own POST already inserted it, and
           // the socket echoes the same message back to the room.
-          previous.some((entry) => entry.id === message.id)
-            ? previous
-            : [message, ...previous],
+          previous.some((entry) => entry.id === message.id) ? previous : [message, ...previous],
         );
       },
       onTyping: (event) => {
@@ -180,7 +178,10 @@ export default function ConversationScreen() {
     return (
       <Screen testID="conversation-screen">
         <ScreenHeader title={title} />
-        <ErrorState message={error ?? 'Could not load that conversation.'} onRetry={() => void read()} />
+        <ErrorState
+          message={error ?? 'Could not load that conversation.'}
+          onRetry={() => void read()}
+        />
       </Screen>
     );
   }

@@ -143,9 +143,7 @@ export function parseMessage(payload: unknown): Message | null {
 }
 
 /** A `conversation:typing` frame, or `null`. */
-export function parseTyping(
-  payload: unknown,
-): { userId: string; conversationId: string } | null {
+export function parseTyping(payload: unknown): { userId: string; conversationId: string } | null {
   if (typeof payload !== 'object' || payload === null) return null;
 
   const record = payload as Record<string, unknown>;

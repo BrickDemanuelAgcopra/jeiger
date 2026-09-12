@@ -29,11 +29,7 @@
  */
 
 import { Stripe } from 'stripe';
-import type {
-  CurrencyCode,
-  ProviderSubscriptionState,
-  PlanInterval,
-} from '@jeiger/contracts';
+import type { CurrencyCode, ProviderSubscriptionState, PlanInterval } from '@jeiger/contracts';
 
 import type {
   ChangeSubscriptionArgs,
@@ -199,7 +195,11 @@ export class FakeStripeGateway implements StripeGatewayPort {
     interval: PlanInterval;
   }): Promise<GatewayPrice> {
     this.record('ensurePrice', args);
-    return { id: `price_${args.planId}_${args.amount}`, amount: args.amount, currency: args.currency };
+    return {
+      id: `price_${args.planId}_${args.amount}`,
+      amount: args.amount,
+      currency: args.currency,
+    };
   }
 
   async createSubscription(args: CreateSubscriptionArgs): Promise<GatewaySubscription> {

@@ -38,10 +38,7 @@ export interface ReviewSummary {
   readonly feedback: readonly { kind: string; key: string; count: number }[];
 }
 
-export async function reviews(
-  businessId: string,
-  limit = 25,
-): Promise<ReadResult<ReviewPage>> {
+export async function reviews(businessId: string, limit = 25): Promise<ReadResult<ReviewPage>> {
   return readApi<ReviewPage>(
     `/reviews/business/${encodeURIComponent(businessId)}${queryString({ limit })}`,
   );

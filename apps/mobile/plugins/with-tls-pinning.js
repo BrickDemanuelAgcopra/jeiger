@@ -148,9 +148,7 @@ function networkSecurityConfig(pins, hosts = PINNED_HOSTS) {
   const domains = hosts
     .map((host) => `        <domain includeSubdomains="true">${host}</domain>`)
     .join('\n');
-  const pinTags = pins
-    .map((pin) => `        <pin digest="SHA-256">${pin}</pin>`)
-    .join('\n');
+  const pinTags = pins.map((pin) => `        <pin digest="SHA-256">${pin}</pin>`).join('\n');
 
   return `<?xml version="1.0" encoding="utf-8"?>
 <!--

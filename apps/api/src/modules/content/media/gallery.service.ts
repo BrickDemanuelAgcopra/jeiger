@@ -125,7 +125,9 @@ export class GalleryService implements MediaCardsPort {
     if (mediaIds.length === 0) return new Map();
 
     const rows = (await this.store.byIds(mediaIds)).filter((row) => row.status === 'approved');
-    const views = await Promise.all(rows.map(async (row) => [row.id, await this.view(row)] as const));
+    const views = await Promise.all(
+      rows.map(async (row) => [row.id, await this.view(row)] as const),
+    );
 
     return new Map(views);
   }

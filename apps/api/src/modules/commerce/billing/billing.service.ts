@@ -254,10 +254,7 @@ export class BillingService {
 
   assertConfigured(): void {
     if (!this.stripe.isConfigured()) {
-      throw new BillingRejectedError(
-        'not_configured',
-        'This deployment cannot take payments yet.',
-      );
+      throw new BillingRejectedError('not_configured', 'This deployment cannot take payments yet.');
     }
   }
 }

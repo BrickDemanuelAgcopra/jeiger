@@ -40,12 +40,12 @@ gate by reaching past it.
 
 The gates run in this order and each is a different kind of no:
 
-| Gate | Refuses with | What it protects |
-| --- | --- | --- |
-| `ai.enabled` | `disabled` | the platform, during an incident |
-| the prompt registry | `unknown_prompt` | against calling a model with a template nobody approved |
-| `can()` (all six PDD §6 steps) | `not_entitled` | the plan, the flag, the region, the role, the quota |
-| `ai_prompts.daily_limit` | `prompt_limit` | one expensive prompt eating a whole allowance |
+| Gate                           | Refuses with     | What it protects                                        |
+| ------------------------------ | ---------------- | ------------------------------------------------------- |
+| `ai.enabled`                   | `disabled`       | the platform, during an incident                        |
+| the prompt registry            | `unknown_prompt` | against calling a model with a template nobody approved |
+| `can()` (all six PDD §6 steps) | `not_entitled`   | the plan, the flag, the region, the role, the quota     |
+| `ai_prompts.daily_limit`       | `prompt_limit`   | one expensive prompt eating a whole allowance           |
 
 `AiRefusedError` carries a closed `reason`, and `not_entitled` also carries
 `can()`'s **own** deny reason rather than a second vocabulary for the same
@@ -94,14 +94,14 @@ is the kind of thing a later prompt would start enforcing by accident.
 impossible. An edit is a new version and the old one stays readable.
 
 The `fee_schedule` argument, applied to text: a summary produced last March was
-produced by a *specific* template against a *specific* model, and editing that
+produced by a _specific_ template against a _specific_ model, and editing that
 row in place erases the only record of what produced it. Creating and
 activating are separate, separately audited calls, so a typo is not a
 production change.
 
 Version numbers are assigned under a **transaction-scoped advisory lock** on the
 key rather than `SELECT … FOR UPDATE`: PostgreSQL refuses `FOR UPDATE` on an
-aggregate, and a row lock would be the wrong shape anyway — the *first* version
+aggregate, and a row lock would be the wrong shape anyway — the _first_ version
 of a key has no rows to lock, which is precisely the case two administrators
 creating the same new prompt would hit. (The integration test caught this; the
 unit tests could not.)
@@ -120,7 +120,7 @@ empty: a hole in a prompt produces a plausible answer to the wrong question,
 which is worse than an error because nobody finds out.
 
 Values are substituted verbatim. There is no escaping, because there is no
-syntax to escape *into*: a model reads prose. What stands against a value
+syntax to escape _into_: a model reads prose. What stands against a value
 carrying an instruction is the guardrails' `denyInput` and, from P85, a real
 injection detector — not an escaper that would give false assurance.
 
@@ -148,7 +148,7 @@ Token prices are fractions of a cent, so minor units cannot represent a single
 call. Prices are stored the way vendors publish them — per **million** tokens —
 so an administrator copying a price list does not have to convert and get it
 wrong. The arithmetic multiplies first and divides last, floored: an estimate
-that drifted *upward* over millions of calls would have JEIGER reporting a cost
+that drifted _upward_ over millions of calls would have JEIGER reporting a cost
 it did not incur.
 
 It is **not** a ledger row. `transactions` records a movement between a payer
@@ -186,7 +186,7 @@ removed. "Which prompt is expensive, failing or slow" is answerable; "what did
 this person ask" is not, and no later query can recover it. **Confirmed with the
 user**; recorded as PRD §12 Q108.
 
-A failed call is recorded as a *call with an error* rather than a refusal,
+A failed call is recorded as a _call with an error_ rather than a refusal,
 because a provider that read a long prompt and then errored was paid for reading
 it. The error code is a short machine-readable string and never the vendor's
 message, which can carry a fragment of the prompt.

@@ -80,7 +80,9 @@ export class RevenueBucketResponse {
   gross!: number;
   @ApiProperty({ description: 'Net — what JEIGER retained (the sum of `fee_amount`).' })
   net!: number;
-  @ApiProperty({ description: 'Returned in the window, as a positive number. Not netted off `gross`.' })
+  @ApiProperty({
+    description: 'Returned in the window, as a positive number. Not netted off `gross`.',
+  })
   refunded!: number;
   @ApiProperty({ description: 'Lost to chargebacks in the window, as a positive number.' })
   chargedBack!: number;
@@ -94,7 +96,9 @@ export class RevenueResponse {
 
 export class RecurringRevenueResponse {
   @ApiProperty() currency!: string;
-  @ApiProperty({ description: 'Monthly recurring revenue, minor units. Lifetime plans count zero.' })
+  @ApiProperty({
+    description: 'Monthly recurring revenue, minor units. Lifetime plans count zero.',
+  })
   mrr!: number;
   @ApiProperty({ description: '`mrr × 12`, stated so nobody annualises twice.' }) arr!: number;
   @ApiProperty() subscriptions!: number;
@@ -109,7 +113,8 @@ export class ReconciliationResponse {
   @ApiProperty() windowEnd!: string;
   @ApiProperty({ description: 'Rows failing the ledger invariants.' }) violations!: number;
   @ApiProperty({ description: '`pending` for longer than the threshold.' }) stuckPending!: number;
-  @ApiProperty({ description: 'Succeeded with no provider reference.' }) missingProviderRef!: number;
+  @ApiProperty({ description: 'Succeeded with no provider reference.' })
+  missingProviderRef!: number;
   @ApiProperty({ description: 'Disputes pointing at no ledger row.' }) orphanDisputes!: number;
   @ApiProperty({ description: 'Webhook deliveries a handler could not process.' })
   failedWebhooks!: number;
@@ -271,7 +276,10 @@ export class TransactionIdParamDto {
 }
 
 export class AdminRefundDto {
-  @ApiPropertyOptional({ nullable: true, description: 'Minor units. Omitted refunds the remainder.' })
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Minor units. Omitted refunds the remainder.',
+  })
   @IsOptional()
   @IsInt()
   @Min(1)

@@ -94,12 +94,9 @@ export function createNonce(): string {
 export function buildCsp(nonce: string, options: CspOptions): string {
   const { dev, apiOrigin, cdnOrigin, stripe = false } = options;
 
-  const connect = [
-    "'self'",
-    apiOrigin,
-    cdnOrigin,
-    ...(stripe ? [STRIPE_API_ORIGIN] : []),
-  ].filter(isPresent);
+  const connect = ["'self'", apiOrigin, cdnOrigin, ...(stripe ? [STRIPE_API_ORIGIN] : [])].filter(
+    isPresent,
+  );
   const img = ["'self'", 'blob:', 'data:', cdnOrigin].filter(isPresent);
 
   const directives: Record<string, readonly string[]> = {

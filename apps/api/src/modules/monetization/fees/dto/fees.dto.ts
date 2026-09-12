@@ -12,12 +12,7 @@
  * what a fee is and the web and mobile clients validate against the same one.
  */
 
-import {
-  FEE_STREAMS,
-  FEE_TYPES,
-  type FeeStream,
-  type FeeType,
-} from '@jeiger/contracts';
+import { FEE_STREAMS, FEE_TYPES, type FeeStream, type FeeType } from '@jeiger/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -83,7 +78,9 @@ export class CreateFeeScheduleDto {
   @IsUUID()
   partnerId?: string | null;
 
-  @ApiProperty({ description: 'The row applies from this instant. Rows are never edited in place.' })
+  @ApiProperty({
+    description: 'The row applies from this instant. Rows are never edited in place.',
+  })
   @IsISO8601({ strict: true })
   effectiveDate!: string;
 
@@ -108,7 +105,9 @@ export class CreateFeeScheduleDto {
   @Type(() => FeeTierDto)
   tiers?: FeeTierDto[] | null;
 
-  @ApiProperty({ description: 'ISO-4217. A charge in another currency is refused, never converted.' })
+  @ApiProperty({
+    description: 'ISO-4217. A charge in another currency is refused, never converted.',
+  })
   @Matches(/^[A-Z]{3}$/u)
   currency!: string;
 

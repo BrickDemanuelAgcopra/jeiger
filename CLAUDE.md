@@ -161,10 +161,10 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   escape hatch is one config write to `security.captcha_provider = 'none'`.
 - **Second factors, deletion and data rights (`modules/identity`, `infra/data-rights`, TASK-012).**
   A login that needs a second factor answers a **challenge and no tokens** — `POST /auth/login`
-  returns `AuthSessionResponse` *or* `MfaChallengeResponse`, never both, so 2FA is not a screen a
+  returns `AuthSessionResponse` _or_ `MfaChallengeResponse`, never both, so 2FA is not a screen a
   client can skip. The TOTP secret is the one credential that is **encrypted rather than hashed**
   (`PiiCipher`, AAD `user_totp.secret`) because the server recomputes codes from it; a code works
-  once (`last_used_counter`), and a passkey whose *non-zero* signature counter fails to advance is
+  once (`last_used_counter`), and a passkey whose _non-zero_ signature counter fails to advance is
   refused as a clone. `auth.business_2fa` governs business accounts, consumers are always optional,
   and the platform **refuses to remove an account's last credential** — that is where `AUTH-4`'s
   biometric-fallback semantics live (`user_passkeys.device_type`/`backed_up`).
@@ -185,12 +185,12 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   from it on every deploy (unlike `config` and `feature_flags`, whose rows are administrator decisions)
   so an auditor with `psql` reads the same matrix the code enforces, and `/admin/roles` offers no write.
   Never read `roles`, `role_permissions`, `user_roles` or `eligibility_rules` from another module.
-  **Every admin route carries `@AdminOnly()` *and* names its permission** —
+  **Every admin route carries `@AdminOnly()` _and_ names its permission** —
   `@RequiresPermission('permission.config.edit')`, or `{ scopeParam: 'businessId' }` for a business,
   group or network — because `@AdminOnly()` alone is sixteen roles wide, and because the Read-only
   Auditor is **derived** as every internal permission whose `mutating` flag is false, so a mutating
   permission added later is already outside its grant. `test/admin-routes.e2e.test.ts` sweeps the
-  shipped router and fails a route that forgot either. A permission is always asked *at a scope*:
+  shipped router and fails a route that forgot either. A permission is always asked _at a scope_:
   `scope_id NULL` means every scope, which is how the Super Admin works with no special case.
   `Principal.roles` is read per request and **fails closed**, never stamped into a token. Impersonation
   is a real `user_sessions` row with **no refresh token**, needs a reason (400 without one), refuses an

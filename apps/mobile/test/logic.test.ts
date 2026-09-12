@@ -144,9 +144,9 @@ describe('error copy', () => {
     // Deliberately not the underlying text, which names internal hostnames on
     // Android.
     expect(describeError(new NetworkError())).toContain('Could not reach JEIGER');
-    expect(describeError(new NetworkError(new Error('connect ECONNREFUSED 10.0.2.2:3001')))).not.toContain(
-      '10.0.2.2',
-    );
+    expect(
+      describeError(new NetworkError(new Error('connect ECONNREFUSED 10.0.2.2:3001'))),
+    ).not.toContain('10.0.2.2');
   });
 
   it('says something rather than leaking a stack for anything else', () => {
@@ -192,7 +192,11 @@ describe('the font map', () => {
 });
 
 describe('a profile field’s options', () => {
-  const base = { key: 'height', label: 'Height', type: 'single_select' } as unknown as CatalogueField;
+  const base = {
+    key: 'height',
+    label: 'Height',
+    type: 'single_select',
+  } as unknown as CatalogueField;
 
   it('uses the inline list when the field carries one', () => {
     const field = {

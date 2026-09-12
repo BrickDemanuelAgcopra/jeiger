@@ -14,7 +14,7 @@ it was written, not audited later — but it left four consoles unreachable and
 `admin_audit.actor_id` hard-coded to `null`. P13 is the prompt that makes the
 admin surface real.
 
-The design documents give the *lists* and almost none of the mechanics. Feature
+The design documents give the _lists_ and almost none of the mechanics. Feature
 map §38 names sixteen internal roles and an eight-rung business ladder in one
 sentence each; §10 names six organizer roles and two example permission keys;
 `AUTH-7` names four enforcement verbs, impersonation "(audited)", and
@@ -48,7 +48,7 @@ The seeder is therefore an **upsert**, inverting the rule the config and flag
 seeders follow. Theirs use `DO NOTHING` because their rows are administrator
 decisions a redeploy must never revert; these rows are a copy of the code, and a
 copy that can drift answers the auditor's question wrongly. What a redeploy never
-touches is `user_roles` — *who* holds a role, which is the administrator decision
+touches is `user_roles` — _who_ holds a role, which is the administrator decision
 here and the one `admin_audit` records.
 
 ### 2. The Read-only Auditor is derived, not listed
@@ -57,8 +57,8 @@ Every permission carries `mutating: boolean`, and the Read-only Auditor's grant
 is computed as "every internal-scoped permission with `mutating: false`".
 
 The alternative — enumerating what the auditor may hold — goes stale the first
-time somebody adds a permission and forgets it, and *nothing would fail if they
-did*. With the derivation, a new mutating permission is outside the auditor's
+time somebody adds a permission and forgets it, and _nothing would fail if they
+did_. With the derivation, a new mutating permission is outside the auditor's
 grant the moment it is catalogued.
 
 The acceptance criterion is then a **sweep over the shipped router**
@@ -67,7 +67,7 @@ Nest instantiated, and asserts that every `@AdminOnly()` route declares a
 permission and that no non-GET route declares one the auditor holds. A future
 prompt adding an admin controller without a permission fails there.
 
-### 3. `@AdminOnly()` says *where*; `@RequiresPermission()` says *what*
+### 3. `@AdminOnly()` says _where_; `@RequiresPermission()` says _what_
 
 `@AdminOnly()` is satisfied by any of the sixteen internal roles. It is the
 coarse gate and deliberately not the only one — sixteen roles wide is not an
@@ -81,7 +81,7 @@ business's route. With no `scopeParam` declared the question is the
 platform-wide one, which only a `scope_id NULL` grant answers — which is exactly
 an internal role.
 
-### 4. `scope_id NULL` means *every* scope
+### 4. `scope_id NULL` means _every_ scope
 
 `user_roles(user_id, role_id, scope_id NULL)` is the P13 prompt's shape. Reading
 NULL as a wildcard is what makes the Super Admin reach every business and every
@@ -95,7 +95,7 @@ leave the other — the worst available failure for this table.
 
 `scope_id` carries **no foreign key**: it points at `businesses`, `groups` or a
 network depending on the role, and all three arrive in later prompts. What
-constrains it is that making the grant requires a permission *at that scope*, so
+constrains it is that making the grant requires a permission _at that scope_, so
 a row naming a business that does not exist can only be written by somebody who
 could have written it for a real one.
 
@@ -110,11 +110,11 @@ role kept working until the token lapsed. That is the same argument
 `access-token.service.ts` already makes for `status`, and the same number PDD §6
 puts on the entitlement cache.
 
-The lookup **fails closed**: a store that cannot be reached resolves to *no*
+The lookup **fails closed**: a store that cannot be reached resolves to _no_
 roles. That is the opposite of `RevocationCache`, which fails open, and the
 asymmetry is the point — an unreachable revocation marker that refused every
 request would turn a Redis blip into a total outage, whereas an unreachable role
-store that *granted* roles would hand out administrative power during exactly the
+store that _granted_ roles would hand out administrative power during exactly the
 incident when nobody is watching.
 
 ### 6. Permission → feature-key gating is derived, and only where unambiguous
@@ -159,7 +159,7 @@ because two modules contribute: P13's rules engine and P15's geo availability.
 ### 9. `eligibility_rules` ships empty, denies win, and an unanswerable deny still denies
 
 With no rows the engine answers eligible, so the migration that creates the table
-changes nothing — which is what an availability *restriction* table should do on
+changes nothing — which is what an availability _restriction_ table should do on
 the day it is created.
 
 Three semantics, each chosen in one direction on purpose:
@@ -173,7 +173,7 @@ Three semantics, each chosen in one direction on purpose:
 - **An `allow` rule turns its keys into an allow-list**, which is how "this
   feature exists in these launch markets only" is written without enumerating the
   ninety countries where it does not. An `allow` rule whose dimension the caller
-  cannot answer does *not* match — the reading ADR-015 takes for flag targeting.
+  cannot answer does _not_ match — the reading ADR-015 takes for flag targeting.
 - **A rule names several capabilities**, because "none of the dating features
   below eighteen" is one decision and eleven rows that can fall out of step with
   one another is not a good way to store one decision.
@@ -192,13 +192,13 @@ closed the tab, so "stop impersonating" would have been an act of faith.
 
 Five refusals, each closing a real hole:
 
-| Refusal | Why |
-|---|---|
-| A reason is mandatory (`security.impersonation_reason_min_length`, floor 10) | An audit row with no reason answers nothing six months later. This is the P13 acceptance criterion. |
-| An **internal-role holder may not be impersonated** | Otherwise "support impersonates a Super Admin" is a two-step escalation from the weakest internal role to the strongest, and the audit trail would name the Super Admin as the actor for everything that followed. |
-| An operator may not impersonate themselves | It changes nothing about what they can do and everything about whose name is on it. |
-| An impersonated session may not start another | Chaining would make `act` a lie about which human is at the keyboard. |
-| `RolesGuard` refuses every gated route to an impersonated session | Impersonation exists so support can *see* what a user sees; letting it also act would turn it into a way to launder an admin action into somebody else's name. |
+| Refusal                                                                      | Why                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A reason is mandatory (`security.impersonation_reason_min_length`, floor 10) | An audit row with no reason answers nothing six months later. This is the P13 acceptance criterion.                                                                                                                |
+| An **internal-role holder may not be impersonated**                          | Otherwise "support impersonates a Super Admin" is a two-step escalation from the weakest internal role to the strongest, and the audit trail would name the Super Admin as the actor for everything that followed. |
+| An operator may not impersonate themselves                                   | It changes nothing about what they can do and everything about whose name is on it.                                                                                                                                |
+| An impersonated session may not start another                                | Chaining would make `act` a lie about which human is at the keyboard.                                                                                                                                              |
+| `RolesGuard` refuses every gated route to an impersonated session            | Impersonation exists so support can _see_ what a user sees; letting it also act would turn it into a way to launder an admin action into somebody else's name.                                                     |
 
 Stopping it is `DELETE /me/impersonation` and lives **outside** `@AdminOnly()`:
 the caller holds a principal for the subject, who holds no internal role, so a
@@ -238,7 +238,7 @@ and `modules/config/rbac/*` owns the engine; the two meet at
 never at a join.
 
 `ConfigModule` imports `EntitlementModule` explicitly despite it being
-`@Global()`, because `EligibilityHook` is a provider *of* `ConfigModule` and
+`@Global()`, because `EligibilityHook` is a provider _of_ `ConfigModule` and
 depends on it. Relying on globality would make the dependency a property of each
 composition root's import order — and `notification-worker`, which loads
 `ConfigModule` for `ConfigStore` alone, would fail to start with a resolution
@@ -248,7 +248,7 @@ error naming a module it has no reason to know about.
 
 `RbacDataRightsContributor` registers with `DataRightsRegistry` (`AUTH-6`). There
 is no foreign key from `user_roles` to `users`, so nothing cascades and this
-contributor is the *only* thing that removes a person's grants — CLAUDE.md's
+contributor is the _only_ thing that removes a person's grants — CLAUDE.md's
 "a module absent from `api-worker.module.ts` is a module whose rows survive an
 erasure, silently".
 
@@ -260,7 +260,7 @@ erasure, silently".
   closed to every other, and `admin_audit.actor_id` carries a real operator on
   all four pre-existing consoles.
 - `security.mfa_required_for_internal_roles` is wired up: an account holding any
-  internal role is under a `required` 2FA policy, checked *before* the consumer
+  internal role is under a `required` 2FA policy, checked _before_ the consumer
   rule so an operator's consumer account does not inherit the looser one.
 - P14's `can()` injects `RbacService.allows()` for step 5 and
   `GeoEligibilityRegistry.eligible()` for step 2; neither needs a change here.

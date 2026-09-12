@@ -308,7 +308,8 @@ export class AiPromptResponse {
 export class AiPromptWithMetaResponse extends AiPromptResponse {
   @ApiProperty({
     type: [String],
-    description: 'The `{{var}}` names this template references. The console renders a form from these.',
+    description:
+      'The `{{var}}` names this template references. The console renders a form from these.',
   })
   variables!: string[];
 

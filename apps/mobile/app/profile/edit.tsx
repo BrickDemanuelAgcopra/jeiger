@@ -172,10 +172,7 @@ export default function EditProfileScreen() {
 
   return (
     <Screen testID="edit-profile-screen">
-      <ScreenHeader
-        title="Your profile"
-        subtitle="Changes save as you make them."
-      />
+      <ScreenHeader title="Your profile" subtitle="Changes save as you make them." />
 
       <ScrollView
         contentContainerStyle={{

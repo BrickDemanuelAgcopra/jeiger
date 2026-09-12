@@ -82,7 +82,7 @@ absence**, and the difference between those two is not pedantry.
 reading that as "expressed no preference, deny" made every fresh account
 unmessageable, which is exactly the outcome
 `DEFAULT_PROFILE_PRIVACY.dmControl = 'anyone'` exists to prevent. A store that
-*threw*, on the other hand, cannot say what the setting is, and delivering a
+_threw_, on the other hand, cannot say what the setting is, and delivering a
 message the recipient forbade cannot be taken back. Sending a first message by
 hand against a running API is what found this.
 

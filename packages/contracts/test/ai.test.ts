@@ -122,8 +122,9 @@ describe('the capability matrix', () => {
 
 describe('rendering a prompt', () => {
   it('substitutes every placeholder', () => {
-    expect(renderPromptTemplate('Summarise {{body}} in {{tone}}.', { body: 'this', tone: 'brief' }))
-      .toBe('Summarise this in brief.');
+    expect(
+      renderPromptTemplate('Summarise {{body}} in {{tone}}.', { body: 'this', tone: 'brief' }),
+    ).toBe('Summarise this in brief.');
   });
 
   it('tolerates whitespace inside the braces', () => {
@@ -176,15 +177,15 @@ describe('the prompt registry’s shape', () => {
 
   it('requires a feature key, because a prompt nothing can refuse is not gated', () => {
     expect(AiPromptInputSchema.safeParse(base).success).toBe(true);
-    expect(
-      AiPromptInputSchema.safeParse({ capability: 'chat', template: 'x' }).success,
-    ).toBe(false);
+    expect(AiPromptInputSchema.safeParse({ capability: 'chat', template: 'x' }).success).toBe(
+      false,
+    );
   });
 
   it('refuses a feature key that is not catalogued', () => {
-    expect(
-      AiPromptInputSchema.safeParse({ ...base, featureKey: 'ai.invented' }).success,
-    ).toBe(false);
+    expect(AiPromptInputSchema.safeParse({ ...base, featureKey: 'ai.invented' }).success).toBe(
+      false,
+    );
   });
 
   it('defaults the model to null, so the central setting decides', () => {

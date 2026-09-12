@@ -10,12 +10,12 @@
 
 Three requirements land together in P12 because they share one property: each of
 them is a promise the platform makes to a person about their own account, and
-each fails *silently* when it is got wrong. A second factor that can be skipped
+each fails _silently_ when it is got wrong. A second factor that can be skipped
 is not a second factor. An erasure that misses a table is a compliance failure
 nobody can see from the outside. An export that omits a module's rows looks
 exactly like an export of a user who had no such rows.
 
-The design documents give the *what* and almost none of the numbers. PRD
+The design documents give the _what_ and almost none of the numbers. PRD
 `AUTH-4` is one sentence; `AUTH-6` names the 28-day window and nothing else;
 `AUTH-8` says "where lawful" and leaves the mechanism open. What follows is
 therefore mostly a record of decisions taken to fill those gaps, each with the
@@ -33,7 +33,7 @@ an opaque, five-minute, single-use `mfaToken` and nothing else: no access token,
 no refresh token, no `user_sessions` row.
 
 The alternative — issue the session and set a flag saying "also ask for a code"
-— makes two-factor authentication a *screen*, and a screen is something a client
+— makes two-factor authentication a _screen_, and a screen is something a client
 can skip. There is nothing to skip to here, because nothing exists yet.
 
 The pending login lives in Redis rather than in a signed token for the same
@@ -43,7 +43,7 @@ and a self-contained token is neither.
 ### 2. The TOTP secret is encrypted; everything else is hashed
 
 Every other credential in `identity` is stored as a one-way digest, because the
-server only ever *checks* it. A TOTP verifier has to recompute the code, so the
+server only ever _checks_ it. A TOTP verifier has to recompute the code, so the
 secret has to come back — it therefore goes through `PiiCipher` under its own
 AAD (`user_totp.secret`), the same AES-256-GCM envelope `users.phone` uses.
 Recovery codes go the other way: 125 bits of Crockford base32 each, so a plain
@@ -86,7 +86,7 @@ things act on it:
 authenticator falls back to the device passcode when a fingerprint fails, and
 some roaming keys cannot do user verification at all; demanding it would turn
 "add a passkey" into "add a passkey if your hardware is new enough". What the
-authenticator actually did is recorded; the *policy* about whether that is
+authenticator actually did is recorded; the _policy_ about whether that is
 strong enough is `MfaService`'s, not the parser's.
 
 ### 5. A non-zero signature counter must increase
@@ -112,7 +112,7 @@ meaning.
 The derivation deliberately does not compute a registrable domain by stripping
 labels — that needs the Public Suffix List, and getting it wrong produces
 credentials that verify in development and vanish in production. The host of the
-base URL *is* a valid RP id for any origin at that host; anything broader is a
+base URL _is_ a valid RP id for any origin at that host; anything broader is a
 deployment's decision.
 
 ### 7. `auth.business_2fa` ships `optional`, and a `required` policy does not lock anybody out
@@ -181,7 +181,7 @@ contributors → **receipt** → PostgreSQL. Two properties follow:
 - a failure anywhere before the last step leaves an account that is still
   findable and still `deleted_at`-stamped, so the next sweep picks it up. The id
   would still be in the job payload either way; what deleting first would destroy
-  is any way to tell an operator *which* account had failed.
+  is any way to tell an operator _which_ account had failed.
 - a crash between the receipt and the delete leaves evidence of an erasure that
   the retry then completes, rather than an erasure with no record.
 
@@ -196,20 +196,20 @@ with TTLs measured in minutes and none holding an identifier — the OTP counter
 are keyed by blind index and the challenges by uuid.
 
 **`suppression_list` is not erased either.** Its rows are keyed by
-`address_hash` and are facts about an *address*: a hard bounce, a spam
+`address_hash` and are facts about an _address_: a hard bounce, a spam
 complaint. Deleting one because the account that happened to hold that address
 was erased would resume mailing somebody who asked to stop.
 
 ### 11. The export has a fixed frame and an open middle
 
-The sections `identity` owns — the account, its credentials' *existence*, its
+The sections `identity` owns — the account, its credentials' _existence_, its
 devices, its sessions, its `AUTH-8` history — are declared and strict in
 `DataExportManifestSchema`. Everything another module holds lands under
 `modules[<module name>]`, validated by a schema that module exports, and
 `incompleteSections` names any that could not be built.
 
 Naming twenty-eight future modules' field shapes in a file that ships to
-browsers would be worse than useless; a hole that *says* it is a hole is
+browsers would be worse than useless; a hole that _says_ it is a hole is
 answerable, while a silent omission is not.
 
 **No secret is in it and no secret's absence is hidden.** No password hash, no
@@ -227,7 +227,7 @@ its type and a digest, and the bytes stay in the bucket.
 `StorageService` caps a signed URL at an hour and is not argued with.
 `AUTH-6`'s "signed, expiring download" has to survive an email round trip and a
 weekend, so the link carries 256 bits of `randomBytes`, only its `sha256` is
-stored, the endpoint checks it against `download_expires_at`, and *then* a
+stored, the endpoint checks it against `download_expires_at`, and _then_ a
 five-minute signed URL is minted.
 
 Three things follow, all of them the point: the bucket's ceiling is never

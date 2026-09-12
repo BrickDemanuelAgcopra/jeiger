@@ -31,11 +31,7 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type {
-  CurrencyCode,
-  SubscriptionCancelReason,
-  SubscriptionStatus,
-} from '@jeiger/contracts';
+import type { CurrencyCode, SubscriptionCancelReason, SubscriptionStatus } from '@jeiger/contracts';
 
 import { Plan } from '../../entitlement/entities/plan.entity.js';
 

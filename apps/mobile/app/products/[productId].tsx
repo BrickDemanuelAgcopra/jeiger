@@ -130,7 +130,11 @@ export default function ProductScreen() {
               <Badge size="sm" mono>
                 {item.stockStatus}
               </Badge>
-              {item.featured ? <Badge tone="ember" size="sm">Featured</Badge> : null}
+              {item.featured ? (
+                <Badge tone="ember" size="sm">
+                  Featured
+                </Badge>
+              ) : null}
             </View>
           </View>
         </Card>
@@ -177,7 +181,12 @@ export default function ProductScreen() {
             upgradeMessage="Creating Meetup Events needs a different plan."
             testID="gate-meetup"
           >
-            <Button variant="secondary" fullWidth onPress={() => void draft('meetup')} testID="product-meetup">
+            <Button
+              variant="secondary"
+              fullWidth
+              onPress={() => void draft('meetup')}
+              testID="product-meetup"
+            >
               Create a Meetup Event
             </Button>
           </Gate>
@@ -187,7 +196,12 @@ export default function ProductScreen() {
             upgradeMessage="Creating Date Events needs a different plan."
             testID="gate-date"
           >
-            <Button variant="secondary" fullWidth onPress={() => void draft('date')} testID="product-date">
+            <Button
+              variant="secondary"
+              fullWidth
+              onPress={() => void draft('date')}
+              testID="product-date"
+            >
               Create a Date Event
             </Button>
           </Gate>

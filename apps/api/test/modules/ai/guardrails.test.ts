@@ -121,7 +121,11 @@ describe('GuardrailsService', () => {
 
   it('refuses a prompt past the ceiling before a provider is paid to read it', () => {
     expect(() =>
-      guardrails.prepareInput('x'.repeat(10_000), { scrubPii: [], denyInput: [], denyOutput: [] }, 10),
+      guardrails.prepareInput(
+        'x'.repeat(10_000),
+        { scrubPii: [], denyInput: [], denyOutput: [] },
+        10,
+      ),
     ).toThrow(GuardrailViolationError);
   });
 
@@ -222,9 +226,7 @@ describe('the scrubbed text is what the provider receives', () => {
 
   it('sends the text untouched when the prompt asks for no scrubbing', async () => {
     // An empty `scrubPii` list is a legitimate configuration, not an unset one.
-    prompts.rows = [
-      promptRow({ guardrailsJson: { scrubPii: [], denyInput: [], denyOutput: [] } }),
-    ];
+    prompts.rows = [promptRow({ guardrailsJson: { scrubPii: [], denyInput: [], denyOutput: [] } })];
 
     await build().run('test.summarise', { text: 'alice@example.com' }, { userId: ALICE });
 

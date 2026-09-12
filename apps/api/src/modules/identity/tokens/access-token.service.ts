@@ -146,9 +146,7 @@ export class AccessTokenService {
       // Omitted entirely on an ordinary token rather than sent as `null`: a
       // JWT is copied into logs and browser storage by clients this codebase
       // does not control, and a claim that is absent cannot be misread.
-      ...(subject.impersonatedBy === undefined
-        ? {}
-        : { act: subject.impersonatedBy, imp: true }),
+      ...(subject.impersonatedBy === undefined ? {} : { act: subject.impersonatedBy, imp: true }),
     })
       .setProtectedHeader({ alg: JWT_ALGORITHM, kid: this.keys.activeKeyId, typ: 'JWT' })
       .setSubject(subject.userId)

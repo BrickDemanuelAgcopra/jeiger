@@ -99,7 +99,9 @@ describe('AI quotas', () => {
     it('records the refusal without counting it as a call', async () => {
       entitlements.deny('plan');
 
-      await expect(build().run('test.summarise', { text: 'x' }, { userId: ALICE })).rejects.toThrow();
+      await expect(
+        build().run('test.summarise', { text: 'x' }, { userId: ALICE }),
+      ).rejects.toThrow();
 
       expect(usage.refusals).toHaveLength(1);
       expect(usage.refusals[0]).toMatchObject({ reason: 'not_entitled', denyReason: 'plan' });
@@ -157,7 +159,9 @@ describe('AI quotas', () => {
       prompts.rows = [promptRow({ dailyLimit: null })];
       usage.setCallsToday(10_000);
 
-      await expect(build().run('test.summarise', { text: 'x' }, { userId: ALICE })).resolves.toMatchObject({
+      await expect(
+        build().run('test.summarise', { text: 'x' }, { userId: ALICE }),
+      ).resolves.toMatchObject({
         promptKey: 'test.summarise',
       });
     });
@@ -165,7 +169,9 @@ describe('AI quotas', () => {
     it('does not count a refused call against the limit', async () => {
       usage.setCallsToday(3);
 
-      await expect(build().run('test.summarise', { text: 'x' }, { userId: ALICE })).rejects.toThrow();
+      await expect(
+        build().run('test.summarise', { text: 'x' }, { userId: ALICE }),
+      ).rejects.toThrow();
 
       expect(usage.calls).toEqual([]);
       expect(usage.refusals[0]).toMatchObject({ reason: 'prompt_limit' });

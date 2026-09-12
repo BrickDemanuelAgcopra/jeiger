@@ -41,7 +41,9 @@ describe('renderPromptTemplate', () => {
   });
 
   it('throws on a variable the caller did not supply', () => {
-    expect(() => renderPromptTemplate('Summarise {{text}}', {})).toThrow(MissingPromptVariableError);
+    expect(() => renderPromptTemplate('Summarise {{text}}', {})).toThrow(
+      MissingPromptVariableError,
+    );
   });
 
   it('does not execute anything Handlebars would', () => {

@@ -21,7 +21,7 @@ role anybody holds is resolved here.
 | `rbac/entities/*.entity.ts`         | `roles`, `permissions`, `role_permissions`, `user_roles` — the P13 prompt's own shapes                 |
 | `rbac/rbac.service.ts`              | `rolesOf`, `grantsOf`, `can`, `allows`, `grant`, `revoke` — the only way in                            |
 | `rbac/rbac-cache.ts`                | role-cache key naming and entry encoding (pure)                                                        |
-| `rbac/roles.guard.ts`               | `RolesGuard`, `@AdminOnly()`, `@Roles()`, `@RequiresPermission()`                                       |
+| `rbac/roles.guard.ts`               | `RolesGuard`, `@AdminOnly()`, `@Roles()`, `@RequiresPermission()`                                      |
 | `rbac/admin-roles.controller.ts`    | `/api/v1/admin/roles` and `/admin/users/:id/roles` — the matrix, and grants                            |
 | `rbac/seed/rbac-defaults.ts`        | the catalogue as rows; an **upsert**, unlike the other two seeders                                     |
 | `eligibility/*`                     | `eligibility_rules` and its `can()` step-2 hook (`AUTH-7`)                                             |
@@ -51,7 +51,8 @@ names. The exported surface answers yes or no.
 
 ```ts
 // `@Global()`: inject `RbacService`, import nothing.
-if (!(await this.rbac.can(userId, 'permission.team.manage', businessId))) throw new ForbiddenException();
+if (!(await this.rbac.can(userId, 'permission.team.manage', businessId)))
+  throw new ForbiddenException();
 ```
 
 On a route, declare it instead — `RolesGuard` asks the same question:

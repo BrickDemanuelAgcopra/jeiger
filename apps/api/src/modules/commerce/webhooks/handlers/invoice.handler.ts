@@ -33,7 +33,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { CommerceSurface, CurrencyCode, FeeStream, InvoiceStatus } from '@jeiger/contracts';
 
 import { QueueService } from '../../../../infra/queue/queue.service.js';
-import { PLAN_PRICING, type PlanPricingPort } from '../../../entitlement/subscriptions/plan-pricing.port.js';
+import {
+  PLAN_PRICING,
+  type PlanPricingPort,
+} from '../../../entitlement/subscriptions/plan-pricing.port.js';
 import { Inject } from '@nestjs/common';
 import {
   INVOICE_ARCHIVE_JOB,
@@ -86,9 +89,7 @@ export class InvoiceWebhookHandler {
       // one-off charge raised in the Stripe dashboard, or a subscription
       // created before a migration. Recorded as unattributed rather than
       // dropped: the finance console's reconciliation counts it.
-      this.logger.warn(
-        `${type} for ${stripeInvoiceId} names no subscription this platform holds`,
-      );
+      this.logger.warn(`${type} for ${stripeInvoiceId} names no subscription this platform holds`);
       return;
     }
 

@@ -80,10 +80,7 @@ export async function masonryPage(request: FeedRequest = {}): Promise<FeedResult
  * `wishlist` creates the collection entry and a `rate` creates the review, so
  * the screen does not make three calls and cannot get half of it done.
  */
-export async function recordProductAction(
-  productId: string,
-  action: ProductAction,
-): Promise<void> {
+export async function recordProductAction(productId: string, action: ProductAction): Promise<void> {
   // Validated before it is sent: the `rate`/`rating` pairing is a refinement
   // the shared schema enforces in both directions, and a `like` carrying a
   // number is a client that has confused two actions.

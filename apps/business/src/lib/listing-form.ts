@@ -51,7 +51,9 @@ export const ListingPatchSchema = z
     phone: z.string().trim().max(32).nullish(),
     website: z.union([z.url(), z.literal(null)]).optional(),
     email: z.union([z.email(), z.literal(null)]).optional(),
-    priceLevel: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.null()]).optional(),
+    priceLevel: z
+      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.null()])
+      .optional(),
     yearsInBusiness: z.union([z.int().min(0).max(500), z.null()]).optional(),
   })
   .strict();
@@ -133,8 +135,7 @@ export function parseListingForm(form: FormData): Record<string, unknown> {
      * latitude typed with the longitude left blank came out as `(51.5, 0)`,
      * which is finite, plausible and wrong. Found by `test/unit/forms.test.ts`.
      */
-    patch['coordinates'] =
-      latitude === null || longitude === null ? null : { latitude, longitude };
+    patch['coordinates'] = latitude === null || longitude === null ? null : { latitude, longitude };
   }
 
   return patch;

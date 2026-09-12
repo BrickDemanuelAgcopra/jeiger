@@ -27,14 +27,7 @@
  * of bug is exactly what the integer-money rule exists to prevent.
  */
 
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  PrimaryColumn,
-  UpdateDateColumn,
-} from 'typeorm';
+import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 import type { CurrencyCode, FeeStream, FeeTier, FeeType } from '@jeiger/contracts';
 
 /**

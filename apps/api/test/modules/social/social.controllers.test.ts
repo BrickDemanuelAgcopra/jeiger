@@ -162,9 +162,7 @@ describe('FriendsController', () => {
       }),
     });
 
-    const error = await controller
-      .list(principal, request, {})
-      .catch((thrown: unknown) => thrown);
+    const error = await controller.list(principal, request, {}).catch((thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(ForbiddenException);
     expect((error as ForbiddenException).getResponse()).toMatchObject({

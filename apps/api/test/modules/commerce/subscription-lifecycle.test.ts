@@ -18,7 +18,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { subscriptionEntitles } from '@jeiger/contracts';
 
-import { SubscriptionRejectedError, SubscriptionService } from '../../../src/modules/commerce/subscriptions/subscription.service.js';
+import {
+  SubscriptionRejectedError,
+  SubscriptionService,
+} from '../../../src/modules/commerce/subscriptions/subscription.service.js';
 import type { BillingSubscriptionRow } from '../../../src/modules/commerce/entities/billing.entity.js';
 import {
   ALICE,
@@ -114,7 +117,9 @@ function build(config: Record<string, unknown> = {}) {
         throw new SubscriptionRejectedError('not_configured', 'No Stripe credentials.');
       }
     }),
-    ensureCustomer: vi.fn(async (userId: string) => stripe.ensureCustomer({ userId, existingCustomerId: null })),
+    ensureCustomer: vi.fn(async (userId: string) =>
+      stripe.ensureCustomer({ userId, existingCustomerId: null }),
+    ),
     defaultMethodProviderId: vi.fn(async () => 'pm_default'),
     providerIdFor: vi.fn(async () => 'pm_chosen'),
   };
@@ -185,7 +190,10 @@ describe('subscribing', () => {
 
   it('refuses a second live subscription to the same plan', async () => {
     const { service } = build();
-    await service.subscribe({ userId: ALICE, input: { planId: PREMIUM_PLAN, surface: 'checkout' } });
+    await service.subscribe({
+      userId: ALICE,
+      input: { planId: PREMIUM_PLAN, surface: 'checkout' },
+    });
 
     await expect(
       service.subscribe({ userId: ALICE, input: { planId: PREMIUM_PLAN, surface: 'checkout' } }),

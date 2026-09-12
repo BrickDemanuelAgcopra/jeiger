@@ -26,7 +26,7 @@ and ages — and its `city` field carried a comment saying "P15 resolves it".
 `buildFlagContext` have read it since P08. Until this prompt it was always
 absent, so `ctx.country` was `undefined` on every request: every country-scoped
 flag target and every eligibility rule resolved against an unlocatable caller.
-That is the fail-closed direction, so nothing was *wrong* — but nothing was
+That is the fail-closed direction, so nothing was _wrong_ — but nothing was
 enforceable either.
 
 ---
@@ -36,7 +36,7 @@ enforceable either.
 ### 1. The hierarchy is ranked, not chained
 
 `GEO-1` writes `country → state → county → city → neighborhood → postcode`.
-Read as a *strict* nesting, Monaco, Singapore and Vatican City — countries with
+Read as a _strict_ nesting, Monaco, Singapore and Vatican City — countries with
 no state tier — are unrepresentable, and so is the very common "city directly
 under country". So the rule is one line: **a parent must be broader than its
 child**, which is index order in `LOCATION_KINDS`. Skipping a tier is legal;
@@ -58,7 +58,7 @@ SQL, because `ST_Covers`, `ST_DWithin` and `ST_GeomFromGeoJSON` have no ORM
 expression and two access paths are harder to reason about than one.
 
 Point-in-polygon uses **`ST_Covers`, not `ST_Contains`**: the latter is false for
-a point lying exactly *on* a boundary, so a GPS fix on a city limit would resolve
+a point lying exactly _on_ a boundary, so a GPS fix on a city limit would resolve
 to nothing. Both use the same GIST index.
 
 ### 3. Both provider selections ship as the option that needs no credential
@@ -76,7 +76,7 @@ turns every request into a five-second timeout.
   `GET /geo/geocode` answers **503** rather than an empty result set, because
   "switched off" and "no such address" are different things and a client that
   cannot tell them apart renders the wrong sentence.
-- **`geo.ip_provider = 'header'`**, and this one *is* safe to ship on: it reads
+- **`geo.ip_provider = 'header'`**, and this one _is_ safe to ship on: it reads
   request headers an edge already adds, makes no outbound call and needs no
   credential. The default names are Cloudflare's; an operator behind a different
   edge renames all five in one config write. Cloudflare's `XX` (unknown) and
@@ -135,7 +135,7 @@ The two things PostGIS actually offers on a `geography`: `use_spheroid := true`
 Nothing documents a choice, so the catalogue takes the accurate one and leaves
 the trade available per region.
 
-The radius *values* are not new keys: `search.default_radius_km` and
+The radius _values_ are not new keys: `search.default_radius_km` and
 `search.max_radius_km` were catalogued by ADR-014 and are reused, so the search
 module and the geo module cannot disagree about how far "nearby" is. What is new
 is a **per-location override** (`override_json.defaultRadiusKm` /
@@ -161,7 +161,7 @@ in the schema and arrive by admin upload.
 Two things go wrong on the real data and both are handled rather than hoped
 about: a city routinely names an admin2 code that `admin2Codes.txt` does not
 list (each city carries every plausible parent narrowest-first, and the narrowest
-that *exists* is used), and two places share a slug under one parent (the batch
+that _exists_ is used), and two places share a slug under one parent (the batch
 is replayed row by row with the geoname id appended). The upsert never writes
 `featured`, `supported` or `override_json`, so an administrator's edits survive
 the next dump refresh.
@@ -187,7 +187,7 @@ metrics are excluded.
   enforceable for the first time. Any rule written before this prompt that
   depended on `ctx.country` starts applying.
 - **Geocoding is off until an administrator picks a provider.** `GET
-  /geo/geocode` answers 503. Turning it on is one config write plus a
+/geo/geocode` answers 503. Turning it on is one config write plus a
   credential.
 - **The two geo permissions are held by nobody but the Super Admin** (and the
   read half by the derived Read-only Auditor), because none of feature map §38's
@@ -206,12 +206,12 @@ metrics are excluded.
 
 ## PRD §12 questions this answers
 
-| #   | Question                                                                                     | Working default                                                                                                        |
-| --- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 36  | Feature map §4 names "Geolocation & IP provider settings" and no vendor. Which?              | **None.** A port with an edge-header adapter (default) and `none`; no third-party integration is invented.             |
-| 37  | No document names a geocoding vendor, a selection rule or a cache lifetime.                  | `geo.geocoder_provider = 'none'`; three adapters shipped; a 30-day cache on the answer, which is a fact rather than a decision. |
-| 38  | Feature map §4's "distance algorithm" names no algorithm.                                    | `geo.distance_algorithm = 'geodesic'`, with `spherical` available per region.                                          |
-| 39  | No document names the source of the initial country/state/city dataset.                      | GeoNames under CC BY 4.0; the `neighborhood` and `postcode` tiers are not imported.                                    |
+| #   | Question                                                                        | Working default                                                                                                                 |
+| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 36  | Feature map §4 names "Geolocation & IP provider settings" and no vendor. Which? | **None.** A port with an edge-header adapter (default) and `none`; no third-party integration is invented.                      |
+| 37  | No document names a geocoding vendor, a selection rule or a cache lifetime.     | `geo.geocoder_provider = 'none'`; three adapters shipped; a 30-day cache on the answer, which is a fact rather than a decision. |
+| 38  | Feature map §4's "distance algorithm" names no algorithm.                       | `geo.distance_algorithm = 'geodesic'`, with `spherical` available per region.                                                   |
+| 39  | No document names the source of the initial country/state/city dataset.         | GeoNames under CC BY 4.0; the `neighborhood` and `postcode` tiers are not imported.                                             |
 
 ---
 

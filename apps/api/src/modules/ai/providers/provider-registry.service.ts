@@ -106,7 +106,10 @@ export class ProviderRegistry {
    *
    * @param modelOverride A prompt's own `model` column, when it pins one.
    */
-  async resolve(capability: AiCapability, modelOverride?: string | null): Promise<ResolvedProvider> {
+  async resolve(
+    capability: AiCapability,
+    modelOverride?: string | null,
+  ): Promise<ResolvedProvider> {
     const provider = await this.selectedProvider(capability);
     if (provider === null) {
       throw new AiProviderUnavailableError(
@@ -179,7 +182,13 @@ export class ProviderRegistry {
               reason: error.reason,
             };
           }
-          return { capability, provider: null, model: null, available: false, reason: 'not_selected' as const };
+          return {
+            capability,
+            provider: null,
+            model: null,
+            available: false,
+            reason: 'not_selected' as const,
+          };
         }
       }),
     );
@@ -213,10 +222,7 @@ export class ProviderRegistry {
   }
 
   /** `ai.models[capability]`, then `AI_DEFAULT_MODEL`. An override beats both. */
-  private async modelFor(
-    capability: AiCapability,
-    modelOverride?: string | null,
-  ): Promise<string> {
+  private async modelFor(capability: AiCapability, modelOverride?: string | null): Promise<string> {
     if (modelOverride != null && modelOverride.length > 0) return modelOverride;
 
     try {

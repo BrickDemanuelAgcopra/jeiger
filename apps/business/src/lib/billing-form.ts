@@ -36,11 +36,7 @@ export type CancelForm = z.infer<typeof CancelFormSchema>;
  * currency symbol's position is a property of the locale and not of the
  * currency: `1 234,00 €` and `€1,234.00` are the same amount.
  */
-export function formatMoney(
-  minor: number,
-  currency: string,
-  locale: string,
-): string {
+export function formatMoney(minor: number, currency: string, locale: string): string {
   return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(minor / 100);
 }
 

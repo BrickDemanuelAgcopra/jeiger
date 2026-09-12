@@ -34,12 +34,12 @@ single `false` would make all three read as "AI is broken".
 
 ## Four gates, in order, and each is a different kind of no
 
-| Gate | Refuses with | Where the rule lives |
-| --- | --- | --- |
-| `ai.enabled` | `disabled` | a `config` row — the incident switch |
-| the prompt registry | `unknown_prompt` | `ai_prompts`, one active version per key |
-| `can()` | `not_entitled` (+ `can()`'s own reason) | the entitlement matrix, via `ai_prompts.feature_key` |
-| `ai_prompts.daily_limit` | `prompt_limit` | the prompt row, read from `ai_usage_daily` |
+| Gate                     | Refuses with                            | Where the rule lives                                 |
+| ------------------------ | --------------------------------------- | ---------------------------------------------------- |
+| `ai.enabled`             | `disabled`                              | a `config` row — the incident switch                 |
+| the prompt registry      | `unknown_prompt`                        | `ai_prompts`, one active version per key             |
+| `can()`                  | `not_entitled` (+ `can()`'s own reason) | the entitlement matrix, via `ai_prompts.feature_key` |
+| `ai_prompts.daily_limit` | `prompt_limit`                          | the prompt row, read from `ai_usage_daily`           |
 
 Then the guardrails: PII scrubbing, deny lists, and the input ceiling — `too_long` and `guardrail`.
 
@@ -84,10 +84,10 @@ reported usage is what the cost accounting uses.
 
 Two sinks, because they answer two questions:
 
-| Sink | Question | Carries an account? |
-| --- | --- | --- |
-| Cassandra `analytics_events` | what is the platform doing, at population level | **No** |
-| Postgres `ai_usage_daily` | what has *this account* used, and what did it cost | Yes |
+| Sink                         | Question                                           | Carries an account? |
+| ---------------------------- | -------------------------------------------------- | ------------------- |
+| Cassandra `analytics_events` | what is the platform doing, at population level    | **No**              |
+| Postgres `ai_usage_daily`    | what has _this account_ used, and what did it cost | Yes                 |
 
 P21 fixed the rule that `analytics_events` carries no `user_id` until P89 owns an erasure contributor
 for it, so it cannot answer the per-account question — and the daily aggregate, which can, gets a
@@ -100,7 +100,7 @@ platform operating cost rather than a movement between a payer and a payee. An u
 zero and the call is still counted.
 
 **The log holds metadata and never the text.** Prompt key and version, model, provider, token counts,
-cost, latency, outcome, and the *count* of PII redactions. "Which prompt is expensive, failing or
+cost, latency, outcome, and the _count_ of PII redactions. "Which prompt is expensive, failing or
 slow" is answerable; "what did this person ask" is not. Confirmed with the user; ADR-034.
 
 ## Providers

@@ -11,7 +11,7 @@ support console and impersonation, and filled `Principal.roles` in.
 
 `AUTH-7`'s console lives here rather than in `modules/config` because it reads
 and writes `users`, and the boundary rule forbids a module touching another
-module's tables. The RBAC engine that decides *who may call it* is `config`'s;
+module's tables. The RBAC engine that decides _who may call it_ is `config`'s;
 the two meet at `@RequiresPermission()` on the controller and at `RbacService`'s
 exported port, never at a join.
 
@@ -87,7 +87,7 @@ two acknowledgement routes answer 202 for every input.
 answers either the token pair or an `MfaChallengeResponse`, never both: when a
 factor is required there is no access token, no refresh token and no
 `user_sessions` row until it is proved. That is the difference between 2FA and a
-screen a client can skip — there is nothing to skip *to*. The TOTP secret is the
+screen a client can skip — there is nothing to skip _to_. The TOTP secret is the
 one credential here that is **encrypted rather than hashed**, because the server
 has to recompute codes from it; a recovery code carries 125 bits, so a plain
 `sha256` is enough. A code works exactly once (`last_used_counter`), and a
@@ -95,7 +95,7 @@ passkey whose non-zero signature counter fails to advance is refused as a clone.
 
 **The platform will not help somebody make their own account unrecoverable.**
 Removing a factor is refused when the policy requires one and it is the last, and
-removing a passkey is refused when it is the account's *only* credential — no
+removing a passkey is refused when it is the account's _only_ credential — no
 password, no linked provider, no other passkey. That second rule is where
 `AUTH-4`'s biometric-fallback semantics live: `user_passkeys.device_type` and
 `backed_up` are the authenticator's own BE/BS flags, and a `single_device`
@@ -109,7 +109,7 @@ erase and export are one interface so a module cannot implement one and forget
 the other. PostgreSQL is deleted **last** and the `admin_audit` receipt is
 written **before** it, so a failure leaves an account that is still findable and
 a crash leaves evidence the retry completes. The registry is built from whatever
-*the process* instantiated: a module missing from `api-worker.module.ts` is a
+_the process_ instantiated: a module missing from `api-worker.module.ts` is a
 module whose rows survive an erasure, silently.
 
 **The OTP reason is the one refusal this module explains.** A refresh token, a

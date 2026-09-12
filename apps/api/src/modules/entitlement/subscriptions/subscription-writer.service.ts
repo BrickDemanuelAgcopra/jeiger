@@ -17,7 +17,10 @@ import type { ProviderSubscriptionState } from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../../infra/event-bus/event-bus.publisher.js';
 import { UserSubscriptionRow } from '../entities/user-subscription.entity.js';
-import type { SubscriptionWriterPort, SubscriptionWriteResult } from './subscription-writer.port.js';
+import type {
+  SubscriptionWriterPort,
+  SubscriptionWriteResult,
+} from './subscription-writer.port.js';
 
 @Injectable()
 export class SubscriptionWriterService implements SubscriptionWriterPort {
@@ -66,7 +69,11 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
         sameInstant(existing.endsAt, endsAt);
 
       if (unchanged) {
-        return { subscriptionId: existing.id, outcome: 'unchanged' as const, userId: existing.userId };
+        return {
+          subscriptionId: existing.id,
+          outcome: 'unchanged' as const,
+          userId: existing.userId,
+        };
       }
 
       await manager.update(
@@ -94,7 +101,11 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
       if (existing === null) return null;
 
       if (existing.status === 'cancelled' || existing.status === 'expired') {
-        return { subscriptionId: existing.id, outcome: 'unchanged' as const, userId: existing.userId };
+        return {
+          subscriptionId: existing.id,
+          outcome: 'unchanged' as const,
+          userId: existing.userId,
+        };
       }
 
       await manager.update(

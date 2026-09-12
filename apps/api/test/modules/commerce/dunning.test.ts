@@ -17,7 +17,10 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { DUNNING_JOB, DunningService } from '../../../src/modules/commerce/subscriptions/dunning.service.js';
+import {
+  DUNNING_JOB,
+  DunningService,
+} from '../../../src/modules/commerce/subscriptions/dunning.service.js';
 import type { BillingSubscriptionRow } from '../../../src/modules/commerce/entities/billing.entity.js';
 import {
   ALICE,
@@ -79,7 +82,11 @@ function build(config: Record<string, unknown> = {}) {
   const queues = new FakeQueue();
   const notifications = new FakeNotifications();
   const stripe = new FakeStripeGateway();
-  const pricing = new FakePlanPricing().set({ planId: PREMIUM_PLAN, name: 'Premium', graceDays: 7 });
+  const pricing = new FakePlanPricing().set({
+    planId: PREMIUM_PLAN,
+    name: 'Premium',
+    graceDays: 7,
+  });
   const subscriptions = { project: vi.fn(async () => undefined) };
 
   const service = new DunningService(
@@ -100,7 +107,11 @@ describe('opening a recovery sequence', () => {
     const { service, store, queues } = build({ 'billing.dunning_schedule_hours': [24, 72, 168] });
     store.seed();
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
 
     expect(queues.jobs).toHaveLength(1);
     expect(queues.jobs[0]?.queue).toBe('billing');
@@ -118,10 +129,18 @@ describe('opening a recovery sequence', () => {
     const { service, store } = build();
     store.seed();
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
     const first = (await store.findById(SUBSCRIPTION))?.graceEndsAt;
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
     const second = (await store.findById(SUBSCRIPTION))?.graceEndsAt;
 
     expect(second?.getTime()).toBe(first?.getTime());
@@ -132,7 +151,11 @@ describe('opening a recovery sequence', () => {
     pricing.set({ planId: PREMIUM_PLAN, graceDays: 0 });
     store.seed();
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
     expect((await store.findById(SUBSCRIPTION))?.graceEndsAt).toBeNull();
   });
 
@@ -144,7 +167,11 @@ describe('opening a recovery sequence', () => {
     });
     store.seed({ dunningAttempt: 2 });
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
 
     expect(queues.jobs[0]?.delay).toBeGreaterThan(23 * HOUR);
   });
@@ -156,7 +183,11 @@ describe('opening a recovery sequence', () => {
     const { service, store, queues, notifications } = build({ 'billing.dunning_max_attempts': 2 });
     store.seed({ dunningAttempt: 2 });
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
 
     expect(queues.jobs).toHaveLength(0);
     expect((await store.findById(SUBSCRIPTION))?.nextRetryAt).toBeNull();
@@ -172,7 +203,11 @@ describe('opening a recovery sequence', () => {
     const { service, store, queues } = build({ 'billing.dunning_max_attempts': 0 });
     store.seed();
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
     expect(queues.jobs).toHaveLength(0);
   });
 
@@ -182,10 +217,18 @@ describe('opening a recovery sequence', () => {
     const { service, store, queues } = build();
     store.seed();
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
     // Same attempt number, because the store was not advanced in between.
     store.seed({ dunningAttempt: 0 });
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_000 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_000,
+    });
 
     expect(queues.jobs).toHaveLength(1);
   });
@@ -194,7 +237,11 @@ describe('opening a recovery sequence', () => {
     const { service, store, notifications } = build();
     store.seed();
 
-    await service.onPaymentFailed({ subscriptionId: SUBSCRIPTION, invoiceId: 'in_1', amount: 1_999 });
+    await service.onPaymentFailed({
+      subscriptionId: SUBSCRIPTION,
+      invoiceId: 'in_1',
+      amount: 1_999,
+    });
 
     const sent = notifications.sent.at(-1);
     expect(sent?.templateKey).toBe('account.billing_failure');

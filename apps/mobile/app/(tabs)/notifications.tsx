@@ -153,7 +153,10 @@ export default function NotificationsScreen() {
     return (
       <Screen testID="notifications-screen">
         {header}
-        <ErrorState message={error ?? 'Could not load your activity.'} onRetry={() => void read()} />
+        <ErrorState
+          message={error ?? 'Could not load your activity.'}
+          onRetry={() => void read()}
+        />
       </Screen>
     );
   }

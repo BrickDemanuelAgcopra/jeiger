@@ -50,7 +50,12 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   },
   { href: '/settings/devices', label: 'Devices', icon: 'send', testID: 'settings-devices' },
   { href: '/settings/privacy', label: 'Privacy', icon: 'lock', testID: 'settings-privacy' },
-  { href: '/settings/danger', label: 'Your data and account', icon: 'x', testID: 'settings-danger' },
+  {
+    href: '/settings/danger',
+    label: 'Your data and account',
+    icon: 'x',
+    testID: 'settings-danger',
+  },
 ];
 
 export default function SettingsScreen() {
@@ -160,7 +165,9 @@ export default function SettingsScreen() {
                   mode.offEffects.hiddenFromCandidates ? 'hides you from Discover' : null,
                   mode.offEffects.pauseMatchTimers ? 'pauses match timers' : null,
                   mode.offEffects.chatsReadable ? 'keeps chats readable' : null,
-                  mode.offEffects.chatsWritable ? 'keeps chats open' : 'closes chats to new messages',
+                  mode.offEffects.chatsWritable
+                    ? 'keeps chats open'
+                    : 'closes chats to new messages',
                 ]
                   .filter((effect): effect is string => effect !== null)
                   .join(', ')}

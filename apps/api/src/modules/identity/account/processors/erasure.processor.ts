@@ -44,11 +44,7 @@ import type { QueueName } from '../../../../infra/queue/queue.constants.js';
 import { ConfigStore } from '../../../config/config-store.service.js';
 import { DataRequestService } from '../data-request.service.js';
 import { ErasureService } from '../erasure.service.js';
-import {
-  ERASE_USER_JOB,
-  ERASURE_SWEEP_JOB,
-  type EraseUserJob,
-} from '../erasure.jobs.js';
+import { ERASE_USER_JOB, ERASURE_SWEEP_JOB, type EraseUserJob } from '../erasure.jobs.js';
 
 /** What one run reports, for the log line and for the tests. */
 export interface SweepResult {

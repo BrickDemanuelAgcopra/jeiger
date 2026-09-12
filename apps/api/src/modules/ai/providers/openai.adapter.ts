@@ -66,7 +66,9 @@ export class OpenAiAdapter implements AiProviderAdapter {
     const apiKey = this.env.optional('OPENAI_API_KEY');
     if (isPlaceholderKey(apiKey)) {
       this.client = null;
-      this.logger.log('OPENAI_API_KEY is unset; the OpenAI adapter will report itself unavailable.');
+      this.logger.log(
+        'OPENAI_API_KEY is unset; the OpenAI adapter will report itself unavailable.',
+      );
       return;
     }
 
@@ -231,7 +233,12 @@ export class OpenAiAdapter implements AiProviderAdapter {
         `openai ${operation} failed${status === null ? '' : ` (${status})`}: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
-      throw new AiProviderError('openai', operation, 'The AI provider could not be reached.', status);
+      throw new AiProviderError(
+        'openai',
+        operation,
+        'The AI provider could not be reached.',
+        status,
+      );
     }
   }
 }

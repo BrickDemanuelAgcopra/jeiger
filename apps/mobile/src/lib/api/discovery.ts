@@ -123,10 +123,7 @@ export function searchQueryString(input: SearchInput): string {
 
 /** `GET /search/filters` — the panel the filter sheet is built from. */
 export async function searchFilters(entityType?: string): Promise<SearchFilterPanel> {
-  return api(
-    { path: `/search/filters${query({ entityType })}` },
-    SearchFilterPanelSchema.loose(),
-  );
+  return api({ path: `/search/filters${query({ entityType })}` }, SearchFilterPanelSchema.loose());
 }
 
 /* ---------------------------------------------------------------- taxonomy */
@@ -150,10 +147,7 @@ export async function categories(): Promise<readonly Category[]> {
  * (`https://jeiger.app/biz/nori-ramen`) and a search result carries an id.
  */
 export async function business(idOrSlug: string): Promise<Business> {
-  return api(
-    { path: `/businesses/${encodeURIComponent(idOrSlug)}` },
-    BusinessSchema.loose(),
-  );
+  return api({ path: `/businesses/${encodeURIComponent(idOrSlug)}` }, BusinessSchema.loose());
 }
 
 /**
@@ -212,10 +206,7 @@ export async function product(productId: string): Promise<Product> {
  * show it.
  */
 export async function venues(input: { readonly q?: string; readonly categoryId?: string }) {
-  return api(
-    { path: `/businesses/venues${query({ ...input })}` },
-    listOf(BusinessSchema.loose()),
-  );
+  return api({ path: `/businesses/venues${query({ ...input })}` }, listOf(BusinessSchema.loose()));
 }
 
 /* ---------------------------------------------------------------- catalogs */

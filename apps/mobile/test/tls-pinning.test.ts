@@ -30,7 +30,10 @@ const plugin = require('../plugins/with-tls-pinning') as {
 };
 
 /** Two distinct, plausible base64 SPKI digests. */
-const PINS = ['YLh1dUR9y6Kja30RrAn7JKnbQG/uEtLMkBgFF2Fuihg=', 'Vjs8r4z+80wjNcr1YKepWQboSIRi63WsWXhIMN+eWys='];
+const PINS = [
+  'YLh1dUR9y6Kja30RrAn7JKnbQG/uEtLMkBgFF2Fuihg=',
+  'Vjs8r4z+80wjNcr1YKepWQboSIRi63WsWXhIMN+eWys=',
+];
 
 describe('which builds get pinned', () => {
   it('pins staging and production', () => {
@@ -58,9 +61,9 @@ describe('the refusals', () => {
     // One pin is an app that bricks itself on the next certificate rotation:
     // every handshake fails, and the fix is a store release that takes days to
     // reach users.
-    expect(() =>
-      plugin.pinsFor({ profile: 'production' }, { JEIGER_TLS_PINS: PINS[0] }),
-    ).toThrow(/at least 2/u);
+    expect(() => plugin.pinsFor({ profile: 'production' }, { JEIGER_TLS_PINS: PINS[0] })).toThrow(
+      /at least 2/u,
+    );
 
     expect(() => plugin.pinsFor({ profile: 'production' }, {})).toThrow(/JEIGER_TLS_PINS/u);
   });

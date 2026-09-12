@@ -50,7 +50,11 @@ import {
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
-import { PLAN_PRICING, type PlanPricingPort, type ResolvedPlanPrice } from '../../entitlement/subscriptions/plan-pricing.port.js';
+import {
+  PLAN_PRICING,
+  type PlanPricingPort,
+  type ResolvedPlanPrice,
+} from '../../entitlement/subscriptions/plan-pricing.port.js';
 import {
   SUBSCRIPTION_WRITER,
   type SubscriptionWriterPort,
@@ -216,7 +220,10 @@ export class SubscriptionService {
   }): Promise<BillingSubscription> {
     const existing = await this.owned(args.userId, args.subscriptionId);
     if (existing.planId === args.planId) {
-      throw new SubscriptionRejectedError('same_plan', 'That is already the plan on this subscription.');
+      throw new SubscriptionRejectedError(
+        'same_plan',
+        'That is already the plan on this subscription.',
+      );
     }
     if (existing.stripeSubscriptionId === null) {
       throw new SubscriptionRejectedError(
@@ -462,10 +469,7 @@ export class SubscriptionService {
    * difference between an account that still has its capabilities and one that
    * does not.
    */
-  private statusOf(
-    remote: GatewaySubscription,
-    graceEndsAt: Date | null,
-  ): SubscriptionStatus {
+  private statusOf(remote: GatewaySubscription, graceEndsAt: Date | null): SubscriptionStatus {
     return subscriptionStatusFromStripe(remote.status, { graceEndsAt });
   }
 }

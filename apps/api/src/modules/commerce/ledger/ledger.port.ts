@@ -92,5 +92,8 @@ export interface LedgerPort {
   /** Advance a movement's status along `TRANSACTION_TRANSITIONS`. */
   advance(id: string, to: TransactionStatus, providerRef?: string): Promise<Transaction | null>;
 
-  findByProviderRef(provider: LedgerEntryInput['provider'], ref: string): Promise<Transaction | null>;
+  findByProviderRef(
+    provider: LedgerEntryInput['provider'],
+    ref: string,
+  ): Promise<Transaction | null>;
 }

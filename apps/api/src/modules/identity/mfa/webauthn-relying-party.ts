@@ -60,8 +60,7 @@ export class WebAuthnRelyingParty {
 
     const derived = deriveFrom(baseUrl);
     const rpId = configured.rpId.length > 0 ? configured.rpId : derived.host;
-    const origins =
-      configured.origins.length > 0 ? configured.origins : [derived.origin];
+    const origins = configured.origins.length > 0 ? configured.origins : [derived.origin];
 
     if (rpId.length === 0) {
       // Only reachable from a malformed `notification.web_base_url`, which the

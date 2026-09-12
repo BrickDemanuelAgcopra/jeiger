@@ -78,10 +78,18 @@ export default async function ActivityPage({
                 <caption className="sr-only">{t('title')}</caption>
                 <thead>
                   <tr className="border-b border-border text-left">
-                    <th scope="col" className="py-2 pr-4 font-medium">{t('when')}</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">{t('what')}</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">{t('who')}</th>
-                    <th scope="col" className="py-2 font-medium">{t('details')}</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      {t('when')}
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      {t('what')}
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      {t('who')}
+                    </th>
+                    <th scope="col" className="py-2 font-medium">
+                      {t('details')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

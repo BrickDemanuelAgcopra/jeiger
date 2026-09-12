@@ -91,11 +91,7 @@ export class WebhookLogStore {
     return { won: false, id: existing.id };
   }
 
-  async settle(
-    id: string,
-    status: WebhookStatus,
-    error: string | null = null,
-  ): Promise<void> {
+  async settle(id: string, status: WebhookStatus, error: string | null = null): Promise<void> {
     await this.rows.update(
       { id },
       {
@@ -117,9 +113,9 @@ export class WebhookLogStore {
   }
 
   /** The console's log view. */
-  list(options: { readonly status?: WebhookStatus; readonly limit?: number } = {}): Promise<
-    WebhookEventRow[]
-  > {
+  list(
+    options: { readonly status?: WebhookStatus; readonly limit?: number } = {},
+  ): Promise<WebhookEventRow[]> {
     return this.rows.find({
       ...(options.status === undefined ? {} : { where: { status: options.status } }),
       order: { receivedAt: 'DESC' },

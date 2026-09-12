@@ -292,9 +292,9 @@ describe('ai_usage_daily', () => {
   it('makes a negative counter unexpressible', async () => {
     await usage.increment(increment());
 
-    await expect(
-      dataSource.query(`UPDATE ai_usage_daily SET cost_micros = -1`),
-    ).rejects.toThrow(/ai_usage_daily_counts_check/u);
+    await expect(dataSource.query(`UPDATE ai_usage_daily SET cost_micros = -1`)).rejects.toThrow(
+      /ai_usage_daily_counts_check/u,
+    );
   });
 
   it('counts only today’s calls for one account and prompt', async () => {

@@ -125,9 +125,7 @@ test('the listing URL, forced, refuses and names the permission', async ({ page 
    * exactly what to grant, and it is the same string the API refuses with — so
    * a support conversation about it has one vocabulary rather than two.
    */
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(
-    'permission.business.edit',
-  );
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('permission.business.edit');
 
   // And no editor behind it.
   await expect(page.getByRole('button', { name: /^save$/iu })).toHaveCount(0);

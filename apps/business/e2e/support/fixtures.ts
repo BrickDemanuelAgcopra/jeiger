@@ -53,7 +53,9 @@ export interface Account {
 
 export async function apiIsUp(): Promise<boolean> {
   try {
-    const response = await fetch(`${API_BASE}/health/ready`, { signal: AbortSignal.timeout(3_000) });
+    const response = await fetch(`${API_BASE}/health/ready`, {
+      signal: AbortSignal.timeout(3_000),
+    });
     return response.ok;
   } catch {
     return false;
@@ -388,7 +390,7 @@ export async function bustMasonryOrder(): Promise<void> {
      * case `no-await-in-loop` cannot apply to.
      */
     // oxlint-disable-next-line no-await-in-loop -- the cursor is the previous reply
-    for (let cursor = '0'; ; ) {
+    for (let cursor = '0'; ;) {
       // eslint-disable-next-line no-await-in-loop -- see above
       const [next, keys] = await redis.scan(cursor, 'MATCH', 'masonry_order:*', 'COUNT', 200);
       // eslint-disable-next-line no-await-in-loop -- see above
@@ -544,10 +546,9 @@ function readCa(path: string): string | undefined {
 }
 
 async function onlyAccountNamed(client: Client, displayName: string): Promise<string> {
-  const found = await client.query<{ id: string }>(
-    `SELECT id FROM users WHERE display_name = $1`,
-    [displayName],
-  );
+  const found = await client.query<{ id: string }>(`SELECT id FROM users WHERE display_name = $1`, [
+    displayName,
+  ]);
   /*
    * Not `LIMIT 1`. P31's seeder took the first row and P32 found out why that
    * was wrong: two accounts sharing a display name meant everything downstream
@@ -555,7 +556,9 @@ async function onlyAccountNamed(client: Client, displayName: string): Promise<st
    * entirely.
    */
   if (found.rows.length !== 1) {
-    throw new Error(`Expected exactly one account named "${displayName}", found ${found.rows.length}.`);
+    throw new Error(
+      `Expected exactly one account named "${displayName}", found ${found.rows.length}.`,
+    );
   }
   return found.rows[0]?.id ?? '';
 }

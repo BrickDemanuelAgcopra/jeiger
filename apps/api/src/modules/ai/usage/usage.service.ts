@@ -137,7 +137,10 @@ export class UsageService {
         // A count, not what was found. The whole reason this log is safe to
         // keep is that it never holds the text.
         piiRedacted: String(
-          Object.values(record.redactions).reduce<number>((total, count) => total + (count ?? 0), 0),
+          Object.values(record.redactions).reduce<number>(
+            (total, count) => total + (count ?? 0),
+            0,
+          ),
         ),
         outcome: failed ? 'error' : 'ok',
         ...(record.error === undefined ? {} : { error: record.error }),

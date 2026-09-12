@@ -101,7 +101,10 @@ export default function NotificationSettingsScreen() {
     return (
       <Screen testID="notification-settings-screen">
         <ScreenHeader title="Notifications" />
-        <ErrorState message={error ?? 'Could not load your preferences.'} onRetry={() => void read()} />
+        <ErrorState
+          message={error ?? 'Could not load your preferences.'}
+          onRetry={() => void read()}
+        />
       </Screen>
     );
   }

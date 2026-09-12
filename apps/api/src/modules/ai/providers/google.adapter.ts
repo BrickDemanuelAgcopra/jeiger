@@ -178,8 +178,7 @@ export class GoogleAdapter implements AiProviderAdapter {
       }
 
       this.logger.error(
-        `google ${operation} failed: ` +
-          (error instanceof Error ? error.message : 'unknown error'),
+        `google ${operation} failed: ` + (error instanceof Error ? error.message : 'unknown error'),
       );
       throw new AiProviderError('google', operation, 'The AI provider could not be reached.');
     }

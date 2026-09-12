@@ -45,8 +45,7 @@ const PASSKEY_ATTACHMENTS = "'platform', 'cross-platform'";
 /** Mirrors `DATA_REQUEST_KINDS` in `@jeiger/contracts`. */
 const DATA_REQUEST_KINDS = "'export', 'erasure', 'recovery'";
 /** Mirrors `DATA_REQUEST_STATUSES`. */
-const DATA_REQUEST_STATUSES =
-  "'pending', 'processing', 'ready', 'completed', 'failed', 'rejected'";
+const DATA_REQUEST_STATUSES = "'pending', 'processing', 'ready', 'completed', 'failed', 'rejected'";
 /** A hex SHA-256 or HMAC-SHA256 digest — the shape every other hash column uses. */
 const HEX_256 = "~ '^[0-9a-f]{64}$'";
 

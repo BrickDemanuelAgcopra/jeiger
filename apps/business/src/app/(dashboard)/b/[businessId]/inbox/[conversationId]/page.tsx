@@ -29,11 +29,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { CsrfField } from '@/components/csrf-field';
-import {
-  MessageList,
-  ReplyComposer,
-  ThreadStatusControls,
-} from '@/components/inbox/thread-view';
+import { MessageList, ReplyComposer, ThreadStatusControls } from '@/components/inbox/thread-view';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { can } from '@/lib/membership';

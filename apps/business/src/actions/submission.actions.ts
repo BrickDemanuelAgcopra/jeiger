@@ -41,10 +41,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import {
-  BusinessSubmissionPayloadSchema,
-  type BusinessSubmission,
-} from '@jeiger/contracts';
+import { BusinessSubmissionPayloadSchema, type BusinessSubmission } from '@jeiger/contracts';
 
 import { fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authoriseAccount } from '@/actions/guard';

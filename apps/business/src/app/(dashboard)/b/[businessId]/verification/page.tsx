@@ -14,10 +14,7 @@ import type { Verification } from '@jeiger/contracts';
 import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
-import {
-  VerificationForm,
-  VerificationList,
-} from '@/components/verification/verification-form';
+import { VerificationForm, VerificationList } from '@/components/verification/verification-form';
 import { can } from '@/lib/membership';
 import { verifications } from '@/lib/server/business';
 import { membership } from '@/lib/server/memberships';

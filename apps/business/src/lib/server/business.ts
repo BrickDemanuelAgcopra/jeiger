@@ -100,9 +100,7 @@ export async function closures(businessId: string): Promise<ReadResult<ClosureVi
  * "the read failed" and not the same as "nowhere" — three states the screen
  * renders differently.
  */
-export async function serviceArea(
-  businessId: string,
-): Promise<ReadResult<ServiceArea | null>> {
+export async function serviceArea(businessId: string): Promise<ReadResult<ServiceArea | null>> {
   const result = await readApi<ServiceArea | null | undefined>(
     `/businesses/${encodeURIComponent(businessId)}/service-area`,
   );

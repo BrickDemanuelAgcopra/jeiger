@@ -301,9 +301,18 @@ describe('rankFeeCandidates', () => {
     // A row keyed on both a partner and a region is the *partner's* row. A
     // score would need a tie-break between "partner + region" and "plan +
     // region" that no document answers.
-    const both = row({ id: '00000000-0000-4000-8000-00000000000e', partnerId: PARTNER, region: 'US' });
+    const both = row({
+      id: '00000000-0000-4000-8000-00000000000e',
+      partnerId: PARTNER,
+      region: 'US',
+    });
     expect(feeDimensionOf(both)).toBe('partner');
-    const ranked = rankFeeCandidates([plan, both], { at, region: 'US', planId: PLAN, partnerId: PARTNER });
+    const ranked = rankFeeCandidates([plan, both], {
+      at,
+      region: 'US',
+      planId: PLAN,
+      partnerId: PARTNER,
+    });
     expect(ranked[0]?.row.id).toBe(both.id);
   });
 
@@ -315,9 +324,18 @@ describe('rankFeeCandidates', () => {
   });
 
   it('prefers the latest effective row within a rung and ignores future ones', () => {
-    const january = row({ id: '00000000-0000-4000-8000-000000000101', effectiveDate: '2026-01-01T00:00:00.000Z' });
-    const march = row({ id: '00000000-0000-4000-8000-000000000102', effectiveDate: '2026-03-01T00:00:00.000Z' });
-    const july = row({ id: '00000000-0000-4000-8000-000000000103', effectiveDate: '2026-07-01T00:00:00.000Z' });
+    const january = row({
+      id: '00000000-0000-4000-8000-000000000101',
+      effectiveDate: '2026-01-01T00:00:00.000Z',
+    });
+    const march = row({
+      id: '00000000-0000-4000-8000-000000000102',
+      effectiveDate: '2026-03-01T00:00:00.000Z',
+    });
+    const july = row({
+      id: '00000000-0000-4000-8000-000000000103',
+      effectiveDate: '2026-07-01T00:00:00.000Z',
+    });
 
     const ranked = rankFeeCandidates([january, march, july], { at });
     expect(ranked.map((entry) => entry.row.id)).toEqual([march.id, january.id]);

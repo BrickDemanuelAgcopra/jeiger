@@ -44,7 +44,10 @@ export function Sidebar({
   const root = `/b/${encodeURIComponent(businessId)}`;
 
   return (
-    <nav aria-label={t('nav.sections')} className="flex h-full flex-col gap-0.5 overflow-y-auto p-3">
+    <nav
+      aria-label={t('nav.sections')}
+      className="flex h-full flex-col gap-0.5 overflow-y-auto p-3"
+    >
       {visibleNodes(permissions).map((node) => {
         const href = node.segment.length === 0 ? root : `${root}/${node.segment}`;
         return (
@@ -79,7 +82,9 @@ function NavLink({
       title={node.built ? undefined : `Built by ${node.task}`}
       className={[
         'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm',
-        current ? 'bg-surface-muted font-medium text-foreground' : 'text-foreground-muted hover:bg-surface-muted',
+        current
+          ? 'bg-surface-muted font-medium text-foreground'
+          : 'text-foreground-muted hover:bg-surface-muted',
         node.built ? '' : 'opacity-60',
       ]
         .filter((part) => part.length > 0)

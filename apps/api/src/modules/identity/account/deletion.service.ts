@@ -188,7 +188,10 @@ export class DeletionService {
    * decision. Asking for both in one call would let one mis-click do what
    * twenty-eight days exist to prevent.
    */
-  async requestImmediateErasure(user: User, context: RequestContext): Promise<{ requestId: string }> {
+  async requestImmediateErasure(
+    user: User,
+    context: RequestContext,
+  ): Promise<{ requestId: string }> {
     if (user.deletedAt === null) {
       throw new AccountLifecycleError(
         'not_deleted',
@@ -231,7 +234,10 @@ export class DeletionService {
     const credential = await this.credentials.findOne({ where: { userId: user.id } });
     if (credential === null) return;
 
-    if (password === undefined || !(await this.passwords.verify(credential.passwordHash, password))) {
+    if (
+      password === undefined ||
+      !(await this.passwords.verify(credential.passwordHash, password))
+    ) {
       throw new InvalidCredentialsError();
     }
   }

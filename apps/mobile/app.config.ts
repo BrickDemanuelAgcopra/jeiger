@@ -47,9 +47,7 @@ const APP_HOST = 'jeiger.app';
  * `APNS_ENVIRONMENT` is explicit on the API side.
  */
 const profile = (process.env['JEIGER_PROFILE'] ?? 'development') as
-  | 'development'
-  | 'staging'
-  | 'production';
+  'development' | 'staging' | 'production';
 
 /**
  * R8, and the rules that keep it from breaking the app.

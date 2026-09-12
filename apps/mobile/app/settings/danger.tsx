@@ -81,7 +81,10 @@ export default function DangerScreen() {
     return (
       <Screen testID="danger-screen">
         <ScreenHeader title="Your data" />
-        <ErrorState message={error ?? 'Could not load your requests.'} onRetry={() => void read()} />
+        <ErrorState
+          message={error ?? 'Could not load your requests.'}
+          onRetry={() => void read()}
+        />
       </Screen>
     );
   }

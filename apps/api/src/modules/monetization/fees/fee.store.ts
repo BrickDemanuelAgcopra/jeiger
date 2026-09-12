@@ -100,11 +100,7 @@ export class FeeStore {
    * commission was 5% until March" answerable and an in-place edit erases both
    * the answer and the evidence for every invoice raised under it.
    */
-  async deactivate(
-    manager: EntityManager,
-    id: string,
-    actorId: string | null,
-  ): Promise<boolean> {
+  async deactivate(manager: EntityManager, id: string, actorId: string | null): Promise<boolean> {
     const result = await manager
       .getRepository(FeeScheduleRowEntity)
       .update({ id, active: true }, { active: false, updatedBy: actorId });

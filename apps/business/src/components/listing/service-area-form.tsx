@@ -120,7 +120,9 @@ export function ServiceAreaForm({
               label="km"
               mono
               inputMode="decimal"
-              defaultValue={area?.radiusM === null || area?.radiusM === undefined ? '' : area.radiusM / 1_000}
+              defaultValue={
+                area?.radiusM === null || area?.radiusM === undefined ? '' : area.radiusM / 1_000
+              }
             />
           </div>
         ) : null}

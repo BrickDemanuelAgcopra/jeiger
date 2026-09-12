@@ -468,7 +468,8 @@ export class StripeClient implements StripeGatewayPort {
     try {
       return await work();
     } catch (error) {
-      if (error instanceof StripeCallError || error instanceof StripeNotConfiguredError) throw error;
+      if (error instanceof StripeCallError || error instanceof StripeNotConfiguredError)
+        throw error;
 
       if (error instanceof Stripe.errors.StripeCardError) {
         throw new StripeCallError(
@@ -582,7 +583,8 @@ function toGatewayInvoice(invoice: Stripe.Invoice): GatewayInvoice {
   return {
     id: invoice.id ?? '',
     number: invoice.number,
-    customerId: typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer?.id ?? null),
+    customerId:
+      typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer?.id ?? null),
     subscriptionId: typeof parent === 'string' ? parent : (parent?.id ?? null),
     status: invoice.status ?? 'draft',
     amountDue: invoice.amount_due,

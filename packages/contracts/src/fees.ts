@@ -348,7 +348,9 @@ export function applyFee(
   baseAmount: number,
 ): AppliedFee {
   if (!Number.isInteger(baseAmount) || baseAmount < 0) {
-    throw new RangeError(`A fee base must be a non-negative integer of minor units, got ${baseAmount}`);
+    throw new RangeError(
+      `A fee base must be a non-negative integer of minor units, got ${baseAmount}`,
+    );
   }
 
   const raw = rawFeeFor(row, baseAmount);

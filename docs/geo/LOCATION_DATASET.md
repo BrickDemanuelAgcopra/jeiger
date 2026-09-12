@@ -37,11 +37,11 @@ the data.
 
 ## Files read
 
-| File                   | Tier      | Columns used                                                                 |
-| ---------------------- | --------- | ---------------------------------------------------------------------------- |
-| `countryInfo.txt`      | `country` | ISO (0), Country (4), CurrencyCode (10), Languages (15)                      |
-| `admin1CodesASCII.txt` | `state`   | code (0), name (1), name ascii (2), geonameid (3)                            |
-| `admin2Codes.txt`      | `county`  | concatenated codes (0), name (1), asciiname (2), geonameId (3)               |
+| File                   | Tier      | Columns used                                                                                                                                    |
+| ---------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `countryInfo.txt`      | `country` | ISO (0), Country (4), CurrencyCode (10), Languages (15)                                                                                         |
+| `admin1CodesASCII.txt` | `state`   | code (0), name (1), name ascii (2), geonameid (3)                                                                                               |
+| `admin2Codes.txt`      | `county`  | concatenated codes (0), name (1), asciiname (2), geonameId (3)                                                                                  |
 | `cities15000.zip`      | `city`    | geonameid (0), name (1), asciiname (2), latitude (4), longitude (5), country code (8), admin1 (10), admin2 (11), population (14), timezone (17) |
 
 `cities15000` is cities above 15,000 inhabitants — about 25,000 rows, and the

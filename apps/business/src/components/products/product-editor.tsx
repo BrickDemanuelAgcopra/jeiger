@@ -63,9 +63,7 @@ export function ProductEditor({
     <form action={action} className="space-y-4">
       {csrfField}
       <input type="hidden" name="businessId" value={businessId} />
-      {product === undefined ? null : (
-        <input type="hidden" name="productId" value={product.id} />
-      )}
+      {product === undefined ? null : <input type="hidden" name="productId" value={product.id} />}
 
       <Input name="name" label={t('name')} required defaultValue={product?.name ?? ''} />
 

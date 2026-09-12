@@ -20,13 +20,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  PII_KINDS,
-  PII_PLACEHOLDER,
-  passesLuhn,
-  scrubPii,
-  totalRedactions,
-} from '../src/pii.js';
+import { PII_KINDS, PII_PLACEHOLDER, passesLuhn, scrubPii, totalRedactions } from '../src/pii.js';
 
 describe('email addresses', () => {
   it('removes one and counts it', () => {
@@ -120,9 +114,9 @@ describe('IP addresses', () => {
     // addresses — the `::` elision split it in half — which is why the real
     // check is a function rather than a pattern.
     expect(scrubPii('peer 2001:db8:85a3::8a2e:370:7334 connected').redactions).toEqual({ ip: 1 });
-    expect(
-      scrubPii('peer 2001:0db8:85a3:0000:0000:8a2e:0370:7334 here').redactions,
-    ).toEqual({ ip: 1 });
+    expect(scrubPii('peer 2001:0db8:85a3:0000:0000:8a2e:0370:7334 here').redactions).toEqual({
+      ip: 1,
+    });
     expect(scrubPii('bound to fe80::1 now').redactions).toEqual({ ip: 1 });
   });
 

@@ -75,10 +75,7 @@ export class ConnectService {
   ) {}
 
   /** The live payout account for an owner, or `null`. */
-  async accountFor(
-    ownerType: PayoutAccountOwner,
-    ownerId: string,
-  ): Promise<PayoutAccount | null> {
+  async accountFor(ownerType: PayoutAccountOwner, ownerId: string): Promise<PayoutAccount | null> {
     const row = await this.store.findLive(ownerType, ownerId);
     return row === null ? null : toPayoutAccount(row);
   }
@@ -171,7 +168,9 @@ export class ConnectService {
       currentlyDue: [...remote.currentlyDue],
       defaultCurrency: remote.defaultCurrency,
     });
-    return this.store.findById(row.id).then((updated) => (updated === null ? null : toPayoutAccount(updated)));
+    return this.store
+      .findById(row.id)
+      .then((updated) => (updated === null ? null : toPayoutAccount(updated)));
   }
 
   /**

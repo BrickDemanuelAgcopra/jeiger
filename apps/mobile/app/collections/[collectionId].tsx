@@ -79,7 +79,10 @@ export default function CollectionScreen() {
     return (
       <Screen testID="collection-screen">
         <ScreenHeader title="Collection" />
-        <ErrorState message={error ?? 'Could not load that collection.'} onRetry={() => void read()} />
+        <ErrorState
+          message={error ?? 'Could not load that collection.'}
+          onRetry={() => void read()}
+        />
       </Screen>
     );
   }

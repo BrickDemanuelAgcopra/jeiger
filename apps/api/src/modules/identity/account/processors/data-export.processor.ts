@@ -38,12 +38,13 @@ import type { QueueName } from '../../../../infra/queue/queue.constants.js';
 import { StorageService } from '../../../../infra/storage/storage.service.js';
 import { ConfigStore } from '../../../config/config-store.service.js';
 import { IdentityNotifications } from '../../identity-notifications.service.js';
-import { AUTH_LINK_PATHS, EXPORT_OBJECT_FOLDER, USER_OBJECT_PREFIX } from '../../identity.constants.js';
-import { UserStore } from '../../user-store.service.js';
 import {
-  AccountExportService,
-  ExportSubjectMissingError,
-} from '../account-export.service.js';
+  AUTH_LINK_PATHS,
+  EXPORT_OBJECT_FOLDER,
+  USER_OBJECT_PREFIX,
+} from '../../identity.constants.js';
+import { UserStore } from '../../user-store.service.js';
+import { AccountExportService, ExportSubjectMissingError } from '../account-export.service.js';
 import { DataRequestService } from '../data-request.service.js';
 import type { BuildExportJob } from '../erasure.jobs.js';
 

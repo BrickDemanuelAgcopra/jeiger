@@ -154,10 +154,7 @@ export async function myReview(
   entityId: string,
 ): Promise<Review | null> {
   try {
-    return await api(
-      { path: `/reviews/${entityType}/${entityId}/mine` },
-      ReviewSchema.loose(),
-    );
+    return await api({ path: `/reviews/${entityType}/${entityId}/mine` }, ReviewSchema.loose());
   } catch {
     // A 404 is the normal answer for somebody who has not reviewed it.
     return null;

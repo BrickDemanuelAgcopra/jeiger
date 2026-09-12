@@ -37,7 +37,11 @@
  * next refresh — which is the same incident as rule 1, arrived at differently.
  */
 
-import { AuthSessionResponseSchema, type AuthenticatedUser, type AuthTokens } from '@jeiger/contracts';
+import {
+  AuthSessionResponseSchema,
+  type AuthenticatedUser,
+  type AuthTokens,
+} from '@jeiger/contracts';
 
 import { ApiError, fetchJson, NetworkError } from '../api/http';
 import { clearSession, loadSession, saveSession } from './secure-store';

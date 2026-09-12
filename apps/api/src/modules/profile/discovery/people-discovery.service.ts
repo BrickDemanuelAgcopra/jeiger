@@ -32,11 +32,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import type {
-  NearbyPerson,
-  NearbyPeopleQuery,
-  PeopleDiscovery,
-} from './people-discovery.port.js';
+import type { NearbyPerson, NearbyPeopleQuery, PeopleDiscovery } from './people-discovery.port.js';
 
 /** One row of the raw projection. */
 interface NearbyRow {

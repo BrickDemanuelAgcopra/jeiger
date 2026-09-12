@@ -15,7 +15,14 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS, ROLES, permissionsForGrants, type RoleGrant } from '@jeiger/contracts';
 
-import { BUILT_NODES, NAV_NODES, THIS_TASK, canHere, nodeForSegment, visibleNodes } from '@/lib/nav';
+import {
+  BUILT_NODES,
+  NAV_NODES,
+  THIS_TASK,
+  canHere,
+  nodeForSegment,
+  visibleNodes,
+} from '@/lib/nav';
 
 const BUSINESS = '44444444-2222-4333-8444-555555555555';
 
@@ -43,9 +50,9 @@ describe('the catalogue', () => {
   it('leaves exactly one node ungated besides the overview', () => {
     // The overview (the listing's own state) and Settings (a personal
     // preference and a scoped export). Everything else answers to a permission.
-    expect(NAV_NODES.filter((node) => node.permission === null).map((node) => node.segment)).toEqual(
-      ['', 'settings'],
-    );
+    expect(
+      NAV_NODES.filter((node) => node.permission === null).map((node) => node.segment),
+    ).toEqual(['', 'settings']);
   });
 
   it('marks a Phase-4 node unbuilt and names the task that builds it', () => {
@@ -69,7 +76,9 @@ describe('what each business role is drawn', () => {
    * along because they are ungated for everyone.
    */
   it('draws Billing Only exactly Billing, and nothing that edits the listing', () => {
-    const visible = visibleNodes(permissionsOf('business.billing_only')).map((node) => node.segment);
+    const visible = visibleNodes(permissionsOf('business.billing_only')).map(
+      (node) => node.segment,
+    );
 
     expect(visible).toContain('billing');
     expect(visible).not.toContain('listing');

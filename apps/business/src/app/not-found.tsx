@@ -41,9 +41,9 @@ export default async function NotFound(): Promise<React.JSX.Element> {
     <div className="mx-auto flex max-w-3xl flex-col items-start gap-4 px-4 py-16">
       <h1 className="type-h2">No such screen</h1>
       <p className="text-foreground-muted">
-        Either this path is not part of the dashboard, or it names a business you do not work at.
-        If you expected a section here, check the sidebar — every section is in it, including the
-        ones a later release builds.
+        Either this path is not part of the dashboard, or it names a business you do not work at. If
+        you expected a section here, check the sidebar — every section is in it, including the ones
+        a later release builds.
       </p>
       <Button asChild>
         <Link href="/">Back to your businesses</Link>

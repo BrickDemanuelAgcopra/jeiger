@@ -71,7 +71,10 @@ export default function CollectionsScreen() {
     return (
       <Screen testID="collections-screen">
         {header}
-        <ErrorState message={error ?? 'Could not load your collections.'} onRetry={() => void read()} />
+        <ErrorState
+          message={error ?? 'Could not load your collections.'}
+          onRetry={() => void read()}
+        />
       </Screen>
     );
   }
@@ -134,7 +137,11 @@ export default function CollectionsScreen() {
               {/* The two the platform made, so a user can tell them from their
                   own. `COL-1` says these are created at registration. */}
               {collection.kind === 'custom' ? null : <Badge size="sm">Default</Badge>}
-              {collection.visibility === 'public' ? <Badge size="sm" tone="uv">Public</Badge> : null}
+              {collection.visibility === 'public' ? (
+                <Badge size="sm" tone="uv">
+                  Public
+                </Badge>
+              ) : null}
             </Pressable>
           ))
         )}

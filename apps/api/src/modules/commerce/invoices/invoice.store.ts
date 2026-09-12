@@ -51,7 +51,16 @@ export class InvoiceStore {
         creditAmount: String(input.creditAmount),
       })
       .orUpdate(
-        ['number', 'status', 'amount_due', 'amount_paid', 'tax_amount', 'credit_amount', 'period_start', 'period_end'],
+        [
+          'number',
+          'status',
+          'amount_due',
+          'amount_paid',
+          'tax_amount',
+          'credit_amount',
+          'period_start',
+          'period_end',
+        ],
         ['stripe_invoice_id'],
       )
       .execute();

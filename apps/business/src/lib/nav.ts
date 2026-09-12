@@ -223,10 +223,7 @@ export const BUILT_NODES: readonly NavNode[] = NAV_NODES.filter((node) => node.b
  * flattened platform-wide list would silently draw a chain's whole navigation
  * at a branch where the person is only a Manager.
  */
-export function canHere(
-  permissions: readonly string[],
-  permission: PermissionKey | null,
-): boolean {
+export function canHere(permissions: readonly string[], permission: PermissionKey | null): boolean {
   if (permission === null) return true;
   return permissions.includes(permission);
 }

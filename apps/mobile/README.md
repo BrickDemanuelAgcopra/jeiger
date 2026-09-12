@@ -11,15 +11,15 @@ Built by **P34 · TASK-034** (PRD `HOME-*`, `BIZ-5`/`BIZ-6`, `SRCH-1`, `PROF-*`,
 
 ## Scripts
 
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` | `expo start` — Metro, with the dev client |
-| `pnpm build` | `expo export` for both platforms → `dist/`. **This is the bundlability gate**: it runs the real Metro graph and Hermes, and it is what catches a dependency the SDK cannot bundle |
-| `pnpm lint` | oxlint (`--deny-warnings`), then `check-native-rules.mjs`, then `check-sdk-pins.mjs` |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm test` | jest-expo — the logic the app is made of |
-| `pnpm test:e2e` | Detox. **Not currently runnable — see [Detox](#detox) below** |
-| `pnpm prebuild` | `expo prebuild --no-install`, to inspect the generated `android/` and `ios/` |
+| Command          | What it does                                                                                                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`       | `expo start` — Metro, with the dev client                                                                                                                                         |
+| `pnpm build`     | `expo export` for both platforms → `dist/`. **This is the bundlability gate**: it runs the real Metro graph and Hermes, and it is what catches a dependency the SDK cannot bundle |
+| `pnpm lint`      | oxlint (`--deny-warnings`), then `check-native-rules.mjs`, then `check-sdk-pins.mjs`                                                                                              |
+| `pnpm typecheck` | `tsc --noEmit`                                                                                                                                                                    |
+| `pnpm test`      | jest-expo — the logic the app is made of                                                                                                                                          |
+| `pnpm test:e2e`  | Detox. **Not currently runnable — see [Detox](#detox) below**                                                                                                                     |
+| `pnpm prebuild`  | `expo prebuild --no-install`, to inspect the generated `android/` and `ios/`                                                                                                      |
 
 `pnpm doctor` runs `expo-doctor`, which is **not installed** (it is an `npx`-only tool, and this repo
 pins its dependencies). Its one check that matters here — SDK version alignment — is a repo gate
@@ -32,19 +32,19 @@ equivalent and needs nothing added.
 
 CLAUDE.md's mobile constraints are not comments. Each one has something that fails the build.
 
-| Rule | Enforced by |
-| --- | --- |
-| **Tokens and PII only in `expo-secure-store`, never `AsyncStorage`** | `.oxlintrc.json` forbids importing `@react-native-async-storage/async-storage` or any `*async-storage*` path, and forbids the `localStorage` global. `check-native-rules.mjs` adds what an import rule cannot see: AsyncStorage reached by *name*, and the fact that `src/lib/session/secure-store.ts` is the **only** file allowed to import the keychain |
-| **No plan or region conditionals in client code** | Gating is the `can()` decision from the API, rendered by `src/components/Gate.tsx` through `gateOutcome` from `@jeiger/contracts` — `allow` / `upgrade` / `hide`. No screen knows a plan name |
-| **No colour, font or spacing literal** | `check-native-rules.mjs` rule 4, the same rule `packages/ui-native` holds itself to (ADR-012). React Native has no compile step over styles, so `'#E7733A'` is as valid to the runtime as a token |
-| **Only `EXPO_PUBLIC_*` reaches the bundle** | `src/lib/env.ts` is the only file that may read `process.env` (`check-native-rules.mjs` rule 3) and it parses against `mobileEnvSchema`. A screen reading `process.env` directly gets `undefined` in a release build — Metro inlines only that prefix — which is the worst kind of failure, because it works in development |
+| Rule                                                                 | Enforced by                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tokens and PII only in `expo-secure-store`, never `AsyncStorage`** | `.oxlintrc.json` forbids importing `@react-native-async-storage/async-storage` or any `*async-storage*` path, and forbids the `localStorage` global. `check-native-rules.mjs` adds what an import rule cannot see: AsyncStorage reached by _name_, and the fact that `src/lib/session/secure-store.ts` is the **only** file allowed to import the keychain |
+| **No plan or region conditionals in client code**                    | Gating is the `can()` decision from the API, rendered by `src/components/Gate.tsx` through `gateOutcome` from `@jeiger/contracts` — `allow` / `upgrade` / `hide`. No screen knows a plan name                                                                                                                                                              |
+| **No colour, font or spacing literal**                               | `check-native-rules.mjs` rule 4, the same rule `packages/ui-native` holds itself to (ADR-012). React Native has no compile step over styles, so `'#E7733A'` is as valid to the runtime as a token                                                                                                                                                          |
+| **Only `EXPO_PUBLIC_*` reaches the bundle**                          | `src/lib/env.ts` is the only file that may read `process.env` (`check-native-rules.mjs` rule 3) and it parses against `mobileEnvSchema`. A screen reading `process.env` directly gets `undefined` in a release build — Metro inlines only that prefix — which is the worst kind of failure, because it works in development                                |
 
 ---
 
 ## Versions are pinned to the SDK, not to the registry
 
 **This is the one place where CLAUDE.md's "always install the latest stable" does not apply**, and
-`check-sdk-pins.mjs` enforces the exception by comparing `package.json` — this app's *and*
+`check-sdk-pins.mjs` enforces the exception by comparing `package.json` — this app's _and_
 `packages/ui-native`'s — against `expo/bundledNativeModules.json`, the SDK's own compatibility
 matrix.
 
@@ -67,10 +67,10 @@ different runtime. The pins move when Expo's do — on the SDK upgrade, and not 
 
 **Two known, deliberate deviations** (`npx expo install --check` reports them):
 
-| Package | Pinned | SDK expects | Why |
-| --- | --- | --- | --- |
-| `jest` | `30.5.1` | `~29.7.0` | The monorepo's runner. `jest-expo@57.0.5` declares **no peer on `jest`**, so nothing conflicts; its own internals are `^29.2.1` and pnpm links them separately. 59 tests here and 309 in `packages/ui-native` pass, and no suite uses snapshots — `jest-snapshot` is the one jest-29 internal where a runner mismatch would show |
-| `typescript` | `7.0.2` | `~6.0.3` | Repo-wide. `tsc --noEmit` is clean |
+| Package      | Pinned   | SDK expects | Why                                                                                                                                                                                                                                                                                                                              |
+| ------------ | -------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jest`       | `30.5.1` | `~29.7.0`   | The monorepo's runner. `jest-expo@57.0.5` declares **no peer on `jest`**, so nothing conflicts; its own internals are `^29.2.1` and pnpm links them separately. 59 tests here and 309 in `packages/ui-native` pass, and no suite uses snapshots — `jest-snapshot` is the one jest-29 internal where a runner mismatch would show |
+| `typescript` | `7.0.2`  | `~6.0.3`    | Repo-wide. `tsc --noEmit` is clean                                                                                                                                                                                                                                                                                               |
 
 Downgrading either would split the toolchain across the workspace for a tool that does not ship in
 the app. Recorded under PRD §12.
@@ -140,11 +140,11 @@ the app.
 
 `eas.json` has three, each supplying its own `EXPO_PUBLIC_*` values and `JEIGER_PROFILE`:
 
-| Profile | Distribution | Android | Notes |
-| --- | --- | --- | --- |
-| `development` | internal | APK, dev client | `http://localhost:3001`; **no pinning** |
-| `staging` | internal | app bundle | `autoIncrement`; needs `JEIGER_TLS_PINS` |
-| `production` | store | app bundle | `autoIncrement`; needs `JEIGER_TLS_PINS` |
+| Profile       | Distribution | Android         | Notes                                    |
+| ------------- | ------------ | --------------- | ---------------------------------------- |
+| `development` | internal     | APK, dev client | `http://localhost:3001`; **no pinning**  |
+| `staging`     | internal     | app bundle      | `autoIncrement`; needs `JEIGER_TLS_PINS` |
+| `production`  | store        | app bundle      | `autoIncrement`; needs `JEIGER_TLS_PINS` |
 
 `requireCommit: true` and `appVersionSource: 'remote'` — the build number comes from EAS, not from a
 file two branches can disagree about.
@@ -167,7 +167,7 @@ have none.
 ### The EAS build
 
 **Unrun.** It needs an Expo account and a cloud builder, or a local Android SDK and Xcode; none is
-available in this environment. What *is* executed:
+available in this environment. What _is_ executed:
 
 - `expo export` for both platforms — the real Metro graph and Hermes bytecode. This is what fails
   first when a dependency is wrong, and it is what caught the `rn-get-polyfills` breakage.

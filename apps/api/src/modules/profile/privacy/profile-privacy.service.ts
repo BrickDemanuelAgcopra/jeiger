@@ -139,5 +139,4 @@ export class ProfilePrivacyService {
         return relation === 'self';
     }
   }
-
 }

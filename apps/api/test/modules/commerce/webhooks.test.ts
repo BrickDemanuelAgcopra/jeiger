@@ -456,7 +456,6 @@ function buildAccountHandler() {
 }
 
 describe('account.updated and payout.*', () => {
-
   it('applies the payload rather than re-fetching it', async () => {
     // A batch of a hundred accounts updated at once would otherwise be a
     // hundred API calls for data Stripe just sent.
@@ -516,9 +515,13 @@ describe('account.updated and payout.*', () => {
 
     await handler.handlePayout(
       'payout.updated',
-      stripeEvent('payout.updated', { id: 'po_2', amount: 1, currency: 'usd', status: 'reversed' }, {
-        account: 'acct_1',
-      }),
+      stripeEvent(
+        'payout.updated',
+        { id: 'po_2', amount: 1, currency: 'usd', status: 'reversed' },
+        {
+          account: 'acct_1',
+        },
+      ),
     );
 
     expect(connect.recordPayout).toHaveBeenCalledWith(

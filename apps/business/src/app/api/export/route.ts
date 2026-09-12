@@ -34,7 +34,13 @@
 import { NextResponse } from 'next/server';
 
 import { unguarded } from '@/lib/server/bff';
-import { closures, businessDetail, schedule, serviceArea, verifications } from '@/lib/server/business';
+import {
+  closures,
+  businessDetail,
+  schedule,
+  serviceArea,
+  verifications,
+} from '@/lib/server/business';
 import { gallery } from '@/lib/server/media';
 import { products } from '@/lib/server/products';
 import { reviews } from '@/lib/server/reviews';
@@ -58,18 +64,27 @@ export async function GET(request: Request): Promise<NextResponse> {
       );
     }
 
-    const [detail, hours, closureRows, area, productPage, roster, verificationRows, photos, reviewPage] =
-      await Promise.all([
-        businessDetail(businessId),
-        schedule(businessId),
-        closures(businessId),
-        serviceArea(businessId),
-        products(businessId, { limit: 500 }),
-        team(businessId),
-        verifications(businessId),
-        gallery(businessId, 500),
-        reviews(businessId, 200),
-      ]);
+    const [
+      detail,
+      hours,
+      closureRows,
+      area,
+      productPage,
+      roster,
+      verificationRows,
+      photos,
+      reviewPage,
+    ] = await Promise.all([
+      businessDetail(businessId),
+      schedule(businessId),
+      closures(businessId),
+      serviceArea(businessId),
+      products(businessId, { limit: 500 }),
+      team(businessId),
+      verifications(businessId),
+      gallery(businessId, 500),
+      reviews(businessId, 200),
+    ]);
 
     /*
      * A section the caller may not read becomes `null` rather than failing the

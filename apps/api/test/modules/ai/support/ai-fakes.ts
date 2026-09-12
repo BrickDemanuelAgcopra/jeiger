@@ -30,7 +30,10 @@ import type {
   FeatureKey,
 } from '@jeiger/contracts';
 
-import type { AiPromptRow, AiUsageDailyRow } from '../../../../src/modules/ai/entities/ai.entity.js';
+import type {
+  AiPromptRow,
+  AiUsageDailyRow,
+} from '../../../../src/modules/ai/entities/ai.entity.js';
 import type {
   AiChatRequest,
   AiChatResponse,
@@ -334,7 +337,13 @@ export class FakeProviderRegistry {
   }
 
   async statuses(): Promise<
-    { capability: AiCapability; provider: AiProviderName | null; model: string | null; available: boolean; reason: string | null }[]
+    {
+      capability: AiCapability;
+      provider: AiProviderName | null;
+      model: string | null;
+      available: boolean;
+      reason: string | null;
+    }[]
   > {
     return [
       {
@@ -373,7 +382,11 @@ export function pricing(
 export class FakeAudit {
   readonly records: { action: string; entityId: string; actorId: string | null }[] = [];
 
-  async record(record: { action: string; entityId: string; actorId: string | null }): Promise<void> {
+  async record(record: {
+    action: string;
+    entityId: string;
+    actorId: string | null;
+  }): Promise<void> {
     this.records.push({
       action: record.action,
       entityId: record.entityId,

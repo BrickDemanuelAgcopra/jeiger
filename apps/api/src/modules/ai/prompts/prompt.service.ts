@@ -49,11 +49,7 @@ export const PROMPT_AUDIT_ACTIONS = {
 
 export class PromptRejectedError extends Error {
   constructor(
-    readonly reason:
-      | 'invalid'
-      | 'not_found'
-      | 'bad_key'
-      | 'missing_variable',
+    readonly reason: 'invalid' | 'not_found' | 'bad_key' | 'missing_variable',
     message: string,
     readonly issues: readonly { path: string; message: string }[] = [],
   ) {

@@ -123,10 +123,7 @@ export default function RegisterScreen() {
           Create account
         </Button>
 
-        <Link
-          href="/(auth)/login"
-          style={{ ...theme.type.bodySm, color: theme.colors.brand }}
-        >
+        <Link href="/(auth)/login" style={{ ...theme.type.bodySm, color: theme.colors.brand }}>
           I already have an account
         </Link>
       </View>

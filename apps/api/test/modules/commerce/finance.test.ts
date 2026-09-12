@@ -26,7 +26,12 @@ const WEEKLY_PLAN = '55555555-2626-4626-8626-262626262626';
 const GBP_PLAN = '66666666-2626-4626-8626-262626262626';
 
 function subscription(planId: string, status = 'active'): BillingSubscriptionRow {
-  return { id: `row-${planId}`, userId: ALICE, planId, status } as unknown as BillingSubscriptionRow;
+  return {
+    id: `row-${planId}`,
+    userId: ALICE,
+    planId,
+    status,
+  } as unknown as BillingSubscriptionRow;
 }
 
 function build(live: BillingSubscriptionRow[]) {
