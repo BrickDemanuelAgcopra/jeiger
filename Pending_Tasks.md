@@ -43,7 +43,7 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 - [x] TASK-032 · GEO-1, GEO-2 · `apps/admin` — Profiles, Locations, Businesses, Products, Home Feed, Content, Trust & Safety, Subscriptions, Notifications · Playwright smoke per section (create category → appears in consumer filters; approve business submission → business live; change entitlement → `can()` result changes).
 - [x] TASK-033 · BIZ-3 · `apps/business` dashboard scaffold + Phase 1 features · Playwright: claim → add product → mark venue-capable → product appears in consumer masonry and venue search; Billing Only role cannot edit listing.
 - [x] TASK-034 · CLAUDE.md (Mobile) · PRD HOME-_, BIZ-5, SRCH-1, PROF-_, SOC-1, NOT-1 · PDD §2 · `apps/mobile` (Expo) scaffold + Phase 1 screens + push adapter · Detox: login → feed → like → collection; push token registered; lint rule forbids `AsyncStorage`; EAS dev build succeeds.
-- [ ] TASK-035 · PDD §18 · CLAUDE.md (Testing & quality gates) · PRD §8 NFR · Phase 1 quality gate: coverage, e2e, load, contract, security sweep · all gates green in CI; reports committed.
+- [x] TASK-035 · PDD §18 · CLAUDE.md (Testing & quality gates) · PRD §8 NFR · Phase 1 quality gate: coverage, e2e, load, contract, security sweep · all gates green in CI; reports committed.
 
 ## Part B — Deployment Track 1: Kubernetes on Contabo, Helm, CD, Observability, first Staging
 

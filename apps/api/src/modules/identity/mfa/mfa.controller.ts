@@ -19,6 +19,11 @@
  * — and that is the point: an endpoint that took an address here would answer
  * differently for an address that has a passkey, which is the account-existence
  * oracle `/auth/login` spends two Argon2 hashes avoiding.
+ *
+ * **No route carries `@Requires()`**, which follows from the first paragraph
+ * rather than adding to it: PDD §6's pipeline resolves a capability for an
+ * account, and these routes run before there is one. P35's sweep records the
+ * waiver as `no-principal`.
  */
 
 import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
@@ -97,7 +102,9 @@ export class MfaController {
   })
   @ApiOkResponse({ type: WebAuthnOptionsDto })
   @ApiUnauthorizedResponse({ description: 'That sign-in has expired.' })
-  async passkeyOptionsForChallenge(@Body() body: MfaPasskeyOptionsDto): Promise<WebAuthnOptionsDto> {
+  async passkeyOptionsForChallenge(
+    @Body() body: MfaPasskeyOptionsDto,
+  ): Promise<WebAuthnOptionsDto> {
     try {
       const issued = await this.mfa.passkeyOptionsForChallenge(body.mfaToken);
       return {

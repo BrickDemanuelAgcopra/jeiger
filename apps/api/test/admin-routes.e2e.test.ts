@@ -29,8 +29,6 @@
  */
 
 import type { INestApplication } from '@nestjs/common';
-import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { ModulesContainer } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -38,77 +36,10 @@ import {
   MUTATING_PERMISSIONS,
   READ_ONLY_PERMISSIONS,
   permissionDefinition,
-  type PermissionKey,
 } from '@jeiger/contracts';
 
 import { createApp } from '../src/bootstrap.js';
-import {
-  ADMIN_ONLY_KEY,
-  PERMISSIONS_KEY,
-  PERMISSION_SCOPE_KEY,
-} from '../src/modules/config/rbac/roles.guard.js';
-
-/** One route, as the sweep sees it. */
-interface SweptRoute {
-  readonly controller: string;
-  readonly handler: string;
-  readonly path: string;
-  /** `0` is GET in Nest's `RequestMethod` enum; anything else changes something. */
-  readonly method: number;
-  readonly adminOnly: boolean;
-  readonly permissions: readonly PermissionKey[];
-  readonly scopeParam: string | undefined;
-}
-
-/** Nest's `RequestMethod`: GET, POST, PUT, DELETE, PATCH, ALL, OPTIONS, HEAD, SEARCH. */
-const READ_METHODS = new Set([0 /* GET */, 6 /* OPTIONS */, 7 /* HEAD */]);
-const METHOD_NAMES = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'ALL', 'OPTIONS', 'HEAD', 'SEARCH'];
-
-function sweep(app: INestApplication): SweptRoute[] {
-  const routes: SweptRoute[] = [];
-
-  for (const module of app.get(ModulesContainer).values()) {
-    for (const wrapper of module.controllers.values()) {
-      const instance = wrapper.instance as object | undefined;
-      if (instance === undefined || instance === null) continue;
-
-      const controller = wrapper.metatype as (new (...args: never[]) => unknown) | undefined;
-      if (controller === undefined) continue;
-
-      const prototype = Object.getPrototypeOf(instance) as object;
-      const controllerPath = String(Reflect.getMetadata(PATH_METADATA, controller) ?? '');
-      const controllerAdminOnly = Reflect.getMetadata(ADMIN_ONLY_KEY, controller) === true;
-
-      for (const name of Object.getOwnPropertyNames(prototype)) {
-        if (name === 'constructor') continue;
-
-        const handler = (prototype as Record<string, unknown>)[name];
-        if (typeof handler !== 'function') continue;
-
-        const method = Reflect.getMetadata(METHOD_METADATA, handler) as number | undefined;
-        if (method === undefined) continue;
-
-        routes.push({
-          controller: controller.name,
-          handler: name,
-          path: `${controllerPath}/${String(Reflect.getMetadata(PATH_METADATA, handler) ?? '')}`,
-          method,
-          adminOnly: controllerAdminOnly || Reflect.getMetadata(ADMIN_ONLY_KEY, handler) === true,
-          permissions:
-            (Reflect.getMetadata(PERMISSIONS_KEY, handler) as PermissionKey[] | undefined) ??
-            (Reflect.getMetadata(PERMISSIONS_KEY, controller) as PermissionKey[] | undefined) ??
-            [],
-          scopeParam: Reflect.getMetadata(PERMISSION_SCOPE_KEY, handler) as string | undefined,
-        });
-      }
-    }
-  }
-
-  return routes;
-}
-
-const label = (route: SweptRoute): string =>
-  `${METHOD_NAMES[route.method] ?? String(route.method)} ${route.path} (${route.controller}.${route.handler})`;
+import { READ_METHODS, label, sweepRoutes, type SweptRoute } from './support/route-sweep.js';
 
 describe('the admin surface', () => {
   let app: INestApplication;
@@ -120,7 +51,7 @@ describe('the admin surface', () => {
     app = await createApp();
     server = app.getHttpServer() as Parameters<typeof request>[0];
     document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
-    routes = sweep(app);
+    routes = sweepRoutes(app);
   });
 
   afterAll(async () => {

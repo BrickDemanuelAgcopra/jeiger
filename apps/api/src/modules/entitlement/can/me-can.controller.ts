@@ -26,7 +26,13 @@
  */
 
 import { Controller, Get, Query, Req } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 
 import { buildEntitlementContext } from './entitlement-context.js';
 import { EntitlementResolver } from './entitlement-resolver.service.js';
@@ -34,6 +40,7 @@ import { CanQueryDto, CanResponseDto } from './dto/can.dto.js';
 import type { GatedRequest } from './requires.guard.js';
 
 @ApiTags('entitlement')
+@ApiBearerAuth()
 @Controller({ path: 'me', version: '1' })
 export class MeCanController {
   constructor(private readonly resolver: EntitlementResolver) {}

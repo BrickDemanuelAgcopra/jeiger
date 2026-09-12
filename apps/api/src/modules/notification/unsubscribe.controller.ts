@@ -22,6 +22,11 @@
  * signature": the endpoint is anonymous, and telling a forger which part of
  * their token was wrong is an oracle.
  *
+ * **Neither route carries `@Requires()`.** There is no principal to resolve a
+ * capability for, and an unsubscribe that a plan could withhold is not one.
+ * P35's sweep records the waiver as `signed-callback`, beside the Stripe
+ * webhook, because that is what this is: a caller authorised by a signature.
+ *
  * The write is a **suppression entry**, which works for a recipient with no
  * account — the invited non-user of `CS-5` — and is what the next send checks
  * first. When the token also names a user, their own preference rows are

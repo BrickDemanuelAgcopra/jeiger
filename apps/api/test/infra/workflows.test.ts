@@ -1,0 +1,155 @@
+/**
+ * The GitHub Actions workflows, as a supply-chain surface (P35; CLAUDE.md,
+ * GitHub Actions: "actions pinned by SHA", "least-permission `permissions:` per
+ * job").
+ *
+ * `ci.yml`'s own header states three rules and the workflow follows all three.
+ * Nothing enforced any of them, which is the same failure mode the coverage
+ * exclude list had: a rule held by remembering, in a file that is edited by
+ * every prompt that adds a gate.
+ *
+ * An action referenced by tag is a **mutable pointer running with a repository
+ * token**. `actions/checkout@v5` is whatever the tag points at today, and a tag
+ * can be moved; a 40-character commit SHA cannot. That is the whole argument, and
+ * it is why this is a test rather than a convention.
+ *
+ * Lives in `apps/api/test/infra/` beside `dockerfiles.test.ts`, which asserts on
+ * `infra/docker/` from the same place and for the same reason: the API is the
+ * only workspace with a test runner that walks the repository, and a package of
+ * its own for two files would be a package nobody runs.
+ */
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+const workflowDir = resolve(repoRoot, '.github/workflows');
+
+const workflowNames = readdirSync(workflowDir)
+  .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
+  .toSorted();
+
+const workflows = new Map(
+  workflowNames.map((name) => [name, readFileSync(resolve(workflowDir, name), 'utf8')] as const),
+);
+
+/** Every `uses:` line, with the file and line number that carries it. */
+interface Usage {
+  readonly workflow: string;
+  readonly line: number;
+  readonly value: string;
+}
+
+const usages = (): Usage[] =>
+  [...workflows].flatMap(([workflow, source]) =>
+    source
+      .split(/\r?\n/)
+      .map((text, index) => ({ workflow, line: index + 1, text }))
+      .filter((entry) => /^\s*(-\s+)?uses:\s/.test(entry.text))
+      .map(({ workflow: file, line, text }) => ({
+        workflow: file,
+        line,
+        value: text.replace(/^\s*(-\s+)?uses:\s*/, '').trim(),
+      })),
+  );
+
+const label = (usage: Usage): string => `${usage.workflow}:${String(usage.line)} ${usage.value}`;
+
+describe('the workflows', () => {
+  it('exist, so a green sweep means something', () => {
+    expect(workflowNames).toContain('ci.yml');
+    expect(usages().length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('pins every action to a 40-character commit SHA', () => {
+    // A tag is a mutable pointer and these run with a repository token.
+    const unpinned = usages()
+      .filter((usage) => !/^[^@]+@[0-9a-f]{40}(\s|$)/.test(usage.value))
+      .map((usage) => label(usage));
+
+    expect(
+      unpinned,
+      'Pin to a commit SHA, not a tag. `gh api repos/<owner>/<repo>/tags` lists them.',
+    ).toEqual([]);
+  });
+
+  it('names the version each SHA is, in a trailing comment', () => {
+    // The comment is what Dependabot rewrites when it bumps the pin, and what
+    // makes a forty-character hex string reviewable by a human.
+    const uncommented = usages()
+      .filter((usage) => !/#\s*v?\d+(\.\d+)*/.test(usage.value))
+      .map((usage) => label(usage));
+
+    expect(uncommented, 'Add a `# vN.N.N` comment naming the pinned release.').toEqual([]);
+  });
+
+  it('declares a deny-by-default permission block in every workflow', () => {
+    // `permissions: {}` at the top, each job opening the one door it needs. The
+    // GitHub default is read-all for the whole token, which is the opposite.
+    const missing = [...workflows]
+      .filter(([, source]) => !/^permissions:\s*\{\}\s*$/m.test(source))
+      .map(([name]) => name);
+
+    expect(missing, 'Add `permissions: {}` at the workflow level.').toEqual([]);
+  });
+
+  it('gives every job its own permissions and a timeout', () => {
+    // A job with no `timeout-minutes` can hold a runner for six hours on a hung
+    // step, and one with no `permissions` inherits whatever the workflow allows.
+    const shortfalls: string[] = [];
+
+    for (const [name, source] of workflows) {
+      // Jobs are the keys two spaces deep under `jobs:`; steps and other keys are
+      // deeper or elsewhere.
+      const jobsAt = source.indexOf('\njobs:');
+      expect(jobsAt, `${name} declares no jobs`).toBeGreaterThan(-1);
+
+      const body = source.slice(jobsAt);
+      const jobNames = [...body.matchAll(/^ {2}([a-z][\w-]*):$/gm)].map((match) => match[1] ?? '');
+      expect(jobNames.length, `${name} declares no jobs`).toBeGreaterThan(0);
+
+      for (const [index, job] of jobNames.entries()) {
+        const start = body.indexOf(`\n  ${job}:`);
+        const next = jobNames[index + 1];
+        const end = next === undefined ? body.length : body.indexOf(`\n  ${next}:`);
+        const block = body.slice(start, end);
+
+        if (!/^\s{4}permissions:/m.test(block)) shortfalls.push(`${name}/${job}: no permissions`);
+        if (!/^\s{4}timeout-minutes:/m.test(block)) shortfalls.push(`${name}/${job}: no timeout`);
+      }
+    }
+
+    expect(shortfalls).toEqual([]);
+  });
+
+  it('runs the quality gates CLAUDE.md names', () => {
+    const ci = workflows.get('ci.yml') ?? '';
+
+    // Each of these is a gate somebody could delete while the workflow still
+    // passes, and nothing else would notice.
+    for (const step of [
+      'run: pnpm lint',
+      'run: pnpm typecheck',
+      'run: pnpm test',
+      'run: pnpm format:check',
+      'run: pnpm build',
+      // P35's: the floor is enforced where Docker is, and the advisory gate is
+      // a job of its own so an overnight advisory reads as one.
+      'run: pnpm test:cov',
+      'run: pnpm audit --audit-level=high',
+    ]) {
+      expect(ci, `ci.yml no longer runs \`${step}\``).toContain(step);
+    }
+  });
+
+  it('never weakens the audit gate below high', () => {
+    // `--audit-level=critical` would leave a reachable high advisory in the
+    // build, which is the one thing CLAUDE.md is unambiguous about.
+    const ci = workflows.get('ci.yml') ?? '';
+
+    expect(ci).not.toMatch(/audit-level=(critical|moderate|low)/);
+  });
+});

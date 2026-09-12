@@ -48,6 +48,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  ApiAcceptedResponse,
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
@@ -87,7 +88,9 @@ import { MediaNotFoundError, MediaStore } from './media.store.js';
 import { MediaEvents } from './media.events.js';
 
 @ApiTags('media')
-@ApiBearerAuth()
+// Per route rather than on the class: `GET :id` is `@Public()`, and a
+// class-level `@ApiBearerAuth()` would publish a contract telling a logged-out
+// visitor that reading a product image needs a token.
 @Controller({ path: 'media', version: '1' })
 export class MediaController {
   constructor(
@@ -98,6 +101,7 @@ export class MediaController {
   ) {}
 
   @Post()
+  @ApiBearerAuth()
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
@@ -187,6 +191,7 @@ export class MediaController {
   }
 
   @Post(':id/view')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Record that the full-screen viewer opened this item.',
@@ -213,6 +218,7 @@ export class MediaController {
   }
 
   @Patch(':id')
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Change a caption, a label or a before/after role.' })
   @ApiOkResponse({ type: MediaResponse })
   @ApiForbiddenResponse()
@@ -234,6 +240,7 @@ export class MediaController {
   }
 
   @Delete(':id')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Delete an item, its variants and the uploaded original.',
@@ -256,6 +263,7 @@ export class MediaController {
   }
 
   @Post(':id/report')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary: 'Report an image or video (feature map §17).',
@@ -263,6 +271,11 @@ export class MediaController {
       'Writes the report and publishes `media.reported`, which P25 opens a Trust & Safety case ' +
       'from. Reporting the same item twice updates the existing report rather than filing a ' +
       'second one.',
+  })
+  @ApiAcceptedResponse({
+    description:
+      'Accepted for review. `202` rather than `201`: the report is queued for a moderator, and ' +
+      'the reporter is told nothing about what happens to the item.',
   })
   @ApiNotFoundResponse()
   async report(

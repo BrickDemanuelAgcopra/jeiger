@@ -1,0 +1,608 @@
+JEIGER - apps/api coverage, Phase 1 quality gate
+===============================================
+
+P35 . TASK-035 . CLAUDE.md (Testing & quality gates: "Coverage floor 80% on apps/api")
+Recorded: 2026-09-12 . Command: pnpm --filter api test:cov
+
+
+WHAT THIS RUN IS
+----------------
+Both Vitest projects in one invocation - unit *and* integration, merged into one
+report, thresholds enforced at 80% for statements, branches, functions and lines.
+
+P35 changed two things about how this is measured, and both changed the number.
+
+  1. The floor moved onto the whole suite. It had been unit-only, where every
+     TypeORM store and every thin admin controller is literally never invoked:
+     business.store.ts read 0 of 111 branches while business.integration.test.ts
+     exercised it against real PostgreSQL. Branches read 70.83%.
+
+  2. Seven implemented modules came back inside the measurement - ai, analytics,
+     commerce, event, feed, monetization and search; about 21,000 lines that each
+     prompt had added while leaving its folder on the exclude list. That *lowered*
+     every measure, which is the point: the gate had been green on a shrinking
+     fraction of the service. test/coverage-exclusions.test.ts now fails if a
+     folder containing TypeScript is excluded, so this cannot drift again.
+
+Closing the gap took sixteen new test files, mostly over code nothing had reached:
+the Stripe client (3 of 136 branches covered), the three AI provider adapters, the
+billing/refund/dispute paths, the finance read model's arithmetic, and nine
+controllers whose projections and error mappings had no unit coverage at all.
+
+
+THE RESULT
+----------
+ Test Files  284 passed (284)
+      Tests  5173 passed | 7 skipped (5180)
+   Duration  603.60s (tests 50%, import 36%, setup 7%, transform 6%)
+
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   88.98 |    80.24 |   87.86 |   90.37 |                   
+ src               |     100 |    85.71 |     100 |     100 |                   
+  bootstrap.ts     |     100 |    85.71 |     100 |     100 | 183               
+ ...common/filters |   97.46 |    94.44 |     100 |   98.52 |                   
+  ...ons.filter.ts |   97.46 |    94.44 |     100 |   98.52 | 191               
+ src/common/guards |     100 |    93.75 |     100 |     100 |                   
+  ...auth.guard.ts |     100 |    93.75 |     100 |     100 | 88                
+ ...common/openapi |   97.05 |    94.44 |     100 |     100 |                   
+  ...-responses.ts |   97.05 |    94.44 |     100 |     100 | 89                
+ ...nfra/cassandra |     100 |    94.73 |     100 |     100 |                   
+  ...ion.runner.ts |     100 |    83.33 |     100 |     100 | 145               
+ ...ra/data-rights |     100 |     62.5 |     100 |     100 |                   
+  ...s.registry.ts |     100 |     62.5 |     100 |     100 | 114-140           
+ ...infra/database |     100 |    95.83 |     100 |     100 |                   
+  ...se.service.ts |     100 |    83.33 |     100 |     100 | 39                
+ ...nfra/event-bus |    91.2 |    76.78 |   90.24 |   96.85 |                   
+  ...s.consumer.ts |   86.91 |    67.24 |   93.75 |   96.73 | 251-257           
+  ....publisher.ts |   78.57 |       70 |   66.66 |   84.61 | 91,135            
+  ...s.registry.ts |   96.15 |     87.5 |      90 |   97.82 | 143               
+  ...t-envelope.ts |     100 |    92.85 |     100 |     100 | 68,99             
+ ...ra/idempotency |   93.25 |    75.43 |     100 |    96.2 |                   
+  ...nterceptor.ts |   91.42 |    71.11 |     100 |   95.23 | 178,219,236       
+  ...ncy.record.ts |     100 |    91.66 |     100 |     100 | 89                
+ ...fra/opensearch |   97.22 |    71.42 |     100 |   97.05 |                   
+  ...ch.service.ts |      90 |        0 |     100 |      90 | 73                
+ src/infra/queue   |     100 |    85.71 |     100 |     100 |                   
+  ....processor.ts |     100 |    83.33 |     100 |     100 | 68,93             
+  job-options.ts   |     100 |     90.9 |     100 |     100 | 111               
+  queue.service.ts |     100 |       80 |     100 |     100 | 64                
+ src/infra/redis   |   96.66 |      100 |   92.85 |   96.66 |                   
+  ...s.registry.ts |   92.85 |      100 |   85.71 |   92.85 | 62                
+ src/infra/storage |    97.5 |    87.03 |     100 |    97.4 |                   
+  ...visibility.ts |     100 |    92.85 |     100 |     100 | 31                
+  ...ge.service.ts |   96.55 |       85 |     100 |   96.36 | 260-261           
+ src/modules/ai    |   69.28 |    57.14 |   58.33 |   70.83 |                   
+  ...controller.ts |   17.85 |        0 |    7.14 |   19.23 | 81-247            
+  ai.service.ts    |   78.18 |       59 |   85.71 |   79.61 | ...24-431,454-455 
+ ...es/ai/entities |   66.66 |       50 |     100 |     100 |                   
+  ai.entity.ts     |   66.66 |       50 |     100 |     100 | 154-155           
+ .../ai/guardrails |   86.36 |       90 |      75 |   89.47 |                   
+  ...ls.service.ts |   86.36 |       90 |      75 |   89.47 | 129,152           
+ ...les/ai/prompts |   76.69 |     80.7 |   75.55 |   76.92 |                   
+  ...pt.service.ts |   62.74 |     64.7 |      50 |   63.26 | 85-90,133,186-259 
+  prompt.store.ts  |      80 |       75 |      75 |   86.95 | 43-53             
+ ...s/ai/providers |   97.84 |    90.68 |     100 |   98.86 |                   
+  ...ic.adapter.ts |   97.22 |    93.75 |     100 |     100 | 121-123           
+  ...le.adapter.ts |     100 |    97.61 |     100 |     100 | 182               
+  ...ai.adapter.ts |   98.24 |    94.23 |     100 |     100 | 227-229,232       
+  ...ry.service.ts |   95.45 |       70 |     100 |      95 | 112,182           
+ ...dules/ai/usage |   96.29 |    78.72 |   93.93 |   96.07 |                   
+  ...rt.service.ts |   96.29 |    88.88 |   94.44 |   95.83 | 102               
+  usage.service.ts |    90.9 |    71.42 |      80 |    90.9 | 171               
+  usage.store.ts   |     100 |    73.33 |     100 |     100 | 105-178           
+ ...ules/analytics |     100 |    91.66 |     100 |     100 |                   
+  ...ts.service.ts |     100 |    91.66 |     100 |     100 | 118               
+ ...dules/business |    71.8 |    72.91 |   79.24 |   72.53 |                   
+  ...controller.ts |     100 |    98.21 |     100 |     100 | 311               
+  ...ontributor.ts |      90 |       50 |      80 |      90 | 81-82             
+  ...controller.ts |      50 |    28.57 |      80 |   53.33 | 116,137-151       
+  ...ess.events.ts |    87.5 |       75 |     100 |    87.5 | 101               
+  ...ness.store.ts |   35.91 |    33.33 |   43.83 |   36.64 | ...1057,1121-1187 
+  ...text.guard.ts |    92.3 |    66.66 |     100 |   91.66 | 74                
+  ...controller.ts |   93.93 |    83.33 |     100 |   96.15 | 101               
+ ...iness/activity |    90.9 |      100 |   83.33 |    90.9 |                   
+  ...controller.ts |      50 |      100 |      50 |      50 | 53                
+ ...siness/content |   94.44 |     87.5 |     100 |     100 |                   
+  ...ontributor.ts |   94.44 |     87.5 |     100 |     100 | 114,134-139       
+ ...business/hours |   82.91 |    78.89 |   83.33 |   85.71 |                   
+  ...te.service.ts |   94.73 |       90 |   92.85 |   94.73 | 66,74,172         
+  hours.service.ts |   76.23 |    74.68 |   77.27 |      80 | ...60-269,446-447 
+ ...siness/listing |   90.52 |    75.59 |   95.45 |   96.13 |                   
+  ...ss.service.ts |   90.52 |    75.59 |   95.45 |   96.13 | ...85,592,676,736 
+ ...business/media |   93.33 |     87.5 |     100 |     100 |                   
+  ...ontributor.ts |   93.33 |     87.5 |     100 |     100 | 69                
+ ...iness/products |   83.55 |    73.77 |   77.37 |   86.03 |                   
+  ...controller.ts |   31.81 |    18.75 |   27.77 |   33.33 | 105-197,271-272   
+  ...on.service.ts |   98.11 |    92.85 |      90 |     100 | 256,285           
+  ...ontributor.ts |   91.66 |     62.5 |   77.77 |    91.3 | 74-75             
+  ...eed.source.ts |      65 |    68.18 |      70 |   66.66 | 334-425           
+  ....processor.ts |     100 |     90.9 |     100 |     100 | 131               
+  ...uct.events.ts |      80 |     62.5 |     100 |      80 | 71                
+  ...ct.service.ts |   86.62 |    72.48 |      84 |   93.18 | ...59,485,491,573 
+  product.store.ts |   60.86 |    53.57 |      75 |   61.29 | 121-184,239-290   
+ ...siness/reports |    87.5 |    79.16 |   88.88 |   93.33 |                   
+  ...rt.service.ts |    87.5 |    79.16 |   88.88 |   93.33 | 79,89,134         
+ ...usiness/search |   90.54 |    67.64 |   90.32 |   90.24 |                   
+  ...ontributor.ts |    95.6 |    78.12 |   97.36 |      96 | 112,314,348       
+  ...ontributor.ts |   82.45 |    58.33 |   79.16 |   81.25 | ...90,197-198,222 
+ ...ss/submissions |   77.73 |    70.38 |   81.81 |    79.2 |                   
+  ...ontributor.ts |      60 |       50 |      50 |      60 | 51-68             
+  ...on.service.ts |   78.57 |    61.53 |   85.71 |   79.16 | 86,181-188        
+  ...on.service.ts |    78.5 |     71.1 |   86.36 |    80.2 | ...22,743,786,812 
+ ...business/venue |   96.42 |    89.13 |     100 |     100 |                   
+  venue.service.ts |   96.42 |    89.13 |     100 |     100 | ...68,194,219,253 
+ ...s/verification |   83.78 |    83.78 |      70 |   83.33 |                   
+  ...on.service.ts |   83.78 |    83.78 |      70 |   83.33 | ...82,194,217-218 
+ ...dules/commerce |   95.34 |      100 |   84.61 |   95.12 |                   
+  ...ontributor.ts |   94.73 |      100 |   81.81 |   94.44 | 141,148           
+ ...mmerce/billing |   60.93 |    68.85 |   54.76 |   60.65 |                   
+  ...ng.service.ts |     100 |    94.73 |     100 |     100 | 102,135           
+  billing.store.ts |   26.66 |    26.66 |   21.42 |   27.58 | 21,54-140         
+  ...controller.ts |   26.31 |       25 |   27.27 |   27.02 | 103-191,230-239   
+ ...mmerce/connect |   70.65 |       60 |   66.66 |   72.41 |                   
+  ...ct.service.ts |   60.41 |    53.57 |      50 |   64.44 | ...74,220-232,258 
+  connect.store.ts |   46.66 |    16.66 |   45.45 |   46.66 | 28-40,72,117-121  
+ ...mmerce/coupons |    67.3 |    61.19 |   57.57 |   68.08 |                   
+  ...controller.ts |    6.25 |        0 |      20 |    6.66 | 66-125            
+  ...on.service.ts |   92.59 |    91.66 |    90.9 |   95.83 | 94,153            
+  coupon.store.ts  |   55.88 |    30.76 |   47.05 |   54.83 | 23,31-77,124-143  
+ ...mmerce/finance |   97.93 |    98.57 |   96.29 |   97.77 |                   
+  ...controller.ts |      95 |      100 |   93.75 |   94.87 | 203-204           
+  ...el.service.ts |     100 |       98 |     100 |     100 | 174               
+ ...merce/invoices |      90 |    63.15 |   73.33 |   89.18 |                   
+  invoice.store.ts |      75 |       50 |   66.66 |      75 | 65-78             
+ ...ommerce/ledger |    88.4 |    70.58 |   85.71 |   90.62 |                   
+  ...er.service.ts |   94.28 |    86.66 |   88.88 |   96.87 | 199               
+  ledger.store.ts  |   79.31 |    61.81 |      80 |   81.48 | ...13-114,138-139 
+ ...ommerce/stripe |     100 |    99.27 |     100 |     100 |                   
+  stripe.client.ts |     100 |    99.26 |     100 |     100 | 222               
+ .../subscriptions |   88.51 |    75.88 |    82.6 |    90.4 |                   
+  ....processor.ts |   66.66 |      100 |      50 |   66.66 | 46                
+  ...ng.service.ts |    92.3 |    68.75 |     100 |     100 | ...04-144,153-202 
+  ...on.service.ts |      89 |    73.11 |   93.33 |   89.58 | ...61,405,445-454 
+  ...tion.store.ts |   57.89 |    72.72 |   53.84 |   57.89 | 46,55,118-141     
+ ...merce/webhooks |   92.37 |    76.84 |   87.09 |   93.39 |                   
+  stripe-events.ts |      90 |    75.47 |   93.75 |   91.89 | 28,64,77          
+  ...controller.ts |     100 |       90 |     100 |     100 | 129               
+  ...er.service.ts |     100 |    94.44 |     100 |     100 | 90                
+  ...-log.store.ts |      80 |       50 |      70 |   81.81 | 87,123,152-157    
+ ...hooks/handlers |   96.07 |    78.12 |     100 |   98.59 |                   
+  ...nt.handler.ts |   90.47 |       75 |     100 |     100 | 38-57,74          
+  ...te.handler.ts |     100 |    93.75 |     100 |     100 | 95,110            
+  ...ce.handler.ts |   93.75 |     61.9 |     100 |   95.74 | 227-229           
+  ...on.handler.ts |   96.29 |    72.72 |     100 |     100 | 51,71-80          
+ ...modules/config |   94.59 |    96.51 |   88.23 |   96.25 |                   
+  ...controller.ts |      50 |      100 |      50 |      50 | 61                
+  ...controller.ts |   96.29 |    88.88 |     100 |     100 | 86                
+  ...re.service.ts |   90.47 |    93.54 |      80 |   92.95 | 105-112,315       
+ ...ig/eligibility |      80 |    73.33 |   75.86 |   81.31 |                   
+  ...controller.ts |    5.55 |        0 |   14.28 |    6.25 | 75-147            
+  ...ty.service.ts |   96.05 |    91.66 |   94.73 |    97.1 | 224,255           
+ ...es/config/rbac |   91.03 |    87.09 |   86.44 |   91.97 |                   
+  ...controller.ts |   95.65 |      100 |      90 |      95 | 101               
+  rbac-cache.ts    |   86.66 |    83.33 |     100 |   95.65 | 107               
+  ...ontributor.ts |   33.33 |        0 |   28.57 |   36.36 | 53-73             
+  rbac.service.ts  |   93.02 |    84.21 |      92 |    92.2 | ...15,324-325,336 
+  roles.guard.ts   |     100 |    97.05 |     100 |     100 | 158               
+ ...es/config/seed |      90 |       50 |     100 |     100 |                   
+  ...g-defaults.ts |      90 |       50 |     100 |     100 | 63                
+ ...odules/content |    90.9 |       75 |     100 |    90.9 |                   
+  ...ns.service.ts |      90 |       75 |     100 |      90 | 55                
+ ...nt/collections |   81.34 |    80.88 |   80.23 |   81.97 |                   
+  ...controller.ts |     100 |    97.05 |     100 |     100 | 127               
+  ...ontributor.ts |   22.22 |        0 |   18.18 |   22.22 | 49-98             
+  ...ion.events.ts |   33.33 |        0 |      50 |   33.33 | 64-81             
+  ...on.service.ts |   89.42 |    84.05 |   89.36 |   89.89 | ...02-705,720,766 
+  ...tion.store.ts |   62.93 |    55.35 |      64 |   65.38 | ...55,491,540,592 
+ .../content/media |   89.61 |    80.89 |   88.52 |   90.62 |                   
+  ...controller.ts |   91.66 |    91.66 |     100 |    91.3 | 110,156           
+  ...controller.ts |    87.5 |      100 |     100 |    87.5 | 92                
+  ...ry.service.ts |   76.47 |    86.36 |      75 |   82.14 | 100,125-130       
+  ...e-pipeline.ts |   91.17 |    77.77 |     100 |   93.54 | 114,120           
+  media-file.ts    |   95.45 |     90.9 |     100 |      95 | 94                
+  ...controller.ts |   83.67 |    96.29 |    87.5 |   81.81 | 140-154,238-261   
+  media.events.ts  |     100 |    83.33 |     100 |     100 | 99                
+  media.service.ts |   90.43 |    69.64 |      88 |   91.81 | ...77,303,555-557 
+  media.store.ts   |   83.01 |    68.75 |   77.41 |   83.67 | ...74,335,359-379 
+  ...on.service.ts |     100 |    83.33 |     100 |     100 | 112               
+ ...t/media/owners |     100 |       80 |     100 |     100 |                   
+  ...r.registry.ts |     100 |       80 |     100 |     100 | 100,121           
+ ...edia/transcode |   87.28 |    63.04 |   85.18 |   87.82 |                   
+  ....processor.ts |      40 |        0 |      50 |      40 | 35-38             
+  ...de.service.ts |      96 |    85.71 |   85.71 |   97.95 | 178               
+  video.probe.ts   |   85.71 |    72.22 |   83.33 |   84.21 | 45-61,88          
+  ...transcoder.ts |      30 |        0 |      75 |      30 | 38-50             
+ ...ontent/reviews |   88.01 |    85.43 |    85.6 |   89.74 |                   
+  ...ontributor.ts |   31.25 |        0 |      25 |   31.25 | 55-86             
+  ...ontributor.ts |   94.44 |       90 |     100 |     100 | 82                
+  review.events.ts |      40 |        0 |      50 |      40 | 35-52             
+  ...ew.service.ts |   96.07 |     87.5 |   97.43 |   98.36 | 573,738,780       
+  review.store.ts  |   73.63 |    73.21 |   71.79 |      77 | ...05,562,598-599 
+  ...controller.ts |     100 |    96.87 |     100 |     100 | 117               
+ ...ntent/subjects |     100 |       90 |     100 |     100 |                   
+  ...t.registry.ts |     100 |       90 |     100 |     100 | 212               
+ ...ntitlement/can |    95.3 |    88.88 |     100 |   98.44 |                   
+  ...nt-context.ts |   94.11 |    92.85 |     100 |     100 | 94                
+  ...er.service.ts |     100 |    93.47 |     100 |     100 | 267,315-321       
+  ....decorator.ts |   83.33 |       50 |     100 |   83.33 | 34                
+  ...nterceptor.ts |    86.2 |     62.5 |     100 |   95.83 | 95                
+  ...ires.guard.ts |   96.15 |    95.45 |     100 |     100 | 154               
+ ...ntitlement/geo |     100 |    91.66 |     100 |     100 |                   
+  ...y.registry.ts |     100 |    91.66 |     100 |     100 | 78                
+ ...tlement/matrix |    98.5 |    95.71 |     100 |   99.11 |                   
+  ...ment-cache.ts |   88.88 |      100 |     100 |    87.5 | 49                
+  ...ix.service.ts |     100 |    95.23 |     100 |     100 | 191,350           
+  upgrade-path.ts  |   96.55 |    93.75 |     100 |     100 | 92                
+ ...titlement/mode |     100 |    91.66 |     100 |     100 |                   
+  ...y.registry.ts |     100 |    91.66 |     100 |     100 | 87                
+ ...itlement/plans |   98.64 |     87.5 |     100 |   98.47 |                   
+  ...controller.ts |   97.67 |       80 |     100 |   97.22 | 134               
+  plan.service.ts  |   98.98 |       90 |     100 |    98.9 | 308               
+ ...ment/plans/dto |   88.88 |       75 |     100 |     100 |                   
+  plans.dto.ts     |   88.88 |       75 |     100 |     100 | 59                
+ ...ent/plans/seed |    90.9 |       50 |     100 |     100 |                   
+  plan-defaults.ts |    90.9 |       50 |     100 |     100 | 74                
+ ...itlement/quota |   98.68 |    85.33 |     100 |     100 |                   
+  quota-period.ts  |     100 |    83.33 |     100 |     100 | 109,233           
+  ....scheduler.ts |     100 |       50 |     100 |     100 | 84                
+  quota.service.ts |    97.1 |    84.09 |     100 |     100 | ...48-249,322-331 
+ .../subscriptions |   75.43 |    77.19 |   77.77 |   77.55 |                   
+  ...er.service.ts |   62.16 |    56.66 |   71.42 |   65.62 | 89-110,131        
+ ...lement/support |   41.17 |    16.66 |      25 |   43.75 |                   
+  ...ontributor.ts |   41.17 |    16.66 |      25 |   43.75 | 73-110            
+ ...s/event/drafts |   81.33 |    69.44 |   71.42 |    82.6 |                   
+  ...ft.service.ts |   89.74 |    86.36 |   88.88 |   91.66 | 142,156,182       
+  ...raft.store.ts |   63.63 |     37.5 |   55.55 |   63.63 | 45-64,97-109      
+  ...controller.ts |    62.5 |       50 |      50 |   61.53 | 132-150,181,198   
+ src/modules/feed  |   98.05 |    83.84 |   97.87 |   98.91 |                   
+  ...controller.ts |   97.14 |    88.46 |   85.71 |   96.96 | 206               
+  ...rder.cache.ts |     100 |    83.33 |     100 |     100 | 120-137           
+  ...n.registry.ts |     100 |       60 |     100 |     100 | 94-105            
+  ....presenter.ts |      90 |     87.5 |     100 |     100 | 56                
+  ...ed.service.ts |   94.73 |    66.66 |     100 |   94.11 | 84                
+  ...controller.ts |     100 |    66.66 |     100 |     100 | 91,95-97          
+  ...ry.service.ts |   98.83 |    93.47 |     100 |     100 | 261,279,326       
+ src/modules/flags |   98.97 |    96.96 |     100 |   99.34 |                   
+  flags.service.ts |   97.95 |    91.48 |     100 |   98.79 | 324               
+ ...ules/flags/dto |    87.5 |       75 |     100 |     100 |                   
+  flags.dto.ts     |    87.5 |       75 |     100 |     100 | 61                
+ ...les/flags/seed |      90 |       50 |     100 |     100 |                   
+  flag-defaults.ts |      90 |       50 |     100 |     100 | 54                
+ src/modules/geo   |   97.67 |    95.45 |   91.66 |   97.61 |                   
+  ...controller.ts |   97.05 |    95.45 |   91.66 |   96.96 | 113               
+ .../geo/geocoding |   94.52 |    91.89 |     100 |   95.52 |                   
+  ...ng.service.ts |   93.54 |       85 |     100 |   94.64 | 159-160,175       
+ ...ding/providers |   92.23 |    73.33 |   96.29 |   94.44 |                   
+  ...le.adapter.ts |   97.22 |       76 |     100 |     100 | ...03-111,124,147 
+  ...ox.adapter.ts |   81.25 |    73.33 |    87.5 |   82.75 | 83-86,91          
+  ...im.adapter.ts |   97.14 |       70 |     100 |     100 | 81,95-133         
+ ...les/geo/import |   96.39 |    75.18 |     100 |   99.43 |                   
+  ...mes.parser.ts |   95.52 |    69.33 |     100 |     100 | ...12-213,223-259 
+  ...mes.source.ts |   96.96 |    78.94 |     100 |     100 | 61,85-88,111      
+  ...t.enqueuer.ts |     100 |       75 |     100 |     100 | 54-55,83          
+  ...rt.service.ts |   95.71 |    86.95 |     100 |   98.41 | 231               
+ ...modules/geo/ip |     100 |    96.87 |     100 |     100 |                   
+  ...on.service.ts |     100 |    83.33 |     100 |     100 | 52                
+ .../geo/locations |    91.3 |    80.95 |   90.62 |   93.17 |                   
+  ...controller.ts |   80.48 |    70.83 |   72.72 |   79.41 | 106-126,163-166   
+  ...on.service.ts |   89.32 |    82.97 |   89.28 |   93.25 | ...36,141-146,362 
+  ...tion.store.ts |   98.83 |    82.47 |     100 |   98.78 | 620               
+ ...es/geo/resolve |   96.96 |    90.56 |     100 |   96.42 |                   
+  ...middleware.ts |   83.33 |     87.5 |     100 |      80 | 76-77             
+  ...er.service.ts |     100 |    91.11 |     100 |     100 | 112,190,232-233   
+ ...ules/geo/rules |   97.14 |    86.84 |     100 |   98.87 |                   
+  ...controller.ts |   88.23 |    66.66 |     100 |   93.33 | 147               
+  ...le.service.ts |   98.78 |    90.62 |     100 |     100 | 211,248-253       
+ .../service-areas |    91.5 |     87.5 |   97.05 |   93.61 |                   
+  ...controller.ts |   77.41 |    66.66 |    87.5 |   76.92 | 142,162,186-190   
+  ...ea.service.ts |   96.15 |    93.33 |     100 |     100 | 182,262           
+ ...dules/identity |    91.8 |     85.4 |   91.74 |   92.19 |                   
+  ...ror.mapper.ts |   97.91 |    96.36 |     100 |   97.61 | 154               
+  ...controller.ts |   71.73 |        0 |      75 |   71.73 | 307-383           
+  ...on.service.ts |   84.84 |    85.71 |   77.77 |   85.93 | 100-102,121-146   
+  ...ns.service.ts |      76 |    60.86 |   72.72 |      76 | 109,155-189       
+  ...ity.events.ts |     100 |       50 |     100 |     100 | 75                
+  ...ty.service.ts |     100 |       80 |     100 |     100 | 65,119            
+  ...rd.service.ts |   88.88 |    66.66 |     100 |    92.3 | 66-67             
+  ...controller.ts |      85 |    58.33 |     100 |      85 | 151,183,224       
+  phone.service.ts |   97.77 |    91.89 |     100 |     100 | 177-178,217       
+  ...re.service.ts |   91.42 |    96.15 |   93.75 |   91.42 | 159,178,207       
+ ...entity/account |   93.86 |    85.71 |   91.17 |   94.87 |                   
+  ...rt.service.ts |     100 |    80.76 |     100 |     100 | ...52-153,236-271 
+  ...controller.ts |   91.66 |    83.33 |     100 |   96.96 | 100               
+  ...st.service.ts |   90.74 |    84.37 |   72.72 |      92 | 122,162-169,193   
+  ...on.service.ts |   98.07 |      100 |   85.71 |   98.03 | 241               
+  ...-scheduler.ts |     100 |       50 |     100 |     100 | 74                
+  ...re.service.ts |   98.03 |     64.7 |     100 |      98 | 108               
+  ...controller.ts |   65.51 |       50 |   77.77 |   66.66 | ...56-181,211,243 
+ ...unt/processors |     100 |    83.33 |     100 |     100 |                   
+  ....processor.ts |     100 |    83.33 |     100 |     100 | 84                
+  ....processor.ts |     100 |    83.33 |     100 |     100 | 126               
+ ...ntity/activity |    92.5 |    81.81 |   86.66 |   91.89 |                   
+  ...il.service.ts |     100 |    84.84 |     100 |     100 | ...43-146,191-193 
+  lawful-basis.ts  |     100 |    85.71 |     100 |     100 | 54                
+  ...ontributor.ts |   57.14 |        0 |      50 |   57.14 | 40-51             
+ ...identity/admin |   68.61 |    67.03 |      50 |   71.42 |                   
+  ...controller.ts |   47.05 |    38.09 |   57.14 |   46.66 | 119,130,175-229   
+  ...rs.service.ts |   97.43 |    86.36 |   85.71 |   97.36 | 122               
+  ...ontributor.ts |   23.25 |     12.5 |   11.11 |   27.02 | 80-201            
+  ...on.service.ts |   97.56 |    93.75 |     100 |   97.56 | 113               
+  ...controller.ts |   16.66 |        0 |      50 |   16.66 | 56-66             
+  ...t.listener.ts |      96 |    81.81 |     100 |     100 | 68-71,99,131      
+ ...entity/captcha |    96.2 |    89.28 |     100 |   97.18 |                   
+  ...ha.service.ts |   94.11 |    81.81 |     100 |   93.33 | 84-87             
+  ...fy.adapter.ts |   96.29 |    91.66 |     100 |     100 | 76,104            
+ ...dentity/crypto |     100 |    90.14 |     100 |     100 |                   
+  key-material.ts  |     100 |    85.71 |     100 |     100 | 72,209,228-237    
+  ...ord-hasher.ts |     100 |    91.66 |     100 |     100 | 101               
+  pii-cipher.ts    |     100 |       75 |     100 |     100 | 123-130           
+ ...s/identity/mfa |   84.63 |    71.74 |   91.66 |   84.78 |                   
+  ...controller.ts |   74.46 |       50 |   81.81 |   76.08 | ...14-236,271,302 
+  ...enge.store.ts |   90.69 |    58.33 |     100 |   89.18 | 121-124,193-196   
+  ...controller.ts |   78.12 |    83.33 |   85.71 |   80.64 | 91,116-134        
+  mfa.service.ts   |   81.67 |    67.02 |   92.59 |   80.83 | ...41,366-407,434 
+  ...ey.service.ts |   85.48 |    71.92 |   82.35 |   86.66 | ...89,293,338-339 
+  ...es.service.ts |     100 |       75 |     100 |     100 | 136               
+  totp.service.ts  |   92.85 |    85.71 |     100 |   94.59 | 194-198           
+  ...ying-party.ts |   85.71 |    83.33 |     100 |   85.71 | 71,91             
+ ...identity/oauth |   81.78 |    69.48 |   86.66 |   81.35 |                   
+  ...ent-secret.ts |      80 |      100 |      50 |      80 | 68                
+  ...link.store.ts |   77.77 |    61.11 |   88.88 |   77.77 | 71-77,122         
+  ...tate.store.ts |   91.66 |      100 |     100 |      90 | 68                
+  ...controller.ts |   86.95 |     62.5 |      90 |   86.95 | 86,186,214        
+  oauth.service.ts |   98.88 |    96.07 |     100 |   98.83 | 257               
+  ...nt.adapter.ts |   46.15 |     37.5 |      50 |   46.03 | ...83,207,213-279 
+ ...s/identity/otp |   94.54 |    86.04 |     100 |   95.94 |                   
+  otp-store.ts     |   93.84 |       75 |     100 |   96.29 | 172-173           
+  otp-throttle.ts  |     100 |       80 |     100 |     100 | 91-96             
+  otp.service.ts   |    93.5 |       90 |     100 |   94.59 | 196-197,202-203   
+ ...entity/session |   92.68 |    82.69 |    93.1 |   94.49 |                   
+  ...tion-cache.ts |     100 |       50 |     100 |     100 | 95                
+  ...on.service.ts |    91.5 |       84 |    91.3 |   93.54 | 187-200,248,295   
+ ...dentity/tokens |   97.53 |    94.64 |     100 |     100 |                   
+  ...en.service.ts |   97.82 |    94.44 |     100 |     100 | 202,248           
+  ...en.service.ts |   96.55 |    94.44 |     100 |     100 | 162               
+ ...ation/entities |     100 |       75 |     100 |     100 |                   
+  ...ule.entity.ts |     100 |       75 |     100 |     100 | 50                
+ ...etization/fees |   81.25 |    90.16 |   78.57 |   80.76 |                   
+  ...er.service.ts |     100 |       95 |     100 |     100 | 107               
+  fee.service.ts   |   31.81 |       20 |      25 |   31.81 | 63-118            
+  fee.store.ts     |     100 |    95.45 |     100 |     100 | 59                
+ ...s/notification |   99.04 |    92.06 |   98.11 |    99.3 |                   
+  inbox.service.ts |     100 |    81.25 |     100 |     100 | 122,133-147       
+  ...ontributor.ts |   93.93 |       75 |      90 |   93.75 | 165-166           
+  ...og.service.ts |     100 |    94.11 |     100 |     100 | 123               
+  ...es.service.ts |   96.15 |    72.72 |    90.9 |     100 | 82,162-165,190    
+  ...on.service.ts |     100 |    77.77 |     100 |     100 | 73,124-137,143    
+  ...re.service.ts |     100 |    95.45 |     100 |     100 | 217,266           
+  ...controller.ts |     100 |     87.5 |     100 |     100 | 119               
+ ...cation/devices |   98.11 |    73.33 |     100 |      98 |                   
+  ...en.service.ts |     100 |    66.66 |     100 |     100 | 69-81             
+  ...oken.store.ts |   95.83 |       75 |     100 |   95.65 | 130               
+  ...controller.ts |     100 |       75 |     100 |     100 | 89-90             
+ ...ation/pipeline |   98.09 |    92.15 |   93.54 |   97.87 |                   
+  renderer.ts      |      98 |    83.33 |   94.11 |   97.91 | 262               
+  throttle.ts      |   95.45 |     87.5 |   85.71 |      95 | 132               
+ ...ion/processors |     100 |     87.5 |     100 |     100 |                   
+  ....processor.ts |     100 |     87.5 |     100 |     100 | 115-116,139       
+  ....processor.ts |     100 |    90.32 |     100 |     100 | ...14-336,355,383 
+  ....processor.ts |     100 |    93.75 |     100 |     100 | 85                
+  ....processor.ts |     100 |       50 |     100 |     100 | 55                
+  ....processor.ts |     100 |       75 |     100 |     100 | 52,72-80          
+  sms.processor.ts |     100 |       75 |     100 |     100 | 56                
+ ...tion/providers |   96.69 |     82.5 |   98.14 |   97.96 |                   
+  ...sh.adapter.ts |    93.1 |    71.87 |     100 |   94.64 | 154,209,216       
+  ...il.adapter.ts |    92.3 |    71.42 |      80 |    92.3 | 55                
+  ...r.registry.ts |     100 |    85.71 |     100 |     100 | 77,123            
+  ...sh.adapter.ts |   94.73 |    79.54 |     100 |   97.26 | 266,283           
+  push-http.ts     |   95.74 |    66.66 |     100 |     100 | 74-86,119         
+  push.adapter.ts  |     100 |     90.9 |     100 |     100 | 166,200           
+  ...il.adapter.ts |   96.29 |    88.23 |     100 |   96.15 | 90                
+  ...r.registry.ts |      96 |     87.5 |     100 |     100 | 55                
+  ...il.adapter.ts |     100 |    94.44 |     100 |     100 | 98                
+  ...ms.adapter.ts |   95.23 |    85.71 |   88.88 |   95.23 | 94                
+  ...tp.service.ts |     100 |    91.66 |     100 |     100 | 139               
+ ...odules/profile |   88.03 |    72.72 |   91.04 |   90.41 |                   
+  ...de.service.ts |     100 |       90 |     100 |     100 | 123-147           
+  ...controller.ts |   74.46 |    55.55 |   83.33 |   76.08 | ...43-254,351-354 
+  ...ontributor.ts |     100 |    71.42 |     100 |     100 | 64-66,120         
+  ...ile.events.ts |     100 |     87.5 |     100 |     100 | 67                
+  ...le.service.ts |   94.44 |    78.57 |     100 |   98.76 | 206               
+  profile.store.ts |   73.68 |    42.85 |   71.42 |   77.77 | ...54,171,248-249 
+  ...controller.ts |   83.33 |       50 |     100 |      80 | 65                
+ ...es/profile/age |     100 |    93.75 |     100 |     100 |                   
+  ...-age.guard.ts |     100 |     87.5 |     100 |     100 | 64                
+  ...ge.service.ts |     100 |    95.83 |     100 |     100 | 112               
+ ...profile/badges |   86.56 |    67.64 |   95.23 |   87.93 |                   
+  ...controller.ts |    87.5 |       50 |     100 |   85.71 | 102               
+  badge.service.ts |   94.59 |    81.25 |     100 |     100 | 131-183           
+  ...e.listener.ts |   72.72 |    56.25 |   66.66 |      70 | 65-68,73-74,89-96 
+ ...ile/completion |     100 |     87.5 |     100 |     100 |                   
+  ...on.service.ts |     100 |     87.5 |     100 |     100 | 128               
+ ...file/discovery |   33.33 |      100 |   33.33 |      40 |                   
+  ...ry.service.ts |      20 |      100 |   33.33 |      25 | 57-80             
+ ...profile/fields |    92.5 |    81.53 |     100 |   97.82 |                   
+  ...controller.ts |   92.85 |       75 |     100 |   91.66 | 97                
+  ...ld.service.ts |   88.33 |       80 |     100 |   97.67 | 79                
+  ...ue.service.ts |   97.72 |    85.71 |     100 |     100 | 66,168,211        
+ ...rofile/privacy |   98.36 |    91.89 |     100 |     100 |                   
+  ...cy.service.ts |     100 |       90 |     100 |     100 | 75                
+  ...cy.service.ts |      96 |    94.73 |     100 |     100 | 59                
+  ...n.registry.ts |     100 |     87.5 |     100 |     100 | 106               
+ ...s/profile/seed |   94.11 |       50 |     100 |     100 |                   
+  ...d-defaults.ts |   94.11 |       50 |     100 |     100 | 31                
+ ...rofile/spotify |   83.89 |    80.64 |   78.26 |   84.68 |                   
+  ...controller.ts |   13.63 |        0 |   16.66 |      15 | 81-175            
+  ...fy.service.ts |     100 |    88.88 |     100 |     100 | 142-148           
+ .../profile/stats |   94.44 |     87.5 |      80 |   93.75 |                   
+  ...t.registry.ts |   94.44 |     87.5 |      80 |   93.75 | 72                
+ ...modules/search |   67.56 |    48.07 |   47.61 |   72.72 |                   
+  ...controller.ts |      60 |    38.23 |   35.71 |   66.66 | ...96-238,291-321 
+  ...controller.ts |   53.84 |    66.66 |   71.42 |   54.54 | 85-115            
+ ...arch/analytics |      95 |    68.18 |   83.33 |     100 |                   
+  ...cs.service.ts |      95 |    68.18 |   83.33 |     100 | 116-148,216-222   
+ ...les/search/cdc |    87.5 |    91.66 |    62.5 |   89.65 |                   
+  ...c.consumer.ts |    87.5 |    91.66 |    62.5 |   89.65 | 88,98-103         
+ ...earch/featured |   90.47 |    82.35 |   84.61 |   94.73 |                   
+  ...ot.service.ts |   90.47 |    82.35 |   84.61 |   94.73 | 92-96             
+ ...s/search/index |   83.13 |       65 |   91.66 |   87.01 |                   
+  ...ex.service.ts |   78.12 |    51.16 |    87.5 |   82.75 | ...54,193,325-362 
+ ...s/search/query |   97.03 |    86.74 |      96 |   96.74 |                   
+  query-builder.ts |    97.7 |    96.87 |     100 |    97.5 | 280,349           
+  ....presenter.ts |   95.74 |    73.86 |   94.44 |   95.23 | 239-240           
+  ...ch.service.ts |   97.05 |    88.75 |   95.12 |   96.77 | 248,257,377,477   
+ ...search/reindex |   82.14 |       48 |      80 |   83.54 |                   
+  ....processor.ts |   18.18 |        0 |   33.33 |   18.18 | 65-87             
+  ....scheduler.ts |   42.85 |        0 |      50 |   42.85 | 47-58             
+  ...ex.service.ts |   96.96 |       80 |     100 |     100 | 87,169,198        
+ ...search/scripts |       0 |        0 |       0 |       0 |                   
+  reindex.ts       |       0 |        0 |       0 |       0 | 37-82             
+ ...modules/social |   94.91 |    35.71 |      88 |   94.82 |                   
+  ...al-context.ts |     100 |       50 |     100 |     100 | 56                
+  ...ontributor.ts |   90.62 |       30 |      75 |   90.62 | 161-175           
+  social.events.ts |     100 |       50 |     100 |     100 | 129               
+ .../social/blocks |   94.52 |     86.2 |   93.93 |   97.05 |                   
+  block.service.ts |      96 |    93.75 |   85.71 |      96 | 110               
+  block.store.ts   |   88.23 |       75 |   88.88 |   93.33 | 78                
+  ...controller.ts |   95.23 |       80 |     100 |     100 | 153               
+ ...social/follows |   80.23 |    77.77 |   68.57 |   81.92 |                   
+  ...t.registry.ts |   93.33 |    83.33 |   66.66 |   93.33 | 65                
+  ...ow.service.ts |   86.66 |    93.75 |   66.66 |   89.28 | 102,131-139       
+  follow.store.ts  |   41.17 |     37.5 |   45.45 |   41.17 | ...78-105,133-155 
+  ...controller.ts |      95 |     92.3 |     100 |     100 | 150               
+  ...ontributor.ts |      75 |        0 |   66.66 |      75 | 42                
+ ...social/friends |   83.42 |    85.71 |   81.03 |   84.11 |                   
+  ...y.registry.ts |     100 |    83.33 |     100 |     100 | 77                
+  ...nd.service.ts |   93.58 |     91.3 |     100 |    93.5 | ...13,244,260,270 
+  friend.store.ts  |    37.5 |    33.33 |   35.29 |   40.54 | 60-72,152-280     
+ ...ocial/gateways |   89.01 |     82.5 |   62.96 |   90.36 |                   
+  ...aster.port.ts |     100 |      100 |       0 |     100 |                   
+  chat.gateway.ts  |   79.59 |    68.75 |   63.63 |   82.22 | ...44-145,202-220 
+  ...aster.port.ts |     100 |      100 |       0 |     100 |                   
+  ws-principal.ts  |     100 |     90.9 |     100 |     100 | 83,106            
+ ...s/social/inbox |   92.64 |    79.31 |      96 |   94.91 |                   
+  ...controller.ts |   93.75 |    83.33 |     100 |   93.33 | 134               
+  ...ox.service.ts |    92.3 |    78.26 |   94.11 |   95.45 | 157-170           
+ ...cial/messaging |   77.41 |    70.52 |   78.18 |    79.6 |                   
+  ...ontributor.ts |   42.85 |        0 |      40 |   42.85 | 43-51             
+  ...on.service.ts |   88.19 |    71.87 |   92.59 |    90.9 | ...14,521,564,575 
+  ...tion.store.ts |   15.94 |     12.9 |   27.27 |   18.96 | ...36-397,433-455 
+  ...controller.ts |   96.29 |    87.03 |   96.42 |   96.15 | 412,486           
+  ...ge.service.ts |    82.6 |    79.06 |      88 |   80.95 | ...55,335-396,480 
+  message.store.ts |   77.27 |    66.66 |    90.9 |   82.27 | 427-453,587       
+  ...es.service.ts |   96.55 |     91.3 |   94.44 |   96.55 | 118               
+  ...er.service.ts |     100 |       75 |     100 |     100 | ...24,155,183-188 
+ ...ging/retention |   83.87 |       70 |      75 |   83.87 |                   
+  ....processor.ts |     100 |     87.5 |     100 |     100 | 109               
+  ....scheduler.ts |   44.44 |        0 |      50 |   44.44 | 42-61             
+ ...social/support |   17.64 |        0 |    12.5 |   18.75 |                   
+  ...ns.service.ts |   17.64 |        0 |    12.5 |   18.75 | 58-97             
+ ...dules/taxonomy |   93.75 |     62.5 |     100 |   96.55 |                   
+  ...controller.ts |      90 |    58.33 |     100 |   94.11 | 142               
+  ...omy.events.ts |     100 |       75 |     100 |     100 | 53                
+ ...omy/attributes |   88.03 |    75.37 |     100 |   94.92 |                   
+  ...controller.ts |   77.58 |    70.37 |     100 |   86.27 | ...70,298,314,331 
+  ...te.service.ts |   91.47 |    76.63 |     100 |   97.94 | 318,456-459       
+ ...onomy/catalogs |    88.5 |    63.82 |    91.3 |   94.59 |                   
+  ...controller.ts |   81.81 |     62.5 |     100 |   88.88 | 129,159           
+  ...og.service.ts |   90.76 |     64.1 |   88.23 |   96.42 | 96-103            
+ ...omy/categories |   88.12 |    79.78 |   91.11 |   93.89 |                   
+  ...controller.ts |   87.87 |       75 |     100 |   89.28 | 100,146,203       
+  ...ry.service.ts |   83.33 |    74.13 |   81.81 |   93.05 | 77-88             
+ ...my/eligibility |   94.89 |    79.41 |     100 |   97.72 |                   
+  ...controller.ts |    87.5 |    66.66 |     100 |   93.33 | 141               
+  ...ility.hook.ts |     100 |       50 |     100 |     100 | 55                
+  ...ty.service.ts |      96 |    84.61 |     100 |   98.48 | 261               
+ ...axonomy/topics |    94.3 |    84.93 |     100 |   98.49 |                   
+  ...controller.ts |   83.33 |    71.42 |     100 |      92 | 128,176           
+  topic.service.ts |   96.87 |    88.13 |     100 |     100 | ...16,236,348-387 
+ src/modules/trust |   50.98 |    34.61 |   29.62 |      50 |                   
+  ...ontributor.ts |      35 |        0 |   18.18 |      35 | 69-130            
+  ...ontributor.ts |   36.84 |        0 |   16.66 |   36.84 | 53,59-113         
+  trust.events.ts  |     100 |     87.5 |     100 |     100 | 102               
+ .../trust/appeals |   97.18 |    92.59 |   95.83 |   98.52 |                   
+  ...al.service.ts |   96.66 |    95.23 |   93.33 |   98.24 | 247               
+  ...controller.ts |     100 |       50 |     100 |     100 | 122               
+ ...es/trust/cases |   86.22 |    72.72 |   85.29 |    86.7 |                   
+  ...controller.ts |     100 |    83.33 |     100 |     100 | 97-98             
+  ...ng.service.ts |   64.28 |        0 |      80 |   64.28 | 67-68,76-85       
+  case.service.ts  |   95.06 |    96.66 |   95.65 |    94.8 | 132-136,340-344   
+  case.store.ts    |   75.43 |       50 |   70.37 |   76.92 | ...27,330,347-356 
+ ...ules/trust/dto |      50 |        0 |       0 |      50 |                   
+  ...-trust.dto.ts |      50 |        0 |       0 |      50 | 52                
+ ...st/enforcement |   96.26 |    86.56 |    92.3 |   95.78 |                   
+  ...nt.service.ts |     100 |    90.69 |     100 |     100 | 245-249,340       
+  ...ility.hook.ts |     100 |     87.5 |     100 |     100 | 62                
+  ...on.service.ts |   83.33 |       50 |      75 |   83.33 | 81-86             
+  ...tion.store.ts |   84.61 |       50 |      90 |   83.33 | 141-142           
+ ...s/trust/policy |   86.95 |       75 |      80 |      85 |                   
+  ...an.service.ts |   86.36 |       75 |      80 |   84.21 | 89-92,123         
+ ...s/trust/queues |   95.83 |    83.33 |    87.5 |     100 |                   
+  ...e.registry.ts |   94.73 |    83.33 |      80 |     100 | 141               
+ .../trust/reasons |     100 |    94.44 |     100 |     100 |                   
+  ...on.service.ts |     100 |    94.44 |     100 |     100 | 98                
+ .../trust/reports |   91.39 |    88.52 |      84 |   91.95 |                   
+  ...rt.service.ts |   94.44 |    95.12 |   88.88 |      94 | 173,240-241       
+  report.store.ts  |   80.76 |       50 |      70 |      84 | 98-103,123-124    
+  ...controller.ts |     100 |    91.66 |     100 |     100 | 123               
+ .../trust/support |      95 |    92.85 |      80 |   94.87 |                   
+  ...controller.ts |   93.75 |      100 |   83.33 |   93.33 | 115               
+  ...e.registry.ts |   95.65 |     87.5 |      75 |   95.65 | 87                
+ src/ws            |    87.5 |       25 |      80 |    87.5 |                   
+  ...io.adapter.ts |    87.5 |       25 |      80 |    87.5 | 84,89             
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 88.98% ( 14412/16196 )
+Branches     : 80.24% ( 7916/9865 )
+Functions    : 87.86% ( 4071/4633 )
+Lines        : 90.37% ( 13309/14726 )
+================================================================================
+
+READING THIS
+------------
+ * Branches is the binding measure at 80.24% - about 24 branches of margin over
+   the floor. That margin is thin on purpose rather than by accident: the
+   alternative was writing tests against TypeORM query-builder chains with fakes,
+   which measures the fake. The files with the largest remaining gaps, in order,
+   are business.store.ts, submissions/submission.service.ts,
+   listing/business.service.ts, products/product.service.ts and
+   identity/oauth/openid-client.adapter.ts. A prompt that needs margin should
+   start there.
+
+ * 284 test files, 5,173 passing, 7 skipped. The skips are the Stripe live-mode
+   suite (no keys in this environment) and the Cassandra cases their own files
+   explain.
+
+ * Nineteen modules are measured. Nine folders are excluded and every one of them
+   is empty: ads, cms, costshare, dating, game, group, restaurant, rsvp, services.
+   They arrive with Phases 2-4.
+
+ * Non-module exclusions are the four categories test/coverage-exclusions.test.ts
+   enumerates with a reason each: composition roots, the pre-load telemetry
+   bootstrap, the CLI entrypoints, and the SQL migrations - which are applied,
+   asserted and reverted against real PostgreSQL in test/integration, the only
+   place the statements mean anything.
+
+
+HOW TO REPRODUCE
+----------------
+  pnpm install
+  docker info                      # Testcontainers needs a daemon
+  pnpm --filter api build
+  pnpm --filter api test:cov       # ~10 minutes: four containers plus 284 files
+
+  pnpm --filter api test:cov:unit  # the fast report; thresholds deliberately off,
+                                   # because a unit-only number is not the floor
+
+
+CI
+--
+.github/workflows/ci.yml runs `pnpm test` in the `quality` job (ninety seconds,
+fails fast) and `pnpm test:cov` in the `integration` job, which already has a
+Docker daemon. The coverage directory is uploaded as an artifact on success and on
+failure, so somebody can see which measure fell under the floor without
+re-running ten minutes of containers.

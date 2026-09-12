@@ -14,13 +14,15 @@
     "db:migrate:cql": "node --env-file-if-exists=.env dist/infra/cassandra/scripts/migrate-cql.js",
     "db:migrate:generate": "node --env-file-if-exists=.env ./node_modules/typeorm/cli.js migration:generate -d dist/infra/database/data-source.cli.js",
     "db:seed": "node --env-file-if-exists=.env dist/infra/database/scripts/seed.js",
+    "db:seed:load": "node --env-file-if-exists=.env dist/infra/database/scripts/seed-load-fixture.js",
     "search:reindex": "node --env-file-if-exists=.env dist/modules/search/scripts/reindex.js",
     "keys:dev": "node scripts/generate-dev-keys.mjs",
     "lint": "oxlint --config ../../packages/config/oxlint/nest.json --deny-warnings --no-error-on-unmatched-pattern src test",
     "typecheck": "tsc --noEmit --project tsconfig.test.json",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "test:cov": "vitest run --project unit --coverage"
+    "test:cov": "vitest run --coverage",
+    "test:cov:unit": "vitest run --project unit --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.125.0",

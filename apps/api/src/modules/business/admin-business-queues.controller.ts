@@ -234,6 +234,7 @@ export class AdminVerificationsController {
   @RequiresPermission('permission.business.verify')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Expire every approved verification past its document’s date.' })
+  @ApiOkResponse({ description: 'How many verifications the sweep expired.' })
   async expire(): Promise<{ expired: number }> {
     return { expired: await this.verifications.expireLapsed() };
   }

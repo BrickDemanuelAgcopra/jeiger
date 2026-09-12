@@ -187,6 +187,11 @@ export class AdminBusinessesController {
   @Get(':businessId')
   @RequiresPermission('permission.business.read')
   @ApiOperation({ summary: 'One listing, in whatever state it is in.' })
+  @ApiOkResponse({
+    description:
+      'The listing’s own columns merged with its aggregate — coordinates, categories and ' +
+      'attributes. Wider than `BusinessResponse`, which is the public projection.',
+  })
   async get(@Param() params: BusinessParamDto): Promise<unknown> {
     return translate(async () => {
       const row = await this.businesses.get(params.businessId);
@@ -201,6 +206,7 @@ export class AdminBusinessesController {
     summary: 'Edit any listing (feature map §7’s “Moderate”).',
     description: 'Written to `admin_audit` with a before-and-after of the moderated fields.',
   })
+  @ApiOkResponse({ description: 'The edited listing’s id and slug.' })
   async update(
     @CurrentUser() principal: Principal,
     @Param() params: BusinessParamDto,
@@ -224,6 +230,7 @@ export class AdminBusinessesController {
       'Never deletes the row: the reviews, products and bookings later prompts hang off it have ' +
       'to keep resolving.',
   })
+  @ApiOkResponse({ description: 'The listing’s id and the status it now holds.' })
   async setStatus(
     @CurrentUser() principal: Principal,
     @Param() params: BusinessParamDto,

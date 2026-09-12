@@ -15,6 +15,11 @@
  * **A case that is not about this account is a 404.** Not a 403: the id is the
  * only thing a caller would learn from the difference, and confirming that a
  * case exists is confirming that somebody was reported.
+ *
+ * **No `@Requires()` on either mutation**, and the reason is the sharpest in
+ * the codebase after `ReportsController`'s: a plan that could withhold the
+ * right to contest an enforcement decision would be selling due process. P35's
+ * sweep records the waiver as `self-service`.
  */
 
 import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';

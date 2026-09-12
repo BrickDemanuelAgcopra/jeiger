@@ -475,7 +475,12 @@ export class StripeClient implements StripeGatewayPort {
           operation,
           error.message,
           'card_declined',
-          error.decline_code ?? null,
+          // `?? null` is not enough, and P35 found out the hard way: the SDK's
+          // `StripeCardError` constructor does `raw.decline_code ?? ''`, so the
+          // field is an **empty string** when Stripe sent none and the nullish
+          // coalescing never fires. A caller branching on `declineCode !== null`
+          // would then render an empty reason as a present one.
+          error.decline_code.length === 0 ? null : error.decline_code,
         );
       }
       if (error instanceof Stripe.errors.StripeInvalidRequestError) {

@@ -39,6 +39,7 @@ import {
   Req,
 } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiOkResponse,
@@ -187,6 +188,10 @@ export class OauthController {
   }
 
   @Post('me/identities/:provider/start')
+  // On each route rather than the class: three of the seven here are
+  // `@Public()` — signing *in* with a provider cannot require a session — and a
+  // class-level `@ApiBearerAuth()` would tell every client otherwise.
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiParam(PROVIDER_PARAM)
   @ApiUnauthorizedResponse({ description: 'Authentication is required.' })
@@ -211,6 +216,7 @@ export class OauthController {
   }
 
   @Post('me/identities/:provider/callback')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiParam(PROVIDER_PARAM)
   @ApiUnauthorizedResponse({ description: 'Authentication is required.' })
@@ -237,6 +243,7 @@ export class OauthController {
   }
 
   @Get('me/identities')
+  @ApiBearerAuth()
   @ApiUnauthorizedResponse({ description: 'Authentication is required.' })
   @ApiOperation({
     summary: 'The connected accounts on this profile (AUTH-1).',
@@ -248,6 +255,7 @@ export class OauthController {
   }
 
   @Delete('me/identities/:provider')
+  @ApiBearerAuth()
   @ApiParam(PROVIDER_PARAM)
   @ApiUnauthorizedResponse({ description: 'Authentication is required.' })
   @ApiOperation({

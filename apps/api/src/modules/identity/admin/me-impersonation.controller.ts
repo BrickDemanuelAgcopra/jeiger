@@ -15,6 +15,12 @@
  *
  * The stop writes the closing `admin_audit` row, attributed to the operator the
  * claim names rather than to the account being acted as.
+ *
+ * **No `@Requires()`**, for the same reason the route is not `@AdminOnly()`:
+ * the principal is the subject's, on a plan that has nothing to do with the
+ * operator's session. Gating the way out of impersonation on an entitlement
+ * would make the exit depend on whose account was borrowed. P35's sweep records
+ * the waiver as `self-service`.
  */
 
 import { Controller, Delete, HttpCode, HttpStatus, NotFoundException } from '@nestjs/common';

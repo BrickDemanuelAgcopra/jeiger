@@ -1,0 +1,324 @@
+/**
+ * Every mutating endpoint is gated, swept over the shipped router (`PLAN-2`,
+ * PDD §6, §18; CLAUDE.md "Authorization").
+ *
+ * CLAUDE.md states the rule as *"`@Requires('event.create.date')` on every
+ * mutating endpoint"*. Taken literally that is not satisfiable, and P35 is the
+ * prompt that had to say so rather than leave a rule nothing enforced: `POST
+ * /auth/login` has no principal to resolve a capability for, `POST
+ * /webhooks/stripe` has no user at all, and `POST /collections` is a capability
+ * feature map §29 sells no tier of — there is no feature key to name, and
+ * inventing one would put a row in `entitlements` that every plan has to grant.
+ *
+ * So the rule this file enforces is the one the codebase already follows, with
+ * the waivers moved out of thirty-three file headers and into one list:
+ *
+ * > **A mutating route carries `@Requires(<feature.key>)`, or
+ * > `@RequiresPermission(<permission.key>)`, or appears in `GATE_WAIVERS` with
+ * > a reason whose shape it matches.**
+ *
+ * The list is the point. A new mutating route is a test failure until somebody
+ * decides which of the three it is, and the decision is then visible in one
+ * place instead of being absent. The waiver is not a suppression either: each
+ * reason carries an assertion about the route (`no-principal` routes must be
+ * `@Public()`, `self-service` routes must *not* be), each waived handler must
+ * still genuinely carry no gate — a route that gains one fails until its waiver
+ * is removed — and the controller's own source file must document the decision,
+ * which is the convention every one of them already kept.
+ *
+ * PRD §12 records the discrepancy with CLAUDE.md's wording as an open question.
+ */
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { isFeatureKey } from '@jeiger/contracts';
+
+import { createApp } from '../src/bootstrap.js';
+import {
+  READ_METHODS,
+  label,
+  requiredKeys,
+  sweepRoutes,
+  type SweptRoute,
+} from './support/route-sweep.js';
+
+/**
+ * Why a mutating route carries no capability and no permission.
+ *
+ * Five reasons, and each one asserts something about the route rather than only
+ * labelling it — a waiver that could say anything would be a comment.
+ *
+ * - `no-principal` — the route *is* authentication. The pipeline's first
+ *   question is which account is asking, and here there is not one yet. Every
+ *   route waived for this reason must be `@Public()`.
+ * - `signed-callback` — a third party or a mailed token is calling, verified
+ *   inside the handler by signature. Also necessarily `@Public()`.
+ * - `self-service` — an account acting on itself: its sessions, its second
+ *   factors, its own personal data, its data-protection rights. A plan that
+ *   could withhold these would be selling the ability to log out. Must be
+ *   authenticated.
+ * - `acquisition` — how an account *acquires* entitlements, or the business
+ *   surface itself: subscribing, billing, payouts, claiming a listing. Gating
+ *   these on a plan locks the door to the upgrade. Must be authenticated.
+ * - `universal` — a capability every account holds, which feature map §29 sells
+ *   no tier of: collections, reviews, friends, blocks, direct messages,
+ *   uploads, reports. A feature key here would be a row every plan grants.
+ *   Must be authenticated.
+ */
+type WaiverReason =
+  'no-principal' | 'signed-callback' | 'self-service' | 'acquisition' | 'universal';
+
+interface GateWaiver {
+  readonly controller: string;
+  /** `'all'` waives every mutating route on the controller; a list names them. */
+  readonly handlers: 'all' | readonly string[];
+  readonly reason: WaiverReason;
+}
+
+/**
+ * The waivers, in full. Thirty-three controllers and one hundred and
+ * twenty-one routes, which is what the sweep found when it was first written.
+ *
+ * Alphabetical by controller, because the only question a reader asks of this
+ * list is "is mine in it?".
+ */
+const GATE_WAIVERS: readonly GateWaiver[] = [
+  // Authentication. No principal exists until these answer.
+  { controller: 'AuthController', handlers: 'all', reason: 'no-principal' },
+  { controller: 'MfaController', handlers: 'all', reason: 'no-principal' },
+  {
+    controller: 'PhoneController',
+    handlers: ['start', 'resend', 'registerByPhone'],
+    reason: 'no-principal',
+  },
+  { controller: 'OauthController', handlers: ['start', 'callback'], reason: 'no-principal' },
+  {
+    controller: 'BusinessSubmissionsController',
+    handlers: ['verify'],
+    reason: 'no-principal',
+  },
+
+  // Signed callbacks: a Stripe signature and a mailed unsubscribe token.
+  { controller: 'StripeWebhookController', handlers: 'all', reason: 'signed-callback' },
+  { controller: 'UnsubscribeController', handlers: 'all', reason: 'signed-callback' },
+
+  // An account acting on itself.
+  { controller: 'MeAccountController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeAppealsController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeDatingModeController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeDevicesController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeImpersonationController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeMfaController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeNotificationPreferencesController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeNotificationsController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeProfileController', handlers: 'all', reason: 'self-service' },
+  { controller: 'MeSpotifyController', handlers: 'all', reason: 'self-service' },
+  { controller: 'SessionsController', handlers: 'all', reason: 'self-service' },
+  {
+    controller: 'PhoneController',
+    handlers: ['startVerification', 'verifyPhone'],
+    reason: 'self-service',
+  },
+  {
+    controller: 'OauthController',
+    handlers: ['startLink', 'completeLink', 'unlink'],
+    reason: 'self-service',
+  },
+
+  // Acquiring entitlements, or the business surface itself.
+  { controller: 'MeBillingController', handlers: 'all', reason: 'acquisition' },
+  { controller: 'MePayoutsController', handlers: 'all', reason: 'acquisition' },
+  { controller: 'MeSubscriptionsController', handlers: 'all', reason: 'acquisition' },
+  {
+    controller: 'BusinessSubmissionsController',
+    handlers: ['submit', 'resend', 'withdraw'],
+    reason: 'acquisition',
+  },
+
+  // Capabilities every account holds.
+  { controller: 'BlocksController', handlers: 'all', reason: 'universal' },
+  { controller: 'BusinessReportsController', handlers: ['report'], reason: 'universal' },
+  { controller: 'CollectionsController', handlers: 'all', reason: 'universal' },
+  { controller: 'ConversationsController', handlers: 'all', reason: 'universal' },
+  { controller: 'EventDraftsController', handlers: ['remove'], reason: 'universal' },
+  { controller: 'FollowsController', handlers: 'all', reason: 'universal' },
+  { controller: 'FriendsController', handlers: 'all', reason: 'universal' },
+  { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
+  { controller: 'MediaController', handlers: 'all', reason: 'universal' },
+  { controller: 'ProductsController', handlers: 'all', reason: 'universal' },
+  { controller: 'ReportsController', handlers: 'all', reason: 'universal' },
+  { controller: 'ReviewsController', handlers: 'all', reason: 'universal' },
+];
+
+/** Reasons that describe an unauthenticated caller. */
+const PUBLIC_REASONS: ReadonlySet<WaiverReason> = new Set(['no-principal', 'signed-callback']);
+
+/** `Controller.handler` keys a waiver applies to, resolved against the sweep. */
+const waivedHandlers = (routes: readonly SweptRoute[]): Map<string, WaiverReason> => {
+  const waived = new Map<string, WaiverReason>();
+
+  for (const waiver of GATE_WAIVERS) {
+    const handlers =
+      waiver.handlers === 'all'
+        ? routes
+            .filter((route) => route.controller === waiver.controller)
+            .filter((route) => !READ_METHODS.has(route.method))
+            .map((route) => route.handler)
+        : waiver.handlers;
+
+    for (const handler of handlers) {
+      waived.set(`${waiver.controller}.${handler}`, waiver.reason);
+    }
+  }
+
+  return waived;
+};
+
+/** Every `*.controller.ts` under `src`, read once. */
+const controllerSources = (): ReadonlyMap<string, string> => {
+  const sources = new Map<string, string>();
+
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith('.controller.ts')) sources.set(path, readFileSync(path, 'utf8'));
+    }
+  };
+  walk('src');
+
+  return sources;
+};
+
+describe('every mutating endpoint is gated', () => {
+  let app: INestApplication;
+  let routes: SweptRoute[];
+  let mutating: SweptRoute[];
+  let waived: Map<string, WaiverReason>;
+
+  beforeAll(async () => {
+    app = await createApp();
+    routes = sweepRoutes(app);
+    mutating = routes.filter((route) => !READ_METHODS.has(route.method));
+    waived = waivedHandlers(routes);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('found the router at all, so a green sweep means something', () => {
+    // A sweep that matched nothing would satisfy every assertion below. These
+    // bounds are a smoke test, not a budget: they were 422 and 243 when
+    // written, and a prompt that adds a module raises them.
+    expect(routes.length).toBeGreaterThanOrEqual(400);
+    expect(mutating.length).toBeGreaterThanOrEqual(240);
+    expect(mutating.filter((route) => route.requires !== undefined).length).toBeGreaterThanOrEqual(
+      4,
+    );
+  });
+
+  it('leaves no mutating route without a capability, a permission or a waiver', () => {
+    const ungated = mutating
+      .filter((route) => route.requires === undefined && route.permissions.length === 0)
+      .filter((route) => !waived.has(`${route.controller}.${route.handler}`))
+      .map((route) => label(route));
+
+    expect(ungated).toEqual([]);
+  });
+
+  it('keeps no stale waiver — a route that gained a gate loses its entry', () => {
+    const byKey = new Map(mutating.map((route) => [`${route.controller}.${route.handler}`, route]));
+
+    const stale: string[] = [];
+    for (const [key, reason] of waived) {
+      const route = byKey.get(key);
+      if (route === undefined) {
+        stale.push(`${key}: no such mutating route (${reason})`);
+        continue;
+      }
+      if (route.requires !== undefined) {
+        stale.push(`${key}: now carries @Requires, so the waiver is obsolete`);
+      } else if (route.permissions.length > 0) {
+        stale.push(`${key}: now carries @RequiresPermission, so the waiver is obsolete`);
+      }
+    }
+
+    expect(stale).toEqual([]);
+  });
+
+  it('names every waived controller in the sweep', () => {
+    // A waiver for a controller that no longer ships would silently cover
+    // nothing, and would keep covering nothing after somebody renamed it.
+    const present = new Set(routes.map((route) => route.controller));
+    const missing = [...new Set(GATE_WAIVERS.map((waiver) => waiver.controller))].filter(
+      (controller) => !present.has(controller),
+    );
+
+    expect(missing).toEqual([]);
+  });
+
+  it('waives an unauthenticated route only for an unauthenticated reason', () => {
+    const byKey = new Map(mutating.map((route) => [`${route.controller}.${route.handler}`, route]));
+
+    const wrong: string[] = [];
+    for (const [key, reason] of waived) {
+      const route = byKey.get(key);
+      if (route === undefined) continue; // reported by the stale-waiver test
+      if (PUBLIC_REASONS.has(reason) !== route.isPublic) {
+        wrong.push(
+          `${label(route)}: waived as '${reason}' but the route is ${route.isPublic ? '@Public()' : 'authenticated'}`,
+        );
+      }
+    }
+
+    expect(wrong).toEqual([]);
+  });
+
+  it('documents the decision in every waived controller', () => {
+    // The convention thirty-three file headers already kept. A waiver here and
+    // nothing in the source would leave the next reader of that file with no
+    // reason, which is the state this sweep exists to end.
+    const sources = controllerSources();
+
+    const undocumented: string[] = [];
+    for (const controller of new Set(GATE_WAIVERS.map((waiver) => waiver.controller))) {
+      const source = [...sources].find(([, text]) =>
+        new RegExp(`class ${controller}\\b`).test(text),
+      );
+
+      if (source === undefined) {
+        undocumented.push(`${controller}: no *.controller.ts declares it`);
+      } else if (!source[1].includes('@Requires()')) {
+        undocumented.push(`${controller}: ${source[0]} never explains the absent @Requires()`);
+      }
+    }
+
+    expect(undocumented).toEqual([]);
+  });
+
+  it('gates nothing on an uncatalogued feature key', () => {
+    // `@Requires` validates at decoration time and throws at boot, so this
+    // cannot fail while the app starts. It is here because it is the assertion
+    // the rule is *about*, and a future selector form that skipped the check
+    // would be caught by it rather than by a 403 in staging.
+    for (const route of routes) {
+      for (const key of requiredKeys(route)) {
+        expect(isFeatureKey(key), label(route)).toBe(true);
+      }
+    }
+  });
+
+  it('never asks a capability of a caller it has not identified', () => {
+    // `@Requires` on a `@Public()` route would run the pipeline with no
+    // principal: step 4 resolves the Free plan for everybody and step 6 charges
+    // a quota to nobody. That is not a gate, it is a coin flip.
+    const contradictory = routes
+      .filter((route) => route.requires !== undefined && route.isPublic)
+      .map((route) => label(route));
+
+    expect(contradictory).toEqual([]);
+  });
+});

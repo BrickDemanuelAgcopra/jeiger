@@ -20,6 +20,7 @@
 
 import { Body, Controller, Get, Put } from '@nestjs/common';
 import {
+  ApiBearerAuth,
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
@@ -34,6 +35,7 @@ import { DatingModeService } from './dating-mode.service.js';
 import { DatingModeDto, DatingModeUpdateDto } from './dto/dating-mode.dto.js';
 
 @ApiTags('profile')
+@ApiBearerAuth()
 @ApiUnauthorizedResponse({ description: 'Authentication is required.' })
 @Controller({ path: 'me/mode', version: '1' })
 export class MeDatingModeController {

@@ -32,8 +32,9 @@
       "cache": false
     },
     "test:cov": {
-      "description": "Unit tests with coverage. apps/api enforces the 80% floor (CLAUDE.md).",
+      "description": "Unit *and* integration tests with coverage; apps/api enforces the 80% floor (CLAUDE.md). Requires Docker — P35 moved the floor onto the whole suite because the stores are tested by Testcontainers and measuring only the unit project counted every repository as dead code.",
       "dependsOn": ["^build"],
+      "cache": false,
       "outputs": ["coverage/**"]
     },
     "test:e2e": {

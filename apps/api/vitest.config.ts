@@ -74,6 +74,20 @@ export default defineConfig({
            */
           testTimeout: 30_000,
           hookTimeout: 120_000,
+          /*
+           * Run before the integration project, never beside it.
+           *
+           * P35 put both projects in one `vitest run --coverage`, so the
+           * coverage floor measures the whole service. Without an order, Vitest
+           * runs projects in parallel — and sixteen unit forks saturating the
+           * machine while an integration test waits 30 s for an email through
+           * Mailpit is a gate that fails on the hardware rather than on the
+           * code. It did, once, on `notification-pipeline`.
+           *
+           * Unit first because it is the one that fails fast: a broken
+           * assertion should not cost four containers and ten minutes first.
+           */
+          sequence: { groupOrder: 0 },
         },
       },
       {
@@ -95,6 +109,8 @@ export default defineConfig({
           // given long enough to prove otherwise.
           hookTimeout: 300_000,
           testTimeout: 60_000,
+          // After the unit project, alone on the machine. See its comment.
+          sequence: { groupOrder: 1 },
         },
       },
     ],
@@ -135,29 +151,31 @@ export default defineConfig({
         // statements mean anything; counting them here would measure whether a
         // file was imported, not whether the schema is right.
         'src/migrations/**',
-        // Domain module folders are empty stubs until their own prompts.
-        // `config` (P07, plus P13's RBAC engine and eligibility rules), `flags`
-        // (P08), `notification` (P09), `identity` (P10–P13), `entitlement`
-        // (P14, in full), `profile` (P11's Date Mode slice plus P16's field
-        // catalogue), `business` (P13's team surface), `geo` (P15, in full),
-        // `taxonomy` (P16, in full), `content` (P17's media pipeline) and
-        // `trust` (P25's TS-1/TS-2 core) are implemented and are measured; the
-        // rest are removed from this list by the prompt that fills them.
+        /*
+         * Module folders that are still **empty**, and only those.
+         *
+         * P35 found seven implemented modules on this list — `ai` (P27),
+         * `analytics`, `commerce` (P26), `event` (P23's drafts), `feed` (P23),
+         * `monetization` (P26) and `search` (P21) — twenty-one thousand lines
+         * that the floor had stopped measuring because each prompt added its
+         * module and left the exclusion behind. The gate was passing on a
+         * shrinking fraction of the service, which is the one failure mode a
+         * coverage floor must not have.
+         *
+         * So the rule is now mechanical rather than remembered, and
+         * `test/coverage-exclusions.test.ts` enforces it: **a folder may be
+         * excluded only while it contains no TypeScript at all.** The prompt
+         * that fills one does not have to remember to edit this list — the
+         * moment it writes a file, the test fails and says so.
+         */
         'src/modules/ads/**',
-        'src/modules/ai/**',
-        'src/modules/analytics/**',
         'src/modules/cms/**',
-        'src/modules/commerce/**',
         'src/modules/costshare/**',
         'src/modules/dating/**',
-        'src/modules/event/**',
-        'src/modules/feed/**',
         'src/modules/game/**',
         'src/modules/group/**',
-        'src/modules/monetization/**',
         'src/modules/restaurant/**',
         'src/modules/rsvp/**',
-        'src/modules/search/**',
         'src/modules/services/**',
       ],
       // CLAUDE.md, Testing & quality gates: coverage floor 80% on apps/api.

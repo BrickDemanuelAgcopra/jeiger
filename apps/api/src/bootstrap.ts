@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
@@ -23,11 +23,43 @@ import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { JeigerIoAdapter } from './ws/socket-io.adapter.js';
 import { AllExceptionsFilter, toErrorResponse } from './common/filters/all-exceptions.filter.js';
+import { ErrorResponseDto, FieldErrorDto } from './common/openapi/error-response.dto.js';
+import { applyGlobalResponses } from './common/openapi/openapi-global-responses.js';
 import { createValidationPipe } from './common/pipes/validation.pipe.js';
 import { EnvService } from './env/env.service.js';
 
 /** Where the OpenAPI UI is served. Outside `/api`, so it is never versioned. */
 export const SWAGGER_PATH = 'docs';
+
+/**
+ * The published OpenAPI document for a running application.
+ *
+ * Exported because P35's contract test (PDD §18, "OpenAPI schema tests for
+ * public API tiers") compares the *shipped* schema against a committed
+ * snapshot, and a test that rebuilt the document with its own
+ * `DocumentBuilder` would be asserting on a lookalike: a title, a version or an
+ * auth scheme changed here would not reach it, and the contract snapshot would
+ * agree with itself while disagreeing with what clients fetch from `/docs`.
+ */
+export const buildOpenApiDocument = (app: INestApplication): OpenAPIObject =>
+  applyGlobalResponses(
+    SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder()
+        .setTitle('JEIGER API')
+        .setDescription('Consumer, Business/Organizer Dashboard and Super Admin surfaces.')
+        .setVersion('1')
+        .addBearerAuth()
+        .build(),
+      {
+        // The error envelope is referenced by `applyGlobalResponses` rather than
+        // by a decorator on any handler, so nothing would pull it into
+        // `components.schemas` — and a `$ref` to a schema that is not there is a
+        // document no generator can read.
+        extraModels: [ErrorResponseDto, FieldErrorDto],
+      },
+    ),
+  );
 
 /**
  * @param rootModule Overridden only by tests, which pass a module importing
@@ -137,16 +169,7 @@ export async function createApp(rootModule: Type = AppModule): Promise<INestAppl
   // Never in production: the schema is a map of every endpoint and every field
   // name, which is reconnaissance for anyone who does not already have it.
   if (!isProduction) {
-    const document = SwaggerModule.createDocument(
-      app,
-      new DocumentBuilder()
-        .setTitle('JEIGER API')
-        .setDescription('Consumer, Business/Organizer Dashboard and Super Admin surfaces.')
-        .setVersion('1')
-        .addBearerAuth()
-        .build(),
-    );
-    SwaggerModule.setup(SWAGGER_PATH, app, document);
+    SwaggerModule.setup(SWAGGER_PATH, app, buildOpenApiDocument(app));
   }
 
   // Nest mounts its own 404 handler *under* the global prefix, so a request to

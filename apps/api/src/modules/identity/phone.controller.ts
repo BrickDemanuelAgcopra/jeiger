@@ -32,6 +32,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -118,6 +119,10 @@ export class PhoneController {
   }
 
   @Post('phone/verify/start')
+  // On the route rather than the class: four of the six routes here are
+  // `@Public()`, and a class-level `@ApiBearerAuth()` would tell a client that
+  // registration needs a token.
+  @ApiBearerAuth()
   @RequiresCaptcha('otp_start')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -221,6 +226,7 @@ export class PhoneController {
   }
 
   @Post('phone/verify')
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Attach a verified phone number to the signed-in account (AUTH-2).',

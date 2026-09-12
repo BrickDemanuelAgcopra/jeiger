@@ -28,6 +28,12 @@
  * about; a 403 would confirm one exists at that id, which is the browsing
  * history the 404 exists to keep private.
  *
+ * **Delete carries no `@Requires()`**, and that asymmetry with `create` is
+ * deliberate: the capability being sold is *making* an event, and a plan that
+ * could refuse to let somebody throw away their own draft would be holding
+ * their data hostage to a downgrade. P35's sweep records the waiver as
+ * `universal`.
+ *
  * ## What this controller is not
  *
  * There is no submit. Turning a draft into an event is `EVT-1`/`EVT-2`, its

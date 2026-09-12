@@ -9,5 +9,22 @@
   "env": {
     "es2024": true
   },
+  "rules": {
+    // CLAUDE.md, Testing & quality gates: "no `any`, no `@ts-ignore`". Both
+    // were true of every file in the workspace before P35 and neither was
+    // enforced, so the rule held only for as long as somebody remembered it.
+    //
+    // `no-explicit-any` is in oxlint's `restriction` category and
+    // `ban-ts-comment` in `pedantic`, so neither is reached by the three
+    // categories above — they have to be named. Enabled here rather than in
+    // `nest.json` because the prohibition is the workspace's, not the API's:
+    // an `any` in a React component is the same hole in the type system.
+    //
+    // `ban-ts-comment` still allows `@ts-expect-error` *with* a description,
+    // which is the escape hatch worth having: it names the reason and it fails
+    // the build on the day the error goes away, which `@ts-ignore` never does.
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error"
+  },
   "ignorePatterns": ["**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**"]
 }

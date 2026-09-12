@@ -99,10 +99,15 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Unit tests with coverage
-        # The 80% floor for apps/api is enforced by its own vitest config
-        # (CLAUDE.md, Testing & quality gates), so failing it fails this step.
-        run: pnpm test:cov
+      - name: Unit tests
+        # Not `test:cov`. P35 moved the 80% floor onto the *whole* suite — the
+        # stores and the thin admin controllers are tested by Testcontainers, and
+        # measuring only the unit project counted every repository as dead code
+        # (`business.store.ts` read 0 of 111 branches while its integration test
+        # exercised it against real PostgreSQL). The floor is therefore enforced
+        # in the `integration` job below, which already has a Docker daemon. This
+        # step stays because it is the one that fails in ninety seconds.
+        run: pnpm test
 
       - name: Formatting
         run: pnpm format:check
@@ -160,8 +165,136 @@ jobs:
         # through their `exports`, which resolve to `dist`.
         run: pnpm build
 
-      - name: Integration tests
-        run: pnpm test:integration
+      - name: Integration tests and the coverage floor
+        # `test:cov` runs both Vitest projects in one invocation and enforces the
+        # 80% floor across the merged report (CLAUDE.md, Testing & quality
+        # gates). The projects are sequenced rather than parallel
+        # (`sequence.groupOrder` in `apps/api/vitest.config.ts`): sixteen unit
+        # forks saturating the runner while an integration test waits thirty
+        # seconds for an email through Mailpit is a gate that fails on the
+        # hardware rather than on the code.
+        run: pnpm test:cov
+
+      - name: Upload the coverage report
+        # On failure too: the report is how somebody finds out *which* measure
+        # fell under the floor without re-running ten minutes of containers.
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: api-coverage
+          path: apps/api/coverage/
+          retention-days: 14
+          if-no-files-found: warn
+
+  # -------------------------------------------------------------------------
+  # e2e — the three Playwright suites (PDD §18: "E2E: Playwright (web)").
+  #
+  # **It brings up the documented developer stack rather than service
+  # containers.** `pnpm infra:up` is what `docs/LOCAL_SETUP.md` tells a developer
+  # to run, it creates `infra/local/.env` from the example on first use, and it
+  # pins the same image digests `apps/api/test/setup/containers.ts` does —
+  # a pairing `test/infra/container-images.test.ts` asserts on every run. A second
+  # list of service containers here would be a second set of versions nothing
+  # keeps in step, and the suites would then be testing a stack no developer has.
+  #
+  # The specs seed PostgreSQL directly and **refuse a database that is not
+  # local** (`e2e/support/fixtures.ts` checks the host, not an environment name),
+  # and each one skips itself with the commands to fix it rather than failing
+  # when the API is unreachable — so a misconfigured job reads as "skipped with
+  # instructions", not as a red suite nobody can interpret.
+  #
+  # Separate from `quality` because it is the slowest job by a wide margin: three
+  # Next.js standalone builds, two browser engines, and a stack to start.
+  # -------------------------------------------------------------------------
+  e2e:
+    name: Playwright (consumer, business, admin)
+    needs: [quality]
+    runs-on: ubuntu-24.04
+    # Three standalone builds plus two browser engines per app.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Bring up the local stack
+        # Creates infra/local/.env from the example, starts the containers, and
+        # waits for every health check.
+        run: pnpm infra:up
+
+      - name: API environment and signing keys
+        # `keys:dev` writes the HKDF root and the Ed25519 pair a clean checkout
+        # needs; key material is a boot-time dependency, unlike a store.
+        run: |
+          cp apps/api/.env.example apps/api/.env
+          pnpm --filter api keys:dev
+
+      - name: Build
+        run: pnpm build
+
+      - name: Migrate and seed
+        run: |
+          pnpm --filter api db:migrate
+          pnpm --filter api db:migrate:cql
+          pnpm --filter api db:seed
+
+      - name: Start api-core
+        # Backgrounded with its log kept, so a failing suite has the server's
+        # side of the story in the artifact below.
+        run: |
+          node --env-file-if-exists=apps/api/.env             --import ./apps/api/dist/telemetry/otel.js             apps/api/dist/main.js > api-core.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3001/api/v1/health/live > /dev/null; then
+              echo "api-core is live"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::api-core did not answer /health/live within 120s"
+          tail -50 api-core.log
+          exit 1
+
+      - name: Install browsers
+        # Chromium and WebKit: WebKit covers the one class of failure Chromium
+        # cannot, which is Safari's cookie handling — and this app's whole
+        # session model is cookies.
+        run: pnpm --filter @jeiger/web exec playwright install --with-deps chromium webkit
+
+      - name: Consumer journeys
+        run: pnpm --filter @jeiger/web test:e2e
+
+      - name: Business dashboard journeys
+        run: pnpm --filter @jeiger/business test:e2e
+
+      - name: Admin console journeys
+        run: pnpm --filter @jeiger/admin test:e2e
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: playwright-report
+          path: |
+            api-core.log
+            apps/*/playwright-report/
+            apps/*/test-results/
+          retention-days: 14
+          if-no-files-found: warn
 
   # -------------------------------------------------------------------------
   # audit — CLAUDE.md: "no unresolved high/critical advisories".
@@ -279,7 +412,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [quality, integration, audit, images]
+    needs: [quality, integration, e2e, audit, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

@@ -56,6 +56,7 @@ import {
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -262,6 +263,7 @@ export class BusinessProductsController {
   @RequiresPermission(MANAGE, { scopeParam: 'businessId' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Archive a product. Nothing is deleted.' })
+  @ApiNoContentResponse({ description: 'Archived. The row is kept so its orders keep resolving.' })
   async archive(
     @CurrentUser() principal: Principal,
     @Param() params: BusinessProductParamDto,
