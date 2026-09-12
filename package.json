@@ -39,7 +39,9 @@
         "typeorm>ioredis": "6",
         "@nestjs/throttler>@nestjs/common": "12",
         "@nestjs/throttler>@nestjs/core": "12",
-        "jest-watch-typeahead>jest": "30"
+        "jest-watch-typeahead>jest": "30",
+        "@wix-pilot/detox>expect": "30",
+        "htmlnano>cssnano": "7"
       }
     },
     "auditConfig": {
