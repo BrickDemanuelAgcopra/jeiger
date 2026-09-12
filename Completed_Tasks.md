@@ -4398,7 +4398,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   - **The palette contrast defect is unchanged** and still `test.fail()`. P28's; PRD §12.
   - Files elsewhere in the repo remain not Prettier-clean, unchanged since P28 — only the files each task touches are formatted. Local Node is v22.20.0 against the pinned 24.20.0; `pnpm install` warns and succeeds. Unchanged since TASK-001.
 
-- [x] TASK-035 · 2026-09-12 · PDD §18 · CLAUDE.md (Testing & quality gates, Authorization) · PRD §8 NFR · 50 files (16 new test suites, 5 new docs, 1 new seeder, 2 new src modules) · coverage 88.98/80.24/87.86/90.37 across unit **and** integration with the floor enforced; `@Requires` sweep over the shipped router; OpenAPI contract digest committed; k6 at 10× recorded with one threshold crossing explained; `pnpm audit --audit-level=high` clean after fixing three reachable advisories; eleven ASVS L2 findings recorded, nine fixed
+- [x] TASK-035 · 2026-09-12 · PDD §18 · CLAUDE.md (Testing & quality gates, Authorization) · PRD §8 NFR · 50 files (16 new test suites, 5 new docs, 1 new seeder, 2 new src modules) · coverage 88.98/80.24/87.86/90.36 across unit **and** integration with the floor enforced; `@Requires` sweep over the shipped router; OpenAPI contract digest committed; k6 at 10× recorded with one threshold crossing explained; `pnpm audit --audit-level=high` clean after fixing three reachable advisories; eleven ASVS L2 findings recorded, nine fixed
 
   **Prompt:** P35. **Gates run on this machine:** `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm format:check`, `pnpm --filter api test:cov` (both projects), `pnpm audit --audit-level=high`, two k6 runs. **Gates specified and not run:** the three Playwright suites and Detox — see _Known and accepted_.
 
@@ -4466,6 +4466,9 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   **Verification**
 
   ```
+  (all four run after the repository-wide Prettier sweep in the commit beside
+  this one, which is what says no line-rewrap changed a meaning)
+
   $ pnpm lint             Tasks: 10 successful, 10 total
   $ pnpm typecheck        Tasks: 13 successful, 13 total
   $ pnpm test             Tasks: 13 successful, 13 total
@@ -4473,8 +4476,8 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   $ pnpm --filter api test:cov
                           Test Files  284 passed (284)
                                Tests  5173 passed | 7 skipped (5180)
-                            Duration  603.60s
-                          All files | 88.98 stmts | 80.24 branch | 87.86 funcs | 90.37 lines
+                            Duration  629.99s
+                          All files | 88.98 stmts | 80.24 branch | 87.86 funcs | 90.36 lines
                           (exit 0 — all four thresholds met)
 
   $ pnpm audit --audit-level=high            exit 0
