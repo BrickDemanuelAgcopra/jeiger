@@ -51,11 +51,15 @@ import { DataSource } from 'typeorm';
 import {
   PUBLIC_BUSINESS_STATUSES,
   PUBLIC_PRODUCT_STATUSES,
+  type CardActionColumn,
+  type CardActionProduct,
+  type CardActionTotals,
   type StockStatus,
 } from '@jeiger/contracts';
 
 import { GEO_SRID } from '../business.constants.js';
 import type {
+  CardActionQuery,
   FeaturedProductQuery,
   FeaturedProductRow,
   FeedCandidateQuery,
@@ -89,6 +93,53 @@ interface FeaturedRecord {
   business_name: string;
   total: string;
 }
+
+interface CardActionTotalsRecord {
+  likes: string;
+  wishlists: string;
+  rates: string;
+  gifts: string;
+  create_events: string;
+  shares: string;
+  visits: string;
+  products: string;
+}
+
+interface CardActionRecord {
+  product_id: string;
+  name: string;
+  status: string;
+  featured: boolean;
+  business_id: string;
+  business_name: string;
+  likes: string;
+  wishlists: string;
+  rates: string;
+  gifts: string;
+  create_events: string;
+  shares: string;
+  visits: string;
+  last_aggregated_at: Date | null;
+}
+
+/**
+ * The counter a `sortBy` names, as a column of `product_stats`.
+ *
+ * An allow-list keyed on the contract's own enum rather than an interpolation
+ * of whatever arrived: the value reaches an `ORDER BY`, which cannot be a bind
+ * parameter, and CLAUDE.md's "no string-built SQL" is absolute. `satisfies`
+ * makes a new counter in `CARD_ACTION_COLUMNS` a compile error here rather than
+ * a sort that silently falls back.
+ */
+const CARD_ACTION_SORT_COLUMNS = {
+  likes: 'likes',
+  wishlists: 'wishlists',
+  rates: 'rates',
+  gifts: 'gifts',
+  createEvents: 'create_events',
+  shares: 'shares',
+  visits: 'visits',
+} as const satisfies Record<CardActionColumn, string>;
 
 interface CardRecord {
   product_id: string;
@@ -270,4 +321,106 @@ export class ProductFeedSource implements ProductFeedPort {
       total: Number(rows[0]?.total ?? '0'),
     };
   }
+
+  async cardActions(
+    query: CardActionQuery,
+  ): Promise<{ totals: CardActionTotals; items: CardActionProduct[] }> {
+    /*
+     * The column name is looked up, never interpolated from the argument. It
+     * still cannot be a bind parameter — PostgreSQL will not plan `ORDER BY $1`
+     * as a column — so the lookup is the whole of the safety, and the
+     * `satisfies` above is what keeps it total.
+     */
+    const sortColumn = CARD_ACTION_SORT_COLUMNS[query.sortBy];
+
+    /*
+     * Two statements rather than one with a window function.
+     *
+     * The totals are over every `product_stats` row and the leaderboard is the
+     * top `limit` of them joined to two other tables; expressing both at once
+     * would mean either summing after the join (wrong — a product with no
+     * listing row would drop out of the total) or a CTE whose only purpose is
+     * to be counted. Two reads of a small table is the cheaper and the clearer
+     * of the two.
+     */
+    const [totals] = await this.dataSource.manager.query<CardActionTotalsRecord[]>(
+      `
+      SELECT coalesce(sum(likes), 0)::text         AS likes,
+             coalesce(sum(wishlists), 0)::text     AS wishlists,
+             coalesce(sum(rates), 0)::text         AS rates,
+             coalesce(sum(gifts), 0)::text         AS gifts,
+             coalesce(sum(create_events), 0)::text AS create_events,
+             coalesce(sum(shares), 0)::text        AS shares,
+             coalesce(sum(visits), 0)::text        AS visits,
+             count(*)::text                        AS products
+        FROM product_stats
+      `,
+    );
+
+    const rows = await this.dataSource.manager.query<CardActionRecord[]>(
+      `
+      SELECT p.id                  AS product_id,
+             p.name                AS name,
+             p.status              AS status,
+             p.featured            AS featured,
+             b.id                  AS business_id,
+             b.name                AS business_name,
+             s.likes::text         AS likes,
+             s.wishlists::text     AS wishlists,
+             s.rates::text         AS rates,
+             s.gifts::text         AS gifts,
+             s.create_events::text AS create_events,
+             s.shares::text        AS shares,
+             s.visits::text        AS visits,
+             s.last_aggregated_at  AS last_aggregated_at
+        FROM product_stats s
+        JOIN products p   ON p.id = s.product_id
+        JOIN businesses b ON b.id = p.business_id
+       ORDER BY s.${sortColumn} DESC, p.id DESC
+       LIMIT $1
+      `,
+      [query.limit],
+    );
+
+    return {
+      totals: {
+        likes: count(totals?.likes),
+        wishlists: count(totals?.wishlists),
+        rates: count(totals?.rates),
+        gifts: count(totals?.gifts),
+        createEvents: count(totals?.create_events),
+        shares: count(totals?.shares),
+        visits: count(totals?.visits),
+        products: count(totals?.products),
+      },
+      items: rows.map((row) => ({
+        productId: row.product_id,
+        name: row.name,
+        businessId: row.business_id,
+        businessName: row.business_name,
+        status: row.status,
+        featured: row.featured,
+        likes: count(row.likes),
+        wishlists: count(row.wishlists),
+        rates: count(row.rates),
+        gifts: count(row.gifts),
+        createEvents: count(row.create_events),
+        shares: count(row.shares),
+        visits: count(row.visits),
+        lastAggregatedAt: row.last_aggregated_at?.toISOString() ?? null,
+      })),
+    };
+  }
+}
+
+/**
+ * A `bigint` column as a number.
+ *
+ * `node-postgres` hands back `bigint` as a string — deliberately, because the
+ * type is wider than a double — and these counters are action tallies that will
+ * not approach `Number.MAX_SAFE_INTEGER` in this platform's lifetime. Absent is
+ * zero, which is what an empty `sum()` means.
+ */
+function count(value: string | undefined): number {
+  return value === undefined ? 0 : Number(value);
 }

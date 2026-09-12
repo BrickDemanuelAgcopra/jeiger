@@ -18,7 +18,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -253,6 +253,35 @@ export class BusinessListQueryDto {
   @IsString()
   @Length(1, 200)
   q?: string;
+
+  /**
+   * Venue-capable listings only (`BIZ-4`).
+   *
+   * `BusinessStore.list` has filtered on this column since P19; the query never
+   * exposed it, so feature map §40's *Businesses ├ Venues* had no way to ask
+   * for the rows it is about. A boolean rather than a flag so `false` is a
+   * question too — "which listings turned it off" is how somebody finds a venue
+   * that stopped appearing in event forms.
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
+  @IsBoolean()
+  venueCapable?: boolean;
+
+  /**
+   * Claimed listings only, or unclaimed only.
+   *
+   * §40 names the section *All/Pending/Claimed*, and "claimed" is
+   * `claimed_at IS NOT NULL` rather than a status — a published listing nobody
+   * has claimed and a published listing with an owner are the same `status` and
+   * entirely different things to a support agent.
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))
+  @IsBoolean()
+  claimed?: boolean;
 
   @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
   @IsOptional()

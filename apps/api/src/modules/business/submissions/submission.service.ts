@@ -40,6 +40,7 @@ import {
   TERMINAL_SUBMISSION_STATUSES,
   type BusinessSubmissionKind,
   type BusinessSubmissionPayload,
+  type DuplicateSuggestion,
   type SubmissionDecision,
   type SubmissionStatus,
 } from '@jeiger/contracts';
@@ -591,6 +592,43 @@ export class SubmissionService {
     const row = await this.store.findSubmission(id);
     if (row === undefined) throw new SubmissionRejectedError('not_found', 'No such submission.');
     return row;
+  }
+
+  /**
+   * The listings this submission might duplicate, scored now (`BIZ-2`).
+   *
+   * **Only `add` has an answer, and that is the whole rule.** Every other kind
+   * names an existing `businessId` — a claim, a transfer, a relocation — so
+   * "which listing is this a duplicate of" is a question with no content: the
+   * listing is already there. An empty list for those kinds is correct, and the
+   * console says which case it is looking at rather than showing an empty table.
+   *
+   * The `configContext` is resolved the way intake resolves it, from the
+   * payload's own location, so the thresholds an operator sees are the ones
+   * that apply to this submission rather than the platform defaults.
+   */
+  async suggestionsFor(id: string): Promise<{
+    items: DuplicateSuggestion[];
+    recordedDuplicateOfId: string | null;
+    recordedScore: number | null;
+  }> {
+    const submission = await this.get(id);
+    const recorded = {
+      recordedDuplicateOfId: submission.duplicateOfId,
+      recordedScore: submission.duplicateScore,
+    };
+
+    const payload = submission.payload as BusinessSubmissionPayload;
+    if (payload.kind !== 'add') return { items: [], ...recorded };
+
+    const context = await this.businesses.configContext(payload.locationId ?? null);
+    const items = await this.duplicates.suggestionsFor(
+      { name: payload.name, coordinates: payload.coordinates, phone: payload.phone ?? null },
+      submission.duplicateOfId,
+      context,
+    );
+
+    return { items, ...recorded };
   }
 
   async listForUser(

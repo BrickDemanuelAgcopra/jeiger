@@ -176,6 +176,8 @@ export class AdminBusinessesController {
       ...(query.ownerUserId === undefined ? {} : { ownerUserId: query.ownerUserId }),
       ...(query.locationId === undefined ? {} : { locationId: query.locationId }),
       ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
+      ...(query.venueCapable === undefined ? {} : { venueCapable: query.venueCapable }),
+      ...(query.claimed === undefined ? {} : { claimed: query.claimed }),
       ...(query.q === undefined ? {} : { query: query.q }),
       limit: query.limit ?? 20,
       offset: query.offset ?? 0,

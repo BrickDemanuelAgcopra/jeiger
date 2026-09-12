@@ -11,9 +11,10 @@
  * the drift these fakes exist to prevent.
  */
 
-import type { MediaView } from '@jeiger/contracts';
+import type { CardActionProduct, CardActionTotals, MediaView } from '@jeiger/contracts';
 
 import type {
+  CardActionQuery,
   FeaturedProductQuery,
   FeaturedProductRow,
   FeedCandidateQuery,
@@ -56,6 +57,9 @@ export class FakeProductFeed implements ProductFeedPort {
   readonly cardCalls: string[][] = [];
   /** Ids `cards` refuses to return, standing in for a row that stopped qualifying. */
   withheld = new Set<string>();
+
+  /** What `cardActions` answers with. Empty until a test sets it. */
+  cardActionRows: CardActionProduct[] = [];
 
   constructor(
     private rows: FeedCandidateRow[] = [],
@@ -106,6 +110,63 @@ export class FakeProductFeed implements ProductFeedPort {
       total: matching.length,
     };
   }
+
+  /**
+   * The counters, summed here rather than stubbed.
+   *
+   * Summing the rows the fake holds is what makes "the totals are the sum of
+   * the leaderboard" an assertion a controller test can make at all — a stubbed
+   * pair of numbers would let the controller drop a field and still pass.
+   */
+  async cardActions(
+    query: CardActionQuery,
+  ): Promise<{ totals: CardActionTotals; items: CardActionProduct[] }> {
+    const sorted = this.cardActionRows.toSorted((a, b) => b[query.sortBy] - a[query.sortBy]);
+
+    const totals: CardActionTotals = {
+      likes: sum(this.cardActionRows, 'likes'),
+      wishlists: sum(this.cardActionRows, 'wishlists'),
+      rates: sum(this.cardActionRows, 'rates'),
+      gifts: sum(this.cardActionRows, 'gifts'),
+      createEvents: sum(this.cardActionRows, 'createEvents'),
+      shares: sum(this.cardActionRows, 'shares'),
+      visits: sum(this.cardActionRows, 'visits'),
+      products: this.cardActionRows.length,
+    };
+
+    return { totals, items: sorted.slice(0, query.limit) };
+  }
+}
+
+function sum(
+  rows: readonly CardActionProduct[],
+  field: keyof CardActionTotals & keyof CardActionProduct,
+): number {
+  return rows.reduce((total, row) => total + row[field], 0);
+}
+
+/** One leaderboard row with plausible defaults, overridable per test. */
+export function cardActionRow(
+  index: number,
+  overrides: Partial<CardActionProduct> = {},
+): CardActionProduct {
+  return {
+    productId: productId(index),
+    name: `Product ${index}`,
+    businessId: BUSINESS_A,
+    businessName: 'Joe’s Bakery',
+    status: 'active',
+    featured: false,
+    likes: 0,
+    wishlists: 0,
+    rates: 0,
+    gifts: 0,
+    createEvents: 0,
+    shares: 0,
+    visits: 0,
+    lastAggregatedAt: '2026-09-11T00:00:00.000Z',
+    ...overrides,
+  };
 }
 
 /** One candidate with the defaults a fresh product has, overridable per test. */

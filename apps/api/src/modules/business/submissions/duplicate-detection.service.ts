@@ -29,6 +29,7 @@ import {
   type ConfigContext,
   type Coordinates,
   type DuplicateScore,
+  type DuplicateSuggestion,
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -94,9 +95,83 @@ export class DuplicateDetectionService {
   }
 
   /**
-   * Score one pair directly — what `/admin/business-submissions/:id` uses to
-   * show an operator *why* two listings were matched, and what a threshold
-   * preview would call.
+   * Every candidate this submission might duplicate, scored and sorted
+   * (`BIZ-2`, feature map §8's "duplicate suggestions").
+   *
+   * Three things about it are deliberate.
+   *
+   * **It is recomputed, not read back.** `duplicate_of_id` and
+   * `duplicate_score` on the submission row were written once at intake, at the
+   * thresholds in force then. An operator who tightened
+   * `business.duplicate_thresholds` this morning has to see what the rule says
+   * *now*, and `recordedAtIntake` is how the screen can still point at the one
+   * the row remembers.
+   *
+   * **`distinct` candidates travel.** {@link check} drops them, because it is
+   * deciding whether to refuse a submission and a distinct match is not a
+   * reason to. This is a human's queue, and "we looked at these eleven and none
+   * of them matched" is the answer that lets somebody approve with confidence —
+   * an empty list that might mean "nothing similar exists" or might mean "the
+   * query found nothing" is the one shape a review screen must not have.
+   *
+   * **The listing's own fields come with it.** The alternative is a business
+   * lookup per row from a console that is already across a module boundary.
+   */
+  async suggestionsFor(
+    subject: DuplicateSubject,
+    recordedId: string | null,
+    context: ConfigContext = {},
+  ): Promise<DuplicateSuggestion[]> {
+    const thresholds = await this.config.get('business.duplicate_thresholds', context);
+
+    const candidates = await this.store.duplicateCandidates(
+      subject,
+      DUPLICATE_CANDIDATE_RADIUS_M,
+      DUPLICATE_CANDIDATE_LIMIT,
+      undefined,
+    );
+
+    /*
+     * `duplicateCandidates` answers name, phone and pin — enough to score, not
+     * enough to render. The slug and the status come from the listing rows, in
+     * one read rather than one per candidate.
+     */
+    const listings = await this.store.findManyWithPins(candidates.map((row) => row.id));
+
+    const suggestions = candidates.flatMap((candidate) => {
+      const listing = listings.get(candidate.id)?.row;
+      // A row that vanished between the two statements. Dropping it is right:
+      // a suggestion pointing at a listing that no longer exists is a dead link
+      // in a queue somebody is deciding from.
+      if (listing === undefined) return [];
+
+      const score = scoreBusinessDuplicate(subject, candidate, thresholds);
+
+      return [
+        {
+          businessId: listing.id,
+          name: listing.name,
+          slug: listing.slug,
+          status: listing.status,
+          score: score.score,
+          verdict: score.verdict,
+          nameSimilarity: score.signals.nameSimilarity,
+          distanceM: score.signals.distanceM,
+          phoneMatches: score.signals.phoneMatches,
+          recordedAtIntake: listing.id === recordedId,
+        } satisfies DuplicateSuggestion,
+      ];
+    });
+
+    // Strongest first, then by name so the order is stable when two score the
+    // same — a queue that reshuffles between refreshes is a queue nobody trusts.
+    return suggestions.toSorted(
+      (left, right) => right.score - left.score || left.name.localeCompare(right.name),
+    );
+  }
+
+  /**
+   * Score one pair directly — the threshold preview's entry point.
    */
   async scoreAgainst(
     subject: DuplicateSubject,

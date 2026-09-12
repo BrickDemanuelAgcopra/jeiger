@@ -53,6 +53,7 @@ import {
   SubmissionPageResponse,
   SubmissionParamDto,
   SubmissionQueryDto,
+  DuplicateSuggestionsResponse,
   SubmissionResponse,
   VerificationPageResponse,
   VerificationParamDto,
@@ -104,6 +105,34 @@ export class AdminBusinessSubmissionsController {
     return translate(async () =>
       projectSubmission(await this.submissions.get(params.submissionId)),
     );
+  }
+
+  /**
+   * Feature map §8's "duplicate suggestions", for one submission (`BIZ-2`).
+   *
+   * A read, at `permission.business.read`, so the Read-only Auditor can see
+   * what a queue was deciding from. It is deliberately **not** folded into
+   * `GET :submissionId`: scoring runs a trigram-and-PostGIS candidate query per
+   * call, and a queue that paid for it on every row render would be doing that
+   * work twenty times for a page nobody has drilled into yet.
+   *
+   * The list is recomputed at the thresholds in force now, and the two
+   * `recorded*` fields are what the row remembers from intake — so an operator
+   * who has since tightened `business.duplicate_thresholds` sees both, and can
+   * tell a rule change from a data change.
+   */
+  @Get(':submissionId/duplicates')
+  @RequiresPermission('permission.business.read')
+  @ApiOperation({
+    summary: 'Listings this submission may duplicate, scored at the current thresholds.',
+    description:
+      'Only an `add` has candidates: every other kind names an existing listing, so the question ' +
+      'has no content and the list is empty. `distinct` candidates are included — "we looked at ' +
+      'these eleven and none matched" is what lets somebody approve with confidence.',
+  })
+  @ApiOkResponse({ type: DuplicateSuggestionsResponse })
+  async duplicates(@Param() params: SubmissionParamDto): Promise<DuplicateSuggestionsResponse> {
+    return translate(async () => this.submissions.suggestionsFor(params.submissionId));
   }
 
   /**

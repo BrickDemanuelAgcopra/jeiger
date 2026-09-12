@@ -75,6 +75,8 @@ import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import {
+  CardActionsQueryDto,
+  CardActionsResponse,
   FeaturedProductsQueryDto,
   FeaturedProductsResponse,
   FeedRulesResponse,
@@ -204,6 +206,41 @@ export class AdminFeedController {
       items: page.items.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
       total: page.total,
     };
+  }
+
+  /* ---------------------------------------------------------- card actions */
+
+  /**
+   * `HOME-6`'s seven counters, summed and ranked.
+   *
+   * Read-only, and there is nothing here to write: the counters are a roll-up
+   * of `product_actions` in Cassandra, and a console able to edit them would be
+   * a console able to invent engagement.
+   *
+   * Filed under *Home Feed* because feature map §40 files the screen there,
+   * read through `PRODUCT_FEED` because `product_stats` is `modules/business`'s
+   * table — the same arrangement, and the same reason, as the featured list
+   * above.
+   */
+  @Get('card-actions')
+  @RequiresPermission('permission.feed.read')
+  @ApiOperation({
+    summary: 'Card-action counts across the catalogue, and the products carrying the most.',
+    description:
+      'The totals are over every product with a `product_stats` row whatever its status — a like ' +
+      'on a product that has since been archived still happened — so each leaderboard row ' +
+      'carries its own status. `lastAggregatedAt` is null until the debounced roll-up has run, ' +
+      'which is how "zero" and "not counted yet" stay distinguishable.',
+  })
+  @ApiOkResponse({ type: CardActionsResponse })
+  async cardActions(@Query() query: CardActionsQueryDto): Promise<CardActionsResponse> {
+    const sortedBy = query.sortBy ?? 'likes';
+    const report = await this.products.cardActions({
+      sortBy: sortedBy,
+      limit: query.limit ?? DEFAULT_PAGE_SIZE,
+    });
+
+    return { ...report, sortedBy };
   }
 }
 

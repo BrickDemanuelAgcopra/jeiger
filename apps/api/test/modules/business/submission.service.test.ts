@@ -53,6 +53,7 @@ import {
   FakeLocationService,
   FakeNotifications,
   FakeRbac,
+  OTHER_BUSINESS,
   OWNER,
   RESTAURANT,
   businessRow,
@@ -394,6 +395,128 @@ describe('add-a-business and the duplicate-detection engine', () => {
     expect(harness.rbac.grants).toEqual([
       { userId: CLAIMANT, role: 'business.owner', scopeId: decided.businessId },
     ]);
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * Duplicate suggestions — `BIZ-2`, feature map §8's review queue
+ * ---------------------------------------------------------------------------
+ */
+
+describe('duplicate suggestions for the console', () => {
+  const add = {
+    kind: 'add' as const,
+    name: "Joe's Bakery",
+    categoryIds: [RESTAURANT],
+    address: { line1: '1 High Street', country: 'GB' },
+    coordinates: SHOREDITCH,
+    contactEmail: 'new@example.com',
+  };
+
+  /** A submission plus two listings the candidate query would return for it. */
+  async function queued() {
+    const harness = build();
+    harness.store.put(businessRow({ id: BUSINESS, name: "Joe's Bakery", slug: 'joes-bakery' }));
+    harness.store.put(businessRow({ id: OTHER_BUSINESS, name: 'The Bakery', slug: 'the-bakery' }));
+    harness.store.duplicateRows = [
+      // A name-only match: same name, no pin on the existing row. Reaches
+      // review and never an automatic refusal, so the submission is queued.
+      { id: BUSINESS, name: "Joe's Bakery", coordinates: null, phone: null },
+      { id: OTHER_BUSINESS, name: 'The Bakery', coordinates: SHOREDITCH, phone: null },
+    ];
+
+    const { submission } = await harness.submissions.submit(add, CLAIMANT);
+    return { harness, submission };
+  }
+
+  it('scores every candidate the query returned, including the ones that do not match', async () => {
+    /*
+     * The distinct one is the point. `check` drops it — it is deciding whether
+     * to refuse — but a human approving this submission needs "we looked at
+     * these two and only one is close", and an empty list that might mean
+     * "nothing similar" or might mean "the query found nothing" is the one
+     * shape a review screen must not have.
+     */
+    const { harness, submission } = await queued();
+
+    const result = await harness.submissions.suggestionsFor(submission.id);
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items.map((row) => row.verdict)).toEqual(['review', 'distinct']);
+  });
+
+  it('sorts strongest first', async () => {
+    const { harness, submission } = await queued();
+
+    const result = await harness.submissions.suggestionsFor(submission.id);
+
+    expect(result.items[0]?.businessId).toBe(BUSINESS);
+    expect(result.items[0]?.score).toBeGreaterThan(result.items[1]?.score ?? 1);
+  });
+
+  it('carries the three signals, not only the score', async () => {
+    // "The names are identical and neither has a pin" is something an operator
+    // can act on. "0.66" on its own is not.
+    const { harness, submission } = await queued();
+
+    const result = await harness.submissions.suggestionsFor(submission.id);
+
+    expect(result.items[0]).toMatchObject({
+      name: "Joe's Bakery",
+      slug: 'joes-bakery',
+      nameSimilarity: 1,
+      distanceM: null,
+      phoneMatches: false,
+    });
+  });
+
+  it('marks the candidate the row recorded at intake, and reports it separately', async () => {
+    /*
+     * The list is recomputed at today's thresholds; `duplicate_of_id` was
+     * written once, at the thresholds in force then. Showing both is what lets
+     * somebody tell a rule change from a data change.
+     */
+    const { harness, submission } = await queued();
+
+    const result = await harness.submissions.suggestionsFor(submission.id);
+
+    expect(result.recordedDuplicateOfId).toBe(BUSINESS);
+    expect(result.items.find((row) => row.recordedAtIntake)?.businessId).toBe(BUSINESS);
+    expect(result.items.filter((row) => row.recordedAtIntake)).toHaveLength(1);
+  });
+
+  it('answers an empty list for a kind that already names a listing', async () => {
+    // A claim, a transfer, a relocation: the listing is already there, so
+    // "which listing is this a duplicate of" is a question with no content.
+    const harness = build();
+    seedUnclaimed(harness.store);
+    const { submission } = await harness.submissions.submit(claim, CLAIMANT);
+
+    const result = await harness.submissions.suggestionsFor(submission.id);
+
+    expect(result.items).toEqual([]);
+    expect(result.recordedDuplicateOfId).toBeNull();
+  });
+
+  it('drops a candidate whose listing has gone', async () => {
+    // The candidate query and the listing read are two statements. A row that
+    // vanished between them would otherwise be a dead link in a queue somebody
+    // is deciding from.
+    const { harness, submission } = await queued();
+    harness.store.businesses.delete(OTHER_BUSINESS);
+
+    const result = await harness.submissions.suggestionsFor(submission.id);
+
+    expect(result.items.map((row) => row.businessId)).toEqual([BUSINESS]);
+  });
+
+  it('refuses a submission id that does not exist', async () => {
+    const harness = build();
+
+    await expect(harness.submissions.suggestionsFor(BUSINESS)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
   });
 });
 

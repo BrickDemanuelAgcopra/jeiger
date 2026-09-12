@@ -17,6 +17,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -26,7 +27,13 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { MASONRY_WEIGHT_NAMES, MAX_PAGE_SIZE, PRODUCT_STATUSES } from '@jeiger/contracts';
+import {
+  CARD_ACTION_COLUMNS,
+  MASONRY_WEIGHT_NAMES,
+  MAX_PAGE_SIZE,
+  PRODUCT_STATUSES,
+  type CardActionColumn,
+} from '@jeiger/contracts';
 
 /** The five weights of PDD §7's formula. All five required when the object is present. */
 export class MasonryWeightsDto {
@@ -249,4 +256,81 @@ export class FeaturedProductsResponse {
   items!: FeaturedProductResponse[];
 
   @ApiProperty() total!: number;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Card actions — `HOME-6`, feature map §40 *Home Feed ├ Card Actions*
+ * ---------------------------------------------------------------------------
+ */
+
+export class CardActionsQueryDto {
+  @ApiProperty({
+    required: false,
+    enum: CARD_ACTION_COLUMNS,
+    default: 'likes',
+    description: 'Which counter orders the leaderboard.',
+  })
+  @IsOptional()
+  @IsIn(CARD_ACTION_COLUMNS)
+  sortBy?: CardActionColumn;
+
+  @ApiProperty({ required: false, minimum: 1, maximum: MAX_PAGE_SIZE })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_SIZE)
+  limit?: number;
+}
+
+export class CardActionTotalsResponse {
+  @ApiProperty() likes!: number;
+  @ApiProperty() wishlists!: number;
+  @ApiProperty() rates!: number;
+
+  @ApiProperty({
+    description:
+      'Structurally zero until P76: `POST /products/:id/actions` refuses `gift` by name rather ' +
+      'than logging it, because a counter for a gift nobody can pay for is a number that means ' +
+      'nothing. Carried so the console can say so.',
+  })
+  gifts!: number;
+
+  @ApiProperty() createEvents!: number;
+  @ApiProperty() shares!: number;
+  @ApiProperty() visits!: number;
+
+  @ApiProperty({ description: 'Products with a `product_stats` row — the roll-up has run.' })
+  products!: number;
+}
+
+export class CardActionProductResponse {
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty() businessName!: string;
+  @ApiProperty({ enum: PRODUCT_STATUSES }) status!: string;
+  @ApiProperty() featured!: boolean;
+  @ApiProperty() likes!: number;
+  @ApiProperty() wishlists!: number;
+  @ApiProperty() rates!: number;
+  @ApiProperty() gifts!: number;
+  @ApiProperty() createEvents!: number;
+  @ApiProperty() shares!: number;
+  @ApiProperty() visits!: number;
+
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'Null until the debounced roll-up has run: "zero" and "not yet counted" differ.',
+  })
+  lastAggregatedAt!: string | null;
+}
+
+export class CardActionsResponse {
+  @ApiProperty({ type: CardActionTotalsResponse }) totals!: CardActionTotalsResponse;
+  @ApiProperty({ enum: CARD_ACTION_COLUMNS }) sortedBy!: CardActionColumn;
+  @ApiProperty({ type: [CardActionProductResponse] }) items!: CardActionProductResponse[];
 }

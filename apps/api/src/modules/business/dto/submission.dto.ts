@@ -35,6 +35,7 @@ import {
 } from 'class-validator';
 import {
   BUSINESS_REPORT_KINDS,
+  BUSINESS_STATUSES,
   BUSINESS_REPORT_STATUSES,
   BUSINESS_SUBMISSION_KINDS,
   REBRAND_OUTCOMES,
@@ -161,6 +162,60 @@ export class SubmissionResponse {
   })
   emailVerifiedAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
+}
+
+/**
+ * One scored duplicate candidate, for the review queue (`BIZ-2`).
+ *
+ * Recomputed at the thresholds in force now rather than read back from the
+ * submission row — see `DuplicateDetectionService.suggestionsFor` — which is
+ * why `recordedAtIntake` exists: it is the one the row remembers, and an
+ * operator comparing the two is comparing a decision made then with the rule
+ * that applies today.
+ */
+export class DuplicateSuggestionResponse {
+  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty({ enum: BUSINESS_STATUSES }) status!: string;
+  @ApiProperty({ minimum: 0, maximum: 1 }) score!: number;
+  @ApiProperty({ enum: ['distinct', 'review', 'duplicate'] }) verdict!: string;
+
+  @ApiProperty({ minimum: 0, maximum: 1, description: 'Folded-name similarity, 0–1.' })
+  nameSimilarity!: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Metres between the pins; null when either side has none.',
+  })
+  distanceM!: number | null;
+
+  @ApiProperty({ description: 'A matching phone is decisive on its own — the score is 1.' })
+  phoneMatches!: boolean;
+
+  @ApiProperty({ description: 'True for the candidate recorded on the submission at intake.' })
+  recordedAtIntake!: boolean;
+}
+
+export class DuplicateSuggestionsResponse {
+  @ApiProperty({ type: [DuplicateSuggestionResponse] })
+  items!: DuplicateSuggestionResponse[];
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'What the row recorded at intake, or null if nothing reached review then.',
+  })
+  recordedDuplicateOfId!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The score recorded at intake, which the thresholds may since have changed.',
+  })
+  recordedScore!: number | null;
 }
 
 export class SubmissionPageResponse {

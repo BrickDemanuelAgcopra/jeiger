@@ -47,7 +47,12 @@
  * tables for.
  */
 
-import type { StockStatus } from '@jeiger/contracts';
+import type {
+  CardActionColumn,
+  CardActionProduct,
+  CardActionTotals,
+  StockStatus,
+} from '@jeiger/contracts';
 
 export const PRODUCT_FEED = Symbol.for('jeiger:products:feed');
 
@@ -141,6 +146,20 @@ export interface FeaturedProductRow {
   readonly createdAt: Date;
 }
 
+/**
+ * What the §40 *Card Actions* console narrows by (`HOME-6`).
+ *
+ * No status filter and no business filter: the screen's question is
+ * platform-wide ("how much is the masonry being used, and for what"), and a
+ * filtered total would be a number an operator could mistake for the whole.
+ * The only choice is which counter orders the leaderboard.
+ */
+export interface CardActionQuery {
+  /** Which of the seven counters the leaderboard is ordered by. */
+  readonly sortBy: CardActionColumn;
+  readonly limit: number;
+}
+
 export interface ProductFeedPort {
   /**
    * The pool: eligible products with their ranking signals, newest first.
@@ -187,4 +206,28 @@ export interface ProductFeedPort {
    * screen rather than being filtered out of it. ADR-027 §1, ADR-030.
    */
   featured(query: FeaturedProductQuery): Promise<{ items: FeaturedProductRow[]; total: number }>;
+
+  /**
+   * `HOME-6`'s seven counters — summed, and the products that carry the most —
+   * for feature map §40's *Home Feed ├ Card Actions*.
+   *
+   * Here rather than in `modules/feed` because `product_stats` is this module's
+   * table, and here rather than through `ProductService.statsFor` because that
+   * answers one product at a time: a console that called it per row would be a
+   * query per card for a screen that is entirely about the aggregate.
+   *
+   * **The totals are over every product with a `product_stats` row**, whatever
+   * its status. A like on a product that has since been archived still
+   * happened, and a total that quietly excluded it would not reconcile with
+   * `feed_impressions` or with anything else. The leaderboard carries each
+   * row's `status` so the screen can say which of its entries are no longer
+   * live.
+   *
+   * `lastAggregatedAt` travels for the same reason `FeaturedProductRow.status`
+   * does: the counters are a debounced roll-up, so "zero" and "the job has not
+   * run yet" are different facts and only one of them is about the product.
+   */
+  cardActions(
+    query: CardActionQuery,
+  ): Promise<{ totals: CardActionTotals; items: CardActionProduct[] }>;
 }

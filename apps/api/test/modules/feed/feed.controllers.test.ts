@@ -27,6 +27,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { AdminFeedController } from '../../../src/modules/feed/admin-feed.controller.js';
 import {
+  CardActionsQueryDto,
   FeaturedProductsQueryDto,
   UpdateFeedRulesDto,
 } from '../../../src/modules/feed/dto/admin-feed.dto.js';
@@ -37,7 +38,7 @@ import { FeedDisabledError } from '../../../src/modules/feed/masonry.service.js'
 import { ADMIN_ONLY_KEY, PERMISSIONS_KEY } from '../../../src/modules/config/rbac/roles.guard.js';
 import { IS_PUBLIC_KEY } from '../../../src/common/decorators/public.decorator.js';
 import { fakeConfig } from '../business/support/fakes.js';
-import { FakeProductFeed } from './support/feed-fakes.js';
+import { cardActionRow, FakeProductFeed } from './support/feed-fakes.js';
 
 const PRINCIPAL = { id: 'aaaaaaaa-0000-4000-8000-000000000001' } as never;
 
@@ -201,6 +202,7 @@ describe('AdminFeedController', () => {
       AdminFeedController.prototype.rulesFor,
       AdminFeedController.prototype.updateRules,
       AdminFeedController.prototype.featuredProducts,
+      AdminFeedController.prototype.cardActions,
     ]) {
       expect(Reflect.getMetadata(PERMISSIONS_KEY, handler)).toHaveLength(1);
     }
@@ -216,6 +218,9 @@ describe('AdminFeedController', () => {
     expect(
       Reflect.getMetadata(PERMISSIONS_KEY, AdminFeedController.prototype.featuredProducts),
     ).toEqual(['permission.feed.read']);
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, AdminFeedController.prototype.cardActions)).toEqual(
+      ['permission.feed.read'],
+    );
   });
 
   it('resolves all nine rules through the same service the feed reads', async () => {
@@ -296,7 +301,13 @@ describe('AdminFeedController', () => {
      */
     const handlers = Object.getOwnPropertyNames(AdminFeedController.prototype);
 
-    expect(handlers).toEqual(['constructor', 'rulesFor', 'updateRules', 'featuredProducts']);
+    expect(handlers).toEqual([
+      'constructor',
+      'rulesFor',
+      'updateRules',
+      'featuredProducts',
+      'cardActions',
+    ]);
     expect(
       Reflect.getMetadata(METHOD_METADATA, AdminFeedController.prototype.featuredProducts),
     ).toBe(0);
@@ -333,6 +344,87 @@ describe('AdminFeedController', () => {
 
       expect(await validate(dto)).toEqual([]);
       await expect(subject.featuredProducts(dto)).resolves.toEqual({ items: [], total: 0 });
+    });
+  });
+
+  /*
+   * ------------------------------------------------- card actions (`HOME-6`)
+   */
+
+  describe('card actions', () => {
+    it('sorts by likes when the query names nothing, and says which column it used', async () => {
+      const { subject, products } = adminConsole();
+      products.cardActionRows = [
+        cardActionRow(1, { likes: 2, visits: 90 }),
+        cardActionRow(2, { likes: 40, visits: 1 }),
+      ];
+
+      const report = await subject.cardActions({});
+
+      // `sortedBy` is echoed rather than left to the caller's assumption: a
+      // screen that displayed "top by likes" over a list ordered by something
+      // else would be a caption that lies.
+      expect(report.sortedBy).toBe('likes');
+      expect(report.items.map((row) => row.likes)).toEqual([40, 2]);
+    });
+
+    it('orders by the counter the query names', async () => {
+      const { subject, products } = adminConsole();
+      products.cardActionRows = [
+        cardActionRow(1, { likes: 2, visits: 90 }),
+        cardActionRow(2, { likes: 40, visits: 1 }),
+      ];
+
+      const report = await subject.cardActions({ sortBy: 'visits' });
+
+      expect(report.sortedBy).toBe('visits');
+      expect(report.items.map((row) => row.visits)).toEqual([90, 1]);
+    });
+
+    it('carries every one of the seven counters in the totals', async () => {
+      // A field dropped between the port and the response would show as a
+      // permanently-zero counter, which reads as "nobody uses this" rather than
+      // as a bug. Asserting the whole object is what catches that.
+      const { subject, products } = adminConsole();
+      products.cardActionRows = [
+        cardActionRow(1, { likes: 3, wishlists: 2, rates: 1, shares: 5, visits: 8 }),
+        cardActionRow(2, { likes: 4, createEvents: 6 }),
+      ];
+
+      const { totals } = await subject.cardActions({});
+
+      expect(totals).toEqual({
+        likes: 7,
+        wishlists: 2,
+        rates: 1,
+        gifts: 0,
+        createEvents: 6,
+        shares: 5,
+        visits: 8,
+        products: 2,
+      });
+    });
+
+    it('accepts only a catalogued counter as a sort column', async () => {
+      // `sortBy` reaches an `ORDER BY`, which cannot be a bind parameter — so
+      // the DTO is the first of the two guards and the source's lookup table is
+      // the second.
+      const bad = plainToInstance(CardActionsQueryDto, { sortBy: 'name' });
+      expect((await validate(bad)).map((error) => error.property)).toEqual(['sortBy']);
+
+      const good = plainToInstance(CardActionsQueryDto, { sortBy: 'wishlists', limit: 10 });
+      expect(await validate(good)).toEqual([]);
+    });
+
+    it('answers zeros rather than nothing when no roll-up has run', async () => {
+      // An empty platform is the normal state of a fresh deployment, and a
+      // console that rendered an error there would send somebody to Slack.
+      const { subject } = adminConsole();
+
+      const report = await subject.cardActions({});
+
+      expect(report.items).toEqual([]);
+      expect(report.totals.products).toBe(0);
     });
   });
 });
