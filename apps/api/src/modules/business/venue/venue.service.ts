@@ -44,6 +44,8 @@
  */
 
 import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import {
   VenueCapabilityWriteSchema,
   type ConfigContext,
@@ -54,9 +56,11 @@ import {
   type VenueSearchQuery,
 } from '@jeiger/contracts';
 
+import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { ModeEligibilityRegistry } from '../../entitlement/mode/mode-eligibility.registry.js';
 import { BusinessBadgeService } from '../badges/business-badge.service.js';
+import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
 import { BusinessEvents } from '../business.events.js';
 import { BusinessStore } from '../business.store.js';
 import type { BusinessRow } from '../entities/business.entity.js';
@@ -78,12 +82,14 @@ export class VenueRejectedError extends Error {
 @Injectable()
 export class VenueService {
   constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly store: BusinessStore,
     private readonly businesses: BusinessService,
     private readonly modes: ModeEligibilityRegistry,
     private readonly badges: BusinessBadgeService,
     private readonly config: ConfigStore,
     private readonly events: BusinessEvents,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -116,18 +122,48 @@ export class VenueService {
       );
     }
 
-    const updated = await this.store.update(businessId, {
-      venueCapable: parsed.data.venueCapable,
-      // Turning the capability off clears the three fields that only mean
-      // something while it is on, rather than leaving a stale price list that
-      // reappears the next time somebody ticks the box.
-      venueCapacity: parsed.data.venueCapable ? capacity : null,
-      venuePricing: parsed.data.venueCapable
-        ? ((parsed.data.venuePricing ?? null) as VenuePricing | null)
-        : null,
-      venueAvailability: parsed.data.venueCapable
-        ? ((parsed.data.venueAvailability ?? null) as VenueAvailability | null)
-        : null,
+    const updated = await this.dataSource.transaction(async (manager) => {
+      const saved = await this.store.update(
+        businessId,
+        {
+          venueCapable: parsed.data.venueCapable,
+          // Turning the capability off clears the three fields that only mean
+          // something while it is on, rather than leaving a stale price list that
+          // reappears the next time somebody ticks the box.
+          venueCapacity: parsed.data.venueCapable ? capacity : null,
+          venuePricing: parsed.data.venueCapable
+            ? ((parsed.data.venuePricing ?? null) as VenuePricing | null)
+            : null,
+          venueAvailability: parsed.data.venueCapable
+            ? ((parsed.data.venueAvailability ?? null) as VenueAvailability | null)
+            : null,
+        },
+        manager,
+      );
+
+      /*
+       * `BIZ-4` is the capability a venue search resolves on, so a listing that
+       * stopped appearing in event forms is a question somebody will ask. The
+       * activity log answers it with who ticked the box and when — inside the
+       * transaction that ticked it, per CLAUDE.md.
+       */
+      if (saved !== undefined) {
+        await this.audit.record(
+          {
+            actorId,
+            action: BUSINESS_AUDIT_ACTIONS.venueSet,
+            entityType: BUSINESS_ENTITY_TYPES.business,
+            entityId: businessId,
+            before: {
+              venueCapable: existing.venueCapable,
+              venueCapacity: existing.venueCapacity,
+            },
+            after: { venueCapable: saved.venueCapable, venueCapacity: saved.venueCapacity },
+          },
+          manager,
+        );
+      }
+      return saved;
     });
     if (updated === undefined) throw new VenueRejectedError('not_found', 'No such business.');
 

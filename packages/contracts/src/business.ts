@@ -1113,3 +1113,71 @@ export const VenueResultSchema = z
   })
   .strict();
 export type VenueResult = z.infer<typeof VenueResultSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * The dashboard's own reads — `CFG-2`, feature map §7, §38
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * One row of `GET /me/businesses` — a listing the caller works at.
+ *
+ * ## Why this could not be answered by anything that already existed
+ *
+ * `GET /me/roles` **flattens scope on purpose**: it answers "what may this
+ * account do at all", and `permissionsForGrants` has already applied each
+ * grant's own scope by the time it returns. That is the right answer for a
+ * console whose every screen is platform-wide, and the wrong one for a
+ * dashboard whose first question is *which* listing — a Manager at three
+ * locations and a Billing Only member at a fourth get one undifferentiated
+ * permission list, which cannot draw a location switcher.
+ *
+ * `BusinessStore.businessesOwnedBy` cannot either: it reads `owner_user_id`,
+ * so it knows the owner and none of the seven other business roles.
+ *
+ * ## `permissions` is per business, and that is the point
+ *
+ * The dashboard renders a control by asking for a permission **at this
+ * listing**, never by naming a role — the same rule `apps/admin` follows and
+ * the same rule CLAUDE.md states for plans. `roles` is here for the header
+ * badge and for a support screenshot, not for a branch.
+ *
+ * Scope is still re-asked at the API on every call: `RbacService.can(userId,
+ * permission, scopeId)` is the authorisation, and a client's opinion about
+ * scope is not one.
+ */
+export const MyBusinessSchema = z
+  .object({
+    id: IdSchema,
+    slug: z.string(),
+    name: z.string(),
+    status: BusinessStatusSchema,
+    /** Enough of the address to tell two locations of one chain apart. */
+    locality: z.string().nullable(),
+    region: z.string().nullable(),
+    country: CountryCodeSchema.nullable(),
+    venueCapable: z.boolean(),
+    claimedAt: IsoDateTimeSchema.nullable(),
+    verifiedAt: IsoDateTimeSchema.nullable(),
+    licenseVerifiedAt: IsoDateTimeSchema.nullable(),
+    /** Business-scoped role keys held **at this listing**. */
+    roles: z.array(z.string()),
+    /** What those roles confer **here**. The dashboard gates on these. */
+    permissions: z.array(z.string()),
+    /**
+     * True when the caller is `businesses.owner_user_id`.
+     *
+     * Separate from holding `business.owner`, because the two can differ: a
+     * claim grants the role and sets the column in one transaction, but an
+     * ownership transfer moves the column while the outgoing owner's grant is
+     * revoked afterwards, and a dashboard that conflated them would show the
+     * wrong person as the owner for as long as that takes.
+     */
+    isOwner: z.boolean(),
+  })
+  .strict();
+export type MyBusiness = z.infer<typeof MyBusinessSchema>;
+
+export const MyBusinessesSchema = z.object({ items: z.array(MyBusinessSchema) }).strict();
+export type MyBusinesses = z.infer<typeof MyBusinessesSchema>;

@@ -336,6 +336,65 @@ describe('renaming and status', () => {
     expect(record?.before).toMatchObject({ website: null });
     expect(record?.after).toMatchObject({ website: 'https://example.com' });
   });
+
+  /*
+   * `TASK-033`. Until the business dashboard existed, only *admin* paths
+   * audited — so the activity log a business reads would have shown every
+   * change except the ones the business made. These four are that gap closed.
+   */
+  it('audits the business’s own edit, not only an administrator’s', async () => {
+    const { businesses, store, audit } = build();
+    store.put(businessRow({ id: BUSINESS }));
+
+    await businesses.update(BUSINESS, { website: 'https://example.com' }, OWNER);
+
+    const record = audit.records.find(
+      (entry) => entry.action === BUSINESS_AUDIT_ACTIONS.listingUpdate,
+    );
+    expect(record?.after).toMatchObject({ website: 'https://example.com' });
+  });
+
+  it('records one row for an administrator’s edit, not two', async () => {
+    const { businesses, store, audit } = build();
+    store.put(businessRow({ id: BUSINESS }));
+
+    await businesses.updateAsAdmin(BUSINESS, { website: 'https://example.com' }, ADMIN);
+
+    expect(
+      audit.records.filter((entry) => entry.action === BUSINESS_AUDIT_ACTIONS.listingUpdate),
+    ).toHaveLength(1);
+  });
+
+  it('audits a category change with both sides', async () => {
+    const { businesses, store, audit } = build();
+    store.put(businessRow({ id: BUSINESS }));
+
+    await businesses.setCategories(BUSINESS, [RESTAURANT], RESTAURANT, OWNER);
+
+    const record = audit.records.find(
+      (entry) => entry.action === BUSINESS_AUDIT_ACTIONS.categoriesSet,
+    );
+    expect(record?.before).toEqual({ categories: [] });
+    expect(record?.after).toEqual({
+      categories: [{ categoryId: RESTAURANT, isPrimary: true }],
+    });
+  });
+
+  it('audits an attribute answer and its removal', async () => {
+    const { businesses, store, audit } = build();
+    store.put(businessRow({ id: BUSINESS }));
+
+    await businesses.putAttribute(BUSINESS, ATTRIBUTE, ['option-cash'], OWNER);
+    await businesses.removeAttribute(BUSINESS, ATTRIBUTE, OWNER);
+
+    expect(audit.records.map((entry) => entry.action)).toEqual([
+      BUSINESS_AUDIT_ACTIONS.attributeSet,
+      BUSINESS_AUDIT_ACTIONS.attributeRemove,
+    ]);
+    expect(audit.records[0]?.before).toBeNull();
+    expect(audit.records[0]?.after).toEqual({ attributeId: ATTRIBUTE, value: ['option-cash'] });
+    expect(audit.records[1]?.after).toBeNull();
+  });
 });
 
 describe('lookup', () => {

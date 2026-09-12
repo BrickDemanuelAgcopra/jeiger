@@ -66,12 +66,14 @@ function build() {
     events,
   );
   const venues = new VenueService(
+    fakeDataSource(),
     store as never,
-    businesses,
+    businesses as never,
     new FakeModeRegistry() as never,
     new BusinessBadgeService(config),
     config,
     events,
+    new FakeAudit() as never,
   );
 
   const controller = new BusinessesController(

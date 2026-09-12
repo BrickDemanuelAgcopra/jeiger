@@ -248,6 +248,28 @@ export class BusinessService {
       if (patch.coordinates !== undefined) {
         await this.store.setCoordinates(businessId, patch.coordinates ?? null, manager);
       }
+
+      /*
+       * Recorded here rather than by the caller, so the row is written whoever
+       * made the edit — a team member through the dashboard or an
+       * administrator through `updateAsAdmin`. The previous arrangement audited
+       * only the admin path, which meant the business activity log
+       * `TASK-033` renders would have shown every change except the ones the
+       * business itself made.
+       */
+      if (saved !== undefined) {
+        await this.audit.record(
+          {
+            actorId,
+            action: BUSINESS_AUDIT_ACTIONS.listingUpdate,
+            entityType: BUSINESS_ENTITY_TYPES.business,
+            entityId: businessId,
+            before: projectForAudit(existing),
+            after: projectForAudit(saved),
+          },
+          manager,
+        );
+      }
       return saved;
     });
 
@@ -306,25 +328,20 @@ export class BusinessService {
     return updated;
   }
 
-  /** An administrator editing somebody else's listing — the same patch, audited. */
+  /**
+   * An administrator editing somebody else's listing — the same patch.
+   *
+   * It no longer records the audit row itself: `update` does that inside the
+   * transaction that makes the change, which is what CLAUDE.md asks for and
+   * what a record written afterwards could never guarantee. Keeping both would
+   * have put two rows in the log for one admin edit.
+   */
   async updateAsAdmin(
     businessId: string,
     patch: Omit<BusinessWrite, 'name'>,
     actorId: string,
   ): Promise<BusinessRow> {
-    const before = await this.get(businessId);
-    const updated = await this.update(businessId, patch, actorId);
-
-    await this.audit.record({
-      actorId,
-      action: BUSINESS_AUDIT_ACTIONS.listingUpdate,
-      entityType: BUSINESS_ENTITY_TYPES.business,
-      entityId: businessId,
-      before: projectForAudit(before),
-      after: projectForAudit(updated),
-    });
-
-    return updated;
+    return this.update(businessId, patch, actorId);
   }
 
   /*
@@ -348,7 +365,30 @@ export class BusinessService {
     }
 
     const resolved = await this.resolveCategories(categoryIds, context, primaryCategoryId);
-    await this.store.setCategories(businessId, resolved);
+    const before = await this.store.categoriesOf(businessId);
+
+    await this.dataSource.transaction(async (manager) => {
+      await this.store.setCategories(businessId, resolved, manager);
+      await this.recordChange(
+        manager,
+        actorId,
+        BUSINESS_AUDIT_ACTIONS.categoriesSet,
+        businessId,
+        {
+          categories: before.map((row) => ({
+            categoryId: row.categoryId,
+            isPrimary: row.isPrimary,
+          })),
+        },
+        {
+          categories: resolved.map((row) => ({
+            categoryId: row.categoryId,
+            isPrimary: row.isPrimary,
+          })),
+        },
+      );
+    });
+
     await this.events.updated({ businessId, change: 'categories', actorId });
   }
 
@@ -398,7 +438,22 @@ export class BusinessService {
       );
     }
 
-    await this.store.putAttribute(businessId, attributeId, value);
+    const previous = (await this.store.attributesOf(businessId)).find(
+      (row) => row.attributeId === attributeId,
+    );
+
+    await this.dataSource.transaction(async (manager) => {
+      await this.store.putAttribute(businessId, attributeId, value, manager);
+      await this.recordChange(
+        manager,
+        actorId,
+        BUSINESS_AUDIT_ACTIONS.attributeSet,
+        businessId,
+        previous === undefined ? null : { attributeId, value: previous.value },
+        { attributeId, value },
+      );
+    });
+
     await this.events.updated({ businessId, change: 'attributes', actorId });
   }
 
@@ -407,7 +462,25 @@ export class BusinessService {
     attributeId: string,
     actorId: string | null,
   ): Promise<void> {
-    const removed = await this.store.deleteAttribute(businessId, attributeId);
+    const previous = (await this.store.attributesOf(businessId)).find(
+      (row) => row.attributeId === attributeId,
+    );
+
+    const removed = await this.dataSource.transaction(async (manager) => {
+      const gone = await this.store.deleteAttribute(businessId, attributeId, manager);
+      if (gone) {
+        await this.recordChange(
+          manager,
+          actorId,
+          BUSINESS_AUDIT_ACTIONS.attributeRemove,
+          businessId,
+          previous === undefined ? null : { attributeId, value: previous.value },
+          null,
+        );
+      }
+      return gone;
+    });
+
     if (!removed) {
       throw new BusinessRejectedError('unknown_attribute', 'That attribute is not answered.');
     }
@@ -448,7 +521,19 @@ export class BusinessService {
     }
 
     const unique = [...new Set(highlights)];
-    await this.store.update(businessId, { highlights: unique });
+
+    await this.dataSource.transaction(async (manager) => {
+      await this.store.update(businessId, { highlights: unique }, manager);
+      await this.recordChange(
+        manager,
+        actorId,
+        BUSINESS_AUDIT_ACTIONS.highlightsSet,
+        businessId,
+        { highlights: existing.highlights },
+        { highlights: unique },
+      );
+    });
+
     await this.events.updated({ businessId, change: 'highlights', actorId });
     return unique;
   }
@@ -465,6 +550,38 @@ export class BusinessService {
    * `region` scope in the catalogue means. Resolved from the `locations` row
    * through `LocationService`, never from a caller-supplied field.
    */
+  /**
+   * One `admin_audit` row for a listing change, inside the caller's
+   * transaction.
+   *
+   * A thin wrapper rather than a call at each site because every one of them
+   * writes the same three fields — the entity is always this listing, so what
+   * varies is the verb and the two states. `manager` is required rather than
+   * optional: an audit row that could commit while its change rolled back is
+   * exactly what CLAUDE.md's "inside its own transaction" rules out, and making
+   * it optional is how that happens by accident.
+   */
+  private async recordChange(
+    manager: EntityManager,
+    actorId: string | null,
+    action: string,
+    businessId: string,
+    before: unknown,
+    after: unknown,
+  ): Promise<void> {
+    await this.audit.record(
+      {
+        actorId,
+        action,
+        entityType: BUSINESS_ENTITY_TYPES.business,
+        entityId: businessId,
+        before,
+        after,
+      },
+      manager,
+    );
+  }
+
   async configContext(locationId: string | null): Promise<ConfigContext> {
     if (locationId === null) return {};
     try {

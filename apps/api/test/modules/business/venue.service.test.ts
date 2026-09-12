@@ -62,16 +62,19 @@ function build(ineligible: string[] = [], configOverrides: Record<string, unknow
     events,
   );
 
+  const audit = new FakeAudit();
   const venues = new VenueService(
+    fakeDataSource(),
     store as never,
-    businesses,
+    businesses as never,
     modes as never,
     new BusinessBadgeService(config),
     config,
     events,
+    audit as never,
   );
 
-  return { store, bus, modes, businesses, venues };
+  return { store, bus, modes, businesses, venues, audit };
 }
 
 /** Two venue-capable listings, one a restaurant and one a dentist. */
@@ -294,5 +297,47 @@ describe('the venue block', () => {
 
     await venues.setCapability(BUSINESS, { venueCapable: true, venueCapacity: 40 }, OWNER);
     expect(modes.asked).toHaveLength(0);
+  });
+});
+
+/**
+ * `BIZ-4` is the flag a venue search resolves on, so "why did we stop appearing
+ * in event forms?" is a question somebody asks — and the activity log is what
+ * answers it (`TASK-033`).
+ */
+describe('the venue activity trail', () => {
+  it('records who ticked the box and what it moved from', async () => {
+    const { venues, store, audit } = build();
+    store.put(businessRow({ id: RESTAURANT, status: 'published', venueCapable: false }));
+
+    await venues.setCapability(
+      RESTAURANT,
+      { venueCapable: true, venueCapacity: 40 } as never,
+      OWNER,
+    );
+
+    expect(audit.records).toContainEqual({
+      action: 'business.venue.set',
+      entityId: RESTAURANT,
+      before: { venueCapable: false, venueCapacity: null },
+      after: { venueCapable: true, venueCapacity: 40 },
+    });
+  });
+
+  it('records the reverse too — coming out of the pool is the surprising one', async () => {
+    const { venues, store, audit } = build();
+    store.put(
+      businessRow({
+        id: RESTAURANT,
+        status: 'published',
+        venueCapable: true,
+        venueCapacity: 40,
+      }),
+    );
+
+    await venues.setCapability(RESTAURANT, { venueCapable: false } as never, OWNER);
+
+    const record = audit.records.find((entry) => entry.action === 'business.venue.set');
+    expect(record?.after).toEqual({ venueCapable: false, venueCapacity: null });
   });
 });

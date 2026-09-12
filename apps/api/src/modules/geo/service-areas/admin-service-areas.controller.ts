@@ -1,16 +1,17 @@
 /**
  * `/api/v1/admin/service-areas` — feature map §4's "Service areas" (`GEO-2`).
  *
- * The administrative surface only. The **business-facing** one — an owner
- * drawing their own delivery radius in the dashboard — belongs to P19, which is
- * where `businesses` and the business-scoped permissions arrive; until then
- * there is no owner to scope a route to, and inventing one would be inventing
- * the module.
+ * The administrative surface. The business-facing one is
+ * `business-service-areas.controller.ts` next door — P33's dashboard route,
+ * scoped to `permission.business.edit` at a `businessId`. (This header used to
+ * say P19 would build it; P19 built `businesses` and the permission and left
+ * the route, which is why the dashboard's listing editor is where it landed.)
  *
- * `ownerType` and `ownerId` are therefore body and query fields rather than a
- * scoped path, and `@RequiresPermission('permission.location.edit')` is
- * unscoped internal. When P19 adds the dashboard route it will carry
- * `{ scopeParam: 'businessId' }` and this one stays as the platform-side view.
+ * The two differ in what they can say. Here `ownerType` and `ownerId` are body
+ * and query fields and a listing may hold several areas, because the platform
+ * view is over every owner; there the owner comes from the path and there is
+ * exactly one area, because feature map §7 writes "service area" singular and a
+ * listing editor has one control for it.
  */
 
 import {

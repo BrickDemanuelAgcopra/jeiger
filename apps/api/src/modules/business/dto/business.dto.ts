@@ -426,3 +426,36 @@ export class BusinessPageResponse {
   @ApiProperty({ type: [BusinessResponse] }) items!: BusinessResponse[];
   @ApiProperty() total!: number;
 }
+
+/** One row of `GET /me/businesses` — see `MeBusinessesController`. */
+export class MyBusinessResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: BUSINESS_STATUSES }) status!: string;
+  @ApiProperty({ nullable: true }) locality!: string | null;
+  @ApiProperty({ nullable: true }) region!: string | null;
+  @ApiProperty({ nullable: true, example: 'GB' }) country!: string | null;
+  @ApiProperty() venueCapable!: boolean;
+  @ApiProperty({ format: 'date-time', nullable: true }) claimedAt!: string | null;
+  @ApiProperty({ format: 'date-time', nullable: true }) verifiedAt!: string | null;
+  @ApiProperty({ format: 'date-time', nullable: true }) licenseVerifiedAt!: string | null;
+  @ApiProperty({
+    type: [String],
+    description: 'Business-scoped role keys held **at this listing**.',
+  })
+  roles!: string[];
+  @ApiProperty({
+    type: [String],
+    description:
+      'What those roles confer here. The dashboard draws a control by asking for one of ' +
+      'these and never by naming a role.',
+  })
+  permissions!: string[];
+  @ApiProperty({ description: '`businesses.owner_user_id` is this account.' })
+  isOwner!: boolean;
+}
+
+export class MyBusinessesResponse {
+  @ApiProperty({ type: [MyBusinessResponse] }) items!: MyBusinessResponse[];
+}

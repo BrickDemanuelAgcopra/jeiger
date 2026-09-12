@@ -113,6 +113,32 @@ export class AuditService {
     if (query.entityId !== undefined) {
       builder.andWhere('audit.entity_id = :entityId', { entityId: query.entityId });
     }
+    if (query.entityRefs !== undefined) {
+      /*
+       * A row-value `IN`, which is what makes this use `(entity_type,
+       * entity_id, at)` rather than scan: the tuple is the index's own prefix.
+       *
+       * An empty list is `1 = 0` rather than an omitted clause. "These things,
+       * and there are none of them" must answer nothing; dropping the filter
+       * would answer *every* row in the table, which for a business-scoped read
+       * is the whole platform's audit log handed to a shop owner.
+       */
+      if (query.entityRefs.length === 0) {
+        builder.andWhere('1 = 0');
+      } else {
+        builder.andWhere(
+          `(audit.entity_type, audit.entity_id) IN (${query.entityRefs
+            .map((_, index) => `(:refType${index}, :refId${index})`)
+            .join(', ')})`,
+          Object.fromEntries(
+            query.entityRefs.flatMap((ref, index) => [
+              [`refType${index}`, ref.entityType],
+              [`refId${index}`, ref.entityId],
+            ]),
+          ),
+        );
+      }
+    }
     if (query.actorId !== undefined) {
       builder.andWhere('audit.actor_id = :actorId', { actorId: query.actorId });
     }
@@ -141,10 +167,27 @@ export class AuditService {
   }
 }
 
+/** One `(entity_type, entity_id)` pair — the composite index's own key. */
+export interface AuditEntityRef {
+  readonly entityType: string;
+  readonly entityId: string;
+}
+
 /** What the console may ask for. Every field optional; every filter indexed. */
 export interface AuditQuery {
   readonly entityType?: string | undefined;
   readonly entityId?: string | undefined;
+  /**
+   * Several entities at once, as `(type, id)` pairs.
+   *
+   * The business dashboard's activity log (`TASK-033`) is the caller: "what has
+   * happened to this listing" spans the `businesses` row *and* the products,
+   * submissions, verifications, closures and role grants hanging off it, which
+   * is six entity types and not one. `entityType` + `entityId` stays for the
+   * single-entity case the admin console uses; the two compose with `AND`, so
+   * passing both narrows rather than widens.
+   */
+  readonly entityRefs?: readonly AuditEntityRef[] | undefined;
   readonly actorId?: string | undefined;
   readonly action?: string | undefined;
   readonly cursor?: string | undefined;

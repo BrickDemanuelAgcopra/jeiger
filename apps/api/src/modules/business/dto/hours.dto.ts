@@ -126,6 +126,17 @@ export class RequestClosureDto {
   reason?: string | null;
 }
 
+/** `/businesses/:businessId/closures/:closureId/...` — both ids, both uuids. */
+export class ClosureParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  businessId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  closureId!: string;
+}
+
 export class DecideClosureDto {
   @ApiProperty({
     enum: ['approved', 'rejected', 'reopened'],
@@ -227,6 +238,15 @@ export class ClosureResponse {
   @ApiProperty({ enum: CLOSURE_REQUEST_STATUSES }) status!: string;
   @ApiProperty({ format: 'uuid', nullable: true }) requestedBy!: string | null;
   @ApiProperty({ format: 'uuid', nullable: true }) decidedBy!: string | null;
+  @ApiPropertyOptional({
+    format: 'date-time',
+    nullable: true,
+    description:
+      'When the business asked for this closure to be lifted (feature map §7). Null when ' +
+      'nobody has. The closure stays `approved` — and the listing stays shut — until an ' +
+      'operator decides `reopened`.',
+  })
+  reopenRequestedAt?: string | null;
   @ApiProperty({ format: 'date-time', nullable: true }) decidedAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }

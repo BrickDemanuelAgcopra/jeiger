@@ -63,10 +63,12 @@ import {
   type ProductWrite,
 } from '@jeiger/contracts';
 
+import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import { BusinessService } from '../listing/business.service.js';
 import { PRODUCT_OWNER_TYPE } from './product-media-owner.contributor.js';
+import { PRODUCT_AUDIT_ACTIONS, PRODUCT_ENTITY_TYPES } from './product.constants.js';
 import { ProductEvents } from './product.events.js';
 import { ProductStore, type ProductListFilter } from './product.store.js';
 import type { ProductRow } from './entities/product.entity.js';
@@ -103,7 +105,38 @@ export class ProductService {
     private readonly businesses: BusinessService,
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
     private readonly events: ProductEvents,
+    private readonly audit: AuditService,
   ) {}
+
+  /**
+   * One `admin_audit` row for a product change, inside the caller's
+   * transaction.
+   *
+   * `businessId` rides along in `after` on every row so the dashboard's
+   * activity log can be read two ways — by product, and by the listing the
+   * product belongs to — without a join back to `products` for a row whose
+   * product may since have been archived.
+   */
+  private async recordChange(
+    manager: EntityManager,
+    actorId: string | null,
+    action: string,
+    product: ProductRow,
+    before: Record<string, unknown> | null,
+    after: Record<string, unknown>,
+  ): Promise<void> {
+    await this.audit.record(
+      {
+        actorId,
+        action,
+        entityType: PRODUCT_ENTITY_TYPES.product,
+        entityId: product.id,
+        before,
+        after: { ...after, businessId: product.businessId },
+      },
+      manager,
+    );
+  }
 
   /*
    * -------------------------------------------------------------------- reads
@@ -201,12 +234,23 @@ export class ProductService {
       // Images are set after insert, because the ownership check needs the id
       // the row was just given: a media item is owned by `('product', id)`, and
       // there is no id to own it before the insert.
-      if (input.images !== undefined && input.images.length > 0) {
-        await this.assertImagesOwned(row.id, input.images);
-        const withImages = await this.store.update(row.id, { images: [...input.images] }, manager);
-        return withImages ?? row;
-      }
-      return row;
+      const saved =
+        input.images !== undefined && input.images.length > 0
+          ? await (async () => {
+              await this.assertImagesOwned(row.id, input.images ?? []);
+              return (
+                (await this.store.update(row.id, { images: [...(input.images ?? [])] }, manager)) ??
+                row
+              );
+            })()
+          : row;
+
+      await this.recordChange(manager, actorId, PRODUCT_AUDIT_ACTIONS.create, saved, null, {
+        businessId,
+        name: saved.name,
+        status: saved.status,
+      });
+      return saved;
     });
 
     await this.events.updated({
@@ -271,7 +315,20 @@ export class ProductService {
       if (status !== 'active') row.featured = false;
     }
 
-    const updated = await this.store.update(productId, row);
+    const updated = await this.dataSource.transaction(async (manager) => {
+      const saved = await this.store.update(productId, row, manager);
+      if (saved !== undefined) {
+        await this.recordChange(
+          manager,
+          actorId,
+          PRODUCT_AUDIT_ACTIONS.update,
+          saved,
+          projectForAudit(existing),
+          projectForAudit(saved),
+        );
+      }
+      return saved;
+    });
     if (updated === undefined) throw new ProductRejectedError('not_found', 'No such product.');
 
     await this.events.updated({
@@ -323,7 +380,18 @@ export class ProductService {
           );
         }
       }
-      return this.store.update(productId, { featured }, manager);
+      const saved = await this.store.update(productId, { featured }, manager);
+      if (saved !== undefined) {
+        await this.recordChange(
+          manager,
+          actorId,
+          PRODUCT_AUDIT_ACTIONS.feature,
+          saved,
+          { featured: existing.featured },
+          { featured: saved.featured },
+        );
+      }
+      return saved;
     });
 
     if (updated === undefined) throw new ProductRejectedError('not_found', 'No such product.');
@@ -362,7 +430,32 @@ export class ProductService {
     if (status !== 'active') patch.featured = false;
     if (options.note !== undefined) patch.moderationNote = options.note;
 
-    const updated = await this.store.update(productId, patch, options.manager);
+    const write = async (manager: EntityManager): Promise<ProductRow | undefined> => {
+      const saved = await this.store.update(productId, patch, manager);
+      /*
+       * Not on the admin path, deliberately: `AdminProductsController.decide`
+       * writes its own `product.moderation.decide` row in this same
+       * transaction, carrying the note and the featured flag the decision also
+       * moved. Two rows for one decision would make the log read as two
+       * events, and the richer of the two is the moderation one.
+       */
+      if (saved !== undefined && options.byAdmin !== true) {
+        await this.recordChange(
+          manager,
+          actorId,
+          PRODUCT_AUDIT_ACTIONS.status,
+          saved,
+          { status: existing.status, featured: existing.featured },
+          { status: saved.status, featured: saved.featured },
+        );
+      }
+      return saved;
+    };
+
+    const updated =
+      options.manager === undefined
+        ? await this.dataSource.transaction(write)
+        : await write(options.manager);
     if (updated === undefined) throw new ProductRejectedError('not_found', 'No such product.');
 
     await this.events.updated({
@@ -501,4 +594,29 @@ export function slugifyProduct(value: string): string {
     .replace(/^-+|-+$/gu, '');
 
   return folded.length === 0 ? 'product' : folded.slice(0, 120);
+}
+
+/**
+ * The fields a product's audit rows carry.
+ *
+ * A projection rather than the whole row for the reason the listing's own
+ * `projectForAudit` gives: the log is read by people, and `images` as a list of
+ * uuids beside a 20 000-character description makes the two fields somebody
+ * actually changed impossible to find. The counts are here because "they added
+ * three photos" is the useful form of that fact.
+ */
+function projectForAudit(row: ProductRow): Record<string, unknown> {
+  return {
+    name: row.name,
+    slug: row.slug,
+    priceMinor: row.priceMinor,
+    currency: row.currency,
+    categoryId: row.categoryId,
+    stockStatus: row.stockStatus,
+    url: row.url,
+    status: row.status,
+    featured: row.featured,
+    tagCount: row.tags.length,
+    imageCount: row.images.length,
+  };
 }

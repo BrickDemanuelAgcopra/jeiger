@@ -463,6 +463,51 @@ export class ServiceAreaBodyDto {
   boundary?: unknown;
 }
 
+/** `/businesses/:businessId/service-area` — the listing the path names. */
+export class BusinessIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  businessId!: string;
+}
+
+/**
+ * The same three shapes, without the owner — `/businesses/:businessId/service-area`.
+ *
+ * `ownerType` and `ownerId` are absent deliberately rather than made optional:
+ * the path already names the business, and `ValidationPipe` runs with
+ * `forbidNonWhitelisted`, so a client that sent an owner gets a 400 instead of
+ * a silently ignored field. A route that accepted one would be a route where a
+ * business could write another's service area with its own permission.
+ */
+export class BusinessServiceAreaBodyDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  label?: string | null;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Shape 1: a named location.' })
+  @IsOptional()
+  @IsUUID('4')
+  locationId?: string | null;
+
+  @ApiPropertyOptional({ type: CoordinatesDto, description: 'Shape 2, with `radiusM`.' })
+  @IsOptional()
+  @IsObject()
+  center?: unknown;
+
+  @ApiPropertyOptional({ description: 'Metres. Shape 2, with `center`.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  radiusM?: number | null;
+
+  @ApiPropertyOptional({ description: 'Shape 3: a GeoJSON Polygon or MultiPolygon.' })
+  @IsOptional()
+  @IsObject()
+  boundary?: unknown;
+}
+
 export class ListServiceAreasQueryDto {
   @ApiProperty({ enum: SERVICE_AREA_OWNER_TYPES })
   @IsIn(SERVICE_AREA_OWNER_TYPES)

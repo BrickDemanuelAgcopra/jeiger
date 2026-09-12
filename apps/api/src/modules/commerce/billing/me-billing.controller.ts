@@ -15,6 +15,16 @@
  * Stripe Elements exchange the card with Stripe directly, which is how "no card
  * data touches JEIGER" is true of the architecture and not only of the policy.
  *
+ * **`GET /me/billing/invoices` is `PLAN-3`'s "purchase history"** and is the one
+ * route here that is not about a card. It sits under billing rather than under
+ * `/me/subscriptions` because feature map §29's lifecycle row puts purchase
+ * history with the money and not with the plan: an invoice outlives the
+ * subscription that raised it, and a cancelled subscriber still needs the
+ * receipts. Each row carries a **short-lived signed URL** for the archived PDF
+ * — Stripe's own document, fetched into the private bucket by a worker, because
+ * a second document for one transaction is a record that can disagree with the
+ * first.
+ *
  * **`POST /payment-methods/sync` exists because Elements confirms out of
  * band.** The client tells JEIGER "I have finished"; JEIGER re-reads the
  * account's methods *from Stripe* rather than believing a body that describes a
@@ -46,22 +56,39 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import { StorageService } from '../../../infra/storage/storage.service.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { regionOf, type CommerceRequestContext } from '../commerce-context.js';
 import {
   BillingProfileResponse,
+  InvoiceListResponse,
   PaymentMethodListResponse,
   SetupIntentResponse,
   UpdateBillingProfileDto,
 } from '../dto/commerce.dto.js';
+import { InvoiceStore, toInvoice } from '../invoices/invoice.store.js';
 import { BillingRejectedError, BillingService } from './billing.service.js';
+
+/**
+ * How long a link to an archived invoice PDF lives.
+ *
+ * The same five minutes `/admin/finance/invoices` uses, and for the same
+ * reason: long enough to click, short enough that a URL copied out of a browser
+ * history is already dead. A bound on one signed URL rather than a product
+ * rule, so a constant and not a `config` row.
+ */
+const INVOICE_URL_TTL_SECONDS = 300;
 
 @ApiTags('billing')
 @ApiBearerAuth()
 @Controller({ path: 'me/billing', version: '1' })
 export class MeBillingController {
-  constructor(private readonly billing: BillingService) {}
+  constructor(
+    private readonly billing: BillingService,
+    private readonly invoices: InvoiceStore,
+    private readonly storage: StorageService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -142,10 +169,7 @@ export class MeBillingController {
   @Put('payment-methods/:id/default')
   @ApiOperation({ summary: 'Make one saved method the default for renewals.' })
   @ApiNoContentResponse()
-  async setDefault(
-    @CurrentUser() principal: Principal,
-    @Param('id') id: string,
-  ): Promise<void> {
+  async setDefault(@CurrentUser() principal: Principal, @Param('id') id: string): Promise<void> {
     try {
       await this.billing.setDefaultMethod(principal.id, id);
     } catch (error) {
@@ -166,6 +190,38 @@ export class MeBillingController {
     } catch (error) {
       throw mapBillingError(error);
     }
+  }
+
+  /**
+   * `PLAN-3` — "purchase history".
+   *
+   * The caller's own invoices and only those: `InvoiceStore.listFor` filters on
+   * `user_id`, and there is no id parameter to point somewhere else. An
+   * erasure nulls `user_id` rather than deleting the row (the document is a tax
+   * record), so an erased account's invoices correctly stop being reachable
+   * from here while surviving for the audit `/admin/finance/invoices` serves.
+   *
+   * `pdfUrl` is null until the archiver has fetched the document, which is a
+   * fact worth showing rather than papering over: a freshly paid invoice has no
+   * PDF for a moment, and a screen that rendered a dead link would look broken
+   * in exactly that moment.
+   */
+  @Get('invoices')
+  @ApiOperation({ summary: 'Every invoice raised against this account, newest first (PLAN-3).' })
+  @ApiOkResponse({ type: InvoiceListResponse })
+  async invoiceHistory(@CurrentUser() principal: Principal): Promise<InvoiceListResponse> {
+    const rows = await this.invoices.listFor(principal.id);
+    const items = await Promise.all(
+      rows.map(async (row) => {
+        const invoice = toInvoice(row);
+        const pdfUrl =
+          row.pdfObjectKey === null
+            ? null
+            : await this.storage.signedGetUrl('private', row.pdfObjectKey, INVOICE_URL_TTL_SECONDS);
+        return Object.assign(invoice, { pdfUrl });
+      }),
+    );
+    return { items: items as unknown as InvoiceListResponse['items'] };
   }
 }
 

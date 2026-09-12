@@ -77,6 +77,7 @@ import { AdminGeoRulesController } from './rules/admin-geo-rules.controller.js';
 import { GeoFeatureRuleHook } from './rules/geo-feature.hook.js';
 import { GeoFeatureRuleService } from './rules/geo-feature-rule.service.js';
 import { AdminServiceAreasController } from './service-areas/admin-service-areas.controller.js';
+import { BusinessServiceAreasController } from './service-areas/business-service-areas.controller.js';
 import { ServiceAreaService } from './service-areas/service-area.service.js';
 
 /** The queue this module drains, and therefore what `api-worker` registers. */
@@ -115,6 +116,7 @@ export class GeoModule implements NestModule {
         AdminLocationsController,
         AdminGeoRulesController,
         AdminServiceAreasController,
+        BusinessServiceAreasController,
       ],
       providers: [
         LocationStore,

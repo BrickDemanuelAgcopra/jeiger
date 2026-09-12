@@ -233,6 +233,60 @@ describe('the audit cursor', () => {
     // A separator with nothing after it names no row.
     expect(decodeAuditCursor(Buffer.from(`${AT}|`, 'utf8').toString('base64url'))).toBeUndefined();
     // An instant that is not one.
-    expect(decodeAuditCursor(Buffer.from('never|abc', 'utf8').toString('base64url'))).toBeUndefined();
+    expect(
+      decodeAuditCursor(Buffer.from('never|abc', 'utf8').toString('base64url')),
+    ).toBeUndefined();
+  });
+});
+
+/**
+ * `entityRefs` — several entities at once (`TASK-033`).
+ *
+ * The business dashboard's activity log is the caller: "what happened to this
+ * listing" spans the `businesses` row and the products, submissions,
+ * verifications, closures and grants hanging off it, which is six entity types
+ * and not one.
+ *
+ * The empty case is the one that matters. A filter that vanished when the list
+ * was empty would turn a business-scoped read into "every row in the table",
+ * handed to whoever asked.
+ */
+describe('AuditService.page — entityRefs', () => {
+  it('asks for the pairs as a row value, so the composite index is the one used', async () => {
+    const { service, recorded } = serviceWith([]);
+    await service.page({
+      entityRefs: [
+        { entityType: 'business', entityId: 'b1' },
+        { entityType: 'product', entityId: 'p1' },
+      ],
+    });
+
+    const clause = recorded.wheres.find((where) => where.clause.includes('entity_type'));
+    expect(clause?.clause).toBe(
+      '(audit.entity_type, audit.entity_id) IN ((:refType0, :refId0), (:refType1, :refId1))',
+    );
+    expect(clause?.params).toEqual({
+      refType0: 'business',
+      refId0: 'b1',
+      refType1: 'product',
+      refId1: 'p1',
+    });
+  });
+
+  it('answers nothing for an empty list rather than dropping the filter', async () => {
+    const { service, recorded } = serviceWith([]);
+    await service.page({ entityRefs: [] });
+
+    expect(recorded.wheres.map((where) => where.clause)).toEqual(['1 = 0']);
+  });
+
+  it('composes with the single-entity filters rather than replacing them', async () => {
+    const { service, recorded } = serviceWith([]);
+    await service.page({
+      entityType: 'business',
+      entityRefs: [{ entityType: 'business', entityId: 'b1' }],
+    });
+
+    expect(recorded.wheres).toHaveLength(2);
   });
 });

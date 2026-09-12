@@ -484,6 +484,39 @@ export const webEnvSchema = z.object({
 });
 
 /**
+ * `web-business`: the consumer app's schema plus the Stripe publishable key.
+ *
+ * ## Why it is not in `nextPublicEnv`
+ *
+ * Only this surface renders Stripe Elements today. `PAY-1`'s web half is the
+ * business dashboard's billing screen (`PLAN-1`, `PLAN-3`), and the consumer
+ * app's own purchase flows are P94's. A value in `nextPublicEnv` is required by
+ * `apps/web` and `apps/admin` as well, and an unused-but-required variable is
+ * how a wrong one survives to production unnoticed — the argument
+ * `adminEnvSchema` makes for omitting three values it has no use for. It moves
+ * up when a second surface needs it.
+ *
+ * ## Why it is public, and optional
+ *
+ * A publishable key is public by definition: it appears in the markup Stripe's
+ * own script renders, and it can do nothing but tokenise a card against an
+ * account that has already been told to expect it. The secret half is
+ * `STRIPE_SECRET_KEY`, which is `apps/api`'s and never leaves it.
+ *
+ * Optional because a deployment without it is a coherent one — the dashboard's
+ * other fifteen screens work, and the billing screen says the card form is not
+ * configured rather than rendering a widget that cannot submit. Requiring it
+ * would make a local developer supply a Stripe key to edit opening hours.
+ */
+export const businessEnvSchema = webEnvSchema.extend({
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Stripe Elements’ publishable key. Public by definition; the secret is the API’s.'),
+});
+
+/**
  * `web-admin`: the consumer app's schema plus one value only the console has.
  *
  * ## The allow-list is optional, and empty means no restriction
@@ -542,7 +575,7 @@ export const ENV_SCHEMAS = {
   indexer: indexerEnvSchema,
   colyseus: gameEnvSchema,
   'web-consumer': webEnvSchema,
-  'web-business': webEnvSchema,
+  'web-business': businessEnvSchema,
   'web-admin': adminEnvSchema,
   mobile: mobileEnvSchema,
 } as const;
@@ -555,5 +588,6 @@ export type ApiWorkerEnv = z.infer<typeof apiWorkerEnvSchema>;
 export type IndexerEnv = z.infer<typeof indexerEnvSchema>;
 export type GameEnv = z.infer<typeof gameEnvSchema>;
 export type WebEnv = z.infer<typeof webEnvSchema>;
+export type BusinessEnv = z.infer<typeof businessEnvSchema>;
 export type AdminEnv = z.infer<typeof adminEnvSchema>;
 export type MobileEnv = z.infer<typeof mobileEnvSchema>;

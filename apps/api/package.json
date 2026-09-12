@@ -71,7 +71,7 @@
     "jose": "6.2.12",
     "mjml": "5.4.1",
     "nestjs-pino": "5.1.0",
-    "nodemailer": "10.0.8",
+    "nodemailer": "10.0.9",
     "openai": "7.15.0",
     "openid-client": "6.8.8",
     "otpauth": "9.5.2",

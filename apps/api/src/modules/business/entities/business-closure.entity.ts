@@ -64,6 +64,22 @@ export class BusinessClosureRow {
   @Column({ name: 'decided_by', type: 'uuid', nullable: true })
   decidedBy!: string | null;
 
+  /**
+   * Feature map §7's "request … reopen", the business half.
+   *
+   * Beside `status` rather than in it: the hours engine reads `approved` as
+   * "this listing is shut right now", so a closure whose reopening has merely
+   * been *asked for* has to stay `approved` or filling in a form would reopen
+   * the shop with no approval in it. `AddClosureReopenRequests1789002200000`
+   * carries the full argument, and the CHECK that only an approved closure may
+   * hold one.
+   */
+  @Column({ name: 'reopen_requested_at', type: 'timestamptz', nullable: true })
+  reopenRequestedAt!: Date | null;
+
+  @Column({ name: 'reopen_requested_by', type: 'uuid', nullable: true })
+  reopenRequestedBy!: string | null;
+
   @Column({ name: 'decided_at', type: 'timestamptz', nullable: true })
   decidedAt!: Date | null;
 

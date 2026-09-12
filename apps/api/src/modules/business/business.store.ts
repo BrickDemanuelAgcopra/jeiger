@@ -119,6 +119,16 @@ interface PinRow {
   lon: number | null;
 }
 
+/**
+ * The ceiling on {@link BusinessStore.activityEntityIds}.
+ *
+ * A bound on one query's cost rather than a product rule — the same posture
+ * `MAX_AUDIT_PAGE` takes — so it is a constant and not a `config` row. Sized
+ * above `product.max_per_business` (500) plus every queue row a listing can
+ * accumulate.
+ */
+export const ACTIVITY_ENTITY_LIMIT = 1_000;
+
 @Injectable()
 export class BusinessStore {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -1077,6 +1087,57 @@ export class BusinessStore {
       [now],
     );
     return rows.map((row) => row.id);
+  }
+
+  /*
+   * ------------------------------------------------------------------ activity
+   */
+
+  /**
+   * Every `(entity_type, entity_id)` pair `admin_audit` could hold for one
+   * listing, other than the listing row itself and its role grants.
+   *
+   * `TASK-033`'s activity log is the caller. "What has happened to this
+   * business" is not one entity: a product edit, a verification decision, a
+   * closure request and a name-change submission are four entity types, and the
+   * log is keyed on `(entity_type, entity_id)` because that is the index it
+   * ships with.
+   *
+   * One `UNION ALL` rather than five round trips, and **ids only** — the rows
+   * themselves are not wanted, just the keys to ask the audit log with.
+   *
+   * `LIMIT` is a bound on the query's cost, not a product rule: a listing at
+   * `product.max_per_business` (500) plus its queues fits comfortably, and a
+   * listing that somehow exceeded it would page the audit log from a truncated
+   * key set rather than building an unbounded `IN` list. Products first so the
+   * truncation, if it ever happened, would drop the oldest queue rows rather
+   * than the catalogue.
+   */
+  async activityEntityIds(
+    businessId: string,
+    limit = ACTIVITY_ENTITY_LIMIT,
+    manager?: EntityManager,
+  ): Promise<{ entityType: string; entityId: string }[]> {
+    return this.manager(manager).query<{ entityType: string; entityId: string }[]>(
+      `SELECT * FROM (
+           SELECT 'product'              AS "entityType", id::text AS "entityId"
+             FROM products              WHERE business_id = $1
+            UNION ALL
+           SELECT 'business_submission', id::text
+             FROM business_submissions  WHERE business_id = $1
+            UNION ALL
+           SELECT 'verification',        id::text
+             FROM verifications         WHERE subject_type = 'business' AND subject_id = $1
+            UNION ALL
+           SELECT 'business_closure',    id::text
+             FROM business_closures     WHERE business_id = $1
+            UNION ALL
+           SELECT 'business_report',     id::text
+             FROM business_reports      WHERE business_id = $1
+       ) refs
+        LIMIT $2`,
+      [businessId, limit],
+    );
   }
 
   /*

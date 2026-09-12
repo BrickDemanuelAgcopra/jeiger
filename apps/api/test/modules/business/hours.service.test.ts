@@ -368,3 +368,102 @@ describe('the schedule the engine is given', () => {
     ]);
   });
 });
+
+/**
+ * §7's "request … reopen", the business half (`TASK-033`).
+ *
+ * The property worth asserting is the one the migration argues for: asking to
+ * reopen **must not reopen the shop**. The status stays `approved`, so the
+ * engine keeps reporting the listing closed until an operator decides.
+ */
+describe('requesting a reopen', () => {
+  async function approvedClosure() {
+    const built = build();
+    built.store.put(businessRow({ id: BUSINESS }));
+    const closure = await built.hours.requestClosure(
+      BUSINESS,
+      { kind: 'temporary', startsOn: '2026-06-01', endsOn: '2026-06-30' },
+      OWNER,
+    );
+    await built.hours.decideClosure(closure.id, 'approved', ADMIN);
+    return { ...built, closureId: closure.id };
+  }
+
+  it('records the request and leaves the closure in force', async () => {
+    const { hours, closureId } = await approvedClosure();
+
+    const updated = await hours.requestReopen(BUSINESS, closureId, OWNER);
+
+    expect(updated.reopenRequestedAt).toBeInstanceOf(Date);
+    expect(updated.reopenRequestedBy).toBe(OWNER);
+    // The shop is still shut. This is the whole point.
+    expect(updated.status).toBe('approved');
+  });
+
+  it('audits it, so the activity log can say who asked', async () => {
+    const { hours, audit, closureId } = await approvedClosure();
+    await hours.requestReopen(BUSINESS, closureId, OWNER);
+
+    expect(audit.records.map((record) => record.action)).toContain(
+      BUSINESS_AUDIT_ACTIONS.closureReopenRequest,
+    );
+  });
+
+  it('is idempotent, keeping the first timestamp', async () => {
+    const { hours, closureId } = await approvedClosure();
+
+    const first = await hours.requestReopen(BUSINESS, closureId, OWNER);
+    const second = await hours.requestReopen(BUSINESS, closureId, ADMIN);
+
+    expect(second.reopenRequestedAt).toEqual(first.reopenRequestedAt);
+    expect(second.reopenRequestedBy).toBe(OWNER);
+  });
+
+  it('refuses a closure that is not in force', async () => {
+    const { hours, store } = build();
+    store.put(businessRow({ id: BUSINESS }));
+    const closure = await hours.requestClosure(
+      BUSINESS,
+      { kind: 'temporary', startsOn: '2026-06-01', endsOn: null },
+      OWNER,
+    );
+
+    await expect(hours.requestReopen(BUSINESS, closure.id, OWNER)).rejects.toMatchObject({
+      reason: 'decided',
+    });
+  });
+
+  it('refuses a closure belonging to another listing', async () => {
+    const { hours, closureId } = await approvedClosure();
+
+    await expect(
+      hours.requestReopen('11111111-1111-4111-8111-111111111111', closureId, OWNER),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+  });
+});
+
+describe('requesting a closure', () => {
+  it('writes an audit row, so the business activity log is not blank', async () => {
+    const { hours, store, audit } = build();
+    store.put(businessRow({ id: BUSINESS }));
+
+    const closure = await hours.requestClosure(
+      BUSINESS,
+      { kind: 'permanent', startsOn: '2026-06-01', endsOn: null },
+      OWNER,
+    );
+
+    expect(audit.records).toContainEqual({
+      action: BUSINESS_AUDIT_ACTIONS.closureRequest,
+      entityId: closure.id,
+      before: null,
+      after: {
+        businessId: BUSINESS,
+        kind: 'permanent',
+        startsOn: '2026-06-01',
+        endsOn: null,
+        status: 'requested',
+      },
+    });
+  });
+});

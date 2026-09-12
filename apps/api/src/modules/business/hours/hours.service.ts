@@ -287,14 +287,93 @@ export class HoursService {
       throw new HoursRejectedError('invalid_schedule', 'A closure cannot end before it starts.');
     }
 
-    return this.store.insertClosure({
-      businessId,
-      kind: input.kind,
-      startsOn: input.startsOn,
-      endsOn: input.endsOn,
-      reason: input.reason ?? null,
-      status: 'requested',
-      requestedBy: actorId,
+    return this.dataSource.transaction(async (manager) => {
+      const row = await this.store.insertClosure(
+        {
+          businessId,
+          kind: input.kind,
+          startsOn: input.startsOn,
+          endsOn: input.endsOn,
+          reason: input.reason ?? null,
+          status: 'requested',
+          requestedBy: actorId,
+        },
+        manager,
+      );
+
+      await this.audit.record(
+        {
+          actorId,
+          action: BUSINESS_AUDIT_ACTIONS.closureRequest,
+          entityType: BUSINESS_ENTITY_TYPES.closure,
+          entityId: row.id,
+          before: null,
+          after: {
+            businessId,
+            kind: row.kind,
+            startsOn: row.startsOn,
+            endsOn: row.endsOn,
+            status: row.status,
+          },
+        },
+        manager,
+      );
+
+      return row;
+    });
+  }
+
+  /**
+   * §7's "request … reopen", the business half — the one that was missing.
+   *
+   * The closure stays `approved`, and that is the point: the hours engine reads
+   * `approved` as "shut right now", so flipping it here would reopen the
+   * listing to the public with nobody having approved anything.
+   * `decideClosure('reopened')` is still the only thing that reopens a shop.
+   *
+   * Idempotent on a closure that already carries a request: asking twice is
+   * somebody who did not see the first one land, and a 409 for that would be a
+   * refusal with nothing to fix. The first timestamp is kept, because *when it
+   * was asked* is what an operator is queueing on.
+   */
+  async requestReopen(
+    businessId: string,
+    closureId: string,
+    actorId: string | null,
+  ): Promise<BusinessClosureRow> {
+    const existing = await this.store.findClosure(closureId);
+    if (existing === undefined || existing.businessId !== businessId) {
+      throw new HoursRejectedError('not_found', 'No such closure.');
+    }
+    if (existing.status !== 'approved') {
+      throw new HoursRejectedError(
+        'decided',
+        'Only a closure that is in force can be asked to reopen.',
+      );
+    }
+    if (existing.reopenRequestedAt !== null) return existing;
+
+    return this.dataSource.transaction(async (manager) => {
+      const row = await this.store.updateClosure(
+        closureId,
+        { reopenRequestedAt: new Date(), reopenRequestedBy: actorId },
+        manager,
+      );
+
+      await this.audit.record(
+        {
+          actorId,
+          action: BUSINESS_AUDIT_ACTIONS.closureReopenRequest,
+          entityType: BUSINESS_ENTITY_TYPES.closure,
+          entityId: closureId,
+          before: { reopenRequestedAt: null },
+          after: { businessId, reopenRequestedAt: row?.reopenRequestedAt?.toISOString() ?? null },
+        },
+        manager,
+      );
+
+      if (row === undefined) throw new HoursRejectedError('not_found', 'No such closure.');
+      return row;
     });
   }
 

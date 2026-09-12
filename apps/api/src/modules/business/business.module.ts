@@ -97,6 +97,8 @@ import {
 } from './admin-business-queues.controller.js';
 import { BusinessBadgeService } from './badges/business-badge.service.js';
 import { BusinessDataRightsContributor } from './business-data-rights.contributor.js';
+import { BusinessActivityController } from './activity/business-activity.controller.js';
+import { BusinessActivityService } from './activity/business-activity.service.js';
 import { BusinessListingController } from './business-listing.controller.js';
 import {
   BusinessReportsController,
@@ -114,6 +116,7 @@ import { ProductSearchContributor } from './search/product-search.contributor.js
 import { PRODUCT_FEED } from './products/product-feed.port.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
 import { BusinessesController } from './businesses.controller.js';
+import { MeBusinessesController } from './me-businesses.controller.js';
 import { BusinessCategoryContextGuard } from './category-context.guard.js';
 import { IsTeamRoleKeyConstraint } from './dto/business-team.dto.js';
 import { BusinessAttributeValueRow } from './entities/business-attribute-value.entity.js';
@@ -200,7 +203,11 @@ export class BusinessModule {
         // pattern from another controller registered ahead of it would swallow the
         // literal segment.
         BusinessesController,
+        // `MeBusinessesController` declares `/me/businesses` — the location
+        // switcher's read, on a path no other controller here touches.
+        MeBusinessesController,
         BusinessListingController,
+        BusinessActivityController,
         BusinessSubmissionsController,
         BusinessReportsController,
         BusinessTeamController,
@@ -232,6 +239,7 @@ export class BusinessModule {
         VerificationService,
         BusinessReportService,
         VenueService,
+        BusinessActivityService,
         ProductStore,
         ProductEvents,
         ProductService,

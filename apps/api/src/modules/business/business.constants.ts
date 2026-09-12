@@ -53,8 +53,40 @@ export const SUBMISSION_TOKEN_BYTES = 32;
  */
 export const REPORTS_PER_USER_PER_HOUR = 20;
 
+/**
+ * The dotted verbs this module writes to `admin_audit`.
+ *
+ * ## Why the business side writes here too (`TASK-033`)
+ *
+ * The table is named for the console that reads most of it, and until now only
+ * *administrators* wrote to it from this module — with one exception nobody
+ * designed as one: `POST /businesses/:id/team` grants a role through
+ * `RbacService.assign`, which has always recorded the grant with the team
+ * manager as its actor. So a business owner's action has been landing in
+ * `admin_audit` since P13.
+ *
+ * The dashboard's activity log makes that deliberate rather than incidental.
+ * The alternative — a second append-only table for the same question, with its
+ * own trigger and its own retention — would mean "who changed this listing?"
+ * has two answers that can disagree, which is the one property an audit log
+ * exists to rule out. `AuditService` is reached as a service interface, the
+ * table stays `modules/config`'s, and the append-only triggers cover both
+ * audiences at once.
+ *
+ * The read is scoped: `GET /businesses/:id/activity` asks only for the
+ * `(entity_type, entity_id)` pairs that belong to one listing.
+ */
 export const BUSINESS_AUDIT_ACTIONS = {
   listingUpdate: 'business.listing.update',
+  categoriesSet: 'business.categories.set',
+  attributeSet: 'business.attribute.set',
+  attributeRemove: 'business.attribute.remove',
+  highlightsSet: 'business.highlights.set',
+  venueSet: 'business.venue.set',
+  serviceAreaWrite: 'business.service_area.write',
+  serviceAreaRemove: 'business.service_area.remove',
+  closureRequest: 'business.closure.request',
+  closureReopenRequest: 'business.closure.reopen_request',
   statusChange: 'business.status.change',
   submissionDecide: 'business.submission.decide',
   reportDecide: 'business.report.decide',

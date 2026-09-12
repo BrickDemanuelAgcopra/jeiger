@@ -314,6 +314,8 @@ export class FakeBusinessStore {
       requestedBy: null,
       decidedBy: null,
       decidedAt: null,
+      reopenRequestedAt: null,
+      reopenRequestedBy: null,
       createdAt: new Date(),
       updatedAt: new Date(),
       ...row,

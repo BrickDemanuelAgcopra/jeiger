@@ -65,6 +65,7 @@ import {
 } from './dto/business.dto.js';
 import {
   AdoptHolidayTemplateDto,
+  ClosureParamDto,
   ClosureResponse,
   RequestClosureDto,
   ScheduleResponse,
@@ -377,6 +378,30 @@ export class BusinessListingController {
         },
         principal.id,
       ),
+    );
+  }
+
+  /**
+   * §7's "request … reopen", the business half.
+   *
+   * The closure stays in force until an operator decides `reopened` — see
+   * `HoursService.requestReopen`, which explains why a request is a timestamp
+   * beside the status rather than a status of its own.
+   *
+   * Idempotent: asking twice answers 200 with the first request's timestamp
+   * rather than 409, because a second press is somebody who did not see the
+   * first one land.
+   */
+  @Post('closures/:closureId/reopen-request')
+  @RequiresPermission(EDIT, { scopeParam: 'businessId' })
+  @ApiOperation({ summary: 'Ask for an approved closure to be lifted.' })
+  @ApiOkResponse({ type: ClosureResponse })
+  async requestReopen(
+    @CurrentUser() principal: Principal,
+    @Param() params: ClosureParamDto,
+  ): Promise<unknown> {
+    return translate(async () =>
+      this.hours.requestReopen(params.businessId, params.closureId, principal.id),
     );
   }
 

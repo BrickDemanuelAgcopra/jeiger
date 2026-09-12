@@ -36,6 +36,8 @@ import {
   EMAIL_VERIFIED_SUBMISSION_KINDS,
   foldBusinessName,
   haversineMetres,
+  MyBusinessSchema,
+  MyBusinessesSchema,
   nameSimilarity,
   PUBLIC_BUSINESS_STATUSES,
   reportQueueOf,
@@ -437,5 +439,62 @@ describe('DuplicateSuggestionSchema', () => {
     for (const verdict of ['distinct', 'review', 'duplicate'] as const) {
       expect(DuplicateSuggestionSchema.safeParse({ ...suggestion, verdict }).success).toBe(true);
     }
+  });
+});
+
+/**
+ * `MyBusinessSchema` — one row of `GET /me/businesses` (`CFG-2`, `TASK-033`).
+ *
+ * Shape only. The *resolution* — which grants a listing gets, and what they
+ * confer there — is `MeBusinessesController`'s, and is tested where the
+ * decision is made. What matters here is that the wire shape cannot carry
+ * something a dashboard would misread.
+ */
+describe('MyBusinessSchema', () => {
+  const row = {
+    id: '11111111-1111-4111-8111-111111111111',
+    slug: 'joes-bakery',
+    name: "Joe's Bakery",
+    status: 'published',
+    locality: 'Shoreditch',
+    region: 'London',
+    country: 'GB',
+    venueCapable: false,
+    claimedAt: '2026-01-01T00:00:00.000Z',
+    verifiedAt: null,
+    licenseVerifiedAt: null,
+    roles: ['business.manager'],
+    permissions: ['permission.business.edit'],
+    isOwner: false,
+  };
+
+  it('accepts a membership', () => {
+    expect(MyBusinessSchema.safeParse(row).success).toBe(true);
+  });
+
+  it('is strict, so a field nobody declared cannot ride along', () => {
+    expect(MyBusinessSchema.safeParse({ ...row, ownerUserId: row.id }).success).toBe(false);
+  });
+
+  it('refuses a status that is not a business status', () => {
+    expect(MyBusinessSchema.safeParse({ ...row, status: 'live' }).success).toBe(false);
+  });
+
+  it('allows an unclaimed, unverified listing — a draft somebody just added', () => {
+    const draft = { ...row, status: 'draft', claimedAt: null, roles: [], permissions: [] };
+    expect(MyBusinessSchema.safeParse(draft).success).toBe(true);
+  });
+
+  it('keeps `isOwner` separate from holding the owner role', () => {
+    // The two legitimately disagree mid-transfer, so neither may be derived
+    // from the other by a client.
+    const parsed = MyBusinessSchema.parse({ ...row, roles: ['business.owner'], isOwner: false });
+    expect(parsed.isOwner).toBe(false);
+    expect(parsed.roles).toEqual(['business.owner']);
+  });
+
+  it('wraps rows in `items`, so the list can gain a cursor without a breaking change', () => {
+    expect(MyBusinessesSchema.safeParse({ items: [row] }).success).toBe(true);
+    expect(MyBusinessesSchema.safeParse([row]).success).toBe(false);
   });
 });

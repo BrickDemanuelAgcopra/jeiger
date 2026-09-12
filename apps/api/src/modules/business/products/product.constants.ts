@@ -65,9 +65,22 @@ export function likeCounterKey(userId: string, day: string): string {
   return `product:likes:${userId}:${day}`;
 }
 
+/**
+ * The dotted verbs a product change writes to `admin_audit`.
+ *
+ * The four below `moderationDecide` are written by the *business* rather than
+ * by an administrator — see `BUSINESS_AUDIT_ACTIONS` for why a team member's
+ * action belongs in the same append-only table as an operator's.
+ *
+ * `moderationDecide` stays the admin path's own verb, and `setStatus` skips its
+ * `status` row when the caller is that path: one decision, one entry.
+ */
 export const PRODUCT_AUDIT_ACTIONS = {
   moderationDecide: 'product.moderation.decide',
-  adminUpdate: 'product.admin.update',
+  create: 'product.create',
+  update: 'product.update',
+  status: 'product.status',
+  feature: 'product.feature',
 } as const;
 
 export const PRODUCT_ENTITY_TYPES = {

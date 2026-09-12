@@ -30,6 +30,7 @@ import { PRODUCT_OWNER_TYPE } from '../../../src/modules/business/products/produ
 import { toMinor } from '../../../src/modules/business/products/product.store.js';
 import {
   BUSINESS,
+  FakeAudit,
   FakeEventBus,
   businessRow,
   fakeConfig,
@@ -64,6 +65,7 @@ function build(configOverrides: Record<string, unknown> = {}) {
   const media = new FakeMediaLookup();
   const businesses = new FakeBusinesses();
   const bus = new FakeEventBus();
+  const audit = new FakeAudit();
   const products = new ProductService(
     fakeDataSource(),
     store as never,
@@ -71,8 +73,9 @@ function build(configOverrides: Record<string, unknown> = {}) {
     businesses as never,
     media as never,
     new ProductEvents(bus as never),
+    audit as never,
   );
-  return { store, media, businesses, bus, products };
+  return { store, media, businesses, bus, products, audit };
 }
 
 describe('price', () => {
@@ -417,5 +420,64 @@ describe('refusals', () => {
 
     await expect(products.get('nobody')).rejects.toBeInstanceOf(ProductRejectedError);
     await expect(products.get('nobody')).rejects.toMatchObject({ reason: 'not_found' });
+  });
+});
+
+/**
+ * The business's own product changes reach `admin_audit` (`TASK-033`).
+ *
+ * Before the dashboard existed, only `AdminProductsController.decide` recorded
+ * anything about a product — so a business reading its own activity log would
+ * have seen a moderator's decisions and none of its own work. These assert both
+ * halves: that the four business verbs record, and that the admin path still
+ * writes exactly one row for one decision.
+ */
+describe('the product activity trail', () => {
+  it('records a create with the listing it belongs to', async () => {
+    const { products, audit } = build();
+    const created = await products.create(BUSINESS, { name: 'Flat white' }, ACTOR);
+
+    expect(audit.records).toContainEqual({
+      action: 'product.create',
+      entityId: created.id,
+      before: null,
+      after: { businessId: BUSINESS, name: 'Flat white', status: created.status },
+    });
+  });
+
+  it('records an edit with both sides, projected rather than whole', async () => {
+    const { products, store, audit } = build();
+    const row = store.put(productRow({ businessId: BUSINESS, name: 'Flat white' }));
+
+    await products.update(row.id, { name: 'Cortado' }, ACTOR);
+
+    const record = audit.records.find((entry) => entry.action === 'product.update');
+    expect(record?.before).toMatchObject({ name: 'Flat white' });
+    expect(record?.after).toMatchObject({ name: 'Cortado' });
+    // A projection: counts rather than the arrays, so the field somebody
+    // changed is findable beside a 20 000-character description.
+    expect(record?.after).toMatchObject({ imageCount: 0, tagCount: 0 });
+  });
+
+  it('records a status move and a featured toggle', async () => {
+    const { products, store, audit } = build();
+    const row = store.put(productRow({ businessId: BUSINESS, status: 'active' }));
+
+    await products.setFeatured(row.id, true, null, ACTOR);
+    await products.setStatus(row.id, 'archived', ACTOR);
+
+    expect(audit.records.map((entry) => entry.action)).toEqual([
+      'product.feature',
+      'product.status',
+    ]);
+  });
+
+  it('stays silent on the admin path, which writes its own richer row', async () => {
+    const { products, store, audit } = build();
+    const row = store.put(productRow({ businessId: BUSINESS, status: 'pending' }));
+
+    await products.setStatus(row.id, 'active', ACTOR, { byAdmin: true });
+
+    expect(audit.records).toEqual([]);
   });
 });

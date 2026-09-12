@@ -8,6 +8,7 @@ import { z } from 'zod';
 import {
   ENV_SCHEMAS,
   adminEnvSchema,
+  businessEnvSchema,
   apiEnvSchema,
   expoPublicEnv,
   gameEnvSchema,
@@ -134,7 +135,9 @@ describe('.env.example files', () => {
     ['apps/api/.env.example', apiEnvSchema],
     ['apps/game/.env.example', gameEnvSchema],
     ['apps/web/.env.example', webEnvSchema],
-    ['apps/business/.env.example', webEnvSchema],
+    // Not `webEnvSchema` either: the dashboard adds the Stripe publishable
+    // key, because it is the only surface rendering Elements today (P33).
+    ['apps/business/.env.example', businessEnvSchema],
     // Not `webEnvSchema`: the console has its own, which is the consumer
     // schema plus `ADMIN_IP_ALLOWLIST` and minus the three public values it has
     // no use for. P31.
@@ -186,7 +189,7 @@ describe('client bundles carry nothing secret', () => {
 
   it('no web or mobile schema reaches a data store or a payment provider', () => {
     const forbidden = /^(DATABASE_|CASSANDRA_|REDIS_|OPENSEARCH_|S3_|STRIPE_|TWILIO_|JWT_|PII_)/;
-    for (const schema of [webEnvSchema, adminEnvSchema, mobileEnvSchema]) {
+    for (const schema of [webEnvSchema, businessEnvSchema, adminEnvSchema, mobileEnvSchema]) {
       expect(keysOf(schema).filter((key) => forbidden.test(key))).toEqual([]);
     }
   });
@@ -256,6 +259,32 @@ describe('ENV_SCHEMAS', () => {
     for (const name of ['api-worker', 'notification-worker', 'indexer'] as const) {
       const missing = keysOf(ENV_SCHEMAS[name]).filter((key) => !apiKeys.has(key));
       expect(missing, `${name} needs keys apps/api/.env.example cannot supply`).toEqual([]);
+    }
+  });
+});
+
+describe('businessEnvSchema', () => {
+  it('carries the publishable key and never the secret one', () => {
+    /*
+     * P33. `PAY-1`'s web half is Stripe Elements on the dashboard's billing
+     * screen. The publishable key appears in the markup Stripe's own script
+     * renders, so it is `NEXT_PUBLIC_`; the secret half stays in `apiEnvSchema`
+     * where a browser can never see it, which is the property the
+     * "no web schema reaches a payment provider" sweep above depends on.
+     */
+    expect(keysOf(businessEnvSchema)).toContain('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY');
+    expect(keysOf(businessEnvSchema)).not.toContain('STRIPE_SECRET_KEY');
+  });
+
+  it('is optional, so a deployment without Stripe still runs the other screens', () => {
+    // Requiring it would make a local developer supply a Stripe key to edit
+    // opening hours. The billing screen says the card form is not configured.
+    expect(requiredKeysOf(businessEnvSchema)).not.toContain('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY');
+  });
+
+  it('keeps everything the consumer app needs — the dashboard renders media and maps', () => {
+    for (const key of keysOf(webEnvSchema)) {
+      expect(keysOf(businessEnvSchema)).toContain(key);
     }
   });
 });
