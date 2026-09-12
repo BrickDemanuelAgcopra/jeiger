@@ -102,6 +102,7 @@ import { UserIdentity } from '../../modules/identity/entities/user-identity.enti
 import { UserSession } from '../../modules/identity/entities/user-session.entity.js';
 import { UserToken } from '../../modules/identity/entities/user-token.entity.js';
 import { User } from '../../modules/identity/entities/user.entity.js';
+import { DeviceTokenRow } from '../../modules/notification/devices/device-token.entity.js';
 import { InboxItemRow } from '../../modules/notification/entities/inbox-item.entity.js';
 import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
 import { NotificationTemplate } from '../../modules/notification/entities/notification-template.entity.js';
@@ -140,6 +141,7 @@ export const ENTITIES = [
   NotificationPreferenceRow,
   SuppressionEntry,
   InboxItemRow,
+  DeviceTokenRow,
   User,
   UserCredential,
   UserDevice,

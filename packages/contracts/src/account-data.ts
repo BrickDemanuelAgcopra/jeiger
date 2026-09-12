@@ -559,6 +559,31 @@ export const NotificationExportSectionSchema = z
         })
         .strict(),
     ),
+    /**
+     * The phones registered for push (`NOT-1`, P34), **without their tokens**.
+     *
+     * The subject would recognise this list — it is the one their settings
+     * screen shows — and `AUTH-8` puts "device history" in scope. The token is
+     * withheld for the reason `RegisteredDeviceSchema` withholds it: an export
+     * archive is downloaded, forwarded and kept, and a live push token inside
+     * one is a credential in a file nobody is guarding. The fingerprint is what
+     * makes a row identifiable without being usable.
+     */
+    devices: z.array(
+      z
+        .object({
+          platform: z.string(),
+          deviceName: z.string().nullable(),
+          appVersion: z.string().nullable(),
+          locale: z.string().nullable(),
+          tokenFingerprint: z.string(),
+          createdAt: IsoDateTimeSchema,
+          lastSeenAt: IsoDateTimeSchema,
+          disabledAt: IsoDateTimeSchema.nullable(),
+          disabledReason: z.string().nullable(),
+        })
+        .strict(),
+    ),
   })
   .strict();
 export type NotificationExportSection = z.infer<typeof NotificationExportSectionSchema>;

@@ -270,6 +270,23 @@ export const messagingEnv = {
   APNS_KEY_ID: z.string().min(1).optional(),
   APNS_PRIVATE_KEY_PATH: keyPath().optional(),
   APNS_BUNDLE_ID: z.string().min(1).optional(),
+  /**
+   * Which APNs host the push adapter talks to (P34, `NOT-1`).
+   *
+   * Explicit rather than derived from `NODE_ENV`, because the two do not line
+   * up: a TestFlight build is a **production**-signed app pointed at staging,
+   * and an Xcode debug build is a sandbox-signed app that may well be pointed
+   * at a production API. Guessing from `NODE_ENV` would send tokens to the
+   * wrong host, and Apple answers that with `BadDeviceToken` — the same answer
+   * a genuinely dead token gives, which the adapter prunes. So the wrong guess
+   * would not merely fail to deliver; it would quietly delete every real
+   * device row.
+   *
+   * Defaults to `production` for the same reason: a deployment that forgot the
+   * variable should fail to reach *development* devices rather than prune live
+   * ones.
+   */
+  APNS_ENVIRONMENT: z.enum(['sandbox', 'production']).default('production'),
 
   /**
    * Signs the one-click unsubscribe links every marketing email carries
