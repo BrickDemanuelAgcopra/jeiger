@@ -1,0 +1,121 @@
+/**
+ * Turning the product editor's `FormData` into what the API accepts, and the
+ * one place in this app that converts money.
+ *
+ * ## Minor units, converted once
+ *
+ * CLAUDE.md forbids float money. A form takes a decimal because that is what
+ * people type — `12.50` — and `toMinorUnits` multiplies by 100 and rounds
+ * **once**, here. Everything downstream, including the screen that renders it
+ * back, works in integers.
+ *
+ * `Math.round` rather than a truncation: `12.345` typed into a price field is
+ * somebody who meant `12.35` more often than `12.34`, and truncation compounds
+ * across a catalogue. The rounding is visible in the value that comes back, so
+ * it corrects itself the first time somebody looks.
+ *
+ * ## An empty price is `null`, not zero
+ *
+ * "From £12" and "free" and "we do not list a price" are three different
+ * things, and a form that turned the third into the second would put `£0.00` on
+ * every product whose price nobody filled in.
+ */
+
+import { z } from 'zod';
+
+/** What `POST` and `PATCH` on a product accept. `.strict()`, like the API's. */
+export const ProductWriteSchema = z
+  .object({
+    name: z.string().trim().min(1).max(2_000),
+    description: z.string().max(20_000).nullish(),
+    priceMinor: z.union([z.int().nonnegative(), z.null()]).optional(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/u, 'Expected a three-letter currency code')
+      .optional(),
+    categoryId: z.union([z.uuid(), z.null()]).optional(),
+    tags: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
+    images: z.array(z.uuid()).max(20).optional(),
+    stockStatus: z.enum(['in_stock', 'low_stock', 'out_of_stock', 'made_to_order']).optional(),
+    url: z.union([z.url(), z.null()]).optional(),
+  })
+  .strict();
+export type ProductWrite = z.infer<typeof ProductWriteSchema>;
+
+export function parseProductForm(form: FormData): Record<string, unknown> {
+  const write: Record<string, unknown> = {
+    name: String(form.get('name') ?? '').trim(),
+  };
+
+  if (form.has('description')) {
+    write['description'] = emptyToNull(String(form.get('description') ?? ''));
+  }
+  if (form.has('price')) write['priceMinor'] = toMinorUnits(String(form.get('price') ?? ''));
+  if (form.has('currency')) {
+    const currency = String(form.get('currency') ?? '')
+      .trim()
+      .toUpperCase();
+    // Omitted rather than sent empty: the API falls back to
+    // `locale.default_currency`, which is the right answer for a business that
+    // has not chosen one.
+    if (currency.length > 0) write['currency'] = currency;
+  }
+  if (form.has('categoryId')) {
+    write['categoryId'] = emptyToNull(String(form.get('categoryId') ?? ''));
+  }
+  if (form.has('tags')) write['tags'] = splitTags(String(form.get('tags') ?? ''));
+  if (form.has('stockStatus')) write['stockStatus'] = String(form.get('stockStatus') ?? '');
+  if (form.has('url')) write['url'] = emptyToNull(String(form.get('url') ?? ''));
+
+  // Repeated `images` fields, in the order the gallery editor listed them —
+  // which is the order they will appear, so it is the order sent.
+  if (form.has('images')) {
+    write['images'] = form
+      .getAll('images')
+      .map((value) => String(value))
+      .filter((value) => value.length > 0);
+  }
+
+  return write;
+}
+
+/**
+ * `"12.50"` → `1250`. `""` → `null`. Anything unparseable → `null`.
+ *
+ * `null` rather than an error for a malformed price, because the schema above
+ * is what reports it: a value this returns as `null` for garbage would be
+ * silently accepted, so the *form* marks the field required when a price is
+ * expected and this stays total.
+ */
+export function toMinorUnits(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+
+  const parsed = Number(trimmed.replace(/,/gu, ''));
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+
+  return Math.round(parsed * 100);
+}
+
+/** `1250` → `"12.50"`, for putting the stored value back in the input. */
+export function fromMinorUnits(value: number | null): string {
+  if (value === null) return '';
+  return (value / 100).toFixed(2);
+}
+
+/** `"gift, hand made ,, vegan"` → `['gift', 'hand made', 'vegan']`. */
+export function splitTags(value: string): string[] {
+  return [
+    ...new Set(
+      value
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter((tag) => tag.length > 0),
+    ),
+  ];
+}
+
+function emptyToNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}

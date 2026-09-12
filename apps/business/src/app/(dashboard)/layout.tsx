@@ -1,0 +1,52 @@
+/**
+ * The signed-in shell, above the business picker and every listing's dashboard.
+ *
+ * Deliberately thin: the sidebar and the location switcher need a *listing*,
+ * and this layout sits above the picker, which has none. What it does is the
+ * part that is the same everywhere — the header, the sign-out control, and the
+ * one refusal that has to come before anything else.
+ *
+ * ## The refusal: a session the API does not recognise
+ *
+ * `proxy.ts` only checks that a cookie exists. If the token behind it is
+ * expired or revoked, `GET /me/businesses` answers 401 and
+ * `membershipsReachable` is false — and the difference between *that* and "you
+ * work nowhere" matters: the first wants "sign in again", the second wants the
+ * onboarding screen. Rendering the onboarding for an expired session would tell
+ * a business with four listings that they have none.
+ */
+
+import { getTranslations } from 'next-intl/server';
+import { Wordmark } from '@jeiger/ui';
+
+import { SignOutButton } from '@/components/shell/sign-out-button';
+import { membershipsReachable } from '@/lib/server/memberships';
+
+export default async function DashboardLayout({
+  children,
+}: {
+  readonly children: React.ReactNode;
+}): Promise<React.JSX.Element> {
+  const [reachable, t] = await Promise.all([membershipsReachable(), getTranslations()]);
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
+        <Wordmark size="sm" />
+        <div className="flex shrink-0 items-center gap-3">
+          <SignOutButton />
+        </div>
+      </header>
+
+      {reachable ? (
+        children
+      ) : (
+        <main id="main" className="mx-auto flex max-w-xl flex-col items-start gap-4 px-6 py-16">
+          <h1 className="type-h2">{t('picker.title')}</h1>
+          <p className="text-foreground-muted">{t('picker.unreachable')}</p>
+          <SignOutButton />
+        </main>
+      )}
+    </div>
+  );
+}

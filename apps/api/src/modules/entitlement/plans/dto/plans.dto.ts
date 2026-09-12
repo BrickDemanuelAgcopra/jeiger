@@ -207,6 +207,43 @@ export class PlanResponse {
   @ApiProperty() updatedAt!: string;
 }
 
+/**
+ * `GET /plans` — the catalogue a buyer sees (`TASK-033`).
+ *
+ * A narrower `PlanResponse`, and the narrowing is the point. Absent:
+ * `storeProducts` (the Apple and Google product ids), `categoryEligibility` and
+ * `countryEligibility` (which listings and which markets a plan is offered in),
+ * `geoPricing` in full, `tax`, `addons`, `graceDays`, `status` and `updatedBy`.
+ * Each is an administrator's decision rather than a thing on a price list, and
+ * a public route that returned them would be publishing the commercial plan
+ * behind the prices along with the prices.
+ */
+export class PublicPlanResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ example: 'premium_plus' }) slug!: string;
+  @ApiProperty({ enum: FEATURE_AUDIENCES }) audience!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true }) description!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: 'object',
+    additionalProperties: true,
+    description: 'Integer minor units and a currency. Never a float (CLAUDE.md).',
+  })
+  price!: unknown;
+  @ApiProperty({ enum: PLAN_INTERVALS }) interval!: string;
+  @ApiProperty() trialDays!: number;
+  @ApiProperty({ nullable: true, type: 'object', additionalProperties: true })
+  introOffer!: unknown;
+  @ApiProperty({
+    nullable: true,
+    description: 'The plan this one upgrades to, when the builder declared a path.',
+  })
+  upgradePath!: string | null;
+  @ApiProperty({ description: 'The audience’s free tier, held without a subscription.' })
+  isDefault!: boolean;
+}
+
 /** One cell of the matrix. */
 export class PlanEntitlementResponse {
   @ApiProperty({ enum: FEATURE_KEYS }) featureKey!: string;

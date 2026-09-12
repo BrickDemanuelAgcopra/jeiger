@@ -1,0 +1,232 @@
+'use server';
+
+/**
+ * Adding a business and claiming one (`BIZ-2`, feature map §8).
+ *
+ * ## Neither is guarded by a membership, and cannot be
+ *
+ * `authorise` needs a listing the caller already works at. These are the two
+ * actions that run *before* there is one — a first-time business owner holds no
+ * grant anywhere — so they use `authoriseAccount`, which checks the origin, the
+ * CSRF token and the session and stops there.
+ *
+ * That is not a gap. `POST /businesses/submissions` carries no `@Requires()`
+ * and no permission by design: adding a business and claiming one are how an
+ * account *acquires* a business relationship, and gating them on having one
+ * would be a door that only opens from inside. Every submission is reviewed by
+ * an operator before it changes anything.
+ *
+ * ## The payload is validated against the **shared union**
+ *
+ * `BusinessSubmissionPayloadSchema` is the same discriminated union the API
+ * parses with, so a payload this accepts is one the API accepts. Writing a
+ * local schema instead would be a second copy of seven payload shapes, and the
+ * one that drifts — which is exactly how `apps/web` shipped an
+ * add-a-business form that sent `city` where the contract says `locality` and
+ * refused every submission. Found by this task; fixed there.
+ *
+ * ## `Idempotency-Key` per attempt
+ *
+ * Required by the route. A retried request on a flaky connection must not file
+ * the same claim twice — two claims on one listing is two decisions for one
+ * request, and the second is a duplicate an operator has to work out is a
+ * duplicate.
+ *
+ * ## The email verification link is not returned
+ *
+ * `SubmissionService` drops the plaintext token deliberately: it exists in the
+ * email and nowhere else, which is what makes proving control of the address
+ * mean something. The screen says "check your email" rather than offering a
+ * link.
+ */
+
+import { revalidatePath } from 'next/cache';
+import {
+  BusinessSubmissionPayloadSchema,
+  type BusinessSubmission,
+} from '@jeiger/contracts';
+
+import { fromZod, success, type ActionResult } from '@/actions/action-result';
+import { authoriseAccount } from '@/actions/guard';
+import { apiFailure } from '@/lib/server/api-failure';
+import { ONBOARDING_PATH } from '@/lib/routes';
+import { apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
+
+export async function addBusinessAction(
+  _previous: ActionResult<BusinessSubmission> | undefined,
+  form: FormData,
+): Promise<ActionResult<BusinessSubmission>> {
+  const allowed = await authoriseAccount(form);
+  if (!allowed.ok) return allowed;
+
+  const latitude = numberField(form, 'latitude');
+  const longitude = numberField(form, 'longitude');
+
+  return submit(
+    {
+      kind: 'add',
+      name: field(form, 'name'),
+      categoryIds: list(form, 'categoryIds'),
+      address: {
+        line1: field(form, 'line1') ?? null,
+        line2: field(form, 'line2') ?? null,
+        locality: field(form, 'locality') ?? null,
+        region: field(form, 'region') ?? null,
+        postalCode: field(form, 'postalCode') ?? null,
+        country: field(form, 'country')?.toUpperCase() ?? null,
+      },
+      /*
+       * Both or nothing. `validateBusinessCoordinates` refuses `(0, 0)` at the
+       * API because it is what a form submits when the map never loaded, and
+       * sending a half-parsed pair would turn a missing pin into a shop in the
+       * Gulf of Guinea.
+       */
+      ...(latitude === undefined || longitude === undefined
+        ? {}
+        : { coordinates: { latitude, longitude } }),
+      ...(field(form, 'phone') === undefined ? {} : { phone: field(form, 'phone') }),
+      ...(field(form, 'website') === undefined ? {} : { website: field(form, 'website') }),
+      contactEmail: field(form, 'contactEmail'),
+    },
+    allowed.token,
+    'That business could not be submitted.',
+  );
+}
+
+export async function claimBusinessAction(
+  _previous: ActionResult<BusinessSubmission> | undefined,
+  form: FormData,
+): Promise<ActionResult<BusinessSubmission>> {
+  const allowed = await authoriseAccount(form);
+  if (!allowed.ok) return allowed;
+
+  return submit(
+    {
+      kind: 'claim',
+      businessId: field(form, 'businessId'),
+      contactEmail: field(form, 'contactEmail'),
+      /*
+       * Uploaded through `/api/media` before this runs. A claim with no
+       * evidence is allowed by the schema and is simply a weaker claim, which
+       * is an administrator's judgement rather than this form's.
+       */
+      evidenceMediaIds: list(form, 'evidenceMediaIds'),
+      statement: field(form, 'statement'),
+    },
+    allowed.token,
+    'That claim could not be submitted.',
+  );
+}
+
+/**
+ * Feature map §8's five listing-change flows — a name change, a rebrand, a
+ * relocation, a transfer, or giving the listing up.
+ *
+ * One action because all five are *submit → an administrator decides →
+ * something happens to a listing*, and the union is what says which. The
+ * caller must hold `permission.business.edit` at the listing, which is checked
+ * by the page that renders the form and again by the API.
+ */
+export async function requestListingChangeAction(
+  _previous: ActionResult<BusinessSubmission> | undefined,
+  form: FormData,
+): Promise<ActionResult<BusinessSubmission>> {
+  const allowed = await authoriseAccount(form);
+  if (!allowed.ok) return allowed;
+
+  const kind = field(form, 'kind') ?? '';
+  const businessId = field(form, 'businessId');
+  const statement = field(form, 'statement');
+  const latitude = numberField(form, 'latitude');
+  const longitude = numberField(form, 'longitude');
+
+  const payload: Record<string, unknown> =
+    kind === 'name_change'
+      ? { kind, businessId, name: field(form, 'name'), statement: statement ?? null }
+      : kind === 'rebrand'
+        ? {
+            kind,
+            businessId,
+            name: field(form, 'name'),
+            preferredOutcome: field(form, 'preferredOutcome'),
+            statement,
+          }
+        : kind === 'relocation'
+          ? {
+              kind,
+              businessId,
+              address: {
+                line1: field(form, 'line1') ?? null,
+                line2: field(form, 'line2') ?? null,
+                locality: field(form, 'locality') ?? null,
+                region: field(form, 'region') ?? null,
+                postalCode: field(form, 'postalCode') ?? null,
+                country: field(form, 'country')?.toUpperCase() ?? null,
+              },
+              ...(latitude === undefined || longitude === undefined
+                ? {}
+                : { coordinates: { latitude, longitude } }),
+              preferredOutcome: field(form, 'preferredOutcome'),
+              statement,
+            }
+          : kind === 'transfer'
+            ? { kind, businessId, toUserId: field(form, 'toUserId'), statement }
+            : { kind, businessId, statement };
+
+  const result = await submit(payload, allowed.token, 'That request could not be submitted.');
+  if (result.ok && businessId !== undefined) {
+    revalidatePath(`/b/${businessId}/listing`);
+  }
+  return result;
+}
+
+/** Validate against the shared union and post it with a fresh idempotency key. */
+async function submit(
+  payload: Record<string, unknown>,
+  token: string,
+  fallback: string,
+): Promise<ActionResult<BusinessSubmission>> {
+  const parsed = BusinessSubmissionPayloadSchema.safeParse(payload);
+  if (!parsed.success) return fromZod(parsed.error, fallback);
+
+  // The API takes `{ kind, payload }` and merges them back, so the discriminant
+  // travels once rather than twice.
+  const { kind, ...rest } = parsed.data;
+
+  try {
+    const created = await apiFetch<BusinessSubmission>({
+      method: 'POST',
+      path: '/businesses/submissions',
+      body: { kind, payload: rest },
+      accessToken: token,
+      forward: await forwardedFromHeaders(),
+      idempotencyKey: crypto.randomUUID(),
+    });
+
+    revalidatePath(ONBOARDING_PATH);
+    return success(created);
+  } catch (error) {
+    return apiFailure(error);
+  }
+}
+
+function field(form: FormData, name: string): string | undefined {
+  const value = form.get(name);
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? undefined : trimmed;
+}
+
+function numberField(form: FormData, name: string): number | undefined {
+  const raw = field(form, name);
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function list(form: FormData, name: string): string[] {
+  return form
+    .getAll(name)
+    .filter((value): value is string => typeof value === 'string' && value.length > 0);
+}

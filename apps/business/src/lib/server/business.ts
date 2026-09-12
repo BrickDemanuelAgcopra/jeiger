@@ -1,0 +1,129 @@
+import 'server-only';
+
+/**
+ * Everything the listing, hours, venue and verification screens read.
+ *
+ * One module because they are one resource — `/businesses/:id` and its
+ * sub-paths — and splitting it per screen would mean four files whose only
+ * difference is the suffix on a URL.
+ *
+ * Every read goes through `readApi`, which turns a 401, a 403, a 404 and an
+ * unreachable API into four distinguishable reasons rather than a throw. A
+ * panel that could not be read says which; it does not render an empty table
+ * that reads as "there is nothing here".
+ */
+
+import type {
+  BusinessSchedule,
+  ServiceArea,
+  SubmissionStatus,
+  Verification,
+} from '@jeiger/contracts';
+
+import { readApi, type ReadResult } from '@/lib/server/read';
+
+/**
+ * The listing as the editor sees it.
+ *
+ * `Partial<…>` on the wire deliberately: `GET /businesses/:id` on the
+ * *authenticated* path returns the columns the caller may see, and a listing
+ * mid-creation has most of them unset. The screen renders what is there.
+ */
+export interface BusinessDetail {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly specialties: readonly string[];
+  readonly history: string | null;
+  readonly meetTheOwner: unknown;
+  readonly address: unknown;
+  readonly coordinates: unknown;
+  readonly locationId: string | null;
+  readonly phone: string | null;
+  readonly website: string | null;
+  readonly email: string | null;
+  readonly priceLevel: number | null;
+  readonly yearsInBusiness: number | null;
+  readonly categoryIds: readonly string[];
+  readonly primaryCategoryId: string | null;
+  readonly attributes: readonly { attributeId: string; value: unknown }[];
+  readonly highlights: readonly string[];
+  readonly venueCapable: boolean;
+  readonly venueCapacity: number | null;
+  readonly venuePricing: unknown;
+  readonly venueAvailability: unknown;
+  readonly status: string;
+  readonly timezone: string | null;
+  readonly openState: { state: string } | null;
+}
+
+export async function businessDetail(businessId: string): Promise<ReadResult<BusinessDetail>> {
+  return readApi<BusinessDetail>(`/businesses/${encodeURIComponent(businessId)}`);
+}
+
+/** The weekly grid, the dated overrides, the adopted template and the closures. */
+export interface ScheduleView extends BusinessSchedule {
+  readonly timezone: string | null;
+  readonly openState: { state: string } | null;
+}
+
+export async function schedule(businessId: string): Promise<ReadResult<ScheduleView>> {
+  return readApi<ScheduleView>(`/businesses/${encodeURIComponent(businessId)}/hours`);
+}
+
+/** One closure request and where it got to. */
+export interface ClosureView {
+  readonly id: string;
+  readonly businessId: string;
+  readonly kind: string;
+  readonly startsOn: string;
+  readonly endsOn: string | null;
+  readonly reason: string | null;
+  readonly status: string;
+  readonly requestedBy: string | null;
+  readonly decidedBy: string | null;
+  readonly decidedAt: string | null;
+  /** `TASK-033`: when the business asked for it to be lifted. */
+  readonly reopenRequestedAt?: string | null;
+  readonly createdAt: string;
+}
+
+export async function closures(businessId: string): Promise<ReadResult<ClosureView[]>> {
+  return readApi<ClosureView[]>(`/businesses/${encodeURIComponent(businessId)}/closures`);
+}
+
+/**
+ * Where this listing will travel (`TASK-033`).
+ *
+ * `null` inside a successful read means "nothing set", which is not the same as
+ * "the read failed" and not the same as "nowhere" — three states the screen
+ * renders differently.
+ */
+export async function serviceArea(
+  businessId: string,
+): Promise<ReadResult<ServiceArea | null>> {
+  return readApi<ServiceArea | null>(
+    `/businesses/${encodeURIComponent(businessId)}/service-area`,
+  );
+}
+
+export async function verifications(businessId: string): Promise<ReadResult<Verification[]>> {
+  return readApi<Verification[]>(`/businesses/${encodeURIComponent(businessId)}/verifications`);
+}
+
+/** One row of the `BIZ-2` submission queue as the submitter sees it. */
+export interface SubmissionView {
+  readonly id: string;
+  readonly kind: string;
+  readonly status: SubmissionStatus;
+  readonly businessId: string | null;
+  readonly payload: unknown;
+  readonly decisionNote?: string | null;
+  readonly createdAt: string;
+}
+
+/** Everything this account has submitted — `/start`'s "My submissions". */
+export async function mySubmissions(): Promise<ReadResult<{ items: SubmissionView[] }>> {
+  return readApi<{ items: SubmissionView[] }>('/businesses/submissions/mine');
+}

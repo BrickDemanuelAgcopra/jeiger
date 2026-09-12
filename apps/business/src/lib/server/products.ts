@@ -1,0 +1,91 @@
+import 'server-only';
+
+/**
+ * The product catalogue (`BIZ-3`), as the dashboard reads it.
+ *
+ * `GET /businesses/:id/products` is the *management* view: it returns every
+ * status, including drafts and archived rows, because a catalogue screen that
+ * showed only what is live would hide the thing somebody is working on.
+ * `/products/search` is the consumer view and is not used here.
+ */
+
+import type { ProductStatus, StockStatus } from '@jeiger/contracts';
+
+import { queryString, readApi, type ReadResult } from '@/lib/server/read';
+
+export interface ProductView {
+  readonly id: string;
+  readonly businessId: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string | null;
+  /** Integer minor units. Never a float, never divided before rendering. */
+  readonly priceMinor: number | null;
+  readonly currency: string;
+  readonly categoryId: string | null;
+  readonly tags: readonly string[];
+  readonly images: readonly string[];
+  readonly stockStatus: StockStatus;
+  readonly url: string | null;
+  readonly featured: boolean;
+  readonly status: ProductStatus;
+  readonly moderationNote: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProductPage {
+  readonly items: readonly ProductView[];
+  readonly total: number;
+}
+
+/** `HOME-6`'s card-action counters for one product. */
+export interface ProductStats {
+  readonly productId: string;
+  readonly likes: number;
+  readonly wishlists: number;
+  readonly rates: number;
+  readonly gifts: number;
+  readonly createEvents: number;
+  readonly shares: number;
+  readonly visits: number;
+  readonly lastAggregatedAt: string | null;
+}
+
+export async function products(
+  businessId: string,
+  filter: {
+    readonly status?: string | undefined;
+    readonly q?: string | undefined;
+    readonly limit?: number;
+    readonly offset?: number;
+  } = {},
+): Promise<ReadResult<ProductPage>> {
+  const query = queryString({
+    status: filter.status,
+    q: filter.q,
+    limit: filter.limit ?? 50,
+    offset: filter.offset ?? 0,
+  });
+  return readApi<ProductPage>(
+    `/businesses/${encodeURIComponent(businessId)}/products${query}`,
+  );
+}
+
+export async function product(
+  businessId: string,
+  productId: string,
+): Promise<ReadResult<ProductView>> {
+  return readApi<ProductView>(
+    `/businesses/${encodeURIComponent(businessId)}/products/${encodeURIComponent(productId)}`,
+  );
+}
+
+export async function productStats(
+  businessId: string,
+  productId: string,
+): Promise<ReadResult<ProductStats>> {
+  return readApi<ProductStats>(
+    `/businesses/${encodeURIComponent(businessId)}/products/${encodeURIComponent(productId)}/stats`,
+  );
+}

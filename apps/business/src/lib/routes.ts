@@ -1,0 +1,84 @@
+/**
+ * Which paths need a session, and where a sign-in returns to.
+ *
+ * Read by `proxy.ts`, which runs before every render, so this module is
+ * deliberately free of imports and side effects.
+ *
+ * ## The dashboard is scoped by URL, not by a cookie
+ *
+ * Every screen lives under `/b/:businessId/…`. The alternative — a "current
+ * business" cookie and unscoped paths — was rejected because a bookmark, a link
+ * pasted to a colleague and a browser back button all have to mean one listing.
+ * A cookie makes `/products` mean different things in two tabs, which is how
+ * somebody edits the wrong branch's prices.
+ *
+ * `/` is the picker: one membership redirects straight through, several render
+ * a list, none renders the onboarding.
+ */
+
+/** Paths reachable with no session. */
+const PUBLIC_PREFIXES: readonly string[] = ['/login'];
+
+/**
+ * Paths `proxy.ts` does not touch at all.
+ *
+ * `api` is excluded because a BFF route sets its own headers and a redirect
+ * there would break a call mid-flight — a sign-in POST answering 307 to
+ * `/login` is a loop.
+ */
+const UNGUARDED_PREFIXES: readonly string[] = ['/api', '/_next', '/favicon.ico', '/icon'];
+
+/** Where a signed-in visitor lands: the business picker. */
+export const AFTER_SIGN_IN = '/';
+
+export const SIGN_IN_PATH = '/login';
+
+/** The query parameter carrying where to come back to. */
+export const RETURN_TO_PARAM = 'next';
+
+/** Where somebody with no listing yet is sent (`BIZ-2`). */
+export const ONBOARDING_PATH = '/start';
+
+export function isUnguarded(pathname: string): boolean {
+  return UNGUARDED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+export function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PREFIXES.some((prefix) => isUnder(pathname, prefix));
+}
+
+export function isAuthPath(pathname: string): boolean {
+  return isUnder(pathname, SIGN_IN_PATH);
+}
+
+function isUnder(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+/**
+ * The root of one listing's dashboard.
+ *
+ * One function rather than template literals scattered through the app, so the
+ * shape of the URL is stated once — and so `typedRoutes` has something to
+ * check the links against.
+ */
+export function businessPath(businessId: string, section = ''): string {
+  const suffix = section.length === 0 ? '' : `/${section.replace(/^\/+/u, '')}`;
+  return `/b/${encodeURIComponent(businessId)}${suffix}`;
+}
+
+/**
+ * Sanitise a `?next=` value before redirecting to it.
+ *
+ * An open redirect is the classic way a sign-in page becomes a phishing hop, so
+ * anything that is not an obviously-internal path falls back to the picker:
+ * a scheme-relative `//evil.example` is a *different origin* despite starting
+ * with a slash, and a backslash is normalised to a slash by some agents.
+ */
+export function safeReturnTo(value: string | null | undefined): string {
+  if (value === undefined || value === null) return AFTER_SIGN_IN;
+  if (!value.startsWith('/')) return AFTER_SIGN_IN;
+  if (value.startsWith('//')) return AFTER_SIGN_IN;
+  if (value.includes('\\')) return AFTER_SIGN_IN;
+  return value;
+}

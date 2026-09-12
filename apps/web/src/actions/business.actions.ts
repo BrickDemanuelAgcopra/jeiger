@@ -130,7 +130,16 @@ export async function addBusiness(
     address: {
       line1: field(form, 'line1') ?? null,
       line2: field(form, 'line2') ?? null,
-      city: field(form, 'city') ?? null,
+      /*
+       * `locality`, not `city`. `BusinessAddressSchema` is `.strict()` and
+       * names the field `locality` — every other address in the platform does
+       * — so an extra `city` key made `BusinessSubmissionPayloadSchema` refuse
+       * **every** add-a-business submission with `Unrecognized key: "city"`.
+       * P28 wrote the form, P29 wrote this, and nothing between them parsed a
+       * real payload; found by P33, whose claim flow goes through the same
+       * union. The input keeps the name a person reads.
+       */
+      locality: field(form, 'city') ?? null,
       region: field(form, 'region') ?? null,
       postalCode: field(form, 'postalCode') ?? null,
       country: field(form, 'country') ?? null,

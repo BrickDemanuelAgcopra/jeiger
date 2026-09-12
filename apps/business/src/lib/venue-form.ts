@@ -1,0 +1,130 @@
+/**
+ * The venue block's form, and the availability calendar behind it (`BIZ-4`).
+ *
+ * ## Availability is the *same shape* as opening hours, deliberately
+ *
+ * A venue that takes bookings on Friday evenings is saying the same kind of
+ * thing as a shop that opens on Friday evenings, and `VenueAvailabilitySchema`
+ * reuses `WeeklyHoursSchema` for exactly that reason. Two shapes would mean two
+ * editors and two engines. So the calendar editor here reuses `hours-form.ts`'s
+ * parser, and "blackout dates" is what an hours schedule calls a closure.
+ *
+ * ## Pricing is minor units with an explicit currency
+ *
+ * A venue's currency is its own rather than the organizer's — somebody booking
+ * a room in Madrid pays in euros whatever their account is set to — so it is a
+ * field rather than an inference. `flat` and `perPerson` may both be present:
+ * a room hire plus a head charge is how venues actually price, and forcing one
+ * would put the other in `notes` where nothing can read it.
+ */
+
+import { z } from 'zod';
+
+import { parseWeeklyHours, type WeeklyHoursForm } from '@/lib/hours-form';
+import { toMinorUnits } from '@/lib/product-form';
+
+/** What `PUT /businesses/:id/venue` accepts. */
+export const VenueFormSchema = z
+  .object({
+    venueCapable: z.boolean(),
+    venueCapacity: z.union([z.int().positive(), z.null()]).optional(),
+    venuePricing: z
+      .object({
+        currency: z.string().regex(/^[A-Z]{3}$/u),
+        flat: z.union([z.int().nonnegative(), z.null()]).optional(),
+        perPerson: z.union([z.int().nonnegative(), z.null()]).optional(),
+        minimumSpend: z.union([z.int().nonnegative(), z.null()]).optional(),
+        depositPct: z.union([z.int().min(0).max(100), z.null()]).optional(),
+        notes: z.string().trim().min(1).max(1_000).nullish(),
+      })
+      .nullish(),
+    venueAvailability: z
+      .object({
+        weekly: z.record(
+          z.enum(['0', '1', '2', '3', '4', '5', '6']),
+          z.array(z.object({ opens: z.string(), closes: z.string() })),
+        ),
+        blackoutDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/u)).max(400),
+        maxAdvanceDays: z.union([z.int().min(1).max(1_095), z.null()]).optional(),
+        minNoticeHours: z.union([z.int().min(0).max(8_760), z.null()]).optional(),
+      })
+      .nullish(),
+  })
+  .strict()
+  .refine((value) => !value.venueCapable || (value.venueCapacity ?? 0) > 0, {
+    message: 'A venue has to say how many people fit.',
+    path: ['venueCapacity'],
+  });
+export type VenueForm = z.infer<typeof VenueFormSchema>;
+
+export function parseVenueForm(form: FormData): Record<string, unknown> {
+  const venueCapable = form.get('venueCapable') === 'on' || form.get('venueCapable') === 'true';
+
+  /*
+   * Turning it off sends the flag and nothing else. The API clears capacity,
+   * pricing and availability itself; sending last month's prices alongside an
+   * "off" would be how they come back next time somebody ticks the box.
+   */
+  if (!venueCapable) return { venueCapable: false };
+
+  const capacity = Number(String(form.get('venueCapacity') ?? '').trim());
+  const weekly = parseWeeklyHours(form);
+
+  return {
+    venueCapable: true,
+    venueCapacity: Number.isFinite(capacity) && capacity > 0 ? Math.trunc(capacity) : null,
+    venuePricing: pricingFrom(form),
+    venueAvailability: {
+      // A failed parse yields an empty week rather than an error: the hours
+      // grid's own save is where a malformed time is reported, and a venue
+      // block that refused to save because of one is a worse trade than one
+      // that saves the prices and leaves the calendar empty.
+      weekly: weekly.ok ? (weekly.hours as WeeklyHoursForm) : {},
+      blackoutDates: splitDates(String(form.get('blackoutDates') ?? '')),
+      maxAdvanceDays: intOrNull(String(form.get('maxAdvanceDays') ?? '')),
+      minNoticeHours: intOrNull(String(form.get('minNoticeHours') ?? '')),
+    },
+  };
+}
+
+function pricingFrom(form: FormData): Record<string, unknown> | null {
+  const currency = String(form.get('venueCurrency') ?? '')
+    .trim()
+    .toUpperCase();
+  // No currency, no price list: an amount with no currency is a number nobody
+  // can charge.
+  if (currency.length !== 3) return null;
+
+  return {
+    currency,
+    flat: toMinorUnits(String(form.get('venueFlat') ?? '')),
+    perPerson: toMinorUnits(String(form.get('venuePerPerson') ?? '')),
+    minimumSpend: toMinorUnits(String(form.get('venueMinimumSpend') ?? '')),
+    depositPct: intOrNull(String(form.get('venueDepositPct') ?? '')),
+    notes: emptyToNull(String(form.get('venueNotes') ?? '')),
+  };
+}
+
+/** One date per line, `YYYY-MM-DD`. Anything else is dropped rather than sent. */
+export function splitDates(value: string): string[] {
+  return [
+    ...new Set(
+      value
+        .split(/[\n,]/u)
+        .map((entry) => entry.trim())
+        .filter((entry) => /^\d{4}-\d{2}-\d{2}$/u.test(entry)),
+    ),
+  ];
+}
+
+function intOrNull(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
+function emptyToNull(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}

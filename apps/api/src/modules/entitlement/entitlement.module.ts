@@ -75,6 +75,7 @@ import { UserSubscriptionRow } from './entities/user-subscription.entity.js';
 import { EntitlementMatrixService } from './matrix/entitlement-matrix.service.js';
 import { SubscriptionChangedListener } from './matrix/subscription-changed.listener.js';
 import { AdminPlansController } from './plans/admin-plans.controller.js';
+import { PlansController } from './plans/plans.controller.js';
 import { PlanService } from './plans/plan.service.js';
 import { PLAN_PRICING } from './subscriptions/plan-pricing.port.js';
 import { PlanPricingService } from './subscriptions/plan-pricing.service.js';
@@ -121,7 +122,7 @@ export class EntitlementModule {
           ? [BullModule.registerQueue(...ENTITLEMENT_QUEUE_NAMES.map((name) => ({ name })))]
           : []),
       ],
-      controllers: [MeCanController, AdminPlansController],
+      controllers: [MeCanController, PlansController, AdminPlansController],
       providers: [
         EntitlementMatrixService,
         SubscriptionChangedListener,

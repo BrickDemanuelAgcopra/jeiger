@@ -1,0 +1,40 @@
+/**
+ * The shell for the two screens that run *before* somebody works anywhere.
+ *
+ * Separate from `(dashboard)` because that layout's header and its
+ * `membershipsReachable` check are about having a listing, and these are the
+ * screens for not having one. Signed in, though: `proxy.ts` redirects a request
+ * with no session, and `POST /businesses/submissions` needs an account.
+ */
+
+import Link from 'next/link';
+import type { Route } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { Wordmark } from '@jeiger/ui';
+
+import { SignOutButton } from '@/components/shell/sign-out-button';
+
+export default async function OnboardingLayout({
+  children,
+}: {
+  readonly children: React.ReactNode;
+}): Promise<React.JSX.Element> {
+  const t = await getTranslations('picker');
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
+        <Link href={'/' as Route}>
+          <Wordmark size="sm" />
+        </Link>
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="sr-only">{t('title')}</span>
+          <SignOutButton />
+        </div>
+      </header>
+      <main id="main" className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-10">
+        {children}
+      </main>
+    </div>
+  );
+}

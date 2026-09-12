@@ -1,0 +1,153 @@
+/**
+ * The `BIZ-1` listing editor — feature map §7's first four rows plus the
+ * service area and the §8 change requests.
+ *
+ * ## Read and write are the same permission here
+ *
+ * `permission.business.edit` gates both, and there is no read-only variant,
+ * because the API's `GET /businesses/:id` on this path carries the same
+ * permission. A member who can see the editor can use it; the `readOnly` prop
+ * the components take exists for the one case the layout cannot rule out — a
+ * grant revoked between the render and the click — and for the future where a
+ * read-only business permission exists.
+ *
+ * ## Everything is a panel with its own save
+ *
+ * See `ListingEditor`. Four independent forms plus three more here, so a typo
+ * in the phone number is one small `PATCH` rather than a write carrying forty
+ * fields over a colleague's edit.
+ */
+
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+
+import { CsrfField } from '@/components/csrf-field';
+import { PageHeader, Panel, ReadNotice, EmptyNotice } from '@/components/panel';
+import { PermissionRequired } from '@/components/section';
+import { ChangeRequestForm } from '@/components/listing/change-request-form';
+import { ListingEditor } from '@/components/listing/listing-editor';
+import { ServiceAreaForm } from '@/components/listing/service-area-form';
+import { AttributeForms, CategoryForm } from '@/components/listing/taxonomy-forms';
+import { can } from '@/lib/membership';
+import { businessDetail, serviceArea } from '@/lib/server/business';
+import { membership } from '@/lib/server/memberships';
+import { attributeTree, businessCategories } from '@/lib/server/taxonomy';
+
+const EDIT = 'permission.business.edit';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('listing');
+  return { title: t('title') };
+}
+
+export default async function ListingPage({
+  params,
+}: {
+  readonly params: Promise<{ businessId: string }>;
+}): Promise<React.JSX.Element> {
+  const { businessId } = await params;
+  const [mine, t] = await Promise.all([membership(businessId), getTranslations('listing')]);
+  if (mine === undefined) notFound();
+  if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
+
+  const [detail, area, categories] = await Promise.all([
+    businessDetail(businessId),
+    serviceArea(businessId),
+    businessCategories(),
+  ]);
+
+  // The attribute families are narrowed to the listing's primary category
+  // (`TAX-3`), so a restaurant is asked about outdoor seating and a dentist is
+  // not. Only knowable once the listing has been read.
+  const groups = await attributeTree(
+    detail.ok ? (detail.data.primaryCategoryId ?? undefined) : undefined,
+  );
+
+  return (
+    <>
+      <PageHeader title={t('title')} description={t('subtitle')} />
+
+      {detail.ok ? (
+        <>
+          <ListingEditor
+            businessId={businessId}
+            detail={detail.data}
+            csrfField={<CsrfField />}
+            readOnly={false}
+          />
+
+          <Panel title={t('categories')}>
+            {categories.ok ? (
+              <CategoryForm
+                businessId={businessId}
+                categories={categories.data}
+                selectedIds={detail.data.categoryIds}
+                primaryId={detail.data.primaryCategoryId}
+                csrfField={<CsrfField />}
+                readOnly={false}
+              />
+            ) : (
+              <ReadNotice reason={categories.reason} />
+            )}
+          </Panel>
+
+          <Panel title={t('attributes')}>
+            {groups.ok ? (
+              <AttributeForms
+                businessId={businessId}
+                groups={groups.data}
+                answers={detail.data.attributes}
+                csrfField={<CsrfField />}
+                readOnly={false}
+              />
+            ) : (
+              <ReadNotice reason={groups.reason} />
+            )}
+          </Panel>
+
+          <Panel title={t('highlights')}>
+            {/*
+             * `business.highlight_keys` ships empty because feature map §7
+             * gives the Super Admin "highlight definitions" and names none of
+             * them. Until an administrator writes the list there is genuinely
+             * nothing to choose, and saying so beats an empty control.
+             */}
+            {detail.data.highlights.length === 0 ? (
+              <EmptyNotice>{t('highlightsEmpty')}</EmptyNotice>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {detail.data.highlights.map((key) => (
+                  <li key={key} className="rounded-md bg-surface-muted px-2 py-1 text-sm">
+                    {key}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </>
+      ) : (
+        <Panel title={t('identity')}>
+          <ReadNotice reason={detail.reason} />
+        </Panel>
+      )}
+
+      <Panel title={t('serviceArea')}>
+        {area.ok ? (
+          <ServiceAreaForm
+            businessId={businessId}
+            area={area.data}
+            csrfField={<CsrfField />}
+            readOnly={false}
+          />
+        ) : (
+          <ReadNotice reason={area.reason} />
+        )}
+      </Panel>
+
+      <Panel title={t('changes')}>
+        <ChangeRequestForm businessId={businessId} csrfField={<CsrfField />} readOnly={false} />
+      </Panel>
+    </>
+  );
+}

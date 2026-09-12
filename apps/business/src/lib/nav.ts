@@ -1,0 +1,242 @@
+/**
+ * The dashboard's navigation, and the permission each section is drawn on.
+ *
+ * ## Keyed on a permission, never on a role
+ *
+ * CLAUDE.md forbids branching on plan names or regions in client code, and the
+ * same argument applies to roles: "is this person a Manager?" has eight answers
+ * that drift, while "may this person edit the listing here?" has one and is the
+ * question the API asks on every call. So a node names a `PermissionKey` and
+ * `canHere` compares it against `MyBusiness.permissions` — the per-listing list
+ * `GET /me/businesses` resolves.
+ *
+ * This is what makes P33's second acceptance criterion true by construction
+ * rather than by a special case: **Billing Only** holds
+ * `permission.billing.manage` and nothing else, so it is drawn Billing and
+ * nothing else. No code anywhere names that role.
+ *
+ * ## A hidden node is not a permission check
+ *
+ * Hiding a link is presentation. The refusal is `RolesGuard` at the API, which
+ * re-asks `RbacService.can(userId, permission, businessId)` on every request,
+ * and the Server Actions here re-read the membership before they write. A node
+ * a client un-hid by editing its own JavaScript reaches a 403.
+ *
+ * ## Sections a later prompt builds still appear
+ *
+ * `apps/admin` does the same, and for the same reason: a business owner who
+ * cannot find Ads needs to know it is coming rather than to conclude the
+ * dashboard is broken. Each such node carries the task that builds it —
+ * **TASK-093** for the whole Phase-4 suite — and renders a page saying so
+ * instead of an empty table.
+ */
+
+import type { PermissionKey } from '@jeiger/contracts';
+
+export type NavTask = `TASK-${string}`;
+
+/** The tasks whose sections render a real screen today. */
+export const BUILT_TASKS: readonly NavTask[] = ['TASK-033'];
+
+export const THIS_TASK = 'TASK-033' satisfies NavTask;
+
+/** Everything Phase 4 adds to this dashboard (`Pending_Tasks.md`). */
+const PHASE_FOUR = 'TASK-093' satisfies NavTask;
+
+function isBuilt(task: NavTask): boolean {
+  return BUILT_TASKS.includes(task);
+}
+
+export interface NavNode {
+  /** What the sidebar shows. Translated at render through `messages/`. */
+  readonly label: string;
+  /** The path segment under `/b/:businessId/`. Empty for the overview. */
+  readonly segment: string;
+  /** The `messages/` key its label is read from. */
+  readonly messageKey: string;
+  /** The task that built this node, or the one that will. */
+  readonly task: NavTask;
+  /** True when {@link task} is shipped, so a real screen exists. */
+  readonly built: boolean;
+  /**
+   * The permission its screens read and write with.
+   *
+   * `null` means "any member of this business" — the overview, which shows the
+   * listing's own status and nothing a permission gates.
+   */
+  readonly permission: PermissionKey | null;
+}
+
+interface NavSource {
+  readonly label: string;
+  readonly segment: string;
+  readonly messageKey: string;
+  readonly permission: PermissionKey | null;
+  readonly task?: NavTask;
+}
+
+/**
+ * The sections, in the order a business works through them.
+ *
+ * Overview first, then the listing and the things attached to it, then the
+ * people and the money, then the record. Ads and the rest of Phase 4 sit at the
+ * end because they are the part that is not built.
+ */
+const SECTIONS: readonly NavSource[] = [
+  { label: 'Overview', segment: '', messageKey: 'nav.overview', permission: null },
+  {
+    label: 'Listing',
+    segment: 'listing',
+    messageKey: 'nav.listing',
+    permission: 'permission.business.edit',
+  },
+  {
+    label: 'Hours',
+    segment: 'hours',
+    messageKey: 'nav.hours',
+    permission: 'permission.business.edit',
+  },
+  {
+    label: 'Photos',
+    segment: 'media',
+    messageKey: 'nav.media',
+    permission: 'permission.business.edit',
+  },
+  {
+    label: 'Products',
+    segment: 'products',
+    messageKey: 'nav.products',
+    permission: 'permission.product.manage',
+  },
+  {
+    label: 'Venue',
+    segment: 'venue',
+    messageKey: 'nav.venue',
+    permission: 'permission.business.edit',
+  },
+  {
+    label: 'Inbox',
+    segment: 'inbox',
+    messageKey: 'nav.inbox',
+    permission: 'permission.inbox.manage',
+  },
+  {
+    label: 'Reviews',
+    segment: 'reviews',
+    messageKey: 'nav.reviews',
+    permission: 'permission.business.edit',
+  },
+  {
+    label: 'Team',
+    segment: 'team',
+    messageKey: 'nav.team',
+    permission: 'permission.team.manage',
+  },
+  {
+    label: 'Verification',
+    segment: 'verification',
+    messageKey: 'nav.verification',
+    permission: 'permission.business.edit',
+  },
+  {
+    label: 'Billing',
+    segment: 'billing',
+    messageKey: 'nav.billing',
+    permission: 'permission.billing.manage',
+  },
+  {
+    label: 'Activity',
+    segment: 'activity',
+    messageKey: 'nav.activity',
+    permission: 'permission.business.edit',
+  },
+  {
+    label: 'Settings',
+    segment: 'settings',
+    messageKey: 'nav.settings',
+    permission: null,
+  },
+
+  /* ------------------------------------------------- Phase 4 (`TASK-093`) */
+
+  {
+    label: 'Analytics',
+    segment: 'analytics',
+    messageKey: 'nav.analytics',
+    permission: 'permission.business.analytics',
+    task: PHASE_FOUR,
+  },
+  {
+    label: 'Ads',
+    segment: 'ads',
+    messageKey: 'nav.ads',
+    permission: 'permission.marketing.manage',
+    task: PHASE_FOUR,
+  },
+  {
+    label: 'Quotes',
+    segment: 'quotes',
+    messageKey: 'nav.quotes',
+    permission: 'permission.inbox.manage',
+    task: PHASE_FOUR,
+  },
+  {
+    label: 'Reservations',
+    segment: 'reservations',
+    messageKey: 'nav.reservations',
+    permission: 'permission.reservation.manage',
+    task: PHASE_FOUR,
+  },
+  {
+    label: 'Posts',
+    segment: 'posts',
+    messageKey: 'nav.posts',
+    permission: 'permission.marketing.manage',
+    task: PHASE_FOUR,
+  },
+  {
+    label: 'Money',
+    segment: 'money',
+    messageKey: 'nav.money',
+    permission: 'permission.billing.manage',
+    task: PHASE_FOUR,
+  },
+];
+
+export const NAV_NODES: readonly NavNode[] = SECTIONS.map((section) => ({
+  label: section.label,
+  segment: section.segment,
+  messageKey: section.messageKey,
+  task: section.task ?? THIS_TASK,
+  built: isBuilt(section.task ?? THIS_TASK),
+  permission: section.permission,
+}));
+
+/** The nodes this prompt actually implements — what `e2e/a11y.spec.ts` sweeps. */
+export const BUILT_NODES: readonly NavNode[] = NAV_NODES.filter((node) => node.built);
+
+/**
+ * Whether a membership may *read* a section.
+ *
+ * Presentation only — see the header. The name says "here" because the
+ * permission list it is given is the one resolved at this listing; passing a
+ * flattened platform-wide list would silently draw a chain's whole navigation
+ * at a branch where the person is only a Manager.
+ */
+export function canHere(
+  permissions: readonly string[],
+  permission: PermissionKey | null,
+): boolean {
+  if (permission === null) return true;
+  return permissions.includes(permission);
+}
+
+/** The sections this membership may see, in order. */
+export function visibleNodes(permissions: readonly string[]): readonly NavNode[] {
+  return NAV_NODES.filter((node) => canHere(permissions, node.permission));
+}
+
+/** The node a path is under, or `undefined` for a path outside the tree. */
+export function nodeForSegment(segment: string): NavNode | undefined {
+  return NAV_NODES.find((node) => node.segment === segment);
+}

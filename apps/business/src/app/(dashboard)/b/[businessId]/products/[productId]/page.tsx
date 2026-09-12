@@ -1,0 +1,147 @@
+/**
+ * One product (`BIZ-3`, `HOME-6`).
+ *
+ * The content editor, the status and featured controls, the archive button, and
+ * `HOME-6`'s card-action counters — which is the honest version of "how is this
+ * product doing" that Phase 1 can answer. The charts are `TASK-089`'s.
+ *
+ * ## A moderation note is shown when there is one
+ *
+ * A product an operator rejected carries the reason, and a screen that showed
+ * only the status would leave somebody guessing what to change.
+ */
+
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+import { Button } from '@jeiger/ui';
+
+import { CsrfField } from '@/components/csrf-field';
+import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { PermissionRequired } from '@/components/section';
+import {
+  ProductFeatureControl,
+  ProductStatusControls,
+} from '@/components/products/product-controls';
+import { ProductEditor } from '@/components/products/product-editor';
+import { archiveProductAction } from '@/actions/product.actions';
+import { can } from '@/lib/membership';
+import { businessPath } from '@/lib/routes';
+import { membership } from '@/lib/server/memberships';
+import { product, productStats } from '@/lib/server/products';
+import { businessCategories } from '@/lib/server/taxonomy';
+
+const MANAGE = 'permission.product.manage';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('products');
+  return { title: t('title') };
+}
+
+export default async function ProductPage({
+  params,
+}: {
+  readonly params: Promise<{ businessId: string; productId: string }>;
+}): Promise<React.JSX.Element> {
+  const { businessId, productId } = await params;
+  const [mine, t, tApp] = await Promise.all([
+    membership(businessId),
+    getTranslations('products'),
+    getTranslations('app'),
+  ]);
+  if (mine === undefined) notFound();
+  if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
+
+  const [row, stats, categories] = await Promise.all([
+    product(businessId, productId),
+    productStats(businessId, productId),
+    businessCategories(),
+  ]);
+
+  if (!row.ok) {
+    // A product id that is not this listing's answers 404 at the API, and this
+    // is the same answer — so the URL cannot be used to probe another
+    // business's catalogue.
+    if (row.reason === 'not_found') notFound();
+    return (
+      <Panel title={t('title')}>
+        <ReadNotice reason={row.reason} />
+      </Panel>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title={row.data.name} description={t('subtitle')} />
+
+      {row.data.moderationNote === null ? null : (
+        <output className="block rounded-md border border-border bg-surface-muted px-4 py-3 text-sm">
+          {row.data.moderationNote}
+        </output>
+      )}
+
+      <Panel title={t('status')}>
+        <div className="space-y-3">
+          <ProductStatusControls
+            businessId={businessId}
+            product={row.data}
+            csrfField={<CsrfField />}
+          />
+          <ProductFeatureControl
+            businessId={businessId}
+            product={row.data}
+            csrfField={<CsrfField />}
+            upgradeHref={businessPath(businessId, 'billing')}
+          />
+          <form action={archiveProductAction}>
+            <CsrfField />
+            <input type="hidden" name="businessId" value={businessId} />
+            <input type="hidden" name="productId" value={productId} />
+            <Button type="submit" size="sm" variant="ghost">
+              {t('archive')}
+            </Button>
+          </form>
+        </div>
+      </Panel>
+
+      <Panel title={t('title')}>
+        {categories.ok ? (
+          <ProductEditor
+            businessId={businessId}
+            product={row.data}
+            categories={categories.data}
+            csrfField={<CsrfField />}
+          />
+        ) : (
+          <ReadNotice reason={categories.reason} />
+        )}
+      </Panel>
+
+      <Panel title={t('stats')}>
+        {stats.ok ? (
+          <dl className="grid gap-3 sm:grid-cols-4">
+            {(
+              [
+                ['visits', stats.data.visits],
+                ['likes', stats.data.likes],
+                ['wishlists', stats.data.wishlists],
+                ['shares', stats.data.shares],
+              ] as const
+            ).map(([key, value]) => (
+              <div key={key}>
+                <dt className="text-sm text-foreground-muted">{key}</dt>
+                <dd className="type-h4">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : stats.reason === 'not_found' ? (
+          // No row yet: the nightly aggregation has not run for a product
+          // nobody has seen. Zero is the truth and an error is not.
+          <p className="text-sm text-foreground-muted">{tApp('none')}</p>
+        ) : (
+          <ReadNotice reason={stats.reason} />
+        )}
+      </Panel>
+    </>
+  );
+}
