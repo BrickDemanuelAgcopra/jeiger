@@ -1,0 +1,41 @@
+/**
+ * Which capabilities one audience's plans may grant (`PLAN-2`, feature map §29).
+ *
+ * `FEATURE_KEY_META` in `@jeiger/contracts` is the only place the key-to-kind
+ * and key-to-audience mapping exists, so the grid derives its columns from it
+ * rather than carrying a list that would drift. Pure — see
+ * `lib/read-failure.ts` for why that means it is not behind `server-only`.
+ */
+
+import {
+  FEATURE_KEY_META,
+  type FeatureAudience,
+  type FeatureKey,
+  type FeatureKind,
+} from '@jeiger/contracts';
+
+/** A feature key with the metadata the grid needs: its kind and its audiences. */
+export interface MatrixKey {
+  readonly key: FeatureKey;
+  readonly kind: FeatureKind;
+  readonly audience: readonly FeatureAudience[];
+}
+
+/**
+ * The keys one audience's plans may grant, in catalogue order.
+ *
+ * §29 splits the builder by audience, and offering a consumer plan the business
+ * keys would be offering a grant the resolver ignores — `FEATURE_KEY_META` is
+ * the only place that mapping exists, so the grid derives its columns from it
+ * rather than carrying a list.
+ */
+export function keysForAudience(audience: FeatureAudience): readonly MatrixKey[] {
+  return Object.entries(FEATURE_KEY_META)
+    .filter(([, meta]) => meta.audience.includes(audience))
+    .map(([key, meta]) => ({ key: key as FeatureKey, kind: meta.kind, audience: meta.audience }));
+}
+
+/** The subset of those keys that are quotas — what §40's *Quotas* node is. */
+export function quotaKeys(audience: FeatureAudience): readonly MatrixKey[] {
+  return keysForAudience(audience).filter((entry) => entry.kind === 'quota');
+}

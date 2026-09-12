@@ -9,7 +9,11 @@
  *    a browser bundle.
  * 2. **`ADMIN_IP_ALLOWLIST` is never public.** A `NEXT_PUBLIC_` version of it
  *    would publish the operator's office ranges to every visitor.
- * 3. **A `'use server'` module exports only async functions.** Every export of
+ * 3. **Nothing reachable from a Client Component imports one, transitively.**
+ *    The direct check misses the way this actually goes wrong — a shared layout
+ *    primitive importing a `server-only` module — and the build failure names a
+ *    file six links down the chain rather than the import that caused it.
+ * 4. **A `'use server'` module exports only async functions.** Every export of
  *    one becomes an RPC endpoint the browser may call, and Next rejects the
  *    whole module's exports if any is not a function — which surfaces as a
  *    missing import in some unrelated file. P31 hit exactly that with a
@@ -58,6 +62,82 @@ describe('lib/server', () => {
 
     expect(offenders).toEqual([]);
   });
+
+  it('is never reached *through* another module from a Client Component', () => {
+    /*
+     * The rule above checks direct imports and misses the way this actually
+     * goes wrong. P32 hit it: `components/panel.tsx` imported
+     * `readFailureMessage` from `lib/server/read.ts`, and a `'use client'`
+     * component imported `TableScroll` from the same file. The build failure
+     * named `session.ts` — six modules down the chain — which is not where
+     * anybody would look.
+     *
+     * So the whole import graph is walked from every Client Component, and the
+     * failure prints the path. The walk **stops at a `'use server'` module**,
+     * which is the boundary the whole Server Action model rests on: importing
+     * one from a Client Component imports a reference to an RPC endpoint, not
+     * the module — which is why every form in this console can call an action
+     * that reads a cookie. The fix is always the same shape: the pure half
+     * moves out from behind `server-only`, which is why `lib/read-failure.ts`,
+     * `lib/profile-fields.ts`, `lib/entitlement-matrix.ts`,
+     * `lib/media-preview.ts`, `lib/notification-catalogue.ts` and
+     * `lib/template-variables.ts` exist.
+     */
+    const byRelative = new Map(sources.map((file) => [file.relative, file]));
+
+    /** `@/x/y` imports, minus the type-only ones, which are erased. */
+    function valueImports(text: string): string[] {
+      const withoutTypes = text.replaceAll(/import\s+type[^;]+;/gu, '');
+      return [...withoutTypes.matchAll(/from\s+'@\/([^']+)'/gu)].map((match) => match[1] ?? '');
+    }
+
+    /** A `@/x` specifier resolved to a file in `src`, or undefined. */
+    function resolveSpecifier(specifier: string): (typeof sources)[number] | undefined {
+      for (const candidate of [
+        `${specifier}.ts`,
+        `${specifier}.tsx`,
+        `${specifier}/index.ts`,
+        `${specifier}/index.tsx`,
+      ]) {
+        const found = byRelative.get(candidate);
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }
+
+    /** The chain from a Client Component to a `lib/server` module, if any. */
+    function pathToServer(start: (typeof sources)[number]): string[] | undefined {
+      const seen = new Set<string>([start.relative]);
+      const queue: string[][] = [[start.relative]];
+
+      while (queue.length > 0) {
+        const trail = queue.shift() as string[];
+        const current = byRelative.get(trail[trail.length - 1] as string);
+        if (current === undefined) continue;
+
+        for (const specifier of valueImports(current.text)) {
+          const next = resolveSpecifier(specifier);
+          if (next === undefined || seen.has(next.relative)) continue;
+          if (next.relative.startsWith('lib/server/')) return [...trail, next.relative];
+
+          seen.add(next.relative);
+          // A `'use server'` module is the boundary: what crosses it is a
+          // reference to an endpoint, never the module's own imports.
+          if (next.text.trimStart().startsWith("'use server'")) continue;
+          queue.push([...trail, next.relative]);
+        }
+      }
+      return undefined;
+    }
+
+    const offenders = sources
+      .filter((file) => file.text.trimStart().startsWith("'use client'"))
+      .map((file) => pathToServer(file))
+      .filter((trail): trail is string[] => trail !== undefined)
+      .map((trail) => trail.join(' → '));
+
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe('ADMIN_IP_ALLOWLIST', () => {
@@ -98,11 +178,20 @@ describe("'use server' modules", () => {
   it('are the action files, and only those', () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
+        'actions/businesses.actions.ts',
         'actions/config.actions.ts',
+        'actions/content.actions.ts',
+        'actions/feed.actions.ts',
         'actions/flags.actions.ts',
+        'actions/locations.actions.ts',
         'actions/maintenance.actions.ts',
+        'actions/notifications.actions.ts',
+        'actions/profiles.actions.ts',
         'actions/roles.actions.ts',
         'actions/session.actions.ts',
+        'actions/subscriptions.actions.ts',
+        'actions/taxonomy.actions.ts',
+        'actions/trust.actions.ts',
         'actions/users.actions.ts',
       ].toSorted(),
     );

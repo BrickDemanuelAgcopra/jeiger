@@ -83,7 +83,43 @@ export async function auditPage(query: AuditQuery = {}): Promise<ReadResult<Audi
 export const AUDIT_ENTITY_TYPES = {
   config: 'config',
   featureFlag: 'feature_flag',
+  // P32 · the nine §40 sections. Each value is one module constant:
+  // `BUSINESS_ENTITY_TYPES`, `TAXONOMY_ENTITY_TYPES`, `GEO_AUDIT_ENTITY_TYPES`,
+  // `PRODUCT_ENTITY_TYPES`, `PROFILE_ENTITY_TYPES`, `MEDIA_AUDIT_ENTITY_TYPE`,
+  // `PLAN_AUDIT_ENTITY_TYPE`, `SUBSCRIPTION_AUDIT_ENTITY_TYPE`,
+  // `COUPON_AUDIT_ENTITY_TYPE`, `TEMPLATE_AUDIT_ENTITY_TYPE`, and `'case'` and
+  // `'review'`, which their services write as literals.
+  business: 'business',
+  businessSubmission: 'business_submission',
+  businessReport: 'business_report',
+  businessClosure: 'business_closure',
+  verification: 'verification',
+  product: 'product',
+  category: 'category',
+  topic: 'topic',
+  attribute: 'attribute',
+  attributeGroup: 'attribute_group',
+  catalogItem: 'catalog_item',
+  categoryEligibility: 'category_feature_eligibility',
+  profileField: 'profile_field',
+  location: 'location',
+  serviceArea: 'service_area',
+  media: 'media',
+  review: 'review',
+  collectionEditorialSlot: 'collection_editorial_slot',
+  case: 'case',
+  // `USER_AUDIT_ENTITY_TYPE`, `ERASURE_AUDIT_ENTITY_TYPE` and
+  // `IMPERSONATION_AUDIT_ENTITY_TYPE` are all `'user'`: an auditor asking "what
+  // happened to this account" wants one query, whatever kind of change it was.
+  user: 'user',
+  plan: 'plan',
+  userSubscription: 'user_subscription',
+  coupon: 'coupon',
+  notificationTemplate: 'notification_template',
 } as const;
+
+/** The entity types one §40 section's History screen filters on. */
+export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[keyof typeof AUDIT_ENTITY_TYPES];
 
 /**
  * The entity id `admin_audit` stores for a config row.

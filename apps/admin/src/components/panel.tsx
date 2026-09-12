@@ -15,7 +15,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@jeiger/ui';
 
-import { readFailureMessage, type ReadFailure } from '@/lib/server/read';
+import { readFailureMessage, type ReadFailure } from '@/lib/read-failure';
 
 export function Panel({
   title,

@@ -16,6 +16,14 @@ import 'server-only';
  * support console takes on the API side, where a panel answers
  * `available: false` with a reason rather than failing the whole dossier.
  *
+ * ## The copy lives next door, not here
+ *
+ * `ReadFailure` and `readFailureMessage` are in `lib/read-failure.ts` and
+ * re-exported below. `components/panel.tsx` renders them and is imported by
+ * Client Components; a `server-only` module reached transitively through a
+ * shared layout primitive is a build failure whose stack names the primitive
+ * rather than the import that caused it.
+ *
  * ## Reads only
  *
  * Nothing here writes. A mutation goes through a Server Action in
@@ -24,20 +32,13 @@ import 'server-only';
  * write that silently did nothing is the one failure a console must never have.
  */
 
+import { readFailureMessage, type ReadFailure } from '@/lib/read-failure';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { accessToken } from '@/lib/server/session';
 
-/**
- * Why a panel has no data. Rendered as copy, so the four are worth telling
- * apart — an operator who cannot see something needs to know whether to ask for
- * a permission, to correct what they typed, or to page whoever owns the API.
- *
- * `not_found` is separate from `unavailable` because a support agent acts on
- * them differently: "that address does not match an account" sends them back to
- * the ticket, and "the API did not answer" sends them to Slack.
- */
-export type ReadFailure = 'unauthenticated' | 'forbidden' | 'not_found' | 'unavailable';
+export { readFailureMessage };
+export type { ReadFailure };
 
 export type ReadResult<T> =
   { readonly ok: true; readonly data: T } | { readonly ok: false; readonly reason: ReadFailure };
@@ -63,14 +64,6 @@ export async function readApi<T>(path: string): Promise<ReadResult<T>> {
 export async function readApiOrUndefined<T>(path: string): Promise<T | undefined> {
   const result = await readApi<T>(path);
   return result.ok ? result.data : undefined;
-}
-
-/** Copy for each failure. One sentence, and it says what to do next. */
-export function readFailureMessage(reason: ReadFailure): string {
-  if (reason === 'unauthenticated') return 'Your session has ended. Sign in again to see this.';
-  if (reason === 'forbidden') return 'You do not hold the permission this section reads with.';
-  if (reason === 'not_found') return 'There is nothing recorded under that.';
-  return 'JEIGER could not be reached, so this section has no data to show.';
 }
 
 function reasonOf(error: unknown): ReadFailure {
