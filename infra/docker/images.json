@@ -66,8 +66,8 @@
     "target": "runtime",
     "buildArgs": { "APP": "business", "PORT": "3002" },
     "port": 3002,
-    "buildable": false,
-    "unblockedBy": "P33 · TASK-033"
+    "buildable": true,
+    "unblockedBy": null
   },
   {
     "name": "web-admin",

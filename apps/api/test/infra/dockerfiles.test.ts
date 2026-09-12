@@ -123,16 +123,15 @@ describe('infra/docker manifest', () => {
     }
   });
 
-  it('builds the seven images whose apps exist today', () => {
-    // `apps/business` is still a TASK-001 scaffold with no Next.js; P33 creates
-    // it and flips the boolean. If this fails because it is now buildable,
-    // delete its name from here.
-    //
-    // `web-consumer` left this list in P28 and `web-admin` in P31, which is
-    // what the next test is for.
-    expect(images.filter((image) => !image.buildable).map((image) => image.name)).toEqual([
-      'web-business',
-    ]);
+  it('builds every image in the manifest', () => {
+    /*
+     * The list is empty, and that is the milestone: `web-consumer` left it in
+     * P28, `web-admin` in P31 and `web-business` in P33, so every deployable
+     * PDD §16 names can now be produced. An entry arriving here again means a
+     * new image was added without an app, and the next test says what to do
+     * about it.
+     */
+    expect(images.filter((image) => !image.buildable).map((image) => image.name)).toEqual([]);
   });
 
   it('marks an image buildable as soon as its app has a next.config', () => {
