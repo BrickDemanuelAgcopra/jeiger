@@ -1,0 +1,270 @@
+# Redis with Sentinel (PDD §16), three nodes: one master, two replicas, and a
+# Sentinel beside each so the quorum is three.
+#
+# THREE, NOT TWO. Sentinel decides a failover by majority, so two Sentinels can
+# never agree that the one they can both see is down — a two-node set has no
+# failover at all, which is the shape people accidentally build.
+#
+# What the application connects to is NOT this StatefulSet: it is the `redis`
+# Service in haproxy.yaml, which always points at whichever node Sentinel
+# currently calls the master. ADR-044 §6 explains why that indirection exists
+# (ioredis has no Sentinel URL form and `apps/api` reads a single `REDIS_URL`).
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-headless
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/component: cache
+spec:
+  clusterIP: None
+  # Every node's start-up asks the Sentinels who the master is, and a Sentinel
+  # that is not yet Ready has no DNS name without this — so on a cold start the
+  # question could never be asked and every pod would assume it was pod 0's
+  # replica, including pod 0.
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: redis
+  ports:
+    - name: redis
+      port: 6379
+    - name: sentinel
+      port: 26379
+---
+# Sentinel's own address, for operators and for 03-verify.sh. Not for
+# applications: asking Sentinel for the master and then connecting is exactly
+# the round trip HAProxy removes.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-sentinel
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/component: sentinel
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: redis
+  ports:
+    - name: sentinel
+      port: 26379
+      targetPort: sentinel
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: redis
+  labels:
+    app.kubernetes.io/name: redis
+spec:
+  # Losing two of three loses the Sentinel quorum, and a set with no quorum
+  # cannot fail over — so the drain that would take the second pod waits.
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/component: cache
+spec:
+  serviceName: redis-headless
+  replicas: 3
+  podManagementPolicy: OrderedReady
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis
+        app.kubernetes.io/component: cache
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: redis
+      containers:
+        - name: redis
+          image: redis:8.10.1@sha256:298e5b3bc566bade82f46ad5511777a4a07a294097ce16ada2f6a42be5239df5
+          command: [sh, /scripts/start-redis.sh]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: { fieldPath: metadata.namespace }
+            - name: REDIS_MASTER_SET
+              value: jeiger
+            - name: REDIS_REPLICAS
+              value: '3'
+          ports:
+            - name: redis
+              containerPort: 6379
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config-template
+              mountPath: /config-template
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: redis-password
+              mountPath: /secrets
+              readOnly: true
+          livenessProbe:
+            # Unauthenticated PING. With requirepass set, Redis answers NOAUTH
+            # rather than closing the connection — which is a *response*, so the
+            # probe proves the process is serving without the probe carrying a
+            # credential. `redis-cli ping` exits 0 on NOAUTH too, which is why
+            # the check is the exit code of a command that has to reach the
+            # server at all.
+            exec:
+              command: [sh, -c, 'redis-cli -h 127.0.0.1 ping 2>&1 | grep -qE "PONG|NOAUTH"']
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          readinessProbe:
+            # Authenticated, because readiness means "can serve a client", and a
+            # replica still loading its RDB answers PONG while `INFO
+            # persistence` says `loading:1`.
+            exec:
+              command:
+                - sh
+                - -c
+                - |
+                  export REDISCLI_AUTH="$(cat /secrets/REDIS_PASSWORD)"
+                  redis-cli -h 127.0.0.1 ping | grep -q PONG &&
+                  [ "$(redis-cli -h 127.0.0.1 info persistence | tr -d '\r' | sed -n 's/^loading://p')" = 0 ]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 384Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+
+        - name: sentinel
+          image: redis:8.10.1@sha256:298e5b3bc566bade82f46ad5511777a4a07a294097ce16ada2f6a42be5239df5
+          command: [sh, /scripts/start-sentinel.sh]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: { fieldPath: metadata.namespace }
+            - name: REDIS_MASTER_SET
+              value: jeiger
+            - name: REDIS_QUORUM
+              value: '2'
+            - name: REDIS_REPLICAS
+              value: '3'
+          ports:
+            - name: sentinel
+              containerPort: 26379
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Sentinel's state, on the SAME persistent volume as the data. Its
+            # config file is where the current master and the failover epoch
+            # live; putting it on an emptyDir would mean a restarted pod
+            # re-seeding from "whoever answers as master", which is the
+            # question it exists to answer authoritatively.
+            - name: data
+              mountPath: /sentinel
+              subPath: sentinel
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: redis-password
+              mountPath: /secrets
+              readOnly: true
+          livenessProbe:
+            exec:
+              command: [sh, -c, 'redis-cli -h 127.0.0.1 -p 26379 ping | grep -q PONG']
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          readinessProbe:
+            # A Sentinel that answers PING but knows no master is a Sentinel
+            # that cannot vote, which is worth surfacing as not-Ready.
+            exec:
+              command:
+                - sh
+                - -c
+                - 'redis-cli -h 127.0.0.1 -p 26379 sentinel master jeiger > /dev/null'
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 20m
+              memory: 96Mi
+            limits:
+              cpu: 100m
+              memory: 96Mi
+      volumes:
+        - name: config-template
+          configMap:
+            name: redis-config
+        - name: scripts
+          configMap:
+            name: redis-scripts
+        - name: redis-password
+          secret:
+            secretName: redis-credentials
+            items:
+              - key: REDIS_PASSWORD
+                path: REDIS_PASSWORD
+            # 0440, not 0400: the file is owned root:<fsGroup>, so the process
+            # reads it through the GROUP bit. 0400 asks the kubelet for a file
+            # only root can read — which it then relaxes to 0440 anyway when
+            # fsGroup is set, so writing 0400 was describing something that
+            # never happens.
+            defaultMode: 0440
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: jeiger-data
+        resources:
+          requests:
+            storage: 10Gi

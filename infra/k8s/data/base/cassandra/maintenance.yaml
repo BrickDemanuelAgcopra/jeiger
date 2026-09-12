@@ -1,0 +1,249 @@
+# Cassandra day-two maintenance: repair, and snapshots (PDD §16: "Cassandra
+# snapshots"; PDD §20: the operational-load mitigation).
+#
+# REPAIR IS NOT OPTIONAL, and it is the one people leave out. Cassandra's
+# consistency is eventual, and `gc_grace_seconds` (10 days by default) is how
+# long a tombstone survives before compaction removes it. A replica that misses
+# a delete and is not repaired within that window *resurrects the deleted row*
+# when it next gossips — which on `user_audit_trail` or a blocked-user row is a
+# correctness bug that looks like a ghost. So the weekly repair is scheduled
+# here rather than described in a runbook nobody opens.
+#
+# Both jobs reach the nodes with `kubectl exec`, because `nodetool` speaks JMX
+# and JMX on this cluster is bound to localhost with no authentication
+# (Cassandra's `LOCAL_JMX=yes` default). Exposing JMX over the network to avoid
+# an exec would mean either an unauthenticated management port inside the
+# namespace, or a second credential and a keystore to rotate. The RBAC below is
+# the narrower of the two: `pods/exec` in one namespace, on nothing else.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cassandra-maintenance
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: maintenance
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cassandra-maintenance
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: maintenance
+rules:
+  # `get` and `list` so the job can enumerate the ring's pods; `create` on
+  # pods/exec so it can run nodetool in them. No `delete`, no `patch`, no
+  # secrets, and nothing cluster-scoped — a Role, not a ClusterRole, so this
+  # cannot reach the other environment's namespace even by name.
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: ['']
+    resources: [pods/exec]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cassandra-maintenance
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: maintenance
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cassandra-maintenance
+subjects:
+  - kind: ServiceAccount
+    name: cassandra-maintenance
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cassandra-repair
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: maintenance
+spec:
+  # Sunday 03:00 UTC, after the 02:00 PostgreSQL base backup has finished
+  # competing for the same disks. Weekly because `gc_grace_seconds` is 10 days
+  # and a weekly cadence leaves three days of slack for a failed run.
+  schedule: '0 3 * * 0'
+  concurrencyPolicy: Forbid
+  # A repair that has not finished by the next window is a repair that needs a
+  # human, not a second copy of itself.
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 21600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cassandra
+            app.kubernetes.io/component: maintenance
+        spec:
+          restartPolicy: Never
+          serviceAccountName: cassandra-maintenance
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: repair
+              image: alpine/k8s:1.36.4@sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  set -eu
+                  echo "cassandra-repair: starting $(date -u +%FT%TZ)"
+                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra \
+                        -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort); do
+                    echo "----- ${pod} -----"
+                    # -pr: primary range only. Without it every node repairs
+                    # every range it holds, so a three-node RF=3 cluster does
+                    # the same work three times. With it, one pass over all
+                    # nodes covers the ring exactly once.
+                    #
+                    # -full: a full repair rather than incremental. Incremental
+                    # repair marks SSTables as repaired and is the documented
+                    # source of over-streaming and anticompaction problems on
+                    # small clusters; at this data size a full primary-range
+                    # repair is cheap and has no surprising state.
+                    #
+                    # No -j: parallel repair jobs on a node with a 2-core limit
+                    # would starve the request path.
+                    kubectl exec "${pod}" -c cassandra -- \
+                      nodetool repair -pr -full
+                    echo "cassandra-repair: ${pod} done $(date -u +%FT%TZ)"
+                  done
+                  echo 'cassandra-repair: ring repaired'
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 256Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cassandra-snapshot
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: backup
+spec:
+  # Nightly, at the same hour as the PostgreSQL base backup, so "last night's
+  # state" means one moment across both stores rather than two.
+  schedule: '30 2 * * *'
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cassandra
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          serviceAccountName: cassandra-maintenance
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: snapshot
+              image: alpine/k8s:1.36.4@sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  set -eu
+                  TAG="jeiger-$(date -u +%Y%m%d)"
+                  KEEP_DAYS="${SNAPSHOT_KEEP_DAYS:-7}"
+                  # Seconds since the epoch, NOT `date -d "-7 days"`. The image
+                  # is Alpine, so `date` is busybox and the relative form is
+                  # rejected outright — `date: invalid date '-7 days'`. The `@`
+                  # form works on busybox and on GNU coreutils alike.
+                  CUTOFF="$(date -u -d "@$(( $(date -u +%s) - KEEP_DAYS * 86400 ))" +%Y%m%d)"
+                  echo "cassandra-snapshot: tag ${TAG}, keeping ${KEEP_DAYS} days (cutoff ${CUTOFF})"
+
+                  for pod in $(kubectl get pods -l app.kubernetes.io/name=cassandra \
+                        -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort); do
+                    echo "----- ${pod} -----"
+                    # A snapshot is hard links to the current SSTables, so it is
+                    # near-instant and costs nothing until compaction rewrites
+                    # the files it points at — which is exactly why old ones
+                    # must be cleared: a snapshot nobody removes pins every
+                    # SSTable it ever referenced and the data volume fills with
+                    # files `nodetool status` will not mention.
+                    kubectl exec "${pod}" -c cassandra -- \
+                      nodetool snapshot -t "${TAG}" \
+                        jeiger_core jeiger_social jeiger_game jeiger_analytics
+
+                    # Rotation, by tag date rather than by count: a run that was
+                    # skipped for three days must not delete three good
+                    # snapshots to get back to N.
+                    for old in $(kubectl exec "${pod}" -c cassandra -- \
+                          nodetool listsnapshots \
+                          | awk '/^jeiger-/ {print $1}' | sort -u); do
+                      day="${old#jeiger-}"
+                      if [ "${day}" -lt "${CUTOFF}" ] 2>/dev/null; then
+                        echo "cassandra-snapshot: clearing ${old} on ${pod}"
+                        kubectl exec "${pod}" -c cassandra -- \
+                          nodetool clearsnapshot -t "${old}"
+                      fi
+                    done
+
+                    kubectl exec "${pod}" -c cassandra -- nodetool listsnapshots
+                  done
+                  echo 'cassandra-snapshot: done'
+              env:
+                - name: SNAPSHOT_KEEP_DAYS
+                  value: '7'
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 256Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}

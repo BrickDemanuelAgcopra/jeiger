@@ -1,0 +1,114 @@
+# HAProxy in front of the Redis Sentinel set: one address that is always the
+# current master.
+#
+# WHY THIS EXISTS. PDD §16 specifies Redis with Sentinel. Sentinel performs the
+# failover, but a client has to be told about it — the Sentinel protocol is
+# "ask a Sentinel for the master, then connect to it, and subscribe for
+# changes". `apps/api` does none of that: `RedisRegistry` constructs
+# `new Redis(REDIS_URL)` from a single URL, and ioredis's Sentinel support is a
+# different constructor shape (`{sentinels, name}`) with no URL form.
+#
+# So either the application learns about Sentinel — a change to `apps/api`,
+# which is not an infrastructure prompt's to make — or something presents the
+# master at a fixed address. This is that something, and the whole mechanism is
+# the `tcp-check` sequence below: HAProxy asks each node what its role is, and
+# only a node that answers `role:master` is eligible.
+#
+# The alternative is recorded as an open question in PRD §12: making
+# `RedisRegistry` Sentinel-aware removes this component, at the cost of a
+# code change and a second connection shape to test.
+#
+# __REDIS_PASSWORD__ is substituted by render-haproxy.sh from the mounted
+# Secret. Nothing checked in carries a credential.
+
+global
+    log stdout format raw local0 info
+    # No `chroot`, no `user`/`group`: the pod's securityContext already pins the
+    # uid, and either directive would make HAProxy try to setuid from a uid that
+    # is not root and fail at startup.
+    maxconn 4096
+    stats socket /tmp/haproxy.sock mode 600 level admin
+
+defaults
+    log     global
+    mode    tcp
+    option  tcplog
+    # Redis connections from `apps/api` are long-lived and mostly idle: the
+    # BullMQ worker's blocking BRPOPLPUSH and the event bus's XREADGROUP both
+    # hold a socket open with nothing on it for as long as the queue is empty.
+    # A short client/server timeout would tear those down every few seconds and
+    # look like a flapping Redis.
+    timeout connect 3s
+    timeout client  0
+    timeout server  0
+    timeout check   2s
+    retries 3
+
+# `parse-resolv-conf` takes the nameservers the kubelet injected, so nothing
+# here hard-codes the cluster DNS address — which differs between k3s
+# (10.43.0.10) and other distributions.
+#
+# `hold valid 5s` is the failover budget: after Sentinel promotes a new master,
+# the old one's DNS name still points at a live pod, so what actually moves the
+# traffic is the health check below, not DNS. This only bounds how long a
+# *rescheduled* pod's new IP takes to be noticed.
+resolvers cluster
+    parse-resolv-conf
+    resolve_retries 3
+    timeout resolve 1s
+    timeout retry   1s
+    hold valid      5s
+    hold other      5s
+    hold refused    5s
+    hold nx         5s
+    hold timeout    5s
+
+frontend health
+    bind :8404
+    mode http
+    monitor-uri /healthz
+    # The stats page is the operator's view of which backend is currently the
+    # master. It is HTTP on a port no Ingress points at, inside a namespace with
+    # default-deny ingress — so it is reachable by `kubectl port-forward` and by
+    # nothing else.
+    stats enable
+    stats uri /stats
+    stats refresh 5s
+
+listen redis
+    bind :6379
+    mode tcp
+
+    # `first` rather than `roundrobin`: exactly one backend passes the check at
+    # any moment, so balancing is not the job — picking the single eligible
+    # server is. With `roundrobin` a brief window where two nodes both answer
+    # `role:master` (the split second during a failover) would spread writes
+    # across both.
+    balance first
+
+    option tcp-check
+
+    # THE CHECK IS THE WHOLE DESIGN. A plain TCP connect would call every node
+    # healthy, including the two replicas, and a write to a replica fails with
+    # -READONLY. So the check speaks RESP:
+    #
+    #   AUTH   requirepass is on, and INFO is refused without it
+    #   PING   the server is actually serving, not just accepting sockets
+    #   INFO replication    -> role:master only on the node Sentinel promoted
+    #   QUIT   close cleanly, so the check does not leave a connection for
+    #          `maxclients` to count
+    #
+    # `expect string role:master` matches anywhere in the response, which is
+    # what makes it work against the multi-line INFO payload.
+    tcp-check send AUTH\ __REDIS_PASSWORD__\r\n
+    tcp-check expect string +OK
+    tcp-check send PING\r\n
+    tcp-check expect string +PONG
+    tcp-check send info\ replication\r\n
+    tcp-check expect string role:master
+    tcp-check send QUIT\r\n
+    tcp-check expect string +OK
+
+    # Server lines are appended here by render-haproxy.sh — they need this
+    # namespace's DNS suffix, because HAProxy's resolver does not apply
+    # resolv.conf search domains.

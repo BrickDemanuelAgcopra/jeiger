@@ -1,0 +1,14 @@
+# The staging data stores, in two namespaces.
+#
+#   data/     staging-data     PostgreSQL, Cassandra, Redis, MinIO
+#   restore/  staging-restore  the nightly restore-verify, and nothing else
+#
+# `kubectl apply -k overlays/staging` applies both. 02-deploy.sh does that, plus
+# the OpenSearch chart and the waits.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - data
+  - restore

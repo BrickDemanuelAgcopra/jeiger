@@ -1,0 +1,169 @@
+# The restore-verify CronJob and the RBAC it needs.
+#
+# These objects live in the SCRATCH namespace (`staging-restore` / `prod-restore`),
+# not in the data namespace, and the kustomize overlay is what puts them there.
+# Two reasons, and the second is the one that matters:
+#
+#   · a restored cluster is a full copy of production data, and it should not be
+#     one `kubectl get pods` away from the real one, where a tired operator
+#     could `exec` into the wrong primary;
+#   · the ServiceAccount below can CREATE AND DELETE PostgreSQL clusters. Scoped
+#     to a namespace that holds nothing else, that power is uninteresting. In
+#     the data namespace it would be a credential that can delete the platform's
+#     database.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup-verify
+  labels:
+    app.kubernetes.io/name: backup-verify
+    app.kubernetes.io/component: backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backup-verify
+  labels:
+    app.kubernetes.io/name: backup-verify
+    app.kubernetes.io/component: backup
+rules:
+  # The two CNPG resources the job creates and destroys.
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    verbs: [get, list, watch, create, delete]
+  # Reading the restore's progress, and counting rows inside it.
+  - apiGroups: ['']
+    resources: [pods, pods/log]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [pods/exec]
+    verbs: [create]
+  # CloudNativePG leaves an instance's PVC behind when a Cluster is deleted, on
+  # purpose. Here the volume is scratch and has to go with it.
+  # `watch` as well as `delete`: `kubectl delete` watches the object until it is
+  # gone, and without the verb the deletion still succeeds while the job's log
+  # fills with `cannot watch resource "persistentvolumeclaims"` — noise that
+  # looks like a failure in the one log an operator reads to check the backups.
+  - apiGroups: ['']
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, watch, delete]
+  # `kubectl describe cluster` on a failure reads the events.
+  - apiGroups: ['', events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backup-verify
+  labels:
+    app.kubernetes.io/name: backup-verify
+    app.kubernetes.io/component: backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: backup-verify
+subjects:
+  - kind: ServiceAccount
+    name: backup-verify
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-verify
+  labels:
+    app.kubernetes.io/name: backup-verify
+    app.kubernetes.io/component: backup
+spec:
+  # 04:00 UTC: after the 02:00 base backup and the 02:30 Cassandra snapshot, so
+  # it verifies last night's backup rather than the night before's, and after
+  # the 03:00 Sunday Cassandra repair has had an hour of the disks.
+  schedule: '0 4 * * *'
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 7
+  failedJobsHistoryLimit: 7
+  jobTemplate:
+    spec:
+      # ONE attempt. A retry would restore the same archive a second time and
+      # reach the same answer; what a failure needs is a person, and a
+      # `backoffLimit` above zero delays the alert while pretending otherwise.
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: backup-verify
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          serviceAccountName: backup-verify
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: verify
+              image: alpine/k8s:1.36.4@sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+              command: [/bin/sh, /scripts/verify.sh]
+              env:
+                # Set by the overlay: `staging-data` / `prod-data`.
+                - name: SOURCE_NAMESPACE
+                  value: staging-data
+                - name: SOURCE_CLUSTER
+                  value: pg-jeiger
+                - name: RESTORE_CLUSTER
+                  value: pg-restore-verify
+                # Cross-namespace, so the endpoint is a fully-qualified Service
+                # name: this pod's search domain is the restore namespace, where
+                # there is no `minio`.
+                - name: OBJECT_STORE_ENDPOINT
+                  value: http://minio.staging-data.svc.cluster.local:9000
+                - name: OBJECT_STORE_PATH
+                  value: s3://pg-backups/
+                - name: DATABASE_NAME
+                  value: jeiger
+                # The same operand image the source cluster runs. A restore onto
+                # a different PostgreSQL major does not work at all, and one
+                # without PostGIS comes up and then fails on the first geometry
+                # column — which would look like a corrupt backup.
+                - name: OPERAND_IMAGE
+                  value: jeiger/postgis:16.15-postgis-3.6
+                - name: STORAGE_CLASS
+                  value: jeiger-data
+                - name: RESTORE_STORAGE
+                  value: 20Gi
+                - name: RESTORE_TIMEOUT
+                  value: '1800'
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+          volumes:
+            - name: scripts
+              configMap:
+                name: backup-verify-scripts
+            - name: tmp
+              emptyDir: {}

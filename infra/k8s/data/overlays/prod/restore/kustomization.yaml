@@ -1,0 +1,44 @@
+# prod-restore — the scratch namespace the nightly restore-verify uses.
+#
+# The restore is a full copy of production data and it lives here rather than in
+# `prod-data`, so nobody `exec`s into the wrong primary and so the ServiceAccount
+# that can delete a PostgreSQL cluster cannot reach the real one. See the header
+# of base/backup-verify/cronjob.yaml.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: prod-restore
+
+resources:
+  - ../../../base/backup-verify
+
+patches:
+  - patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: backup-verify
+      spec:
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: verify
+                    env:
+                      - name: SOURCE_NAMESPACE
+                        value: prod-data
+                      - name: OBJECT_STORE_ENDPOINT
+                        value: http://minio.prod-data.svc.cluster.local:9000
+                      # The restored copy has to hold production's data volume,
+                      # so it is sized against `prod-data`'s PostgreSQL, not
+                      # staging's.
+                      - name: RESTORE_STORAGE
+                        value: 100Gi
+                      # A 100 GiB restore streams from the object store and then
+                      # replays WAL; an hour is a realistic ceiling and the
+                      # CronJob's own activeDeadlineSeconds is raised to match.
+                      - name: RESTORE_TIMEOUT
+                        value: '3600'
+            activeDeadlineSeconds: 5400

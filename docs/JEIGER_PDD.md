@@ -328,11 +328,23 @@ trigger event → template lookup → audience resolution → preference & suppr
 
 - **Containers:** one image per deployable (`api-core`, `api-worker`, `notification-worker`, `indexer`, `colyseus`, `web-consumer`, `web-business`, `web-admin`).
 - **Kubernetes (Contabo VPS):** namespaces `prod` / `staging`; HPA on CPU + queue depth; PodDisruptionBudgets for API and game server; StatefulSets for PostgreSQL (primary + replica), Cassandra (3 nodes), Redis (sentinel), OpenSearch (3 nodes).
+  The stores live in their own `prod-data` / `staging-data` namespaces and are built by
+  `infra/k8s/data` — see **ADR-044**, which carries three shapes this line does not imply:
+  PostgreSQL is a **CloudNativePG** `Cluster` rather than a hand-written StatefulSet
+  (Bitnami's images no longer publish a pinnable tag); Redis sits behind an **HAProxy** that
+  presents whichever node Sentinel currently calls the master, because `apps/api` reads a
+  single `REDIS_URL` and ioredis has no Sentinel URL form; and a nightly **restore-verify**
+  CronJob rebuilds the latest backup in a scratch namespace, because a backup that has never
+  been restored is a hypothesis.
 - **Ingress:** NGINX ingress with cert-manager; sticky sessions for Colyseus; WebSocket upgrades enabled.
   The controller is **`nginx/kubernetes-ingress`** (NGINX Inc.), not the archived community
   `kubernetes/ingress-nginx` — see ADR-043, which also carries the annotation names.
 - **CI/CD:** GitHub Actions → build, test, image push → Helm rolling deploy; database migrations run as pre-deploy jobs; feature flags default off for new capabilities.
 - **Backups:** nightly Postgres base backup + WAL; Cassandra snapshots; object-store versioning.
+  The Postgres archive goes through the **CNPG-I Barman Cloud plugin** (the in-core
+  `barmanObjectStore` stanza is deprecated from CloudNativePG 1.26), and `archive_timeout`
+  bounds the recovery point at five minutes. The object store is in-cluster MinIO, which is
+  **not yet off-site** — PRD §12 question 191.
 
 ## 17. Observability (Grafana)
 

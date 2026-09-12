@@ -1,0 +1,213 @@
+# The `redis` Service — what `REDIS_URL` points at, and the only address any
+# application uses.
+#
+# Two replicas of the proxy, so a node drain does not take Redis away from every
+# pod at once. They are stateless and independent: each one runs the same
+# `role:master` check against the same three nodes and reaches the same answer,
+# so there is no coordination between them to get wrong.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/component: router
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: redis-haproxy
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+    - name: stats
+      port: 8404
+      targetPort: stats
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: redis-haproxy
+  labels:
+    app.kubernetes.io/name: redis-haproxy
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-haproxy
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-haproxy
+  labels:
+    app.kubernetes.io/name: redis-haproxy
+    app.kubernetes.io/component: router
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis-haproxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis-haproxy
+        app.kubernetes.io/component: router
+      annotations:
+        # Restart the proxies when the password changes. A Secret update does
+        # not restart a pod, and this config is *rendered* from the Secret at
+        # startup — so without this the proxies would keep authenticating their
+        # health checks with the old password, mark every backend down, and take
+        # Redis away from the platform the moment somebody rotated a credential.
+        # The value is replaced by 02-deploy.sh with the Secret's
+        # resourceVersion.
+        jeiger.app/redis-credentials-version: 'unset'
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 99
+        runAsGroup: 99
+        # fsGroup IS LOAD-BEARING HERE, and its absence is not a missing
+        # nicety. A Secret volume's files are written owned by root; the kubelet
+        # re-owns them to root:<fsGroup> and adds the group read bit only when
+        # fsGroup is set. Without it, `defaultMode: 0440` leaves a file that
+        # uid 99 cannot open, the init container dies with
+        # `cat: can't open '/secrets/REDIS_PASSWORD': Permission denied`, and
+        # the Deployment reports Init:Error with no hint that the cause is a
+        # missing four-line stanza. The Redis StatefulSet next door has one
+        # already, which is why it reads the same Secret without trouble.
+        fsGroup: 99
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: redis-haproxy
+      initContainers:
+        - name: render-config
+          image: haproxy:3.4.4-alpine3.24@sha256:c0afc4864dca9c68694cd1290433f0ee79b5c55be80f6745a165ffe373b9a564
+          command: [sh, /scripts/render-haproxy.sh]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: { fieldPath: metadata.namespace }
+            - name: REDIS_REPLICAS
+              value: '3'
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: config-template
+              mountPath: /config-template
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: redis-password
+              mountPath: /secrets
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          # 64Mi, not 32: the LimitRange on both data namespaces sets
+          # `min: memory 64Mi`, and a container below it is refused at
+          # admission — which surfaces as a Deployment with
+          # `ReplicaFailure: FailedCreate` and no pod at all, rather than as a
+          # pod that fails. The floor exists so nothing lands with a request too
+          # small to schedule honestly, and an initContainer is not an
+          # exception to it.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      containers:
+        - name: haproxy
+          image: haproxy:3.4.4-alpine3.24@sha256:c0afc4864dca9c68694cd1290433f0ee79b5c55be80f6745a165ffe373b9a564
+          args: [-f, /config/haproxy.cfg, -W, -db]
+          ports:
+            - name: redis
+              containerPort: 6379
+            - name: stats
+              containerPort: 8404
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              # NET_BIND_SERVICE is not needed: 6379 and 8404 are both above
+              # 1024. Every capability goes.
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            # HAProxy's master-worker mode writes a pid file under /run.
+            - name: run
+              mountPath: /run
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: stats
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            # `monitor-uri` answers 200 as soon as the process is up, which is
+            # not the same as "a master is reachable". The stats page is what
+            # knows that, so readiness reads it: at least one server in the
+            # `redis` backend must be UP, or this proxy has nowhere to send a
+            # connection and should not receive one.
+            exec:
+              command:
+                - sh
+                - -c
+                - |
+                  wget -qO- http://127.0.0.1:8404/stats';csv' \
+                    | awk -F, '$1=="redis" && $2!="FRONTEND" && $2!="BACKEND" && $18=="UP" {found=1} END {exit !found}'
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: config
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: run
+          emptyDir: {}
+        - name: config-template
+          configMap:
+            name: redis-haproxy-config
+        - name: scripts
+          configMap:
+            name: redis-scripts
+        - name: redis-password
+          secret:
+            secretName: redis-credentials
+            items:
+              - key: REDIS_PASSWORD
+                path: REDIS_PASSWORD
+            # 0440, not 0400: the file is owned root:<fsGroup>, so the process
+            # reads it through the GROUP bit. 0400 asks the kubelet for a file
+            # only root can read — which it then relaxes to 0440 anyway when
+            # fsGroup is set, so writing 0400 was describing something that
+            # never happens.
+            defaultMode: 0440

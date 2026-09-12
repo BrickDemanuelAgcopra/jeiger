@@ -1,0 +1,96 @@
+# The four data stores and the object store, as they are the same in every
+# environment. Sizes, replica counts, heaps and anti-affinity strictness are in
+# overlays/<env>/data.
+#
+# WHY KUSTOMIZE HERE, WHEN infra/k8s/bootstrap USES PLAIN MANIFESTS AND `.tmpl`
+# FILES. P36's differences between environments were a namespace name and a
+# hostname — two substitutions, which `envsubst` handles. Here the differences
+# are a dozen numbers across five workloads, and duplicating ~1500 lines per
+# environment is how the two copies start disagreeing. `kubectl kustomize`
+# renders this deterministically for review and needs no binary that is not
+# already installed (kustomize is built into kubectl).
+#
+# OpenSearch is NOT here: it is a Helm chart, installed by `02-deploy.sh` with a
+# values file per environment, which is the same shape P36 used for the ingress
+# controller, cert-manager and Sealed Secrets.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - opensearch/certificates.yaml
+  - minio/statefulset.yaml
+  - minio/provision-job.yaml
+  - postgres/cluster.yaml
+  - postgres/objectstore.yaml
+  - postgres/scheduledbackup.yaml
+  - cassandra/statefulset.yaml
+  - cassandra/init-job.yaml
+  - cassandra/maintenance.yaml
+  - redis/statefulset.yaml
+  - redis/haproxy.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: jeiger
+      app.kubernetes.io/managed-by: kustomize
+    # NEVER true. A label added to a StatefulSet's `.spec.selector` is a change
+    # to an immutable field: the apply is rejected on an existing object, and on
+    # a new one it silently becomes part of the identity of every pod for ever.
+    includeSelectors: false
+
+# Scripts and SQL live as real files — a shell script inside a YAML block scalar
+# is a shell script nobody's editor will check. Every one of them is mounted
+# read-only.
+#
+# `disableNameSuffixHash: true` on all of them, which is a deliberate trade.
+# With the hash, a changed script would produce a new ConfigMap name and roll
+# the StatefulSet automatically — but `postInitApplicationSQLRefs` inside the
+# CloudNativePG `Cluster` is not a field kustomize knows how to rewrite, so the
+# Cluster would go on referencing a name that no longer exists. Stable names
+# everywhere, and `02-deploy.sh` says when a rollout restart is needed.
+configMapGenerator:
+  - name: pg-bootstrap-sql
+    files:
+      - postgres/bootstrap.sql
+    options:
+      disableNameSuffixHash: true
+
+  - name: minio-provision-sh
+    files:
+      - minio/provision.sh
+    options:
+      disableNameSuffixHash: true
+
+  - name: cassandra-scripts
+    files:
+      - cassandra/prepare-conf.sh
+      - cassandra/init.sh
+    options:
+      disableNameSuffixHash: true
+
+  - name: cassandra-cql
+    files:
+      - cassandra/roles-keyspaces.cql
+    options:
+      disableNameSuffixHash: true
+
+  - name: redis-config
+    files:
+      - redis/redis.conf
+    options:
+      disableNameSuffixHash: true
+
+  - name: redis-scripts
+    files:
+      - redis/start-redis.sh
+      - redis/start-sentinel.sh
+      - redis/render-haproxy.sh
+    options:
+      disableNameSuffixHash: true
+
+  - name: redis-haproxy-config
+    files:
+      - redis/haproxy.cfg.template
+    options:
+      disableNameSuffixHash: true

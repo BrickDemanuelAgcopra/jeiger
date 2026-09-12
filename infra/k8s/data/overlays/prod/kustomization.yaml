@@ -1,0 +1,11 @@
+# The production data stores, in two namespaces.
+#
+#   data/     prod-data     PostgreSQL, Cassandra, Redis, MinIO
+#   restore/  prod-restore  the nightly restore-verify, and nothing else
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - data
+  - restore

@@ -1,0 +1,54 @@
+# The nightly base backup (PDD §16: "nightly Postgres base backup + WAL").
+#
+# The WAL archive runs continuously — it is `archive_command`, driven by the
+# plugin sidecar the moment `isWALArchiver: true` is set on the Cluster. This
+# resource is only the *base* backup the archive is replayed on top of, and
+# PDD §16's word for how often that happens is "nightly".
+#
+# A WAL archive with no base backup restores nothing. That sentence is why the
+# backup-verify CronJob exists at all: an archive that is silently not being
+# written, and a base backup that is silently not being taken, look identical
+# from the outside — a green cluster — right up to the morning somebody needs
+# one.
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: pg-jeiger-nightly
+  labels:
+    app.kubernetes.io/name: postgresql
+    app.kubernetes.io/component: backup
+spec:
+  # SIX FIELDS, NOT FIVE. CloudNativePG's schedule is a robfig/cron expression,
+  # which carries a leading *seconds* field — so the familiar five-field form
+  # "0 2 * * *" is silently read as "second 0, minute 2, every hour" and takes a
+  # base backup twenty-four times a day. This is 02:00:00 UTC.
+  schedule: '0 0 2 * * *'
+
+  cluster:
+    name: pg-jeiger
+
+  # Plugin, not `barmanObjectStore`: the in-core method is deprecated from CNPG
+  # 1.26. The default for this field is still `barmanObjectStore`, so omitting
+  # it produces a backup that fails against a cluster configured this way.
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+
+  # Take it from a standby when there is one, so the base backup's read load and
+  # its checkpoint stay off the instance serving requests. CloudNativePG falls
+  # back to the primary if no standby is available, which is the right failure:
+  # a slower night is better than a missing backup.
+  target: prefer-standby
+
+  # The first backup is taken when this resource is created rather than at the
+  # next 02:00. Without it, a cluster deployed at 03:00 spends 23 hours with a
+  # WAL archive and nothing to replay it onto.
+  immediate: true
+
+  # `self` ties each Backup object's lifetime to this ScheduledBackup, so
+  # deleting the schedule cleans up the Kubernetes objects. It does NOT delete
+  # anything from the object store — the retention policy on the ObjectStore is
+  # the only thing that removes actual backup data, which is the property worth
+  # having.
+  backupOwnerReference: self

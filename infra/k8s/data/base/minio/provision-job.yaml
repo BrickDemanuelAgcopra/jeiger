@@ -1,0 +1,98 @@
+# Runs base/minio/provision.sh once per deploy.
+#
+# A Job's `.spec.template` is immutable, so `02-deploy.sh` deletes this Job
+# before every `kubectl apply -k` and lets it be recreated. That is what makes
+# a changed bucket policy or a rotated credential actually reach MinIO —
+# otherwise the apply succeeds, changes nothing, and the drift is invisible.
+# The script itself converges rather than creates, so re-running it is cheap.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-provision
+  labels:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: provisioning
+spec:
+  backoffLimit: 4
+  # Long enough to outlast a MinIO that is still pulling its image, short
+  # enough that a wedged run is a failed deploy rather than a Job that sits
+  # there. The script's own wait loop gives up at 5 minutes.
+  activeDeadlineSeconds: 900
+  # Keep the completed Job for a day: its log is the evidence that the buckets
+  # are versioned and that the backup credential is scoped, and that log is the
+  # first thing worth reading when a WAL archive starts failing.
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio
+        app.kubernetes.io/component: provisioning
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mc
+          image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+          command: [sh, /scripts/provision.sh]
+          env:
+            - name: MINIO_ENDPOINT
+              value: http://minio:9000
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef: { name: minio-root, key: MINIO_ROOT_USER }
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: minio-root, key: MINIO_ROOT_PASSWORD }
+            # The credential the PostgreSQL backup sidecar carries. Scoped to
+            # `pg-backups` and nothing else — the script proves that before it
+            # exits.
+            - name: BACKUP_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: object-store-credentials, key: ACCESS_KEY_ID }
+            - name: BACKUP_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: object-store-credentials, key: ACCESS_SECRET_KEY }
+            # The credential P38's application pods carry as
+            # S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY.
+            - name: MEDIA_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: media-object-credentials, key: S3_ACCESS_KEY_ID }
+            - name: MEDIA_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: media-object-credentials, key: S3_SECRET_ACCESS_KEY }
+            # `mc` writes its alias configuration under $HOME, which is not
+            # writable here. Pointed at the emptyDir instead, because the
+            # alternative is a container that cannot log in to the server it is
+            # provisioning and says so in a message about a config directory.
+            - name: MC_CONFIG_DIR
+              value: /tmp/mc
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: scripts
+          configMap:
+            name: minio-provision-sh
+        - name: tmp
+          emptyDir: {}

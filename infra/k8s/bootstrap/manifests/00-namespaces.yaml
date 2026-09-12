@@ -1,12 +1,17 @@
-# The five namespaces the platform runs in, and the labels every other manifest
-# selects on. Applied before anything else: a namespace created later by
+# The eight namespaces the platform runs in, and the labels every other manifest
+# selects on. (A ninth, `cnpg-system`, is created and labelled by
+# infra/k8s/data/01-install-operators.sh, because the CloudNativePG chart and
+# the Barman Cloud plugin manifest both name it themselves.)
+#
+# Applied before anything else: a namespace created later by
 # `helm --create-namespace` arrives with no Pod Security labels, and admission
 # labels are not retroactive — the pods already running stay running.
 #
-# PDD §16 names `prod` and `staging`. The two `*-data` namespaces are this
-# task's addition: CLAUDE.md requires that "only api/worker/game pods reach data
+# PDD §16 names `prod` and `staging`. The two `*-data` namespaces are P36's
+# addition: CLAUDE.md requires that "only api/worker/game pods reach data
 # stores", and a NetworkPolicy can only express that cheaply if the stores are
-# somewhere with its own default-deny. PRD §12 carries the question.
+# somewhere with its own default-deny. The two `*-restore` namespaces are P37's,
+# and exist for the nightly restore-verify. PRD §12 carries both questions.
 #
 # Labels, and what reads them:
 #   jeiger.app/env    prod | staging  — pairs an app namespace with its data
@@ -50,10 +55,18 @@ metadata:
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/warn-version: v1.36
 ---
-# PostgreSQL + PostGIS, Cassandra, Redis (sentinel) and OpenSearch land here in
-# P37. Nothing in these two namespaces is ever reachable from outside the
-# cluster, and 20-network-policies.yaml is what enforces that rather than a
-# promise about Service types.
+# PostgreSQL + PostGIS, Cassandra, Redis (sentinel), OpenSearch and the MinIO
+# object store, put here by P37 (infra/k8s/data). Nothing in these two
+# namespaces is ever reachable from outside the cluster, and
+# 20-network-policies.yaml is what enforces that rather than a promise about
+# Service types.
+#
+# `restricted` SURVIVED P37 — the question P36 left open. All five workloads run
+# non-root with every capability dropped; three of them (MinIO, Redis, the
+# HAProxy router) additionally run with a read-only root filesystem, and the
+# two that do not are named with their reason in infra/k8s/data. The one thing
+# that had to move to the host instead is `vm.max_map_count`, which OpenSearch
+# needs and which a pod under `restricted` may not set.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -75,6 +88,52 @@ metadata:
   labels:
     jeiger.app/env: staging
     jeiger.app/tier: data
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+# P37's scratch namespaces. The nightly backup-verify CronJob restores the
+# latest PostgreSQL backup into one of these, counts the rows, and deletes it
+# again — so between runs they hold a ServiceAccount, a Role, a CronJob and
+# nothing else. `kubectl get all -n staging-restore` returning a pod at 09:00
+# means last night's run did not finish.
+#
+# A SEPARATE NAMESPACE RATHER THAN A SECOND CLUSTER IN `*-data`, for two
+# reasons. A restored cluster is a full copy of production data and it should
+# not be one `kubectl get pods` away from the real one, where a tired operator
+# could exec into the wrong primary. And the ServiceAccount the verifier needs
+# can CREATE AND DELETE PostgreSQL clusters — scoped to a namespace that holds
+# nothing else that power is uninteresting, and in the data namespace it would
+# be a credential that can delete the platform's database.
+#
+# They carry `jeiger.app/tier: restore` rather than `data`, so the
+# `allow-from-app-data-clients` rule in 20-network-policies.yaml — which pairs
+# an app namespace with "the data namespace of my own env" — does not match
+# them. An application pod has no business reaching a restore.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod-restore
+  labels:
+    jeiger.app/env: prod
+    jeiger.app/tier: restore
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging-restore
+  labels:
+    jeiger.app/env: staging
+    jeiger.app/tier: restore
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     pod-security.kubernetes.io/audit: restricted

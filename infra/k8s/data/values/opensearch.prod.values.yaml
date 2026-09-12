@@ -1,0 +1,25 @@
+# Production overrides for the OpenSearch chart. Applied after
+# opensearch.values.yaml.
+#
+# `hard` anti-affinity: three nodes on one host is one host away from losing
+# every copy of every shard, and PDD §16's "3 nodes" would then be describing
+# processes rather than failure domains. A pod that cannot be placed on its own
+# host stays Pending and says so.
+antiAffinity: hard
+
+# 4 GiB container, 2 GiB heap. The other half is the page cache, which is what
+# actually serves a search — and the heap stays well under the ~32 GiB
+# compressed-ordinary-object-pointer threshold, above which every reference in
+# the JVM gets bigger and a larger heap can hold less.
+opensearchJavaOpts: '-Xms2g -Xmx2g'
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 4Gi
+  limits:
+    cpu: '2'
+    memory: 4Gi
+
+persistence:
+  size: 100Gi

@@ -1,0 +1,355 @@
+# Data stores — day-two operations
+
+What to do when one of the five stores in `<env>-data` needs attention. Point-in-
+time recovery has its own document (`PITR.md`); this is everything else.
+
+Every command assumes:
+
+```sh
+export KUBECONFIG=...          # the cluster you mean, checked with `kubectl config current-context`
+NS=staging-data                # or prod-data
+```
+
+---
+
+## What this backup is NOT
+
+Read this before trusting anything below.
+
+**The PostgreSQL archive currently lives on the same cluster as the database.**
+MinIO runs in `<env>-data`, on `local-path` volumes, on the same Contabo hosts.
+That is a real backup against the failure modes that actually happen most often
+— a bad migration, a `DELETE` without a `WHERE`, a dropped table, a corrupted
+page — and it is **not a disaster-recovery plan**. A fire, a provider account
+suspension, or an attacker with cluster-admin takes the database and the backups
+together.
+
+What closes that gap is replication of the `pg-backups` bucket to **Contabo
+Object Storage**, off-cluster. MinIO is the only pod in either data namespace
+that carries `jeiger.app/egress-internet: "true"`, precisely so it can do this
+and so the databases cannot. Configuring it needs Contabo credentials, which is
+a prerequisite this repository does not have yet (the same list as the DNS and
+the VPS access P36 deferred), so:
+
+```sh
+# When the credentials exist — from inside the MinIO pod, with mc:
+mc alias set contabo https://<region>.contabostorage.com "$ACCESS_KEY" "$SECRET_KEY"
+mc mb --ignore-existing contabo/jeiger-pg-backups
+mc replicate add v/pg-backups \
+    --remote-bucket "https://<ACCESS_KEY>:<SECRET_KEY>@<region>.contabostorage.com/jeiger-pg-backups" \
+    --replicate "delete,delete-marker,existing-objects"
+mc replicate status v/pg-backups
+```
+
+**Until that is configured, `03-verify.sh` proving the restore works proves the
+archive is intact, not that it is safe.** The distinction is worth keeping sharp:
+a nightly restore that passes for a year says nothing about the day the cluster
+is gone.
+
+**The Cassandra snapshots have the same shape, only more so.** `nodetool
+snapshot` makes hard links to the current SSTables _on the same volume_. It
+protects against a `TRUNCATE` or a dropped table and against nothing else — it
+is not a copy, and losing the node loses the snapshot with it. Cassandra's data
+is the high-write time series (PDD §5.1); the transactional truth is PostgreSQL,
+which is why the effort went there.
+
+---
+
+## PostgreSQL
+
+### State at a glance
+
+```sh
+kubectl -n $NS get cluster pg-jeiger -o wide
+kubectl -n $NS get pods -l cnpg.io/cluster=pg-jeiger -L cnpg.io/instanceRole
+kubectl -n $NS describe cluster pg-jeiger | sed -n '/^Events:/,$p'
+```
+
+### Is replication healthy?
+
+```sh
+PRIMARY=$(kubectl -n $NS get pods -l cnpg.io/cluster=pg-jeiger,cnpg.io/instanceRole=primary \
+            -o jsonpath='{.items[0].metadata.name}')
+kubectl -n $NS exec "$PRIMARY" -c postgres -- psql -c \
+  'SELECT application_name, state, sync_state, write_lag, replay_lag FROM pg_stat_replication;'
+```
+
+`state = streaming` is the answer you want. A standby that is `catchup` is
+replaying from the archive and will get there; one that is absent is not
+connected at all.
+
+The same numbers as metrics, which is what P40's dashboard reads:
+
+```sh
+kubectl get --raw "/api/v1/namespaces/$NS/pods/$PRIMARY:9187/proxy/metrics" | grep '^cnpg_pg_replication'
+```
+
+If `cnpg_errors_total` appears, a collector is failing and the dashboard will be
+**empty rather than wrong** — see the note in `base/postgres/bootstrap.sql` about
+`pg_monitor`.
+
+### Failover, planned
+
+CloudNativePG promotes automatically when the primary is lost. To move it on
+purpose — draining a host, say:
+
+```sh
+kubectl -n $NS annotate cluster pg-jeiger "cnpg.io/restartedAt=$(date -u +%FT%TZ)" --overwrite
+```
+
+That rolls the replicas first and then switches over, which is a few seconds of
+write downtime rather than a restart of the instance serving traffic.
+
+### Take a backup now
+
+```sh
+./04-backup-now.sh staging
+```
+
+Before any migration, any manual data fix, and any upgrade. It creates the same
+kind of `Backup` object the nightly schedule does, so it participates in the same
+retention policy.
+
+### Backups are failing
+
+The two halves fail independently and the difference matters:
+
+```sh
+# WAL archiving — continuous
+kubectl -n $NS exec "$PRIMARY" -c postgres -- psql -c 'SELECT * FROM pg_stat_archiver;'
+# Base backups — nightly
+kubectl -n $NS get backups -o custom-columns='NAME:.metadata.name,PHASE:.status.phase,ERROR:.status.error'
+# The archiver's own log
+kubectl -n $NS logs "$PRIMARY" -c plugin-barman-cloud --tail=100
+```
+
+`archived_count` climbing while base backups fail is the **worst** shape: the
+cluster looks backed up and restores nothing, because WAL with no base backup
+under it replays onto nothing. It is what the nightly restore-verify exists to
+catch. One known cause, already fixed and documented in
+`base/postgres/objectstore.yaml`: the barman sidecar OOM-killed at a memory limit
+that was fine for a 16 MB segment and far too small for a whole data directory.
+
+A rising `failed_count` with `pg_wal` growing is an emergency in slow motion: the
+primary stops when its WAL volume fills. Check MinIO's disk first.
+
+### Did last night's backup actually restore?
+
+That runs by itself at 04:00 in `<env>-restore`. To see the result, or to run it
+now:
+
+```sh
+kubectl -n staging-restore get jobs
+kubectl -n staging-restore logs job/<the newest> | tail -40    # the row counts
+
+kubectl -n staging-restore create job "verify-$(date +%H%M%S)" --from=cronjob/backup-verify
+```
+
+`staging-restore` holding a Cluster or a PVC when nothing is running means a run
+did not clean up, which means it did not finish.
+
+### A PVC was deleted by mistake
+
+`jeiger-data` is `reclaimPolicy: Retain`, so the PersistentVolume survives in
+`Released` state with the data still on the node. Recovering it:
+
+```sh
+kubectl get pv | grep Released                       # find it; note the node in .spec.nodeAffinity
+kubectl patch pv <pv> -p '{"spec":{"claimRef":null}}' # make it Available again
+# then recreate the PVC with the same name and the volumeName set to <pv>
+```
+
+This is the reason the class exists rather than using k3s's `local-path`
+directly, whose `Delete` policy would have erased the directory.
+
+---
+
+## Cassandra
+
+### Ring health
+
+```sh
+kubectl -n $NS exec cassandra-0 -c cassandra -- nodetool status
+kubectl -n $NS exec cassandra-0 -c cassandra -- nodetool info
+```
+
+Three `UN` lines is healthy. `DN` is a node the ring cannot see; `UJ` is one
+joining.
+
+### Repair — the one that is not optional
+
+The weekly `cassandra-repair` CronJob runs `nodetool repair -pr -full` over every
+node on Sunday at 03:00. **If it has not run within `gc_grace_seconds` (10 days),
+deleted rows can come back**: a replica that missed a delete and was never
+repaired re-propagates the row once the tombstone has been compacted away. On
+`user_audit_trail` or a block record that is a correctness bug that looks like a
+ghost.
+
+```sh
+kubectl -n $NS get cronjob cassandra-repair
+kubectl -n $NS get jobs -l app.kubernetes.io/name=cassandra
+kubectl -n $NS create job "repair-$(date +%H%M%S)" --from=cronjob/cassandra-repair
+```
+
+### Snapshots
+
+```sh
+kubectl -n $NS exec cassandra-0 -c cassandra -- nodetool listsnapshots
+kubectl -n $NS create job "snap-$(date +%H%M%S)" --from=cronjob/cassandra-snapshot
+```
+
+Restoring one: stop the node, replace the table's data directory with the
+snapshot's hard links, start it, and `nodetool refresh`. Do it on one node at a
+time — with RF=3 the ring stays available — and read the Apache documentation
+for the exact sequence before starting, because the order of `truncate` and
+`refresh` matters.
+
+### Adding a fourth node
+
+Two things change. Raise `replicas` in the overlay, and give the nodes **real
+rack labels**: today every node is `rack1`, which is right for three nodes and
+RF=3 (every node holds a replica regardless) and wrong for four, where
+`NetworkTopologyStrategy` would then have no way to avoid putting two replicas
+in one failure domain. Run a repair afterwards, and `nodetool cleanup` on the
+pre-existing nodes to drop the ranges they no longer own.
+
+---
+
+## Redis
+
+### Who is the master?
+
+```sh
+kubectl -n $NS exec redis-0 -c sentinel -- redis-cli -p 26379 sentinel master jeiger
+kubectl -n $NS exec redis-0 -c sentinel -- redis-cli -p 26379 sentinel get-master-addr-by-name jeiger
+```
+
+Applications never ask this. They connect to the `redis` Service, which is
+HAProxy, which routes to whichever node answers `role:master` — so a failover
+needs no client change and no restart.
+
+### Forcing a failover
+
+```sh
+kubectl -n $NS exec redis-0 -c sentinel -- redis-cli -p 26379 sentinel failover jeiger
+# ...then confirm the Service followed it:
+PW=$(kubectl -n $NS get secret redis-credentials -o jsonpath='{.data.REDIS_PASSWORD}' | base64 -d)
+kubectl -n $NS exec redis-0 -c redis -- env REDISCLI_AUTH="$PW" \
+  redis-cli -h redis -p 6379 info replication | grep role
+```
+
+### The proxies' view
+
+```sh
+kubectl -n $NS port-forward deploy/redis-haproxy 8404:8404
+# http://localhost:8404/stats — exactly one backend should be UP
+```
+
+An HAProxy with no backend UP means no node is answering `role:master`: either
+Sentinel has not finished a failover, or the password the proxy renders its
+health check with no longer matches. The second is what the
+`jeiger.app/redis-credentials-version` annotation exists to prevent.
+
+### Memory
+
+`maxmemory-policy noeviction`, deliberately: these are sessions, OTP challenges
+and rate-limit counters, and evicting one logs somebody out or lifts a security
+control. A full Redis therefore **fails writes** rather than quietly discarding
+data, which is loud and correct. P40's memory alert is what should reach an
+operator first.
+
+```sh
+kubectl -n $NS exec redis-0 -c redis -- env REDISCLI_AUTH="$PW" redis-cli info memory | head -8
+```
+
+---
+
+## OpenSearch
+
+### Health
+
+```sh
+PW=$(kubectl -n $NS get secret opensearch-credentials -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
+kubectl -n $NS exec opensearch-cluster-master-0 -c opensearch -- curl -sS \
+  --cacert /usr/share/opensearch/config/certs/ca.crt -u "admin:$PW" \
+  'https://localhost:9200/_cluster/health?pretty'
+```
+
+`yellow` on a cluster with no indexes is correct — there is nothing to
+replicate. `yellow` once the indexer has run means replica shards are
+unassigned; `_cluster/allocation/explain` says why, and on this cluster the
+answer is usually disk watermarks.
+
+### Changing a user, a role or a password
+
+**Editing the values file is not enough.** `allow_default_init_securityindex`
+loads the security configuration into `.opendistro_security` once, on a fresh
+cluster. After that it is a `securityadmin.sh` run with the admin certificate:
+
+```sh
+kubectl -n $NS exec -it opensearch-cluster-master-0 -c opensearch -- \
+  /usr/share/opensearch/plugins/opensearch-security/tools/securityadmin.sh \
+    -cd /usr/share/opensearch/config/opensearch-security \
+    -icl -nhnv \
+    -cacert /usr/share/opensearch/config/certs/ca.crt \
+    -cert   /usr/share/opensearch/config/admin-certs/tls.crt \
+    -key    /usr/share/opensearch/config/admin-certs/tls.key
+```
+
+`helm upgrade` first, so the mounted files are the new ones; the pods have to be
+restarted for a changed Secret to reach `${envbc.*}` at all.
+
+### Certificates
+
+cert-manager renews the node and admin certificates every 90 days and
+`certificates_hot_reload` picks them up without a restart.
+
+```sh
+kubectl -n $NS get certificate
+kubectl -n $NS get certificate opensearch-node -o jsonpath='{.status.notAfter}{"\n"}'
+```
+
+A `Certificate` that is not `Ready` is the thing to fix before it expires, not
+after: every node presents that certificate on the transport layer, so an
+expired one takes the whole cluster apart at once.
+
+---
+
+## MinIO
+
+```sh
+RU=$(kubectl -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_USER}' | base64 -d)
+RP=$(kubectl -n $NS get secret minio-root -o jsonpath='{.data.MINIO_ROOT_PASSWORD}' | base64 -d)
+mc() { kubectl -n $NS exec minio-0 -- env MC_HOST_v="http://$RU:$RP@127.0.0.1:9000" mc "$@"; }
+
+mc ls v                              # the three buckets
+mc ls --recursive v/pg-backups | tail
+mc ilm rule ls v/pg-backups          # the expiry policies
+mc admin info v                      # disk usage — WATCH THIS
+```
+
+There is no browser console: `MINIO_BROWSER=off`, because nothing reaches this
+Service from outside the cluster and an unauthenticated-by-default surface inside
+it is not worth having. `mc` through `kubectl exec` is the operator path.
+
+**A full `pg-backups` stops WAL archiving**, and then `pg_wal` on the primary
+starts growing toward a database that will not accept writes. It is the single
+disk-usage number most worth an alert.
+
+---
+
+## Re-running the whole thing
+
+Every script in this directory is idempotent:
+
+```sh
+./01-install-operators.sh        # operators, StorageClass, sysctl assertion
+./02-deploy.sh staging           # the stores
+./03-verify.sh staging           # the acceptance checks, with a backup and a restore
+./03-verify.sh staging --quick   # ...without them
+```
+
+`02-deploy.sh` deletes and recreates the two provisioning Jobs on every run —
+that is what makes a changed grant, bucket policy or rotated credential actually
+converge, since a Job's pod template is immutable and an apply over an unchanged
+one does nothing.

@@ -184,9 +184,17 @@ services:
       start_period: 60s
 
   # --- MinIO (S3-compatible object store) ----------------------------------
+  #
+  # quay.io, NOT Docker Hub. `minio/minio` no longer exists there: the Hub API
+  # answers 404 and the registry answers `insufficient_scope`, so the digest
+  # this file used to pin could not be pulled on a clean machine and
+  # `pnpm infra:up` failed on a fresh checkout. P37 found it while choosing the
+  # cluster's object store and repointed both images; the digests are unchanged
+  # for `mc` and are the newest hotfix rebuild for the server, so it is the same
+  # MinIO. infra/k8s/data/versions.env carries the same two pins.
   minio:
     <<: *restart
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772@sha256:cf3dadcfa1fb0324f43958bad1abba986d53c4ecc04d4d50b46c7dcda28bd3cd
     container_name: jeiger-local-minio
     command: ['server', '/data', '--console-address', ':9001']
     environment:
@@ -205,7 +213,7 @@ services:
       start_period: 10s
 
   minio-init:
-    image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
     profiles: ['init']
     restart: 'no'
     entrypoint: ['bash', '/opt/jeiger/init.sh']

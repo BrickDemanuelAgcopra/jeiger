@@ -13,6 +13,16 @@
 # prod-heavy, and P38 revisits them with the HPA targets. The assumption is
 # recorded in PRD §12 so a later change is an amendment rather than a surprise.
 #
+# P37 AMENDED THE TWO DATA QUOTAS, and this is the amendment PRD §12 anticipated.
+# P36 sized them before the stores existed; adding them up afterwards showed that
+# `staging-data` and `prod-data` would both have rejected the very workloads
+# PDD §16 names. The `limits.cpu` ceilings were the worst of it — a database is
+# given a generous CPU limit and a modest request, so the *sum of limits* in a
+# namespace full of databases is several times the hardware, which is fine
+# (limits are not reservations) and is exactly what a `limits.cpu` quota counts.
+# The arithmetic behind each new number is written beside it, so the next person
+# to add a store can redo it rather than guess.
+#
 # Two count quotas matter more than the compute ones:
 #
 #   services.loadbalancers: "0"   in every namespace
@@ -126,6 +136,24 @@ spec:
         cpu: 10m
         memory: 64Mi
 ---
+# What infra/k8s/data/overlays/prod actually asks for, at the time of writing:
+#
+#                        requests            limits
+#   PostgreSQL   ×2      1.0 / 8 Gi          4.0 / 8 Gi
+#   barman sidecar ×2    0.1 / 1 Gi          1.0 / 1 Gi
+#   Cassandra    ×3      1.5 / 18 Gi         6.0 / 18 Gi
+#   Redis        ×3      0.3 / 3 Gi          3.0 / 3 Gi
+#   Sentinel     ×3      0.06 / 288 Mi       0.3 / 288 Mi
+#   HAProxy      ×2      0.05 / 128 Mi       0.4 / 256 Mi
+#   OpenSearch   ×3      1.5 / 12 Gi         6.0 / 12 Gi
+#   MinIO        ×1      0.1 / 2 Gi          1.0 / 2 Gi
+#   ------------------------------------------------------------
+#   total                4.6 / ~45 Gi        21.7 / ~45 Gi
+#
+# So `requests.memory` moves 40 → 48 Gi and `limits.cpu` 20 → 28, each with
+# headroom for the provisioning Jobs and one restore's worth of slack. Memory
+# requests equal memory limits on every store (see the note in
+# base/postgres/cluster.yaml), which is why the two memory columns match.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -133,9 +161,9 @@ metadata:
   namespace: prod-data
 spec:
   hard:
-    requests.cpu: '10'
-    requests.memory: 40Gi
-    limits.cpu: '20'
+    requests.cpu: '8'
+    requests.memory: 48Gi
+    limits.cpu: '28'
     limits.memory: 64Gi
     pods: '24'
     persistentvolumeclaims: '24'
@@ -163,6 +191,24 @@ spec:
         cpu: 10m
         memory: 64Mi
 ---
+# The same table for infra/k8s/data/overlays/staging, which is deliberately the
+# lean profile — staging exists to exercise the SHAPE of the platform, not its
+# load, so every store runs at the smallest size that is still a real cluster:
+#
+#                        requests            limits
+#   PostgreSQL   ×2      0.4 / 2 Gi          2.0 / 2 Gi
+#   barman sidecar ×2    0.1 / 1 Gi          1.0 / 1 Gi
+#   Cassandra    ×3      0.75 / 4.5 Gi       3.0 / 4.5 Gi
+#   Redis        ×3      0.15 / 1.1 Gi       1.5 / 1.1 Gi
+#   Sentinel     ×3      0.06 / 288 Mi       0.3 / 288 Mi
+#   HAProxy      ×2      0.05 / 128 Mi       0.4 / 256 Mi
+#   OpenSearch   ×3      0.6 / 3 Gi          3.0 / 3 Gi
+#   MinIO        ×1      0.05 / 1 Gi         0.5 / 1 Gi
+#   ------------------------------------------------------------
+#   total                2.2 / ~13 Gi        11.7 / ~13 Gi
+#
+# `requests.memory` 12 → 16 Gi (11.5 left no room for the two provisioning Jobs)
+# and `limits.cpu` 6 → 16.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -170,12 +216,98 @@ metadata:
   namespace: staging-data
 spec:
   hard:
-    requests.cpu: '3'
-    requests.memory: 12Gi
-    limits.cpu: '6'
+    requests.cpu: '4'
+    requests.memory: 16Gi
+    limits.cpu: '16'
     limits.memory: 24Gi
     pods: '24'
     persistentvolumeclaims: '24'
+    services.loadbalancers: '0'
+    services.nodeports: '0'
+---
+# The two scratch namespaces P37 restores into. They are empty between runs, so
+# the quota is sized for exactly one restored PostgreSQL instance plus the
+# little kubectl Job that drives it — and the ceiling is the point rather than
+# the floor: a verifier that tried to restore something far larger than the
+# database it is verifying would be stopped here rather than by the node filling
+# up.
+#
+# `prod-restore` is the larger of the two because the thing it restores is
+# production. The PVC allowance is 4 rather than 2 so a run that failed to clean
+# up does not block the next one silently — the next run deletes the old claim
+# first, and the headroom means the failure mode is a leftover volume an
+# operator can see, not a Pending pod.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: prod-restore
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 1Gi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        cpu: '4'
+        memory: 8Gi
+      min:
+        cpu: 10m
+        memory: 32Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute
+  namespace: prod-restore
+spec:
+  hard:
+    requests.cpu: '2'
+    requests.memory: 4Gi
+    limits.cpu: '4'
+    limits.memory: 8Gi
+    pods: '6'
+    persistentvolumeclaims: '4'
+    services.loadbalancers: '0'
+    services.nodeports: '0'
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: staging-restore
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 1Gi
+      defaultRequest:
+        cpu: 50m
+        memory: 96Mi
+      max:
+        cpu: '2'
+        memory: 4Gi
+      min:
+        cpu: 10m
+        memory: 32Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute
+  namespace: staging-restore
+spec:
+  hard:
+    requests.cpu: '1'
+    requests.memory: 2Gi
+    limits.cpu: '3'
+    limits.memory: 4Gi
+    pods: '6'
+    persistentvolumeclaims: '4'
     services.loadbalancers: '0'
     services.nodeports: '0'
 ---

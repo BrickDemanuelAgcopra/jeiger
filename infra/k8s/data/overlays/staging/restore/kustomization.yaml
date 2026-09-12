@@ -1,0 +1,37 @@
+# staging-restore — the scratch namespace the nightly restore-verify uses.
+#
+# It holds a ServiceAccount, a Role, a RoleBinding, a CronJob and a ConfigMap.
+# Between runs it holds nothing else, and that is the property the namespace
+# exists for: a `kubectl get all -n staging-restore` that is not empty at 09:00
+# means last night's run did not clean up, which means it did not finish.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: staging-restore
+
+resources:
+  - ../../../base/backup-verify
+
+# A strategic merge patch rather than a JSON patch: `env` has `name` as its
+# merge key, so the two entries below are matched by name and the rest of the
+# list is left alone. A JSON patch would address them by index, and adding an
+# environment variable to the base would then silently rewrite the wrong one.
+patches:
+  - patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: backup-verify
+      spec:
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: verify
+                    env:
+                      - name: SOURCE_NAMESPACE
+                        value: staging-data
+                      - name: OBJECT_STORE_ENDPOINT
+                        value: http://minio.staging-data.svc.cluster.local:9000

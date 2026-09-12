@@ -1,0 +1,224 @@
+# prod-data.
+#
+# Two things change from staging, and only one of them is a number.
+#
+# 1. ANTI-AFFINITY BECOMES `required`. Three Cassandra nodes on one host is not
+#    a three-node cluster, it is a three-process cluster with one failure
+#    domain, and the RF=3 that PDD §16 asks for would be a lie told by
+#    `nodetool status`. The same holds for the Redis Sentinel quorum and for
+#    PostgreSQL's standby. In production a pod that cannot be placed on its own
+#    host must stay Pending and say so, rather than quietly co-locating.
+#
+# 2. The sizes come out of P36's `prod-data` quota: 10 CPU / 40 GiB requested,
+#    20 / 64 limits. They are the assumption PRD §12 question 188 records, and
+#    P38 revisits them alongside its HPA targets. Every memory change here is
+#    paired with the setting that depends on it — raising a container limit
+#    without raising `shared_buffers` wastes it, and raising `shared_buffers`
+#    without the limit gets the pod OOM-killed on its first busy hour.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: prod-data
+
+resources:
+  - ../../../base
+
+patches:
+  # --- PostgreSQL ----------------------------------------------------------
+  - target:
+      kind: Cluster
+      name: pg-jeiger
+    patch: |-
+      - op: replace
+        path: /spec/affinity/podAntiAffinityType
+        value: required
+      - op: replace
+        path: /spec/storage/size
+        value: 100Gi
+      - op: replace
+        path: /spec/walStorage/size
+        value: 40Gi
+      - op: replace
+        path: /spec/resources/requests/cpu
+        value: 500m
+      - op: replace
+        path: /spec/resources/requests/memory
+        value: 4Gi
+      - op: replace
+        path: /spec/resources/limits/cpu
+        value: '2'
+      - op: replace
+        path: /spec/resources/limits/memory
+        value: 4Gi
+      # The four memory settings, moved together with the 4Gi limit above.
+      # shared_buffers at 25% and effective_cache_size at 75% are the
+      # long-standing starting points; work_mem is per sort node, not per query,
+      # so 8 MB across 200 connections is the number that has to stay well
+      # inside the remaining half.
+      - op: replace
+        path: /spec/postgresql/parameters/shared_buffers
+        value: 1GB
+      - op: replace
+        path: /spec/postgresql/parameters/effective_cache_size
+        value: 3GB
+      - op: replace
+        path: /spec/postgresql/parameters/work_mem
+        value: 8MB
+      - op: replace
+        path: /spec/postgresql/parameters/maintenance_work_mem
+        value: 256MB
+      - op: replace
+        path: /spec/postgresql/parameters/max_wal_size
+        value: 4GB
+      - op: replace
+        path: /spec/postgresql/parameters/min_wal_size
+        value: 1GB
+
+  # --- Cassandra -----------------------------------------------------------
+  - target:
+      kind: StatefulSet
+      name: cassandra
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: cassandra
+      spec:
+        template:
+          spec:
+            affinity:
+              podAntiAffinity:
+                # The whole block is replaced, not merged: `preferred` and
+                # `required` are different fields, and a merge would leave both
+                # in place with the preference doing nothing.
+                preferredDuringSchedulingIgnoredDuringExecution: null
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: cassandra
+            containers:
+              - name: cassandra
+                env:
+                  # Half the container limit, which is Cassandra's own
+                  # recommendation and the ceiling above which its G1 pauses
+                  # stop being worth the extra heap. The other half is the page
+                  # cache the SSTable reads come out of.
+                  - name: MAX_HEAP_SIZE
+                    value: 3G
+                  - name: HEAP_NEWSIZE
+                    value: 768M
+                resources:
+                  requests:
+                    cpu: 500m
+                    memory: 6Gi
+                  limits:
+                    cpu: '2'
+                    memory: 6Gi
+  - target:
+      kind: StatefulSet
+      name: cassandra
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 200Gi
+
+  # --- Redis ---------------------------------------------------------------
+  - target:
+      kind: StatefulSet
+      name: redis
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: redis
+      spec:
+        template:
+          spec:
+            affinity:
+              podAntiAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution: null
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: redis
+            containers:
+              - name: redis
+                resources:
+                  requests:
+                    cpu: 100m
+                    memory: 1Gi
+                  limits:
+                    cpu: '1'
+                    memory: 1Gi
+  - target:
+      kind: StatefulSet
+      name: redis
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 20Gi
+
+  # The proxies spread too: two on one host is one host away from no Redis.
+  - target:
+      kind: Deployment
+      name: redis-haproxy
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: redis-haproxy
+      spec:
+        template:
+          spec:
+            affinity:
+              podAntiAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution: null
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: redis-haproxy
+
+  # --- MinIO ---------------------------------------------------------------
+  - target:
+      kind: StatefulSet
+      name: minio
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 300Gi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 2Gi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 2Gi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 100m
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: '1'
+
+  # --- OpenSearch certificates ---------------------------------------------
+  # The node certificate's SANs need this namespace's DNS suffix, and the base
+  # cannot know it. `apps/api` connects to the fully-qualified Service name with
+  # OPENSEARCH_TLS_REJECT_UNAUTHORIZED=true, so a missing SAN here is a TLS
+  # handshake failure in every search request rather than a cluster problem.
+  - target:
+      kind: Certificate
+      name: opensearch-node
+    patch: |-
+      - op: add
+        path: /spec/dnsNames/-
+        value: opensearch-cluster-master.prod-data.svc.cluster.local
+      - op: add
+        path: /spec/dnsNames/-
+        value: opensearch-cluster-master-headless.prod-data.svc.cluster.local
+      # Every pod's own name, for the transport layer.
+      - op: add
+        path: /spec/dnsNames/-
+        value: '*.opensearch-cluster-master-headless.prod-data.svc.cluster.local'

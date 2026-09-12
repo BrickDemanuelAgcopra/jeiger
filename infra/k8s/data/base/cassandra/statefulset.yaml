@@ -1,0 +1,304 @@
+# Cassandra — the high-write time series (PDD §5.1): swipe_actions,
+# feed_impressions, product_action_log, messages, conversation_timeline,
+# notification_log, rps_game_log, user_audit_trail, analytics_events.
+#
+# Three nodes, which is PDD §16's number and also PDD §20's mitigation for
+# "Cassandra operational load on a VPS cluster": three is the smallest cluster
+# that can hold RF=3 and survive losing a node, and every keyspace here is RF=3
+# with LOCAL_QUORUM reads and writes.
+#
+# NO OPERATOR, deliberately. k8ssandra brings a second operator, a set of CRDs
+# and a management-API sidecar into a namespace that is meant to hold databases;
+# for three nodes whose topology never changes, a StatefulSet and two CronJobs
+# are less to understand and less to keep patched. ADR-044 §5.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cassandra-headless
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: database
+spec:
+  clusterIP: None
+  # THE SEED LIST DEPENDS ON THIS. A pod's DNS name only exists once the pod is
+  # Ready unless this is set — and node 0 is not Ready until it has gossiped
+  # with a seed, which is itself. Without this the whole StatefulSet waits for a
+  # name that will never resolve, and the symptom is three pods in
+  # CrashLoopBackOff complaining about "Unable to gossip with any peers".
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: cassandra
+  ports:
+    - name: intra-node
+      port: 7000
+    - name: tls-intra-node
+      port: 7001
+    - name: jmx
+      port: 7199
+    - name: cql
+      port: 9042
+---
+# What CASSANDRA_CONTACT_POINTS points at. A ClusterIP in front of three nodes
+# is enough because the driver discovers the rest of the ring from whichever it
+# reaches first; it is the bootstrap address, not the data path.
+apiVersion: v1
+kind: Service
+metadata:
+  name: cassandra
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: database
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: cassandra
+  ports:
+    - name: cql
+      port: 9042
+      targetPort: cql
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cassandra
+  labels:
+    app.kubernetes.io/name: cassandra
+spec:
+  # One at a time. With RF=3 and LOCAL_QUORUM, losing one node is a working
+  # cluster and losing two is an outage — so a node drain that would take the
+  # second one waits instead.
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cassandra
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cassandra
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: database
+spec:
+  serviceName: cassandra-headless
+  replicas: 3
+  # One pod at a time, in order, and the next does not start until the previous
+  # is Ready. `Parallel` would have three nodes bootstrapping into the same ring
+  # at once, which Cassandra explicitly does not support.
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cassandra
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cassandra
+        app.kubernetes.io/component: database
+    spec:
+      # Cassandra takes minutes to drain: `nodetool drain` flushes memtables and
+      # stops accepting writes, and a SIGTERM that is followed by SIGKILL 30
+      # seconds later leaves a commit log to replay on the next start.
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          # `preferred` in the base; the prod overlay replaces this whole block
+          # with a `required` one. Three replicas on fewer than three nodes is
+          # the normal staging case and a `required` rule there is three pods
+          # that never schedule.
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: cassandra
+      initContainers:
+        - name: prepare-conf
+          image: cassandra:5.0.9@sha256:da9dad3aaf67c4e5126c6aafa769460d75f27c1716951c48896ff5c4e97d2af3
+          command: [bash, /scripts/prepare-conf.sh]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: conf
+              mountPath: /conf-out
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      containers:
+        - name: cassandra
+          image: cassandra:5.0.9@sha256:da9dad3aaf67c4e5126c6aafa769460d75f27c1716951c48896ff5c4e97d2af3
+          # The broadcast address has to be this pod's stable DNS name rather
+          # than its IP: a rescheduled pod gets a new IP, and a ring that
+          # remembers the old one spends `gc_grace_seconds` trying to hand off
+          # to an address nobody answers on. It cannot be an env value because
+          # it contains the pod's own name, so it is computed here — from the
+          # downward API, not from `hostname -f`, which depends on the kubelet
+          # having set a search domain.
+          command: [bash, -c]
+          args:
+            - |
+              set -euo pipefail
+              export CASSANDRA_BROADCAST_ADDRESS="${POD_NAME}.cassandra-headless.${POD_NAMESPACE}.svc.cluster.local"
+              echo "cassandra: broadcasting as ${CASSANDRA_BROADCAST_ADDRESS}"
+              exec /usr/local/bin/docker-entrypoint.sh cassandra -f
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # The prepared copy from the initContainer. The entrypoint reads
+            # $CASSANDRA_CONF and rewrites the file inside it.
+            - name: CASSANDRA_CONF
+              value: /etc/cassandra
+            - name: CASSANDRA_CLUSTER_NAME
+              value: jeiger
+            # TWO seeds, not three and not one. One seed is a single point for
+            # ring discovery; every node a seed means a node that restarts never
+            # bootstraps properly, because a seed does not stream data from its
+            # peers. Two of three is the usual answer at this size.
+            - name: CASSANDRA_SEEDS
+              value: cassandra-0.cassandra-headless,cassandra-1.cassandra-headless
+            # GossipingPropertyFileSnitch, so the DC name is ours rather than
+            # inferred, and NetworkTopologyStrategy has something to place
+            # replicas by. `dc1` matches CASSANDRA_LOCAL_DATACENTER in the
+            # application environment and in infra/local — a mismatch there is a
+            # driver that reports every node as remote and refuses
+            # LOCAL_QUORUM.
+            - name: CASSANDRA_ENDPOINT_SNITCH
+              value: GossipingPropertyFileSnitch
+            - name: CASSANDRA_DC
+              value: dc1
+            # One rack. Racks exist so NetworkTopologyStrategy can avoid putting
+            # two replicas in one failure domain, and with three nodes and RF=3
+            # every node holds a replica regardless — so a rack per node would
+            # be three labels that change nothing. It starts to matter at the
+            # fourth node, and docs/RUNBOOK.md says so.
+            - name: CASSANDRA_RACK
+              value: rack1
+            - name: CASSANDRA_NUM_TOKENS
+              value: '16'
+            # Heap. Cassandra's own cassandra-env.sh guesses from the host's
+            # total memory, which in a container is the NODE's memory, not the
+            # limit — so on a 64 GiB host it would size an 8 GiB heap inside a
+            # 4 GiB limit and be OOM-killed during its first compaction. Both
+            # values are set explicitly for that reason, and the overlays keep
+            # them at half the container limit.
+            - name: MAX_HEAP_SIZE
+              value: 768M
+            - name: HEAP_NEWSIZE
+              value: 192M
+          ports:
+            - name: intra-node
+              containerPort: 7000
+            - name: tls-intra-node
+              containerPort: 7001
+            - name: jmx
+              containerPort: 7199
+            - name: cql
+              containerPort: 9042
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/cassandra
+            - name: conf
+              mountPath: /etc/cassandra
+            - name: logs
+              mountPath: /var/log/cassandra
+            # The entrypoint's `_sed-in-place` uses mktemp, and the JVM wants a
+            # writable java.io.tmpdir. With readOnlyRootFilesystem both fail in
+            # ways that read like a Cassandra bug.
+            - name: tmp
+              mountPath: /tmp
+          lifecycle:
+            preStop:
+              exec:
+                # Flush memtables and stop accepting writes before the process
+                # is signalled, so a restart replays an empty commit log. JMX is
+                # local-only by default, which is why no credentials are needed
+                # here and why nothing outside the pod can call this.
+                command: [/bin/sh, -c, 'nodetool drain || true']
+          # Cassandra is slow to start and slower to join a ring. A liveness
+          # probe that fires during bootstrap restarts a node mid-join, which is
+          # how a three-node cluster turns into a permanently confused one — so
+          # the startup probe owns the first 20 minutes and liveness only takes
+          # over afterwards.
+          # `nodetool statusbinary` is the honest readiness question: it answers
+          # `running` only once the native transport is accepting CQL, which
+          # happens after the node has joined the ring. `nodetool status | grep
+          # UN` looks like the same check and is not — it reports what this node
+          # believes about the *ring*, and a node that is still joining happily
+          # prints UN lines for its peers.
+          startupProbe:
+            exec:
+              command: [/bin/sh, -c, 'nodetool statusbinary | grep -q "^running$"']
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 15
+            failureThreshold: 80
+          livenessProbe:
+            exec:
+              command: [/bin/sh, -c, 'nodetool info > /dev/null']
+            periodSeconds: 30
+            timeoutSeconds: 15
+            failureThreshold: 4
+          readinessProbe:
+            exec:
+              command: [/bin/sh, -c, 'nodetool statusbinary | grep -q "^running$"']
+            periodSeconds: 15
+            timeoutSeconds: 15
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1536Mi
+            limits:
+              cpu: '1'
+              memory: 1536Mi
+      volumes:
+        - name: conf
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: cassandra-scripts
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: jeiger-data
+        resources:
+          requests:
+            storage: 50Gi

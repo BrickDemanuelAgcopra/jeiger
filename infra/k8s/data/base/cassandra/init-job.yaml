@@ -1,0 +1,95 @@
+# Runs base/cassandra/init.sh once per deploy.
+#
+# Like the MinIO provisioning Job, `02-deploy.sh` deletes this before applying
+# so a changed grant or a rotated password actually converges. The script waits
+# for three nodes and for authentication, so it is safe to create at the same
+# time as the StatefulSet.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cassandra-init
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: provisioning
+spec:
+  backoffLimit: 4
+  # Three Cassandra nodes bootstrapping in sequence is minutes, not seconds, and
+  # the script's own waits give up at 600 s each.
+  activeDeadlineSeconds: 2400
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cassandra
+        app.kubernetes.io/component: provisioning
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cqlsh
+          # The Cassandra image, because that is where cqlsh lives. Nothing in
+          # this pod starts a database.
+          image: cassandra:5.0.9@sha256:da9dad3aaf67c4e5126c6aafa769460d75f27c1716951c48896ff5c4e97d2af3
+          command: [bash, /scripts/init.sh]
+          env:
+            - name: CASSANDRA_HOST
+              value: cassandra
+            - name: CASSANDRA_PORT
+              value: '9042'
+            - name: CASSANDRA_EXPECTED_NODES
+              value: '3'
+            - name: CASSANDRA_SUPERUSER_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: cassandra-credentials, key: SUPERUSER_PASSWORD }
+            - name: CASSANDRA_API_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: cassandra-credentials, key: API_PASSWORD }
+            - name: CASSANDRA_WORKER_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: cassandra-credentials, key: WORKER_PASSWORD }
+            - name: CASSANDRA_INDEXER_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: cassandra-credentials, key: INDEXER_PASSWORD }
+            - name: CASSANDRA_GAME_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: cassandra-credentials, key: GAME_PASSWORD }
+            # cqlsh is Python and writes a history file under $HOME, which is
+            # not writable here.
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: cql
+              mountPath: /opt/jeiger/cql
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: scripts
+          configMap:
+            name: cassandra-scripts
+        - name: cql
+          configMap:
+            name: cassandra-cql
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,71 @@
+# staging overrides for the OpenSearch chart. Applied after
+# opensearch.values.yaml, which carries everything that is the same in both
+# environments.
+#
+# `antiAffinity: soft` here and `hard` in production, for the reason the
+# kustomize overlays give: staging may have fewer nodes than it has replicas,
+# and a hard rule there produces pods that never schedule rather than a cluster
+# that is merely less resilient than production's.
+antiAffinity: soft
+
+# Half a gigabyte of heap in a 1 GiB container. The JVM is not the only thing in
+# a Lucene process — the OS page cache is what makes a search fast, and a heap
+# sized at the container limit leaves nothing for it. Half the container (capped
+# at ~31 GiB) is the long-standing rule, and this is the smallest size at which
+# three nodes still form a real cluster.
+opensearchJavaOpts: '-Xms512m -Xmx512m'
+
+# requests.memory == limits.memory, like every other store here: a search node
+# whose request is below its limit is `Burstable`, and the page cache Lucene
+# depends on is exactly the memory the kubelet treats as reclaimable.
+resources:
+  requests:
+    cpu: 200m
+    memory: 1Gi
+  limits:
+    cpu: '1'
+    memory: 1Gi
+
+persistence:
+  size: 10Gi
+
+config:
+  opensearch.yml: |
+    cluster.name: opensearch-cluster
+    network.host: 0.0.0.0
+
+    plugins.security.ssl.transport.pemcert_filepath: certs/tls.crt
+    plugins.security.ssl.transport.pemkey_filepath: certs/tls.key
+    plugins.security.ssl.transport.pemtrustedcas_filepath: certs/ca.crt
+    plugins.security.ssl.transport.enforce_hostname_verification: false
+    plugins.security.ssl.transport.resolve_hostname: false
+
+    plugins.security.ssl.http.enabled: true
+    plugins.security.ssl.http.pemcert_filepath: certs/tls.crt
+    plugins.security.ssl.http.pemkey_filepath: certs/tls.key
+    plugins.security.ssl.http.pemtrustedcas_filepath: certs/ca.crt
+    plugins.security.ssl.certificates_hot_reload.enabled: true
+
+    plugins.security.authcz.admin_dn:
+      - 'CN=opensearch-admin,O=JEIGER'
+    plugins.security.nodes_dn:
+      - 'CN=opensearch-node,O=JEIGER'
+
+    plugins.security.allow_default_init_securityindex: true
+    plugins.security.allow_unsafe_democertificates: false
+
+    plugins.security.audit.type: internal_opensearch
+    plugins.security.enable_snapshot_restore_privilege: true
+    plugins.security.check_snapshot_restore_write_privileges: true
+    plugins.security.restapi.roles_enabled: ['all_access', 'security_rest_api_access']
+    plugins.security.system_indices.enabled: true
+
+    # Smaller volumes here, so the absolute watermarks have to be smaller too —
+    # 5gb of headroom on a 10gb disk would leave the cluster read-only at half
+    # full. Helm REPLACES a map value rather than merging it, which is why the
+    # whole file is restated instead of one line: an override that set only the
+    # watermarks would delete every TLS path above it and the nodes would fall
+    # back to looking for demo certificates that are not there.
+    cluster.routing.allocation.disk.watermark.low: 2gb
+    cluster.routing.allocation.disk.watermark.high: 1gb
+    cluster.routing.allocation.disk.watermark.flood_stage: 512mb

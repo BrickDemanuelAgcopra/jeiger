@@ -1,0 +1,160 @@
+# TLS for OpenSearch, issued by cert-manager rather than by the demo script.
+#
+# WHY NOT THE DEMO CERTIFICATES. The OpenSearch image runs
+# `install_demo_configuration.sh` when it finds no security configuration, and
+# that script generates a well-known, publicly-published key pair
+# (`esnode.pem`, `kirk.pem`) and turns on `allow_unsafe_democertificates`. The
+# private keys are in the OpenSearch source repository. Anyone who can reach
+# port 9300 with them is a node in the cluster. infra/local runs them on purpose
+# — `OPENSEARCH_TLS_REJECT_UNAUTHORIZED=false` in the local .env says so out
+# loud — and staging and production must not.
+#
+# cert-manager is already installed (P36 · ADR-043), so the honest version costs
+# one CA and two certificates.
+#
+# WHAT NEEDS WHICH:
+#   transport (9300)  node-to-node. Mutual TLS: every node presents this
+#                     certificate AND validates its peer's, so `usages` carries
+#                     both server auth and client auth. A certificate with only
+#                     `server auth` produces a cluster where every node rejects
+#                     every other one, with an error about the *client*.
+#   http (9200)       clients. `apps/api` connects with
+#                     OPENSEARCH_TLS_REJECT_UNAUTHORIZED=true, so the CA below
+#                     has to be in that pod's trust store — P38 mounts
+#                     `opensearch-ca` and sets NODE_EXTRA_CA_CERTS.
+#   admin             the certificate `securityadmin.sh` authenticates with. It
+#                     is NOT a node: its DN is listed in `admin_dn`, and listing
+#                     a DN in both `admin_dn` and `nodes_dn` is rejected by the
+#                     plugin at startup.
+---
+# A CA of our own rather than the platform's Let's Encrypt issuer, and the
+# reason is scope: this CA signs certificates that are trusted *as cluster
+# members*. A publicly-trusted certificate for `jeiger.app` must never be able
+# to join a search cluster, and a private CA whose only job is this is what
+# keeps the two sets disjoint. It is also why nothing outside these three
+# certificates ever trusts it.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: opensearch-selfsigned
+  labels:
+    app.kubernetes.io/name: opensearch
+    app.kubernetes.io/component: pki
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: opensearch-ca
+  labels:
+    app.kubernetes.io/name: opensearch
+    app.kubernetes.io/component: pki
+spec:
+  isCA: true
+  commonName: jeiger-opensearch-ca
+  subject:
+    organizations: [JEIGER]
+  secretName: opensearch-ca
+  # Ten years. A CA rotation means re-issuing every node certificate and a
+  # rolling restart of the whole cluster with both CAs trusted in between; that
+  # is a planned operation, not something to be woken up for. The leaf
+  # certificates below rotate every 90 days, which is where the actual key
+  # hygiene lives.
+  duration: 87600h
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: opensearch-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: opensearch-ca
+  labels:
+    app.kubernetes.io/name: opensearch
+    app.kubernetes.io/component: pki
+spec:
+  ca:
+    secretName: opensearch-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: opensearch-node
+  labels:
+    app.kubernetes.io/name: opensearch
+    app.kubernetes.io/component: pki
+spec:
+  secretName: opensearch-node-tls
+  duration: 2160h
+  renewBefore: 360h
+  # `nodes_dn` in the security configuration matches this exactly. The plugin
+  # compares the certificate's subject DN as a string, so the order of the
+  # components matters and cert-manager emits `CN=...,O=...`.
+  commonName: opensearch-node
+  subject:
+    organizations: [JEIGER]
+  usages:
+    - server auth
+    - client auth
+    - digital signature
+    - key encipherment
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    # PKCS#8, NOT the default. OpenSearch reads the key with a parser that
+    # accepts `BEGIN PRIVATE KEY` and not `BEGIN RSA PRIVATE KEY`, and
+    # cert-manager's default encoding is the latter. The failure is a node that
+    # exits at startup with a message about an unrecognised key format.
+    encoding: PKCS8
+    rotationPolicy: Always
+  dnsNames:
+    # The in-namespace short names. Each overlay appends the fully-qualified
+    # forms for its own namespace, because a Service's FQDN contains the
+    # namespace and this file does not know which one it is being applied to.
+    - opensearch-cluster-master
+    - opensearch-cluster-master-headless
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+  issuerRef:
+    name: opensearch-ca
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: opensearch-admin
+  labels:
+    app.kubernetes.io/name: opensearch
+    app.kubernetes.io/component: pki
+spec:
+  secretName: opensearch-admin-tls
+  duration: 2160h
+  renewBefore: 360h
+  # A DIFFERENT DN from the node certificate. The security plugin refuses to
+  # start if one DN appears in both `admin_dn` and `nodes_dn` — which is the
+  # right refusal: an administrator certificate that is also a node identity
+  # would mean any node could rewrite the security configuration.
+  commonName: opensearch-admin
+  subject:
+    organizations: [JEIGER]
+  usages:
+    - client auth
+    - digital signature
+    - key encipherment
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    encoding: PKCS8
+    rotationPolicy: Always
+  issuerRef:
+    name: opensearch-ca
+    kind: Issuer
+    group: cert-manager.io

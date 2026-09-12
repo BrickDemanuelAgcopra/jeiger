@@ -1,0 +1,51 @@
+# The StorageClass every data volume in this directory asks for.
+#
+# Cluster-scoped, so it is applied by 01-install-operators.sh rather than by a
+# per-environment overlay: both environments share it, and a StorageClass is
+# immutable in the ways that matter (`provisioner`, `parameters`,
+# `reclaimPolicy`, `volumeBindingMode` cannot be changed on an existing one —
+# a change means deleting and recreating it, which existing PVs survive).
+#
+# WHY WRAP `local-path` RATHER THAN USE IT. k3s ships a `local-path`
+# StorageClass and a Contabo VPS has no CSI driver behind it, so a
+# PersistentVolume is a directory on the node the pod happened to land on.
+# That is a real constraint and this class does not hide it — see
+# docs/RUNBOOK.md § "What local-path storage means". What it changes is the two
+# properties k3s's own class gets wrong for a database:
+#
+#   reclaimPolicy: Retain    k3s's `local-path` is Delete. A `kubectl delete
+#                            pvc` — or a `helm uninstall` that takes one with
+#                            it, or a StatefulSet recreated with a different
+#                            volumeClaimTemplate — would then erase the
+#                            database's files. With Retain the PersistentVolume
+#                            survives in `Released` state and the data is still
+#                            on the node, which turns an irreversible mistake
+#                            into a manual recovery. docs/RUNBOOK.md has the
+#                            steps.
+#
+#   allowVolumeExpansion     false, and said out loud. local-path cannot resize
+#                            a volume; a class that claims it can produces a
+#                            PVC edit that is accepted, reports
+#                            `FileSystemResizePending` for ever, and is
+#                            discovered when the disk is already full.
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: jeiger-data
+  labels:
+    app.kubernetes.io/part-of: jeiger
+  annotations:
+    # NOT the cluster default. Anything that does not name a storage class
+    # should keep getting k3s's `local-path` with its Delete policy; `Retain` is
+    # a deliberate choice for data that must survive a mistake, and a default
+    # that retains everything fills nodes with volumes nobody knows are there.
+    storageclass.kubernetes.io/is-default-class: 'false'
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+# The volume is a directory on ONE node, so it cannot be provisioned until the
+# scheduler has decided which node that is. `Immediate` would bind a PV on some
+# node and then force every future rescheduling of that pod onto it — including
+# in a way that fights the anti-affinity rules.
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: false

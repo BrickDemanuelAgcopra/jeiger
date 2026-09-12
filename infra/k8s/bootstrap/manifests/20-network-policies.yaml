@@ -12,9 +12,40 @@
 #                                                 api-core, colyseus
 #                jeiger.app/egress-internet: "true"
 #                                                 a pod that genuinely must call
-#                                                 out from a data namespace —
-#                                                 P37's backup job, and nothing
-#                                                 else
+#                                                 out from a data namespace. In
+#                                                 practice exactly one: the MinIO
+#                                                 object store, which replicates
+#                                                 the backup bucket off-cluster.
+#                                                 PostgreSQL, Cassandra, Redis
+#                                                 and OpenSearch never carry it,
+#                                                 which is what keeps "no data
+#                                                 store is ever internet-exposed"
+#                                                 true in BOTH directions.
+#
+# P37 ADDED THREE RULES PER DATA NAMESPACE, and each closes a gap that was not
+# visible until something was actually running in there. They are grouped at the
+# end of each namespace's block, under their own heading.
+#
+#   allow-from-cnpg-operator   the CloudNativePG operator lives in `cnpg-system`
+#                              and talks to each PostgreSQL pod's instance
+#                              manager. `allow-from-app-data-clients` admits the
+#                              APP namespace and nothing else, so without this
+#                              the operator's status reads never arrive and a
+#                              perfectly healthy cluster reports itself as
+#                              unknown for ever.
+#   allow-egress-apiserver     the instance manager, and every job that runs
+#                              kubectl in these namespaces, has to reach the
+#                              Kubernetes API server. Its address is inside a
+#                              private range, which `allow-egress-internet` and
+#                              `allow-egress-internet-optin` deliberately
+#                              EXCLUDE — so the private-range exclusion that
+#                              stops a compromised pod sweeping the Contabo
+#                              network also stops the control plane working, and
+#                              this is the one narrow hole it needs. Two ports
+#                              only; the comment on the rule itself says why it
+#                              names all three private ranges rather than one.
+#   allow-from-restore         the `*-restore` namespace's verifier reads the
+#                              backup archive out of MinIO next door.
 #
 # Pairing by label rather than by name is what stops a prod pod reaching
 # staging-data: the selector is "the data namespace with *my* env", so there is
@@ -490,3 +521,481 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+---
+# ---------------------------------------------------------------------------
+# prod-data — the three rules P37 found were missing
+# ---------------------------------------------------------------------------
+# The CloudNativePG operator reaches each instance's manager over HTTPS to read
+# its status and to drive a switchover. It lives in `cnpg-system`, which
+# `allow-from-app-data-clients` does not admit — so without this the operator
+# reports a healthy cluster as unknown and never promotes anything.
+#
+# Narrowed to the PostgreSQL pods by CloudNativePG's own label, so the operator
+# cannot reach Cassandra, Redis, OpenSearch or the object store.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-cnpg-operator
+  namespace: prod-data
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 9187
+---
+# The one hole in the private-range exclusion, and it is deliberate.
+#
+# `allow-egress-internet-optin` above excludes 10/8, 172.16/12, 192.168/16,
+# 169.254/16 and 100.64/10 so a compromised pod cannot sweep the Contabo private
+# network or reach a metadata endpoint. The Kubernetes API server is inside one
+# of those ranges, and the CloudNativePG instance manager — which runs inside
+# every PostgreSQL pod — has to reach it to watch its own Cluster resource. So
+# does every maintenance Job in this namespace that runs kubectl.
+#
+# Two ports and nothing else: 6443, which is what the `kubernetes` Service
+# actually targets on a k3s server, and 443, because some CNIs evaluate the rule
+# against the Service's ClusterIP before DNAT rather than against the node
+# address after it. Neither port is one any data store listens on, so this
+# cannot be used to reach a peer database.
+#
+# ALL THREE PRIVATE RANGES, and that was measured rather than assumed. The rule
+# matches the destination the CNI sees, which is the NODE's address after DNAT —
+# and a node's address is whatever its host network gives it. On the
+# k3s-in-Docker verification cluster that is 172.17.0.2, so an earlier version of
+# this rule naming only 10.0.0.0/8 produced
+# `dial tcp 10.43.0.1:443: connect: connection refused` in CloudNativePG's initdb
+# job, and a PostgreSQL cluster that never bootstrapped. A Contabo host on a
+# private network is more likely to be 10.x — which is exactly why naming one
+# range is the wrong shape rather than the wrong number.
+#
+# TIGHTEN THIS IF YOU CAN. A cluster whose server addresses are fixed should
+# replace these with those /32s. The cost of the portable form is that a
+# compromised data-store pod could open a socket to :443 or :6443 elsewhere on
+# the private network; the cost of the minimal form is a PostgreSQL cluster that
+# stops reconciling the day a node is replaced. PRD §12 carries the question.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-apiserver
+  namespace: prod-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 443
+---
+# The nightly restore-verify reads the backup archive out of the object store in
+# this namespace. Scoped to MinIO and to its S3 port: the verifier has no
+# business reaching PostgreSQL, and the whole point of restoring into a scratch
+# namespace is that it does not touch the running cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-restore
+  namespace: prod-data
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: prod
+              jeiger.app/tier: restore
+      ports:
+        - protocol: TCP
+          port: 9000
+---
+# ---------------------------------------------------------------------------
+# staging-data — the three rules P37 found were missing
+# ---------------------------------------------------------------------------
+# The CloudNativePG operator reaches each instance's manager over HTTPS to read
+# its status and to drive a switchover. It lives in `cnpg-system`, which
+# `allow-from-app-data-clients` does not admit — so without this the operator
+# reports a healthy cluster as unknown and never promotes anything.
+#
+# Narrowed to the PostgreSQL pods by CloudNativePG's own label, so the operator
+# cannot reach Cassandra, Redis, OpenSearch or the object store.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-cnpg-operator
+  namespace: staging-data
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 9187
+---
+# The one hole in the private-range exclusion, and it is deliberate.
+#
+# `allow-egress-internet-optin` above excludes 10/8, 172.16/12, 192.168/16,
+# 169.254/16 and 100.64/10 so a compromised pod cannot sweep the Contabo private
+# network or reach a metadata endpoint. The Kubernetes API server is inside one
+# of those ranges, and the CloudNativePG instance manager — which runs inside
+# every PostgreSQL pod — has to reach it to watch its own Cluster resource. So
+# does every maintenance Job in this namespace that runs kubectl.
+#
+# Two ports and nothing else: 6443, which is what the kubelet and the
+# `kubernetes` Service actually target on a k3s server, and 443, because some
+# CNIs evaluate the policy against the Service's ClusterIP before DNAT rather
+# than the node address after it. Neither port is one any data store listens on,
+# so this cannot be used to reach a peer database.
+#
+# TIGHTEN THIS IF YOU CAN. A cluster whose server addresses are fixed should
+# replace the CIDR with those /32s; 10.0.0.0/8 is the portable form, not the
+# minimal one. PRD §12 carries the question.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-apiserver
+  namespace: staging-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 443
+---
+# The nightly restore-verify reads the backup archive out of the object store in
+# this namespace. Scoped to MinIO and to its S3 port: the verifier has no
+# business reaching PostgreSQL, and the whole point of restoring into a scratch
+# namespace is that it does not touch the running cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-restore
+  namespace: staging-data
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: staging
+              jeiger.app/tier: restore
+      ports:
+        - protocol: TCP
+          port: 9000
+---
+# ---------------------------------------------------------------------------
+# prod-restore — the scratch namespace the nightly restore-verify uses
+# ---------------------------------------------------------------------------
+# Denied in both directions, like the data namespaces. What lives here is a
+# CronJob and, for an hour a night, a PostgreSQL cluster restored from the
+# archive — a full copy of the data, which is why it is not reachable from the
+# application namespace at all: no rule admits `jeiger.app/tier: app`, and the
+# namespace carries `tier: restore` so `allow-egress-to-data` cannot match it
+# either.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: prod-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: prod-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# The verifier Job `kubectl exec`s into the restored primary, and the restored
+# primary's own instances talk to each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: prod-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-cnpg-operator
+  namespace: prod-restore
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 9187
+---
+# The API server, for the same reason as in the data namespace: the verifier
+# runs kubectl, and the restored cluster's instance manager watches its own
+# Cluster resource.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-apiserver
+  namespace: prod-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 443
+---
+# Reading the archive. The ONLY thing this namespace may reach next door, and
+# only on the object store's port — a restore that could open a socket to the
+# live PostgreSQL would defeat the point of restoring somewhere else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-object-store
+  namespace: prod-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: prod
+              jeiger.app/tier: data
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: minio
+      ports:
+        - protocol: TCP
+          port: 9000
+---
+# ---------------------------------------------------------------------------
+# staging-restore — the scratch namespace the nightly restore-verify uses
+# ---------------------------------------------------------------------------
+# Denied in both directions, like the data namespaces. What lives here is a
+# CronJob and, for an hour a night, a PostgreSQL cluster restored from the
+# archive — a full copy of the data, which is why it is not reachable from the
+# application namespace at all: no rule admits `jeiger.app/tier: app`, and the
+# namespace carries `tier: restore` so `allow-egress-to-data` cannot match it
+# either.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: staging-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: staging-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# The verifier Job `kubectl exec`s into the restored primary, and the restored
+# primary's own instances talk to each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: staging-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-cnpg-operator
+  namespace: staging-restore
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 9187
+---
+# The API server, for the same reason as in the data namespace: the verifier
+# runs kubectl, and the restored cluster's instance manager watches its own
+# Cluster resource.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-apiserver
+  namespace: staging-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 443
+---
+# Reading the archive. The ONLY thing this namespace may reach next door, and
+# only on the object store's port — a restore that could open a socket to the
+# live PostgreSQL would defeat the point of restoring somewhere else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-object-store
+  namespace: staging-restore
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: staging
+              jeiger.app/tier: data
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: minio
+      ports:
+        - protocol: TCP
+          port: 9000

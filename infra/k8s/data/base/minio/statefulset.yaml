@@ -1,0 +1,190 @@
+# MinIO — the S3-compatible object store (CLAUDE.md, Media & upload safety:
+# "private S3-compatible buckets + CDN with signed URLs"; PDD §16: "object-store
+# versioning").
+#
+# It holds three things: the PostgreSQL WAL archive and base backups
+# (`pg-backups`), and the two media buckets `media-private` and `media-public`
+# that `S3_BUCKET_PRIVATE` / `S3_BUCKET_PUBLIC` name.
+#
+# ONE REPLICA, AND THAT IS NOT AN OVERSIGHT. MinIO's distributed mode needs an
+# even number of drives of equal size and erasure-codes across them; on
+# local-path storage every "drive" is a directory on a node, so a four-way
+# deployment would spread one logical volume across four hosts with no way to
+# rebuild a lost one. A single server on a Retain-policy PVC is the honest
+# shape for this cluster, and the durability story is replication *off* the
+# cluster — see docs/RUNBOOK.md § "What this backup is not".
+#
+# WHY quay.io. `minio/minio` no longer exists on Docker Hub: the Hub API answers
+# 404 and the registry answers `insufficient_scope`. The images are on quay.io,
+# at the same digests. infra/local and the Testcontainers setup were pinned at
+# the Hub path and could not be pulled on a clean machine; P37 repointed both.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  labels:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: object-store
+spec:
+  # ClusterIP, never LoadBalancer or NodePort — and the namespace's
+  # ResourceQuota sets both of those to "0" so it cannot become one by accident.
+  # Media is served to browsers through signed URLs from the CDN, not from here.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: minio
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: s3
+    - name: console
+      port: 9001
+      targetPort: console
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-headless
+  labels:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: object-store
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: minio
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: s3
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio
+  labels:
+    app.kubernetes.io/name: minio
+    app.kubernetes.io/component: object-store
+spec:
+  serviceName: minio-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: minio
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: minio
+        app.kubernetes.io/component: object-store
+        # THE ONLY POD IN EITHER DATA NAMESPACE THAT MAY CALL OUT.
+        # `allow-egress-internet-optin` (P36) grants egress on :443 to pods
+        # carrying this label and nothing else. MinIO needs it to replicate the
+        # backup bucket to Contabo Object Storage; PostgreSQL, Cassandra, Redis
+        # and OpenSearch never carry it, and that is what makes "no data store
+        # is ever internet-exposed" true in both directions.
+        jeiger.app/egress-internet: 'true'
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        # The PVC is created root-owned; without fsGroup the server cannot write
+        # to its own data directory and exits with a permissions error that
+        # reads like a MinIO bug.
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: minio
+          image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772@sha256:cf3dadcfa1fb0324f43958bad1abba986d53c4ecc04d4d50b46c7dcda28bd3cd
+          args:
+            - server
+            - /data
+            - --address
+            - :9000
+            - --console-address
+            - :9001
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-root
+                  key: MINIO_ROOT_USER
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-root
+                  key: MINIO_ROOT_PASSWORD
+            # Browser console off. Nothing reaches this Service from outside the
+            # cluster, so the console would only ever be an unauthenticated-by-
+            # default surface inside it; `mc` through a port-forward is the
+            # operator path, and it is the one docs/RUNBOOK.md documents.
+            - name: MINIO_BROWSER
+              value: 'off'
+            - name: MINIO_UPDATE
+              value: 'off'
+          ports:
+            - name: s3
+              containerPort: 9000
+            - name: console
+              containerPort: 9001
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            # readOnlyRootFilesystem, so the two paths the server writes to have
+            # to be real mounts. MinIO keeps its certificates and its
+            # configuration under $HOME/.minio even when both are empty.
+            - name: config
+              mountPath: /home/minio/.minio
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: s3
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              # `/ready` rather than `/live`: it reports whether the object
+              # layer is initialised, which is the difference between a process
+              # that has started and a bucket that can be written to.
+              path: /minio/health/ready
+              port: s3
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          # 1 GiB, requests == limits. MinIO's memory is not the object store's
+          # size — it is the concurrent transfers through it, and a PostgreSQL
+          # base backup uploading while a restore-verify streams the previous
+          # one back is two large multipart transfers at once. At a 512 Mi limit
+          # the server was OOMKilled during exactly that overlap and the whole
+          # namespace lost its archive until it restarted.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 1Gi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+      volumes:
+        - name: config
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+      terminationGracePeriodSeconds: 60
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: jeiger-data
+        resources:
+          requests:
+            storage: 50Gi

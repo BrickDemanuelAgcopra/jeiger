@@ -1,0 +1,90 @@
+# staging-data.
+#
+# Staging is a smaller cluster than production and may have fewer nodes than a
+# StatefulSet has replicas, so every anti-affinity rule here stays `preferred`
+# — a `required` rule on three nodes' worth of pods and two hosts is three pods
+# that stay Pending, which reads like a broken manifest rather than a capacity
+# limit. The prod overlay makes them `required`.
+#
+# The numbers come out of P36's `staging-data` quota: 3 CPU / 12 GiB requested,
+# 6 / 24 limits. They are an assumption (PRD §12 question 188), and this file is
+# where the assumption is spent.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: staging-data
+
+resources:
+  - ../../../base
+
+patches:
+  # --- PostgreSQL ----------------------------------------------------------
+  - target:
+      kind: Cluster
+      name: pg-jeiger
+    patch: |-
+      - op: replace
+        path: /spec/storage/size
+        value: 20Gi
+      - op: replace
+        path: /spec/walStorage/size
+        value: 10Gi
+      # Locally built and imported rather than pulled: there is no registry in
+      # front of this image yet (P39 publishes it). `IfNotPresent` is what makes
+      # `build-postgis.sh --load-local` work; `Always` would fail on a cluster
+      # with no credentials for a registry that has never seen the image.
+      - op: add
+        path: /spec/imagePullPolicy
+        value: IfNotPresent
+
+  # --- Cassandra -----------------------------------------------------------
+  - target:
+      kind: StatefulSet
+      name: cassandra
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 20Gi
+
+  # --- Redis ---------------------------------------------------------------
+  - target:
+      kind: StatefulSet
+      name: redis
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 5Gi
+
+  # --- MinIO ---------------------------------------------------------------
+  # 30 GiB holds a 20 GiB database's base backups plus its WAL for the 30-day
+  # recovery window at staging's write rate. If this fills, WAL archiving stops
+  # and `pg_wal` on the primary starts growing — P40's disk alert is what makes
+  # that visible before it is an outage.
+  - target:
+      kind: StatefulSet
+      name: minio
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 30Gi
+
+  # --- OpenSearch certificates ---------------------------------------------
+  # The node certificate's SANs need this namespace's DNS suffix, and the base
+  # cannot know it. `apps/api` connects to the fully-qualified Service name with
+  # OPENSEARCH_TLS_REJECT_UNAUTHORIZED=true, so a missing SAN here is a TLS
+  # handshake failure in every search request rather than a cluster problem.
+  - target:
+      kind: Certificate
+      name: opensearch-node
+    patch: |-
+      - op: add
+        path: /spec/dnsNames/-
+        value: opensearch-cluster-master.staging-data.svc.cluster.local
+      - op: add
+        path: /spec/dnsNames/-
+        value: opensearch-cluster-master-headless.staging-data.svc.cluster.local
+      # Every pod's own name, for the transport layer.
+      - op: add
+        path: /spec/dnsNames/-
+        value: '*.opensearch-cluster-master-headless.staging-data.svc.cluster.local'

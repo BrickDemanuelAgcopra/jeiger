@@ -275,6 +275,39 @@ EOF
     log 'unattended-upgrades configured: security only, no automatic reboot'
   fi
 
+
+  # ---------------------------------------------------------------------------
+  # 4b. Kernel settings the workloads need
+  # ---------------------------------------------------------------------------
+  # `vm.max_map_count` is here rather than in a pod spec because a pod cannot
+  # set it. OpenSearch memory-maps every Lucene segment and refuses to start
+  # below 262144; the two ways a Helm chart offers to raise it are an unsafe
+  # sysctl in the pod's securityContext and a privileged initContainer, and the
+  # `restricted` Pod Security Standard the data namespaces enforce rejects both.
+  # So it is a host setting, and a node added to the fleet later needs it too —
+  # which is why infra/k8s/data/01-install-operators.sh ASSERTS it with a Job
+  # before deploying anything, rather than assuming this script ran.
+  #
+  # The default is 65530 on most kernels, and the symptom of leaving it there is
+  # three pods that start, log "max virtual memory areas vm.max_map_count
+  # [65530] is too low" and exit — which reads like an OpenSearch bug.
+  log 'kernel settings'
+  readonly SYSCTL_CONF=/etc/sysctl.d/99-jeiger.conf
+  cat >"${SYSCTL_CONF}.new" <<'EOF'
+# Managed by infra/k8s/bootstrap/01-harden-vps.sh.
+#
+# OpenSearch (infra/k8s/data) refuses to start below 262144. A pod under the
+# `restricted` Pod Security Standard cannot set this itself.
+vm.max_map_count=262144
+EOF
+  if [[ -f $SYSCTL_CONF ]] && cmp -s "${SYSCTL_CONF}.new" "$SYSCTL_CONF"; then
+    rm -f "${SYSCTL_CONF}.new"
+    skip 'sysctl settings unchanged'
+  else
+    mv "${SYSCTL_CONF}.new" "$SYSCTL_CONF"
+    sysctl --system >/dev/null
+    log "vm.max_map_count = $(sysctl -n vm.max_map_count)"
+  fi
 }
 
 # ---------------------------------------------------------------------------

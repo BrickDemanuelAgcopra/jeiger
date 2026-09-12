@@ -1,0 +1,299 @@
+# PostgreSQL — the transactional truth (PDD §5.1), as a CloudNativePG Cluster.
+#
+# PDD §16 asks for a StatefulSet with a primary and a replica. This is that, and
+# CloudNativePG owns the StatefulSet-shaped part of it: two instances, one
+# primary and one hot standby streaming from it, with automatic failover,
+# per-role TLS certificates it mints itself, and continuous WAL archiving. See
+# ADR-044 for why an operator rather than a hand-written StatefulSet, and why
+# this operator rather than Bitnami's chart.
+#
+# Sizes, replica counts and anti-affinity strictness are overlay concerns; this
+# file carries the shape and every decision that is the same in both
+# environments.
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pg-jeiger
+  labels:
+    app.kubernetes.io/name: postgresql
+    app.kubernetes.io/component: database
+spec:
+  # One primary, one streaming replica. Two rather than three because failover
+  # needs a standby, not a quorum — CloudNativePG elects on the Kubernetes API,
+  # not on a Postgres vote, so a third instance buys read capacity rather than
+  # availability. The overlay raises it if a read replica is wanted.
+  instances: 2
+
+  # Built by infra/k8s/data/images — see that Dockerfile's header for why there
+  # is no published PostGIS operand image to use instead.
+  #
+  # A TAG, NOT A DIGEST, and for now that is a gap rather than a decision. The
+  # tag has to stay: CloudNativePG parses the PostgreSQL major version out of
+  # it, so `imageName` must begin with `16.` or the operator cannot tell what it
+  # is running. The *right* reference is `name:tag@sha256:...`, which keeps both
+  # — and there is nothing to take a digest from yet, because this image has no
+  # registry behind it: `build-postgis.sh --load-local` imports it straight into
+  # the node's containerd, and the overlay sets `imagePullPolicy: IfNotPresent`
+  # so that works. P39 owns publishing it, and when it does, this line gains an
+  # `@sha256:` like every other image in this directory.
+  imageName: jeiger/postgis:16.15-postgis-3.6
+
+  # An unsupervised rollout switches the primary itself during a minor upgrade.
+  # The alternative, `supervised`, waits for a human to run a promotion — which
+  # on a platform with a PodDisruptionBudget and a rolling Helm deploy means an
+  # upgrade that silently stops half way and stays there.
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+
+  # No superuser password, anywhere. CNPG defaults this to false; it is restated
+  # because it is a security property rather than a default worth inheriting
+  # silently: with it off there is no `postgres` password Secret to leak, and
+  # superuser access is local peer authentication inside the pod only.
+  enableSuperuserAccess: false
+
+  storage:
+    storageClass: jeiger-data
+    size: 20Gi
+
+  # WAL on its own volume. Two reasons, and the second is the one that matters:
+  # a write-heavy hour cannot fill the data volume with WAL and stop the
+  # database, and `fsync` on the WAL stops competing with checkpoint writes for
+  # the same device queue.
+  walStorage:
+    storageClass: jeiger-data
+    size: 10Gi
+
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    # `preferred` here; the prod overlay makes it `required`. A `required` rule
+    # on a cluster with fewer nodes than instances is a pod that stays Pending
+    # for ever, which is a worse failure in staging than two instances sharing a
+    # host.
+    podAntiAffinityType: preferred
+
+  postgresql:
+    # TLS is mandatory, and these two lines are what make it so. User rules are
+    # inserted BEFORE CloudNativePG's own default `host all all all
+    # scram-sha-256`, so the plaintext path is rejected before the default can
+    # accept it. Without the `hostnossl … reject` line the default rule allows
+    # an unencrypted connection and `sslmode=require` on the client side becomes
+    # the only thing standing between a password and the network.
+    #
+    # CNPG's fixed rules above these keep `local all all peer` (how the instance
+    # manager and the verifier reach the database inside the pod) and the
+    # certificate rules for `streaming_replica`.
+    pg_hba:
+      - hostssl all all all scram-sha-256
+      - hostnossl all all all reject
+
+    parameters:
+      # Every value here is a *deployment* fact — how much memory this pod has,
+      # how the planner should cost a random read — not a product rule. Product
+      # rules live in the `config` table (PDD §21) and no number in this file
+      # is one.
+      #
+      # Sized for the 1Gi container below, which is the STAGING size — the base
+      # of this overlay chain is deliberately the small one, and the prod
+      # overlay patches the four memory-dependent settings together with the
+      # container limit. Raising shared_buffers without raising the limit is how
+      # a database gets OOM-killed on its first busy hour; raising the limit
+      # without shared_buffers wastes it.
+      shared_buffers: 256MB
+      effective_cache_size: 768MB
+      work_mem: 4MB
+      maintenance_work_mem: 64MB
+
+      # SSD-backed local storage on every Contabo plan this targets.
+      random_page_cost: '1.1'
+      effective_io_concurrency: '200'
+
+      # PostGIS and the geo queries do enough sorting that a spilled sort is a
+      # visible latency; 4 workers is the ceiling, not the target.
+      max_parallel_workers_per_gather: '2'
+      max_worker_processes: '8'
+      max_parallel_workers: '4'
+
+      # Connections. `DATABASE_POOL_MAX` bounds each pod and the four roles each
+      # carry `CONNECTION LIMIT 40`; 200 is the ceiling those have to fit under,
+      # with the operator's own connections and the replica's on top.
+      max_connections: '200'
+
+      # Observability (PDD §17: "p50/p95 latency … RPS per module"). Statements
+      # are normalised by pg_stat_statements, so no literal from a query — an
+      # email address in a WHERE clause, say — is retained. `save: off` because
+      # carrying statistics across a restart would carry them across a failover
+      # too, and a query attributed to the wrong instance is worse than no data.
+      #
+      # `shared_preload_libraries` is deliberately NOT set here: it has its own
+      # stanza below, which the operator *merges* with the libraries it loads
+      # itself. Setting it as a parameter replaces that list instead.
+      'pg_stat_statements.max': '10000'
+      'pg_stat_statements.track': top
+      'pg_stat_statements.save': 'off'
+
+      # A slow query is worth a log line; every query is not. 1 s is the PRD §8
+      # search budget doubled, so anything this catches is already a defect.
+      log_min_duration_statement: '1000'
+      log_checkpoints: 'on'
+      log_lock_waits: 'on'
+      log_autovacuum_min_duration: '0'
+
+      # THE RECOVERY POINT OBJECTIVE, AND THE REASON A FRESH BACKUP IS
+      # RESTORABLE AT ALL.
+      #
+      # A WAL segment is archived when it fills, which on a quiet database can
+      # be hours. Two consequences, and the second is the one that surprises
+      # people:
+      #
+      #   · everything committed since the last archived segment is lost if the
+      #     primary and its volume are lost together — so this is the RPO;
+      #   · a base backup records the WAL position it started at, and a restore
+      #     needs the segment containing it. Take a backup on an idle cluster
+      #     and try to restore it, and recovery refuses with "first needed WAL
+      #     in the archive ... not found" against a bucket that visibly holds
+      #     the backup. The acceptance run hit exactly that.
+      #
+      # 300 s forces a switch every five minutes when there has been any
+      # activity (and never when there has not), which bounds both. The cost is
+      # a mostly-empty 16 MB segment every five minutes, which gzip takes down
+      # to a few kilobytes.
+      archive_timeout: '300'
+
+      # Keep enough WAL for the replica to fall behind briefly without needing
+      # the archive, and for `pg_stat_replication` to report a real lag rather
+      # than a broken slot.
+      max_wal_size: 1GB
+      min_wal_size: 256MB
+      wal_keep_size: 512MB
+      max_slot_wal_keep_size: 4GB
+
+      # The default statement timeout is deliberately absent: a migration and a
+      # nightly reconciliation are both legitimately long, and a global timeout
+      # would make `pnpm db:migrate` fail on the largest table. Per-role limits
+      # belong with the role that needs them.
+      idle_in_transaction_session_timeout: '60000'
+
+    # `pg_stat_statements` has to be preloaded, and CNPG merges this list with
+    # its own rather than replacing it. Listed separately from `parameters`
+    # because setting `shared_preload_libraries` there would fight the operator.
+    shared_preload_libraries:
+      - pg_stat_statements
+
+  bootstrap:
+    initdb:
+      database: jeiger
+      owner: jeiger_api
+      # kubernetes.io/basic-auth, created by seal.sh (see docs/SECRETS.md) or by
+      # dev-secrets.sh on a local cluster. If this is absent CNPG generates a
+      # password of its own, which works — and leaves the application with a
+      # credential nobody put in its environment.
+      secret:
+        name: pg-jeiger-api
+      # `-k`. Torn pages from a power loss are detected instead of being served,
+      # which on local-path storage with no battery-backed controller is the
+      # difference between a restore and a silent corruption. It costs a few
+      # percent of write throughput and can only be set at initdb time.
+      dataChecksums: true
+      # Matching infra/local exactly. The `postgis/postgis:16-3.5` image the
+      # local stack runs sets LANG=en_US.utf8, so its initdb produces an
+      # en_US.UTF-8 cluster — and CloudNativePG's default is `C`. Left at the
+      # default, every `ORDER BY display_name` would sort by byte value in
+      # staging and by language rules on a laptop, which is a difference that
+      # shows up as a failing snapshot test nobody can reproduce. The
+      # `standard` operand image ships all locales, which is what makes this
+      # available. Collation cannot be changed after initdb.
+      encoding: UTF8
+      localeCollate: en_US.UTF-8
+      localeCType: en_US.UTF-8
+      postInitApplicationSQLRefs:
+        configMapRefs:
+          - name: pg-bootstrap-sql
+            key: bootstrap.sql
+
+  # The three roles CNPG does not create itself. `bootstrap.sql` creates them
+  # with their attributes and their grants; this stanza owns their passwords and
+  # keeps the attributes true, reconciling continuously against the catalog. A
+  # rotation is therefore a Secret change plus nothing.
+  managed:
+    roles:
+      - name: jeiger_worker
+        comment: api-worker and notification-worker (PDD §16)
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        bypassrls: false
+        inherit: true
+        connectionLimit: 40
+        passwordSecret:
+          name: pg-jeiger-worker
+      - name: jeiger_indexer
+        comment: indexer — read-only projection into OpenSearch (PDD §11)
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        bypassrls: false
+        inherit: true
+        connectionLimit: 40
+        passwordSecret:
+          name: pg-jeiger-indexer
+      - name: jeiger_game
+        comment: colyseus RPS server (PDD §9)
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        bypassrls: false
+        inherit: true
+        connectionLimit: 40
+        passwordSecret:
+          name: pg-jeiger-game
+
+  # Continuous WAL archiving and base backups through the CNPG-I Barman Cloud
+  # plugin. In-core `.spec.backup.barmanObjectStore` is deprecated from CNPG
+  # 1.26 and being removed; writing it today would be writing a migration for
+  # somebody else. `isWALArchiver: true` is what sets `archive_command` — a
+  # cluster with the plugin listed and this flag missing serves traffic happily
+  # and archives nothing.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: pg-backups
+
+  monitoring:
+    # OFF, and deliberately: a PodMonitor needs the Prometheus Operator CRD,
+    # which arrives with the observability stack in P40, and CNPG cannot create
+    # one before then. The metrics themselves are always served on :9187 —
+    # 03-verify.sh scrapes them directly and prints the replication lag, so the
+    # acceptance criterion does not wait on P40. P40 flips this to true.
+    enablePodMonitor: false
+
+  # requests.memory == limits.memory, on every store in this directory. A
+  # database with a memory request below its limit is `Burstable`, which means
+  # the kubelet may evict it before a pod that asked for what it uses — and the
+  # page cache a database's performance rests on is exactly the memory that
+  # looks reclaimable. CPU is left burstable because it is compressible: a
+  # throttled query is slow, an evicted database is an outage.
+  resources:
+    requests:
+      cpu: 200m
+      memory: 1Gi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+
+  # A pod that is evicted takes a failover with it. `unsupervised` handles that
+  # correctly, but draining both instances at once does not, and the default
+  # `maxUnavailable: 1` PodDisruptionBudget CNPG creates is what prevents it.
+  # Restated here only to say it is not an oversight.
+  enablePDB: true

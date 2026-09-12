@@ -1,0 +1,25 @@
+# The restore-verify CronJob, kept in its own kustomization because it is the
+# only thing in this directory that lives in a DIFFERENT namespace from the
+# stores — `staging-restore` / `prod-restore`, which hold nothing between runs.
+#
+# `kubectl apply -k overlays/<env>` pulls in both this and ../kustomization.yaml
+# through overlays/<env>/kustomization.yaml.
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - cronjob.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: jeiger
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+
+configMapGenerator:
+  - name: backup-verify-scripts
+    files:
+      - verify.sh
+    options:
+      disableNameSuffixHash: true

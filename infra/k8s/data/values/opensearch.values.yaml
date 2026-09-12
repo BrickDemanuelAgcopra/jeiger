@@ -1,0 +1,371 @@
+# OpenSearch — every search index (PDD §5.1, §11): business_index,
+# product_index, group_index, event_index, people_index.
+#
+# Three nodes (PDD §16), the security plugin on, and certificates issued by
+# cert-manager rather than the demo script — see base/opensearch/certificates.yaml
+# for why that matters. Installed by 02-deploy.sh with this file plus
+# opensearch.<env>.values.yaml.
+#
+# THE CHART IS USED, RATHER THAN A HAND-WRITTEN StatefulSet LIKE CASSANDRA'S,
+# for one reason: the security plugin's bootstrap. Getting the config files into
+# `.opendistro_security` on a fresh cluster, and only on a fresh cluster, is
+# fiddly and the chart already does it. Everything else here is a correction to
+# a chart default.
+
+clusterName: opensearch-cluster
+nodeGroup: master
+masterService: opensearch-cluster-master
+
+# Every node is master-eligible, a data node and an ingest node. At three nodes
+# there is nothing to separate: a dedicated master would leave two data nodes,
+# which cannot hold a replica shard and lose a node at the same time.
+roles:
+  - master
+  - ingest
+  - data
+  - remote_cluster_client
+
+replicas: 3
+singleNode: false
+
+image:
+  repository: opensearchproject/opensearch
+  tag: '3.8.0'
+  pullPolicy: IfNotPresent
+
+# --- Pod security ----------------------------------------------------------
+# The four data namespaces enforce the `restricted` Pod Security Standard
+# (P36 · ADR-043), which this chart does not satisfy out of the box.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  # NOT read-only. OpenSearch writes its keystore, its logs and a generated
+  # `opensearch.yml` under $OPENSEARCH_HOME at startup, and the chart has no
+  # volume arrangement that separates them. Stated rather than left at the
+  # chart's commented-out default, so it is a known exception to CLAUDE.md's
+  # "read-only FS where possible" rather than an unnoticed one.
+  readOnlyRootFilesystem: false
+
+persistence:
+  enabled: true
+  # THE CHART'S DEFAULT IS true, AND IT BREAKS `restricted`. `enableInitChown`
+  # adds a `busybox` initContainer that runs `chown -R` as root — an unpinned
+  # image and a root container, either of which the namespace rejects. The
+  # `fsGroup` above does the same job through the kubelet, which is what
+  # fsGroup is for.
+  enableInitChown: false
+  storageClass: jeiger-data
+  accessModes:
+    - ReadWriteOnce
+  size: 20Gi
+
+# The chart's default is `Parallel`. Three OpenSearch nodes electing a cluster
+# manager while all three are still starting works, but a rolling *update* in
+# parallel takes the quorum away — so they come up and go down one at a time.
+podManagementPolicy: OrderedReady
+updateStrategy: RollingUpdate
+maxUnavailable: 1
+
+antiAffinity: soft
+antiAffinityTopologyKey: kubernetes.io/hostname
+
+# --- sysctl ----------------------------------------------------------------
+# `sysctl.enabled` and `sysctlInit.enabled` are BOTH left off, and that is a
+# decision rather than an omission. OpenSearch memory-maps its indexes and needs
+# `vm.max_map_count >= 262144`; the two ways this chart can set it are a pod
+# `securityContext.sysctls` entry (rejected by `restricted`, and unsafe sysctls
+# need a kubelet allow-list anyway) and a privileged initContainer (rejected for
+# the same reason).
+#
+# So it is a NODE setting, applied by infra/k8s/bootstrap/01-harden-vps.sh and
+# asserted by 01-install-operators.sh before anything is deployed. A node
+# without it produces three pods that start, log
+# "max virtual memory areas vm.max_map_count [65530] is too low" and exit.
+sysctl:
+  enabled: false
+sysctlInit:
+  enabled: false
+
+# Overridden per environment. Half the container limit, always: the other half
+# is the OS page cache, which is what actually serves a Lucene query.
+opensearchJavaOpts: '-Xms512m -Xmx512m'
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 1Gi
+  limits:
+    cpu: '1'
+    memory: 1Gi
+
+protocol: https
+httpPort: 9200
+transportPort: 9300
+
+service:
+  type: ClusterIP
+
+# --- Certificates ----------------------------------------------------------
+# Issued by cert-manager from base/opensearch/certificates.yaml, which kustomize
+# applies before this chart is installed.
+secretMounts:
+  - name: node-certs
+    secretName: opensearch-node-tls
+    path: /usr/share/opensearch/config/certs
+    defaultMode: 0400
+  - name: admin-certs
+    secretName: opensearch-admin-tls
+    path: /usr/share/opensearch/config/admin-certs
+    defaultMode: 0400
+
+extraEnvs:
+  # The image installs its demo security configuration — well-known private
+  # keys and an `admin/admin`-shaped account — whenever it finds none. Both are
+  # provided here, so this switch is what stops it overwriting them.
+  - name: DISABLE_INSTALL_DEMO_CONFIG
+    value: 'true'
+  # The passwords the security configuration hashes. `${envbc.NAME}` in
+  # internal_users.yml bcrypt-hashes the value of the environment variable at
+  # load time, which is why no password hash is checked into this repository and
+  # why rotating one is a Secret change rather than a `hash.sh` run.
+  - name: OPENSEARCH_ADMIN_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: opensearch-credentials
+        key: ADMIN_PASSWORD
+  - name: OPENSEARCH_API_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: opensearch-credentials
+        key: API_PASSWORD
+  - name: OPENSEARCH_INDEXER_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: opensearch-credentials
+        key: INDEXER_PASSWORD
+
+config:
+  opensearch.yml: |
+    cluster.name: opensearch-cluster
+    network.host: 0.0.0.0
+
+    plugins.security.ssl.transport.pemcert_filepath: certs/tls.crt
+    plugins.security.ssl.transport.pemkey_filepath: certs/tls.key
+    plugins.security.ssl.transport.pemtrustedcas_filepath: certs/ca.crt
+    # Hostname verification off, and `resolve_hostname` with it. Every node
+    # presents the SAME certificate — one `opensearch-node` certificate shared
+    # by the StatefulSet — and the plugin's hostname check does a REVERSE DNS
+    # lookup of the peer's address, which in a cluster returns the pod's
+    # `10-42-0-9.<ns>.pod.cluster.local` name and never matches a SAN. Node
+    # identity is established by the DN in `nodes_dn` below, which is the
+    # mechanism the plugin actually intends for this.
+    plugins.security.ssl.transport.enforce_hostname_verification: false
+    plugins.security.ssl.transport.resolve_hostname: false
+
+    plugins.security.ssl.http.enabled: true
+    plugins.security.ssl.http.pemcert_filepath: certs/tls.crt
+    plugins.security.ssl.http.pemkey_filepath: certs/tls.key
+    plugins.security.ssl.http.pemtrustedcas_filepath: certs/ca.crt
+
+    # cert-manager renews these every 90 days. Without hot reload a renewal is
+    # invisible until the next restart, and then every node restarts at once
+    # when the old certificate finally expires.
+    plugins.security.ssl.certificates_hot_reload.enabled: true
+
+    # Who may rewrite the security configuration. Exactly one DN, and it is NOT
+    # the node certificate's — see base/opensearch/certificates.yaml.
+    plugins.security.authcz.admin_dn:
+      - 'CN=opensearch-admin,O=JEIGER'
+    plugins.security.nodes_dn:
+      - 'CN=opensearch-node,O=JEIGER'
+
+    # Load the mounted configuration into `.opendistro_security` on a FRESH
+    # cluster. It is a bootstrap, not a sync: once the index exists, changing a
+    # role or adding a user means running `securityadmin.sh` with the admin
+    # certificate. docs/RUNBOOK.md carries the command.
+    plugins.security.allow_default_init_securityindex: true
+    # The demo certificates are refused outright. If something ever tries to
+    # fall back to them, the node fails to start instead of quietly running with
+    # a publicly-known key.
+    plugins.security.allow_unsafe_democertificates: false
+
+    plugins.security.audit.type: internal_opensearch
+    plugins.security.enable_snapshot_restore_privilege: true
+    plugins.security.check_snapshot_restore_write_privileges: true
+    plugins.security.restapi.roles_enabled: ['all_access', 'security_rest_api_access']
+
+    # Multi-tenancy is a Dashboards feature and JEIGER deploys no Dashboards.
+    # Off, because an enabled tenancy layer silently rewrites index names.
+    plugins.security.system_indices.enabled: true
+
+    # Disk watermarks. The defaults (85/90/95 %) are percentages of the NODE's
+    # filesystem, and with local-path storage that is the node's root disk
+    # rather than this PVC — so a node with a large disk and a small volume
+    # never trips them and instead fills the volume. Absolute values are the
+    # honest form here.
+    cluster.routing.allocation.disk.watermark.low: 5gb
+    cluster.routing.allocation.disk.watermark.high: 3gb
+    cluster.routing.allocation.disk.watermark.flood_stage: 2gb
+
+securityConfig:
+  enabled: true
+  path: /usr/share/opensearch/config/opensearch-security
+  config:
+    # FALSE, deliberately: with `dataComplete: true` the whole directory is
+    # replaced by this Secret and the files not listed below — action_groups.yml
+    # and tenants.yml — would vanish, which the plugin treats as a broken
+    # configuration. `false` mounts each key over its own file and leaves the
+    # rest of the image's defaults in place.
+    dataComplete: false
+    data:
+      config.yml: |
+        _meta:
+          type: "config"
+          config_version: 2
+        config:
+          dynamic:
+            http:
+              anonymous_auth_enabled: false
+              xff:
+                enabled: false
+            authc:
+              basic_internal_auth_domain:
+                description: "Authenticate against the internal users database"
+                http_enabled: true
+                transport_enabled: true
+                order: 0
+                http_authenticator:
+                  type: basic
+                  challenge: true
+                authentication_backend:
+                  type: internal
+
+      internal_users.yml: |
+        _meta:
+          type: "internalusers"
+          config_version: 2
+
+        # `${envbc.NAME}` bcrypt-hashes the environment variable's value when
+        # the file is loaded, so no password and no hash is stored in this
+        # repository. The variables come from the `opensearch-credentials`
+        # Secret through `extraEnvs` above.
+        admin:
+          hash: "${envbc.OPENSEARCH_ADMIN_PASSWORD}"
+          reserved: true
+          backend_roles:
+            - "admin"
+          description: "Platform administrator. Used by securityadmin.sh and by nothing on the request path."
+
+        # api-core: reads and writes every JEIGER index. It is the only account
+        # that creates one, because the index templates are applied by the
+        # migration job that runs as it.
+        jeiger_api:
+          hash: "${envbc.OPENSEARCH_API_PASSWORD}"
+          reserved: false
+          backend_roles:
+            - "jeiger_api"
+          description: "apps/api — search queries and index management (PDD §11)"
+
+        # The indexer projects into OpenSearch and reads nothing back out of it
+        # that it did not write. Separate from jeiger_api so a compromised
+        # indexer cannot read a dating candidate index it never writes.
+        jeiger_indexer:
+          hash: "${envbc.OPENSEARCH_INDEXER_PASSWORD}"
+          reserved: false
+          backend_roles:
+            - "jeiger_indexer"
+          description: "indexer worker — change data capture into the indexes (PDD §11)"
+
+      roles.yml: |
+        _meta:
+          type: "roles"
+          config_version: 2
+
+        # `jeiger-*` covers business_index, product_index, group_index,
+        # event_index and people_index — OPENSEARCH_INDEX_PREFIX is what makes
+        # that prefix true, and a deployment that changes it has to change this.
+        jeiger_api:
+          reserved: false
+          cluster_permissions:
+            - "cluster_composite_ops"
+            - "cluster:monitor/health"
+            - "cluster:monitor/state"
+            - "indices:admin/template/get"
+            - "indices:admin/template/put"
+            - "indices:admin/index_template/get"
+            - "indices:admin/index_template/put"
+          index_permissions:
+            - index_patterns:
+                - "jeiger-*"
+              allowed_actions:
+                - "crud"
+                - "create_index"
+                - "manage"
+
+        jeiger_indexer:
+          reserved: false
+          cluster_permissions:
+            - "cluster_composite_ops"
+            - "cluster:monitor/health"
+          index_permissions:
+            - index_patterns:
+                - "jeiger-*"
+              allowed_actions:
+                # write + create_index, and NOT `read`: the indexer's job is one
+                # directional. `crud` would include search, which is how an
+                # indexer credential becomes a way to read every profile.
+                - "write"
+                - "create_index"
+                - "indices:admin/mapping/put"
+                - "indices:admin/refresh*"
+                - "indices:admin/aliases*"
+
+      roles_mapping.yml: |
+        _meta:
+          type: "rolesmapping"
+          config_version: 2
+
+        all_access:
+          reserved: true
+          backend_roles:
+            - "admin"
+
+        jeiger_api:
+          reserved: false
+          backend_roles:
+            - "jeiger_api"
+
+        jeiger_indexer:
+          reserved: false
+          backend_roles:
+            - "jeiger_indexer"
+
+# 120 s is the chart default and it is right: a node that is shutting down
+# hands its shards off first, and killing it early makes the cluster yellow for
+# as long as it takes to rebuild them.
+terminationGracePeriod: 120
+
+rbac:
+  create: false
+
+podSecurityPolicy:
+  create: false
+
+# The chart's NetworkPolicy template would add a second, narrower policy on top
+# of the namespace's default-deny (P36 · 20-network-policies.yaml). Two policies
+# selecting the same pods are additive, so this one could only widen access —
+# and the namespace's own rules are where that decision belongs.
+networkPolicy:
+  create: false

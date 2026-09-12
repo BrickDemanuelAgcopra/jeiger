@@ -88,10 +88,13 @@ printf '\n'
 # ---------------------------------------------------------------------------
 log '2. namespaces, Pod Security Standards and quotas'
 # ---------------------------------------------------------------------------
-kube get namespaces prod staging prod-data staging-data nginx-ingress \
+kube get namespaces prod staging prod-data staging-data prod-restore staging-restore nginx-ingress \
   -L jeiger.app/env,jeiger.app/tier,pod-security.kubernetes.io/enforce
 printf '\n'
-for ns in prod staging prod-data staging-data; do
+# The two `*-restore` namespaces arrived with P37. They enforce `restricted` like
+# the rest: the only namespace that cannot is nginx-ingress, and the reason is
+# hostPort rather than anything about the workload.
+for ns in prod staging prod-data staging-data prod-restore staging-restore; do
   level="$(kube get namespace "$ns" -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')"
   if [[ $level == 'restricted' ]]; then
     pass "${ns} enforces restricted"

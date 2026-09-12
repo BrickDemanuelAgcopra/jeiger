@@ -1,0 +1,108 @@
+# Where the WAL archive and the base backups live (PDD §16: "nightly Postgres
+# base backup + WAL; object-store versioning").
+#
+# `ObjectStore` is the Barman Cloud plugin's CRD. Its `.spec.configuration` is
+# the same schema as CloudNativePG's deprecated in-core `barmanObjectStore`, so
+# a reader who knows that stanza already knows this one; what changed is who
+# runs the barman binaries — a sidecar beside each instance, rather than the
+# instance image.
+#
+# THE ENDPOINT IS AN OVERLAY DECISION, and it is the most consequential one in
+# this directory:
+#
+#   staging  http://minio.<ns>.svc.cluster.local:9000 — the in-cluster MinIO
+#            next door. Fast, credential-simple, and NOT a disaster-recovery
+#            plan: a cluster that loses its nodes loses the backups with them.
+#            Acceptable for staging, where the data is reproducible.
+#
+#   prod     the same in-cluster MinIO, with MinIO replicating the bucket to
+#            Contabo Object Storage. See docs/RUNBOOK.md § "What this backup is
+#            not". Pointing the ObjectStore straight at Contabo would work too
+#            — and would mean every PostgreSQL pod needed internet egress to
+#            archive a WAL segment, because the archive runs in the instance's
+#            own sidecar. Keeping the write target in-cluster is what lets the
+#            databases keep no route off the cluster at all, with exactly one
+#            pod (MinIO) carrying `jeiger.app/egress-internet`.
+#
+# `serverName` is deliberately absent. The plugin's API retains the field only
+# for compatibility with the in-tree stanza and requires it to be empty; the
+# per-cluster name is the plugin *parameter* in the Cluster's `.spec.plugins`,
+# which is how one store can hold several clusters' archives without them
+# overwriting each other.
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: pg-backups
+  labels:
+    app.kubernetes.io/name: postgresql
+    app.kubernetes.io/component: backup
+spec:
+  # A recovery window, not a backup count: "we can restore to any moment in the
+  # last 30 days". Barman marks a base backup obsolete once a newer one covers
+  # the whole window, and deletes it after the *next* backup completes — so the
+  # oldest restorable point moves forward a day at a time rather than in jumps.
+  #
+  # 30 days because AUTH-6's soft delete is 28 (`28-day soft-delete → hard
+  # erasure`), and a backup window shorter than the restore window would mean a
+  # user who asked for their account back on day 27 could not have it. The two
+  # numbers are related on purpose; changing one without the other is a bug.
+  retentionPolicy: 30d
+
+  configuration:
+    destinationPath: s3://pg-backups/
+    endpointURL: http://minio:9000
+
+    s3Credentials:
+      accessKeyId:
+        name: object-store-credentials
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: object-store-credentials
+        key: ACCESS_SECRET_KEY
+
+    wal:
+      # gzip rather than the faster snappy: WAL is archived continuously and
+      # forever, so the bytes stored dominate the CPU spent once. `maxParallel`
+      # lets the archiver catch up after a network blip instead of falling
+      # further behind one segment at a time — the failure mode that fills
+      # pg_wal and stops the primary.
+      compression: gzip
+      maxParallel: 4
+
+    data:
+      compression: gzip
+      # A base backup that runs at 02:00 has the night to itself, and more jobs
+      # only take the disk away from the queries that are still running.
+      jobs: 2
+      # `immediateCheckpoint: false` means the checkpoint that starts the backup
+      # is spread over the checkpoint interval rather than issued at once,
+      # which keeps the I/O spike off the primary. It costs a slower start.
+      immediateCheckpoint: false
+
+  instanceSidecarConfiguration:
+    # 512Mi, AND THE NUMBER WAS MEASURED. The sidecar spends almost all its life
+    # exec'ing `barman-cloud-wal-archive` on one 16 MB segment, which fits in a
+    # very small container — but once a night it runs `barman-cloud-backup` over
+    # the whole data directory with gzip and two parallel jobs, and that does
+    # not. At 128Mi the result was:
+    #
+    #   plugin-barman-cloud: restarts=3 lastReason=OOMKilled exit=137
+    #   Backup manual-...: failed — rpc error: code = Unavailable
+    #                      desc = error reading from server: EOF
+    #
+    # while `pg_stat_archiver` cheerfully reported `archived_count=9`. WAL
+    # archiving working and base backups failing is the WORST failure shape this
+    # directory can have — a cluster that looks backed up and restores nothing —
+    # and it is precisely what the nightly restore-verify exists to catch.
+    #
+    # requests == limits, like every other container in this pod, so the
+    # PostgreSQL pod keeps the `Guaranteed` QoS class. One `Burstable` sidecar
+    # would demote the whole pod and make the database evictable.
+    resources:
+      requests:
+        cpu: 50m
+        memory: 512Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
