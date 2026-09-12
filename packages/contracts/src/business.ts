@@ -698,6 +698,39 @@ export function strongestDuplicate<T extends DuplicateCandidate & { id: string }
   return best;
 }
 
+/**
+ * One scored candidate, as the submission queue shows it (`BIZ-2`).
+ *
+ * `scoreBusinessDuplicate` answers a score, its three signals and a verdict;
+ * this is that plus the listing it is about, so the console can say *why* two
+ * rows were matched rather than showing an id and a number. The signals travel
+ * deliberately: "the names are 0.91 alike and the pins are 40 m apart" is a
+ * thing an operator can act on, and "0.87" on its own is not.
+ *
+ * A read shape, and only a read: nothing about a suggestion is stored. The
+ * stored fields are `duplicate_of_id` and `duplicate_score` on the submission,
+ * written once at intake; this is recomputed at the current thresholds, which
+ * is the point — an operator who tightened `business.duplicate_thresholds` this
+ * morning must see what the rule says now.
+ */
+export const DuplicateSuggestionSchema = z
+  .object({
+    businessId: IdSchema,
+    name: z.string(),
+    slug: z.string(),
+    status: BusinessStatusSchema,
+    score: z.number().min(0).max(1),
+    verdict: z.enum(['distinct', 'review', 'duplicate']),
+    nameSimilarity: z.number().min(0).max(1),
+    /** Metres between the pins, or `null` when either side has none. */
+    distanceM: z.number().min(0).nullable(),
+    phoneMatches: z.boolean(),
+    /** True for the candidate recorded on the submission row at intake. */
+    recordedAtIntake: z.boolean(),
+  })
+  .strict();
+export type DuplicateSuggestion = z.infer<typeof DuplicateSuggestionSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * Attribute answers — TAX-3, per listing

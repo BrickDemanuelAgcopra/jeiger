@@ -27,6 +27,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CARD_ACTION_COLUMNS,
+  CardActionProductSchema,
+  CardActionReportSchema,
+  CardActionTotalsSchema,
   MASONRY_GLOBAL_REGION,
   MASONRY_WEIGHT_NAMES,
   MasonryColumnLadderSchema,
@@ -623,5 +627,84 @@ describe('MasonryColumnLadderSchema', () => {
         gapPx: 16,
       }).success,
     ).toBe(false);
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * Card actions (`HOME-6`, feature map §40 *Home Feed ├ Card Actions*)
+ * ---------------------------------------------------------------------------
+ */
+
+describe('CardActionReportSchema', () => {
+  const totals = {
+    likes: 12,
+    wishlists: 4,
+    rates: 3,
+    gifts: 0,
+    createEvents: 1,
+    shares: 7,
+    visits: 30,
+    products: 5,
+  };
+
+  const product = {
+    productId: '11111111-1111-4111-8111-111111111111',
+    name: 'Sourdough subscription',
+    businessId: '22222222-2222-4222-8222-222222222222',
+    businessName: 'Joe’s Bakery',
+    status: 'active',
+    featured: true,
+    likes: 12,
+    wishlists: 4,
+    rates: 3,
+    gifts: 0,
+    createEvents: 1,
+    shares: 7,
+    visits: 30,
+    lastAggregatedAt: '2026-09-11T10:00:00.000Z',
+  };
+
+  it('accepts a report with totals and a leaderboard', () => {
+    const parsed = CardActionReportSchema.safeParse({
+      totals,
+      sortedBy: 'likes',
+      items: [product],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it('accepts a product the roll-up job has never run for', () => {
+    // `lastAggregatedAt` is null until the debounced job has run once, and a
+    // console that refused that row would hide every brand-new product.
+    expect(CardActionProductSchema.safeParse({ ...product, lastAggregatedAt: null }).success).toBe(
+      true,
+    );
+  });
+
+  it('refuses a negative counter', () => {
+    // A count below zero means the roll-up's difference arithmetic has gone
+    // wrong, and rendering it would present a bug as a statistic.
+    expect(CardActionTotalsSchema.safeParse({ ...totals, likes: -1 }).success).toBe(false);
+  });
+
+  it('refuses a sort column that is not a counter', () => {
+    expect(CardActionReportSchema.safeParse({ totals, sortedBy: 'name', items: [] }).success).toBe(
+      false,
+    );
+  });
+
+  it('lists exactly the seven counters as sortable columns', () => {
+    // The seven HOME-2 card actions. A column added here without a counter
+    // behind it would be a sort that silently does nothing.
+    expect([...CARD_ACTION_COLUMNS]).toEqual([
+      'likes',
+      'wishlists',
+      'rates',
+      'gifts',
+      'createEvents',
+      'shares',
+      'visits',
+    ]);
   });
 });

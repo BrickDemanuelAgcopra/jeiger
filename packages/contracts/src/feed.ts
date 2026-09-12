@@ -807,3 +807,90 @@ export const FeaturedProductRowSchema = z
   })
   .strict();
 export type FeaturedProductRow = z.infer<typeof FeaturedProductRowSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Card actions (`HOME-6`, feature map §40 *Home Feed ├ Card Actions*)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The seven counters `product_stats` holds, summed.
+ *
+ * `HOME-2`'s card offers seven actions and `HOME-6` asks for their counts; the
+ * per-product numbers are `ProductStats` in `product.ts`, rolled up by a
+ * debounced job. This is the same seven summed across the catalogue, which is
+ * the only shape a platform-level console can show — "how much is the masonry
+ * being used, and for what".
+ *
+ * **`gifts` is structurally always zero until P76.** `POST /products/:id/
+ * actions` refuses `gift` by name rather than logging it, because a counter for
+ * a gift nobody can pay for is a number that means nothing. The field is
+ * carried rather than omitted so the screen can say that, instead of leaving an
+ * operator wondering where gifting went.
+ */
+export const CardActionTotalsSchema = z
+  .object({
+    likes: z.int().min(0),
+    wishlists: z.int().min(0),
+    rates: z.int().min(0),
+    gifts: z.int().min(0),
+    createEvents: z.int().min(0),
+    shares: z.int().min(0),
+    visits: z.int().min(0),
+    /** Products with a `product_stats` row — the roll-up job has run for them. */
+    products: z.int().min(0),
+  })
+  .strict();
+export type CardActionTotals = z.infer<typeof CardActionTotalsSchema>;
+
+/** The sortable columns of the leaderboard, which are the counters themselves. */
+export const CARD_ACTION_COLUMNS = [
+  'likes',
+  'wishlists',
+  'rates',
+  'gifts',
+  'createEvents',
+  'shares',
+  'visits',
+] as const;
+export const CardActionColumnSchema = z.enum(CARD_ACTION_COLUMNS);
+export type CardActionColumn = z.infer<typeof CardActionColumnSchema>;
+
+/**
+ * One product on the card-action leaderboard.
+ *
+ * The owning business travels with it because the question this screen answers
+ * is "whose cards are people using", and resolving a name per row from the
+ * console would be one listing lookup per row across a module boundary.
+ */
+export const CardActionProductSchema = z
+  .object({
+    productId: IdSchema,
+    name: z.string(),
+    businessId: IdSchema,
+    businessName: z.string(),
+    status: z.string(),
+    featured: z.boolean(),
+    likes: z.int().min(0),
+    wishlists: z.int().min(0),
+    rates: z.int().min(0),
+    gifts: z.int().min(0),
+    createEvents: z.int().min(0),
+    shares: z.int().min(0),
+    visits: z.int().min(0),
+    /** Null until the debounced roll-up has run for this product. */
+    lastAggregatedAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type CardActionProduct = z.infer<typeof CardActionProductSchema>;
+
+/** What `GET /admin/feed/card-actions` answers. */
+export const CardActionReportSchema = z
+  .object({
+    totals: CardActionTotalsSchema,
+    sortedBy: CardActionColumnSchema,
+    items: z.array(CardActionProductSchema),
+  })
+  .strict();
+export type CardActionReport = z.infer<typeof CardActionReportSchema>;

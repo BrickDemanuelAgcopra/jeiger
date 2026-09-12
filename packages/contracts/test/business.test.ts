@@ -31,6 +31,7 @@ import {
   BUSINESS_SUBMISSION_KINDS,
   BusinessSubmissionPayloadSchema,
   computeBusinessBadges,
+  DuplicateSuggestionSchema,
   DuplicateThresholdsSchema,
   EMAIL_VERIFIED_SUBMISSION_KINDS,
   foldBusinessName,
@@ -390,5 +391,51 @@ describe('venue capability', () => {
         venuePricing: { currency: 'GBP', flat: 250.5 },
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('DuplicateSuggestionSchema', () => {
+  const suggestion = {
+    businessId: '33333333-3333-4333-8333-333333333333',
+    name: 'Joe’s Bakery',
+    slug: 'joes-bakery',
+    status: 'published',
+    score: 0.87,
+    verdict: 'review',
+    nameSimilarity: 0.91,
+    distanceM: 40,
+    phoneMatches: false,
+    recordedAtIntake: true,
+  } as const;
+
+  it('accepts a scored candidate with its three signals', () => {
+    expect(DuplicateSuggestionSchema.safeParse(suggestion).success).toBe(true);
+  });
+
+  it('accepts a candidate neither side has a pin for', () => {
+    // `scoreBusinessDuplicate` scores name-only matches at two thirds, so this
+    // is a real row rather than an edge case — and it is exactly the one an
+    // operator has to judge by hand.
+    expect(DuplicateSuggestionSchema.safeParse({ ...suggestion, distanceM: null }).success).toBe(
+      true,
+    );
+  });
+
+  it('refuses a score outside the unit interval', () => {
+    expect(DuplicateSuggestionSchema.safeParse({ ...suggestion, score: 1.4 }).success).toBe(false);
+  });
+
+  it('refuses a status that is not a business status', () => {
+    expect(DuplicateSuggestionSchema.safeParse({ ...suggestion, status: 'live' }).success).toBe(
+      false,
+    );
+  });
+
+  it('carries every verdict scoreBusinessDuplicate can produce', () => {
+    // The three are the scorer's own union. A suggestion the scorer emits but
+    // this schema refuses would be a candidate the console silently drops.
+    for (const verdict of ['distinct', 'review', 'duplicate'] as const) {
+      expect(DuplicateSuggestionSchema.safeParse({ ...suggestion, verdict }).success).toBe(true);
+    }
   });
 });
