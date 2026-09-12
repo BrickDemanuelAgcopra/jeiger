@@ -1,22 +1,22 @@
 JEIGER — cluster bootstrap acceptance
 =====================================
 
-P36 . TASK-036 . infra/k8s/bootstrap . 2026-09-12 19:24:08Z
+P36 . TASK-036 . infra/k8s/bootstrap . 2026-09-12 19:30:06Z
 kubeconfig: C:/dev/jeiger/infra/k8s/bootstrap/local/.kubeconfig
 context:    default
 
 ==> 1. nodes Ready
 NAME         STATUS   ROLES           AGE   VERSION        INTERNAL-IP   EXTERNAL-IP   OS-IMAGE           KERNEL-VERSION                             CONTAINER-RUNTIME
-jeiger-k3s   Ready    control-plane   53m   v1.36.4+k3s1   172.17.0.2    <none>        K3s v1.36.4+k3s1   6.6.87.2-microsoft-standard-WSL2 (amd64)   containerd://2.3.4-k3s1.36
+jeiger-k3s   Ready    control-plane   59m   v1.36.4+k3s1   172.17.0.2    <none>        K3s v1.36.4+k3s1   6.6.87.2-microsoft-standard-WSL2 (amd64)   containerd://2.3.4-k3s1.36
   PASS  every node Ready (1)
 
 ==> 2. namespaces, Pod Security Standards and quotas
 NAME            STATUS   AGE   ENV       TIER      ENFORCE
-prod            Active   47m   prod      app       restricted
-staging         Active   47m   staging   app       restricted
-prod-data       Active   47m   prod      data      restricted
-staging-data    Active   47m   staging   data      restricted
-nginx-ingress   Active   47m             ingress   privileged
+prod            Active   53m   prod      app       restricted
+staging         Active   53m   staging   app       restricted
+prod-data       Active   53m   prod      data      restricted
+staging-data    Active   53m   staging   data      restricted
+nginx-ingress   Active   53m             ingress   privileged
 
   PASS  prod enforces restricted
   PASS  staging enforces restricted
@@ -34,17 +34,18 @@ staging         compute   4         8Gi       40     0
   PASS  prod-data refuses a LoadBalancer Service (quota services.loadbalancers=0)
 
 ==> 3. add-ons
-NAME                                      READY   STATUS    RESTARTS   AGE   IP          NODE         NOMINATED NODE   READINESS GATES
-cert-manager-bc8fb899c-4nnrv              1/1     Running   0          21m   10.42.0.7   jeiger-k3s   <none>           <none>
-cert-manager-cainjector-94f75b7bc-fpft9   1/1     Running   0          21m   10.42.0.9   jeiger-k3s   <none>           <none>
-cert-manager-webhook-7447f446f-mswnn      1/1     Running   0          21m   10.42.0.8   jeiger-k3s   <none>           <none>
+nginx-ingress  nginx-ingress-controller-ft5zm   1/1   Running   0     16m   10.42.0.15   jeiger-k3s   <none>   <none>
+cert-manager  cert-manager-bc8fb899c-4nnrv              1/1   Running   0     27m   10.42.0.7   jeiger-k3s   <none>   <none>
+cert-manager  cert-manager-cainjector-94f75b7bc-fpft9   1/1   Running   0     27m   10.42.0.9   jeiger-k3s   <none>   <none>
+cert-manager  cert-manager-webhook-7447f446f-mswnn      1/1   Running   0     27m   10.42.0.8   jeiger-k3s   <none>   <none>
+kube-system  sealed-secrets-controller-5f5cf75569-49dh6   1/1   Running   0     26m   10.42.0.11   jeiger-k3s   <none>   <none>
   PASS  nginx-ingress/daemonset/nginx-ingress-controller rolled out
   PASS  cert-manager/deployment/cert-manager rolled out
   PASS  cert-manager/deployment/cert-manager-webhook rolled out
   PASS  kube-system/deployment/sealed-secrets-controller rolled out
   PASS  metrics.k8s.io is serving (bundled-with-k3s)
 NAME         CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
-jeiger-k3s   114m         0%       925Mi           5%          
+jeiger-k3s   115m         0%       924Mi           5%          
 
 ==> 4. a test Ingress with TLS
 ==> local run: issuing from jeiger-local-ca, because Let's Encrypt cannot reach a
@@ -58,16 +59,16 @@ deployment "jeiger-ingress-test" successfully rolled out
 ==> waiting for the certificate
   PASS  certificate issued by jeiger-local-ca
 NAME                      READY   ISSUER            SECRET                    NOTAFTER
-jeiger-ingress-test-tls   True    jeiger-local-ca   jeiger-ingress-test-tls   2026-12-11T19:24:10Z
+jeiger-ingress-test-tls   True    jeiger-local-ca   jeiger-ingress-test-tls   2026-12-11T19:30:09Z
 
 ==> GET https://ingress-test.staging.jeiger.app/ via 127.0.0.1:18443
     HTTP/1.1 200 OK
     Server: nginx
-    Date: Sat, 12 Sep 2026 19:24:11 GMT
+    Date: Sat, 12 Sep 2026 19:30:10 GMT
     Content-Type: text/plain; charset=utf-8
     Content-Length: 409
     Connection: keep-alive
-    Set-Cookie: jeiger_room=cdd27344b0a60d81c3918fb985f5f4f1; expires=Sat, 12-Sep-26 20:24:11 GMT; max-age=3600; httponly; secure; path=/
+    Set-Cookie: jeiger_room=cdd27344b0a60d81c3918fb985f5f4f1; expires=Sat, 12-Sep-26 20:30:10 GMT; max-age=3600; httponly; secure; path=/
     Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
     
     Hostname: jeiger-ingress-test-79c4fb597d-7j6rn
@@ -79,14 +80,14 @@ jeiger-ingress-test-tls   True    jeiger-local-ca   jeiger-ingress-test-tls   20
   PASS  the test Ingress serves 200 over TLS
   PASS  nginx.org/sticky-cookie-services is in force (jeiger_room was set)
   PASS  HSTS is set
-    served  97:DF:70:C7:52:E4:07:BD:CA:3A:6B:2A:F7:B0:F7:2D:78:17:29:E1:8D:1D:AB:E1:55:7A:CF:1F:66:B8:6B:70
-    issued  97:DF:70:C7:52:E4:07:BD:CA:3A:6B:2A:F7:B0:F7:2D:78:17:29:E1:8D:1D:AB:E1:55:7A:CF:1F:66:B8:6B:70
+    served  CC:24:92:EA:D5:76:38:39:E7:DF:9F:11:FA:64:AC:18:48:6D:88:97:30:97:2B:7C:CA:94:68:55:68:88:04:5A
+    issued  CC:24:92:EA:D5:76:38:39:E7:DF:9F:11:FA:64:AC:18:48:6D:88:97:30:97:2B:7C:CA:94:68:55:68:88:04:5A
   PASS  NGINX is serving exactly the certificate cert-manager issued
 
 ==> 5. NetworkPolicy — a pod in default cannot reach the data-store namespace
 deployment "netpol-target" successfully rolled out
 ==> from default/netpol-probe -> netpol-target.prod-data.svc.cluster.local:8080  (must be blocked)
-    result: curl: (7) Failed to connect to netpol-target.prod-data.svc.cluster.local:8080 after 87 ms: Could not connect to server000BLOCKED
+    result: curl: (7) Failed to connect to netpol-target.prod-data.svc.cluster.local:8080 after 67 ms: Could not connect to server000BLOCKED
   PASS  a pod in default cannot reach prod-data
 ==> from prod/netpol-probe-allowed (jeiger.app/data-client=true) -> netpol-target.prod-data.svc.cluster.local:8080  (must succeed)
     result: 200

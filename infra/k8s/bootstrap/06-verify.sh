@@ -127,7 +127,13 @@ printf '\n'
 # ---------------------------------------------------------------------------
 log '3. add-ons'
 # ---------------------------------------------------------------------------
-kube get pods -n nginx-ingress -n cert-manager -o wide 2>/dev/null || true
+# One --namespace per call: `-n a -n b` keeps only the last, which quietly
+# printed cert-manager's pods and none of the ingress controller's.
+for ns in nginx-ingress cert-manager kube-system; do
+  kube get pods -n "$ns" -o wide --no-headers 2>/dev/null |
+    grep -E 'nginx-ingress|cert-manager|sealed-secrets' |
+    sed "s/^/${ns}  /" || true
+done
 for target in \
   "nginx-ingress daemonset/nginx-ingress-controller" \
   "cert-manager deployment/cert-manager" \
