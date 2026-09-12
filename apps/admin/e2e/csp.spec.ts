@@ -44,6 +44,24 @@ const PAGES = [
   '/system/health',
   '/system/maintenance',
   '/system/experiments',
+
+  // One per P32 section, plus the three screens that render an image, a
+  // `<textarea>` or a client-side chart-free grid — the shapes most likely to
+  // need a directive the policy does not grant.
+  '/profiles/field-catalog',
+  '/profiles/media',
+  '/locations/countries',
+  '/businesses/all-pending-claimed',
+  '/businesses/categories-services-amenities-attributes',
+  '/businesses/products',
+  '/home-feed/masonry-rules',
+  '/home-feed/card-actions-likes-wishlists-ratings-gifts',
+  '/content/reviews',
+  '/content/photos-videos',
+  '/subscriptions/entitlements',
+  '/trust-safety/moderation-queue',
+  '/notifications/templates',
+  '/notifications/triggers',
 ];
 
 let admin: StaffAccount | undefined;
