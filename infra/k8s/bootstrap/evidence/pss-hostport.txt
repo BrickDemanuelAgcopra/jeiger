@@ -1,0 +1,38 @@
+JEIGER — Pod Security Standards vs hostPort
+==========================================
+
+P36 . TASK-036 . Why manifests/00-namespaces.yaml enforces `privileged` on
+the nginx-ingress namespace and `restricted` on all five others.
+
+Recorded 2026-09-12 against the local verification cluster:
+  server v1.36.4+k3s1  client v1.32.2
+
+The probe: one pod that is restricted-compliant in every respect EXCEPT that
+it declares a hostPort. Applied into the same namespace three times, relabelled
+between runs. The question is whether `baseline` is enough, because an ingress
+controller on bare metal needs the node port and nothing else the profile
+forbids.
+
+--- pod-security.kubernetes.io/enforce=restricted ---
+  Error from server (Forbidden): error when creating "STDIN": pods "hp" is forbidden: violates PodSecurity "restricted:latest": hostPort (container "c" uses hostPort 8099)
+
+--- pod-security.kubernetes.io/enforce=baseline ---
+  Error from server (Forbidden): error when creating "STDIN": pods "hp" is forbidden: violates PodSecurity "baseline:latest": hostPort (container "c" uses hostPort 8099)
+
+--- pod-security.kubernetes.io/enforce=privileged ---
+  pod/hp created
+
+Conclusion
+----------
+hostPort is rejected at `baseline` as well as at `restricted`, and Pod Security
+Standards cannot exempt one control: the levels are whole profiles. So the only
+level that admits the ingress controller is `privileged`, and the compensating
+controls are written into the pod spec instead (non-root, no capabilities, no
+privilege escalation, read-only root filesystem, RuntimeDefault seccomp) with
+`audit`/`warn` left at `baseline` so the one deviation keeps announcing itself.
+
+The alternative considered and rejected: a LoadBalancer Service through k3s
+ServiceLB. klipper-lb MASQUERADEs, so NGINX would see a node address as every
+client. The per-IP throttle buckets and auth.otp_max_per_ip_per_hour would
+collapse into one shared bucket — and that one fails closed, so a single busy
+node would lock every user out of OTP.

@@ -1,0 +1,70 @@
+JEIGER — VPS firewall, as applied
+=================================
+
+P36 . TASK-036 . CLAUDE.md ("VPS UFW: only 80/443 open") . infra/k8s/bootstrap/01-harden-vps.sh
+
+Recorded 2026-09-12. Produced by running the hardening script's own UFW section —
+`01-harden-vps.sh --ufw-only` — so this is the rule set the code applies rather
+than a transcription of it. A transcription drifts from the script; a captured run
+cannot.
+
+ADDRESSES. There is no Contabo VPS yet (the P36 prerequisite in
+docs/IMPLEMENTATION_PLAN.md §0.4), so this was captured in a privileged Debian
+container with its own network namespace and a real iptables. The two addresses are
+documentation ranges standing in for the real ones, which is the redaction:
+
+    ADMIN_SSH_CIDR=203.0.113.4/32   the operator's network (RFC 5737 TEST-NET-3)
+    PRIVATE_CIDR=10.0.0.0/24        the Contabo private network
+
+On a real host, redact those two values and nothing else: every other line below
+is a constant of the design.
+
+WHAT IS AND IS NOT SHOWN. The rule set is real and complete. What a container
+cannot demonstrate is the rules taking effect on a public interface — that a packet
+to 6443 from the internet is actually dropped by a Contabo host. P41 closes that.
+
+host: debian 13.6  |  ufw 0.36.2
+
+==> ufw
+==> ufw status:
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+80/tcp                     ALLOW IN    Anywhere                   # ingress http
+443/tcp                    ALLOW IN    Anywhere                   # ingress https
+22/tcp                     ALLOW IN    203.0.113.4                # ssh (admin cidr only)
+6443/tcp                   ALLOW IN    10.0.0.0/24                # k3s apiserver (nodes)
+10250/tcp                  ALLOW IN    10.0.0.0/24                # kubelet metrics (nodes)
+8472/udp                   ALLOW IN    10.0.0.0/24                # flannel vxlan (nodes)
+2379:2380/tcp              ALLOW IN    10.0.0.0/24                # embedded etcd (servers)
+Anywhere                   ALLOW IN    10.42.0.0/16               # k3s pod cidr
+Anywhere                   ALLOW IN    10.43.0.0/16               # k3s service cidr
+80/tcp (v6)                ALLOW IN    Anywhere (v6)              # ingress http
+443/tcp (v6)               ALLOW IN    Anywhere (v6)              # ingress https
+
+
+READING IT
+----------
+ * 80 and 443 are the only ports open to Anywhere. That is CLAUDE.md's rule, and
+   the ingress controller's DaemonSet is what binds them on each node.
+ * 22 is open to ADMIN_SSH_CIDR and nothing else. CLAUDE.md read literally closes
+   SSH, which would leave a node nobody can operate; the rule as implemented is
+   "only 80/443 are open *to the internet*". The script refuses to run without a
+   CIDR rather than quietly opening 22 to the world. PRD §12 carries the wording.
+ * 6443, 10250, 8472/udp and 2379-2380 are the private network only, and each one
+   is a reason the distinction matters: 6443 is the API server, 10250 is the
+   kubelet (which can exec into any pod on the node), and 2379-2380 is etcd, whose
+   contents are every Secret in the cluster.
+ * The two Anywhere/ALLOW lines are the pod (10.42/16) and Service (10.43/16)
+   CIDRs — the node's own cluster traffic. Without them a node answers its own
+   cluster intermittently, which presents as nothing firewall-shaped at all.
+ * Default deny (incoming), deny (routed). Outgoing is allowed at the host level;
+   what a *pod* may reach is the NetworkPolicy in manifests/20-network-policies.yaml,
+   which denies egress by default and excludes every private range from the
+   internet allow.
+ * The v6 lines mirror 80/443 only. The private-network rules are v4 because
+   Contabo private networking is v4.
