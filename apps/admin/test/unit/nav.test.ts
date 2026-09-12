@@ -19,11 +19,12 @@
  * bearing.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  BUILT_TASKS,
   DASHBOARD_PATH,
   NAV_NODES,
   NAV_SECTIONS,
@@ -32,7 +33,6 @@ import {
   navSectionOf,
   navTrail,
   slugify,
-  THIS_TASK,
 } from '../../src/lib/nav';
 
 /** `docs/jeiger-feature-map.md`, from the repository root. */
@@ -107,25 +107,87 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('gives every node a task, and marks built exactly when it is this one', () => {
+  it('gives every node a task, and marks built exactly when that task has shipped', () => {
     for (const node of NAV_NODES) {
       expect(node.task, `${node.label} has no task`).toMatch(/^TASK-\d{3}$/u);
-      expect(node.built).toBe(node.task === THIS_TASK);
+      expect(node.built).toBe(BUILT_TASKS.includes(node.task));
     }
   });
 
-  it('builds Dashboard, Users and System in this task, and nothing else', () => {
-    // The prompt's scope, stated as an assertion. A section that quietly became
-    // "built" without a page would otherwise only show up as a 404.
+  it('builds the nine sections TASK-032 adds, and P31’s three, and nothing else', () => {
+    /*
+     * The prompt's scope, stated as an assertion. A section that quietly became
+     * "built" without pages would otherwise only show up as a 404 — and one
+     * that quietly stopped being built would only show up as a placeholder
+     * where a console used to be, which is worse.
+     */
     expect(NAV_SECTIONS.filter((section) => section.built).map((section) => section.label)).toEqual(
-      ['Dashboard', 'Users', 'System'],
+      [
+        'Dashboard',
+        'Users',
+        'Profiles',
+        'Businesses',
+        'Home Feed',
+        'Content',
+        'Subscriptions',
+        'Trust & Safety',
+        'Notifications',
+        'Locations',
+        'System',
+      ],
     );
   });
 
-  it('leaves Experiments to TASK-105, which is the placeholder the prompt asks for', () => {
+  it('leaves the children whose features do not exist to the tasks that build them', () => {
+    /*
+     * A section is rarely all one prompt's work, and the failure this guards
+     * against is silent: a child inheriting `TASK-032` from its section renders
+     * an empty table, and an empty moderation table reads as "nobody has ever
+     * posted anything" rather than as "this is not built".
+     */
+    const unbuiltChildren = NAV_SECTIONS.filter((section) => section.built).flatMap((section) =>
+      section.children.filter((child) => !child.built).map((child) => [child.path, child.task]),
+    );
+
+    expect(Object.fromEntries(unbuiltChildren)).toEqual({
+      '/content/q-a': 'TASK-083',
+      '/content/business-posts': 'TASK-082',
+      '/content/talk': 'TASK-088',
+      '/content/comments': 'TASK-050',
+      '/subscriptions/consumables': 'TASK-068',
+      '/subscriptions/lifetime-plans': 'TASK-092',
+      '/trust-safety/verification': 'TASK-074',
+      '/trust-safety/spam-fraud-deception': 'TASK-085',
+      '/notifications/campaigns': 'TASK-088',
+      '/system/experiments': 'TASK-105',
+    });
+  });
+
+  it('leaves Experiments to TASK-105, which is the placeholder P31 was asked for', () => {
     const experiments = navNodeAt('/system/experiments');
     expect(experiments?.task).toBe('TASK-105');
     expect(experiments?.built).toBe(false);
+  });
+
+  it('has a route file for every built node, so none of them lands on the catch-all', () => {
+    /*
+     * The catch-all renders "this page is missing" for a node that claims to be
+     * built, which is the right thing to *show* — but it is a runtime symptom
+     * of a build-time mistake, and a renamed §40 label silently changes a slug.
+     * This is the check that turns that into a failing test.
+     *
+     * A dynamic sibling counts: `/users/consumers` is answered by
+     * `users/[entry]/page.tsx`, which resolves the cohort catalogue before
+     * falling through to an account lookup. Seven cohort directories would
+     * also have worked, at the cost of seven files whose only content is a
+     * sentence — so the check asks what Next would resolve, not what is
+     * literally named.
+     */
+    const missing = NAV_NODES.filter((node) => node.built)
+      .filter((node) => !hasRoute(node.path))
+      .map((node) => node.path);
+
+    expect(missing).toEqual([]);
   });
 
   it('gives no two nodes the same path', () => {
@@ -175,6 +237,37 @@ describe('the §40 catalogue', () => {
     expect(navNodeAt('/system/health')?.permission).toBeNull();
   });
 });
+
+/** `src/app/(admin)`, from this file. */
+const APP_DIR = resolve(import.meta.dirname, '../../src/app/(admin)');
+
+/**
+ * Whether Next would resolve a path to a page, statically or dynamically.
+ *
+ * Static first, because that is what Next does; then any `[segment]` directory
+ * beside it, which is how the Users cohorts are served.
+ */
+function hasRoute(path: string): boolean {
+  if (path === DASHBOARD_PATH) return existsSync(resolve(APP_DIR, 'page.tsx'));
+
+  const segments = path.slice(1).split('/');
+  if (existsSync(resolve(APP_DIR, ...segments, 'page.tsx'))) return true;
+
+  const parent = resolve(APP_DIR, ...segments.slice(0, -1));
+  if (!existsSync(parent)) return false;
+
+  return readdirSync(parent, { withFileTypes: true }).some(
+    (entry) =>
+      entry.isDirectory() &&
+      entry.name.startsWith('[') &&
+      // A catch-all is not a route file: `[...section]` is the placeholder
+      // renderer, and counting it would make this test pass for every node in
+      // §40 — which is exactly the failure it exists to catch.
+      !entry.name.startsWith('[...') &&
+      !entry.name.startsWith('[[') &&
+      existsSync(resolve(parent, entry.name, 'page.tsx')),
+  );
+}
 
 describe('slugify', () => {
   it('drops ampersands rather than spelling them', () => {

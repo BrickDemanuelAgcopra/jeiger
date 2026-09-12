@@ -45,8 +45,25 @@ import type { PermissionKey } from '@jeiger/contracts';
 /** The task that built a node, or the one that will. */
 export type NavTask = `TASK-${string}`;
 
-/** This task. Nodes carrying it have real pages; everything else is a placeholder. */
-export const THIS_TASK = 'TASK-031' satisfies NavTask;
+/**
+ * The tasks whose screens exist. Everything else renders a placeholder.
+ *
+ * A set rather than a single "this task", because the console is filled in over
+ * twenty-odd prompts and each of them leaves the previous ones' pages standing.
+ * P31 could get away with one value; the moment a second task built anything,
+ * `built = task === THIS_TASK` would have unbuilt the first task's console.
+ */
+export const BUILT_TASKS: readonly NavTask[] = ['TASK-031', 'TASK-032'];
+
+/** This task, for the sections it introduces. */
+export const THIS_TASK = 'TASK-032' satisfies NavTask;
+
+/** P31's, which built the scaffold, Dashboard, Users and System. */
+const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
+
+function isBuilt(task: NavTask): boolean {
+  return BUILT_TASKS.includes(task);
+}
 
 export interface NavNode {
   /** Exactly as feature map §40 writes it. The test compares on this string. */
@@ -108,16 +125,24 @@ interface SectionSource {
  *
  * `task` on a section names who builds it. The mapping comes from
  * `Pending_Tasks.md` and nowhere else: TASK-032 takes Profiles, Locations,
- * Businesses, Products, Home Feed, Content, Trust & Safety, Subscriptions and
+ * Businesses, Home Feed, Content, Trust & Safety, Subscriptions and
  * Notifications; TASK-055 the Groups/Events/RSVP consoles; TASK-064 Games;
  * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091 Integrations;
  * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
+ *
+ * **A `task` on a *child* overrides its section's**, and several do. A section
+ * is rarely all one prompt's work: Content's Q&A is P83's RAG, its Business
+ * Posts are P82's page upgrades and its Talk is P88's forum, while its Reviews
+ * and media queues are tables that exist today. Filing those four under
+ * TASK-032 because their section is would ship four empty tables that read as
+ * "nobody has ever posted anything" — the one thing a moderation console must
+ * never say by accident.
  */
 const SECTIONS: readonly SectionSource[] = [
   {
     label: 'Dashboard',
-    task: THIS_TASK,
+    task: SCAFFOLD_TASK,
     // Every internal role lands here, so it may not require a permission that
     // only some of them hold — what it *shows* is filtered per tile instead.
     permission: null,
@@ -125,7 +150,7 @@ const SECTIONS: readonly SectionSource[] = [
   },
   {
     label: 'Users',
-    task: THIS_TASK,
+    task: SCAFFOLD_TASK,
     permission: 'permission.user.read',
     children: [
       'Consumers',
@@ -216,17 +241,24 @@ const SECTIONS: readonly SectionSource[] = [
     ],
   },
   {
+    /*
+     * Three of the seven exist. Reviews, the media queue and the editorial
+     * collection slots are P22's and P17's tables; the other four are features
+     * nothing has built yet, so they name the task that will rather than
+     * showing an operator an empty table and letting them conclude nobody has
+     * ever posted anything.
+     */
     label: 'Content',
     task: 'TASK-032',
     permission: 'permission.content.moderate',
     children: [
       'Reviews',
       'Photos/Videos',
-      'Q&A',
+      { label: 'Q&A', task: 'TASK-083' },
       'Collections/Wishlists',
-      'Business Posts',
-      'Talk',
-      'Comments',
+      { label: 'Business Posts', task: 'TASK-082' },
+      { label: 'Talk', task: 'TASK-088' },
+      { label: 'Comments', task: 'TASK-050' },
     ],
   },
   {
@@ -305,9 +337,13 @@ const SECTIONS: readonly SectionSource[] = [
       'Plans',
       'Entitlements',
       'Quotas',
-      'Consumables',
+      // The consumables wallet is P68's — `PAY-2`'s coin ledger, the weekly
+      // grant and the expiry. There is no table to show one yet.
+      { label: 'Consumables', task: 'TASK-068' },
       'Pricing/Geo',
-      'Lifetime Plans',
+      // `MON-2`'s "lifetime plan never renews" is P92's, and a plan builder
+      // that offered the switch before the renewal rule exists would sell it.
+      { label: 'Lifetime Plans', task: 'TASK-092' },
       'Trials/Coupons',
       'History',
     ],
@@ -351,8 +387,17 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       'Reports',
       'Moderation Queue',
-      'Verification',
-      'Spam/Fraud/Deception',
+      /*
+       * Identity verification — `VER-1`'s selfie and government ID — is P70's
+       * module and P74's console. **Business** verification is not this node:
+       * it is *Businesses ▸ Verification & Licenses*, which this task builds,
+       * and conflating the two would put a licence queue in front of a
+       * moderator looking for a selfie review.
+       */
+      { label: 'Verification', task: 'TASK-074' },
+      // The automated detectors are P85's. Until they exist, the signals this
+      // screen would rank are not being produced.
+      { label: 'Spam/Fraud/Deception', task: 'TASK-085' },
       'Appeals',
       'Rules',
       'History',
@@ -362,7 +407,17 @@ const SECTIONS: readonly SectionSource[] = [
     label: 'Notifications',
     task: 'TASK-032',
     permission: 'permission.notification.read',
-    children: ['Templates', 'Email', 'SMS', 'Push', 'Inbox', 'Triggers', 'Campaigns'],
+    children: [
+      'Templates',
+      'Email',
+      'SMS',
+      'Push',
+      'Inbox',
+      'Triggers',
+      // A campaign is an audience plus a schedule, which is P88's broadcast
+      // engine. The template editor here is what one would send.
+      { label: 'Campaigns', task: 'TASK-088' },
+    ],
   },
   {
     label: 'CMS',
@@ -418,7 +473,7 @@ const SECTIONS: readonly SectionSource[] = [
   },
   {
     label: 'System',
-    task: THIS_TASK,
+    task: SCAFFOLD_TASK,
     permission: 'permission.config.read',
     children: [
       { label: 'Feature Flags', permission: 'permission.flag.read' },
@@ -464,7 +519,7 @@ function buildSection(source: SectionSource): NavSection {
       slug: childSlug,
       path: `${path === DASHBOARD_PATH ? '' : path}/${childSlug}`,
       task,
-      built: task === THIS_TASK,
+      built: isBuilt(task),
       permission: entry.permission === undefined ? source.permission : entry.permission,
     } satisfies NavNode;
   });
@@ -474,7 +529,7 @@ function buildSection(source: SectionSource): NavSection {
     slug,
     path,
     task: source.task,
-    built: source.task === THIS_TASK,
+    built: isBuilt(source.task),
     permission: source.permission,
     children,
   };
