@@ -49,6 +49,7 @@ import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
+import { CreateDeviceTokens1789002300000 } from '../../src/migrations/1789002300000-CreateDeviceTokens.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { CreateMfaAndDataRequests1789000500000 } from '../../src/migrations/1789000500000-CreateMfaAndDataRequests.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
@@ -230,6 +231,20 @@ describe('account erasure across every store (AUTH-6)', () => {
       // entity now declares — a chain that stops short fails on the first
       // `issue()` with "column payload_encrypted does not exist".
       await new AddEmailChangeTokens1789002100000().up(runner);
+      /*
+       * P34 registers a data-rights contributor for `device_tokens`, and this
+       * suite asserts that an erasure **finishes**. So a chain missing this
+       * migration does not skip the new rows — `ErasureService` raises
+       * `ErasureIncompleteError: relation "device_tokens" does not exist` and
+       * six tests fail, which is the registry's contract working: a module
+       * whose table is absent is a module whose rows would have survived.
+       *
+       * That is also the reminder this comment exists to leave. Every module
+       * that registers with `DataRightsRegistry` has to appear here, because
+       * the registry is built from whatever the process instantiated — and the
+       * failure is loud only as long as the contributor is registered.
+       */
+      await new CreateDeviceTokens1789002300000().up(runner);
     } finally {
       await runner.release();
     }
