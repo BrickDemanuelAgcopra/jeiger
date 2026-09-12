@@ -1,0 +1,165 @@
+/**
+ * The CSP is clean across the console, and the guards behave.
+ *
+ * ## A report-only policy that nobody checks is not a rollout
+ *
+ * `lib/security/csp.ts` ships `Content-Security-Policy-Report-Only`, which
+ * means a violation is reported rather than blocked. This is what makes that
+ * mode mean something: every screen is walked and every `securitypolicyviolation`
+ * event is collected, so the policy can be promoted to enforcing with evidence
+ * rather than with hope.
+ *
+ * The structured DOM event, never the console — a console-scraping check picks
+ * up *warnings* too, which is how an `upgrade-insecure-requests` notice was
+ * briefly read as a violation in P28.
+ */
+
+import { expect, test } from '@playwright/test';
+
+import { sessionCookies, useSession } from './support/console';
+import { collectCspViolations, describeViolations } from './support/csp';
+import {
+  apiIsUp,
+  cleanUpAccounts,
+  databaseIsLocal,
+  relaxInternalMfa,
+  restoreInternalMfa,
+  seedStaff,
+  STACK_REQUIRED,
+  type StaffAccount,
+} from './support/fixtures';
+
+/* oxlint-disable no-await-in-loop -- each iteration navigates the same page. */
+
+const PREFIX = 'p31csp';
+
+const PAGES = [
+  '/',
+  '/users',
+  '/system',
+  '/system/feature-flags',
+  '/system/global-settings',
+  '/system/roles-permissions',
+  '/system/audit-logs',
+  '/system/health',
+  '/system/maintenance',
+  '/system/experiments',
+];
+
+let admin: StaffAccount | undefined;
+/** One sign-in per file — see `support/console.ts`. */
+let session: readonly import('@playwright/test').Cookie[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  /*
+   * Registration and sign-in each cost an Argon2id hash, which is deliberately
+   * expensive — the security control, not a slow implementation. Two of them
+   * plus a first console render is comfortably past Playwright's 30-second
+   * default for a hook, and a timeout here reads as "the console is broken"
+   * rather than "the hash took eight seconds".
+   */
+  test.setTimeout(180_000);
+
+  if (!(await databaseIsLocal()) || !(await apiIsUp())) return;
+
+  await relaxInternalMfa();
+  admin = await seedStaff({ prefix: PREFIX, role: 'super_admin' });
+  session = await sessionCookies(browser, admin);
+});
+
+test.afterAll(async () => {
+  if (admin === undefined) return;
+  await restoreInternalMfa();
+  await cleanUpAccounts(PREFIX);
+});
+
+test('the sign-in page reports no violation', async ({ page }) => {
+  const violations = await collectCspViolations(page);
+  await page.goto('/login', { waitUntil: 'networkidle' });
+
+  expect(violations, describeViolations('/login', violations)).toEqual([]);
+});
+
+test('the response carries the policy and the hardening headers', async ({ page }) => {
+  const response = await page.goto('/login');
+  const headers = response?.headers() ?? {};
+
+  const policy = headers['content-security-policy-report-only'] ?? '';
+  expect(policy).toContain("object-src 'none'");
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).toContain("connect-src 'self'");
+
+  /*
+   * Scoped to `script-src`, not the whole policy: `style-src-attr` is
+   * deliberately `'unsafe-inline'` because a nonce cannot authorise an
+   * attribute and the values are computed at runtime. `test/unit/csp.test.ts`
+   * makes the same distinction, and a blanket assertion here would have failed
+   * on a policy that is exactly as intended.
+   */
+  const scriptSrc = policy.split('; ').find((part) => part.startsWith('script-src ')) ?? '';
+  expect(scriptSrc).not.toContain("'unsafe-inline'");
+  expect(scriptSrc).not.toContain("'unsafe-eval'");
+
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  // A staff console is never a search result — and this header covers the
+  // redirect to `/login`, which has no HTML for a meta tag.
+  expect(headers['x-robots-tag']).toContain('noindex');
+  // The framework and its version are not something to announce.
+  expect(headers['x-powered-by']).toBeUndefined();
+});
+
+test('a signed-out visitor is sent to sign in, with where they were going', async ({ page }) => {
+  await page.goto('/system/audit-logs');
+
+  await expect(page).toHaveURL(/\/login\?next=%2Fsystem%2Faudit-logs/u);
+  await expect(page.getByRole('heading', { name: 'JEIGER Admin', level: 1 })).toBeVisible();
+});
+
+test('every console screen reports no violation', async ({ page }) => {
+  test.skip(admin === undefined, STACK_REQUIRED);
+
+  // Ten navigations, each waiting for the network to settle.
+  test.setTimeout(120_000);
+
+  const violations = await collectCspViolations(page);
+  await useSession(page, session);
+
+  for (const route of PAGES) {
+    await page.goto(route, { waitUntil: 'networkidle' });
+    expect(violations, describeViolations(route, violations)).toEqual([]);
+  }
+});
+
+test('a path the catalogue does not know renders the not-found page', async ({ page }) => {
+  test.skip(admin === undefined, STACK_REQUIRED);
+  await useSession(page, session);
+
+  // The catch-all renders "planned in TASK-###" only for a node feature map §40
+  // actually lists. Anything else must be the not-found page, or every typo
+  // becomes a page and a genuinely missing route becomes impossible to spot.
+  const response = await page.goto('/system/not-a-section');
+  await expect(page.getByRole('heading', { name: /no such screen/iu })).toBeVisible();
+
+  /*
+   * **200, not 404**, and that is a Next limitation rather than a choice.
+   *
+   * Under `cacheComponents` the response is committed before the dynamic part
+   * runs, so `notFound()` arrives too late to set the status — the same
+   * behaviour `apps/web` measured on a missing listing and recorded as PRD §12
+   * question 123. What ships is `X-Robots-Tag: noindex` on every response, which
+   * is what a crawler acts on.
+   *
+   * Asserted rather than ignored, so the day Next fixes it this suite says so.
+   */
+  expect(response?.status()).toBe(200);
+});
+
+test('a planned section names the task that builds it', async ({ page }) => {
+  test.skip(admin === undefined, STACK_REQUIRED);
+  await useSession(page, session);
+
+  await page.goto('/restaurants/kiosks');
+  await expect(page.getByRole('heading', { name: 'Kiosks', level: 1 })).toBeVisible();
+  await expect(page.getByText(/TASK-095/u).first()).toBeVisible();
+});

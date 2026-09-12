@@ -1,0 +1,200 @@
+/**
+ * WCAG 2.1 AA over the console (CLAUDE.md, Frontend).
+ *
+ * ## Why this matters more here than on a consumer page
+ *
+ * This is a tool people work in all day: dense tables, long forms, and
+ * keyboard navigation as the primary mode. A lost focus ring on a form that can
+ * ban an account is a genuine hazard rather than an inconvenience.
+ *
+ * ## axe is a floor, not a ceiling
+ *
+ * Automated tooling catches roughly a third of real accessibility problems.
+ * The things it cannot check are asserted by hand below: exactly one `<h1>` per
+ * screen, a skip link that points at something, and a sidebar that is a real
+ * landmark with a real current-page marker.
+ *
+ * ## `color-contrast` is tracked separately, and it is a real defect
+ *
+ * P28 measured it: the light theme's `brand` and `link` are both
+ * `--color-ember-600`, which comes out at 4.15:1 and 3.98:1 against their
+ * backgrounds where AA needs 4.5:1. Fixing it means darkening a brand colour,
+ * which is a design decision rather than an engineering one — recorded in PRD
+ * §12 and ADR-035. `test.fail()` on its own test means Playwright reports an
+ * **unexpected pass** the day somebody fixes the palette, so this clears itself
+ * rather than being a permanent exclusion.
+ */
+
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+
+import { sessionCookies, useSession } from './support/console';
+import {
+  apiIsUp,
+  cleanUpAccounts,
+  databaseIsLocal,
+  relaxInternalMfa,
+  restoreInternalMfa,
+  seedStaff,
+  STACK_REQUIRED,
+  type StaffAccount,
+} from './support/fixtures';
+
+/* oxlint-disable no-await-in-loop -- each iteration navigates the *same* page
+   object, so the awaits are sequential by necessity: `Promise.all` would race
+   several `goto` calls against one browser tab. */
+
+const PREFIX = 'p31a11y';
+
+/** WCAG 2.1 A and AA. Not `best-practice` — those are opinions, not the standard. */
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+
+/** See the header. Exactly one rule, named, with the reason. */
+const TRACKED_SEPARATELY = ['color-contrast'];
+
+/** Every screen this task builds, plus one placeholder and one 404. */
+const PAGES = [
+  ['/', 'dashboard'],
+  ['/users', 'users'],
+  ['/users/consumers', 'a user cohort'],
+  ['/system', 'system'],
+  ['/system/feature-flags', 'feature flags'],
+  ['/system/global-settings', 'global settings'],
+  ['/system/roles-permissions', 'roles and permissions'],
+  ['/system/support-console', 'support console'],
+  ['/system/audit-logs', 'audit logs'],
+  ['/system/security', 'security'],
+  ['/system/cron', 'cron'],
+  ['/system/health', 'health'],
+  ['/system/maintenance', 'maintenance'],
+  ['/system/experiments', 'a planned section'],
+  ['/restaurants/kiosks', 'a planned sub-section'],
+] as const;
+
+let admin: StaffAccount | undefined;
+/** One sign-in per file — see `support/console.ts`. */
+let session: readonly import('@playwright/test').Cookie[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  /*
+   * Registration and sign-in each cost an Argon2id hash, which is deliberately
+   * expensive — the security control, not a slow implementation. Two of them
+   * plus a first console render is comfortably past Playwright's 30-second
+   * default for a hook, and a timeout here reads as "the console is broken"
+   * rather than "the hash took eight seconds".
+   */
+  test.setTimeout(180_000);
+
+  if (!(await databaseIsLocal()) || !(await apiIsUp())) return;
+
+  await relaxInternalMfa();
+  admin = await seedStaff({ prefix: PREFIX, role: 'super_admin' });
+  session = await sessionCookies(browser, admin);
+});
+
+test.afterAll(async () => {
+  if (admin === undefined) return;
+  await restoreInternalMfa();
+  await cleanUpAccounts(PREFIX);
+});
+
+test.describe('signed out', () => {
+  test('the sign-in page has no axe violations', async ({ page }) => {
+    await page.goto('/login', { waitUntil: 'networkidle' });
+
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(TAGS)
+      .disableRules(TRACKED_SEPARATELY)
+      .analyze();
+
+    expect(violations, describe(violations)).toEqual([]);
+  });
+});
+
+test.describe('signed in', () => {
+  test.beforeEach(() => {
+    test.skip(admin === undefined, STACK_REQUIRED);
+  });
+
+  test('every console screen has no axe violations', async ({ page }) => {
+    // Fifteen navigations, each followed by a full axe analysis.
+    test.setTimeout(180_000);
+    await useSession(page, session);
+
+    for (const [route, name] of PAGES) {
+      await page.goto(route, { waitUntil: 'networkidle' });
+
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        .disableRules(TRACKED_SEPARATELY)
+        .analyze();
+
+      expect(violations, `${name} (${route})\n${describe(violations)}`).toEqual([]);
+    }
+  });
+
+  test('every screen has exactly one h1', async ({ page }) => {
+    // axe cannot check this: several `<h1>`s is valid HTML and a broken
+    // document outline, which is how a screen-reader user loses their place.
+    await useSession(page, session);
+
+    for (const [route, name] of PAGES) {
+      await page.goto(route);
+      await expect(page.locator('h1'), `${name} (${route})`).toHaveCount(1);
+    }
+  });
+
+  test('the skip link is keyboard-reachable and points at a real region', async ({ page }) => {
+    await useSession(page, session);
+
+    /*
+     * Focused directly rather than by pressing Tab. Tab order depends on which
+     * element the browser happened to leave focus on after a navigation, which
+     * makes the assertion about the harness rather than about the page — and
+     * what actually matters is that the link exists, becomes visible when it
+     * has focus (it is `sr-only` until then), and targets a region that is
+     * there.
+     */
+    // `useSession` only hands over cookies; a page still has to be loaded.
+    await page.goto('/');
+
+    const skip = page.getByRole('link', { name: /skip to content/iu });
+    await skip.focus();
+
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeVisible();
+    await expect(skip).toHaveAttribute('href', '#main');
+    await expect(page.locator('#main')).toHaveCount(1);
+  });
+
+  test('the sidebar is a landmark and marks the current page', async ({ page }) => {
+    // The console's primary navigation is a 200-node tree; without a landmark
+    // and `aria-current`, moving around it by keyboard means counting links.
+    await useSession(page, session);
+    await page.goto('/system/cron');
+
+    const nav = page.getByRole('navigation', { name: /super admin sections/iu });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Cron' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test.fail('the JEIGER palette does not yet meet AA contrast — PRD §12', async ({ page }) => {
+    test.skip(admin === undefined, STACK_REQUIRED);
+    await useSession(page, session);
+    await page.goto('/system/feature-flags', { waitUntil: 'networkidle' });
+
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(TAGS)
+      .withRules(TRACKED_SEPARATELY)
+      .analyze();
+
+    expect(violations, describe(violations)).toEqual([]);
+  });
+});
+
+/** A failure message naming each rule and the nodes it fired on. */
+function describe(violations: readonly { id: string; help: string; nodes: unknown[] }[]): string {
+  return violations
+    .map((entry) => `  ${entry.id}: ${entry.help} (${entry.nodes.length})`)
+    .join('\n');
+}

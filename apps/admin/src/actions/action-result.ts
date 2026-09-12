@@ -1,0 +1,79 @@
+/**
+ * What every Server Action in this console returns.
+ *
+ * A discriminated union rather than a thrown error, because a thrown error in a
+ * Server Action becomes a generic "an error occurred" in production — React
+ * deliberately strips the message so a server stack cannot reach a browser. A
+ * form that needs to say "that address is already registered" has to *return*
+ * that, not throw it.
+ *
+ * ## `fieldErrors` is the API's own shape
+ *
+ * `FieldError` from `@jeiger/contracts` is what `apps/api` emits for a
+ * validation failure and what `fieldErrorsFromZod` produces for one caught
+ * here. One shape means a form binds an error to a control without knowing
+ * which of the two rejected it — which is the whole point of the type existing.
+ *
+ * ## A refusal is never silent, and that matters more here
+ *
+ * A console whose save button did nothing would have an operator conclude the
+ * value was already what they typed. Every action below returns a message on
+ * every path, including `forbidden` — which on this surface usually means the
+ * caller is a Read-only Auditor and the control should not have been drawn, so
+ * seeing it is a bug report rather than an inconvenience.
+ *
+ * This module has **no `'use server'` directive and no imports from
+ * `lib/server`**: it is types and one pure helper, imported by both the actions
+ * and the Client Components that render their results. A `'use server'` file
+ * may only export async functions, so the types could not live there.
+ */
+
+import { fieldErrorsFromZod, type FieldError } from '@jeiger/contracts';
+import type { z } from 'zod';
+
+export interface ActionSuccess<T> {
+  readonly ok: true;
+  readonly data: T;
+}
+
+export interface ActionFailure {
+  readonly ok: false;
+  /** Shown near the submit button. Already localised by the action. */
+  readonly message: string;
+  /** Attached to individual controls. Empty when the failure is not per-field. */
+  readonly fieldErrors: readonly FieldError[];
+  /**
+   * The API's machine-readable code, when there was one.
+   *
+   * A form branches on this — `rate_limited` gets a different treatment from
+   * `validation_failed` — and never on the message text, which is localised and
+   * may be reworded at any time.
+   */
+  readonly code?: string;
+}
+
+export type ActionResult<T> = ActionSuccess<T> | ActionFailure;
+
+export function success<T>(data: T): ActionSuccess<T> {
+  return { ok: true, data };
+}
+
+export function failure(
+  message: string,
+  options: { readonly fieldErrors?: readonly FieldError[]; readonly code?: string } = {},
+): ActionFailure {
+  return {
+    ok: false,
+    message,
+    fieldErrors: options.fieldErrors ?? [],
+    ...(options.code === undefined ? {} : { code: options.code }),
+  };
+}
+
+/** A zod rejection as a failure, with the field paths preserved. */
+export function fromZod(error: z.ZodError, message: string): ActionFailure {
+  return failure(message, { fieldErrors: fieldErrorsFromZod(error), code: 'validation_failed' });
+}
+
+/** The initial state a `useActionState` form starts in. */
+export const IDLE: ActionResult<never> | undefined = undefined;

@@ -1,0 +1,80 @@
+/*
+ * The console's only stylesheet.
+ *
+ * The three imports are exactly what ADR-012 prescribes, in this order:
+ *
+ *   1. `tailwindcss`                       — the engine and Preflight
+ *   2. `@jeiger/config/tailwind/preset.css` — every *value*: colour, size,
+ *                                             radius, shadow, motion
+ *   3. `@jeiger/ui/styles.css`              — the recipes that cannot be a
+ *                                             utility
+ *
+ * **This app adds no design layer of its own.** ADR-012: "A colour appearing in
+ * an app's source is a bug with a test that catches it." The console looks
+ * different from the consumer app because it uses different *components* and a
+ * denser layout, not because it has its own palette — and an operator who moves
+ * between the two surfaces reading the same red for the same danger is the
+ * whole point of a shared preset.
+ */
+
+@import 'tailwindcss';
+@import '@jeiger/config/tailwind/preset.css';
+@import '@jeiger/ui/styles.css';
+
+/*
+ * `packages/ui` ships TypeScript *source*, not compiled CSS — so Tailwind has
+ * to scan it from here or every class the component library names would be
+ * tree-shaken out of the build. This is the line that makes a `Button` actually
+ * have a background.
+ */
+@source '../../node_modules/@jeiger/ui/src/**/*.{ts,tsx}';
+
+/*
+ * The webfonts.
+ *
+ * The preset declares the *families* and deliberately loads no faces — a nested
+ * `@import url(…)` would land after Tailwind's rules and be dropped, and would
+ * put a fonts.gstatic.com request on every page view and a hole in the CSP.
+ * `next/font` self-hosts them instead; `app/layout.tsx` assigns the generated
+ * CSS variables to these three names, which is the handshake the preset
+ * documents.
+ */
+:root {
+  --jeiger-font-display: var(--font-sora), 'Helvetica Neue', Arial, sans-serif;
+  --jeiger-font-body: var(--font-manrope), 'Helvetica Neue', Arial, sans-serif;
+  --jeiger-font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/*
+ * WCAG 2.1 AA, 2.4.7 Focus Visible.
+ *
+ * Preflight removes the UA outline; this puts back a ring that is visible on
+ * every surface token rather than only on light ones. `:focus-visible` rather
+ * than `:focus` so a mouse click does not draw it — the distinction the
+ * criterion is actually about.
+ *
+ * It matters more here than on a consumer page: this console is dense, keyboard
+ * navigation is how anybody works a table of two hundred configuration keys,
+ * and a lost focus ring in a form that can ban an account is a genuine hazard.
+ */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  /*
+   * 2.3.3 Animation from Interactions. The preset zeroes its own motion tokens
+   * under this query; this covers anything that animates without one.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
