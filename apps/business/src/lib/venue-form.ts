@@ -40,7 +40,17 @@ export const VenueFormSchema = z
       .nullish(),
     venueAvailability: z
       .object({
-        weekly: z.record(
+        /*
+         * `partialRecord`, not `record`.
+         *
+         * In zod 4 a `record` with an enum key is **exhaustive**: it demands
+         * every weekday be present, so a venue that takes bookings on Friday
+         * evenings and nothing else was refused with six "required" errors on
+         * days it had deliberately left empty. `WeeklyHoursSchema` in
+         * `@jeiger/contracts` uses `partialRecord` for exactly this reason, and
+         * this mirrors it. The browser spec found it.
+         */
+        weekly: z.partialRecord(
           z.enum(['0', '1', '2', '3', '4', '5', '6']),
           z.array(z.object({ opens: z.string(), closes: z.string() })),
         ),

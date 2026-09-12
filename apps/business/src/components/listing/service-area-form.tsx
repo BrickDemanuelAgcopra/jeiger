@@ -37,7 +37,17 @@ export function ServiceAreaForm({
   readOnly,
 }: {
   readonly businessId: string;
-  readonly area: ServiceArea | null;
+  /**
+   * `null` when nothing is set — and `undefined` is possible too.
+   *
+   * Nest answers a handler that returns `null` with an **empty body**, and
+   * `readJson` turns an empty body into `undefined`. So the runtime value is
+   * `undefined` where the type says `null`, and `area === null` was false while
+   * `area.locationId` threw. Found by the browser sweep, which walked the
+   * listing screen of a business with no service area. Compared with `== null`
+   * throughout, which covers both.
+   */
+  readonly area: ServiceArea | null | undefined;
   readonly csrfField: React.ReactNode;
   readonly readOnly: boolean;
 }): React.JSX.Element {
@@ -48,7 +58,7 @@ export function ServiceAreaForm({
     FormData
   >(setServiceAreaAction, IDLE);
 
-  const initial = area === null ? 'none' : area.locationId !== null ? 'location' : 'radius';
+  const initial = area == null ? 'none' : area.locationId !== null ? 'location' : 'radius';
   const [shape, setShape] = useState(initial);
 
   return (

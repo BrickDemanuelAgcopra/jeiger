@@ -1,18 +1,30 @@
 /**
  * The venue block (`BIZ-4`, feature map §7's venue row).
  *
- * ## Two gates, two different refusals
+ * ## There is no `<Gate>` here, and that is the interesting decision
  *
- * `permission.business.edit` decides whether *this person* may edit it, and
- * `@Requires('venue.book')` at the API decides whether *this listing* may be a
- * venue at all — PDD §6 step 3 asks the category registry, so a dentist is
- * refused with `reason: 'mode'` and no code here knows what a dentist is.
+ * `PUT /businesses/:id/venue` carries `@Requires('venue.book')`, so it is
+ * tempting to resolve the same key client-side and hide the form. It would be
+ * wrong: **`GET /me/can` cannot answer this key**. PDD §6 step 3 asks the
+ * category registry whether a business of this kind may be a venue, and
+ * `CategoryEligibilityHook` needs `categoryIds` — which a bare `/me/can` has
+ * no way to supply. `BusinessCategoryContextGuard` puts them on the request
+ * for the *write* route and nowhere else.
  *
- * The `<Gate>` renders the third case: a plan that does not include venue
- * bookings gets an upgrade prompt rather than a form that saves and then
- * refuses. A category refusal is not something `can()` can pre-answer without
- * the listing's categories on the request, so it arrives as the action's error
- * — which is the honest place for it.
+ * So a gate here would resolve a `mode` denial for every listing the moment any
+ * category eligibility rule exists, and hide the form from businesses that are
+ * perfectly entitled to it. (The first draft did exactly that, and the browser
+ * spec found it: the switch was never rendered.)
+ *
+ * The form is therefore always drawn, and the three refusals arrive where they
+ * can be told apart:
+ *
+ * - **`permission.business.edit`** — checked here, because a membership *is*
+ *   per listing and this page has it.
+ * - **`reason: 'mode'`** — an ineligible category, from the action, naming the
+ *   category rule rather than a plan.
+ * - **`reason: 'plan'`** — from the action too, with the API's own
+ *   `upgradePath` in the envelope.
  */
 
 import type { Metadata } from 'next';
@@ -23,10 +35,8 @@ import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { VenueForm } from '@/components/venue/venue-form';
-import { Gate } from '@/components/can/gate';
 import { can } from '@/lib/membership';
 import { businessDetail } from '@/lib/server/business';
-import { can as serverCan } from '@/lib/server/can';
 import { membership } from '@/lib/server/memberships';
 
 const EDIT = 'permission.business.edit';
@@ -46,32 +56,21 @@ export default async function VenuePage({
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
 
-  const [detail, decision] = await Promise.all([
-    businessDetail(businessId),
-    // Resolved on the server so the first paint is right — the gate below takes
-    // it as `initial` and makes no request of its own.
-    serverCan('venue.book'),
-  ]);
+  const detail = await businessDetail(businessId);
 
   return (
     <>
       <PageHeader title={t('title')} description={t('subtitle')} />
       <Panel title={t('capable')}>
         {detail.ok ? (
-          <Gate
-            feature="venue.book"
-            initial={decision}
-            upgrade={<p className="text-sm text-foreground-muted">{t('upgrade')}</p>}
-          >
-            <VenueForm
-              businessId={businessId}
-              venueCapable={detail.data.venueCapable}
-              venueCapacity={detail.data.venueCapacity}
-              pricing={detail.data.venuePricing as Record<string, unknown> | null}
-              availability={detail.data.venueAvailability as Record<string, unknown> | null}
-              csrfField={<CsrfField />}
-            />
-          </Gate>
+          <VenueForm
+            businessId={businessId}
+            venueCapable={detail.data.venueCapable}
+            venueCapacity={detail.data.venueCapacity}
+            pricing={detail.data.venuePricing as Record<string, unknown> | null}
+            availability={detail.data.venueAvailability as Record<string, unknown> | null}
+            csrfField={<CsrfField />}
+          />
         ) : (
           <ReadNotice reason={detail.reason} />
         )}

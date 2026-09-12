@@ -125,26 +125,30 @@ export function ProductEditor({
 
       <Input name="url" label={t('url')} type="url" defaultValue={product?.url ?? ''} />
 
-      <div className="space-y-2">
-        <MediaUploader
-          ownerType="product"
-          /*
-           * A product's media is owned by `(product, id)`, so there is no id to
-           * own an image until the row exists — the API says so itself. On the
-           * create screen the uploader is therefore absent, and images are
-           * added on the edit screen the create redirects to.
-           */
-          ownerId={product?.id ?? ''}
-          label={t('images')}
-          onUploaded={(media) => setImages((current) => [...current, media.id])}
-        />
-        {images.map((id) => (
-          <input key={id} type="hidden" name="images" value={id} />
-        ))}
-        {images.length === 0 ? null : (
-          <p className="text-sm text-foreground-muted">{images.length}</p>
-        )}
-      </div>
+      {/*
+       * The uploader exists only once the product does.
+       *
+       * A product's media is owned by `(product, id)` — `assertImagesOwned`
+       * refuses anything else — so on the create screen there is no id to own
+       * an image and an uploader would be a control whose every use is refused.
+       * `createProductAction` redirects here, which is where photos are added.
+       */}
+      {product === undefined ? null : (
+        <div className="space-y-2">
+          <MediaUploader
+            ownerType="product"
+            ownerId={product.id}
+            label={t('images')}
+            onUploaded={(media) => setImages((current) => [...current, media.id])}
+          />
+          {images.map((id) => (
+            <input key={id} type="hidden" name="images" value={id} />
+          ))}
+          {images.length === 0 ? null : (
+            <p className="text-sm text-foreground-muted">{images.length}</p>
+          )}
+        </div>
+      )}
 
       <FormMessage state={state} success={tApp('saved')} />
       <Button type="submit" loading={pending}>

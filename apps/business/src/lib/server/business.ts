@@ -103,9 +103,15 @@ export async function closures(businessId: string): Promise<ReadResult<ClosureVi
 export async function serviceArea(
   businessId: string,
 ): Promise<ReadResult<ServiceArea | null>> {
-  return readApi<ServiceArea | null>(
+  const result = await readApi<ServiceArea | null | undefined>(
     `/businesses/${encodeURIComponent(businessId)}/service-area`,
   );
+  /*
+   * Normalised, because Nest answers a handler that returns `null` with an
+   * **empty body** and `readJson` turns that into `undefined`. One `null` here
+   * is better than every caller having to know that.
+   */
+  return result.ok ? { ok: true, data: result.data ?? null } : result;
 }
 
 export async function verifications(businessId: string): Promise<ReadResult<Verification[]>> {

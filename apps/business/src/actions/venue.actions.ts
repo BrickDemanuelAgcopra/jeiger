@@ -13,10 +13,16 @@
  * is refused with `reason: 'mode'`, and no code in this app knows what a
  * dentist is.
  *
- * The screen renders the two refusals differently, because they have different
+ * The screen renders the refusals differently because they have different
  * answers: a missing permission is "ask your owner", an ineligible category is
  * "this is not available for businesses like yours", and a plan denial is an
  * upgrade prompt.
+ *
+ * **They can only arrive here, not on the page.** `GET /me/can` has no
+ * `categoryIds` — `BusinessCategoryContextGuard` puts them on the *write*
+ * request and nowhere else — so a client-side `<Gate>` on `venue.book` would
+ * resolve `mode` for every listing the moment any eligibility rule exists. The
+ * venue page therefore always draws the form; see its header.
  *
  * ## Turning it off clears the numbers
  *

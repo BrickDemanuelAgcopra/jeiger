@@ -121,16 +121,20 @@ export function parseListingForm(form: FormData): Record<string, unknown> {
   }
 
   if (hasField(form, 'latitude') || hasField(form, 'longitude')) {
-    const latitude = Number(String(form.get('latitude') ?? '').trim());
-    const longitude = Number(String(form.get('longitude') ?? '').trim());
+    const latitude = numberOrNull(String(form.get('latitude') ?? ''));
+    const longitude = numberOrNull(String(form.get('longitude') ?? ''));
     /*
-     * Both or neither. Half a pin is not a location, and `(0, 0)` — which is
-     * what `Number('')` would *not* give but `Number(null)` would — is the
-     * value the API refuses precisely because it is what a form submits when
-     * the map never loaded.
+     * Both or neither. Half a pin is not a location, and `(0, 0)` is the value
+     * `validateBusinessCoordinates` refuses precisely because it is what a form
+     * submits when the map never loaded — a shop in the Gulf of Guinea, and in
+     * every "near me" search run from a browser with no location.
+     *
+     * `numberOrNull` rather than `Number`, because **`Number('') === 0`**: a
+     * latitude typed with the longitude left blank came out as `(51.5, 0)`,
+     * which is finite, plausible and wrong. Found by `test/unit/forms.test.ts`.
      */
     patch['coordinates'] =
-      Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
+      latitude === null || longitude === null ? null : { latitude, longitude };
   }
 
   return patch;
@@ -175,17 +179,19 @@ export function parseServiceAreaForm(form: FormData): Record<string, unknown> {
     return { label, locationId: textOrNull(String(form.get('locationId') ?? '')) };
   }
 
-  const latitude = Number(String(form.get('centerLatitude') ?? '').trim());
-  const longitude = Number(String(form.get('centerLongitude') ?? '').trim());
-  const radiusKm = Number(String(form.get('radiusKm') ?? '').trim());
+  // Same trap as the pin above: `Number('') === 0`, so a radius with no centre
+  // would have come out as a circle around Null Island rather than as the
+  // incomplete form it is.
+  const latitude = numberOrNull(String(form.get('centerLatitude') ?? ''));
+  const longitude = numberOrNull(String(form.get('centerLongitude') ?? ''));
+  const radiusKm = numberOrNull(String(form.get('radiusKm') ?? ''));
 
   return {
     label,
-    center:
-      Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null,
+    center: latitude === null || longitude === null ? null : { latitude, longitude },
     // Kilometres in the form because that is what people type; metres on the
     // wire because that is what PostGIS measures in.
-    radiusM: Number.isFinite(radiusKm) && radiusKm > 0 ? Math.round(radiusKm * 1_000) : null,
+    radiusM: radiusKm === null || radiusKm <= 0 ? null : Math.round(radiusKm * 1_000),
   };
 }
 
@@ -200,6 +206,22 @@ export function parseServiceAreaForm(form: FormData): Record<string, unknown> {
  */
 export function hasField(form: FormData, name: string): boolean {
   return form.has(name);
+}
+
+/**
+ * A number, or `null` for anything that is not one — **including an empty
+ * string**.
+ *
+ * `Number('')` is `0`, which is the trap this exists for: a coordinate field
+ * left blank becomes a perfectly finite zero, and a half-filled pin becomes a
+ * real place off the coast of Africa. Every numeric field read from a form in
+ * this module goes through here.
+ */
+export function numberOrNull(value: string): number | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /** `''` → `null`, anything else trimmed. */
