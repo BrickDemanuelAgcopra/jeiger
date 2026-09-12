@@ -1,0 +1,253 @@
+/**
+ * Search, taxonomy and business detail — the discovery half of Phase 1
+ * (`SRCH-1`, `BIZ-5`, `BIZ-6`, `TAX-1`…`TAX-4`).
+ *
+ * One module rather than three, because the screens use them together: the
+ * search screen needs the filter panel *and* the category list, and a business
+ * page needs the listing, its hours and its products. Splitting them by
+ * server-side module would mirror `apps/api`'s folders rather than what the app
+ * asks for.
+ *
+ * ## The filter panel is server-driven, and that is `TAX-1`…`TAX-4`
+ *
+ * `GET /search/filters` answers with the groups, the controls and the options —
+ * built from the taxonomy an administrator edits. So the filter sheet renders
+ * from data rather than from a hard-coded list, and a category added in the
+ * admin console appears on the phone without a store release. A client that
+ * hard-coded "Price · Rating · Open now" would be a second, stale copy of a
+ * catalogue that already exists.
+ *
+ * ## The map sends bounds, not a centre and a radius
+ *
+ * `SearchQuerySchema` carries both and refuses both at once ("a search is
+ * either a radius around a point or a map viewport"). The map view sends what
+ * the user is looking at; the list view sends their position and a radius. A
+ * centre-plus-radius derived from a rectangle would always either clip results
+ * the user can see or fetch ones they cannot.
+ *
+ * ## Why the query is flattened here
+ *
+ * `GET /search` takes scalars and repeated values, not a nested object — a
+ * bounding box arrives as `north`/`south`/`east`/`west` and an array as a
+ * repeated parameter. The names are `SearchQueryDto`'s, and they are written
+ * out once here so the list screen and the map screen cannot disagree about the
+ * encoding. (`lon`, not `lng`: the API's own spelling.)
+ */
+
+import {
+  BusinessSchema,
+  CategorySchema,
+  ProductSchema,
+  ProductSummarySchema,
+  SearchFilterPanelSchema,
+  SearchResponseSchema,
+  type Business,
+  type Category,
+  type Product,
+  type SearchFilterPanel,
+  type SearchQuery,
+  type SearchResponse,
+} from '@jeiger/contracts';
+import { z } from 'zod';
+
+import { api, query } from './client';
+import { listOf } from './shapes';
+
+/* ------------------------------------------------------------------ search */
+
+/**
+ * What a screen passes in.
+ *
+ * A subset of `SearchQuery` — the filters Phase 1's screens actually offer —
+ * rather than the whole shape, so an unsupported field is a compile error
+ * instead of a parameter the API silently ignores. `attributes` is deliberately
+ * absent until the filter sheet renders attribute controls (`TAX-3` ships the
+ * groups and no attributes).
+ */
+export type SearchInput = Pick<
+  SearchQuery,
+  | 'q'
+  | 'types'
+  | 'categoryIds'
+  | 'locationId'
+  | 'near'
+  | 'radiusKm'
+  | 'bounds'
+  | 'openNow'
+  | 'priceLevels'
+  | 'minRating'
+  | 'venueCapable'
+  | 'hasMedia'
+  | 'sort'
+  | 'cursor'
+  | 'limit'
+>;
+
+/** `GET /search` — `SRCH-1`. */
+export async function search(input: SearchInput): Promise<SearchResponse> {
+  return api({ path: `/search${searchQueryString(input)}` }, SearchResponseSchema.loose());
+}
+
+/**
+ * The query string for a search.
+ *
+ * Exported because it is the part worth testing: array encoding and the
+ * bounds/near split are both easy to get subtly wrong, and the failure is a
+ * search that quietly ignores a filter the user set.
+ */
+export function searchQueryString(input: SearchInput): string {
+  return query({
+    q: input.q,
+    // Repeated parameters, which is what `@QueryArray()` on the API parses. A
+    // comma-joined string would arrive as one value containing a comma.
+    types: input.types,
+    categoryIds: input.categoryIds,
+    locationId: input.locationId,
+    lat: input.near?.latitude,
+    lon: input.near?.longitude,
+    radiusKm: input.radiusKm,
+    north: input.bounds?.north,
+    south: input.bounds?.south,
+    east: input.bounds?.east,
+    west: input.bounds?.west,
+    openNow: input.openNow,
+    priceLevels: input.priceLevels,
+    minRating: input.minRating,
+    venueCapable: input.venueCapable,
+    hasMedia: input.hasMedia,
+    sort: input.sort,
+    cursor: input.cursor,
+    limit: input.limit,
+  });
+}
+
+/** `GET /search/filters` — the panel the filter sheet is built from. */
+export async function searchFilters(entityType?: string): Promise<SearchFilterPanel> {
+  return api(
+    { path: `/search/filters${query({ entityType })}` },
+    SearchFilterPanelSchema.loose(),
+  );
+}
+
+/* ---------------------------------------------------------------- taxonomy */
+
+/**
+ * `GET /taxonomy/categories`.
+ *
+ * Answers with a bare array rather than `{ items }` — the one endpoint in this
+ * module that does, and worth naming so the next reader does not "fix" it.
+ */
+export async function categories(): Promise<readonly Category[]> {
+  return api({ path: '/taxonomy/categories' }, z.array(CategorySchema.loose()));
+}
+
+/* ---------------------------------------------------------------- business */
+
+/**
+ * `GET /businesses/:idOrSlug` — `BIZ-5`.
+ *
+ * Takes a slug or a uuid, because a deep link carries a slug
+ * (`https://jeiger.app/biz/nori-ramen`) and a search result carries an id.
+ */
+export async function business(idOrSlug: string): Promise<Business> {
+  return api(
+    { path: `/businesses/${encodeURIComponent(idOrSlug)}` },
+    BusinessSchema.loose(),
+  );
+}
+
+/**
+ * `BIZ-6`'s open/closed state, resolved server-side.
+ *
+ * The state travels as a field rather than being computed on the phone, and
+ * that is the whole point: "open now" depends on the listing's timezone, its
+ * dated overrides and its approved closures, and a client computing it from a
+ * weekly grid would be wrong for anyone travelling — which, on a local
+ * discovery app, is most of the people looking.
+ *
+ * Loosely typed deliberately: `ScheduleResponse` in `apps/api` declares four of
+ * its fields as `unknown`, because the shapes belong to `business-hours.ts` and
+ * Swagger cannot express them. A stricter shape here would be a third opinion
+ * about a contract that already has two.
+ */
+export const ScheduleSchema = z
+  .object({
+    timezone: z.string().nullable(),
+    openState: z.object({ state: z.string() }).loose().nullable(),
+  })
+  .loose();
+export type Schedule = z.infer<typeof ScheduleSchema>;
+
+export async function businessHours(idOrSlug: string): Promise<Schedule> {
+  return api({ path: `/businesses/${encodeURIComponent(idOrSlug)}/hours` }, ScheduleSchema);
+}
+
+/* ---------------------------------------------------------------- products */
+
+/** `GET /products/search` — the products on a business page, and the search tab. */
+export async function productSearch(input: {
+  readonly businessId?: string;
+  readonly q?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+}) {
+  return api(
+    { path: `/products/search${query({ ...input })}` },
+    z.object({ items: z.array(ProductSummarySchema.loose()), hasMore: z.boolean() }).loose(),
+  );
+}
+
+/** `GET /products/:productId` — the product sheet a card opens. */
+export async function product(productId: string): Promise<Product> {
+  return api({ path: `/products/${productId}` }, ProductSchema.loose());
+}
+
+/**
+ * `GET /businesses/venues` — venue-capable listings (`BIZ-5`, and P44's venue
+ * binding).
+ *
+ * Here rather than in a Phase-2 module because searching *for* a venue is a
+ * Phase-1 discovery surface: `TASK-033`'s acceptance criterion is that a
+ * venue-capable product appears in venue search, and the phone has to be able to
+ * show it.
+ */
+export async function venues(input: { readonly q?: string; readonly categoryId?: string }) {
+  return api(
+    { path: `/businesses/venues${query({ ...input })}` },
+    listOf(BusinessSchema.loose()),
+  );
+}
+
+/* ---------------------------------------------------------------- catalogs */
+
+/**
+ * `GET /taxonomy/catalogs/:catalog` — the content catalogues (`TAX-4`).
+ *
+ * A profile field whose `options` are `{ source: 'catalog' }` points at one of
+ * these by name rather than by a join, because the taxonomy module owns
+ * `catalog_items` and `profile` never reads that table. So the *client* is what
+ * resolves the reference: one fetch per catalogue, shared by every field that
+ * names it.
+ *
+ * Only the four fields an option control needs. A catalogue row also carries a
+ * description, a locale and a metadata blob, and a picker that read them would
+ * be re-implementing the admin console.
+ */
+export const CatalogOptionSchema = z
+  .object({ key: z.string(), label: z.string(), position: z.number(), status: z.string() })
+  .loose();
+export type CatalogOption = z.infer<typeof CatalogOptionSchema>;
+
+export async function catalogOptions(catalog: string): Promise<readonly CatalogOption[]> {
+  const items = await api(
+    { path: `/taxonomy/catalogs/${encodeURIComponent(catalog)}` },
+    z.array(CatalogOptionSchema),
+  );
+
+  // Disabled rows stay in the table so existing answers keep their label, and
+  // are not offered as new choices. Sorting here rather than trusting the
+  // endpoint's order is one line against a picker in an arbitrary order.
+  return items
+    .filter((item) => item.status === 'active')
+    .toSorted((left, right) => left.position - right.position);
+}

@@ -1,0 +1,177 @@
+/**
+ * The masonry home feed and the card actions (`HOME-1`…`HOME-4`, `HOME-7`).
+ *
+ * One request gets a whole home screen: the cards, the column ladder an
+ * administrator configured, this caller's action availability and any CMS
+ * bands. `MasonryPageSchema`'s own header explains why they travel together,
+ * and `apps/web`'s `lib/server/feed.ts` makes the same call.
+ *
+ * ## A 403 here is not an error
+ *
+ * `masonry_home_v2` ships **off**, like every flag, and `GET /feed/masonry`
+ * answers `403 { reason: 'flag' }` when it is. So this resolves to
+ * {@link FEED_DISABLED} and the screen renders its pre-masonry content — an
+ * error state because a rollout flag has not been turned on yet would be the
+ * worst reading of `FLAG-1`.
+ *
+ * Every other failure resolves the same way, for the reason the web app gives:
+ * a home screen that cannot reach the feed service should still be a home
+ * screen.
+ */
+
+import {
+  EventDraftSchema,
+  EventDraftWriteSchema,
+  MasonryPageSchema,
+  ProductActionSchema,
+  ProductStatsSchema,
+  gateOutcome,
+  type Decision,
+  type EventDraft,
+  type EventDraftWrite,
+  type FeedProduct,
+  type GateOutcome,
+  type MasonryCard,
+  type MasonryPage,
+  type ProductAction,
+  type ProductCardAction,
+} from '@jeiger/contracts';
+
+import { ApiError, api, query } from './client';
+
+/** The feed is switched off for this caller. Not a failure — see the header. */
+export const FEED_DISABLED = 'disabled' as const;
+
+export type FeedResult = MasonryPage | typeof FEED_DISABLED;
+
+export interface FeedRequest {
+  readonly cursor?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly categoryId?: string | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/** One screenful of `HOME-1`, or `FEED_DISABLED`. */
+export async function masonryPage(request: FeedRequest = {}): Promise<FeedResult> {
+  try {
+    return await api(
+      {
+        path: `/feed/masonry${query({
+          cursor: request.cursor,
+          limit: request.limit,
+          categoryId: request.categoryId,
+        })}`,
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
+      },
+      MasonryPageSchema,
+    );
+  } catch (error) {
+    // The flag case is named explicitly so the reason is visible in review;
+    // every other failure resolves the same way on purpose.
+    if (error instanceof ApiError && error.denyReason === 'flag') return FEED_DISABLED;
+    return FEED_DISABLED;
+  }
+}
+
+/**
+ * Record a card action — `HOME-3`.
+ *
+ * `POST /products/:id/actions` performs the effect as well as the count: a
+ * `wishlist` creates the collection entry and a `rate` creates the review, so
+ * the screen does not make three calls and cannot get half of it done.
+ */
+export async function recordProductAction(
+  productId: string,
+  action: ProductAction,
+): Promise<void> {
+  // Validated before it is sent: the `rate`/`rating` pairing is a refinement
+  // the shared schema enforces in both directions, and a `like` carrying a
+  // number is a client that has confused two actions.
+  const body = ProductActionSchema.parse(action);
+  await api({ method: 'POST', path: `/products/${productId}/actions`, body }, ProductStatsSchema);
+}
+
+/**
+ * `HOME-4`: a card's Create Event opens a pre-filled draft.
+ *
+ * The draft is created server-side rather than assembled on the phone, because
+ * PDD §7 step 5 decides what carries over — the venue, the theme, the estimated
+ * cost — and a client that guessed would produce a different draft from the web
+ * app's for the same product.
+ */
+export async function createEventDraft(input: EventDraftWrite): Promise<EventDraft> {
+  // The write shape is `.strict()`, so a field this app invented is refused
+  // here rather than by the API — which is the difference between a compile
+  // error and a 400 nobody sees.
+  const body = EventDraftWriteSchema.parse(input);
+  return api({ method: 'POST', path: '/events/drafts', body }, EventDraftSchema);
+}
+
+/**
+ * `MasonryCard` → the presentational `FeedProduct` the design system renders.
+ *
+ * Two shapes for one product, and neither is wrong: the card the API sends
+ * carries the ids an action posts to, and `packages/ui-native`'s `ProductCard`
+ * takes only what it draws. The conversion is here rather than in the component
+ * because picking an image *rung* is a decision about this device's screen, not
+ * about the card.
+ */
+export function toFeedProduct(card: MasonryCard, columnWidth: number): FeedProduct {
+  const imageUrl = pickVariant(card, columnWidth);
+
+  return {
+    id: card.productId,
+    name: card.name,
+    business: card.businessName,
+    // `null` means no price is set. The card renders `0` as "—" rather than as
+    // free; inventing a price here would be worse than either.
+    priceMinor: card.priceMinor ?? 0,
+    currency: card.currency,
+    aspect: card.image.aspect,
+    featured: card.featured,
+    ...(imageUrl === undefined ? {} : { imageUrl }),
+  };
+}
+
+/**
+ * The narrowest variant at least as wide as the column.
+ *
+ * `variants` is ascending by width and the ladder clamps rather than upscales,
+ * so the last entry is the widest that exists. Choosing by *rendered* width
+ * rather than always taking the largest is the difference between a feed that
+ * scrolls on a mid-range phone and one that does not — a masonry screenful is
+ * a dozen images at once.
+ */
+export function pickVariant(card: MasonryCard, columnWidth: number): string | undefined {
+  const wide = card.image.variants.find((variant) => variant.width >= columnWidth);
+  return (wide ?? card.image.variants.at(-1))?.url;
+}
+
+/** `MasonryPage.actions` → the outcome map a card takes. */
+export function cardAvailability(
+  actions: Partial<Record<ProductCardAction, Decision>>,
+): Partial<Record<ProductCardAction, GateOutcome>> {
+  const availability: Partial<Record<ProductCardAction, GateOutcome>> = {};
+  for (const [action, decision] of Object.entries(actions) as [ProductCardAction, Decision][]) {
+    availability[action] = gateOutcome(decision);
+  }
+  return availability;
+}
+
+/**
+ * What a signed-out visitor gets.
+ *
+ * Not a duplicate of the `can()` pipeline — an anonymous caller resolves every
+ * gated key to denied there too. This is what the screen uses when there is no
+ * session to ask about, so a logged-out feed makes no entitlement call before
+ * it can render. `open`, `share` and `visit` stay: a directory a visitor cannot
+ * share is not a directory.
+ */
+export const SIGNED_OUT_AVAILABILITY: Partial<Record<ProductCardAction, GateOutcome>> = {
+  like: 'hide',
+  wishlist: 'hide',
+  rate: 'hide',
+  gift: 'hide',
+  'create-meetup-event': 'hide',
+  'create-date-event': 'hide',
+};
