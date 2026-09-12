@@ -1,0 +1,492 @@
+# Default-deny everywhere, with named exceptions — CLAUDE.md: "NetworkPolicies
+# (only api/worker/game pods reach data stores)".
+#
+# Everything here selects on labels, never on an address or an image name:
+#
+#   namespaces   jeiger.app/env: prod|staging     pairs an app namespace with
+#                jeiger.app/tier: app|data        its own data namespace
+#   pods         jeiger.app/data-client: "true"   api-core, api-worker,
+#                                                 notification-worker, indexer,
+#                                                 colyseus — set by P38's charts
+#                jeiger.app/public: "true"        the three web surfaces,
+#                                                 api-core, colyseus
+#                jeiger.app/egress-internet: "true"
+#                                                 a pod that genuinely must call
+#                                                 out from a data namespace —
+#                                                 P37's backup job, and nothing
+#                                                 else
+#
+# Pairing by label rather than by name is what stops a prod pod reaching
+# staging-data: the selector is "the data namespace with *my* env", so there is
+# no rule in which to get the cross-environment case wrong.
+#
+# Two things worth knowing before editing any of this:
+#
+#  1. Within one from/to entry, namespaceSelector AND podSelector are an
+#     intersection. As two separate list entries they are a union. The
+#     difference between "api pods in the matching environment" and "any pod
+#     there, or any api pod anywhere" is one dash.
+#  2. Rules are additive and there is no deny rule. Narrowing an allow is the
+#     only way to restrict anything; adding a policy can never take access away.
+#
+# The default namespace is deliberately left with no policy at all. That is what
+# the acceptance test uses: an unlabelled pod in an unmanaged namespace, refused
+# by the data namespace's own default-deny rather than by anything about itself.
+---
+# ---------------------------------------------------------------------------
+# prod / staging — the application namespaces
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: prod
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# DNS first, and as its own policy: a default-deny egress without this breaks
+# every name lookup in the namespace, and the symptom — timeouts on unrelated
+# services — points nowhere near the firewall.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: prod
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: prod
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# The only way in from outside the cluster, and only to the surfaces meant to be
+# reachable. A worker or the indexer carries no public label, so no Ingress
+# resource pointing at one could ever serve traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-ingress-controller
+  namespace: prod
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/public: 'true'
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/tier: ingress
+---
+# CLAUDE.md's rule, as a rule: api-core, api-worker, notification-worker,
+# indexer and colyseus carry data-client, and nothing else in the namespace can
+# open a socket into the data namespace at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-data
+  namespace: prod
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/data-client: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: prod
+              jeiger.app/tier: data
+---
+# Outbound to the internet, minus every private range — so a compromised pod
+# cannot sweep the Contabo private network it shares with the data stores, or
+# reach a cloud metadata endpoint. The cluster's own pod (10.42/16) and service
+# (10.43/16) CIDRs fall inside the 10/8 exception; in-cluster traffic is granted
+# by the DNS and intra-namespace policies above instead, which is the point —
+# each path is allowed by the rule that names it.
+#
+# Ports: 443 and 80 for Stripe, the OIDC providers, the AI providers and the
+# object store; 587 and 465 because the notification module's provider order may
+# resolve to an SMTP submission provider.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-internet
+  namespace: prod
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 587
+        - protocol: TCP
+          port: 465
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: staging
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: staging
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: staging
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-ingress-controller
+  namespace: staging
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/public: 'true'
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/tier: ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-data
+  namespace: staging
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/data-client: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: staging
+              jeiger.app/tier: data
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-internet
+  namespace: staging
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 587
+        - protocol: TCP
+          port: 465
+---
+# ---------------------------------------------------------------------------
+# prod-data / staging-data — PostgreSQL, Cassandra, Redis, OpenSearch (P37)
+# ---------------------------------------------------------------------------
+# Denied in both directions. A database has nowhere to go: it answers queries
+# and replicates to its own peers. This is what makes "no data store is ever
+# internet-exposed" a property of the cluster rather than a habit — together
+# with services.loadbalancers "0" and services.nodeports "0" in 10-quotas.yaml,
+# which closes the path a NetworkPolicy cannot see.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: prod-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: prod-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Cassandra gossip, Redis sentinel, PostgreSQL streaming replication and the
+# OpenSearch transport layer are all store-to-store inside this namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: prod-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# The one way in. namespaceSelector and podSelector are in the *same* entry, so
+# this is "data-client pods in the app namespace of my own environment" — not
+# "any pod there, or any data-client anywhere".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-app-data-clients
+  namespace: prod-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: prod
+              jeiger.app/tier: app
+          podSelector:
+            matchLabels:
+              jeiger.app/data-client: 'true'
+---
+# P37's backup CronJob runs in this namespace and has to reach the object store,
+# so it opts in by label. The stores themselves never carry it, which is the
+# difference between one job that can call out and four databases that can.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-internet-optin
+  namespace: prod-data
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/egress-internet: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: staging-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: staging-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: staging-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-app-data-clients
+  namespace: staging-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/env: staging
+              jeiger.app/tier: app
+          podSelector:
+            matchLabels:
+              jeiger.app/data-client: 'true'
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-internet-optin
+  namespace: staging-data
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/egress-internet: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: 443

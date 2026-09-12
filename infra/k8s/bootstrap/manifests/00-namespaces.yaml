@@ -1,0 +1,132 @@
+# The five namespaces the platform runs in, and the labels every other manifest
+# selects on. Applied before anything else: a namespace created later by
+# `helm --create-namespace` arrives with no Pod Security labels, and admission
+# labels are not retroactive — the pods already running stay running.
+#
+# PDD §16 names `prod` and `staging`. The two `*-data` namespaces are this
+# task's addition: CLAUDE.md requires that "only api/worker/game pods reach data
+# stores", and a NetworkPolicy can only express that cheaply if the stores are
+# somewhere with its own default-deny. PRD §12 carries the question.
+#
+# Labels, and what reads them:
+#   jeiger.app/env    prod | staging  — pairs an app namespace with its data
+#                                       namespace in 20-network-policies.yaml
+#   jeiger.app/tier   app | data | ingress | platform
+#   pod-security.*    Pod Security Standards, pinned to the cluster minor so a
+#                     k3s upgrade cannot retighten admission under a running
+#                     workload. `warn` and `audit` normally sit at the same level
+#                     as `enforce`, so a manifest that would be rejected says so
+#                     at apply time rather than at scheduling time. Every
+#                     namespace enforces `restricted` except `nginx-ingress`,
+#                     which cannot — the comment on it explains why, and sets
+#                     `audit`/`warn` below `enforce` so the deviation stays
+#                     visible rather than being forgotten.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+  labels:
+    jeiger.app/env: prod
+    jeiger.app/tier: app
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+  labels:
+    jeiger.app/env: staging
+    jeiger.app/tier: app
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+# PostgreSQL + PostGIS, Cassandra, Redis (sentinel) and OpenSearch land here in
+# P37. Nothing in these two namespaces is ever reachable from outside the
+# cluster, and 20-network-policies.yaml is what enforces that rather than a
+# promise about Service types.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod-data
+  labels:
+    jeiger.app/env: prod
+    jeiger.app/tier: data
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging-data
+  labels:
+    jeiger.app/env: staging
+    jeiger.app/tier: data
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+# The ingress controller serves both environments from one install, so it has its
+# own namespace rather than living in either.
+#
+# This is the ONE namespace that does not enforce `restricted`, and the reason is
+# a limitation of Pod Security Standards rather than a property of the workload.
+# The controller binds the nodes' :80/:443 with hostPorts — on a VPS fleet with
+# no cloud load balancer, that is how the client's real IP reaches NGINX, and the
+# platform needs it: the per-IP throttle buckets and auth.otp_max_per_ip_per_hour
+# are security controls that collapse into one shared bucket if every request
+# appears to come from a node address, and that one fails *closed*.
+#
+# hostPort is rejected at `baseline` as well as at `restricted` — measured, not
+# assumed; see the transcript in evidence/pss-hostport.txt — and PSS cannot exempt
+# a single control, so the only level that admits the pod is `privileged`.
+#
+# What keeps that honest is two things. The pod spec in
+# values/nginx-ingress.values.yaml is restricted-compliant in every other respect:
+# non-root, no privilege escalation, a read-only root filesystem, the
+# RuntimeDefault seccomp profile, and every capability dropped except
+# NET_BIND_SERVICE — which is the one capability `restricted` itself permits
+# adding back. And `audit`/`warn` stay at
+# `baseline`, so the deviation keeps reporting itself — the expected output is
+# exactly one warning, naming hostPorts 80 and 443. A second warning is a
+# regression somebody introduced, and it shows up at apply time.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nginx-ingress
+  labels:
+    jeiger.app/tier: ingress
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: baseline
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    jeiger.app/tier: platform
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
