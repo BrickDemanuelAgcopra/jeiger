@@ -27,6 +27,21 @@ await access(join(standalone, 'server.js')).catch(() => {
   );
 });
 
+/*
+ * `public/` must exist, exactly as the Dockerfile requires it to — a `COPY` of
+ * a missing directory fails the image build. Checking it here turns what is
+ * otherwise a bare `ENOENT` from `cp` into the sentence that says why: git does
+ * not keep an empty directory, so an app whose `public/` holds nothing tracked
+ * builds on the machine that created it and nowhere else.
+ */
+await access(join(appRoot, 'public')).catch(() => {
+  throw new Error(
+    `No public/ directory at ${appRoot}. It must exist and hold at least one tracked file — ` +
+      'infra/docker/web.Dockerfile copies it as its own layer, and a COPY of a missing ' +
+      'directory fails the build.',
+  );
+});
+
 // The two the tracer leaves out, in the same places the Dockerfile puts them.
 await cp(join(appRoot, '.next/static'), join(standalone, '.next/static'), { recursive: true });
 await cp(join(appRoot, 'public'), join(standalone, 'public'), { recursive: true });
