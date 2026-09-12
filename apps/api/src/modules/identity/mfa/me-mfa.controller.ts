@@ -46,7 +46,7 @@ import {
 import { IsUUID } from 'class-validator';
 import type { RegistrationResponseJSON } from '@simplewebauthn/server';
 
-import { AuthThrottle } from '../../../security/throttle-buckets.js';
+import { AuthThrottle, DefaultThrottle } from '../../../security/throttle-buckets.js';
 import { rethrowAsHttp } from '../auth-error.mapper.js';
 import { CurrentUser } from '../current-user.decorator.js';
 import {
@@ -86,6 +86,16 @@ export class MeMfaController {
   ) {}
 
   @Get()
+  /*
+   * Back on the ordinary bucket. This controller is `@AuthThrottle()` because
+   * its *writes* are credential operations — enrolling a TOTP secret,
+   * registering a passkey, spending a recovery code — and 20 a minute is right
+   * for those. This one is a read of what the account already has, and a client
+   * that checks it before rendering a gated surface makes it on every page view:
+   * the Super Admin console (P31) does exactly that, and at the auth limit a few
+   * navigations answered 429, which the console correctly failed closed on.
+   */
+  @DefaultThrottle()
   @ApiOperation({
     summary: 'What this account has enrolled, and what it is required to have (AUTH-4).',
   })

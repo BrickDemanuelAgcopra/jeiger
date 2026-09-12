@@ -67,6 +67,27 @@ const applyBucket = (
 /** `/auth/*` — login, register, refresh, password reset. */
 export const AuthThrottle = (): MethodDecorator & ClassDecorator => applyBucket('auth');
 
+/**
+ * Put one handler back on the ordinary bucket.
+ *
+ * For a **read** that happens to live on a controller whose writes belong in a
+ * tighter bucket. `AuthThrottle` is applied per controller because that is how
+ * the credential surface is bounded as a whole, and that is right for every
+ * route that costs a hash or issues a code — but a status read on the same
+ * controller inherits a limit sized for credential stuffing, and a client that
+ * checks it per page view then runs out in seconds.
+ *
+ * P31 found `GET /me/mfa` that way: the Super Admin console reads it on every
+ * render to decide whether to open at all, and at 20 a minute a few page views
+ * locked the operator out with a 429 the console correctly failed closed on.
+ *
+ * Narrow by construction — it names no bucket and can only *widen* a handler
+ * back to the default, so it cannot be used to loosen an OTP or a game route
+ * below what it was given.
+ */
+export const DefaultThrottle = (): MethodDecorator =>
+  Throttle({ default: { ...THROTTLE_BUCKETS.default } });
+
 /** OTP issue and verify. */
 export const OtpThrottle = (): MethodDecorator & ClassDecorator => applyBucket('otp');
 

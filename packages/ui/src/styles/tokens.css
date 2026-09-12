@@ -24,22 +24,41 @@
  * The imported system's reset. Deliberately minimal: Tailwind Preflight has
  * already normalised almost everything, and these are the JEIGER-specific
  * defaults on top of it.
+ *
+ * ## `@layer base`, and it is not decoration
+ *
+ * These were unlayered, and **unlayered CSS beats every cascade layer** whatever
+ * the specificity — so a bare `a { text-decoration: none }` silently won against
+ * Tailwind's `.underline`, which lives in `@layer utilities`. The consequence
+ * was that `hover:underline` on a link had never worked anywhere in this
+ * platform, and neither had a colour utility on an `<a>`: `a { color: … }` beat
+ * `text-foreground` for the same reason.
+ *
+ * P31 found it the only way something like this gets found — axe reporting
+ * `link-in-text-block` on a link that had `underline` in its class list and no
+ * underline on screen.
+ *
+ * Putting them in `@layer base` restores the order the rest of the system
+ * assumes: Preflight, then these, then utilities, and a utility on an element
+ * does what it says.
  */
-body {
-  background: var(--color-canvas);
-  color: var(--color-foreground);
-  font: var(--font-weight-regular) var(--text-md) / var(--leading-normal) var(--font-body);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
+@layer base {
+  body {
+    background: var(--color-canvas);
+    color: var(--color-foreground);
+    font: var(--font-weight-regular) var(--text-md) / var(--leading-normal) var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-a {
-  color: var(--color-link);
-  text-decoration: none;
-}
+  a {
+    color: var(--color-link);
+    text-decoration: none;
+  }
 
-a:hover {
-  color: var(--color-link-hover);
+  a:hover {
+    color: var(--color-link-hover);
+  }
 }
 
 /* --- Masonry --------------------------------------------------------------

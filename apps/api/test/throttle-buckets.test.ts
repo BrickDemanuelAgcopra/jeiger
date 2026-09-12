@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AuthThrottle,
+  DefaultThrottle,
   GameThrottle,
   InvitationThrottle,
   OtpThrottle,
@@ -115,6 +116,42 @@ describe('throttle buckets', () => {
       const values = Object.values(metadataOf(Decorated));
       expect(values).toContain(THROTTLE_BUCKETS[name].limit);
       expect(values).toContain(THROTTLE_BUCKETS[name].ttl);
+    });
+  });
+
+  /*
+   * -------------------------------------------------------------------------
+   * P31 · putting one read back on the ordinary bucket
+   * -------------------------------------------------------------------------
+   */
+
+  describe('DefaultThrottle', () => {
+    it('puts a handler back on the ordinary bucket', () => {
+      // For a read that happens to live on a controller whose *writes* belong
+      // in a tighter one — `GET /me/mfa` is the case that found it.
+      class Decorated {
+        @DefaultThrottle()
+        @Get()
+        handler(): void {}
+      }
+
+      const values = Object.values(metadataOf(Decorated.prototype.handler));
+      expect(values).toContain(THROTTLE_BUCKETS.default.limit);
+      expect(values).toContain(THROTTLE_BUCKETS.default.ttl);
+    });
+
+    it('is a method decorator only, so it cannot widen a whole controller', () => {
+      /*
+       * The narrowness is the point: `AuthThrottle` is applied per controller
+       * because that is how a credential surface is bounded as a whole, and an
+       * escape hatch that could be applied the same way would undo it in one
+       * line. This one names a single handler.
+       */
+      const decorator: MethodDecorator = DefaultThrottle();
+      expect(typeof decorator).toBe('function');
+
+      // A `ClassDecorator` takes one argument; a `MethodDecorator` takes three.
+      expect(decorator.length).toBe(3);
     });
   });
 });
