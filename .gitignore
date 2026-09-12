@@ -56,3 +56,8 @@ pnpm-debug.log*
 # Local tooling
 .eslintcache
 .oxlintcache
+
+# Cluster credentials and rendered manifests from infra/k8s/bootstrap.
+# A kubeconfig is a credential; a rendered ClusterIssuer can carry a DNS token.
+infra/k8s/bootstrap/local/.kubeconfig
+infra/k8s/bootstrap/.rendered/
