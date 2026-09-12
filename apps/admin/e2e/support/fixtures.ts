@@ -124,7 +124,20 @@ export async function databaseIsLocal(): Promise<boolean> {
   }
 }
 
-/** A fresh identity. Unique per call, because a second registration fails. */
+/**
+ * A fresh identity. Unique per call, because a second registration fails — and
+ * because the **display name is how every seeder finds the row it just made**.
+ *
+ * An account's address is stored encrypted with a keyed blind index, so a
+ * fixture cannot look one up by email without the HKDF subkey it has no
+ * business reading. The display name is the only handle, which makes its
+ * uniqueness load-bearing rather than cosmetic: two accounts sharing one in a
+ * single run means a seeder silently returns the *other* account's id, and
+ * everything downstream is then asserted against the wrong person. P32 lost an
+ * evening to exactly that — `unique.slice(0, 6)` is the first six characters of
+ * a base-36 millisecond clock, which only changes every 1 296 ms, so two
+ * accounts seeded in the same second collided.
+ */
 export function freshAccount(prefix: string): {
   email: string;
   password: string;
@@ -139,7 +152,8 @@ export function freshAccount(prefix: string): {
     // Long and mixed, so it satisfies any `security.password_min_length` a
     // deployment has set without this fixture knowing the number.
     password: `Jeiger-P31-${unique}-Aa1!`,
-    displayName: `${prefix} ${unique.slice(0, 6)}`,
+    // The whole of `unique`, not a prefix of it: see above.
+    displayName: `${prefix} ${unique}`,
   };
 }
 
@@ -176,12 +190,7 @@ export async function seedStaff(options: {
   const client = await connect();
   let userId: string;
   try {
-    const found = await client.query<{ id: string }>(
-      `SELECT id FROM users WHERE display_name = $1 LIMIT 1`,
-      [account.displayName],
-    );
-    userId = found.rows[0]?.id ?? '';
-    if (userId.length === 0) throw new Error(`No account with display name ${account.displayName}`);
+    userId = await onlyAccountNamed(client, account.displayName);
 
     /*
      * Verified, because `POST /auth/login` refuses an unverified account and
@@ -282,6 +291,345 @@ export async function cleanUpAccounts(prefix: string): Promise<void> {
   }
 }
 
+/* -------------------------------------------------------- P32 · seeding */
+
+/**
+ * A consumer account, registered and verified, with no internal role.
+ *
+ * The submission and entitlement specs both need somebody who is *not* staff: a
+ * submission has a submitter and a subscription has a subscriber, and using the
+ * operator's own account for either would prove less than it appears to — a
+ * Super Admin resolves `can()` differently from everybody else.
+ */
+export async function seedConsumer(prefix: string): Promise<StaffAccount> {
+  const account = freshAccount(prefix);
+
+  const response = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: account.email,
+      password: account.password,
+      displayName: account.displayName,
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`Could not register ${account.email}: ${response.status}`);
+
+  const client = await connect();
+  let userId: string;
+  try {
+    userId = await onlyAccountNamed(client, account.displayName);
+    await client.query(`UPDATE users SET email_verified_at = now() WHERE id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+
+  return { ...account, userId, role: 'consumer' };
+}
+
+/**
+ * One access token per account, per run.
+ *
+ * `POST /auth/login` is in the `auth` throttle bucket — twenty a minute per
+ * address — and each attempt costs an Argon2id hash. A `canFor` inside an
+ * `expect.poll` signs in on every retry, which trips that bucket within a few
+ * seconds and fails the spec with a 429 that looks like a broken login.
+ *
+ * Caching is safe as well as necessary: an access token carries identity and
+ * deliberately nothing that goes stale — roles, entitlements and flags are all
+ * re-resolved per request — so a token taken before a matrix change answers the
+ * new matrix.
+ */
+const tokens = new Map<string, string>();
+
+/** An access token for an account, through the real login route. */
+export async function accessTokenFor(account: StaffAccount): Promise<string> {
+  const cached = tokens.get(account.email);
+  if (cached !== undefined) return cached;
+
+  const response = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: account.email, password: account.password }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) throw new Error(`Could not sign ${account.email} in: ${response.status}`);
+
+  const payload = (await response.json()) as { tokens?: { accessToken?: string } };
+  const token = payload.tokens?.accessToken;
+  if (token === undefined) throw new Error('Login answered no access token.');
+
+  tokens.set(account.email, token);
+  return token;
+}
+
+/** A category, so a spec has something to file a business under. */
+export async function seedCategory(slug: string): Promise<{ id: string }> {
+  const client = await connect();
+  try {
+    /*
+     * No `ON CONFLICT`: the unique key is `(kind, parent_id, slug)` with
+     * `NULLS NOT DISTINCT`, which an `ON CONFLICT (slug)` would not match — and
+     * every slug this fixture is given carries a per-run suffix, so a collision
+     * is a bug worth failing on rather than a race to absorb.
+     */
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO categories (kind, parent_id, name, slug, status)
+       VALUES ('business', NULL, $1, $1, 'active')
+       RETURNING id`,
+      [slug],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error(`Could not seed category ${slug}`);
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * An `add` submission, waiting in feature map §8's queue.
+ *
+ * Submitted through the real route, because the duplicate engine runs at intake
+ * and a row inserted by SQL would skip it — which is exactly the behaviour the
+ * detail screen is about. The contact address is then marked verified by SQL:
+ * proving it means redeeming a link out of `notification_log`, two systems away
+ * from what this spec asserts, and the API refuses to approve an unverified
+ * `add`.
+ */
+export async function seedAddSubmission(options: {
+  readonly submitter: StaffAccount;
+  readonly name: string;
+  readonly categoryId: string;
+}): Promise<{ id: string }> {
+  const token = await accessTokenFor(options.submitter);
+
+  const response = await fetch(`${API_BASE}/businesses/submissions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      /*
+       * `@RequiresIdempotencyKey()` makes this mandatory, and rightly: a
+       * submission is an invitation-shaped write, and a retried one that
+       * created a second listing would be a duplicate the engine never saw.
+       * Unique per call, because this fixture is asserting a *new* submission
+       * each run rather than exercising the replay path — and letters, digits,
+       * `_`, `-`, `.` and `:` only, which is why the listing's name (it has a
+       * space in it) is not part of the key.
+       */
+      'Idempotency-Key': `p32-submission-${Date.now().toString(36)}`,
+    },
+    body: JSON.stringify({
+      kind: 'add',
+      payload: {
+        kind: 'add',
+        name: options.name,
+        categoryIds: [options.categoryId],
+        address: { line1: '1 High Street', country: 'GB' },
+        coordinates: { latitude: 51.5265, longitude: -0.0785 },
+        contactEmail: options.submitter.email,
+      },
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Could not submit ${options.name}: ${response.status} ${detail}`);
+  }
+
+  const submission = (await response.json()) as { id: string };
+
+  const client = await connect();
+  try {
+    await client.query(`UPDATE business_submissions SET email_verified_at = now() WHERE id = $1`, [
+      submission.id,
+    ]);
+  } finally {
+    await client.end();
+  }
+
+  return submission;
+}
+
+/**
+ * A plan, and a live subscription to it for one account.
+ *
+ * By SQL rather than through `/admin/plans`, because the spec is about changing
+ * a matrix rather than about creating a plan — and because the entitlement
+ * cache has to be busted afterwards either way, which a fixture can do and a
+ * spec's own HTTP call cannot.
+ */
+export async function seedPlanWithSubscriber(options: {
+  readonly slug: string;
+  readonly userId: string;
+}): Promise<{ planId: string }> {
+  const client = await connect();
+  let planId: string;
+  try {
+    /*
+     * `plans_price_check` refuses an active plan with no price unless it is its
+     * audience's default, and `plans_interval_check` spells the intervals
+     * `weekly | monthly | annual | lifetime`. Both are database constraints, so
+     * a fixture that guessed either fails at insert rather than producing a
+     * plan the resolver ignores.
+     */
+    const plan = await client.query<{ id: string }>(
+      `INSERT INTO plans (slug, audience, name, interval, price_json, status)
+       VALUES ($1, 'consumer', $1, 'monthly', '{"amount":499,"currency":"GBP"}'::jsonb, 'active')
+       ON CONFLICT (slug) DO UPDATE SET status = 'active'
+       RETURNING id`,
+      [options.slug],
+    );
+    planId = plan.rows[0]?.id ?? '';
+    if (planId.length === 0) throw new Error(`Could not seed plan ${options.slug}`);
+
+    // `store` is one of web | apple | google | admin; a comped subscription is
+    // `admin`, which is also what `POST /admin/users/:id/subscriptions` writes.
+    await client.query(
+      `INSERT INTO user_subscriptions (user_id, plan_id, status, store)
+       VALUES ($1, $2, 'active', 'admin')`,
+      [options.userId, planId],
+    );
+  } finally {
+    await client.end();
+  }
+
+  await bustEntitlements(options.userId);
+  return { planId };
+}
+
+/**
+ * Drop an account's resolved-entitlement cache.
+ *
+ * `ENTITLEMENT_CACHE_PREFIX` in `apps/api` — restated here because this fixture
+ * cannot import a Nest module constant, and asserted in practice by the specs
+ * that read `/me/can` immediately after a write.
+ *
+ * `EntitlementMatrixService` caches the whole resolved matrix per account and
+ * its own `del` **is** the invalidation. A fixture that wrote rows and walked
+ * away would leave the spec's first `/me/can` answering from a snapshot taken
+ * before the subscription existed — a failure that passes on a re-run, which is
+ * the kind this suite must not have.
+ */
+export async function bustEntitlements(userId: string): Promise<void> {
+  await redisDel([`entitlement:v1:${userId}`]);
+}
+
+/* ------------------------------------------------------- P32 · reading back */
+
+/**
+ * What `GET /me/can` answers for one account, read *as* that account.
+ *
+ * The whole of the entitlements criterion: the console writes the matrix and
+ * this has to change. Reading it as the operator would prove nothing, because a
+ * Super Admin resolves differently.
+ */
+export async function canFor(
+  account: StaffAccount,
+  key: string,
+): Promise<{ allowed: boolean; reason?: string } | undefined> {
+  const token = await accessTokenFor(account);
+  const response = await fetch(`${API_BASE}/me/can?keys=${encodeURIComponent(key)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) return undefined;
+
+  const payload = (await response.json()) as {
+    decisions?: Record<string, { allowed: boolean; reason?: string }>;
+  };
+  return payload.decisions?.[key];
+}
+
+/**
+ * The slugs the **public** taxonomy route offers — a consumer's filter list.
+ *
+ * Unauthenticated on purpose: the criterion is that a category created in the
+ * console reaches the surface a visitor sees, and a read that carried a session
+ * would prove something narrower.
+ */
+export async function publicCategorySlugs(): Promise<readonly string[]> {
+  const response = await fetch(`${API_BASE}/taxonomy/categories`, {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) return [];
+
+  return flattenSlugs((await response.json()) as CategoryNode[]);
+}
+
+/** A category with its children, as the public route may answer it. */
+interface CategoryNode {
+  readonly slug: string;
+  readonly children?: readonly CategoryNode[];
+}
+
+/**
+ * Every slug in a tree, depth first.
+ *
+ * `GET /taxonomy/categories` answers a flat list or a tree depending on `?tree`,
+ * and a caller that only read the top level would miss a child category — which
+ * is most of them once the taxonomy is real.
+ */
+function flattenSlugs(rows: readonly CategoryNode[]): string[] {
+  return rows.flatMap((row) => [row.slug, ...flattenSlugs(row.children ?? [])]);
+}
+
+/** Whether the public business route answers for a slug — "the business is live". */
+export async function publicBusiness(idOrSlug: string): Promise<{
+  readonly status: number;
+  readonly name?: string;
+}> {
+  const response = await fetch(`${API_BASE}/businesses/${encodeURIComponent(idOrSlug)}`, {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) return { status: response.status };
+
+  const payload = (await response.json()) as { name?: string };
+  return { status: response.status, ...(payload.name === undefined ? {} : { name: payload.name }) };
+}
+
+/* ------------------------------------------------------- P32 · cleaning up */
+
+/** Remove the categories a run created, by slug prefix. */
+export async function cleanUpCategories(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM categories WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove the listings and submissions a run created, by name. */
+export async function cleanUpBusinesses(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM business_submissions WHERE payload_json->>'name' LIKE $1`, [
+      `${prefix}%`,
+    ]);
+    await client.query(`DELETE FROM businesses WHERE name LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove the plans and subscriptions a run created, by slug prefix. */
+export async function cleanUpPlans(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM user_subscriptions WHERE plan_id IN (SELECT id FROM plans WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM plans WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
 /* ----------------------------------------------------------------- Redis */
 
 /** Where the local stack's Redis is. The same default `apps/api/.env` carries. */
@@ -303,6 +651,28 @@ async function redisDel(keys: readonly string[]): Promise<void> {
   } finally {
     redis.disconnect();
   }
+}
+
+/**
+ * The one account with this display name, or a failure that says which it was.
+ *
+ * `LIMIT 1` was the old shape and it is the trap: with two matching rows it
+ * returns an arbitrary one, and the caller then seeds a subscription against an
+ * account that is not the one it will sign in as. Refusing both zero and two is
+ * what turns that into a message instead of an afternoon.
+ */
+async function onlyAccountNamed(client: Client, displayName: string): Promise<string> {
+  const found = await client.query<{ id: string }>(`SELECT id FROM users WHERE display_name = $1`, [
+    displayName,
+  ]);
+
+  if (found.rowCount === 1) return found.rows[0]?.id as string;
+  throw new Error(
+    found.rowCount === 0
+      ? `No account with display name "${displayName}" — did registration fail?`
+      : `${found.rowCount} accounts share the display name "${displayName}", so a seeder cannot ` +
+          'tell which one it just created. Clean up leftovers from an interrupted run.',
+  );
 }
 
 /* -------------------------------------------------------------- Postgres */
