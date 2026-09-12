@@ -1,14 +1,205 @@
-# @jeiger/mobile
+# `apps/mobile` — JEIGER for iOS and Android
 
-Consumer mobile app for iOS and Android (React Native / Expo).
+The consumer app: Expo SDK 57, Expo Router, TypeScript strict, Hermes. Screens are composed from
+[`packages/ui-native`](../../packages/ui-native); every request and response is validated against
+[`packages/contracts`](../../packages/contracts), the same schemas `apps/api` enforces.
 
-**Status:** placeholder. Scaffolded empty by **P01 · TASK-001** so the workspace graph installs and lints.
-**Implemented by:** **P34 · TASK-034** — see `docs/IMPLEMENTATION_PLAN.md`.
+Built by **P34 · TASK-034** (PRD `HOME-*`, `BIZ-5`/`BIZ-6`, `SRCH-1`, `PROF-*`, `COL-1`, `REV-1`,
+`SOC-1`, `INB-1`, `NOT-1`, `AUTH-1`/`-2`/`-4`/`-5`/`-6`/`-8`; PDD §2).
+
+---
 
 ## Scripts
 
-| Script                                   | What it does                                         |
-| ---------------------------------------- | ---------------------------------------------------- |
-| `pnpm --filter @jeiger/mobile lint`      | oxlint over `src` (ADR-008)                          |
-| `pnpm --filter @jeiger/mobile typecheck` | `tsc --noEmit` against `tsconfig.base.json`          |
-| `pnpm --filter @jeiger/mobile test`      | Placeholder — no tests until the implementing prompt |
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | `expo start` — Metro, with the dev client |
+| `pnpm build` | `expo export` for both platforms → `dist/`. **This is the bundlability gate**: it runs the real Metro graph and Hermes, and it is what catches a dependency the SDK cannot bundle |
+| `pnpm lint` | oxlint (`--deny-warnings`), then `check-native-rules.mjs`, then `check-sdk-pins.mjs` |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm test` | jest-expo — the logic the app is made of |
+| `pnpm test:e2e` | Detox. **Not currently runnable — see [Detox](#detox) below** |
+| `pnpm prebuild` | `expo prebuild --no-install`, to inspect the generated `android/` and `ios/` |
+
+`pnpm doctor` runs `expo-doctor`, which is **not installed** (it is an `npx`-only tool, and this repo
+pins its dependencies). Its one check that matters here — SDK version alignment — is a repo gate
+instead: `check-sdk-pins.mjs`, run by `pnpm lint`. `npx expo install --check` is the built-in
+equivalent and needs nothing added.
+
+---
+
+## The four rules this app is held to, and where each is enforced
+
+CLAUDE.md's mobile constraints are not comments. Each one has something that fails the build.
+
+| Rule | Enforced by |
+| --- | --- |
+| **Tokens and PII only in `expo-secure-store`, never `AsyncStorage`** | `.oxlintrc.json` forbids importing `@react-native-async-storage/async-storage` or any `*async-storage*` path, and forbids the `localStorage` global. `check-native-rules.mjs` adds what an import rule cannot see: AsyncStorage reached by *name*, and the fact that `src/lib/session/secure-store.ts` is the **only** file allowed to import the keychain |
+| **No plan or region conditionals in client code** | Gating is the `can()` decision from the API, rendered by `src/components/Gate.tsx` through `gateOutcome` from `@jeiger/contracts` — `allow` / `upgrade` / `hide`. No screen knows a plan name |
+| **No colour, font or spacing literal** | `check-native-rules.mjs` rule 4, the same rule `packages/ui-native` holds itself to (ADR-012). React Native has no compile step over styles, so `'#E7733A'` is as valid to the runtime as a token |
+| **Only `EXPO_PUBLIC_*` reaches the bundle** | `src/lib/env.ts` is the only file that may read `process.env` (`check-native-rules.mjs` rule 3) and it parses against `mobileEnvSchema`. A screen reading `process.env` directly gets `undefined` in a release build — Metro inlines only that prefix — which is the worst kind of failure, because it works in development |
+
+---
+
+## Versions are pinned to the SDK, not to the registry
+
+**This is the one place where CLAUDE.md's "always install the latest stable" does not apply**, and
+`check-sdk-pins.mjs` enforces the exception by comparing `package.json` — this app's *and*
+`packages/ui-native`'s — against `expo/bundledNativeModules.json`, the SDK's own compatibility
+matrix.
+
+The rule is not cosmetic. Both of these were real:
+
+- `react-native@0.87.1` was the registry's latest when this app was scaffolded; SDK 57 bundles
+  `0.86.3`. `@expo/metro-config` requires `react-native/rn-get-polyfills`, which 0.86 ships and 0.87
+  removed — so `expo export` died **after bundling 3,535 modules** with
+  `Cannot find module '…/rn-get-polyfills'`.
+- Worse, 0.87 replaced React Native's `AbortSignal` polyfill (`abort-controller@3.0.0`, which has the
+  instance side and no statics at all) with a real implementation, and added `static timeout` /
+  `static any` to its **types**. The API client's timeout was written as `AbortSignal.timeout(ms)` +
+  `AbortSignal.any([...])`: correct, standard, type-checked — and
+  `TypeError: AbortSignal.timeout is not a function` on the runtime that actually ships, on **every
+  request**. `src/lib/api/http.ts` hand-rolls the deadline and says why; `test/http-deadline.test.ts`
+  holds the regression and reproduces the exact `TypeError`.
+
+A newer React Native here is not "slightly ahead". It is a set of type declarations describing a
+different runtime. The pins move when Expo's do — on the SDK upgrade, and not before.
+
+**Two known, deliberate deviations** (`npx expo install --check` reports them):
+
+| Package | Pinned | SDK expects | Why |
+| --- | --- | --- | --- |
+| `jest` | `30.5.1` | `~29.7.0` | The monorepo's runner. `jest-expo@57.0.5` declares **no peer on `jest`**, so nothing conflicts; its own internals are `^29.2.1` and pnpm links them separately. 59 tests here and 309 in `packages/ui-native` pass, and no suite uses snapshots — `jest-snapshot` is the one jest-29 internal where a runner mismatch would show |
+| `typescript` | `7.0.2` | `~6.0.3` | Repo-wide. `tsc --noEmit` is clean |
+
+Downgrading either would split the toolchain across the workspace for a tool that does not ship in
+the app. Recorded under PRD §12.
+
+---
+
+## Deep links
+
+The Expo Router file tree **is** the deep-link space: `app/biz/[slug]/index.tsx` is
+`jeiger://biz/nori-ramen` and `https://jeiger.app/biz/nori-ramen`.
+
+- **Scheme:** `jeiger://` (`app.config.ts`, `scheme`).
+- **Universal links:** `https://jeiger.app/*` — iOS `associatedDomains: ['applinks:jeiger.app']`,
+  Android `intentFilters` with `autoVerify: true`.
+- **Resolution** goes through `src/lib/deep-links.ts`, which validates against
+  `DeepLinkTemplateSchema` from `@jeiger/contracts` and returns `null` for anything else. An `https`
+  link is accepted **only from our own origin**: without that check, a push carrying somebody else's
+  URL would be routed as though it were ours. `..` is refused separately, because an allow-list
+  cannot express traversal.
+
+Universal links do not work until the association files are hosted — `/.well-known/assetlinks.json`
+(Android) and `/.well-known/apple-app-site-association` (iOS), both on `jeiger.app`, both needing the
+real signing fingerprints. Neither exists yet; until they do, the Android `intentFilters` fall back
+to the app chooser and iOS opens Safari. Recorded under PRD §12.
+
+---
+
+## Certificate pinning
+
+`plugins/with-tls-pinning.js` is a local config plugin. It writes iOS
+`NSAppTransportSecurity.NSPinnedDomains` (`NSPinnedCAIdentities`, SPKI SHA-256) and Android
+`res/xml/network_security_config.xml` with a `<pin-set>`, plus the manifest attribute.
+
+```bash
+JEIGER_PROFILE=staging JEIGER_TLS_PINS="<spki-1>,<spki-2>" npx expo config --type introspect
+```
+
+- **Pins come from `JEIGER_TLS_PINS`** at build time — never committed. EAS supplies it as a build
+  secret.
+- **Staging and production only.** A development build talks to `http://localhost` over a Metro
+  tunnel with no certificate to pin; pinning there makes the app unable to load at all, which is how
+  pinning gets switched off wholesale and never switched back on.
+- **The plugin refuses fewer than two pins, and refuses a duplicate.** One pin is an app that bricks
+  itself on the next certificate rotation: every handshake fails, and the fix is a store release that
+  takes days to reach users. A duplicate satisfies a count and is not a backup.
+- **No `expiration`.** Android stops enforcing an expired pin-set — its own escape hatch against
+  bricking, and also a security control that silently lapses. The backup pin is the answer used
+  instead.
+- **`cleartextTrafficPermitted="false"`** on the same host: a pinned build that still accepted plain
+  HTTP has pinned nothing, because a downgrade skips TLS entirely.
+
+Getting the SPKI digest for a host:
+
+```bash
+openssl s_client -connect api.jeiger.app:443 -servername api.jeiger.app < /dev/null \
+  | openssl x509 -pubkey -noout \
+  | openssl pkey -pubin -outform der \
+  | openssl dgst -sha256 -binary | openssl enc -base64
+```
+
+Pin the **CA or intermediate** key, and always ship a backup. Pinning a leaf means a reissue bricks
+the app.
+
+---
+
+## EAS build profiles
+
+`eas.json` has three, each supplying its own `EXPO_PUBLIC_*` values and `JEIGER_PROFILE`:
+
+| Profile | Distribution | Android | Notes |
+| --- | --- | --- | --- |
+| `development` | internal | APK, dev client | `http://localhost:3001`; **no pinning** |
+| `staging` | internal | app bundle | `autoIncrement`; needs `JEIGER_TLS_PINS` |
+| `production` | store | app bundle | `autoIncrement`; needs `JEIGER_TLS_PINS` |
+
+`requireCommit: true` and `appVersionSource: 'remote'` — the build number comes from EAS, not from a
+file two branches can disagree about.
+
+R8/ProGuard is on for release builds via `expo-build-properties`
+(`enableMinifyInReleaseBuilds`, `enableShrinkResourcesInReleaseBuilds`) with `extraProguardRules`
+keeping the JSI, TurboModule and Expo-module entry points that are reached reflectively and would
+otherwise be stripped.
+
+`eas-cli` is **not** a dependency: it peers on TypeScript `^5` and this workspace is on 7, which
+`strict-peer-dependencies=true` refuses. Run it with `npx eas-cli@latest build --profile staging`.
+
+---
+
+## What is **not** verified here
+
+Stated plainly, because CLAUDE.md forbids marking a task done without executed proof — and these
+have none.
+
+### The EAS build
+
+**Unrun.** It needs an Expo account and a cloud builder, or a local Android SDK and Xcode; none is
+available in this environment. What *is* executed:
+
+- `expo export` for both platforms — the real Metro graph and Hermes bytecode. This is what fails
+  first when a dependency is wrong, and it is what caught the `rn-get-polyfills` breakage.
+- `expo config --type introspect` with `JEIGER_PROFILE=staging` — every config plugin applies, and
+  the pinned domains, the network-security-config attribute and `usesCleartextTraffic: false` all
+  appear in the resolved config.
+
+Neither proves that Gradle and Xcode link the native side. Recorded under PRD §12.
+
+### Detox
+
+**Unrun.** `e2e/journey.test.ts` is the acceptance journey (login → feed → like → collection),
+written against `testID`s only. Two things block executing it:
+
+1. It needs a built binary on a simulator — the same blocker as above.
+2. Detox's Android side needs an instrumentation runner registered in the generated `android/`
+   project, which needs a config plugin to survive `expo prebuild`. `@config-plugins/detox` is
+   published for `expo@^53`, three majors behind SDK 57, and installing it fails this workspace's
+   `strict-peer-dependencies`. `.detoxrc.cjs` carries the detail.
+
+`TASK-035` (the Phase-1 quality gate) owns running it. Recorded under PRD §12.
+
+### Push delivery
+
+The device registers its native FCM/APNs token (`src/lib/push/register.ts` → `POST /me/devices`) and
+the API's adapters are unit-tested through their transport port. **No push has been sent to a real
+device**: FCM and APNs credentials are an operator prerequisite and are not provisioned.
+`PushAdapter.isConfigured()` reads `FCM_PROJECT_ID` / `APNS_TEAM_ID`, so the channel stays honestly
+dark until they are deployed, rather than dead-lettering every job.
+
+### Map tiles
+
+`SRCH-1`'s map renders results and bounds but has no tile layer — that needs a Maps API key, and the
+choice of provider (Google, Apple, MapLibre) is an operator decision the docs do not make. Recorded
+under PRD §12.
