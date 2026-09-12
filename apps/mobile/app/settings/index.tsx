@@ -1,0 +1,237 @@
+/**
+ * Settings: Date Mode, the biometric lock, and the way to everything else
+ * (`AUTH-4`, `AUTH-5`).
+ *
+ * ## Date Mode's precondition is the server's, and so is its explanation
+ *
+ * `AUTH-5` needs a verified phone before Date Mode can go on, and
+ * `DatingModeResponse` carries `canEnable` and `blockedReason` — so the switch
+ * is disabled with the *reason* rather than being offered and then refused with
+ * `403 { reason: 'mode' }`. The precondition is checked server-side either way;
+ * reading it here is what turns a refusal into an explanation.
+ *
+ * The **effects** of turning it off are also on the response
+ * (`offEffects`), because they are a `dating.mode_off_effects` config row. So
+ * the confirmation copy is whatever an administrator decided, and adding a
+ * fifth effect does not need a store release.
+ *
+ * ## The biometric lock is a screen lock, and the copy says so
+ *
+ * The token is already protected by the keychain's own `WHEN_UNLOCKED` class;
+ * this prompt stops a handed-over unlocked phone from showing somebody's
+ * messages. `biometrics.ts` explains why `requireAuthentication` on the
+ * keychain entry itself would be the wrong mechanism, and why the passcode
+ * fallback stays on.
+ */
+
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import type { DatingModeResponse } from '@jeiger/contracts';
+import { Card, Icon, Switch, useTheme, type IconName } from '@jeiger/ui-native';
+
+import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { describeError } from '@/lib/api/describe';
+import { datingMode, setDatingMode } from '@/lib/api/profile';
+import {
+  biometricCapability,
+  isBiometricLockEnabled,
+  setBiometricLock,
+  type BiometricCapability,
+} from '@/lib/biometrics';
+import { buildProfile } from '@/lib/env';
+
+const LINKS: readonly { href: string; label: string; icon: IconName; testID: string }[] = [
+  {
+    href: '/settings/notifications',
+    label: 'Notifications',
+    icon: 'bell',
+    testID: 'settings-notifications',
+  },
+  { href: '/settings/devices', label: 'Devices', icon: 'send', testID: 'settings-devices' },
+  { href: '/settings/privacy', label: 'Privacy', icon: 'lock', testID: 'settings-privacy' },
+  { href: '/settings/danger', label: 'Your data and account', icon: 'x', testID: 'settings-danger' },
+];
+
+export default function SettingsScreen() {
+  const theme = useTheme();
+  const [mode, setMode] = useState<DatingModeResponse | null>(null);
+  const [biometrics, setBiometrics] = useState<BiometricCapability | null>(null);
+  const [lockOn, setLockOn] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const read = useCallback(async (): Promise<void> => {
+    setError(null);
+
+    try {
+      const [next, capability, enabled] = await Promise.all([
+        datingMode(),
+        biometricCapability(),
+        isBiometricLockEnabled(),
+      ]);
+      setMode(next);
+      setBiometrics(capability);
+      setLockOn(enabled);
+    } catch (caught) {
+      setError(describeError(caught));
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void read();
+    }, [read]),
+  );
+
+  if (error !== null) {
+    return (
+      <Screen testID="settings-screen">
+        <ScreenHeader title="Settings" />
+        <ErrorState message={error} onRetry={() => void read()} />
+      </Screen>
+    );
+  }
+
+  if (mode === null || biometrics === null) {
+    return (
+      <Screen testID="settings-screen">
+        <ScreenHeader title="Settings" />
+        <Loading />
+      </Screen>
+    );
+  }
+
+  const toggleMode = async (enabled: boolean): Promise<void> => {
+    try {
+      setMode(await setDatingMode({ enabled }));
+      setNotice(enabled ? 'Date Mode is on.' : 'Date Mode is off.');
+    } catch (caught) {
+      setNotice(describeError(caught));
+      // Re-read rather than assume: the server may have refused for a reason
+      // the screen did not know about, and its answer is the truth.
+      void read();
+    }
+  };
+
+  return (
+    <Screen testID="settings-screen">
+      <ScreenHeader title="Settings" subtitle={`Connected to ${buildProfile()}`} />
+
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: theme.space[4],
+          paddingBottom: theme.space[10],
+          gap: theme.space[4],
+        }}
+      >
+        <Card>
+          <View style={{ gap: theme.space[2] }}>
+            <Switch
+              label="Date Mode"
+              // `uv` is the design system's colour for Date Mode specifically.
+              tone="uv"
+              checked={mode.enabled}
+              disabled={!mode.canEnable && !mode.enabled}
+              onChange={(next) => void toggleMode(next)}
+              testID="date-mode"
+            />
+
+            {/*
+              The server's reason, not an invented one. `phone_unverified` is
+              the only value `AUTH-5` defines, and the copy names the fix.
+            */}
+            {!mode.canEnable && !mode.enabled ? (
+              <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+                {mode.blockedReason === 'phone_unverified'
+                  ? 'Verify a phone number first — Date Mode needs one.'
+                  : 'Date Mode is not available on this account yet.'}
+              </Text>
+            ) : null}
+
+            {/*
+              What switching it off does, from `dating.mode_off_effects`. Shown
+              while it is on, because that is when the question arises.
+            */}
+            {mode.enabled ? (
+              <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+                Turning it off{' '}
+                {[
+                  mode.offEffects.hiddenFromCandidates ? 'hides you from Discover' : null,
+                  mode.offEffects.pauseMatchTimers ? 'pauses match timers' : null,
+                  mode.offEffects.chatsReadable ? 'keeps chats readable' : null,
+                  mode.offEffects.chatsWritable ? 'keeps chats open' : 'closes chats to new messages',
+                ]
+                  .filter((effect): effect is string => effect !== null)
+                  .join(', ')}
+                .
+              </Text>
+            ) : null}
+          </View>
+        </Card>
+
+        <Card>
+          <View style={{ gap: theme.space[2] }}>
+            <Switch
+              label={`Lock JEIGER with ${biometrics.label}`}
+              checked={lockOn}
+              disabled={!biometrics.deviceSecured}
+              onChange={(next) => {
+                void (async () => {
+                  const ok = await setBiometricLock(next);
+                  setLockOn(ok ? next : lockOn);
+                  if (!ok) setNotice('That did not verify, so the lock is unchanged.');
+                })();
+              }}
+              testID="biometric-lock"
+            />
+            <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+              {biometrics.deviceSecured
+                ? // Honest about what it is: the token is already encrypted by
+                  // the keychain; this is a screen lock.
+                  'Asks for your face, fingerprint or device passcode when you open the app.'
+                : 'Set a device passcode first — there would be nothing to fall back to.'}
+            </Text>
+          </View>
+        </Card>
+
+        {notice === null ? null : (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+            testID="settings-notice"
+          >
+            {notice}
+          </Text>
+        )}
+
+        <View>
+          {LINKS.map((link) => (
+            <Pressable
+              key={link.href}
+              accessibilityRole="link"
+              accessibilityLabel={link.label}
+              onPress={() => router.push(link.href as never)}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space[3],
+                minHeight: theme.control.md,
+                paddingHorizontal: theme.space[3],
+                borderRadius: theme.radius.input,
+                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
+              })}
+              testID={link.testID}
+            >
+              <Icon name={link.icon} size={18} color={theme.colors.foregroundMuted} />
+              <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>
+                {link.label}
+              </Text>
+              <Icon name="chevron-right" size={18} color={theme.colors.foregroundSubtle} />
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+    </Screen>
+  );
+}

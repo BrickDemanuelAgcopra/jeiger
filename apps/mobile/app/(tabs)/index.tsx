@@ -1,0 +1,310 @@
+/**
+ * The Pinterest-style product masonry — `HOME-1` through `HOME-4`, `HOME-7`.
+ *
+ * ## The list is virtualised, and nothing may wrap it in a ScrollView
+ *
+ * `MasonryFeed` is `@shopify/flash-list` with `masonry` and
+ * `optimizeItemArrangement`, which recycles cells. Nesting it in a
+ * `ScrollView` — which is what `<Screen scroll>` would do — disables recycling
+ * and mounts every card. That is the single worst thing available on this
+ * screen, so `Screen` defaults `scroll` to false and says why.
+ *
+ * ## The column count is configured, not chosen here
+ *
+ * `MasonryPage.columns` is the ladder an administrator set (`HOME-7`,
+ * `/admin/feed/rules`), and `colMinPx` is the reflow mechanism: fit as many
+ * columns as the width allows, at least one. So the count is computed from the
+ * device's width against the *configured* minimum rather than from a breakpoint
+ * this file invented — which is what makes a tablet and a phone both right, and
+ * what makes changing it an admin action.
+ *
+ * ## Card actions are one call each, and the effect is the server's
+ *
+ * `POST /products/:id/actions` records the action *and* performs it: a
+ * `wishlist` creates the collection entry, a `rate` creates the review. So the
+ * Like button is one request, not "like, then add to a collection", and it
+ * cannot half-succeed.
+ *
+ * `create-meetup-event` and `create-date-event` are the exception: they create
+ * a **draft** (`HOME-4`, PDD §7 step 5) and navigate to the form, because what
+ * carries over from the product — the venue, the theme, the currency — is the
+ * server's decision.
+ *
+ * ## Pagination is cursor-based and append-only
+ *
+ * `MasonryCursor` carries the day's seed, so page two is ordered consistently
+ * with page one (`HOME-1`'s determinism). Re-fetching from the start on scroll
+ * would re-randomise; appending is what keeps a feed stable while it grows.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { ScrollView, Text, useWindowDimensions } from 'react-native';
+import { router } from 'expo-router';
+import type {
+  FeedProduct,
+  GateOutcome,
+  MasonryCard,
+  MasonryColumnLadder,
+  ProductCardAction,
+} from '@jeiger/contracts';
+import { Icon, IconButton, MasonryFeed, useTheme } from '@jeiger/ui-native';
+
+import { CardActionsSheet } from '@/components/CardActionsSheet';
+import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { describeError } from '@/lib/api/describe';
+import {
+  FEED_DISABLED,
+  cardAvailability,
+  createEventDraft,
+  masonryPage,
+  recordProductAction,
+  toFeedProduct,
+} from '@/lib/api/feed';
+import { shareUrlFor } from '@/lib/deep-links';
+import { columnWidthFor, columnsFor } from '@/lib/masonry';
+
+interface FeedState {
+  readonly cards: readonly MasonryCard[];
+  readonly ladder: MasonryColumnLadder | null;
+  readonly actions: Partial<Record<ProductCardAction, GateOutcome>>;
+  readonly cursor: string | null;
+  readonly phase: 'loading' | 'ready' | 'disabled';
+}
+
+const INITIAL: FeedState = {
+  cards: [],
+  ladder: null,
+  actions: {},
+  cursor: null,
+  phase: 'loading',
+};
+
+export default function HomeScreen() {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+
+  const [feed, setFeed] = useState<FeedState>(INITIAL);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [sheetFor, setSheetFor] = useState<FeedProduct | null>(null);
+
+  /**
+   * Load a page.
+   *
+   * The cursor is an *argument* rather than read from state, so the effect
+   * below can run exactly once and the "load more" path can pass the cursor it
+   * has. A `useCallback` closing over state would either go stale or re-run the
+   * initial fetch on every page.
+   */
+  const load = useCallback(async (cursor?: string): Promise<void> => {
+    const page = await masonryPage(cursor === undefined ? {} : { cursor });
+
+    if (page === FEED_DISABLED) {
+      setFeed((previous) => ({ ...previous, phase: 'disabled' }));
+      return;
+    }
+
+    setFeed((previous) => ({
+      cards: cursor === undefined ? page.items : [...previous.cards, ...page.items],
+      ladder: page.columns,
+      actions: cardAvailability(page.actions),
+      cursor: page.hasMore ? page.nextCursor : null,
+      phase: 'ready',
+    }));
+  }, []);
+
+  /*
+   * `set-state-in-effect` is disabled here, and for the same reason every time
+   * it appears in this app: **this is the fetch-on-mount pattern**, and the
+   * rule's suggested alternatives do not apply to it. The value cannot be
+   * derived during render (it comes from the network), it cannot be state's
+   * initial value (there is none yet), and there is no earlier event to update
+   * it from — opening the screen *is* the event.
+   *
+   * The rule is right about what it is actually warning against: a cascading
+   * render from state that could have been computed. What would silence it
+   * properly is a data-fetching library, which this app deliberately does not
+   * have (`api/client.ts` explains why there is no cache here). So the rule
+   * stays on for the rest of the file, and each fetch says so.
+   */
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- see above
+    void load();
+  }, [load]);
+
+  const { cards, ladder, actions, cursor, phase } = feed;
+  const columns = ladder === null ? 2 : columnsFor(ladder, width);
+  const columnWidth = columnWidthFor(ladder, width, columns);
+
+  const products = cards.map((card) => toFeedProduct(card, columnWidth));
+
+  const act = async (action: ProductCardAction, product: FeedProduct): Promise<void> => {
+    setSheetFor(null);
+    const card = cards.find((entry) => entry.productId === product.id);
+
+    try {
+      switch (action) {
+        case 'open':
+        case 'rate':
+          // Both open the product screen: that is where the review composer
+          // lives, and a star picker inside a menu row would be a second,
+          // worse composer for the same review.
+          router.push(`/products/${product.id}`);
+          return;
+
+        case 'visit':
+          // Recorded rather than merely opened: `POST .../actions` counts the
+          // visit and answers with the *moderated* URL, so this screen never
+          // becomes an open redirector.
+          await recordProductAction(product.id, { type: 'visit' });
+          if (card?.visitUrl != null) setNotice(`Opens ${card.visitUrl}`);
+          return;
+
+        case 'share': {
+          // The share URL travels on the card because the origins are `config`
+          // rows a white-label brand overrides (`MON-4`); the local fallback is
+          // for a card that predates the field.
+          const url = card?.share.url ?? shareUrlFor(`/products/${product.id}`);
+          await recordProductAction(product.id, { type: 'share' });
+          setNotice(url === null ? 'That link could not be built.' : url);
+          return;
+        }
+
+        case 'like':
+          await recordProductAction(product.id, { type: 'like' });
+          setNotice('Liked.');
+          return;
+
+        case 'wishlist':
+          await recordProductAction(product.id, { type: 'wishlist' });
+          setNotice('Saved to your wishlist.');
+          return;
+
+        case 'gift':
+          // `HOME-5` is P76's. The row is offered because `can()` allowed it,
+          // and the API refuses `gift` by name until payments exist — "a
+          // counter for a gift nobody can pay for is a number that means
+          // nothing".
+          setNotice('Gifting arrives with payments.');
+          return;
+
+        case 'create-meetup-event':
+        case 'create-date-event': {
+          const draft = await createEventDraft({
+            fromProductId: product.id,
+            type: action === 'create-date-event' ? 'date' : 'meetup',
+          });
+          router.push({ pathname: '/events/new', params: { draftId: draft.id } });
+          return;
+        }
+      }
+    } catch (caught) {
+      setNotice(describeError(caught));
+    }
+  };
+
+  const header = (
+    <ScreenHeader
+      title="JEIGER"
+      subtitle="Products near you"
+      right={
+        <IconButton
+          label="Refresh the feed"
+          variant="ghost"
+          onPress={() => {
+            setFeed(INITIAL);
+            void load();
+          }}
+          testID="feed-refresh"
+        >
+          <Icon name="repeat" color={theme.colors.foregroundMuted} />
+        </IconButton>
+      }
+    />
+  );
+
+  if (phase === 'loading') {
+    return (
+      <Screen testID="home-screen">
+        {header}
+        <Loading testID="feed-loading" />
+      </Screen>
+    );
+  }
+
+  /*
+   * The feed is off for this caller.
+   *
+   * `masonry_home_v2` ships off like every flag, and `GET /feed/masonry`
+   * answers 403 with reason `flag`. Its own Swagger says to "render the v1 home
+   * page rather than an error", and this is that: search is the pre-masonry way
+   * to find something.
+   */
+  if (phase === 'disabled') {
+    return (
+      <Screen testID="home-screen">
+        {header}
+        <ErrorState
+          message="The product feed is not switched on for your area yet. Search still works."
+          onRetry={() => {
+            setFeed(INITIAL);
+            void load();
+          }}
+          testID="home-disabled"
+        />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen testID="home-screen">
+      {header}
+
+      {notice === null ? null : (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{
+            ...theme.type.bodySm,
+            color: theme.colors.foregroundMuted,
+            paddingHorizontal: theme.space[4],
+            paddingBottom: theme.space[2],
+          }}
+          testID="home-notice"
+        >
+          {notice}
+        </Text>
+      )}
+
+      {products.length === 0 ? (
+        // Empty is not an error: an area with no products yet should say so and
+        // offer the way forward, not a retry for something that did not fail.
+        <ScrollView>
+          <EmptyState
+            icon="package"
+            title="Nothing here yet"
+            message="Businesses near you have not listed products yet."
+            testID="feed-empty"
+          />
+        </ScrollView>
+      ) : (
+        <MasonryFeed
+          products={products}
+          columns={columns}
+          {...(ladder === null ? {} : { gap: ladder.gapPx })}
+          onAction={(action, product) => void act(action, product)}
+          onMore={setSheetFor}
+          onEndReached={() => {
+            if (cursor !== null) void load(cursor);
+          }}
+          testID="masonry-feed"
+        />
+      )}
+
+      <CardActionsSheet
+        product={sheetFor}
+        availability={actions}
+        onAction={(action, product) => void act(action, product)}
+        onClose={() => setSheetFor(null)}
+      />
+    </Screen>
+  );
+}

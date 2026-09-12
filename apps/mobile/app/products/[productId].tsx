@@ -1,0 +1,226 @@
+/**
+ * A product, with every `HOME-3` card action as a real control.
+ *
+ * The screen a masonry card opens, and the one the `rate` action routes to:
+ * a star picker inside a menu row would be a second, worse composer for the
+ * same review, so both paths end here.
+ *
+ * ## `can()` decides what is offered, and this screen never reads a plan
+ *
+ * `PRODUCT_CARD_ACTION_FEATURE_KEYS` maps each gated action to its feature key,
+ * and `gateAll` resolves them in one round trip. `Gate` then renders allow,
+ * upgrade-prompt or nothing — which is the three-way split `gateOutcome`
+ * defines, and the reason `flag`, `geo`, `mode` and `role` denials *hide*
+ * rather than disable: a disabled button with no explanation advertises an
+ * unreleased feature or names a country restriction.
+ */
+
+import { useCallback, useState } from 'react';
+import { Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  PRODUCT_CARD_ACTION_FEATURE_KEYS,
+  type FeatureKey,
+  type GateOutcome,
+  type Product,
+} from '@jeiger/contracts';
+import { Badge, Button, Card, formatMoney, useTheme } from '@jeiger/ui-native';
+
+import { Gate } from '@/components/Gate';
+import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { describeError } from '@/lib/api/describe';
+import { product } from '@/lib/api/discovery';
+import { createEventDraft, recordProductAction } from '@/lib/api/feed';
+import { gateAll } from '@/lib/can';
+import { shareUrlFor } from '@/lib/deep-links';
+
+/** The gated actions, as feature keys. Ungated ones are not asked about. */
+const GATED_KEYS = Object.values(PRODUCT_CARD_ACTION_FEATURE_KEYS) as readonly FeatureKey[];
+
+export default function ProductScreen() {
+  const theme = useTheme();
+  const { productId } = useLocalSearchParams<{ productId: string }>();
+
+  const [item, setItem] = useState<Product | null>(null);
+  const [gates, setGates] = useState<Partial<Record<FeatureKey, GateOutcome>>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const read = useCallback(async (): Promise<void> => {
+    if (productId === undefined) return;
+    setError(null);
+
+    try {
+      // One round trip for every gate, which is what `can.ts`'s memo and
+      // coalescing are for — a `Gate` per control resolving its own key would
+      // be six requests for one screen.
+      const [next, outcomes] = await Promise.all([
+        product(productId),
+        gateAll(GATED_KEYS).catch(() => ({})),
+      ]);
+      setItem(next);
+      setGates(outcomes);
+    } catch (caught) {
+      setError(describeError(caught));
+    }
+  }, [productId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void read();
+    }, [read]),
+  );
+
+  if (error !== null) {
+    return (
+      <Screen testID="product-screen">
+        <ScreenHeader title="Product" />
+        <ErrorState message={error} onRetry={() => void read()} />
+      </Screen>
+    );
+  }
+
+  if (item === null) {
+    return (
+      <Screen testID="product-screen">
+        <ScreenHeader title="Product" />
+        <Loading />
+      </Screen>
+    );
+  }
+
+  const act = async (run: () => Promise<void>, message: string): Promise<void> => {
+    try {
+      await run();
+      setNotice(message);
+    } catch (caught) {
+      setNotice(describeError(caught));
+    }
+  };
+
+  const draft = async (type: 'meetup' | 'date'): Promise<void> => {
+    try {
+      const created = await createEventDraft({ fromProductId: item.id, type });
+      router.push({ pathname: '/events/new', params: { draftId: created.id } });
+    } catch (caught) {
+      setNotice(describeError(caught));
+    }
+  };
+
+  return (
+    <Screen scroll insetBottom testID="product-screen">
+      <ScreenHeader title={item.name} />
+
+      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+        <Card>
+          <View style={{ gap: theme.space[2] }}>
+            <Text style={{ ...theme.type.price, color: theme.colors.foreground }}>
+              {/* Integer minor units, formatted through `Intl` — CLAUDE.md
+                  forbids float money, and the card does the same. */}
+              {item.priceMinor === null
+                ? 'Price on request'
+                : formatMoney(item.priceMinor, item.currency)}
+            </Text>
+            {item.description === null ? null : (
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                {item.description}
+              </Text>
+            )}
+            <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+              <Badge size="sm" mono>
+                {item.stockStatus}
+              </Badge>
+              {item.featured ? <Badge tone="ember" size="sm">Featured</Badge> : null}
+            </View>
+          </View>
+        </Card>
+
+        <View style={{ gap: theme.space[2] }}>
+          <Button
+            fullWidth
+            onPress={() => void act(() => recordProductAction(item.id, { type: 'like' }), 'Liked.')}
+            testID="product-like"
+          >
+            Like
+          </Button>
+
+          <Button
+            variant="secondary"
+            fullWidth
+            onPress={() =>
+              void act(
+                () => recordProductAction(item.id, { type: 'wishlist' }),
+                'Saved to your wishlist.',
+              )
+            }
+            testID="product-wishlist"
+          >
+            Save to wishlist
+          </Button>
+
+          <Button
+            variant="secondary"
+            fullWidth
+            onPress={() =>
+              void act(
+                () => recordProductAction(item.id, { type: 'share' }),
+                shareUrlFor(`/products/${item.id}`) ?? 'Could not build a link.',
+              )
+            }
+            testID="product-share"
+          >
+            Share
+          </Button>
+
+          <Gate
+            outcome={gates['event.create.meetup']}
+            upgradeMessage="Creating Meetup Events needs a different plan."
+            testID="gate-meetup"
+          >
+            <Button variant="secondary" fullWidth onPress={() => void draft('meetup')} testID="product-meetup">
+              Create a Meetup Event
+            </Button>
+          </Gate>
+
+          <Gate
+            outcome={gates['event.create.date']}
+            upgradeMessage="Creating Date Events needs a different plan."
+            testID="gate-date"
+          >
+            <Button variant="secondary" fullWidth onPress={() => void draft('date')} testID="product-date">
+              Create a Date Event
+            </Button>
+          </Gate>
+
+          <Gate
+            outcome={gates['gift.send']}
+            upgradeMessage="Gifting needs a different plan."
+            testID="gate-gift"
+          >
+            <Button
+              variant="secondary"
+              fullWidth
+              disabled
+              // Deliberately disabled rather than hidden: `can()` allowed it,
+              // so hiding it would contradict the platform. `HOME-5` is P76's,
+              // and the API refuses `gift` by name until then.
+              testID="product-gift"
+            >
+              Gift this — coming with payments
+            </Button>
+          </Gate>
+        </View>
+
+        {notice === null ? null : (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+            testID="product-notice"
+          >
+            {notice}
+          </Text>
+        )}
+      </View>
+    </Screen>
+  );
+}

@@ -1,0 +1,152 @@
+/**
+ * The app root: fonts, theme, safe area, session, push.
+ *
+ * Expo Router mounts this above every route, so it is the one place each of
+ * these can be done once. The order below is not arbitrary:
+ *
+ * 1. **The foreground push handler is installed at module scope.**
+ *    `setNotificationHandler` is global state, and a push that arrives during
+ *    the first render would otherwise be swallowed by the default behaviour
+ *    before any effect had run.
+ * 2. **The splash screen is held until the fonts *and* the keychain are ready.**
+ *    Two reasons, and the second is the important one: a font that loads late
+ *    reflows every screen, and a session that loads late shows the sign-in
+ *    screen to somebody who is already signed in — and then navigates away
+ *    from it, which on a phone is a visible, confusing flash.
+ * 3. **Push registration happens after the session, not before.** A device row
+ *    belongs to an account; registering first would have nothing to attach it
+ *    to, and the permission sheet would appear on the splash screen with
+ *    nothing to explain it.
+ *
+ * ## The router is the deep-link table
+ *
+ * `jeiger://events/1` and `https://jeiger.app/events/1` both resolve to
+ * `app/events/1` because Expo Router maps a URL path to a file path
+ * (`app.config.ts` registers the scheme and the universal-link association).
+ * What it does *not* handle is a push payload's `data.deepLink`, which no OS
+ * ever turns into a URL — so `lib/push/handlers.ts` routes those, and this
+ * layout is where its two cases are wired: the cold-start tap and the
+ * while-running tap.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { Stack, router } from 'expo-router';
+import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ThemeProvider } from '@jeiger/ui-native';
+
+import { FONT_ASSETS } from '@/lib/fonts';
+import {
+  installForegroundHandler,
+  pathFromColdStartNotification,
+  watchForNotificationTaps,
+} from '@/lib/push/handlers';
+import { hydrateSession } from '@/lib/session/session-store';
+
+// Module scope, deliberately. See the header.
+installForegroundHandler();
+
+/*
+ * Keep the native splash up until the app can render its first real screen.
+ *
+ * `catch` because `preventAutoHideAsync` rejects if the splash has already
+ * gone — which happens on a fast refresh — and an unhandled rejection at module
+ * scope is a red screen for a cosmetic problem.
+ */
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
+  const [sessionReady, setSessionReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrate = async (): Promise<void> => {
+      await hydrateSession();
+      if (!cancelled) setSessionReady(true);
+    };
+
+    void hydrate();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /*
+   * `fontError` counts as ready.
+   *
+   * A font that failed to load is a screen in the system face — wrong, and
+   * legible. Holding the splash forever because a `.ttf` is corrupt would turn
+   * that into an app that never starts, which is the worse failure.
+   */
+  const ready = (fontsLoaded || fontError !== null) && sessionReady;
+
+  const onLayout = useCallback(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => undefined);
+  }, [ready]);
+
+  // Nothing is rendered until the splash can be replaced by a real screen.
+  if (!ready) return null;
+
+  return (
+    <SafeAreaProvider onLayout={onLayout}>
+      {/* `system` is what an app should ship — see `ThemeProvider`. */}
+      <ThemeProvider>
+        {/*
+          The design system is dark-first, so the status-bar glyphs are light.
+
+          `expo-status-bar`'s `style` is one of `auto | inverted | light | dark`,
+          not a React Native style object — which is what `react/style-prop-object`
+          assumes any prop called `style` must be.
+        */}
+        {/* oxlint-disable-next-line style-prop-object */}
+        <StatusBar style="light" />
+        <PushRouting />
+        <Stack
+          screenOptions={{
+            // Every screen draws its own header through `ScreenHeader`, which
+            // is what keeps a title styled by the design system rather than by
+            // the navigator's defaults.
+            headerShown: false,
+            animation: 'slide_from_right',
+          }}
+        />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+/**
+ * The two notification-tap cases, as an effect.
+ *
+ * A component rather than an effect in `RootLayout` because it must mount
+ * *inside* the router: `router.push` before the navigator exists is a no-op
+ * that loses the deep link, and a cold-start tap is exactly when that happens.
+ */
+function PushRouting() {
+  useEffect(() => {
+    let cancelled = false;
+
+    // Case 3 in `handlers.ts`: the tap that launched the app. The listener
+    // below cannot see it, because the app was not running to subscribe.
+    const openColdStart = async (): Promise<void> => {
+      const path = await pathFromColdStartNotification();
+      if (!cancelled && path !== null) router.push(path as never);
+    };
+
+    void openColdStart();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Case 2: a tap while the app is running.
+  useEffect(() => watchForNotificationTaps((path) => router.push(path as never)), []);
+
+  return null;
+}
