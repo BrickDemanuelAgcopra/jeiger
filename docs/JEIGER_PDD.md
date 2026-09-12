@@ -329,6 +329,8 @@ trigger event → template lookup → audience resolution → preference & suppr
 - **Containers:** one image per deployable (`api-core`, `api-worker`, `notification-worker`, `indexer`, `colyseus`, `web-consumer`, `web-business`, `web-admin`).
 - **Kubernetes (Contabo VPS):** namespaces `prod` / `staging`; HPA on CPU + queue depth; PodDisruptionBudgets for API and game server; StatefulSets for PostgreSQL (primary + replica), Cassandra (3 nodes), Redis (sentinel), OpenSearch (3 nodes).
 - **Ingress:** NGINX ingress with cert-manager; sticky sessions for Colyseus; WebSocket upgrades enabled.
+  The controller is **`nginx/kubernetes-ingress`** (NGINX Inc.), not the archived community
+  `kubernetes/ingress-nginx` — see ADR-043, which also carries the annotation names.
 - **CI/CD:** GitHub Actions → build, test, image push → Helm rolling deploy; database migrations run as pre-deploy jobs; feature flags default off for new capabilities.
 - **Backups:** nightly Postgres base backup + WAL; Cassandra snapshots; object-store versioning.
 
