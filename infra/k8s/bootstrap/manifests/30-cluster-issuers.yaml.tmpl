@@ -1,0 +1,65 @@
+# ACME issuers for every public host — PDD §16, "NGINX ingress with cert-manager".
+#
+# A template rather than a manifest because of one field: the ACME account email.
+# Let's Encrypt sends expiry and revocation notices there, so a placeholder would
+# be worse than useless — 05-apply-issuers.sh refuses to render without
+# $ACME_EMAIL rather than shipping a default nobody reads.
+#
+# Substituted: ${ACME_EMAIL}
+#
+# Two issuers, and the order to use them in:
+#
+#   letsencrypt-staging  Untrusted chain, effectively no rate limit. EVERY new
+#                        host goes here first. Production's limit is 5 duplicate
+#                        certificates per week and a failed DNS change burns them
+#                        quickly; a week with no certificate on a live host is
+#                        not a recoverable mistake.
+#   letsencrypt-prod     Trusted. Used once staging has issued for that host.
+#
+# The private keys named below are created by cert-manager on first use and never
+# leave the cluster. They are ACME *account* keys, not certificate keys: losing
+# one costs a new registration, not a certificate.
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+            # The global `redirect-to-https` in values/nginx-ingress.values.yaml
+            # would otherwise bounce the challenge to HTTPS. Let's Encrypt does
+            # follow that redirect and does not validate the certificate while
+            # doing so, so this is belt and braces — but an ACME failure during a
+            # first issuance is the hardest kind to read, and the opt-out costs
+            # one annotation.
+            ingressTemplate:
+              metadata:
+                annotations:
+                  nginx.org/redirect-to-https: "false"
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+            ingressTemplate:
+              metadata:
+                annotations:
+                  nginx.org/redirect-to-https: "false"

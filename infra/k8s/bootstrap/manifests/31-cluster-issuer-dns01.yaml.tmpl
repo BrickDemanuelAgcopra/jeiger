@@ -1,0 +1,53 @@
+# The DNS-01 issuer — optional, and the reason staging gets one certificate
+# instead of six.
+#
+# Substituted: ${ACME_EMAIL} ${DNS01_ZONE}
+#
+# Why it exists at all, when HTTP-01 already works:
+#
+#  * A wildcard certificate can only be issued over DNS-01. `*.staging.jeiger.app`
+#    covers api., business., admin., game. and anything P41 adds, as one
+#    certificate with one renewal, instead of five challenges that each need a
+#    public A record and a reachable :80.
+#  * It renews without the host being reachable from the internet. Staging does
+#    not have to be public to have a trusted certificate, which is the difference
+#    between "staging is locked down" and "staging has a browser warning nobody
+#    reads any more".
+#
+# The token is Cloudflare's, scoped to Zone:DNS:Edit on ${DNS01_ZONE} and nothing
+# else — not a Global API Key, which would let anything holding it edit the
+# account. It reaches the cluster the way every other secret does: as a
+# SealedSecret committed under infra/k8s/secrets/, unsealed by the controller into
+# the Secret named below. 05-apply-issuers.sh refuses to apply this issuer when
+# that Secret is absent, because a ClusterIssuer pointing at a missing token fails
+# on the first renewal rather than at apply time — months later, silently, on a
+# certificate somebody is relying on.
+#
+#   infra/k8s/bootstrap/seal.sh cert-manager cloudflare-api-token \
+#     api-token="$CF_TOKEN"
+#
+# If the domain does not end up on Cloudflare, cert-manager has in-tree solvers
+# for Route53, Google CloudDNS, AzureDNS, ACME-DNS and RFC2136, plus a webhook
+# interface for anything else. Only the `cloudflare:` block below changes; the
+# selector and the wildcard dnsNames do not. PRD §12 carries the question of
+# which registrar jeiger.app actually lives at.
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-dns01
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
+    privateKeySecretRef:
+      name: letsencrypt-dns01-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
+        selector:
+          dnsZones:
+            - ${DNS01_ZONE}

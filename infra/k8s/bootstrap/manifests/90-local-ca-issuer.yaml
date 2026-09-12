@@ -1,0 +1,54 @@
+# A local certificate authority, for the verification cluster only.
+#
+# Let's Encrypt cannot issue for a cluster that no public DNS name points at, so
+# the acceptance criterion "a test Ingress with TLS serves 200" would otherwise be
+# unverifiable until the Contabo prerequisite exists. What this proves is the whole
+# cert-manager path short of ACME itself: a Certificate is requested by the
+# ingress-shim from the Ingress's tls block, cert-manager issues it, writes the
+# key pair into a Secret, and NGINX picks the Secret up and serves it.
+#
+# The ACME-specific part — a challenge reaching :80 from the internet, and the
+# DNS-01 alternative — is the part that stays unexercised, and
+# evidence/acceptance.txt says so rather than implying otherwise.
+#
+# 05-apply-issuers.sh applies this only when --local is passed. Nothing here
+# should ever reach a Contabo host: a CA whose private key sits in the cluster it
+# serves is a development convenience, not a trust model.
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: jeiger-local-selfsigned
+spec:
+  selfSigned: {}
+---
+# The CA certificate itself. `isCA: true` is what makes cert-manager mint a
+# certificate that can sign others rather than a leaf.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jeiger-local-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: JEIGER local verification CA
+  secretName: jeiger-local-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: jeiger-local-selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# The issuer the test Ingress names. It signs from the Secret above, which is why
+# the Certificate has to land in cert-manager's own namespace: a ClusterIssuer
+# reads its CA key from the namespace cert-manager runs in, not from the
+# namespace of whatever asks for a certificate.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: jeiger-local-ca
+spec:
+  ca:
+    secretName: jeiger-local-ca

@@ -1,0 +1,59 @@
+# cert-manager v1.21.2. Issues and renews every certificate the Ingresses ask
+# for — PDD §16, "NGINX ingress with cert-manager".
+#
+# Deliberately short. The chart's own defaults already satisfy Pod Security
+# Standards `restricted` — `securityContext` is runAsNonRoot with a RuntimeDefault
+# seccomp profile and `containerSecurityContext` drops ALL capabilities with a
+# read-only root filesystem, for the controller, the webhook and the cainjector
+# alike. Restating them here would only create something to drift from: an
+# upstream tightening would be silently reverted by a file that looked like it was
+# enforcing the same thing.
+#
+# (Note for anyone copying this file: the keys are `securityContext` and
+# `containerSecurityContext`. `podSecurityContext` does not exist in this chart
+# and its values.schema.json rejects the install outright, which is how this file
+# came to be checked against the chart rather than written from memory.)
+#
+# The issuers themselves are 30-cluster-issuers.yaml.tmpl, not values here: a
+# ClusterIssuer carries an ACME account and a solver configuration, and keeping it
+# in a manifest makes a change to either a reviewable diff rather than a Helm
+# value nobody reads.
+
+# The CRDs ship with the chart rather than being applied separately, so an upgrade
+# moves both together. Applied out of band they drift, and the symptom is a
+# Certificate that validates against a schema the controller no longer speaks.
+# `keep` is upstream's default and is restated only because losing it would delete
+# every Certificate and Issuer in the cluster on an uninstall.
+crds:
+  enabled: true
+  keep: true
+
+# The namespace enforces `restricted` and a ResourceQuota is not in force here,
+# but CLAUDE.md's "resource limits" applies to everything that runs: a webhook
+# with no limit is a webhook that can take a node down, and *this* webhook being
+# unavailable blocks every Certificate and Ingress admission in the cluster.
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 300m
+    memory: 256Mi
+
+webhook:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+cainjector:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi

@@ -1,0 +1,171 @@
+# NGINX Ingress Controller (nginx/kubernetes-ingress) — chart 2.7.1, app 5.6.1.
+#
+# This is NOT kubernetes/ingress-nginx. That project is archived and past
+# end-of-life: no releases, no bugfixes and no security fixes, and its own README
+# says not to deploy it. ADR-043 records the swap; PDD §16's "NGINX ingress with
+# cert-manager" still describes what runs here, and P38 keeps using the plain
+# Ingress resource — only the annotation keys differ.
+#
+# The two Colyseus requirements from PDD §16 are per-Ingress annotations, not
+# settings here, and P38 puts them on the game host (verified against
+# internal/configs/annotations.go at v5.6.1):
+#
+#   nginx.org/websocket-services: "colyseus"
+#       Comma-separated, NO spaces — ParseServiceList does not trim. Without it
+#       NGINX does not send the Upgrade/Connection headers and every socket
+#       downgrades to a failed handshake.
+#   nginx.org/sticky-cookie-services: "serviceName=colyseus jeiger_room expires=1h path=/ httponly secure"
+#       Works on NGINX OSS: the parse path has no Plus gate, the OSS template
+#       (version1/nginx.ingress.tmpl) emits `sticky cookie`, and the image builds
+#       NGINX_OSS_VERSION=1.31.4, above the 1.29.6 the directive needs.
+#   nginx.org/proxy-read-timeout / proxy-send-timeout
+#       A room is a long-lived connection; the 60s default would cut it.
+
+controller:
+  # A DaemonSet, not a Deployment, because there is no cloud load balancer in
+  # front of this. Every node answers :80/:443 and DNS carries an A record for
+  # each, so losing a node loses a fraction of connections rather than the site.
+  # A 2-replica Deployment on a 5-node fleet would blackhole three of the
+  # records.
+  kind: daemonset
+
+  # The node's ports, bound directly. No ServiceLB, no klipper hop, and the
+  # client's real IP arrives at NGINX without externalTrafficPolicy subtleties —
+  # which matters because the throttler and the audit trail both use it.
+  hostPort:
+    enable: true
+    http: 80
+    https: 443
+
+  # 80 and 443 inside the pod as well, matching hostPort. Left at the chart's
+  # defaults deliberately, after trying the obvious alternative and measuring it:
+  #
+  # Setting containerPort to 8080/8443 — with defaultHTTPListenerPort and
+  # defaultHTTPSListenerPort to match — looks like it should let NGINX listen
+  # unprivileged. It does not. Those two flags do not move the server blocks the
+  # Ingress resources generate: the rendered config still said `listen 443 ssl`,
+  # so hostPort 443 forwarded to a port nothing was bound to (TLS handshake
+  # failure from outside) and hostPort 80 forwarded to 8080, which is the
+  # stub_status listener — answering 403 to anything that was not 127.0.0.1, for a
+  # reason that reads like a broken Ingress rather than a port mismatch.
+  #
+  # Unprivileged ports would not have removed the capability anyway: the
+  # controller binary ships with `cap_net_bind_service=+ep` as a *file* capability
+  # (build/Dockerfile runs setcap on it), and execve of such a binary fails
+  # outright when the capability is outside the bounding set — `exec
+  # /nginx-ingress: operation not permitted`, as a CrashLoopBackOff that looks
+  # nothing like a permissions problem. NET_BIND_SERVICE has to be granted either
+  # way; see the securityContext below.
+  containerPort:
+    http: 80
+    https: 443
+
+  service:
+    # Nothing needs a LoadBalancer Service: the hostPorts are the edge. Leaving
+    # this as LoadBalancer would have k3s's ServiceLB bind the same :80/:443 and
+    # one of the two would lose, with the loser showing only as Pending.
+    type: ClusterIP
+
+  config:
+    entries:
+      # Do not advertise the version to anyone scanning.
+      server-tokens: 'False'
+      # TLS 1.2 is the floor; 1.0/1.1 are off. PRD §8 and the ASVS L2 sweep in
+      # P35 both want this, and it is cheaper to set here than per Ingress.
+      ssl-protocols: TLSv1.2 TLSv1.3
+      ssl-prefer-server-ciphers: 'True'
+      http2: 'True'
+      # Plain HTTP redirects to HTTPS everywhere. ACME HTTP-01 still works:
+      # Let's Encrypt follows the redirect and does not validate the certificate
+      # while doing so. 30-cluster-issuers.yaml also annotates the solver
+      # Ingress to opt out, so neither mechanism depends on the other.
+      redirect-to-https: 'True'
+      hsts: 'True'
+      hsts-max-age: '31536000'
+      hsts-include-subdomains: 'True'
+      # Behind no proxy here, so HSTS may be emitted on the plain listener too.
+      hsts-behind-proxy: 'False'
+      error-log-level: warn
+      # P40 turns tracing on by setting otel-exporter-endpoint and
+      # otel-service-name; left unset so nothing exports to nowhere.
+
+  # Snippets let an Ingress author inject arbitrary NGINX configuration, which is
+  # a config-injection path into the process terminating all production TLS. Off.
+  enableSnippets: false
+
+  # P38 uses the plain Ingress resource, so the VirtualServer/Policy CRDs buy
+  # nothing and their RBAC is surface that does not need to exist.
+  enableCustomResources: false
+
+  # F5 telemetry. A platform should not phone home by default.
+  telemetryReporting:
+    enable: false
+
+  readOnlyRootFilesystem: true
+
+  # Restricted-equivalent: non-root, no privilege escalation, read-only root
+  # filesystem, RuntimeDefault seccomp, and every capability dropped except the
+  # one the binary's file capabilities force. NET_BIND_SERVICE is also the single
+  # capability Pod Security Standards `restricted` permits adding back, so this
+  # pod spec would satisfy `restricted` if its hostPorts did not — which is the
+  # whole argument in the nginx-ingress namespace comment in 00-namespaces.yaml.
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+      add:
+        - NET_BIND_SERVICE
+  # The init container runs `cp` to seed the config emptyDir, and `cp` carries no
+  # file capabilities, so this one really does need none.
+  initContainerSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: '1'
+      memory: 512Mi
+  initContainerResources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+  # On a DaemonSet this stops a drain from taking the last edge on the fleet.
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+
+  ingressClass:
+    name: nginx
+    create: true
+    # An Ingress with no class is not ours to serve. P38 names the class on
+    # every Ingress, and a default would quietly adopt anything a future chart
+    # forgets to label.
+    setAsDefaultIngress: false
+
+  # No watchNamespace: one controller serves prod and staging, and restricting it
+  # would mean a second install with a second pair of hostPorts to find.
+
+# Scraped by P40's Prometheus. The metrics port is not exposed on the host.
+prometheus:
+  create: true
+  port: 9113
+  scheme: http

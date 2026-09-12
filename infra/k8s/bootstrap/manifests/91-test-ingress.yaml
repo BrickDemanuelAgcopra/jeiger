@@ -1,0 +1,129 @@
+# The acceptance Ingress: "a test Ingress with TLS serves 200".
+#
+# It is not a throwaway. It carries the *real* Colyseus annotations from PDD §16,
+# so "WebSocket upgrades and a sticky-session annotation work on this controller"
+# is something the cluster demonstrates rather than something this task asserts.
+# If a key were wrong, NGINX would not emit the jeiger_room cookie and
+# 06-verify.sh would fail on it — which is exactly what caught the move away from
+# ingress-nginx's own spelling of these annotations.
+#
+# Everything here is deletable: `kubectl -n staging delete -f 91-test-ingress.yaml`
+# removes the lot, and 06-verify.sh --cleanup does it for you.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-ingress-test
+  namespace: staging
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jeiger-ingress-test
+  namespace: staging
+  labels:
+    app.kubernetes.io/name: jeiger-ingress-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jeiger-ingress-test
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jeiger-ingress-test
+        # Without this the ingress controller cannot reach the pod at all:
+        # 20-network-policies.yaml only admits traffic from the ingress namespace
+        # to pods carrying it. So a 200 here also proves that policy is right.
+        jeiger.app/public: 'true'
+    spec:
+      serviceAccountName: jeiger-ingress-test
+      automountServiceAccountToken: false
+      containers:
+        - name: whoami
+          # Pinned by digest (CLAUDE.md: "pinned digests"). This is the
+          # multi-architecture index digest, so it resolves on amd64 and arm64.
+          image: traefik/whoami:v1.12.0@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44
+          args:
+            # 8080, not 80: the pod runs non-root under `restricted` and has no
+            # NET_BIND_SERVICE.
+            - --port
+            - '8080'
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jeiger-ingress-test
+  namespace: staging
+spec:
+  selector:
+    app.kubernetes.io/name: jeiger-ingress-test
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jeiger-ingress-test
+  namespace: staging
+  annotations:
+    # cert-manager's ingress-shim reads this and creates the Certificate named by
+    # spec.tls[].secretName. 05-apply-issuers.sh --local rewrites it to
+    # jeiger-local-ca; on a real cluster it is letsencrypt-staging first, then
+    # letsencrypt-prod once that host has issued once.
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+    # --- the two PDD §16 Colyseus requirements, verbatim ---
+    # Comma-separated with NO spaces: ParseServiceList in the controller does not
+    # trim, so "a, b" would look for a service literally named " b".
+    nginx.org/websocket-services: jeiger-ingress-test
+    # serviceName= then the cookie name then nginx's own `sticky cookie`
+    # parameters. Works on NGINX OSS — no Plus licence involved.
+    nginx.org/sticky-cookie-services: serviceName=jeiger-ingress-test jeiger_room expires=1h path=/ httponly secure
+    # A room outlives the 60s proxy default many times over.
+    nginx.org/proxy-read-timeout: '3600'
+    nginx.org/proxy-send-timeout: '3600'
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - ingress-test.staging.jeiger.app
+      secretName: jeiger-ingress-test-tls
+  rules:
+    - host: ingress-test.staging.jeiger.app
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: jeiger-ingress-test
+                port:
+                  name: http
