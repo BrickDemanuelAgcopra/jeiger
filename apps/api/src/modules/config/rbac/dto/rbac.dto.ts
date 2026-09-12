@@ -173,6 +173,13 @@ export class RoleAssignmentResponse {
  * should act on.
  */
 export class MyRolesResponse {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      "The caller's own id — not a privilege, and what lets a console filter the audit log by the person reading it.",
+  })
+  userId!: string;
+
   @ApiProperty({ type: [String], description: 'Role keys, de-duplicated across scopes.' })
   roles!: string[];
 

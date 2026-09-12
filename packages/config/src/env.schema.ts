@@ -471,7 +471,7 @@ export const gameEnvSchema = z.object({
   ...gameServerEnv,
 });
 
-/** `web-consumer`, `web-business`, `web-admin`: server half of a Next.js app. */
+/** `web-consumer`, `web-business`: server half of a Next.js app. */
 export const webEnvSchema = z.object({
   ...runtimeEnv,
   ...nextPublicEnv,
@@ -482,6 +482,51 @@ export const webEnvSchema = z.object({
   OTEL_EXPORTER_OTLP_ENDPOINT: z.url(),
   OTEL_SERVICE_NAME: z.string().min(1),
 });
+
+/**
+ * `web-admin`: the consumer app's schema plus one value only the console has.
+ *
+ * ## The allow-list is optional, and empty means no restriction
+ *
+ * A deployment that has not configured one must not lock itself out, and an
+ * allow-list that silently matched nothing would do exactly that. Empty is
+ * therefore "every address", and the entries are CIDRs so a range can be given
+ * without listing it.
+ *
+ * It is **not** an authorisation. Network position proves nothing about who is
+ * asking, and every route the console calls is gated again by `@AdminOnly()`
+ * and `@RequiresPermission()` at the API. This narrows who may reach the
+ * surface at all — feature map §38's "security" row — and nothing more.
+ *
+ * Server-only, deliberately: a `NEXT_PUBLIC_` allow-list would be a list of the
+ * operator's office ranges published to every visitor.
+ */
+export const adminEnvSchema = webEnvSchema
+  /*
+   * Three values the console genuinely has no use for.
+   *
+   * It renders no user media (`next.config.ts` declares no `remotePatterns` on
+   * purpose — a support dossier is a list of facts, not an embedded CDN URL
+   * that would leak an object key into an operator's browser history), opens no
+   * game socket, and draws no map. Requiring them would make a deployment
+   * supply three URLs nobody reads, and an unused-but-required value is how a
+   * wrong one survives to production unnoticed.
+   *
+   * The CAPTCHA pair stays: `security.captcha_required_on` is a config row, so
+   * whether staff sign-in needs a widget is an administrator's decision rather
+   * than this schema's. It defaults to `none` and costs nothing unset.
+   */
+  .omit({
+    NEXT_PUBLIC_CDN_URL: true,
+    NEXT_PUBLIC_COLYSEUS_URL: true,
+    NEXT_PUBLIC_MAPS_PUBLIC_KEY: true,
+  })
+  .extend({
+    ADMIN_IP_ALLOWLIST: z
+      .string()
+      .optional()
+      .describe('Comma-separated CIDRs. Empty or unset means no restriction.'),
+  });
 
 /** `apps/mobile` (Expo). Tokens live in secure storage, never in env. */
 export const mobileEnvSchema = z.object({
@@ -498,7 +543,7 @@ export const ENV_SCHEMAS = {
   colyseus: gameEnvSchema,
   'web-consumer': webEnvSchema,
   'web-business': webEnvSchema,
-  'web-admin': webEnvSchema,
+  'web-admin': adminEnvSchema,
   mobile: mobileEnvSchema,
 } as const;
 
@@ -510,4 +555,5 @@ export type ApiWorkerEnv = z.infer<typeof apiWorkerEnvSchema>;
 export type IndexerEnv = z.infer<typeof indexerEnvSchema>;
 export type GameEnv = z.infer<typeof gameEnvSchema>;
 export type WebEnv = z.infer<typeof webEnvSchema>;
+export type AdminEnv = z.infer<typeof adminEnvSchema>;
 export type MobileEnv = z.infer<typeof mobileEnvSchema>;

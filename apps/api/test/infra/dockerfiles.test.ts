@@ -123,15 +123,15 @@ describe('infra/docker manifest', () => {
     }
   });
 
-  it('builds the six images whose apps exist today', () => {
-    // apps/business and apps/admin are still TASK-001 scaffolds with no
-    // Next.js; P33 and P31 create them and flip these booleans. If this fails
-    // because one of them is now buildable, delete its name from here.
+  it('builds the seven images whose apps exist today', () => {
+    // `apps/business` is still a TASK-001 scaffold with no Next.js; P33 creates
+    // it and flips the boolean. If this fails because it is now buildable,
+    // delete its name from here.
     //
-    // `web-consumer` left this list in P28, which is what the next test is for.
+    // `web-consumer` left this list in P28 and `web-admin` in P31, which is
+    // what the next test is for.
     expect(images.filter((image) => !image.buildable).map((image) => image.name)).toEqual([
       'web-business',
-      'web-admin',
     ]);
   });
 

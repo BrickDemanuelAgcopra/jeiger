@@ -76,7 +76,7 @@
     "target": "runtime",
     "buildArgs": { "APP": "admin", "PORT": "3003" },
     "port": 3003,
-    "buildable": false,
-    "unblockedBy": "P31 · TASK-031"
+    "buildable": true,
+    "unblockedBy": null
   }
 ]

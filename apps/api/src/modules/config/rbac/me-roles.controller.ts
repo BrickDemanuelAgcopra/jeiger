@@ -83,6 +83,7 @@ export class MeRolesController {
     const roles = grants.map((grant) => grant.role);
 
     return {
+      userId: principal.id,
       roles: [...new Set(roles)],
       permissions: [...permissionsForGrants(grants)],
       internal: hasInternalRole(roles),

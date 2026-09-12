@@ -54,6 +54,7 @@ describe('GET /me/roles', () => {
     const result = await controllerWith([]).mine(principal());
 
     expect(result).toEqual({
+      userId: USER,
       roles: [],
       permissions: [],
       internal: false,
@@ -133,6 +134,14 @@ describe('GET /me/roles', () => {
     );
 
     expect(result.impersonatedBy).toBe(OPERATOR);
+  });
+
+  it('answers about the caller, naming them', async () => {
+    // `userId` is the account asking, so it is never a privilege — and it is
+    // what lets the Audit Logs console offer "only my changes" without a second
+    // round trip to find out who is reading it.
+    const result = await controllerWith([]).mine(principal());
+    expect(result.userId).toBe(USER);
   });
 
   it('reads the caller and never a parameter', async () => {

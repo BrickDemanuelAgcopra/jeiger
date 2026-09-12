@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import {
   ENV_SCHEMAS,
+  adminEnvSchema,
   apiEnvSchema,
   expoPublicEnv,
   gameEnvSchema,
@@ -134,7 +135,10 @@ describe('.env.example files', () => {
     ['apps/game/.env.example', gameEnvSchema],
     ['apps/web/.env.example', webEnvSchema],
     ['apps/business/.env.example', webEnvSchema],
-    ['apps/admin/.env.example', webEnvSchema],
+    // Not `webEnvSchema`: the console has its own, which is the consumer
+    // schema plus `ADMIN_IP_ALLOWLIST` and minus the three public values it has
+    // no use for. P31.
+    ['apps/admin/.env.example', adminEnvSchema],
     ['apps/mobile/.env.example', mobileEnvSchema],
   ];
 
@@ -182,9 +186,51 @@ describe('client bundles carry nothing secret', () => {
 
   it('no web or mobile schema reaches a data store or a payment provider', () => {
     const forbidden = /^(DATABASE_|CASSANDRA_|REDIS_|OPENSEARCH_|S3_|STRIPE_|TWILIO_|JWT_|PII_)/;
-    for (const schema of [webEnvSchema, mobileEnvSchema]) {
+    for (const schema of [webEnvSchema, adminEnvSchema, mobileEnvSchema]) {
       expect(keysOf(schema).filter((key) => forbidden.test(key))).toEqual([]);
     }
+  });
+});
+
+describe('adminEnvSchema', () => {
+  it('carries the allow-list, and carries it server-side', () => {
+    /*
+     * P31. `ADMIN_IP_ALLOWLIST` is the operator's office ranges; a
+     * `NEXT_PUBLIC_` version of it would publish them to every visitor, so the
+     * absence of the prefix is the whole security property and is asserted
+     * rather than assumed.
+     */
+    expect(keysOf(adminEnvSchema)).toContain('ADMIN_IP_ALLOWLIST');
+    expect(keysOf(adminEnvSchema)).not.toContain('NEXT_PUBLIC_ADMIN_IP_ALLOWLIST');
+  });
+
+  it('is optional, because empty must mean no restriction', () => {
+    // A deployment that has not configured one must not lock itself out, and an
+    // allow-list that silently matched nothing would do exactly that.
+    expect(requiredKeysOf(adminEnvSchema)).not.toContain('ADMIN_IP_ALLOWLIST');
+  });
+
+  it('drops the three public values the console has no use for', () => {
+    // It renders no user media, opens no game socket and draws no map.
+    // Requiring them would make a deployment supply three URLs nobody reads.
+    for (const key of [
+      'NEXT_PUBLIC_CDN_URL',
+      'NEXT_PUBLIC_COLYSEUS_URL',
+      'NEXT_PUBLIC_MAPS_PUBLIC_KEY',
+    ]) {
+      expect(keysOf(webEnvSchema), `${key} should still be in the consumer schema`).toContain(key);
+      expect(keysOf(adminEnvSchema)).not.toContain(key);
+    }
+  });
+
+  it('keeps everything else the consumer schema has', () => {
+    const admin = new Set(keysOf(adminEnvSchema));
+    const dropped = keysOf(webEnvSchema).filter((key) => !admin.has(key));
+    expect(dropped.toSorted()).toEqual([
+      'NEXT_PUBLIC_CDN_URL',
+      'NEXT_PUBLIC_COLYSEUS_URL',
+      'NEXT_PUBLIC_MAPS_PUBLIC_KEY',
+    ]);
   });
 });
 

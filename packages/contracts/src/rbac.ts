@@ -1729,6 +1729,16 @@ export type RoleAssignment = z.infer<typeof RoleAssignmentSchema>;
 export const MyRolesSchema = z
   .object({
     /**
+     * The caller's own id.
+     *
+     * Not a privilege — it is the account asking — and the console needs it for
+     * the one question the rest of this payload cannot answer: *which audit
+     * rows are mine?* `admin_audit.actor_id` is a user id, so a console that
+     * did not know its own would be unable to filter the log by the person
+     * reading it.
+     */
+    userId: IdSchema,
+    /**
      * Every role key this account holds, at every scope.
      *
      * `z.string()` and not `RoleKeySchema`, matching `RoleGrant.role`: a
