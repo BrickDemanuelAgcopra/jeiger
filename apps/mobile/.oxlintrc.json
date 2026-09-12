@@ -1,0 +1,38 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../../packages/config/oxlint/a11y.json"],
+  "env": {
+    "es2024": true,
+    "browser": false
+  },
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@react-native-async-storage/async-storage",
+            "message": "CLAUDE.md, Mobile: tokens and PII live in expo-secure-store / react-native-keychain, never AsyncStorage. AsyncStorage is unencrypted plaintext on disk, readable by any process with the app's data directory on a rooted or jailbroken device — and a backup copies it off the handset."
+          },
+          {
+            "name": "react-native/Libraries/Storage/AsyncStorage",
+            "message": "The same rule: AsyncStorage is unencrypted. Use src/lib/session/secure-store.ts."
+          }
+        ],
+        "patterns": [
+          {
+            "group": ["**/async-storage", "**/async-storage/**", "**/AsyncStorage"],
+            "message": "CLAUDE.md, Mobile: no AsyncStorage anywhere in this app, under any import path. Tokens and PII live in expo-secure-store."
+          }
+        ]
+      }
+    ],
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "localStorage",
+        "message": "CLAUDE.md, Absolute prohibitions: no tokens in localStorage. This is a React Native app; there is no localStorage on a device, and reaching for it means the code was written for the web."
+      }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://raw.githubusercontent.com/expo/eas-cli/main/packages/eas-json/schema/eas.schema.json",
+  "cli": {
+    "version": ">= 24.3.0",
+    "appVersionSource": "remote",
+    "requireCommit": true
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "channel": "development",
+      "env": {
+        "JEIGER_PROFILE": "development",
+        "EXPO_PUBLIC_API_URL": "http://localhost:3001",
+        "EXPO_PUBLIC_SITE_URL": "https://jeiger.app",
+        "EXPO_PUBLIC_COLYSEUS_URL": "ws://localhost:2567",
+        "EXPO_PUBLIC_CDN_URL": "http://127.0.0.1:9000/media-public"
+      },
+      "android": { "buildType": "apk" },
+      "ios": { "simulator": true }
+    },
+    "staging": {
+      "distribution": "internal",
+      "channel": "staging",
+      "autoIncrement": true,
+      "env": {
+        "JEIGER_PROFILE": "staging",
+        "EXPO_PUBLIC_API_URL": "https://api.staging.jeiger.app",
+        "EXPO_PUBLIC_SITE_URL": "https://staging.jeiger.app",
+        "EXPO_PUBLIC_COLYSEUS_URL": "wss://game.staging.jeiger.app",
+        "EXPO_PUBLIC_CDN_URL": "https://cdn.staging.jeiger.app"
+      },
+      "android": { "buildType": "app-bundle" }
+    },
+    "production": {
+      "distribution": "store",
+      "channel": "production",
+      "autoIncrement": true,
+      "env": {
+        "JEIGER_PROFILE": "production",
+        "EXPO_PUBLIC_API_URL": "https://api.jeiger.app",
+        "EXPO_PUBLIC_SITE_URL": "https://jeiger.app",
+        "EXPO_PUBLIC_COLYSEUS_URL": "wss://game.jeiger.app",
+        "EXPO_PUBLIC_CDN_URL": "https://cdn.jeiger.app"
+      },
+      "android": { "buildType": "app-bundle" }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

@@ -1,0 +1,175 @@
+/**
+ * The Expo app config (`P34 · TASK-034`, CLAUDE.md Mobile, PDD §2).
+ *
+ * A function rather than `app.json`, because three things here have to be
+ * *computed*: the profile (`JEIGER_PROFILE`) decides whether certificate
+ * pinning applies, the runtime origins come from the `EXPO_PUBLIC_*` values the
+ * shared env schema already validates, and the build number is supplied by EAS
+ * rather than committed.
+ *
+ * ## What must never end up here
+ *
+ * Anything secret. Everything in this file is readable in the shipped bundle
+ * and in `expo config`, which is why the four runtime values are
+ * `EXPO_PUBLIC_*` and why tokens live in `expo-secure-store` at runtime
+ * (CLAUDE.md, Mobile). The FCM service account and the APNs signing key belong
+ * to `apps/api`; the *app* needs neither — it registers the token the OS hands
+ * it and the server does the sending.
+ *
+ * ## Deep links are the route table
+ *
+ * `scheme: 'jeiger'` plus the universal-link association below mean
+ * `jeiger://events/1` and `https://jeiger.app/events/1` both resolve to
+ * `app/events/1`, because Expo Router maps a URL path to a file path. That is
+ * the reason the route tree mirrors `apps/web`'s: one stored path, built by
+ * `buildDeepLinks` in `@jeiger/contracts`, has to open the right screen on both
+ * surfaces (PDD §12's last line).
+ *
+ * `autoVerify` on the Android intent filter is what makes the https link open
+ * the app rather than the browser; it requires `.well-known/assetlinks.json` on
+ * `jeiger.app`, which is the web deployment's job (PRD §12).
+ */
+
+import type { ConfigContext, ExpoConfig } from 'expo/config';
+
+/** Both stores key an app by this, so it is committed rather than computed. */
+const BUNDLE_ID = 'app.jeiger.consumer';
+
+/** The universal-link host. The `web_base_url` config row must agree with it. */
+const APP_HOST = 'jeiger.app';
+
+/**
+ * Which EAS profile is building.
+ *
+ * Read from the environment rather than inferred from `NODE_ENV`: a TestFlight
+ * or internal-distribution build is a *production*-signed app pointed at
+ * staging, so `NODE_ENV` says nothing useful about it — the same reason
+ * `APNS_ENVIRONMENT` is explicit on the API side.
+ */
+const profile = (process.env['JEIGER_PROFILE'] ?? 'development') as
+  | 'development'
+  | 'staging'
+  | 'production';
+
+/**
+ * R8, and the rules that keep it from breaking the app.
+ *
+ * CLAUDE.md requires ProGuard/R8 on Android. The rules are the minimum that
+ * shrinking a React Native app needs: Hermes and the JSI bridge resolve native
+ * classes reflectively, so R8's usage analysis cannot see them and strips them.
+ * Each `-keep` below is a class the runtime looks up by name.
+ */
+const PROGUARD_RULES = `
+# React Native's JSI/TurboModule bridge resolves these reflectively, so R8
+# cannot see the reference and would strip them. A stripped ReactModule shows
+# up as "Native module cannot be null" at runtime, in release builds only.
+-keep class com.facebook.jni.** { *; }
+-keep class com.facebook.react.turbomodule.** { *; }
+-keep class com.facebook.hermes.unicode.** { *; }
+-keepclassmembers class * { @com.facebook.react.bridge.ReactMethod <methods>; }
+-keep @com.facebook.react.module.annotations.ReactModule class * { *; }
+
+# Expo modules are discovered from a generated manifest by class name.
+-keep class expo.modules.** { *; }
+-keep class **.*Module { *; }
+
+# okhttp/okio ship optional platform classes; the warnings are expected.
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+`.trim();
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: profile === 'production' ? 'JEIGER' : `JEIGER (${profile})`,
+  slug: 'jeiger',
+  version: '0.1.0',
+  orientation: 'portrait',
+  userInterfaceStyle: 'automatic',
+  // The design system is dark-first (`packages/ui-native/src/theme.ts`), so the
+  // native window behind a screen has to be too — otherwise a white flash
+  // shows through during navigation.
+  backgroundColor: '#0B0B0F',
+
+  // Deep links. One scheme, matching `notification.deep_link_scheme`.
+  scheme: 'jeiger',
+
+  ios: {
+    bundleIdentifier: BUNDLE_ID,
+    supportsTablet: true,
+    // Universal links. Needs `apple-app-site-association` served from
+    // https://jeiger.app/.well-known/ — the web deployment's job.
+    associatedDomains: [`applinks:${APP_HOST}`],
+    infoPlist: {
+      // Face ID, and the passcode fallback `AUTH-4` requires: iOS shows the
+      // device passcode sheet itself when biometry fails, provided
+      // `disableDeviceFallback` is false — see `src/lib/biometrics.ts`.
+      NSFaceIDUsageDescription:
+        'Unlock JEIGER, and confirm actions that involve money or your account.',
+      // A notification that arrives while the app is foregrounded still has to
+      // be delivered to the JS handler so the router can act on its deep link.
+      UIBackgroundModes: ['remote-notification'],
+    },
+  },
+
+  android: {
+    package: BUNDLE_ID,
+    adaptiveIcon: { backgroundColor: '#0B0B0F' },
+    // Universal links. `autoVerify` is what stops the chooser dialog from
+    // appearing; it needs `.well-known/assetlinks.json` on the host.
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        data: [{ scheme: 'https', host: APP_HOST, pathPrefix: '/' }],
+        category: ['BROWSABLE', 'DEFAULT'],
+      },
+    ],
+    permissions: ['android.permission.POST_NOTIFICATIONS', 'android.permission.USE_BIOMETRIC'],
+  },
+
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    'expo-web-browser',
+    [
+      'expo-local-authentication',
+      { faceIDPermission: 'Unlock JEIGER and confirm sensitive actions with Face ID.' },
+    ],
+    [
+      'expo-notifications',
+      {
+        color: '#FB6C2B',
+        // The APNs environment the *app* is signed for. Independent of the
+        // API's `APNS_ENVIRONMENT`, which says which host the server talks to;
+        // both have to agree, and the README says so.
+        mode: profile === 'production' ? 'production' : 'development',
+      },
+    ],
+    [
+      'expo-build-properties',
+      {
+        android: {
+          // CLAUDE.md, Mobile: "ProGuard/R8". `enableMinifyInReleaseBuilds` is
+          // the current option name for R8 — verified against the installed
+          // `expo-build-properties` types, not remembered.
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          extraProguardRules: PROGUARD_RULES,
+        },
+      },
+    ],
+    // Certificate pinning, applied for staging and production only. See the
+    // plugin's own header for why a development build is excluded.
+    ['./plugins/with-tls-pinning', { profile }],
+  ],
+
+  experiments: { typedRoutes: true },
+
+  extra: {
+    // Surfaced through `expo-constants` so a screen can show which deployment
+    // it is talking to without reading `process.env` at runtime.
+    profile,
+    eas: { projectId: process.env['EAS_PROJECT_ID'] ?? undefined },
+  },
+});
