@@ -1,0 +1,457 @@
+'use server';
+
+/**
+ * The taxonomy consoles' writes (`TAX-1`–`TAX-4`, feature map §3, §35, §40).
+ *
+ * Categories, topics and catalogue items, in one module because they are one
+ * API module and one permission pair — `permission.taxonomy.read` and
+ * `permission.taxonomy.edit` for the first two,
+ * `permission.catalog.read`/`edit` for the third.
+ *
+ * ## Creating a category is this task's first acceptance criterion
+ *
+ * `POST /admin/categories` → a row → the **public** `/taxonomy/categories`
+ * offering it to a consumer's filter list. The chain has one step in it that
+ * surprises people and the form says so: a category is created `active` by
+ * default, and a `disabled` one is in the admin table and in nobody's filters.
+ *
+ * ## Merging a topic is not a rename
+ *
+ * `POST /admin/topics/:id/merge` re-points every `topic_assignments` row at the
+ * target and de-duplicates, then marks the source merged. It is the one write
+ * here that touches other modules' rows, which is why it asks for a reason and
+ * why the result reports how many assignments moved — a merge that moved
+ * nothing is almost always the wrong two topics.
+ */
+
+import { revalidatePath } from 'next/cache';
+import {
+  CatalogItemCreateSchema,
+  CatalogItemUpdateSchema,
+  CategoryCreateSchema,
+  CategoryUpdateSchema,
+  TopicCreateSchema,
+  TopicMergeSchema,
+  TopicUpdateSchema,
+} from '@jeiger/contracts';
+
+import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
+import { authorise } from '@/actions/guard';
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
+
+/* ------------------------------------------------------------- categories */
+
+const CATEGORIES_PATH = '/businesses/categories-services-amenities-attributes';
+
+export interface CategoryWriteResult {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly status: string;
+}
+
+export async function createCategoryAction(
+  _previous: ActionResult<CategoryWriteResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<CategoryWriteResult>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  /*
+   * `CategoryCreateSchema` refuses both `kind` and `parentId` together: a root
+   * states its kind, a child states its parent. The form draws both controls —
+   * one picker with "— a root —" at the top, and a kind beside it — so the
+   * exclusion is resolved here rather than by asking an operator to leave a
+   * select alone. Sending both would be a validation error about a field they
+   * did touch.
+   */
+  const parentId = text(form, 'parentId');
+
+  const parsed = CategoryCreateSchema.safeParse({
+    kind: parentId === undefined ? text(form, 'kind') : undefined,
+    parentId,
+    name: text(form, 'name') ?? '',
+    slug: text(form, 'slug') ?? '',
+    icon: text(form, 'icon'),
+    synonyms: list(form, 'synonyms'),
+    status: text(form, 'status'),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That category could not be created.');
+
+  try {
+    const created = await apiFetch<CategoryWriteResult>({
+      method: 'POST',
+      path: '/admin/categories',
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(CATEGORIES_PATH);
+    return success(created);
+  } catch (error) {
+    return apiFailure(error, 'That category could not be created.');
+  }
+}
+
+/**
+ * Rename, re-slug, re-synonym or disable a category.
+ *
+ * `kind` and `parentId` are absent from `CategoryUpdateSchema` and therefore
+ * from this form: moving a category to another parent re-parents every listing
+ * under it, and changing its kind changes which surface it appears on. Both are
+ * a create and a migration rather than an edit.
+ */
+export async function updateCategoryAction(
+  _previous: ActionResult<CategoryWriteResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<CategoryWriteResult>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That category could not be identified.');
+
+  const parsed = CategoryUpdateSchema.safeParse({
+    name: text(form, 'name'),
+    slug: text(form, 'slug'),
+    icon: text(form, 'icon') ?? null,
+    synonyms: list(form, 'synonyms'),
+    status: text(form, 'status'),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That category could not be saved.');
+
+  try {
+    const updated = await apiFetch<CategoryWriteResult>({
+      method: 'PATCH',
+      path: `/admin/categories/${encodeURIComponent(id)}`,
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(CATEGORIES_PATH);
+    return success(updated);
+  } catch (error) {
+    return apiFailure(error, 'That category could not be saved.');
+  }
+}
+
+/**
+ * Which attribute groups a category asks its listings about (`TAX-3`).
+ *
+ * A replace, matching `PUT /admin/categories/:id/attribute-groups`: the set is
+ * read as a whole — "a restaurant asks about cuisine, seating and noise" — and
+ * a patch would make "no groups" indistinguishable from "no change".
+ */
+export async function setCategoryAttributeGroupsAction(
+  _previous: ActionResult<{ readonly id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ readonly id: string }>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That category could not be identified.');
+
+  try {
+    await apiFetch({
+      method: 'PUT',
+      path: `/admin/categories/${encodeURIComponent(id)}/attribute-groups`,
+      body: { groupIds: form.getAll('groupIds').map(String) },
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(CATEGORIES_PATH);
+    return success({ id });
+  } catch (error) {
+    return apiFailure(error, 'Those attribute groups could not be saved.');
+  }
+}
+
+/* ----------------------------------------------------------------- topics */
+
+const TOPICS_PATH = '/profiles/interests-topics';
+
+export interface TopicWriteResult {
+  readonly id: string;
+  readonly name: string;
+}
+
+export async function createTopicAction(
+  _previous: ActionResult<TopicWriteResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<TopicWriteResult>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const parsed = TopicCreateSchema.safeParse({
+    name: text(form, 'name') ?? '',
+    slug: text(form, 'slug') ?? '',
+    description: text(form, 'description'),
+    status: text(form, 'status'),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That topic could not be created.');
+
+  try {
+    const created = await apiFetch<TopicWriteResult>({
+      method: 'POST',
+      path: '/admin/topics',
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(TOPICS_PATH);
+    return success(created);
+  } catch (error) {
+    return apiFailure(error, 'That topic could not be created.');
+  }
+}
+
+export async function updateTopicAction(
+  _previous: ActionResult<TopicWriteResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<TopicWriteResult>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That topic could not be identified.');
+
+  const parsed = TopicUpdateSchema.safeParse({
+    name: text(form, 'name'),
+    slug: text(form, 'slug'),
+    description: text(form, 'description') ?? null,
+    status: text(form, 'status'),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That topic could not be saved.');
+
+  try {
+    const updated = await apiFetch<TopicWriteResult>({
+      method: 'PATCH',
+      path: `/admin/topics/${encodeURIComponent(id)}`,
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(TOPICS_PATH);
+    return success(updated);
+  } catch (error) {
+    return apiFailure(error, 'That topic could not be saved.');
+  }
+}
+
+export interface TopicMergeResultView {
+  readonly reassigned: number;
+  readonly deduplicated: number;
+}
+
+/**
+ * Fold one topic into another, carrying its assignments.
+ *
+ * Reported rather than silent: `reassigned` is how many `topic_assignments`
+ * rows moved and `deduplicated` how many were dropped because the entity
+ * already carried the target. Zero of both usually means the wrong pair — the
+ * source had no assignments at all — and an operator who saw only "merged"
+ * would never find out.
+ */
+export async function mergeTopicAction(
+  _previous: ActionResult<TopicMergeResultView> | undefined,
+  form: FormData,
+): Promise<ActionResult<TopicMergeResultView>> {
+  const guard = await authorise(form, 'permission.taxonomy.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That topic could not be identified.');
+
+  const parsed = TopicMergeSchema.safeParse({
+    targetId: text(form, 'targetId') ?? '',
+    reason: text(form, 'reason'),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That merge could not be run.');
+
+  if (parsed.data.targetId === id) {
+    return failure('A topic cannot be merged into itself.', {
+      fieldErrors: [{ path: 'targetId', code: 'invalid', message: 'Pick a different topic.' }],
+      code: 'validation_failed',
+    });
+  }
+
+  try {
+    const result = await apiFetch<TopicMergeResultView>({
+      method: 'POST',
+      path: `/admin/topics/${encodeURIComponent(id)}/merge`,
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(TOPICS_PATH);
+    return success(result);
+  } catch (error) {
+    return apiFailure(error, 'That merge could not be run.');
+  }
+}
+
+/* --------------------------------------------------------------- catalogs */
+
+const CATALOGS_PATH = '/profiles/prompts-opening-moves';
+
+export interface CatalogItemWriteResult {
+  readonly id: string;
+  readonly catalog: string;
+  readonly key: string;
+  readonly locale: string;
+}
+
+export async function createCatalogItemAction(
+  _previous: ActionResult<CatalogItemWriteResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<CatalogItemWriteResult>> {
+  const guard = await authorise(form, 'permission.catalog.edit');
+  if (!guard.ok) return guard;
+
+  const parsed = CatalogItemCreateSchema.safeParse({
+    catalog: text(form, 'catalog'),
+    key: text(form, 'key') ?? '',
+    locale: text(form, 'locale') ?? '',
+    label: text(form, 'label') ?? '',
+    description: text(form, 'description'),
+    position: number(form, 'position'),
+    status: text(form, 'status'),
+    metadata: json(form.get('metadata')) ?? {},
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That item could not be added.');
+
+  try {
+    const created = await apiFetch<CatalogItemWriteResult>({
+      method: 'POST',
+      path: '/admin/catalogs',
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(CATALOGS_PATH);
+    return success(created);
+  } catch (error) {
+    return apiFailure(error, 'That item could not be added.');
+  }
+}
+
+export async function updateCatalogItemAction(
+  _previous: ActionResult<CatalogItemWriteResult> | undefined,
+  form: FormData,
+): Promise<ActionResult<CatalogItemWriteResult>> {
+  const guard = await authorise(form, 'permission.catalog.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That item could not be identified.');
+
+  const parsed = CatalogItemUpdateSchema.safeParse({
+    label: text(form, 'label'),
+    description: text(form, 'description') ?? null,
+    position: number(form, 'position'),
+    status: text(form, 'status'),
+    metadata: json(form.get('metadata')),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That item could not be saved.');
+
+  try {
+    const updated = await apiFetch<CatalogItemWriteResult>({
+      method: 'PATCH',
+      path: `/admin/catalogs/${encodeURIComponent(id)}`,
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(CATALOGS_PATH);
+    return success(updated);
+  } catch (error) {
+    return apiFailure(error, 'That item could not be saved.');
+  }
+}
+
+/**
+ * Remove a catalogue item.
+ *
+ * A real delete, unlike a category or a topic, because `catalog_items` is copy
+ * rather than a taxonomy anything references by id: a prompt somebody answered
+ * is stored with the answer. The API is the one that knows whether that holds
+ * for a given catalogue and refuses otherwise; disabling is the safe choice and
+ * the button beside this one says so.
+ */
+export async function deleteCatalogItemAction(
+  _previous: ActionResult<{ readonly id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ readonly id: string }>> {
+  const guard = await authorise(form, 'permission.catalog.edit');
+  if (!guard.ok) return guard;
+
+  const id = String(form.get('id') ?? '');
+  if (id.length === 0) return failure('That item could not be identified.');
+
+  try {
+    await apiFetch({
+      method: 'DELETE',
+      path: `/admin/catalogs/${encodeURIComponent(id)}`,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+
+    revalidatePath(CATALOGS_PATH);
+    return success({ id });
+  } catch (error) {
+    return apiFailure(error, 'That item could not be removed.');
+  }
+}
+
+/* ----------------------------------------------------------------- shared */
+
+function text(form: FormData, name: string): string | undefined {
+  const value = form.get(name);
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? undefined : trimmed;
+}
+
+function number(form: FormData, name: string): number | undefined {
+  const value = text(form, name);
+  return value === undefined ? undefined : Number(value);
+}
+
+/** A comma-separated field as a list, with the empties dropped. */
+function list(form: FormData, name: string): string[] | undefined {
+  const value = text(form, name);
+  if (value === undefined) return undefined;
+  return value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+function json(value: FormDataEntryValue | null): Record<string, unknown> | undefined {
+  if (typeof value !== 'string' || value.trim().length === 0) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return typeof parsed === 'object' && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function apiFailure(error: unknown, fallback: string): ActionResult<never> {
+  if (error instanceof ApiError) {
+    return failure(error.envelope.message, { fieldErrors: error.fieldErrors, code: error.code });
+  }
+  return failure(fallback);
+}
