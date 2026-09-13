@@ -71,3 +71,68 @@ export const REDACT_PATHS: readonly string[] = [
 
 /** What a redacted value is replaced with. */
 export const REDACT_CENSOR = '[redacted]';
+
+/**
+ * The same sensitive names, lower-cased, for the one place pino's path syntax
+ * cannot reach: **a secret inside a URL string**.
+ *
+ * `REDACT_PATHS` masks `req.query.password`, and it does. But pino-http's request
+ * serialiser also logs `req.url`, and that is `/api/v1/search?q=x&password=hunter2`
+ * — one string, so no path expression can touch the half of it that matters. Every
+ * line therefore carried the query string in clear while the parsed copy beside it
+ * read `[redacted]`, which looks exactly like working redaction.
+ *
+ * Found by `infra/observability/02-verify.sh --redaction`, which sends a known
+ * secret through a real request and searches Loki for it (P40 · TASK-040).
+ */
+const SENSITIVE_NAMES: ReadonlySet<string> = new Set(
+  SENSITIVE_KEYS.map((key) => key.toLowerCase()),
+);
+
+/**
+ * `url` with the value of every sensitive query parameter replaced.
+ *
+ * Selective rather than dropping the query string wholesale, because `?q=coffee`
+ * and `?cursor=…` are most of why a URL is worth logging — and because the two
+ * halves of one request should agree: this redacts exactly the names
+ * {@link REDACT_PATHS} redacts in `req.query`.
+ *
+ * The key is compared **decoded**, so `?p%61ssword=` does not slip past, and the
+ * original encoding of everything kept is preserved untouched.
+ */
+export function redactUrl(url: string): string {
+  const split = url.indexOf('?');
+  if (split === -1) return url;
+
+  const path = url.slice(0, split);
+  const query = url.slice(split + 1);
+  // A fragment cannot appear in a server-side request URL, so there is nothing
+  // after the query to preserve.
+  const redacted = query
+    .split('&')
+    .map((pair) => {
+      const equals = pair.indexOf('=');
+      if (equals === -1) return pair;
+      const rawKey = pair.slice(0, equals);
+      return SENSITIVE_NAMES.has(decodeKey(rawKey)) ? `${rawKey}=${REDACT_CENSOR}` : pair;
+    })
+    .join('&');
+
+  return `${path}?${redacted}`;
+}
+
+/**
+ * A query-string key, decoded and lower-cased for comparison.
+ *
+ * `decodeURIComponent` throws on a malformed escape (`%ZZ`), and a caller controls
+ * this string — so a bad escape must not become a 500 in the logger. It falls back
+ * to the raw key, which cannot match a sensitive name and is therefore kept.
+ */
+function decodeKey(rawKey: string): string {
+  const plussed = rawKey.replaceAll('+', ' ');
+  try {
+    return decodeURIComponent(plussed).toLowerCase();
+  } catch {
+    return plussed.toLowerCase();
+  }
+}

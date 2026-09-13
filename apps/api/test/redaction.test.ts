@@ -8,7 +8,7 @@
 import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 
-import { REDACT_CENSOR, REDACT_PATHS } from '../src/logging/redaction.js';
+import { REDACT_CENSOR, REDACT_PATHS, redactUrl } from '../src/logging/redaction.js';
 
 /** Log `payload` through a pino configured like the app's, return the JSON line. */
 function serialise(payload: Record<string, unknown>): string {
@@ -96,5 +96,73 @@ describe('log redaction', () => {
 
     expect(line).not.toContain('invite_abc');
     expect(line).not.toContain('000111');
+  });
+});
+
+/*
+ * `req.url` — the leak `REDACT_PATHS` cannot reach, and the one this file missed.
+ *
+ * The test above passes because `req.query.password` IS redacted. What it does not
+ * cover is that pino-http logs `req.url` as well, and a URL is one string: the
+ * parsed copy read `[redacted]` while the raw copy two fields earlier carried
+ * `?password=hunter2` in clear. Every request with a secret in its query string had
+ * been landing in Loki intact.
+ *
+ * It was found by `infra/observability/02-verify.sh --redaction`, which sends a
+ * known value through a real api-core and searches Loki for it — the check exists
+ * precisely because "the paths are configured" and "the secret is not stored" are
+ * different claims.
+ */
+describe('redactUrl', () => {
+  it('leaves a URL with no query string exactly as it was', () => {
+    expect(redactUrl('/api/v1/search')).toBe('/api/v1/search');
+  });
+
+  it('masks a sensitive parameter and keeps every other one', () => {
+    expect(redactUrl('/api/v1/search?q=coffee&password=hunter2&limit=20')).toBe(
+      `/api/v1/search?q=coffee&password=${REDACT_CENSOR}&limit=20`,
+    );
+  });
+
+  it('masks every name REDACT_PATHS masks in req.query', () => {
+    // The two must not be able to diverge: a name added to the list for `req.query`
+    // has to hold here too, which is why both read the same constant.
+    const names = REDACT_PATHS.filter((path) => path.startsWith('req.query.')).map((path) =>
+      path.slice('req.query.'.length),
+    );
+    expect(names.length).toBeGreaterThan(10);
+    for (const name of names) {
+      expect(redactUrl(`/x?${name}=leaked-${name}`)).toBe(`/x?${name}=${REDACT_CENSOR}`);
+    }
+  });
+
+  it('compares the key decoded, so a percent-escaped name does not slip past', () => {
+    expect(redactUrl('/x?p%61ssword=hunter2')).toBe(`/x?p%61ssword=${REDACT_CENSOR}`);
+    expect(redactUrl('/x?PASSWORD=hunter2')).toBe(`/x?PASSWORD=${REDACT_CENSOR}`);
+    expect(redactUrl('/x?pass+word=hunter2')).toBe('/x?pass+word=hunter2');
+  });
+
+  it('does not throw on a malformed escape, and keeps the parameter', () => {
+    // A caller controls this string, so a bad escape must never become a 500 in the
+    // logger. `%ZZ` cannot decode to a sensitive name, so keeping it is correct.
+    expect(() => redactUrl('/x?%ZZ=1')).not.toThrow();
+    expect(redactUrl('/x?%ZZ=1')).toBe('/x?%ZZ=1');
+  });
+
+  it('handles a valueless parameter and an empty query', () => {
+    expect(redactUrl('/x?flag')).toBe('/x?flag');
+    expect(redactUrl('/x?')).toBe('/x?');
+  });
+
+  it('masks a repeated sensitive parameter every time it appears', () => {
+    expect(redactUrl('/x?token=a&q=1&token=b')).toBe(
+      `/x?token=${REDACT_CENSOR}&q=1&token=${REDACT_CENSOR}`,
+    );
+  });
+
+  it('does not touch a sensitive name in the PATH, which is not a value', () => {
+    // `/auth/password/reset` is a route, not a secret. Redacting it would make the
+    // logs unreadable for the endpoints that matter most.
+    expect(redactUrl('/api/v1/auth/password/reset?t=1')).toBe('/api/v1/auth/password/reset?t=1');
   });
 });
