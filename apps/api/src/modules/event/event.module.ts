@@ -13,11 +13,13 @@
  * | `ContentSubjectRegistry`'s `event` | every review and collection save a 404 | P22 |
  * | `event_drafts.converted_event_id` | a column nothing stamped | P23 |
  *
- * ## Not `forRoot`, and not `@Global()`
+ * ## Not `forRoot`; `@Global()` since P44, for one export
  *
- * No background work — no queue, no processor — and nothing injects anything
- * from here: every arrow points outward. P44's venue booking and P45's
- * cost-share will need an event port; it goes on the export list when they ask.
+ * No background work — no queue, no processor. P44's venue booking was the
+ * first module to need to ask about an event, and it asks through
+ * `EVENT_BOOKINGS` — the `GROUP_EVENTS` shape: a narrow read port, `@Global()`
+ * so `modules/restaurant` injects a token and imports nothing. P45's cost-share
+ * will add its own port beside it rather than widen this one.
  *
  * ## What it reaches for
  *
@@ -39,11 +41,13 @@
  * or rows that are silently never indexed.
  */
 
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { EventAccess } from './access/event-access.service.js';
 import { EVENT_AI_DRAFTER, UnavailableEventAiDrafter } from './ai/event-ai-drafter.js';
+import { EVENT_BOOKINGS } from './bookings/event-bookings.port.js';
+import { EventBookingsProvider } from './bookings/event-bookings.provider.js';
 import { EventCalendarService } from './calendar/event-calendar.service.js';
 import { EventDraftDataRightsContributor } from './drafts/event-draft-data-rights.contributor.js';
 import { EventDraftService } from './drafts/event-draft.service.js';
@@ -72,6 +76,7 @@ import {
 } from './registrations/event-registrations.js';
 import { EventSearchContributor } from './search/event-search.contributor.js';
 
+@Global()
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -103,6 +108,8 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventParticipantService,
     InviteThrottle,
     EventCalendarService,
+    EventBookingsProvider,
+    { provide: EVENT_BOOKINGS, useExisting: EventBookingsProvider },
     // P84 replaces this binding; see `event-ai-drafter.ts`.
     UnavailableEventAiDrafter,
     { provide: EVENT_AI_DRAFTER, useExisting: UnavailableEventAiDrafter },
@@ -112,5 +119,6 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventMediaOwnerContributor,
     EventSubjectContributor,
   ],
+  exports: [EVENT_BOOKINGS],
 })
 export class EventModule {}

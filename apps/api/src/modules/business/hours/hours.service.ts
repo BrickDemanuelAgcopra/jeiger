@@ -133,7 +133,7 @@ export class HoursService {
    * own reads. Threading a transaction into it would be this module deciding
    * how the geo module talks to the database.
    */
-  async timezoneOf(business: BusinessRow): Promise<string | null> {
+  async timezoneOf(business: Pick<BusinessRow, 'timezone' | 'locationId'>): Promise<string | null> {
     if (business.timezone !== null && isSupportedTimezone(business.timezone)) {
       return business.timezone;
     }

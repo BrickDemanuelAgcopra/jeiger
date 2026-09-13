@@ -5,8 +5,9 @@
  * **Opened by P24 with everything `SOC-1` names as P0 and the messaging
  * foundation of `INB-1`.** `SOC-2`'s chat extras and Review-Before-You-Send are
  * P71, `SOC-3`'s calls are a later prompt, `SOC-4`'s event comments and group discussions
- * are P50, and §24's venue and theme-product routing is P44 — each named where
- * it belongs rather than stubbed here.
+ * are P50 — named where it belongs rather than stubbed here. §24's venue and
+ * theme-product routing arrived with P44 as `BUSINESS_THREADS`: the requests are
+ * `modules/restaurant`'s, the threads they land in are this module's.
  *
  * `@Global()`, and for one reason: **`SOCIAL_GRAPH`**. Feature map §19 requires
  * a block to hide both directions "everywhere — search, dating, groups,
@@ -15,7 +16,7 @@
  * which is the import graph `ConfigModule`, `FlagsModule` and `ContentModule`
  * are `@Global()` to avoid.
  *
- * Four things are exported and no more, and every one is a narrow port or a
+ * Five things are exported and no more, and every one is a narrow port or a
  * registry — never a store and never a service:
  *
  * | Export | Asked by | Answers |
@@ -24,6 +25,7 @@
  * | `FollowTargetRegistry` | the module that owns a followable entity | claims `collection` (P22's) and `business` (P19's) |
  * | `FriendActivityRegistry` | the module with friend-visible activity | P43's events, §19's "friends' event activity" |
  * | `SUPPORT_CONVERSATIONS` | `trust` (P25) | feature map §38's restricted conversation viewer |
+ * | `BUSINESS_THREADS` | `restaurant` (P44) | open a venue-request or theme-notice thread once, and write system lines into it |
  *
  * A module that wants to *send* a message or *place* a block does it over HTTP,
  * never by injecting a service from here.
@@ -116,6 +118,8 @@ import { MessageRetentionScheduler } from './messaging/retention/message-retenti
 import { SpamLimiterService } from './messaging/spam-limiter.service.js';
 import { SocialDataRightsContributor } from './social-data-rights.contributor.js';
 import { SUPPORT_CONVERSATIONS } from '../trust/support/support-conversations.port.js';
+import { BUSINESS_THREADS } from './inbox/business-threads.port.js';
+import { BusinessThreadsService } from './inbox/business-threads.service.js';
 import { SupportConversationsService } from './support/support-conversations.service.js';
 import { SocialEvents } from './social.events.js';
 
@@ -219,6 +223,14 @@ export class SocialModule {
         { provide: SUPPORT_CONVERSATIONS, useExisting: SupportConversationsService },
 
         /*
+         * P44 · `INB-1`. Venue requests and theme-product notices land in the
+         * business inbox; the requests are `modules/restaurant`'s rows and the
+         * threads are this module's, so the owner opens them.
+         */
+        BusinessThreadsService,
+        { provide: BUSINESS_THREADS, useExisting: BusinessThreadsService },
+
+        /*
          * The two broadcaster tokens. Bound to the gateways where there is an
          * HTTP server and to explicit no-ops where there is not, so
          * `MessageService` never has to ask whether broadcasting is available.
@@ -237,12 +249,13 @@ export class SocialModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The four seams, and nothing else. A module that wants to send a
+        // The five seams, and nothing else. A module that wants to send a
         // message does it over HTTP.
         SOCIAL_GRAPH,
         FollowTargetRegistry,
         FriendActivityRegistry,
         SUPPORT_CONVERSATIONS,
+        BUSINESS_THREADS,
       ],
     };
   }

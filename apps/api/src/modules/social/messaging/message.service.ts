@@ -204,6 +204,38 @@ export class MessageService {
   }
 
   /**
+   * A `system` line the platform writes into a thread (`MESSAGE_KINDS`).
+   *
+   * P44's venue requests and theme notices open a business thread and say what
+   * it is about in the thread itself, so the request appears in order beside
+   * whatever the organizer and the venue then write. It belongs to nobody
+   * (`senderId` null), so it moves no lead status, consumes no allowance and
+   * passes no block check — there is no sender to block. The business-inbox
+   * notification is **not** fired: the caller fires its own, more specific
+   * template, and "you have a new message" beside "an organizer asked to hold
+   * an event with you" would be the same news twice.
+   */
+  async appendSystem(conversationId: string, body: string): Promise<Message> {
+    const conversation = await this.conversationStore.find(conversationId);
+    if (conversation === null) {
+      throw new MessageRejectedError('not_found', 'No such conversation.');
+    }
+    const participants = await this.conversations.activeParticipants(conversationId);
+
+    const stored = await this.store.append({
+      conversationId,
+      senderId: null,
+      kind: 'system',
+      body,
+      attachmentIds: [],
+      sentAt: new Date(),
+      clientToken: null,
+    });
+    await this.afterSend(conversation, stored, participants, { notifyBusiness: false });
+    return toMessage(stored);
+  }
+
+  /**
    * Everything that follows a successful write.
    *
    * All of it is best-effort: the message is durable, so a failure here costs a
@@ -214,6 +246,7 @@ export class MessageService {
     conversation: ConversationRow,
     stored: StoredMessage,
     participants: readonly ConversationParticipantRow[],
+    options: { readonly notifyBusiness: boolean } = { notifyBusiness: true },
   ): Promise<void> {
     const participantIds = participants.map((row) => row.userId);
     let lastMessageAt = stored.sentAt;
@@ -238,7 +271,7 @@ export class MessageService {
     }
 
     await this.bumpTimelines(conversation, stored, participantIds, lastMessageAt);
-    await this.notifyBusinessInbox(conversation, stored);
+    if (options.notifyBusiness) await this.notifyBusinessInbox(conversation, stored);
 
     await this.events.messageSent({
       conversationId: conversation.id,

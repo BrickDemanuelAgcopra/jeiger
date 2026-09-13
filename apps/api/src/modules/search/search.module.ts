@@ -5,7 +5,9 @@
  *
  * ## What it exports, and what it deliberately does not
  *
- * One thing: `SearchDocumentRegistry`. A module that owns an indexable entity
+ * Two things. `SearchDocumentRegistry`, and — since P44 — `VENUE_INDEX`, the
+ * narrow id-only venue query `VenueIndexService`'s header argues for. Before
+ * that, one thing: `SearchDocumentRegistry`. A module that owns an indexable entity
  * registers a source in its own `onModuleInit`, and that is the entire seam
  * between this module and the five others whose rows it indexes. Nothing else
  * leaves — no `SearchIndexService`, so no module can write a document directly
@@ -62,6 +64,8 @@ import { FeaturedSlotService } from './featured/featured-slot.service.js';
 import { SearchDocumentRegistry } from './index/document-source.registry.js';
 import { SearchIndexService } from './index/search-index.service.js';
 import { SearchService } from './query/search.service.js';
+import { VENUE_INDEX } from './query/venue-index.port.js';
+import { VenueIndexService } from './query/venue-index.service.js';
 import { IndexerProcessor } from './reindex/indexer.processor.js';
 import { IndexerScheduler } from './reindex/indexer.scheduler.js';
 import { ReindexService } from './reindex/reindex.service.js';
@@ -102,9 +106,11 @@ export class SearchModule {
         FeaturedSlotService,
         SearchAnalyticsService,
         SearchService,
+        VenueIndexService,
+        { provide: VENUE_INDEX, useExisting: VenueIndexService },
         ...indexerProviders,
       ],
-      exports: [SearchDocumentRegistry],
+      exports: [SearchDocumentRegistry, VENUE_INDEX],
     };
   }
 }

@@ -24,6 +24,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BusinessBadgeService } from '../../../src/modules/business/badges/business-badge.service.js';
 import { BusinessEvents } from '../../../src/modules/business/business.events.js';
+import { HoursService } from '../../../src/modules/business/hours/hours.service.js';
 import { BusinessService } from '../../../src/modules/business/listing/business.service.js';
 import { VenueService } from '../../../src/modules/business/venue/venue.service.js';
 import {
@@ -36,6 +37,8 @@ import {
   FakeEventBus,
   FakeLocationService,
   FakeModeRegistry,
+  FakeVenueIndex,
+  FakeVenueOccupancy,
   OTHER_BUSINESS,
   OWNER,
   RESTAURANT,
@@ -63,6 +66,15 @@ function build(ineligible: string[] = [], configOverrides: Record<string, unknow
   );
 
   const audit = new FakeAudit();
+  const hours = new HoursService(
+    fakeDataSource(),
+    store as never,
+    new FakeLocationService() as never,
+    new FakeAudit() as never,
+    events,
+  );
+  const index = new FakeVenueIndex(store);
+  const occupancy = new FakeVenueOccupancy();
   const venues = new VenueService(
     fakeDataSource(),
     store as never,
@@ -72,9 +84,12 @@ function build(ineligible: string[] = [], configOverrides: Record<string, unknow
     config,
     events,
     audit as never,
+    hours,
+    index,
+    occupancy,
   );
 
-  return { store, bus, modes, businesses, venues, audit };
+  return { store, bus, modes, businesses, venues, audit, index, occupancy };
 }
 
 /** Two venue-capable listings, one a restaurant and one a dentist. */
@@ -192,6 +207,160 @@ describe('venue search respects category eligibility', () => {
 
     const result = await venues.search({});
     expect(result.items[0]?.badges).toContain('claimed');
+  });
+});
+
+describe('venue search via business_index (P44)', () => {
+  it('asks the index and hydrates exactly its ids, in its order', async () => {
+    const { venues, store, index } = build();
+    seedTwoVenues(store);
+    index.answer = [OTHER_BUSINESS, BUSINESS];
+
+    const result = await venues.search({ q: 'hall', minCapacity: 10 });
+
+    expect(index.asked[0]).toMatchObject({ text: 'hall', minCapacity: 10 });
+    expect(store.venueQueries.at(-1)?.ids).toEqual([OTHER_BUSINESS, BUSINESS]);
+    expect(result.items.map((item) => item.id)).toEqual([OTHER_BUSINESS, BUSINESS]);
+  });
+
+  it('drops an index hit whose row is no longer a published venue', async () => {
+    // A document one CDC delivery behind its row must not resurrect a listing.
+    const { venues, store, index } = build();
+    seedTwoVenues(store);
+    index.answer = [BUSINESS, 'unpublished-a-moment-ago'];
+
+    const result = await venues.search({});
+    expect(result.items.map((item) => item.id)).toEqual([BUSINESS]);
+  });
+
+  it('still applies category eligibility to index hits', async () => {
+    const { venues, store } = build([DENTIST]);
+    seedTwoVenues(store);
+
+    const result = await venues.search({});
+    expect(result.items.map((item) => item.id)).toEqual([BUSINESS]);
+  });
+
+  it('falls back to PostgreSQL when the index cannot answer', async () => {
+    const { venues, store, index } = build();
+    seedTwoVenues(store);
+    index.unreachable = true;
+
+    const result = await venues.search({ q: 'hall' });
+
+    expect(store.venueQueries.at(-1)).toMatchObject({ text: 'hall' });
+    expect(store.venueQueries.at(-1)?.ids).toBeUndefined();
+    expect(result.items).toHaveLength(2);
+  });
+
+  it('returns nothing, without touching PostgreSQL, when the index matches nothing', async () => {
+    const { venues, store, index } = build();
+    seedTwoVenues(store);
+    index.answer = [];
+
+    expect((await venues.search({})).items).toEqual([]);
+    expect(store.venueQueries).toHaveLength(0);
+  });
+});
+
+describe('the availability hint (P44)', () => {
+  const NOW = new Date('2026-09-20T12:00:00Z');
+
+  function withAvailability(store: FakeBusinessStore): void {
+    seedTwoVenues(store);
+    store.venueRows = [
+      {
+        ...store.venueRows[0],
+        timezone: 'Europe/London',
+        locationId: null,
+        venueAvailability: {
+          weekly: { '5': [{ opens: '18:00', closes: '23:00' }] },
+          blackoutDates: [],
+          maxAdvanceDays: null,
+          minNoticeHours: null,
+        },
+      },
+    ];
+  }
+
+  it('is null on every result when the query names no slot', async () => {
+    const { venues, store } = build();
+    withAvailability(store);
+
+    const result = await venues.search({}, {}, NOW);
+    expect(result.items[0]?.availability).toBeNull();
+  });
+
+  it('evaluates the slot against declared windows and accepted bookings', async () => {
+    const { venues, store, occupancy } = build();
+    withAvailability(store);
+    occupancy.blocked.set(BUSINESS, 70);
+
+    // Friday 2 October 2026, 19:00–21:00 London (UTC+1).
+    const fits = await venues.search(
+      { startsAt: '2026-10-02T18:00:00Z', durationMin: 120, partySize: 10 },
+      {},
+      NOW,
+    );
+    expect(fits.items[0]?.availability).toEqual({ status: 'available', remainingCapacity: 10 });
+
+    const full = await venues.search(
+      { startsAt: '2026-10-02T18:00:00Z', durationMin: 120, partySize: 11 },
+      {},
+      NOW,
+    );
+    expect(full.items[0]?.availability?.status).toBe('over_capacity');
+
+    const thursday = await venues.search(
+      { startsAt: '2026-10-01T18:00:00Z', durationMin: 120 },
+      {},
+      NOW,
+    );
+    expect(thursday.items[0]?.availability?.status).toBe('outside_availability');
+  });
+
+  it('never filters: a venue outside its windows is still a result', async () => {
+    const { venues, store } = build();
+    withAvailability(store);
+
+    const result = await venues.search({ startsAt: '2026-10-01T03:00:00Z' }, {}, NOW);
+    expect(result.items).toHaveLength(1);
+  });
+
+  it('reports remaining capacity as unknown when occupancy cannot be read', async () => {
+    const { venues, store, occupancy } = build();
+    withAvailability(store);
+    occupancy.failing = true;
+
+    const result = await venues.search(
+      { startsAt: '2026-10-02T18:00:00Z', durationMin: 60 },
+      {},
+      NOW,
+    );
+    expect(result.items[0]?.availability).toEqual({
+      status: 'available',
+      remainingCapacity: null,
+    });
+  });
+});
+
+describe('bookingProfile (P44)', () => {
+  it('carries the capacity, the name and whether the listing is bookable', async () => {
+    const { venues, store } = build();
+    store.put(
+      businessRow({ id: BUSINESS, name: 'The Old Hall', venueCapable: true, venueCapacity: 40 }),
+    );
+    store.categories.set(BUSINESS, [
+      { businessId: BUSINESS, categoryId: RESTAURANT, isPrimary: true } as never,
+    ]);
+
+    expect(await venues.bookingProfile(BUSINESS)).toMatchObject({
+      id: BUSINESS,
+      name: 'The Old Hall',
+      bookable: true,
+      capacity: 40,
+    });
+    expect(await venues.bookingProfile('missing')).toBeUndefined();
   });
 });
 

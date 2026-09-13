@@ -74,6 +74,8 @@ function build() {
     config,
     events,
     new FakeAudit() as never,
+    hours,
+    { find: async () => store.venueRows.map((row) => row['id'] as string) },
   );
 
   const controller = new BusinessesController(

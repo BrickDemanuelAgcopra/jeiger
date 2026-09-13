@@ -24,6 +24,7 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
+  IsISO8601,
   IsIn,
   IsInt,
   IsNumber,
@@ -41,6 +42,7 @@ import {
   BUSINESS_BADGES,
   BUSINESS_STATUSES,
   OPEN_STATES,
+  VENUE_AVAILABILITY_STATUSES,
   type BusinessStatus,
 } from '@jeiger/contracts';
 
@@ -356,6 +358,32 @@ export class VenueSearchQueryDto {
   @Min(1)
   @Max(100)
   limit?: number;
+
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'P44. The slot the organizer has in mind. With it, each result carries an availability ' +
+      'hint; it never filters.',
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  startsAt?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 10080 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10_080)
+  durationMin?: number;
+
+  @ApiPropertyOptional({ minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  partySize?: number;
 }
 
 /* --------------------------------------------------------------- responses */
@@ -392,6 +420,12 @@ export class BusinessResponse {
   @ApiProperty({ nullable: true }) venueCapacity!: number | null;
   @ApiProperty({ nullable: true }) venuePricing!: unknown;
   @ApiProperty({ nullable: true }) venueAvailability!: unknown;
+  @ApiProperty({
+    description:
+      'P44. Venue-capable **and** venue-eligible for its categories right now — what "Create ' +
+      'Event here" renders from.',
+  })
+  venueBookable!: boolean;
   @ApiProperty({ enum: BUSINESS_STATUSES }) status!: string;
   @ApiProperty({ format: 'uuid', nullable: true }) ownerUserId!: string | null;
   @ApiProperty({ format: 'date-time', nullable: true }) claimedAt!: string | null;
@@ -402,6 +436,11 @@ export class BusinessResponse {
   @ApiProperty({ nullable: true, example: 'Europe/London' }) timezone!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;
+}
+
+export class VenueAvailabilityHintResponse {
+  @ApiProperty({ enum: VENUE_AVAILABILITY_STATUSES }) status!: string;
+  @ApiProperty({ nullable: true }) remainingCapacity!: number | null;
 }
 
 export class VenueResultResponse {
@@ -415,6 +454,11 @@ export class VenueResultResponse {
   @ApiProperty({ nullable: true }) priceLevel!: number | null;
   @ApiProperty({ type: [String], format: 'uuid' }) categoryIds!: string[];
   @ApiProperty({ type: [String], enum: BUSINESS_BADGES }) badges!: string[];
+  @ApiProperty({
+    nullable: true,
+    description: 'P44. Present exactly when the query named a `startsAt`.',
+  })
+  availability!: VenueAvailabilityHintResponse | null;
 }
 
 export class VenueSearchResponse {

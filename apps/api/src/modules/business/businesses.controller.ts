@@ -78,6 +78,9 @@ export class BusinessesController {
       ...(query.minCapacity === undefined ? {} : { minCapacity: query.minCapacity }),
       ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
       ...(query.limit === undefined ? {} : { limit: query.limit }),
+      ...(query.startsAt === undefined ? {} : { startsAt: query.startsAt }),
+      ...(query.durationMin === undefined ? {} : { durationMin: query.durationMin }),
+      ...(query.partySize === undefined ? {} : { partySize: query.partySize }),
     });
 
     return { items: result.items as VenueSearchResponse['items'], hasMore: result.hasMore };
@@ -136,10 +139,11 @@ export class BusinessesController {
   private async project(row: BusinessRow): Promise<BusinessResponse> {
     const aggregate = await this.businesses.aggregate(row);
     const context: ConfigContext = await this.businesses.configContext(row.locationId);
-    const [badges, openState, timezone] = await Promise.all([
+    const [badges, openState, timezone, venueBookable] = await Promise.all([
       this.badges.badgesOf(row, context),
       this.hours.openState(row),
       this.hours.timezoneOf(row),
+      row.venueCapable ? this.venues.isEligibleVenue(row.id) : Promise.resolve(false),
     ]);
 
     return {
@@ -167,6 +171,7 @@ export class BusinessesController {
       venueCapacity: row.venueCapacity,
       venuePricing: row.venuePricing,
       venueAvailability: row.venueAvailability,
+      venueBookable,
       status: row.status,
       // Never on a public page. Declared on the response type because the same
       // shape serves the dashboard, which fills it in.

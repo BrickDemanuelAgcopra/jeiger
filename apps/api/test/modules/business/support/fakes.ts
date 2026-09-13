@@ -503,8 +503,55 @@ export class FakeBusinessStore {
     return this.duplicateRows;
   }
 
-  async searchVenues(): Promise<Record<string, unknown>[]> {
-    return this.venueRows;
+  /** Every venue query, so a test can tell the index path from the fallback. */
+  readonly venueQueries: { ids?: readonly string[]; text?: string }[] = [];
+
+  async searchVenues(
+    query: {
+      ids?: readonly string[];
+      text?: string;
+    } = {},
+  ): Promise<Record<string, unknown>[]> {
+    this.venueQueries.push(query);
+    if (query.ids === undefined) return this.venueRows;
+    // Hydration: the rows the index named, in the index's order.
+    const byId = new Map(this.venueRows.map((row) => [row['id'] as string, row]));
+    return query.ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row === undefined ? [] : [row];
+    });
+  }
+}
+
+/**
+ * `VENUE_INDEX` over the fake store's venue rows (P44).
+ *
+ * Answers every row id by default — the index agreeing with the database — and
+ * throws when `unreachable`, which is how the fallback is exercised.
+ */
+export class FakeVenueIndex {
+  unreachable = false;
+  /** When set, the ids the index answers instead of every row. */
+  answer: string[] | undefined;
+  readonly asked: object[] = [];
+
+  constructor(private readonly store: FakeBusinessStore) {}
+
+  async find(query: object): Promise<readonly string[]> {
+    this.asked.push(query);
+    if (this.unreachable) throw new Error('connect ECONNREFUSED opensearch:9200');
+    return this.answer ?? this.store.venueRows.map((row) => row['id'] as string);
+  }
+}
+
+/** `VENUE_OCCUPANCY` with fixed answers (P44). */
+export class FakeVenueOccupancy {
+  failing = false;
+  readonly blocked = new Map<string, number>();
+
+  async blockedPlaces(): Promise<ReadonlyMap<string, number>> {
+    if (this.failing) throw new Error('restaurant store unavailable');
+    return this.blocked;
   }
 }
 

@@ -94,6 +94,10 @@ export interface VenueCandidate {
   readonly verifiedAt: Date | null;
   readonly licenseVerifiedAt: Date | null;
   readonly categoryIds: string[];
+  /** P44: what the availability hint is evaluated against. */
+  readonly venueAvailability: unknown;
+  readonly timezone: string | null;
+  readonly locationId: string | null;
 }
 
 export interface VenueSearchQuery {
@@ -102,6 +106,12 @@ export interface VenueSearchQuery {
   readonly radiusM?: number | undefined;
   readonly minCapacity?: number | undefined;
   readonly categoryId?: string | undefined;
+  /**
+   * P44. Exactly these listings, in this order — the ids `business_index`
+   * matched. The row filters (venue-capable, published) still apply, so an
+   * index document one CDC delivery behind its row cannot resurrect a listing.
+   */
+  readonly ids?: readonly string[] | undefined;
   readonly limit: number;
   readonly offset: number;
 }
@@ -431,7 +441,10 @@ export class BusinessStore {
   /**
    * `GET /businesses/venues` — `BIZ-4`, `EVT-4`.
    *
-   * Postgres now, `business_index` in P21/P44. Distance is computed once in the
+   * The PostgreSQL half of the venue search. Since P44 the text, radius and
+   * capacity matching is `business_index`'s, and this is called with its `ids`
+   * to hydrate the authoritative rows; called without them it is the fallback
+   * for an unreachable index, exactly as before. Distance is computed once in the
    * `SELECT` and reused in the `ORDER BY`, and the `ST_DWithin` in the `WHERE`
    * is what the GIST index answers — an `ORDER BY ST_Distance` with no
    * `ST_DWithin` beside it sorts the whole table.
@@ -451,6 +464,9 @@ export class BusinessStore {
         distance_m: number | null;
         venue_capacity: number | null;
         venue_pricing_json: unknown;
+        venue_availability_json: unknown;
+        timezone: string | null;
+        location_id: string | null;
         price_level: number | null;
         created_at: Date;
         claimed_at: Date | null;
@@ -477,6 +493,9 @@ export class BusinessStore {
              END AS distance_m,
              b.venue_capacity,
              b.venue_pricing_json,
+             b.venue_availability_json,
+             b.timezone,
+             b.location_id,
              b.price_level,
              b.created_at,
              b.claimed_at,
@@ -501,7 +520,10 @@ export class BusinessStore {
               WHERE bc.business_id = b.id AND bc.category_id = $6
            )
          )
-       ORDER BY distance_m ASC NULLS LAST, b.name ASC, b.id ASC
+         AND ($9::uuid[] IS NULL OR b.id = ANY($9::uuid[]))
+       ORDER BY CASE WHEN $9::uuid[] IS NULL THEN NULL ELSE array_position($9::uuid[], b.id) END
+                  ASC NULLS LAST,
+                distance_m ASC NULLS LAST, b.name ASC, b.id ASC
        LIMIT $7 OFFSET $8
       `,
       [
@@ -513,6 +535,7 @@ export class BusinessStore {
         query.categoryId ?? null,
         query.limit,
         query.offset,
+        query.ids === undefined ? null : [...query.ids],
       ],
     );
 
@@ -530,6 +553,9 @@ export class BusinessStore {
       verifiedAt: row.verified_at,
       licenseVerifiedAt: row.license_verified_at,
       categoryIds: row.category_ids ?? [],
+      venueAvailability: row.venue_availability_json,
+      timezone: row.timezone,
+      locationId: row.location_id,
     }));
   }
 

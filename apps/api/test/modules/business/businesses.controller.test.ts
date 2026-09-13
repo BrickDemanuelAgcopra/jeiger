@@ -78,7 +78,7 @@ const controllerWith = (parts: {
       timezoneOf: async () => 'Europe/Lisbon',
       ...parts.hours,
     } as never,
-    (parts.venues ?? {}) as never,
+    { isEligibleVenue: async () => true, ...parts.venues } as never,
     { badgesOf: async () => ['verified'], ...parts.badges } as never,
   );
 
@@ -95,6 +95,32 @@ describe('route ordering', () => {
 });
 
 describe('the public projection', () => {
+  it('says whether the listing is a bookable venue — what Create Event here renders from', async () => {
+    const asked: string[] = [];
+    const bookable = controllerWith({
+      businesses: { getByIdOrSlug: async () => businessRow() },
+      venues: {
+        isEligibleVenue: async (id: string) => {
+          asked.push(id);
+          return false;
+        },
+      },
+    });
+    expect((await bookable.get({ idOrSlug: 'b1' } as never)).venueBookable).toBe(false);
+    expect(asked).toEqual(['b1']);
+
+    // A listing nobody marked venue-capable is not asked about at all.
+    const plain = controllerWith({
+      businesses: { getByIdOrSlug: async () => businessRow({ venueCapable: false }) },
+      venues: {
+        isEligibleVenue: async () => {
+          throw new Error('should not be asked');
+        },
+      },
+    });
+    expect((await plain.get({ idOrSlug: 'b1' } as never)).venueBookable).toBe(false);
+  });
+
   it('never publishes who owns the listing', async () => {
     const controller = controllerWith({
       businesses: { getByIdOrSlug: async () => businessRow() },

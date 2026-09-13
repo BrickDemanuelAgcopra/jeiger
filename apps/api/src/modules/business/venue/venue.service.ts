@@ -38,18 +38,36 @@
  * answers are memoised per request so a page of results costs one evaluation
  * per distinct category set.
  *
- * Postgres today; P21 moves the query to `business_index` and P44 binds a
- * result to a booking. `VenueSearchQuery` is fixed in `@jeiger/contracts` so
- * neither move changes the caller.
+ * ## `business_index` first, PostgreSQL behind it (P44)
+ *
+ * The matching — text with typo tolerance, radius, capacity, category — is
+ * `VENUE_INDEX`'s. The hits are ids, hydrated here from `businesses`, so the
+ * price, capacity and categories a result shows are the rows' and never an
+ * index copy, and a listing unpublished a moment ago is dropped by the row
+ * filter even if its document has not yet been deleted. An index that cannot
+ * answer falls back to the PostgreSQL query this service ran before P44,
+ * logged: an event form whose venue box goes empty because OpenSearch is
+ * restarting is a worse failure than a slower, less forgiving search.
+ *
+ * ## The availability hint (P44)
+ *
+ * With a `startsAt`, every result carries `evaluateVenueAvailability`'s answer
+ * for that slot: the venue's declared windows, blackouts and notice, and the
+ * places accepted bookings already hold (`VENUE_OCCUPANCY`, answered by
+ * `modules/restaurant`). A hint and never a filter — the venue decides each
+ * request, and hiding a venue because its declared Friday ends at 23:00 would
+ * stop an organizer asking about 23:30.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  evaluateVenueAvailability,
   VenueCapabilityWriteSchema,
   type ConfigContext,
   type VenueAvailability,
+  type VenueAvailabilityHint,
   type VenueCapabilityWrite,
   type VenuePricing,
   type VenueResult,
@@ -59,12 +77,15 @@ import {
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { ModeEligibilityRegistry } from '../../entitlement/mode/mode-eligibility.registry.js';
+import { VENUE_INDEX, type VenueIndexPort } from '../../search/query/venue-index.port.js';
 import { BusinessBadgeService } from '../badges/business-badge.service.js';
 import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
 import { BusinessEvents } from '../business.events.js';
-import { BusinessStore } from '../business.store.js';
+import { BusinessStore, type VenueCandidate } from '../business.store.js';
 import type { BusinessRow } from '../entities/business.entity.js';
+import { HoursService } from '../hours/hours.service.js';
 import { BusinessService } from '../listing/business.service.js';
+import { VENUE_OCCUPANCY, type VenueOccupancyPort } from './venue-occupancy.port.js';
 
 /** The feature key `TAX-4` gates a venue on. */
 const VENUE_FEATURE = 'venue.book' as const;
@@ -79,8 +100,23 @@ export class VenueRejectedError extends Error {
   }
 }
 
+/**
+ * What a booking needs to know about its venue (P44). The capacity is the
+ * ceiling an acceptance is counted against; `bookable` is `isEligibleVenue`.
+ */
+export interface VenueBookingProfile {
+  readonly id: string;
+  readonly name: string;
+  readonly bookable: boolean;
+  readonly capacity: number | null;
+  readonly availability: VenueAvailability | null;
+  readonly timezone: string | null;
+}
+
 @Injectable()
 export class VenueService {
+  private readonly logger = new Logger(VenueService.name);
+
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly store: BusinessStore,
@@ -90,6 +126,9 @@ export class VenueService {
     private readonly config: ConfigStore,
     private readonly events: BusinessEvents,
     private readonly audit: AuditService,
+    private readonly hours: HoursService,
+    @Inject(VENUE_INDEX) private readonly index: VenueIndexPort,
+    @Optional() @Inject(VENUE_OCCUPANCY) private readonly occupancy?: VenueOccupancyPort,
   ) {}
 
   /**
@@ -184,26 +223,22 @@ export class VenueService {
   async search(
     query: VenueSearchQuery,
     context: ConfigContext = {},
+    now: Date = new Date(),
   ): Promise<{ items: VenueResult[]; hasMore: boolean }> {
     const limit = query.limit ?? 20;
     const radiusKm = query.radiusKm ?? (await this.config.get('search.default_radius_km', context));
+    // One extra so `hasMore` is a fact rather than a guess, and a margin for
+    // whatever eligibility removes.
+    const fetch = limit * 2 + 1;
 
-    const candidates = await this.store.searchVenues({
-      text: query.q,
-      center: query.near,
-      radiusM: query.near === undefined ? undefined : radiusKm * 1000,
-      minCapacity: query.minCapacity,
-      categoryId: query.categoryId,
-      // One extra so `hasMore` is a fact rather than a guess, and a margin for
-      // whatever eligibility removes.
-      limit: limit * 2 + 1,
-      offset: 0,
-    });
-
+    const candidates = await this.candidates(query, radiusKm, fetch);
     const eligible = await this.filterEligible(candidates);
     const page = eligible.slice(0, limit);
 
-    const badges = await this.badges.badgesForMany(page, context);
+    const [badges, availability] = await Promise.all([
+      this.badges.badgesForMany(page, context),
+      this.availabilityFor(page, query, now),
+    ]);
 
     return {
       items: page.map((candidate, index) => ({
@@ -217,8 +252,117 @@ export class VenueService {
         priceLevel: (candidate.priceLevel ?? null) as VenueResult['priceLevel'],
         categoryIds: candidate.categoryIds,
         badges: badges[index] ?? [],
+        availability: availability[index] ?? null,
       })),
       hasMore: eligible.length > limit,
+    };
+  }
+
+  /**
+   * The rows to filter: the index's matches hydrated from PostgreSQL, or the
+   * PostgreSQL query alone when the index cannot answer. See the header.
+   */
+  private async candidates(
+    query: VenueSearchQuery,
+    radiusKm: number,
+    fetch: number,
+  ): Promise<VenueCandidate[]> {
+    let ids: readonly string[];
+    try {
+      ids = await this.index.find({
+        text: query.q,
+        center: query.near,
+        radiusKm: query.near === undefined ? undefined : radiusKm,
+        minCapacity: query.minCapacity,
+        categoryId: query.categoryId,
+        limit: fetch,
+      });
+    } catch (error) {
+      this.logger.warn(
+        'business_index could not answer a venue search; falling back to PostgreSQL: ' +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return this.store.searchVenues({
+        text: query.q,
+        center: query.near,
+        radiusM: query.near === undefined ? undefined : radiusKm * 1000,
+        minCapacity: query.minCapacity,
+        categoryId: query.categoryId,
+        limit: fetch,
+        offset: 0,
+      });
+    }
+
+    if (ids.length === 0) return [];
+    return this.store.searchVenues({ center: query.near, ids, limit: ids.length, offset: 0 });
+  }
+
+  /**
+   * One hint per row, or all null when the query named no slot.
+   *
+   * Without a `durationMin` the slot is the start instant alone, so the hint
+   * answers "may it begin then" rather than guessing how long an event lasts.
+   * An occupancy read that fails leaves `remainingCapacity` unknown — never
+   * zero, which would read as "full", and never the whole capacity, which
+   * would read as "empty".
+   */
+  private async availabilityFor(
+    page: readonly VenueCandidate[],
+    query: VenueSearchQuery,
+    now: Date,
+  ): Promise<(VenueAvailabilityHint | null)[]> {
+    if (query.startsAt === undefined || page.length === 0) return page.map(() => null);
+
+    const slotStart = new Date(query.startsAt);
+    const slotEnd = new Date(slotStart.getTime() + Math.max(1, query.durationMin ?? 0) * 60_000);
+
+    let blocked: ReadonlyMap<string, number> | null = null;
+    if (this.occupancy !== undefined) {
+      try {
+        blocked = await this.occupancy.blockedPlaces(
+          page.map((candidate) => candidate.id),
+          slotStart,
+          slotEnd,
+        );
+      } catch (error) {
+        this.logger.warn(
+          'could not read venue occupancy for the availability hint: ' +
+            (error instanceof Error ? error.message : 'unknown error'),
+        );
+      }
+    }
+
+    return Promise.all(
+      page.map(async (candidate) =>
+        evaluateVenueAvailability({
+          availability: (candidate.venueAvailability ?? null) as VenueAvailability | null,
+          timezone: await this.hours.timezoneOf(candidate),
+          capacity: candidate.venueCapacity,
+          blockedPlaces: blocked === null ? null : (blocked.get(candidate.id) ?? 0),
+          slotStart,
+          slotEnd,
+          partySize: query.partySize ?? null,
+          now,
+        }),
+      ),
+    );
+  }
+
+  /**
+   * A venue as a booking sees it, or `undefined` for an id that names no
+   * listing. P44's accept counts against `capacity`; the request, the thread
+   * title and the organizer's notification use `name`.
+   */
+  async bookingProfile(businessId: string): Promise<VenueBookingProfile | undefined> {
+    const row = await this.store.findById(businessId);
+    if (row === undefined) return undefined;
+    return {
+      id: row.id,
+      name: row.name,
+      bookable: await this.isEligibleVenue(businessId),
+      capacity: row.venueCapacity,
+      availability: (row.venueAvailability ?? null) as VenueAvailability | null,
+      timezone: await this.hours.timezoneOf(row),
     };
   }
 

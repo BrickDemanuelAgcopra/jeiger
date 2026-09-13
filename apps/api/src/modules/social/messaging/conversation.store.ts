@@ -103,6 +103,20 @@ export class ConversationStore {
   }
 
   /**
+   * The thread about one subject — P44's venue request or theme notice.
+   *
+   * `conversations_subject_key` makes the pair unique, so this is the lookup
+   * that lets a redelivered trigger find the thread it already opened.
+   */
+  findBySubject(
+    subjectType: string,
+    subjectId: string,
+    manager?: EntityManager,
+  ): Promise<ConversationRow | null> {
+    return this.conversationRepo(manager).findOne({ where: { subjectType, subjectId } });
+  }
+
+  /**
    * This person's row on this conversation, or `null` when they were never in
    * it. A row with `leftAt` set is still returned — "you left" and "you were
    * never here" are different answers and only the caller knows which matters.
