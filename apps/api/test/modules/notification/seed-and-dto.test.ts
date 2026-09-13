@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNT_COPY } from '../../../src/modules/notification/seed/account-copy.js';
 import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-copy.js';
 import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-copy.js';
+import { GROUP_COPY } from '../../../src/modules/notification/seed/group-copy.js';
 import {
   insertTemplateDefaults,
   SEED_LOCALE,
@@ -109,10 +110,10 @@ describe('templateDefaultRows', () => {
 
 describe('the Account copy', () => {
   it('has an entry for every enabled seeded row', () => {
-    // `BUSINESS_COPY` and `CONTENT_COPY` are merged in beside it by the seeder:
-    // the invariant is "an enabled row has copy somewhere", not "the Account
-    // file has all of it".
-    const copy = { ...ACCOUNT_COPY, ...BUSINESS_COPY, ...CONTENT_COPY };
+    // `BUSINESS_COPY`, `CONTENT_COPY` and `GROUP_COPY` are merged in beside it
+    // by the seeder: the invariant is "an enabled row has copy somewhere", not
+    // "the Account file has all of it".
+    const copy = { ...ACCOUNT_COPY, ...BUSINESS_COPY, ...CONTENT_COPY, ...GROUP_COPY };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
     }
@@ -215,6 +216,49 @@ describe('the Account copy', () => {
     // it at dispatch — which is a failed job rather than a message with a dead
     // link, but only if the template was written this way in the first place.
     for (const channels of Object.values(CONTENT_COPY)) {
+      for (const copy of Object.values(channels)) {
+        expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
+      }
+    }
+  });
+
+  /*
+   * P42 · `GRP-2`. The two group templates, held to the same three properties
+   * the P22 ones are: MJML on email and nothing else, every declared variable
+   * actually substituted, and a site-relative deep link.
+   */
+  it('renders both P42 group templates with nothing left unsubstituted', async () => {
+    const values = {
+      siteName: 'JEIGER',
+      subject: 'Subject',
+      deepLink: 'https://jeiger.app/x',
+      deepLinkApp: 'jeiger://x',
+      unsubscribeUrl: '',
+      groupName: 'Tuesday Bakers',
+      requesterName: 'Ada',
+      groupUrl: '/groups/tuesday-bakers',
+    };
+
+    const rendered = await Promise.all(
+      Object.entries(GROUP_COPY).flatMap(([key, channels]) =>
+        Object.entries(channels).map(async ([channel, copy]) => {
+          expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+          return {
+            id: `${key}/${channel}`,
+            result: await renderBody(`${key}:${channel}:seed`, copy.body, values, channel),
+          };
+        }),
+      ),
+    );
+
+    for (const { id, result } of rendered) {
+      expect(result.body.length, id).toBeGreaterThan(0);
+      expect(result.body, id).not.toContain('{{');
+    }
+  });
+
+  it('gives every P42 deep link a site-relative path, never an absolute URL', () => {
+    for (const channels of Object.values(GROUP_COPY)) {
       for (const copy of Object.values(channels)) {
         expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
       }

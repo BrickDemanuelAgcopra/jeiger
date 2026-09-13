@@ -391,6 +391,70 @@ describe('a business-scoped route is gated by a key a business plan can carry', 
 
     expect(offenders, 'a business route gated by a key no business plan can carry').toEqual([]);
   });
+
+  /**
+   * The group half of the same question, which PRD §12 q216 said would come.
+   *
+   * > "the same class exists for `group` and `network` scopes once P42 and P27
+   * > add scoped routes, and the sweep covers neither because neither exists
+   * > yet"
+   *
+   * P42 added them, so this is that. The shape is different because the group
+   * surface is: **no group route carries `@Requires` at all** — an organizer's
+   * authorization over a group is a scoped *permission*, and the one capability
+   * in the module (`groups.max`, on `POST /groups`) is checked before any group
+   * exists to scope to.
+   *
+   * So there are two assertions rather than one. The first is that
+   * `POST /groups` names a key an organizer plan can actually carry. The second
+   * is the trap the business version caught, stated for `groupId`: if a later
+   * prompt ever puts `@Requires` on a group-scoped route, it must name an
+   * organizer-audience key, or the route is unreachable by construction.
+   */
+  it('gates POST /groups on a key an organizer plan can carry', () => {
+    const source = readFileSync(
+      resolve(repoRoot, 'apps/api/src/modules/group/groups.controller.ts'),
+      'utf8',
+    );
+    const match = /@Requires\('([^']+)'\)/u.exec(source);
+
+    const key = match?.[1] ?? '';
+    expect(key, 'POST /groups lost its capability gate').toBe('groups.max');
+    const meta = FEATURE_KEY_META[key as FeatureKey] as { audience?: readonly string[] };
+    expect(meta?.audience, 'no organizer plan could ever grant it').toContain('organizer');
+  });
+
+  it('every @Requires on a groupId-scoped route names an organizer-audience key', () => {
+    const controllers: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.controller.ts')) controllers.push(full);
+      }
+    };
+    walk(resolve(repoRoot, 'apps/api/src/modules'));
+
+    const offenders: string[] = [];
+    for (const file of controllers) {
+      const source = readFileSync(file, 'utf8');
+      const pattern =
+        /@RequiresPermission\([\s\S]{0,200}?scopeParam: 'groupId'[\s\S]{0,60}?\)\s*@Requires\('([^']+)'\)/gu;
+      let match = pattern.exec(source);
+      while (match !== null) {
+        const key = match[1] ?? '';
+        const meta = FEATURE_KEY_META[key as FeatureKey] as { audience?: readonly string[] };
+        if (!meta?.audience?.includes('organizer')) {
+          offenders.push(`${basename(file)}: ${key}`);
+        }
+        match = pattern.exec(source);
+      }
+    }
+
+    // Empty today because no group route carries both — and that is the point:
+    // the assertion is here so the first one that does is checked.
+    expect(offenders, 'a group route gated by a key no organizer plan can carry').toEqual([]);
+  });
 });
 
 describe('the contributor set (P41 · TASK-041a)', () => {

@@ -153,6 +153,8 @@ describe('the coverage exclude list', () => {
       'feed',
       'flags',
       'geo',
+      // P42 · `GRP-1`..`GRP-3`.
+      'group',
       'identity',
       'monetization',
       'notification',

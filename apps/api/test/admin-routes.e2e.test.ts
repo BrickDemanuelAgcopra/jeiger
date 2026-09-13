@@ -131,6 +131,12 @@ describe('the admin surface', () => {
         // as every non-mutating internal permission, holds neither.
         'AdminAiController',
         'AdminPromptsController',
+        // P42 · §40's Groups section and §10's approval queue. Every route
+        // names `permission.community.manage` — §38's Community Manager key,
+        // and the same one `ENFORCEMENT_PERMISSION` uses for `suspend_group`.
+        // It is `mutating: true`, so the Read-only Auditor holds it for
+        // neither the reads nor the writes; PRD §12 carries that for P55.
+        'AdminGroupsController',
       ]),
     );
   });

@@ -145,6 +145,16 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'EventDraftsController', handlers: ['remove'], reason: 'universal' },
   { controller: 'FollowsController', handlers: 'all', reason: 'universal' },
   { controller: 'FriendsController', handlers: 'all', reason: 'universal' },
+  /*
+   * P42 · `GRP-2`. Belonging to a group is not a tier of anything: feature map
+   * §10's Consumer column reads "Join, browse", and §29 sells no plan that
+   * gates it. A feature key here would be a row every plan has to grant and a
+   * permission would be one every account has to hold. *Creating* a group is
+   * gated — `POST /groups` carries `@Requires('groups.max')` — and everything
+   * an organizer does to one carries `@RequiresPermission(…, { scopeParam:
+   * 'groupId' })`; these two are the person acting on their own membership.
+   */
+  { controller: 'GroupMembersController', handlers: ['join', 'leave'], reason: 'universal' },
   { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
   { controller: 'MediaController', handlers: 'all', reason: 'universal' },
   { controller: 'ProductsController', handlers: 'all', reason: 'universal' },
