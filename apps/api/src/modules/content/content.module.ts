@@ -48,6 +48,19 @@
  * module options with any local ones in `FileInterceptor`, so registering them
  * once is what keeps the ceiling and the destination in a single place.
  *
+ * It takes `inject: [EnvService]` and **no `imports`**, which is the convention
+ * `DatabaseModule`, `QueueModule` and `LoggingModule` already follow: every env
+ * module is `@Global()`, so the provider resolves without naming one.
+ *
+ * NAMING ONE IS A BUG, and P38 found it by giving each deployable exactly the
+ * environment its own schema declares. `imports: [EnvModule]` here pulled
+ * `api-core`'s `ConfigModule.forRoot(apiEnvSchema)` into the graph of every
+ * process that imports this module — `api-worker` and `indexer` among them — so
+ * both refused to boot demanding `COLYSEUS_URL` and `MAPS_PROVIDER`, which
+ * `apiWorkerEnvSchema` and `indexerEnvSchema` deliberately do not have. It went
+ * unnoticed because `docker-compose.apps.yml` hands every API-family container
+ * the full `api-core` environment, which masks the difference exactly.
+ *
  * The two ffmpeg ports and the moderation pipeline are bound to **tokens**, so
  * P85 rebinds the pipeline and a unit test binds a fake transcoder without
  * either importing what it is replacing.
@@ -59,7 +72,6 @@ import { MulterModule } from '@nestjs/platform-express';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { tmpdir } from 'node:os';
 
-import { EnvModule } from '../../env/env.module.js';
 import { EnvService } from '../../env/env.service.js';
 import { AdminMediaController } from './media/admin-media.controller.js';
 import { MediaReportRow } from './media/entities/media-report.entity.js';
@@ -163,12 +175,23 @@ export class ContentModule {
           ReviewAggregateRow,
         ]),
         MulterModule.registerAsync({
-          imports: [EnvModule],
           inject: [EnvService],
           useFactory: (env: EnvService) => ({
             // multer's own disk storage, via `dest`. Disk rather than memory
             // because `upload.max_video_bytes` defaults to 512 MB.
-            dest: env.get('MEDIA_TMP_DIR') || tmpdir(),
+            //
+            // `optional`, not `get`: `mediaEnv` is deliberately absent from
+            // `indexerEnvSchema` and `workerEnvSchema` — the schema's own note
+            // says only `api-worker` spawns ffmpeg — and `EnvService.get` is
+            // `getOrThrow`, so the `indexer` process died building this module
+            // with `Configuration key "MEDIA_TMP_DIR" does not exist`. It is a
+            // variable that may legitimately not be configured in a process
+            // that uploads nothing, and these multer options are inert there.
+            //
+            // Found by P38 for the same reason the `imports` line above was:
+            // the Helm chart gives each deployable exactly its own schema, and
+            // `docker-compose.apps.yml` gives all of them `api-core`'s.
+            dest: env.optional('MEDIA_TMP_DIR') || tmpdir(),
             limits: { fileSize: UPLOAD_HARD_CEILING_BYTES, files: UPLOAD_MAX_FILES },
           }),
         }),

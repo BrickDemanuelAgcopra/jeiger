@@ -12,11 +12,13 @@
     "db:migrate": "node --env-file-if-exists=.env dist/infra/database/scripts/migrate.js",
     "db:migrate:revert": "node --env-file-if-exists=.env dist/infra/database/scripts/revert.js",
     "db:migrate:cql": "node --env-file-if-exists=.env dist/infra/cassandra/scripts/migrate-cql.js",
+    "db:migrate:search": "node --env-file-if-exists=.env dist/modules/search/scripts/ensure-indexes.js",
     "db:migrate:generate": "node --env-file-if-exists=.env ./node_modules/typeorm/cli.js migration:generate -d dist/infra/database/data-source.cli.js",
     "db:seed": "node --env-file-if-exists=.env dist/infra/database/scripts/seed.js",
     "db:seed:load": "node --env-file-if-exists=.env dist/infra/database/scripts/seed-load-fixture.js",
     "search:reindex": "node --env-file-if-exists=.env dist/modules/search/scripts/reindex.js",
     "keys:dev": "node scripts/generate-dev-keys.mjs",
+    "env:probe": "node scripts/env-contract-probe.mjs",
     "lint": "oxlint --config ../../packages/config/oxlint/nest.json --deny-warnings --no-error-on-unmatched-pattern src test",
     "typecheck": "tsc --noEmit --project tsconfig.test.json",
     "test": "vitest run --project unit",
@@ -108,6 +110,7 @@
     "testcontainers": "12.1.0",
     "typescript": "7.0.2",
     "unplugin-swc": "1.6.0",
-    "vitest": "5.0.0"
+    "vitest": "5.0.0",
+    "yaml": "2.9.1"
   }
 }

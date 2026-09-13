@@ -469,13 +469,49 @@ export const apiWorkerEnvSchema = workerEnvSchema.extend({
   ...mediaEnv,
 });
 
-/** `indexer`: reads the stores, writes OpenSearch, touches no money. */
+/**
+ * `indexer`: reads the stores, writes OpenSearch, touches no money.
+ *
+ * `storageEnv` was added by P38, and it is a correction rather than a feature.
+ * `IndexerModule` imports the `@Global()` `InfraModule`, which constructs
+ * `StorageService` — so the process reads `S3_BUCKET_PRIVATE` at boot whatever
+ * this schema says, and a search document carrying a media URL calls
+ * `publicUrl()` and needs `CDN_BASE_URL`. Without the group the container died
+ * with `Configuration key "S3_BUCKET_PRIVATE" does not exist`, which is exactly
+ * the failure the header of this file describes: "a var a service needs but
+ * never declares is how a container boots healthy and fails on the first
+ * request" — except it did not even get that far.
+ *
+ * `authEnv` is there for the same reason and is the less comfortable half.
+ * `IndexerModule` imports `IdentityModule` — it has to, because `ProfileModule`
+ * and `BusinessModule` resolve services that reach it, and a `@Global()` module
+ * absent from one composition root is what `test/composition-roots.test.ts`
+ * exists to catch — and `IdentityModule` constructs `KeyMaterial` at boot, which
+ * reads the Ed25519 pair and the PII encryption key. So the `indexer` process
+ * cannot start without them, and the deployment therefore mounts them.
+ *
+ * **That is more privilege than this deployable should hold**, it is the
+ * pre-existing behaviour rather than something P38 introduced (the compose file
+ * has always given the indexer container these paths), and it is recorded as a
+ * PRD §12 open question: the fix is `IdentityModule` not constructing key
+ * material with no consumer, which is an `apps/api` change.
+ *
+ * Both went unnoticed until P38 because `docker-compose.apps.yml` hands every
+ * API-family container `api-core`'s full environment, and the integration suite
+ * and `search:reindex` both build `IndexerModule` from the developer `.env`.
+ * The Helm chart is the first thing to give this process exactly its own
+ * contract, and these two groups are what "exactly" turned out to mean —
+ * measured by running `dist/indexer.js` with one group added at a time, not
+ * guessed.
+ */
 export const indexerEnvSchema = z.object({
   ...serviceEnv,
   ...postgresEnv,
   ...cassandraEnv,
   ...redisEnv,
   ...opensearchEnv,
+  ...storageEnv,
+  ...authEnv,
 });
 
 /** `colyseus` (apps/game): the room is a view, so it needs the stores it logs to. */
