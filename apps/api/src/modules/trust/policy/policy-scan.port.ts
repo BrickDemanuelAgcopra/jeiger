@@ -16,7 +16,7 @@
  * can supply four lines instead of a config store.
  */
 
-import type { PolicyScanResult } from '@jeiger/contracts';
+import type { ConfigContext, PolicyScanResult } from '@jeiger/contracts';
 
 export const POLICY_SCAN = Symbol('POLICY_SCAN');
 
@@ -35,6 +35,11 @@ export interface PolicyScanPort {
    * Never throws and never refuses: an unavailable scan answers with no
    * findings, because a queue that stops accepting submissions because a
    * detector was unwell is an outage caused by an advisory feature.
+   *
+   * `context` is where the *rules* resolve, not where the subject is: P42's
+   * `moderation.prohibited_terms` is a `brand`-scoped row, and a deployment's
+   * wordlist is not another's. Omitted resolves the global value, which is what
+   * every caller before P42 did implicitly.
    */
-  scan(subject: PolicyScanSubject): Promise<PolicyScanResult>;
+  scan(subject: PolicyScanSubject, context?: ConfigContext): Promise<PolicyScanResult>;
 }

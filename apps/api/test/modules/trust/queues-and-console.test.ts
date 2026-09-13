@@ -25,6 +25,7 @@ import { UserStatusRejectedError } from '../../../src/modules/identity/admin/adm
 import { TrustEnforcementListener } from '../../../src/modules/identity/admin/trust-enforcement.listener.js';
 import { BadgeNotHeldError } from '../../../src/modules/profile/badges/badge.service.js';
 import { TrustBadgeListener } from '../../../src/modules/profile/badges/trust-badge.listener.js';
+import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
 import { PolicyScanService } from '../../../src/modules/trust/policy/policy-scan.service.js';
 import { ModerationQueueRegistry } from '../../../src/modules/trust/queues/moderation-queue.registry.js';
 import { SupportConsoleRegistry } from '../../../src/modules/trust/support/support-console.registry.js';
@@ -190,8 +191,19 @@ describe('SupportConsoleRegistry', () => {
   });
 });
 
+/**
+ * A `PolicyScanService` whose `moderation.prohibited_terms` is this list.
+ *
+ * P42 gave the scan a `ConfigStore`, for §10's "flagged keywords". A fake with
+ * one method rather than the real store: the point of a port-shaped dependency
+ * is that a unit test supplies four lines, and every case below except the
+ * prohibited-term ones wants an empty list.
+ */
+const withTerms = (terms: readonly string[]): PolicyScanService =>
+  new PolicyScanService({ get: async () => terms } as unknown as ConfigStore);
+
 describe('PolicyScanService', () => {
-  const scan = new PolicyScanService();
+  const scan = withTerms([]);
 
   it('finds contact details a submission tried to route around us', async () => {
     const result = await scan.scan({
@@ -234,6 +246,68 @@ describe('PolicyScanService', () => {
     });
 
     expect(result.findings[0]?.excerpt.length).toBeLessThanOrEqual(120);
+  });
+
+  /*
+   * P42 · feature map §10 ("approval workflow … flagged keywords"). The rule
+   * ships with an empty list, so these four cases are what make it real rather
+   * than dormant.
+   */
+  it('finds a prohibited term, whatever case it was written in', async () => {
+    const result = await withTerms(['scam']).scan({
+      surface: 'group',
+      fields: { description: 'This is a SCAM, obviously' },
+    });
+
+    expect(result.findings[0]).toMatchObject({
+      kind: 'prohibited_term',
+      field: 'description',
+      excerpt: 'SCAM',
+    });
+  });
+
+  it('matches on a word boundary, so a term is a word rather than a substring', async () => {
+    // An operator adding `scam` should not thereby flag every listing that
+    // mentions Scampston Hall.
+    const result = await withTerms(['scam']).scan({
+      surface: 'group',
+      fields: { description: 'We walk to Scampston Hall every August' },
+    });
+
+    expect(result.findings).toEqual([]);
+  });
+
+  it('takes a hyphenated phrase, which `u`-mode makes the awkward case', async () => {
+    // `\-` is an *invalid escape* under the `u` flag, so escaping the hyphen
+    // would turn an administrator's wordlist into a SyntaxError that took the
+    // whole scan down.
+    const result = await withTerms(['get-rich']).scan({
+      surface: 'group',
+      fields: { description: 'A get-rich scheme' },
+    });
+
+    expect(result.findings[0]).toMatchObject({ kind: 'prohibited_term', excerpt: 'get-rich' });
+  });
+
+  it('treats a term as text, not as a pattern', async () => {
+    const result = await withTerms(['a(b']).scan({
+      surface: 'group',
+      fields: { name: 'try a(b now', other: 'anything at all' },
+    });
+
+    // One finding, from the field that literally contains it — not every field,
+    // which is what an unescaped `.*` or a thrown SyntaxError would produce.
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]).toMatchObject({ field: 'name', excerpt: 'a(b' });
+  });
+
+  it('finds nothing at all while the list is empty, which is how it ships', async () => {
+    const result = await scan.scan({
+      surface: 'group',
+      fields: { description: 'Whatever anybody might want to say about anything' },
+    });
+
+    expect(result.findings.filter((f) => f.kind === 'prohibited_term')).toEqual([]);
   });
 });
 

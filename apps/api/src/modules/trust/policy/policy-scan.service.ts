@@ -8,24 +8,39 @@
  * would still be worth running after P85 lands because a model is the wrong
  * tool for "this listing has a phone number in the description".
  *
- * ## Two rules, and both are things a model would be worse at
+ * ## Three rules, and all three are things a model would be worse at
  *
  * 1. **Contact details in free text.** An email address or a phone number in a
  *    business description is §26's "route the lead through us" being routed
  *    around, and it is a regular expression rather than a judgement.
  * 2. **External links.** Not wrong, and not a refusal — a reviewer wants to
  *    know before they click.
+ * 3. **Prohibited terms** — feature map §10's "flagged keywords", added by P42.
  *
- * Two of the four `POLICY_FINDING_KINDS` are deliberately not produced here.
- * `prohibited_term` needs a wordlist, and a wordlist is a *policy* document
- * that differs by jurisdiction, brand and language — seeding one would be
- * shipping a product decision as code, the rule `profile.display_name_pattern`
- * records ("it is a **shape**, not a wordlist: display-name moderation is Trust
- * & Safety's"). `repeated_submission` is already answered better by the queue
- * owner: `modules/business` has `business.duplicate_thresholds` and its own
- * duplicate queue, and a second, weaker duplicate check here would be a second
- * answer to one question. Both kinds stay in the vocabulary so P85 and P42 have
- * a name to emit under.
+ * ## The wordlist is configuration, and P42 is what changed
+ *
+ * P25 wrote here that `prohibited_term` was "deliberately not produced",
+ * because "a wordlist is a *policy* document that differs by jurisdiction,
+ * brand and language — seeding one would be shipping a product decision as
+ * code". That argument was about the *contents* of the list and it still
+ * stands: `moderation.prohibited_terms` ships **empty**, and until somebody
+ * writes a term this rule finds nothing, exactly as it did before.
+ *
+ * What P42 added is the mechanism, because feature map §10 asks the group
+ * approval queue for "flagged keywords" and the alternative was a second
+ * wordlist scanner inside `modules/group` — which would leave the business
+ * submission queue without one and give the platform two answers to "is this
+ * word allowed". One list, one scanner, both queues.
+ *
+ * Terms are matched **case-insensitively on a word boundary**, so a term is
+ * written in the config row as a word rather than as a pattern: an operator
+ * adding `scam` should not thereby flag every listing that mentions
+ * Scampston. A term containing a space or a hyphen matches as a phrase.
+ *
+ * `repeated_submission` is still not produced here, and still for P25's reason:
+ * it is answered better by the queue owner, which has its own duplicate
+ * thresholds and its own queue. A second, weaker duplicate check here would be
+ * a second answer to one question.
  *
  * ## Confidence is always 1, today
  *
@@ -43,8 +58,9 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { PolicyFinding, PolicyScanResult } from '@jeiger/contracts';
+import type { ConfigContext, PolicyFinding, PolicyScanResult } from '@jeiger/contracts';
 
+import { ConfigStore } from '../../config/config-store.service.js';
 import type { PolicyScanPort, PolicyScanSubject } from './policy-scan.port.js';
 
 /**
@@ -67,9 +83,12 @@ const MAX_FINDINGS_PER_RULE = 5;
 export class PolicyScanService implements PolicyScanPort {
   private readonly logger = new Logger(PolicyScanService.name);
 
-  async scan(subject: PolicyScanSubject): Promise<PolicyScanResult> {
+  constructor(private readonly config: ConfigStore) {}
+
+  async scan(subject: PolicyScanSubject, context: ConfigContext = {}): Promise<PolicyScanResult> {
     try {
       const findings: PolicyFinding[] = [];
+      const terms = await this.config.get('moderation.prohibited_terms', context);
 
       for (const [field, value] of Object.entries(subject.fields)) {
         if (typeof value !== 'string' || value.trim().length === 0) continue;
@@ -78,6 +97,7 @@ export class PolicyScanService implements PolicyScanPort {
           ...match(value, field, EMAIL, 'contact_details'),
           ...match(value, field, PHONE, 'contact_details'),
           ...match(value, field, URL, 'external_link'),
+          ...matchTerms(value, field, terms),
         );
       }
 
@@ -117,6 +137,37 @@ function match(
     excerpt: hit.slice(0, EXCERPT_MAX),
     confidence: 1,
   }));
+}
+
+/**
+ * The `prohibited_term` rule — feature map §10's "flagged keywords".
+ *
+ * Word-boundary matching so an operator's `scam` does not flag "Scampston", and
+ * `escapeRegExp` because the list is administrator-supplied text rather than a
+ * pattern: a term containing `(` would otherwise be a syntax error that took
+ * the whole scan down, and one containing `.*` would flag everything.
+ *
+ * The excerpt is the term as it appears in the text, not the term as
+ * configured, so a reviewer sees what was actually written.
+ */
+function matchTerms(value: string, field: string, terms: readonly string[]): PolicyFinding[] {
+  if (terms.length === 0) return [];
+
+  const pattern = terms.map((term) => escapeRegExp(term)).join('|');
+  return match(value, field, String.raw`\b(?:` + pattern + String.raw`)\b`, 'prohibited_term');
+}
+
+/**
+ * Every character `RegExp` gives meaning to, made literal.
+ *
+ * `-` and `/` are deliberately **not** escaped: neither is special outside a
+ * character class, and `\-` is an *invalid escape* under the `u` flag — which
+ * would turn an administrator writing `get-rich` into a `SyntaxError` that took
+ * the whole scan down. Found by the unit test, which is why the hyphen case is
+ * a test rather than an assumption.
+ */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 }
 
 function messageOf(error: unknown): string {
