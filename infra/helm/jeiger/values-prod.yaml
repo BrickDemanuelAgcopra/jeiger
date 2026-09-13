@@ -1,0 +1,208 @@
+# ---------------------------------------------------------------------------
+# production — the namespace `prod`, the data plane `prod-data`.
+#
+#   helm upgrade --install jeiger infra/helm/jeiger \
+#     --namespace prod \
+#     -f infra/helm/jeiger/values-prod.yaml \
+#     --set global.tag=v0.1.0 \
+#     --wait --rollback-on-failure --timeout 20m
+#
+# `deploy.yml` (P39) runs this only after the same tag has been through staging
+# and after a manual approval.
+#
+# The numbers fit P36's `prod` ResourceQuota: 12 CPU / 24 GiB requested, 24 / 48
+# limits, 60 pods. The arithmetic is at the bottom of this file.
+# ---------------------------------------------------------------------------
+
+global:
+  env: prod
+  clusterIssuer: letsencrypt-prod
+  logLevel: info
+
+hosts:
+  consumer: jeiger.app
+  business: business.jeiger.app
+  admin: admin.jeiger.app
+  api: api.jeiger.app
+  game: game.jeiger.app
+  # As in staging: named so nothing has to be re-sealed when a CDN exists, and
+  # serving nothing until one does. PRD §12.
+  cdn: cdn.jeiger.app
+  # `www.jeiger.app` is a CNAME to the apex (docs/DNS.md) and is listed here so
+  # the consumer Ingress claims it and its certificate covers it.
+  #
+  # DNS.md calls it a "redirect to the apex" and THIS CHART DOES NOT REDIRECT.
+  # A 301 needs either an `nginx.org/server-snippets` annotation — and snippets
+  # are off on the controller, deliberately, because a snippet is arbitrary
+  # configuration injected into the process terminating all production TLS — or
+  # a `redirects()` entry in `apps/web/next.config.ts`, which is where it
+  # belongs and which is not an infrastructure prompt's to write. Until then
+  # `www.` serves the same pages as the apex. PRD §12 carries it.
+  consumerExtra:
+    - www.jeiger.app
+
+deployables:
+  api-core:
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: '2'
+        memory: 2Gi
+    pdb:
+      enabled: true
+      # Two, not one: with three replicas and a single-pod budget, two
+      # simultaneous node drains during a rolling cluster upgrade can take the
+      # API to one replica and leave it there while both nodes come back.
+      minAvailable: 2
+    autoscaling:
+      mode: hpa
+      minReplicas: 3
+      maxReplicas: 12
+      cpuUtilization: 65
+
+  api-worker:
+    resources:
+      requests:
+        cpu: 300m
+        memory: 1Gi
+      limits:
+        cpu: '2'
+        memory: 2560Mi
+    tmpSizeLimit: 8Gi
+    autoscaling:
+      mode: keda
+      minReplicas: 2
+      maxReplicas: 8
+      cpuUtilization: 70
+      queueLength: '50'
+
+  notification-worker:
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+    autoscaling:
+      mode: keda
+      minReplicas: 2
+      maxReplicas: 10
+      cpuUtilization: 70
+      # Notification jobs are small and I/O-bound, so a deeper queue per replica
+      # than `api-worker`'s: a hundred emails waiting is a second's work, and
+      # scaling on fifty would add a pod for every ordinary burst.
+      queueLength: '100'
+
+  indexer:
+    resources:
+      requests:
+        cpu: 250m
+        memory: 768Mi
+      limits:
+        cpu: '1'
+        memory: 1536Mi
+    autoscaling:
+      mode: keda
+      minReplicas: 1
+      maxReplicas: 4
+      cpuUtilization: 70
+      queueLength: '200'
+
+  colyseus:
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+    pdb:
+      enabled: true
+      minAvailable: 2
+
+  web-consumer:
+    replicas: 3
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+    pdb:
+      enabled: true
+      minAvailable: 2
+    autoscaling:
+      mode: hpa
+      minReplicas: 3
+      maxReplicas: 10
+      cpuUtilization: 65
+
+  web-business:
+    replicas: 2
+    resources:
+      requests:
+        cpu: 150m
+        memory: 448Mi
+      limits:
+        cpu: '1'
+        memory: 896Mi
+    pdb:
+      enabled: true
+      minAvailable: 1
+    autoscaling:
+      mode: hpa
+      minReplicas: 2
+      maxReplicas: 6
+      cpuUtilization: 70
+
+  web-admin:
+    replicas: 1
+    resources:
+      requests:
+        cpu: 150m
+        memory: 448Mi
+      limits:
+        cpu: 500m
+        memory: 896Mi
+
+# ---------------------------------------------------------------------------
+# What this asks the `prod` namespace for, at each autoscaler's FLOOR and at its
+# ceiling.
+#
+#                       floor                    ceiling
+#                       pods  cpu req  mem req   pods  cpu req  mem req
+#   api-core              3    1.50     3.00 Gi   12    6.00    12.00 Gi
+#   api-worker            2    0.60     2.00 Gi    8    2.40     8.00 Gi
+#   notification-worker   2    0.40     1.00 Gi   10    2.00     5.00 Gi
+#   indexer               1    0.25     0.75 Gi    4    1.00     3.00 Gi
+#   colyseus              3    0.75     1.50 Gi    3    0.75     1.50 Gi
+#   web-consumer          3    0.75     1.50 Gi   10    2.50     5.00 Gi
+#   web-business          2    0.30     0.88 Gi    6    0.90     2.63 Gi
+#   web-admin             1    0.15     0.44 Gi    1    0.15     0.44 Gi
+#   ----------------------------------------------------------------------
+#   total                17    4.70    11.06 Gi   54    15.70   37.56 Gi
+#
+# THE CEILING DOES NOT FIT THE QUOTA, and that is deliberate rather than an
+# oversight. `prod`'s quota is 12 CPU / 24 GiB requested and 60 pods, so every
+# autoscaler reaching its maximum simultaneously would be refused somewhere
+# above roughly two thirds of the way up — the ResourceQuota doing its job as
+# the fleet's backstop rather than the HPA being the only thing between a traffic
+# spike and an over-committed node.
+#
+# What that means in practice is worth being explicit about: under a load that
+# would need the full ceiling, the last few scale-ups fail admission and the HPA
+# reports `FailedCreate`. That is a visible, alertable condition (P40 owns the
+# alert) and it is a better failure than nodes filling up. The maxima are set
+# where they are so that any ONE tier can reach its own ceiling while the others
+# sit near their floors, which is the shape real load actually has.
+#
+# Both the quota and these maxima are assumptions on top of PRD §12 question 188
+# — no document gives JEIGER an expected request rate. P41 is the first prompt
+# with a real number to replace them with.
+# ---------------------------------------------------------------------------

@@ -1,0 +1,3105 @@
+---
+# Source: jeiger/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-core
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api-core
+      app.kubernetes.io/instance: jeiger
+
+
+---
+# Source: jeiger/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: colyseus
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: colyseus
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: colyseus
+      app.kubernetes.io/instance: jeiger
+
+
+---
+# Source: jeiger/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web-business
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web-business
+      app.kubernetes.io/instance: jeiger
+
+
+---
+# Source: jeiger/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web-consumer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web-consumer
+      app.kubernetes.io/instance: jeiger
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api-core
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: colyseus
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: colyseus
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: indexer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: indexer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: notification-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: notification-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web-admin
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-admin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web-business
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: web-consumer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-core
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  AI_DEFAULT_MODEL: "claude-opus-5"
+  AI_PROVIDER: "anthropic"
+  CASSANDRA_CONTACT_POINTS: "cassandra.prod-data.svc.cluster.local"
+  CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
+  CASSANDRA_KEYSPACE_CORE: "jeiger_core"
+  CASSANDRA_KEYSPACE_GAME: "jeiger_game"
+  CASSANDRA_KEYSPACE_SOCIAL: "jeiger_social"
+  CASSANDRA_LOCAL_DATACENTER: "dc1"
+  CASSANDRA_PORT: "9042"
+  CASSANDRA_USERNAME: "jeiger_api"
+  CDN_BASE_URL: "https://cdn.jeiger.app"
+  COLYSEUS_URL: "ws://colyseus.prod.svc.cluster.local:2567"
+  CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
+  DATABASE_POOL_MAX: "20"
+  DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_NAME: "JEIGER"
+  EMAIL_PROVIDER: "sendgrid"
+  JWT_AUDIENCE: "jeiger"
+  JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
+  JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
+  JWT_ISSUER: "https://api.jeiger.app"
+  LOG_LEVEL: "info"
+  MAPS_PROVIDER: "google"
+  NODE_ENV: "production"
+  NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
+  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
+  OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
+  OPENSEARCH_USERNAME: "jeiger_api"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-api-core"
+  PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
+  PORT: "3001"
+  S3_BUCKET_PRIVATE: "media-private"
+  S3_BUCKET_PUBLIC: "media-public"
+  S3_ENDPOINT: "http://minio.prod-data.svc.cluster.local:9000"
+  S3_FORCE_PATH_STYLE: "true"
+  S3_REGION: "us-east-1"
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  AI_DEFAULT_MODEL: "claude-opus-5"
+  AI_PROVIDER: "anthropic"
+  CASSANDRA_CONTACT_POINTS: "cassandra.prod-data.svc.cluster.local"
+  CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
+  CASSANDRA_KEYSPACE_CORE: "jeiger_core"
+  CASSANDRA_KEYSPACE_GAME: "jeiger_game"
+  CASSANDRA_KEYSPACE_SOCIAL: "jeiger_social"
+  CASSANDRA_LOCAL_DATACENTER: "dc1"
+  CASSANDRA_PORT: "9042"
+  CASSANDRA_USERNAME: "jeiger_worker"
+  CDN_BASE_URL: "https://cdn.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
+  DATABASE_POOL_MAX: "20"
+  DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_NAME: "JEIGER"
+  EMAIL_PROVIDER: "sendgrid"
+  JWT_AUDIENCE: "jeiger"
+  JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
+  JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
+  JWT_ISSUER: "https://api.jeiger.app"
+  LOG_LEVEL: "info"
+  NODE_ENV: "production"
+  NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
+  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
+  OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
+  OPENSEARCH_USERNAME: "jeiger_api"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-api-worker"
+  PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
+  PORT: "3011"
+  S3_BUCKET_PRIVATE: "media-private"
+  S3_BUCKET_PUBLIC: "media-public"
+  S3_ENDPOINT: "http://minio.prod-data.svc.cluster.local:9000"
+  S3_FORCE_PATH_STYLE: "true"
+  S3_REGION: "us-east-1"
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: colyseus
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: colyseus
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  CASSANDRA_CONTACT_POINTS: "cassandra.prod-data.svc.cluster.local"
+  CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
+  CASSANDRA_KEYSPACE_CORE: "jeiger_core"
+  CASSANDRA_KEYSPACE_GAME: "jeiger_game"
+  CASSANDRA_KEYSPACE_SOCIAL: "jeiger_social"
+  CASSANDRA_LOCAL_DATACENTER: "dc1"
+  CASSANDRA_PORT: "9042"
+  CASSANDRA_USERNAME: "jeiger_game"
+  COLYSEUS_MONITOR_ENABLED: "false"
+  COLYSEUS_RECONNECT_SECONDS: "300"
+  CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
+  DATABASE_POOL_MAX: "20"
+  DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
+  JWT_AUDIENCE: "jeiger"
+  JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
+  JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
+  JWT_ISSUER: "https://api.jeiger.app"
+  LOG_LEVEL: "info"
+  NODE_ENV: "production"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-colyseus"
+  PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
+  PORT: "2567"
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: indexer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: indexer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  CASSANDRA_CONTACT_POINTS: "cassandra.prod-data.svc.cluster.local"
+  CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
+  CASSANDRA_KEYSPACE_CORE: "jeiger_core"
+  CASSANDRA_KEYSPACE_GAME: "jeiger_game"
+  CASSANDRA_KEYSPACE_SOCIAL: "jeiger_social"
+  CASSANDRA_LOCAL_DATACENTER: "dc1"
+  CASSANDRA_PORT: "9042"
+  CASSANDRA_USERNAME: "jeiger_indexer"
+  CDN_BASE_URL: "https://cdn.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
+  DATABASE_POOL_MAX: "20"
+  DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
+  JWT_AUDIENCE: "jeiger"
+  JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
+  JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
+  JWT_ISSUER: "https://api.jeiger.app"
+  LOG_LEVEL: "info"
+  NODE_ENV: "production"
+  NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
+  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
+  OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
+  OPENSEARCH_USERNAME: "jeiger_indexer"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-indexer"
+  PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
+  PORT: "3013"
+  S3_BUCKET_PRIVATE: "media-private"
+  S3_BUCKET_PUBLIC: "media-public"
+  S3_ENDPOINT: "http://minio.prod-data.svc.cluster.local:9000"
+  S3_FORCE_PATH_STYLE: "true"
+  S3_REGION: "us-east-1"
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notification-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: notification-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  AI_DEFAULT_MODEL: "claude-opus-5"
+  AI_PROVIDER: "anthropic"
+  CASSANDRA_CONTACT_POINTS: "cassandra.prod-data.svc.cluster.local"
+  CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
+  CASSANDRA_KEYSPACE_CORE: "jeiger_core"
+  CASSANDRA_KEYSPACE_GAME: "jeiger_game"
+  CASSANDRA_KEYSPACE_SOCIAL: "jeiger_social"
+  CASSANDRA_LOCAL_DATACENTER: "dc1"
+  CASSANDRA_PORT: "9042"
+  CASSANDRA_USERNAME: "jeiger_worker"
+  CDN_BASE_URL: "https://cdn.jeiger.app"
+  CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
+  DATABASE_POOL_MAX: "20"
+  DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_NAME: "JEIGER"
+  EMAIL_PROVIDER: "sendgrid"
+  LOG_LEVEL: "info"
+  NODE_ENV: "production"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-notification-worker"
+  PORT: "3012"
+  S3_BUCKET_PRIVATE: "media-private"
+  S3_BUCKET_PUBLIC: "media-public"
+  S3_ENDPOINT: "http://minio.prod-data.svc.cluster.local:9000"
+  S3_FORCE_PATH_STYLE: "true"
+  S3_REGION: "us-east-1"
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-admin
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-admin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  API_INTERNAL_URL: "http://api-core.prod.svc.cluster.local:3001"
+  NEXT_PUBLIC_API_URL: "https://api.jeiger.app"
+  NEXT_PUBLIC_SITE_URL: "https://admin.jeiger.app"
+  NODE_ENV: "production"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-web-admin"
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-business
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  API_INTERNAL_URL: "http://api-core.prod.svc.cluster.local:3001"
+  NEXT_PUBLIC_API_URL: "https://api.jeiger.app"
+  NEXT_PUBLIC_CDN_URL: "https://cdn.jeiger.app"
+  NEXT_PUBLIC_COLYSEUS_URL: "wss://game.jeiger.app"
+  NEXT_PUBLIC_SITE_URL: "https://business.jeiger.app"
+  NODE_ENV: "production"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-web-business"
+
+---
+# Source: jeiger/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-consumer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+data:
+  API_INTERNAL_URL: "http://api-core.prod.svc.cluster.local:3001"
+  NEXT_PUBLIC_API_URL: "https://api.jeiger.app"
+  NEXT_PUBLIC_CDN_URL: "https://cdn.jeiger.app"
+  NEXT_PUBLIC_COLYSEUS_URL: "wss://game.jeiger.app"
+  NEXT_PUBLIC_SITE_URL: "https://jeiger.app"
+  NODE_ENV: "production"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-web-consumer"
+
+---
+# Source: jeiger/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-core
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  # ClusterIP, always. `services.nodeports: "0"` and
+  # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
+  # the API server would refuse anything else — the public edge is the ingress
+  # controller's hostPorts and nothing else.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: jeiger/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: colyseus
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: colyseus
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  # ClusterIP, always. `services.nodeports: "0"` and
+  # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
+  # the API server would refuse anything else — the public edge is the ingress
+  # controller's hostPorts and nothing else.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: colyseus
+    app.kubernetes.io/instance: jeiger
+  ports:
+    - name: http
+      port: 2567
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: jeiger/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-admin
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-admin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  # ClusterIP, always. `services.nodeports: "0"` and
+  # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
+  # the API server would refuse anything else — the public edge is the ingress
+  # controller's hostPorts and nothing else.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: web-admin
+    app.kubernetes.io/instance: jeiger
+  ports:
+    - name: http
+      port: 3003
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: jeiger/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-business
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  # ClusterIP, always. `services.nodeports: "0"` and
+  # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
+  # the API server would refuse anything else — the public edge is the ingress
+  # controller's hostPorts and nothing else.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+  ports:
+    - name: http
+      port: 3002
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: jeiger/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-consumer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  # ClusterIP, always. `services.nodeports: "0"` and
+  # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
+  # the API server would refuse anything else — the public edge is the ingress
+  # controller's hostPorts and nothing else.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-core
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api-core
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api-core
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/public: "true"
+        jeiger.app/data-client: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: 9f31a18d13935b039a6f9d5f1d1302cae96548b36ee63f0bf7c991d9fc12caa8
+    spec:
+      serviceAccountName: api-core
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: api-core
+              app.kubernetes.io/instance: jeiger
+      terminationGracePeriodSeconds: 45
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: key-material
+          secret:
+            secretName: jeiger-key-material
+            # 0440, not 0400: a Secret volume's files are owned by root and the group
+            # the kubelet sets from `fsGroup`, so the group read bit is the one the
+            # process actually uses. At 0400 the mount is present and unreadable.
+            defaultMode: 0440
+        - name: store-ca
+          configMap:
+            name: jeiger-store-ca
+            defaultMode: 0444
+      containers:
+        - name: api-core
+          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3001
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: api-core
+            - secretRef:
+                name: jeiger-api-core
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health/live
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            # Three failures removes the pod from the Service; one is a blip.
+            failureThreshold: 3
+          # Boot opens four store connections and applies index templates. A startup
+          # probe is what lets the liveness probe stay impatient afterwards without
+          # killing a pod that is merely still starting.
+          startupProbe:
+            httpGet:
+              path: /api/v1/health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          lifecycle:
+            preStop:
+              # Endpoint removal and container termination race: the kubelet
+              # sends SIGTERM at the same moment the endpoints controller starts
+              # telling every NGINX to stop sending here, and a connection that
+              # arrives in between is a 502 for a real user. The native `sleep`
+              # action (GA in Kubernetes 1.30) buys that propagation time
+              # without needing a shell in the image.
+              sleep:
+                seconds: 10
+          resources:
+            limits:
+              cpu: "2"
+              memory: 2Gi
+            requests:
+              cpu: 500m
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api-worker
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api-worker
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/data-client: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: ddb42ad309c6f240766dad645988ad3399a6f74c4dedb92ab7f04a94ae4828be
+    spec:
+      serviceAccountName: api-worker
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: api-worker
+              app.kubernetes.io/instance: jeiger
+      # BullMQ finishes the job in flight on SIGTERM (`enableShutdownHooks` in
+      # `worker.ts`), and an erasure or a transcode is minutes rather than
+      # seconds. The default 30 s would SIGKILL it half-way through and rely on
+      # redelivery to cover — which works, and leaves an account half-erased in
+      # the meantime.
+      terminationGracePeriodSeconds: 180
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 8Gi
+        - name: key-material
+          secret:
+            secretName: jeiger-key-material
+            # 0440, not 0400: a Secret volume's files are owned by root and the group
+            # the kubelet sets from `fsGroup`, so the group read bit is the one the
+            # process actually uses. At 0400 the mount is present and unreadable.
+            defaultMode: 0440
+        - name: store-ca
+          configMap:
+            name: jeiger-store-ca
+            defaultMode: 0444
+      containers:
+        - name: api-worker
+          image: ghcr.io/jeiger/api-worker:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: api-worker
+            - secretRef:
+                name: jeiger-api-worker
+          resources:
+            limits:
+              cpu: "2"
+              memory: 2560Mi
+            requests:
+              cpu: 300m
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colyseus
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: colyseus
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: colyseus
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: colyseus
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/public: "true"
+        jeiger.app/data-client: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: fd269274029df561b4241baf36ae0d7555a15a71e9c724021860fce29ca4963d
+    spec:
+      serviceAccountName: colyseus
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: colyseus
+              app.kubernetes.io/instance: jeiger
+      terminationGracePeriodSeconds: 45
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: key-material
+          secret:
+            secretName: jeiger-key-material
+            # 0440, not 0400: a Secret volume's files are owned by root and the group
+            # the kubelet sets from `fsGroup`, so the group read bit is the one the
+            # process actually uses. At 0400 the mount is present and unreadable.
+            defaultMode: 0440
+        - name: store-ca
+          configMap:
+            name: jeiger-store-ca
+            defaultMode: 0444
+      containers:
+        - name: colyseus
+          image: ghcr.io/jeiger/colyseus:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 2567
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: colyseus
+            - secretRef:
+                name: jeiger-colyseus
+          lifecycle:
+            preStop:
+              # Endpoint removal and container termination race: the kubelet
+              # sends SIGTERM at the same moment the endpoints controller starts
+              # telling every NGINX to stop sending here, and a connection that
+              # arrives in between is a 502 for a real user. The native `sleep`
+              # action (GA in Kubernetes 1.30) buys that propagation time
+              # without needing a shell in the image.
+              sleep:
+                seconds: 10
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: indexer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: indexer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: indexer
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: indexer
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/data-client: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: 719d28fb01f478c2bd5dca7b0faaff059757158c6eaf843f469d48927367f829
+    spec:
+      serviceAccountName: indexer
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: indexer
+              app.kubernetes.io/instance: jeiger
+      # BullMQ finishes the job in flight on SIGTERM (`enableShutdownHooks` in
+      # `worker.ts`), and an erasure or a transcode is minutes rather than
+      # seconds. The default 30 s would SIGKILL it half-way through and rely on
+      # redelivery to cover — which works, and leaves an account half-erased in
+      # the meantime.
+      terminationGracePeriodSeconds: 180
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: key-material
+          secret:
+            secretName: jeiger-key-material
+            # 0440, not 0400: a Secret volume's files are owned by root and the group
+            # the kubelet sets from `fsGroup`, so the group read bit is the one the
+            # process actually uses. At 0400 the mount is present and unreadable.
+            defaultMode: 0440
+        - name: store-ca
+          configMap:
+            name: jeiger-store-ca
+            defaultMode: 0444
+      containers:
+        - name: indexer
+          image: ghcr.io/jeiger/indexer:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: indexer
+            - secretRef:
+                name: jeiger-indexer
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+            requests:
+              cpu: 250m
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: notification-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: notification-worker
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: notification-worker
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/data-client: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: 4e951baaa1b5ca54c6bf979f7d164f870447cb3aecc031bfe47c1d8dd6dc78f0
+    spec:
+      serviceAccountName: notification-worker
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: notification-worker
+              app.kubernetes.io/instance: jeiger
+      # BullMQ finishes the job in flight on SIGTERM (`enableShutdownHooks` in
+      # `worker.ts`), and an erasure or a transcode is minutes rather than
+      # seconds. The default 30 s would SIGKILL it half-way through and rely on
+      # redelivery to cover — which works, and leaves an account half-erased in
+      # the meantime.
+      terminationGracePeriodSeconds: 180
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: store-ca
+          configMap:
+            name: jeiger-store-ca
+            defaultMode: 0444
+      containers:
+        - name: notification-worker
+          image: ghcr.io/jeiger/notification-worker:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: notification-worker
+            - secretRef:
+                name: jeiger-notification-worker
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 200m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-admin
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-admin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web-admin
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web-admin
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/public: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: 0ec0323c72fdc6590a455f623600e1a392f2ac3c5d60a40644491486f2dd5554
+    spec:
+      serviceAccountName: web-admin
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: web-admin
+              app.kubernetes.io/instance: jeiger
+      terminationGracePeriodSeconds: 45
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+      containers:
+        - name: web-admin
+          image: ghcr.io/jeiger/web-admin:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3003
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: web-admin
+            - secretRef:
+                name: jeiger-web-admin
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Endpoint removal and container termination race: the kubelet
+              # sends SIGTERM at the same moment the endpoints controller starts
+              # telling every NGINX to stop sending here, and a connection that
+              # arrives in between is a 502 for a real user. The native `sleep`
+              # action (GA in Kubernetes 1.30) buys that propagation time
+              # without needing a shell in the image.
+              sleep:
+                seconds: 10
+          resources:
+            limits:
+              cpu: 500m
+              memory: 896Mi
+            requests:
+              cpu: 150m
+              memory: 448Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-business
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web-business
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web-business
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/public: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: 8aa63f48d1f50d1b83849a1656c8fd38437a56d953f0750b49c97c2164616534
+    spec:
+      serviceAccountName: web-business
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: web-business
+              app.kubernetes.io/instance: jeiger
+      terminationGracePeriodSeconds: 45
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+      containers:
+        - name: web-business
+          image: ghcr.io/jeiger/web-business:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3002
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: web-business
+            - secretRef:
+                name: jeiger-web-business
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Endpoint removal and container termination race: the kubelet
+              # sends SIGTERM at the same moment the endpoints controller starts
+              # telling every NGINX to stop sending here, and a connection that
+              # arrives in between is a 502 for a real user. The native `sleep`
+              # action (GA in Kubernetes 1.30) buys that propagation time
+              # without needing a shell in the image.
+              sleep:
+                seconds: 10
+          resources:
+            limits:
+              cpu: "1"
+              memory: 896Mi
+            requests:
+              cpu: 150m
+              memory: 448Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+---
+# Source: jeiger/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-consumer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web-consumer
+      app.kubernetes.io/instance: jeiger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web-consumer
+        app.kubernetes.io/instance: jeiger
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        jeiger.app/public: "true"
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: 6c652f461978ac708715ab4c7de545770d420ce74df94c33a3ca9568ff8e7ba5
+    spec:
+      serviceAccountName: web-consumer
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: web-consumer
+              app.kubernetes.io/instance: jeiger
+      terminationGracePeriodSeconds: 45
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+      containers:
+        - name: web-consumer
+          image: ghcr.io/jeiger/web-consumer:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: web-consumer
+            - secretRef:
+                name: jeiger-web-consumer
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Endpoint removal and container termination race: the kubelet
+              # sends SIGTERM at the same moment the endpoints controller starts
+              # telling every NGINX to stop sending here, and a connection that
+              # arrives in between is a 502 for a real user. The native `sleep`
+              # action (GA in Kubernetes 1.30) buys that propagation time
+              # without needing a shell in the image.
+              sleep:
+                seconds: 10
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+---
+# Source: jeiger/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api-core
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api-core
+  minReplicas: 3
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+
+---
+# Source: jeiger/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web-business
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web-business
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+
+---
+# Source: jeiger/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web-consumer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web-consumer
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+
+---
+# Source: jeiger/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-core
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-core
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.org/client-max-body-size: "1024m"
+spec:
+  # Named on every Ingress. P36 creates the class and deliberately does not mark
+  # it default, so an Ingress with no class is not ours to serve — which is what
+  # stops a future chart quietly acquiring production traffic.
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "api.jeiger.app"
+      secretName: api-core-tls
+  rules:
+    - host: "api.jeiger.app"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-core
+                port:
+                  name: http
+
+---
+# Source: jeiger/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: colyseus
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: colyseus
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.org/websocket-services: colyseus
+    nginx.org/sticky-cookie-services: "serviceName=colyseus jeiger_room expires=1h path=/ httponly secure"
+    # A Colyseus room outlives the 60 s proxy default many times over: an idle
+    # player between cycles is a connection with nothing on it for minutes.
+    nginx.org/proxy-read-timeout: "3600"
+    nginx.org/proxy-send-timeout: "3600"
+spec:
+  # Named on every Ingress. P36 creates the class and deliberately does not mark
+  # it default, so an Ingress with no class is not ours to serve — which is what
+  # stops a future chart quietly acquiring production traffic.
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "game.jeiger.app"
+      secretName: colyseus-tls
+  rules:
+    - host: "game.jeiger.app"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: colyseus
+                port:
+                  name: http
+
+---
+# Source: jeiger/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-admin
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-admin
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  # Named on every Ingress. P36 creates the class and deliberately does not mark
+  # it default, so an Ingress with no class is not ours to serve — which is what
+  # stops a future chart quietly acquiring production traffic.
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "admin.jeiger.app"
+      secretName: web-admin-tls
+  rules:
+    - host: "admin.jeiger.app"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-admin
+                port:
+                  name: http
+
+---
+# Source: jeiger/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-business
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-business
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  # Named on every Ingress. P36 creates the class and deliberately does not mark
+  # it default, so an Ingress with no class is not ours to serve — which is what
+  # stops a future chart quietly acquiring production traffic.
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "business.jeiger.app"
+      secretName: web-business-tls
+  rules:
+    - host: "business.jeiger.app"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-business
+                port:
+                  name: http
+
+---
+# Source: jeiger/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-consumer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: web-consumer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  # Named on every Ingress. P36 creates the class and deliberately does not mark
+  # it default, so an Ingress with no class is not ours to serve — which is what
+  # stops a future chart quietly acquiring production traffic.
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "jeiger.app"
+        - "www.jeiger.app"
+      secretName: web-consumer-tls
+  rules:
+    - host: "jeiger.app"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-consumer
+                port:
+                  name: http
+    - host: "www.jeiger.app"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-consumer
+                port:
+                  name: http
+
+---
+# Source: jeiger/templates/scaledobject.yaml
+apiVersion: keda.sh/v1alpha1
+kind: ClusterTriggerAuthentication
+metadata:
+  name: jeiger-redis-prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+spec:
+  secretTargetRef:
+    - parameter: password
+      # Resolved in the KEDA namespace, not this one — see above.
+      name: jeiger-redis-prod
+      key: REDIS_PASSWORD
+
+---
+# Source: jeiger/templates/scaledobject.yaml
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: api-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: api-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # Without this, deleting the ScaledObject leaves the Deployment at whatever
+    # replica count the autoscaler last chose — so an operator who removes the
+    # autoscaler to debug something inherits a fleet size nobody decided.
+    autoscaling.keda.sh/paused: "false"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: api-worker
+  # Governs how often KEDA refreshes the CACHED queue lengths below. With
+  # `minReplicaCount` above zero it would otherwise do nothing at all — the
+  # webhook says so out loud ("PollingInterval is configured but is not
+  # relevant... unless useCachedMetrics is enabled"), which is how P38 learned
+  # to turn caching on rather than leave a value that reads as a knob and is not.
+  #
+  # There is deliberately NO `cooldownPeriod`: it applies only when scaling to
+  # zero, and scaling from 1 to N is the HPA's, which
+  # `horizontalPodAutoscalerConfig.behavior` below configures.
+  pollingInterval: 30
+  minReplicaCount: 2
+  maxReplicaCount: 8
+  advanced:
+    restoreToOriginalReplicaCount: true
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 50
+              periodSeconds: 60
+  # Redis being briefly unreachable must not collapse the workers to
+  # `minReplicaCount` — that is exactly when a backlog is building. Three
+  # consecutive failures hold the fleet where it is.
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+    behavior: currentReplicasIfHigher
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: redis
+      name: queue-billing
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:billing:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-data-export
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:data-export:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-erasure
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:erasure:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-geo-import
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:geo-import:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-invoice
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:invoice:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-media
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:media:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-messaging-retention
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:messaging-retention:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-product-stats
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:product-stats:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-quota
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:quota:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+
+---
+# Source: jeiger/templates/scaledobject.yaml
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: indexer
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: indexer
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # Without this, deleting the ScaledObject leaves the Deployment at whatever
+    # replica count the autoscaler last chose — so an operator who removes the
+    # autoscaler to debug something inherits a fleet size nobody decided.
+    autoscaling.keda.sh/paused: "false"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: indexer
+  # Governs how often KEDA refreshes the CACHED queue lengths below. With
+  # `minReplicaCount` above zero it would otherwise do nothing at all — the
+  # webhook says so out loud ("PollingInterval is configured but is not
+  # relevant... unless useCachedMetrics is enabled"), which is how P38 learned
+  # to turn caching on rather than leave a value that reads as a knob and is not.
+  #
+  # There is deliberately NO `cooldownPeriod`: it applies only when scaling to
+  # zero, and scaling from 1 to N is the HPA's, which
+  # `horizontalPodAutoscalerConfig.behavior` below configures.
+  pollingInterval: 30
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  advanced:
+    restoreToOriginalReplicaCount: true
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 50
+              periodSeconds: 60
+  # Redis being briefly unreachable must not collapse the workers to
+  # `minReplicaCount` — that is exactly when a backlog is building. Three
+  # consecutive failures hold the fleet where it is.
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+    behavior: currentReplicasIfHigher
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: redis
+      name: queue-indexer
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:indexer:wait"
+        listLength: "200"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+
+---
+# Source: jeiger/templates/scaledobject.yaml
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: notification-worker
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: notification-worker
+    app.kubernetes.io/instance: jeiger
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    # Without this, deleting the ScaledObject leaves the Deployment at whatever
+    # replica count the autoscaler last chose — so an operator who removes the
+    # autoscaler to debug something inherits a fleet size nobody decided.
+    autoscaling.keda.sh/paused: "false"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: notification-worker
+  # Governs how often KEDA refreshes the CACHED queue lengths below. With
+  # `minReplicaCount` above zero it would otherwise do nothing at all — the
+  # webhook says so out loud ("PollingInterval is configured but is not
+  # relevant... unless useCachedMetrics is enabled"), which is how P38 learned
+  # to turn caching on rather than leave a value that reads as a knob and is not.
+  #
+  # There is deliberately NO `cooldownPeriod`: it applies only when scaling to
+  # zero, and scaling from 1 to N is the HPA's, which
+  # `horizontalPodAutoscalerConfig.behavior` below configures.
+  pollingInterval: 30
+  minReplicaCount: 2
+  maxReplicaCount: 10
+  advanced:
+    restoreToOriginalReplicaCount: true
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 50
+              periodSeconds: 60
+  # Redis being briefly unreachable must not collapse the workers to
+  # `minReplicaCount` — that is exactly when a backlog is building. Three
+  # consecutive failures hold the fleet where it is.
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+    behavior: currentReplicasIfHigher
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "70"
+    - type: redis
+      name: queue-notification
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:notification:wait"
+        listLength: "100"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-notification-email
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:notification-email:wait"
+        listLength: "100"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-notification-inbox
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:notification-inbox:wait"
+        listLength: "100"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-notification-push
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:notification-push:wait"
+        listLength: "100"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-notification-sms
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:notification-sms:wait"
+        listLength: "100"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+---
+# Source: jeiger/templates/migrations-job.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-migrate
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: false
+
+---
+# Source: jeiger/templates/store-ca-job.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-store-ca
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: true
+
+---
+# Source: jeiger/templates/migrations-job.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jeiger-migrate
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  AI_DEFAULT_MODEL: "claude-opus-5"
+  AI_PROVIDER: "anthropic"
+  CASSANDRA_CONTACT_POINTS: "cassandra.prod-data.svc.cluster.local"
+  CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
+  CASSANDRA_KEYSPACE_CORE: "jeiger_core"
+  CASSANDRA_KEYSPACE_GAME: "jeiger_game"
+  CASSANDRA_KEYSPACE_SOCIAL: "jeiger_social"
+  CASSANDRA_LOCAL_DATACENTER: "dc1"
+  CASSANDRA_PORT: "9042"
+  CASSANDRA_USERNAME: "jeiger_api"
+  CDN_BASE_URL: "https://cdn.jeiger.app"
+  COLYSEUS_URL: "ws://colyseus.prod.svc.cluster.local:2567"
+  CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
+  DATABASE_POOL_MAX: "20"
+  DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
+  EMAIL_FROM_ADDRESS: "no-reply@jeiger.app"
+  EMAIL_FROM_NAME: "JEIGER"
+  EMAIL_PROVIDER: "sendgrid"
+  JWT_AUDIENCE: "jeiger"
+  JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
+  JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
+  JWT_ISSUER: "https://api.jeiger.app"
+  LOG_LEVEL: "info"
+  MAPS_PROVIDER: "google"
+  NODE_ENV: "production"
+  NODE_EXTRA_CA_CERTS: "/run/jeiger/certs/opensearch-ca.crt"
+  OPENSEARCH_INDEX_PREFIX: "jeiger_prod"
+  OPENSEARCH_TLS_REJECT_UNAUTHORIZED: "true"
+  OPENSEARCH_URL: "https://opensearch-cluster-master.prod-data.svc.cluster.local:9200"
+  OPENSEARCH_USERNAME: "jeiger_api"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "jeiger-api-core"
+  PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
+  PORT: "3001"
+  S3_BUCKET_PRIVATE: "media-private"
+  S3_BUCKET_PUBLIC: "media-public"
+  S3_ENDPOINT: "http://minio.prod-data.svc.cluster.local:9000"
+  S3_FORCE_PATH_STYLE: "true"
+  S3_REGION: "us-east-1"
+
+---
+# Source: jeiger/templates/store-ca-job.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-store-ca-read
+  namespace: prod-data
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - pg-jeiger-ca
+      - opensearch-ca
+    verbs: ["get"]
+
+---
+# Source: jeiger/templates/store-ca-job.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-store-ca-write
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["jeiger-store-ca"]
+    verbs: ["get", "update", "patch"]
+
+---
+# Source: jeiger/templates/store-ca-job.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-store-ca-read
+  namespace: prod-data
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-store-ca-read
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-store-ca
+    namespace: prod
+
+---
+# Source: jeiger/templates/store-ca-job.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-store-ca-write
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-store-ca-write
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-store-ca
+    namespace: prod
+
+---
+# Source: jeiger/templates/tests/readiness.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: jeiger-test-readiness
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: jeiger-test-readiness
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    fsGroup: 1000
+    runAsGroup: 1000
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      # The same pinned probe image P36's acceptance script uses, so there is
+      # one curl in the cluster rather than two that can diverge.
+      image: alpine/curl:8.22.0@sha256:d7720f8cffb47e7a80d01fb2c1b38562fab0e436948537e9b77dc312d29d12d6
+      command: ["/bin/sh", "-eu", "-c"]
+      args:
+        - |
+          # RETRIES, and they are not padding. A pod's iptables rules are
+          # programmed by the CNI a moment after its container starts, and this
+          # container's first instruction is a connection — so the first attempt
+          # can be refused in four milliseconds on a perfectly healthy cluster.
+          # P38 hit exactly that, and a smoke test that fails on a cold network
+          # stack is a flaky release gate, which is worse than no gate: somebody
+          # learns to re-run it.
+          #
+          # Bounded at a minute, so a surface that is genuinely down still fails
+          # rather than hanging until Helm's own timeout.
+          check() {
+            attempt=1
+            while :; do
+              # --fail makes a 4xx/5xx a non-zero exit and an empty $code, so a
+              # 503 from a dependency that is still warming is a retry and a
+              # persistent one is a failure.
+              code="$(curl --silent --show-error --fail --max-time 10 \
+                        --output /dev/null --write-out '%{http_code}' "$1" || true)"
+              case "$code" in
+                2*)
+                  printf 'GET %s -> %s (attempt %s)\n' "$1" "$code" "$attempt"
+                  return 0
+                  ;;
+              esac
+              if [ "$attempt" -ge 12 ]; then
+                printf 'GET %s -> %s after %s attempts\n' "$1" "${code:-no response}" "$attempt" >&2
+                return 1
+              fi
+              attempt=$((attempt + 1))
+              sleep 5
+            done
+          }
+          check "http://api-core.prod.svc.cluster.local:3001/api/v1/health/ready"
+          check "http://web-admin.prod.svc.cluster.local:3003/api/health"
+          check "http://web-business.prod.svc.cluster.local:3002/api/health"
+          check "http://web-consumer.prod.svc.cluster.local:3000/api/health"
+          echo 'helm test: every surface answered.'
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true
+
+---
+# Source: jeiger/templates/migrations-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: jeiger-migrate
+  namespace: prod
+  labels:
+    app.kubernetes.io/name: jeiger-migrate
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # NOT `hook-succeeded`: a failed migration is the one whose logs somebody
+    # needs, and deleting it on failure would leave a release that says only
+    # "job failed". `before-hook-creation` keeps the last attempt — successful
+    # or not — until the next release replaces it.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jeiger-migrate
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        # It reaches all three stores, so it needs the same NetworkPolicy label
+        # the application pods carry. It is emphatically NOT `public`.
+        jeiger.app/data-client: "true"
+    spec:
+      serviceAccountName: jeiger-migrate
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: key-material
+          secret:
+            secretName: jeiger-key-material
+            # 0440, not 0400: a Secret volume's files are owned by root and the group
+            # the kubelet sets from `fsGroup`, so the group read bit is the one the
+            # process actually uses. At 0400 the mount is present and unreadable.
+            defaultMode: 0440
+        - name: store-ca
+          configMap:
+            name: jeiger-store-ca
+            defaultMode: 0444
+      initContainers:
+        - name: migrate-postgres
+          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          command: ["node", "dist/infra/database/scripts/migrate.js"]
+          envFrom:
+            - configMapRef:
+                name: jeiger-migrate
+            - secretRef:
+                name: jeiger-api-core
+          env:
+            - name: ALLOW_REMOTE_MIGRATIONS
+              value: "true"
+            - name: OTEL_SERVICE_NAME
+              value: jeiger-migrate
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+        - name: migrate-cassandra
+          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          command: ["node", "dist/infra/cassandra/scripts/migrate-cql.js"]
+          envFrom:
+            - configMapRef:
+                name: jeiger-migrate
+            - secretRef:
+                name: jeiger-api-core
+          env:
+            - name: ALLOW_REMOTE_MIGRATIONS
+              value: "true"
+            - name: OTEL_SERVICE_NAME
+              value: jeiger-migrate
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+      containers:
+        - name: migrate-search
+          image: ghcr.io/jeiger/api-core:v0.0.0-snapshot
+          imagePullPolicy: IfNotPresent
+          command: ["node", "dist/modules/search/scripts/ensure-indexes.js"]
+          envFrom:
+            - configMapRef:
+                name: jeiger-migrate
+            - secretRef:
+                name: jeiger-api-core
+          env:
+            - name: ALLOW_REMOTE_MIGRATIONS
+              value: "true"
+            - name: OTEL_SERVICE_NAME
+              value: jeiger-migrate
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: key-material
+              mountPath: /run/jeiger/keys
+              readOnly: true
+            - name: store-ca
+              mountPath: /run/jeiger/certs
+              readOnly: true
+
+---
+# Source: jeiger/templates/store-ca-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: jeiger-store-ca
+  namespace: prod
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: jeiger-0.1.0
+    app.kubernetes.io/version: "v0.0.0-snapshot"
+    jeiger.app/env: prod
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    # Before the migrations (weight 0), because a migration connects to
+    # PostgreSQL with `sslmode` governed by a CA file this job writes.
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jeiger-store-ca
+        app.kubernetes.io/part-of: jeiger
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: jeiger-0.1.0
+        app.kubernetes.io/version: "v0.0.0-snapshot"
+        jeiger.app/env: prod
+        # The one pod in this namespace permitted to reach the Kubernetes API
+        # server; see 20-network-policies.yaml.
+        jeiger.app/kube-api: "true"
+    spec:
+      serviceAccountName: jeiger-store-ca
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+      containers:
+        - name: sync
+          image: alpine/k8s:1.36.4@sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+          imagePullPolicy: IfNotPresent
+          env:
+            # kubectl writes its discovery cache under $HOME; with a read-only
+            # root filesystem and no HOME it warns on every call and, on some
+            # versions, fails outright. /tmp is the one writable path.
+            - name: HOME
+              value: /tmp
+            - name: DATA_NAMESPACE
+              value: "prod-data"
+            - name: TARGET_NAMESPACE
+              value: "prod"
+            - name: CONFIGMAP
+              value: "jeiger-store-ca"
+            - name: PG_SECRET
+              value: "pg-jeiger-ca"
+            - name: PG_SECRET_KEY
+              value: "ca.crt"
+            - name: PG_FILE
+              value: "postgres-ca.crt"
+            - name: OS_SECRET
+              value: "opensearch-ca"
+            - name: OS_SECRET_KEY
+              value: "ca.crt"
+            - name: OS_FILE
+              value: "opensearch-ca.crt"
+          command: ["/bin/sh", "-eu", "-c"]
+          args:
+            - |
+              # Bracket notation in the JSONPath, because both keys contain a
+              # dot: `{.data.ca.crt}` would look for a nested field and return
+              # nothing at all — silently, with exit status 0.
+              fetch() {
+                kubectl -n "$DATA_NAMESPACE" get secret "$1" \
+                  -o "jsonpath={.data['$2']}"
+              }
+
+              pg="$(fetch "$PG_SECRET" "$PG_SECRET_KEY")"
+              os="$(fetch "$OS_SECRET" "$OS_SECRET_KEY")"
+
+              # An empty value here means the Secret exists and the key does
+              # not — a rename upstream. Saying which one is missing is the
+              # difference between a two-minute fix and an afternoon.
+              [ -n "$pg" ] || { echo "store-ca: $DATA_NAMESPACE/$PG_SECRET has no key '$PG_SECRET_KEY'." >&2; exit 1; }
+              [ -n "$os" ] || { echo "store-ca: $DATA_NAMESPACE/$OS_SECRET has no key '$OS_SECRET_KEY'." >&2; exit 1; }
+
+              printf '%s' "$pg" | base64 -d > "/tmp/$PG_FILE"
+              printf '%s' "$os" | base64 -d > "/tmp/$OS_FILE"
+
+              # A certificate that does not parse must not be published: the
+              # pods that mount it would start and fail every connection.
+              openssl x509 -in "/tmp/$PG_FILE" -noout -subject -enddate
+              openssl x509 -in "/tmp/$OS_FILE" -noout -subject -enddate
+
+              # `create --dry-run | apply` rather than `create`: this runs on
+              # every release and the second one must update rather than fail.
+              kubectl -n "$TARGET_NAMESPACE" create configmap "$CONFIGMAP" \
+                --from-file="$PG_FILE=/tmp/$PG_FILE" \
+                --from-file="$OS_FILE=/tmp/$OS_FILE" \
+                --dry-run=client -o yaml | kubectl apply -f -
+
+              echo "store-ca: $CONFIGMAP updated in $TARGET_NAMESPACE from $DATA_NAMESPACE."
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+

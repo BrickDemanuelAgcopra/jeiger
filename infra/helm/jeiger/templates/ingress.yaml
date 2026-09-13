@@ -1,0 +1,89 @@
+{{/*
+One Ingress per public host (PDD §16; docs/DNS.md is the record of the DNS).
+
+## The annotations are NGINX Inc.'s, not the archived community controller's
+
+ADR-043 replaced `kubernetes/ingress-nginx` — archived and unpatched — with
+`nginx/kubernetes-ingress`, and the two spell these differently. Both of the
+PDD §16 Colyseus requirements were read out of the controller's source at its
+tag and then *demonstrated* by P36's `91-test-ingress.yaml` against a real
+cluster, so a rename upstream breaks a check rather than a room:
+
+  nginx.org/websocket-services        comma-separated with NO spaces —
+                                      `ParseServiceList` does not trim, so
+                                      "a, b" looks for a service named " b".
+  nginx.org/sticky-cookie-services    `serviceName=` then the cookie name then
+                                      nginx's own `sticky cookie` parameters.
+                                      Works on NGINX OSS; no Plus licence.
+
+Redirect-to-HTTPS, HSTS and the TLS floor are set once in the controller's own
+ConfigMap (`values/nginx-ingress.values.yaml`), not per Ingress — it is cheaper
+there and it cannot be forgotten on a host added later.
+
+## Why there is no snippet anywhere
+
+`enableSnippets: false` on the controller, deliberately: a snippet is arbitrary
+NGINX configuration injected into the process that terminates all production
+TLS. That is also why `www.jeiger.app` is an extra *host* on the consumer
+Ingress rather than a `return 301` — the redirect belongs to the application.
+PRD §12 carries it.
+*/}}
+{{- range $name, $d := .Values.deployables }}
+{{- if and $d.enabled $d.ingress.enabled }}
+{{- $host := include "jeiger.host" (dict "root" $ "key" $d.ingress.host) }}
+{{- $hosts := list $host }}
+{{- if eq $d.ingress.host "consumer" }}
+{{- $hosts = concat $hosts $.Values.hosts.consumerExtra }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
+    cert-manager.io/cluster-issuer: {{ $.Values.global.clusterIssuer }}
+    {{- if $d.ingress.websocket }}
+    nginx.org/websocket-services: {{ $name }}
+    nginx.org/sticky-cookie-services: "serviceName={{ $name }} jeiger_room expires=1h path=/ httponly secure"
+    # A Colyseus room outlives the 60 s proxy default many times over: an idle
+    # player between cycles is a connection with nothing on it for minutes.
+    nginx.org/proxy-read-timeout: "3600"
+    nginx.org/proxy-send-timeout: "3600"
+    {{- end }}
+    {{- with $d.ingress.clientMaxBodySize }}
+    nginx.org/client-max-body-size: {{ . | quote }}
+    {{- end }}
+    {{- with $d.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  # Named on every Ingress. P36 creates the class and deliberately does not mark
+  # it default, so an Ingress with no class is not ours to serve — which is what
+  # stops a future chart quietly acquiring production traffic.
+  ingressClassName: {{ $.Values.global.ingressClassName }}
+  tls:
+    - hosts:
+        {{- range $hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ $name }}-tls
+  rules:
+    {{- range $hosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}
+{{- end }}

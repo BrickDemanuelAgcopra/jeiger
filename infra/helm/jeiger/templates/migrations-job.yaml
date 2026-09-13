@@ -1,0 +1,189 @@
+{{/*
+The pre-deploy migration job — PDD §16: "database migrations run as pre-deploy
+jobs".
+
+`pre-install,pre-upgrade` with `--wait` (which `deploy.yml` passes) means Helm
+creates this Job, waits for it to succeed, and only then applies the Deployments.
+A failure here leaves the previous version serving and no new pod created at
+all, which is the property that matters: a schema the new code needs is either
+there before the code is, or the code never arrives.
+
+## Three steps, and why they are containers rather than `&&`
+
+The steps run in order as two initContainers and the pod's main container.
+Containers in a pod start in parallel; initContainers do not — they run
+sequentially and each must succeed before the next begins, which is exactly the
+ordering required and the only way to get it inside one pod.
+
+A single `sh -c 'a && b && c'` would do the same work. It would also put three
+steps' output in one log, name the container `migrate` whatever failed, and
+report `Error` rather than `Init:1/2`. With this shape,
+`kubectl logs job/jeiger-migrate -c migrate-cassandra` is the Cassandra step and
+nothing else, and `kubectl describe` names the step that stopped.
+
+The order is not arbitrary:
+
+  1. `db:migrate`         PostgreSQL. Everything else assumes its tables.
+  2. `db:migrate:cql`     Cassandra. A different cluster, failing for different
+                          reasons — which is why `apps/api` keeps it a separate
+                          command rather than a step inside the first.
+  3. `db:migrate:search`  OpenSearch index templates. Last because it builds
+                          `IndexerModule` and reads `search.synonyms` and
+                          `search.vector` out of the `config` table that step 1
+                          creates.
+
+## `ALLOW_REMOTE_MIGRATIONS` lives here and in no other workload
+
+`migration-target.guard.ts` refuses a `DATABASE_URL` whose host is not local,
+because that variable is one stale shell export away from pointing at
+production. In-cluster the host is `pg-jeiger-rw.<env>-data.svc…`, which is
+correctly not local — so the escape hatch the guard documents is set on this
+Job, which is an operator stating an intention, and nowhere else.
+`helm-chart.test.ts` asserts that.
+
+## Its ServiceAccount and ConfigMap are hooks too, and that is not duplication
+for its own sake
+
+Helm applies hooks BEFORE the release's ordinary resources. So a pre-install
+hook that named `api-core`'s ServiceAccount and `api-core`'s ConfigMap would,
+on a first install, reference two objects that do not exist yet — the pod is
+rejected with `error looking up service account` or sits in
+`CreateContainerConfigError`, and the message points at the names rather than
+at the ordering. Both therefore have hook copies at weight -5, rendered from the
+same `jeiger.configMapData` the real one uses, so they cannot drift.
+
+The Secrets are a different case and need no copy: this chart does not create
+them. They are SealedSecrets an operator applied, so they exist before Helm is
+invoked at all.
+
+## It runs `api-core`'s configuration, deliberately
+
+The relational migrations must run as the database OWNER. That is `jeiger_api`,
+and `api-core`'s `DATABASE_URL` is the only one that carries it —
+`jeiger_worker`, `jeiger_indexer` and `jeiger_game` are `.spec.managed.roles`
+with no DDL rights, which is the point of having four of them. Using the
+`api-core` image as well as its configuration means the migration runs the same
+code the API will, from the same build.
+*/}}
+{{- if .Values.migrations.enabled }}
+{{- $name := .Values.migrations.deployable }}
+{{- $d := index .Values.deployables $name }}
+{{- if not $d }}
+{{- fail (printf "migrations.deployable is %q, which is not a deployable." $name) }}
+{{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-migrate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: false
+{{- with .Values.global.imagePullSecrets }}
+imagePullSecrets:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jeiger-migrate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  {{- include "jeiger.configMapData" (dict "root" $ "name" $name "d" $d) | trim | nindent 2 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: jeiger-migrate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: jeiger-migrate
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # NOT `hook-succeeded`: a failed migration is the one whose logs somebody
+    # needs, and deleting it on failure would leave a release that says only
+    # "job failed". `before-hook-creation` keeps the last attempt — successful
+    # or not — until the next release replaces it.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jeiger-migrate
+        {{- include "jeiger.commonLabels" (dict "root" $) | nindent 8 }}
+        # It reaches all three stores, so it needs the same NetworkPolicy label
+        # the application pods carry. It is emphatically NOT `public`.
+        jeiger.app/data-client: "true"
+    spec:
+      serviceAccountName: jeiger-migrate
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      volumes:
+        {{- include "jeiger.volumes" (dict "root" $ "d" $d) | nindent 8 }}
+      initContainers:
+        - name: migrate-postgres
+          image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["node", "dist/infra/database/scripts/migrate.js"]
+          envFrom:
+            {{- include "jeiger.envFrom" (dict "name" "jeiger-migrate" "d" $d) | nindent 12 }}
+          env:
+            {{- include "jeiger.migrationEnv" (dict "root" $) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "jeiger.volumeMounts" (dict "root" $ "d" $d) | nindent 12 }}
+        - name: migrate-cassandra
+          image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["node", "dist/infra/cassandra/scripts/migrate-cql.js"]
+          envFrom:
+            {{- include "jeiger.envFrom" (dict "name" "jeiger-migrate" "d" $d) | nindent 12 }}
+          env:
+            {{- include "jeiger.migrationEnv" (dict "root" $) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "jeiger.volumeMounts" (dict "root" $ "d" $d) | nindent 12 }}
+      containers:
+        - name: migrate-search
+          image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["node", "dist/modules/search/scripts/ensure-indexes.js"]
+          envFrom:
+            {{- include "jeiger.envFrom" (dict "name" "jeiger-migrate" "d" $d) | nindent 12 }}
+          env:
+            {{- include "jeiger.migrationEnv" (dict "root" $) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "jeiger.volumeMounts" (dict "root" $ "d" $d) | nindent 12 }}
+{{- end }}

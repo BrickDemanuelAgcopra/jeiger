@@ -1,0 +1,166 @@
+{{/*
+Queue-depth autoscaling for the three workers — the other half of PDD §16's
+"HPA on CPU + queue depth".
+
+## Why KEDA and not custom metrics
+
+The alternative is `prometheus-adapter` serving `external.metrics.k8s.io`, which
+needs a Prometheus (P40 · TASK-040, which does not exist yet) *and* an exporter
+publishing BullMQ depth, which does not exist at all. Two new components before
+one number. KEDA's `redis` scaler reads the list directly, and a `ScaledObject`
+**creates and owns an HPA**, so one object carries the CPU trigger and the queue
+triggers together and PDD §16's sentence is satisfied by a single resource.
+ADR-045 records the decision and its cost.
+
+## The key is BullMQ's, not one this chart invented
+
+A queue's pending jobs are a Redis list at `<prefix>:<queue>:wait`, and the
+prefix is `QUEUE_KEY_PREFIX` in `apps/api/src/infra/queue/queue.constants.ts`
+(`jeiger:bull`). `helm-chart.test.ts` asserts that every name in `QUEUE_NAMES`
+is claimed by exactly one worker here or is on a documented unclaimed list, so a
+queue added by a later prompt without a scaler fails a unit test rather than
+quietly never scaling.
+
+`wait` and not `active`, `delayed` or `prioritized`: `wait` is work that has
+arrived and nobody has started. `delayed` is full of jobs that are not due yet —
+the `billing` queue's normal state, by design — and scaling on it would run six
+replicas all night for a dunning retry scheduled for Thursday.
+
+## Two triggers, and the reason for each
+
+`cpu` alone scales the wrong way for a worker: one blocked on a slow provider is
+idle and behind at once. Queue depth alone misses the opposite case — a small
+backlog of expensive jobs (a transcode, a full erasure) that pins the CPU. KEDA
+takes the maximum across triggers, so each covers the other's blind spot.
+
+`minReplicaCount` is 1, never 0. A scale-to-zero worker cannot drain a
+dead-letter queue, delays the first job of a burst by a cold start, and — with
+a `cpu` trigger present — is refused by KEDA anyway.
+*/}}
+{{- if .Values.keda.enabled }}
+{{- $anyKeda := false }}
+{{- range $name, $d := .Values.deployables }}
+{{- if and $d.enabled (eq $d.autoscaling.mode "keda") }}
+{{- $anyKeda = true }}
+{{- end }}
+{{- end }}
+{{- if $anyKeda }}
+{{/*
+One ClusterTriggerAuthentication per environment, reading a single-key Secret in
+the KEDA namespace.
+
+**Cluster**-scoped and not namespaced, and the Secret is next door rather than
+here. That is not a preference — it is what
+`permissions.operator.restrict.secret: true` on the operator forces, and that
+restriction is worth the awkwardness: KEDA's chart default grants its operator
+`list` and `watch` on Secrets **across the entire cluster**, which is every
+database password, every Stripe key, every CSRF secret and the PII encryption
+key — in order to read one Redis password. With the restriction on, the operator
+can read Secrets only in its own namespace, so the one Secret it needs is the
+only Secret it can see. ADR-045 §4 records the trade.
+
+The name carries the environment because a cluster-scoped object is shared by
+every release on the cluster and `staging-data` and `prod-data` have different
+Redis passwords.
+*/}}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ClusterTriggerAuthentication
+metadata:
+  name: {{ include "jeiger.kedaAuthName" . }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  secretTargetRef:
+    - parameter: password
+      # Resolved in the KEDA namespace, not this one — see above.
+      name: {{ include "jeiger.kedaAuthName" . }}
+      key: {{ .Values.keda.passwordKey }}
+{{- end }}
+{{- $redisAddress := printf "%s:%s" (include "jeiger.storeHost" (dict "root" $ "service" .Values.stores.redis.service)) .Values.stores.redis.port }}
+{{- range $name, $d := .Values.deployables }}
+{{- if and $d.enabled (eq $d.autoscaling.mode "keda") }}
+{{- if not $d.queues }}
+{{- fail (printf "deployable %s has autoscaling.mode=keda and no queues. A ScaledObject with only a cpu trigger is an HPA with extra steps — set mode `hpa` instead." $name) }}
+{{- end }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    # Without this, deleting the ScaledObject leaves the Deployment at whatever
+    # replica count the autoscaler last chose — so an operator who removes the
+    # autoscaler to debug something inherits a fleet size nobody decided.
+    autoscaling.keda.sh/paused: "false"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  # Governs how often KEDA refreshes the CACHED queue lengths below. With
+  # `minReplicaCount` above zero it would otherwise do nothing at all — the
+  # webhook says so out loud ("PollingInterval is configured but is not
+  # relevant... unless useCachedMetrics is enabled"), which is how P38 learned
+  # to turn caching on rather than leave a value that reads as a knob and is not.
+  #
+  # There is deliberately NO `cooldownPeriod`: it applies only when scaling to
+  # zero, and scaling from 1 to N is the HPA's, which
+  # `horizontalPodAutoscalerConfig.behavior` below configures.
+  pollingInterval: {{ $.Values.keda.pollingIntervalSeconds }}
+  minReplicaCount: {{ $d.autoscaling.minReplicas }}
+  maxReplicaCount: {{ $d.autoscaling.maxReplicas }}
+  advanced:
+    restoreToOriginalReplicaCount: true
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 50
+              periodSeconds: 60
+  # Redis being briefly unreachable must not collapse the workers to
+  # `minReplicaCount` — that is exactly when a backlog is building. Three
+  # consecutive failures hold the fleet where it is.
+  fallback:
+    failureThreshold: 3
+    replicas: {{ $d.autoscaling.minReplicas }}
+    behavior: currentReplicasIfHigher
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ $d.autoscaling.cpuUtilization | quote }}
+    {{- range $d.queues }}
+    - type: redis
+      name: {{ printf "queue-%s" . }}
+      metadata:
+        address: {{ $redisAddress | quote }}
+        listName: {{ printf "%s:%s:wait" $.Values.keda.queueKeyPrefix . | quote }}
+        listLength: {{ $d.autoscaling.queueLength | quote }}
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: {{ include "jeiger.kedaAuthName" $ }}
+        kind: ClusterTriggerAuthentication
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

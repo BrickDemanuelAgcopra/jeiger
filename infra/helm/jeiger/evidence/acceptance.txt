@@ -1,0 +1,223 @@
+JEIGER — P38 · TASK-038 · infra/helm/jeiger acceptance
+=====================================================
+
+Recorded 2026-09-13 00:10:24Z on a single-node k3s v1.36.4+k3s1 in Docker
+(infra/k8s/bootstrap/local/k3s-up.sh), with the cluster add-ons from
+04-install-addons.sh including KEDA 2.20.2.
+
+The DATA PLANE here is the infra/local docker-compose stack, aliased into
+staging-data by Services with manual EndpointSlices — NOT the P37 data
+plane, which does not fit alongside it on 16 GiB. Four deviations, all in a
+throwaway values overlay and all listed in the README: no store-CA sync, no
+DATABASE_SSL_CA_PATH (the local Postgres certificate carries DNS:postgres,
+so verify-full cannot match the cluster name; the connection is still TLS —
+pg_hba rejects plaintext), the compose Cassandra datacenter and OpenSearch
+prefix, and only the four API images because those are the ones built here.
+
+--------------------------------------------------------------------
+1. helm lint + rendered-output snapshots + helm install --dry-run=server
+--------------------------------------------------------------------
+
+==> helm lint (staging)
+==> Linting C:/dev/jeiger/infra/helm/jeiger
+[INFO] Chart.yaml: icon is recommended
+
+1 chart(s) linted, 0 chart(s) failed
+==> helm template (staging)
+    snapshot matches (3071 lines)
+==> helm install --dry-run (staging) against default
+    rendered and accepted by the API server
+==> helm lint (prod)
+==> Linting C:/dev/jeiger/infra/helm/jeiger
+[INFO] Chart.yaml: icon is recommended
+
+1 chart(s) linted, 0 chart(s) failed
+==> helm template (prod)
+    snapshot matches (3105 lines)
+==> helm install --dry-run (prod) against default
+    rendered and accepted by the API server
+
+OK
+
+--------------------------------------------------------------------
+2. The migration hook gates the rollout — BOTH directions
+--------------------------------------------------------------------
+
+Failure path. The first install pointed DATABASE_URL at a target the
+migration could not verify TLS against; the hook failed and Helm created
+NO Deployment at all:
+
+  Error: INSTALLATION FAILED: failed pre-install: resource
+  Job/staging/jeiger-migrate not ready. status: Failed, message: Job
+  Failed. failed: 2/1
+
+  22:40:35  deployments=0  migratejob=
+  22:40:40  deployments=0  migratejob=1//
+  22:40:46  deployments=0  migratejob=//1
+  22:40:51  deployments=0  migratejob=1//1
+
+Success path, sampled every 3 s (only the transitions are shown). The
+Deployments appear in the same poll the Job reports succeeded, and not
+before — three minutes of migration with the namespace empty:
+
+  23:26:05  deploy=0  migrate=a/s1/f
+  23:26:09  deploy=0  migrate=a1/s/f
+  23:29:14  deploy=4  migrate=a/s1/f
+
+The three steps, each in its own container with its own log:
+
+  $ kubectl -n staging logs job/jeiger-migrate -c migrate-postgres
+    No migrations are pending
+    db:migrate: no pending migrations; the `migrations` table is up to date.
+
+  $ kubectl -n staging logs job/jeiger-migrate -c migrate-cassandra
+    db:migrate:cql: jeiger_core is up to date.
+    db:migrate:cql: jeiger_analytics is up to date.
+    db:migrate:cql: jeiger_social is up to date.
+
+  $ kubectl -n staging logs job/jeiger-migrate -c migrate-search
+    (Use `node --trace-warnings ...` to show where the warning was created)
+    (node:1) ExperimentalWarning: The ML-DSA-44 Web Crypto API algorithm is an experimental feature and might change at any time
+    [33m[Nest] 1  - [39m09/13/2026, 12:06:11 AM [33m   WARN[39m [38;5;3m[StorageService] [39m[33mCould not confirm bucket "media-private" is private (GetBucketPolicyStatus: Unknown).[39m
+    db:migrate:search: 5 index template(s) applied — business, product, group, event, people.
+
+
+--------------------------------------------------------------------
+3. The HPA scales api-core under a k6 run
+--------------------------------------------------------------------
+
+apps/api/test/load/masonry-pagination.k6.js, run as a Job inside the
+namespace against the api-core Service: 120 VUs, THINK_TIME_MS=0.
+masonry_home_v2 was switched on in the local database first — the first
+run without it measured 2100 rps of feature-flag refusals, which the
+script itself refuses to report as a feed measurement.
+
+HPA, sampled every 8 s:
+
+  23:53:56  cpu=4% desired=2 replicas=2 ready=10m
+  23:54:04  cpu=4% desired=2 replicas=2 ready=10m
+  23:54:12  cpu=1% desired=2 replicas=2 ready=3m
+  23:54:20  cpu=1% desired=2 replicas=2 ready=3m
+  23:54:28  cpu=22% desired=2 replicas=2 ready=56m
+  23:54:37  cpu=22% desired=2 replicas=2 ready=56m
+  23:54:45  cpu=359% desired=4 replicas=2 ready=899m
+  23:54:53  cpu=359% desired=4 replicas=2 ready=899m
+  23:55:01  cpu=445% desired=4 replicas=4 ready=1113m
+  23:55:10  cpu=445% desired=4 replicas=4 ready=1113m
+  23:55:18  cpu=443% desired=8 replicas=4 ready=1108m
+  23:55:26  cpu=443% desired=8 replicas=8 ready=1108m
+  23:55:34  cpu=443% desired=8 replicas=8 ready=1108m
+  23:55:42  cpu=441% desired=8 replicas=8 ready=1103m
+  23:55:51  cpu=441% desired=8 replicas=8 ready=1103m
+  23:55:59  cpu=444% desired=8 replicas=8 ready=1110m
+  23:56:07  cpu=444% desired=8 replicas=8 ready=1110m
+  23:56:15  cpu=377% desired=8 replicas=8 ready=944m
+  23:56:23  cpu=377% desired=8 replicas=8 ready=944m
+  23:56:32  cpu=49% desired=8 replicas=8 ready=123m
+  23:56:40  cpu=2% desired=8 replicas=8 ready=6m
+  23:56:48  cpu=2% desired=8 replicas=8 ready=6m
+
+/usr/bin/bash: line 77: printf: `>': invalid format character
+  1  in about forty seconds, which is exactly "100% or 2 pods per 30 s,
+  whichever is larger" from templates/hpa.yaml.
+
+k6, for what it measured rather than what it proved:
+
+  http_reqs ............ 196156  1872.7/s over 1m45s
+  http_req_duration .... avg 50.21ms  p(95) 152.18ms
+  masonry_first_page_ms  avg 101.36ms p(95) 203.27ms   (threshold p95<1500 PASSED)
+  checks_succeeded ..... 22.54%
+
+  The 77% that did not answer 200 are the per-IP throttle bucket, and that
+  is the load generator rather than the API: the script gives each VU its
+  own X-Forwarded-For, so 120 VUs buy 600 rps of allowance and this run
+  deliberately drove three times that with the think time at zero. The
+  object was CPU, not throughput. P23 owns the throughput number and it is
+  in docs/perf/masonry-baseline.md.
+
+The quota is the backstop, observed rather than asserted. The HPA asked for
+eight replicas and the namespace gave four, because eight api-core pods at
+this overlay's 2-CPU limit would be 16 against a ceiling of 12:
+
+  Warning FailedCreate replicaset/api-core-8c5fc6477 Error creating: pods
+  "api-core-8c5fc6477-56cm6" is forbidden: exceeded quota: compute,
+  requested: limits.cpu=2, used: limits.cpu=12, limited: limits.cpu=12
+
+That is the sentence at the bottom of values-prod.yaml happening: the
+ResourceQuota stops the fleet before the nodes do, and it says so in an
+event an operator can alert on (P40).
+
+--------------------------------------------------------------------
+4. KEDA — ScaledObjects Ready, HPAs created, queue metrics flowing
+--------------------------------------------------------------------
+
+  NAME                  SCALETARGETKIND      SCALETARGETNAME       MIN   MAX   READY   ACTIVE   FALLBACK   PAUSED   TRIGGERS    AUTHENTICATIONS        AGE
+  api-worker            apps/v1.Deployment   api-worker            1     6     True    False    False      False    cpu,redis   jeiger-redis-staging   41m
+  indexer               apps/v1.Deployment   indexer               1     4     True    False    False      False    cpu,redis   jeiger-redis-staging   41m
+  notification-worker   apps/v1.Deployment   notification-worker   1     8     True    False    False      False    cpu,redis   jeiger-redis-staging   41m
+
+  NAME                           REFERENCE                        TARGETS                                MINPODS   MAXPODS   REPLICAS   AGE
+  api-core                       Deployment/api-core              cpu: 1%/70%                            2         8         2          41m
+  keda-hpa-api-worker            Deployment/api-worker            0/50 (avg), 0/50 (avg) + 8 more...     1         6         1          41m
+  keda-hpa-indexer               Deployment/indexer               0/200 (avg), cpu: 0%/75%               1         4         1          41m
+  keda-hpa-notification-worker   Deployment/notification-worker   0/100 (avg), 0/100 (avg) + 4 more...   1         8         1          41m
+
+  NAME                   PODIDENTITY   SECRET                 ENV   FILEPATH   VAULTADDRESS
+  jeiger-redis-staging                 jeiger-redis-staging                    
+
+  READY=True on a ScaledObject means KEDA built every scaler — so it
+  resolved the ClusterTriggerAuthentication's Secret out of the `keda`
+  namespace (the only namespace it may read one in) and connected to Redis
+  through the NetworkPolicy this task added. The `0/50 (avg) ... + 8 more`
+  column is nine real LLEN results.
+
+--------------------------------------------------------------------
+5. helm test
+--------------------------------------------------------------------
+
+  GET http://api-core.staging.svc.cluster.local:3001/api/v1/health/ready -> 200 (attempt 1)
+  helm test: every surface answered.
+
+  It failed once before the retry loop was added, four milliseconds in,
+  because the CNI had not finished programming the pod. That failure is why
+  the loop exists.
+
+--------------------------------------------------------------------
+6. P36 acceptance, re-run with this task's amendments
+--------------------------------------------------------------------
+
+    PASS  every node Ready (1)
+    PASS  prod enforces restricted
+    PASS  staging enforces restricted
+    PASS  prod-data enforces restricted
+    PASS  staging-data enforces restricted
+    PASS  prod-restore enforces restricted
+    PASS  staging-restore enforces restricted
+    PASS  nginx-ingress enforces privileged (hostPort — see 00-namespaces.yaml)
+    PASS  prod-data refuses a LoadBalancer Service (quota services.loadbalancers=0)
+    PASS  nginx-ingress/daemonset/nginx-ingress-controller rolled out
+    PASS  cert-manager/deployment/cert-manager rolled out
+    PASS  cert-manager/deployment/cert-manager-webhook rolled out
+    PASS  kube-system/deployment/sealed-secrets-controller rolled out
+    PASS  keda/deployment/keda-operator rolled out
+    PASS  keda/deployment/keda-operator-metrics-apiserver rolled out
+    PASS  keda/deployment/keda-admission-webhooks rolled out
+    PASS  metrics.k8s.io is serving (bundled-with-k3s)
+    PASS  CRD scaledobjects.keda.sh is installed
+    PASS  CRD clustertriggerauthentications.keda.sh is installed
+    PASS  the KEDA operator cannot list secrets cluster-wide
+    PASS  the KEDA operator can read secrets in its own namespace
+    PASS  certificate issued by jeiger-local-ca
+    PASS  the test Ingress serves 200 over TLS
+    PASS  nginx.org/sticky-cookie-services is in force (jeiger_room was set)
+    PASS  HSTS is set
+    PASS  NGINX is serving exactly the certificate cert-manager issued
+    PASS  a pod in default cannot reach prod-data
+    PASS  a data-client pod in prod does reach prod-data
+    FAIL  kubeseal cannot fetch the controller certificate
+  28 passed, 1 failed
+
+  The one failure is the workstation, not the cluster: 04-install-addons.sh
+  installs a LINUX kubeseal and this is Windows, so the binary is not on
+  PATH. The sealed-secrets CONTROLLER rolled out (it is one of the passes
+  above). P37 recorded the same limitation.

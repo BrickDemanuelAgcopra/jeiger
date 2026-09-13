@@ -1,0 +1,97 @@
+{{/*
+`helm test <release>` — the smoke test P39's deploy pipeline calls after an
+upgrade.
+
+It asks the two questions a deploy can actually get wrong from inside the
+cluster, and deliberately no more:
+
+  1. `api-core`'s readiness endpoint answers 200. That is Terminus reporting
+     PostgreSQL, Cassandra, Redis and OpenSearch all reachable *from a pod in
+     this namespace* — so it also exercises the NetworkPolicy, the synced CA and
+     the sealed credentials in one request.
+  2. every enabled web surface answers its own `/api/health`.
+
+It runs INSIDE the namespace, against Service names. A smoke test through the
+public hostname would be measuring DNS, the certificate and the ingress as well,
+and when it failed nobody would know which of the five things broke. P41's ops
+checklist owns the outside-in check.
+
+`helm.sh/hook-delete-policy` keeps a failed pod: `before-hook-creation` means
+the next `helm test` replaces it, and until then `kubectl logs` still works.
+*/}}
+{{- $api := index .Values.deployables "api-core" }}
+{{- if $api.enabled }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-test-readiness
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: jeiger-test-readiness
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: probe
+      # The same pinned probe image P36's acceptance script uses, so there is
+      # one curl in the cluster rather than two that can diverge.
+      image: alpine/curl:8.22.0@sha256:d7720f8cffb47e7a80d01fb2c1b38562fab0e436948537e9b77dc312d29d12d6
+      command: ["/bin/sh", "-eu", "-c"]
+      args:
+        - |
+          # RETRIES, and they are not padding. A pod's iptables rules are
+          # programmed by the CNI a moment after its container starts, and this
+          # container's first instruction is a connection — so the first attempt
+          # can be refused in four milliseconds on a perfectly healthy cluster.
+          # P38 hit exactly that, and a smoke test that fails on a cold network
+          # stack is a flaky release gate, which is worse than no gate: somebody
+          # learns to re-run it.
+          #
+          # Bounded at a minute, so a surface that is genuinely down still fails
+          # rather than hanging until Helm's own timeout.
+          check() {
+            attempt=1
+            while :; do
+              # --fail makes a 4xx/5xx a non-zero exit and an empty $code, so a
+              # 503 from a dependency that is still warming is a retry and a
+              # persistent one is a failure.
+              code="$(curl --silent --show-error --fail --max-time 10 \
+                        --output /dev/null --write-out '%{http_code}' "$1" || true)"
+              case "$code" in
+                2*)
+                  printf 'GET %s -> %s (attempt %s)\n' "$1" "$code" "$attempt"
+                  return 0
+                  ;;
+              esac
+              if [ "$attempt" -ge 12 ]; then
+                printf 'GET %s -> %s after %s attempts\n' "$1" "${code:-no response}" "$attempt" >&2
+                return 1
+              fi
+              attempt=$((attempt + 1))
+              sleep 5
+            done
+          }
+          check "http://api-core.{{ .Release.Namespace }}.svc.{{ .Values.global.clusterDomain }}:{{ $api.port }}/api/v1/health/ready"
+          {{- range $name, $d := .Values.deployables }}
+          {{- if and $d.enabled (eq $d.kind "web") }}
+          check "http://{{ $name }}.{{ $.Release.Namespace }}.svc.{{ $.Values.global.clusterDomain }}:{{ $d.port }}/api/health"
+          {{- end }}
+          {{- end }}
+          echo 'helm test: every surface answered.'
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      securityContext:
+        {{- toYaml .Values.containerSecurityContext | nindent 8 }}
+{{- end }}

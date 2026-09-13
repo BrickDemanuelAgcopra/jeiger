@@ -1,0 +1,35 @@
+# The one chart that deploys JEIGER's eight application images (PDD §16).
+#
+# `apiVersion: v2` is still current in Helm 4 — there is no v3 chart format.
+#
+# ## Versions, and which of them matters
+#
+# `version` is this chart's own, and it moves when a template changes.
+# `appVersion` is deliberately a placeholder: the image tag is NOT taken from it
+# but from `global.tag`, which `deploy.yml` (P39) sets from the git tag being
+# released. A chart that defaulted the image tag to its own appVersion would let
+# `helm upgrade` with no arguments quietly roll production back to whatever
+# version the chart last remembered.
+#
+# ## No dependencies
+#
+# Nothing here pulls a subchart. The data stores are `infra/k8s/data` (ADR-044),
+# installed and upgraded on their own cadence — a Helm release that could
+# `helm rollback` a PostgreSQL cluster is a release nobody dares roll back. The
+# cluster add-ons (ingress, cert-manager, sealed-secrets, KEDA) are
+# `infra/k8s/bootstrap` for the same reason.
+apiVersion: v2
+name: jeiger
+description: The JEIGER application plane — api-core, api-worker, notification-worker, indexer, colyseus and the three web surfaces.
+type: application
+version: 0.1.0
+appVersion: '0.0.0'
+kubeVersion: '>=1.31.0-0'
+home: https://jeiger.app
+sources:
+  - https://github.com/jeiger/jeiger
+keywords:
+  - jeiger
+annotations:
+  jeiger.app/prompt: 'P38 · TASK-038'
+  jeiger.app/adr: ADR-045

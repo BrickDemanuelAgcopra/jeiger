@@ -1,0 +1,119 @@
+{{/*
+The eight workloads.
+
+Deployments, not StatefulSets, for all of them including `colyseus`: a room is
+state but it is state in PostgreSQL and Redis (PDD §9.2 — "the room is a view,
+not truth"), so a game pod has no volume and no identity worth keeping.
+
+## `replicas` is omitted whenever something else owns it
+
+An autoscaled Deployment that also declares `replicas` is a Deployment that
+snaps back to its declared count on every `helm upgrade` and then climbs again —
+a visible scale-down of a service under load, once per deploy. So the field is
+rendered only when `autoscaling.mode` is `none`. On the first install of an
+autoscaled workload Kubernetes defaults to 1 and the HPA raises it to
+`minReplicas` within a poll, which is the right trade for never overriding a
+live autoscaler.
+*/}}
+{{- range $name, $d := .Values.deployables }}
+{{- if $d.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  {{- if eq $d.autoscaling.mode "none" }}
+  replicas: {{ $d.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Never fewer than the declared replicas while rolling: a two-replica API
+      # taken to one during a deploy is half the capacity at the moment a new
+      # version is also warming its connection pools.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 8 }}
+        {{- include "jeiger.commonLabels" (dict "root" $) | nindent 8 }}
+        {{- with (include "jeiger.policyLabels" (dict "d" $d) | trim) }}{{ . | nindent 8 }}{{- end }}
+      annotations:
+        # Roll the pods when their configuration changes. A ConfigMap update is
+        # invisible to a running container — the projected volume updates but
+        # `process.env` was read once, at boot — so without this a config change
+        # appears to have been applied and has not been.
+        checksum/config: {{ include "jeiger.configMapData" (dict "root" $ "name" $name "d" $d) | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      {{- if $.Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ $.Values.topologySpread.maxSkew }}
+          topologyKey: {{ $.Values.topologySpread.topologyKey }}
+          whenUnsatisfiable: {{ $.Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 14 }}
+      {{- end }}
+      {{- if has $d.kind (list "worker") }}
+      # BullMQ finishes the job in flight on SIGTERM (`enableShutdownHooks` in
+      # `worker.ts`), and an erasure or a transcode is minutes rather than
+      # seconds. The default 30 s would SIGKILL it half-way through and rely on
+      # redelivery to cover — which works, and leaves an account half-erased in
+      # the meantime.
+      terminationGracePeriodSeconds: 180
+      {{- else }}
+      terminationGracePeriodSeconds: 45
+      {{- end }}
+      volumes:
+        {{- include "jeiger.volumes" (dict "root" $ "d" $d) | nindent 8 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          {{- if has $d.kind (list "api" "web" "game") }}
+          ports:
+            - name: http
+              containerPort: {{ $d.port }}
+              protocol: TCP
+          {{- end }}
+          envFrom:
+            {{- include "jeiger.envFrom" (dict "name" $name "d" $d) | nindent 12 }}
+          {{- with (include "jeiger.probes" (dict "d" $d) | trim) }}{{ . | nindent 10 }}{{- end }}
+          {{- if has $d.kind (list "api" "web" "game") }}
+          lifecycle:
+            preStop:
+              # Endpoint removal and container termination race: the kubelet
+              # sends SIGTERM at the same moment the endpoints controller starts
+              # telling every NGINX to stop sending here, and a connection that
+              # arrives in between is a 502 for a real user. The native `sleep`
+              # action (GA in Kubernetes 1.30) buys that propagation time
+              # without needing a shell in the image.
+              sleep:
+                seconds: 10
+          {{- end }}
+          resources:
+            {{- toYaml $d.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $.Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "jeiger.volumeMounts" (dict "root" $ "d" $d) | nindent 12 }}
+{{- end }}
+{{- end }}

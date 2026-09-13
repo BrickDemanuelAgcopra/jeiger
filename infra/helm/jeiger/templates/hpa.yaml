@@ -1,0 +1,68 @@
+{{/*
+CPU autoscaling for the request-driven surfaces (PDD §16: "HPA on CPU").
+
+Only `autoscaling.mode: hpa` renders here. The workers use a KEDA ScaledObject
+instead — which creates an HPA of its own — because a worker's CPU is not its
+backlog: a notification worker blocked on a slow SMTP relay is idle and behind
+at the same time, and an HPA watching CPU would scale it *down*. See
+`scaledobject.yaml` and ADR-045.
+
+`autoscaling/v2` reads `metrics.k8s.io`, which is the metrics-server k3s bundles
+and `04-install-addons.sh` asserts rather than installs (two copies fight over
+the same APIService). Utilization is a percentage of the container's CPU
+**request**, so a workload with no request has no utilization and an HPA over it
+reports `<unknown>` for ever — which is why `values.yaml` gives every deployable
+both a request and a limit.
+
+## The behaviour block is the part that matters in production
+
+Defaults would scale down as eagerly as up. Up is cheap and reversible; down
+throws away a warm connection pool and a warm JIT, and doing it during a lull in
+a spiky workload produces a sawtooth that looks like an incident. So: no
+stabilisation going up (react at once), five minutes going down, and at most
+half the fleet removed per minute.
+*/}}
+{{- range $name, $d := .Values.deployables }}
+{{- if and $d.enabled (eq $d.autoscaling.mode "hpa") }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ $d.autoscaling.minReplicas }}
+  maxReplicas: {{ $d.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $d.autoscaling.cpuUtilization }}
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 50
+          periodSeconds: 60
+{{- end }}
+{{- end }}

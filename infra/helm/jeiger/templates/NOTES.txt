@@ -1,0 +1,42 @@
+JEIGER {{ include "jeiger.env" . }} — release {{ .Release.Name }} in namespace {{ .Release.Namespace }}
+Images: {{ .Values.global.registry }}/<deployable>:{{ include "jeiger.tag" . }}
+Data plane: {{ include "jeiger.dataNamespace" . }}
+
+Deployed:
+{{- range $name, $d := .Values.deployables }}
+{{- if $d.enabled }}
+  {{ printf "%-20s" $name }} {{ $d.kind }}{{ if $d.ingress.enabled }}  https://{{ include "jeiger.host" (dict "root" $ "key" $d.ingress.host) }}{{ end }}
+{{- end }}
+{{- end }}
+
+What ran before any of it:
+  jeiger-store-ca   copied the PostgreSQL and OpenSearch CAs out of {{ include "jeiger.dataNamespace" . }}
+{{- if .Values.migrations.enabled }}
+  jeiger-migrate    db:migrate -> db:migrate:cql -> db:migrate:search
+{{- end }}
+
+  kubectl -n {{ .Release.Namespace }} logs job/jeiger-migrate -c migrate-postgres
+  kubectl -n {{ .Release.Namespace }} logs job/jeiger-migrate -c migrate-cassandra
+  kubectl -n {{ .Release.Namespace }} logs job/jeiger-migrate -c migrate-search
+
+Smoke test:
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+
+If pods are stuck in CreateContainerConfigError, a Secret this chart READS is
+missing. It creates none; see infra/helm/jeiger/docs/SECRETS.md.
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ .Values.secrets.keyMaterial }}
+{{- range $name, $d := .Values.deployables }}
+{{- if $d.enabled }}
+  kubectl -n {{ $.Release.Namespace }} get secret {{ $d.secretName }}
+{{- end }}
+{{- end }}
+{{- if .Values.keda.enabled }}
+  kubectl -n {{ .Values.keda.passwordSecretNamespace }} get secret {{ include "jeiger.kedaAuthName" . }}
+{{- end }}
+
+If a pod is Running and cannot reach a store, check the two NetworkPolicy labels
+P36 selects on -- a pod without jeiger.app/data-client cannot open a socket into
+{{ include "jeiger.dataNamespace" . }}, and the failure looks like the application:
+
+  kubectl -n {{ .Release.Namespace }} get pods --show-labels

@@ -1,0 +1,942 @@
+# ---------------------------------------------------------------------------
+# JEIGER application plane — the shape of a deployment.
+#
+# This file is the STRUCTURE and the safe defaults. It deploys nothing on its
+# own: `global.env` and `global.tag` have no usable default, so
+# `helm install jeiger infra/helm/jeiger` fails with a message naming what is
+# missing rather than installing something into the wrong namespace with the
+# wrong image. The two files next to it supply the rest:
+#
+#   helm upgrade --install jeiger infra/helm/jeiger \
+#     --namespace staging -f infra/helm/jeiger/values-staging.yaml \
+#     --set global.tag=v0.1.0-rc.1
+#
+# ## The one idea to hold on to
+#
+# **A deployable declares the NAMES of the environment variables it needs, not
+# their values.** `configKeys` and `secretKeys` are lists of keys;
+# `templates/_helpers.tpl` knows how to derive every value in `configKeys` from
+# `global`, `hosts` and `stores`, and `secretKeys` are looked up in a Secret an
+# operator sealed (see `docs/SECRETS.md`). That split buys three things:
+#
+#   · `apps/api/test/infra/helm-chart.test.ts` compares those lists against
+#     `ENV_SCHEMAS` in `@jeiger/config` on every `pnpm test`, so a variable
+#     added to a deployable's schema and forgotten here fails a unit test rather
+#     than a pod;
+#   · a key in `configKeys` that the helper cannot derive stops `helm template`
+#     with `fail`, so the chart cannot render a ConfigMap with a missing value;
+#   · nothing secret is ever written in this repository, and the *shape* of the
+#     configuration still is.
+#
+# Least privilege is why each deployable has its own Secret rather than one
+# shared one. `indexer` has no business holding a Stripe key, and
+# `packages/config/src/env.schema.ts` makes the same argument about its own
+# per-deployable schemas: "apps/web cannot accidentally acquire a Stripe secret
+# key by extending the API's schema."
+# ---------------------------------------------------------------------------
+
+global:
+  # `staging` or `prod`. Names the data namespace (`<env>-data`), the search
+  # index prefix and the OTel resource attributes. There is no default: a chart
+  # that guessed would eventually guess `prod`.
+  env: ''
+
+  # The image tag every deployable is pulled at. `deploy.yml` (P39) sets it from
+  # the git tag being released. Deliberately NOT defaulted to `.Chart.AppVersion`
+  # — see the note in Chart.yaml.
+  tag: ''
+
+  # `ghcr.io/<owner>` — the registry `deploy.yml` pushes to. The image reference
+  # is `<registry>/<image>:<tag>`, and `images.json` is the list of `<image>`.
+  registry: ghcr.io/jeiger
+
+  # `IfNotPresent` so a cluster that already has the digest does not re-pull on
+  # every restart. Tags are immutable release tags, never `latest`, so there is
+  # nothing to miss.
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+
+  domain: jeiger.app
+  # `cluster.local` is also what CloudNativePG hard-codes into its server
+  # certificate's alternative names, so changing it here without setting
+  # KUBERNETES_CLUSTER_DOMAIN on the operator breaks `sslmode=verify-full`.
+  clusterDomain: cluster.local
+
+  # Empty means `<env>-data` — the namespace `infra/k8s/data` deploys into.
+  dataNamespace: ''
+
+  # P36 creates this IngressClass and deliberately does not make it the default,
+  # so every Ingress names it.
+  ingressClassName: nginx
+  # `letsencrypt-staging` until a host has issued once; see docs/DNS.md.
+  clusterIssuer: letsencrypt-prod
+
+  nodeEnv: production
+  logLevel: info
+
+  # Where the OpenTelemetry collector will be. P40 · TASK-040 deploys it; until
+  # then exports fail and are logged by the SDK, which is why this is a value
+  # rather than something the chart pretends to know.
+  otlpEndpoint: http://otel-collector.observability.svc.cluster.local:4318
+
+# Public hostnames. docs/DNS.md is the record of what must exist at the
+# registrar; this is what the Ingresses claim.
+hosts:
+  consumer: ''
+  business: ''
+  admin: ''
+  api: ''
+  game: ''
+  # Where public media is served from. NOTHING IN THIS CHART SERVES IT — the
+  # `media-public` bucket lives in the data namespace, which no Ingress may
+  # reach, and `provision.sh` sets `anonymous none` on it because the design is
+  # a CDN that authenticates to MinIO. PRD §12 carries the gap; `CDN_BASE_URL`
+  # is set to the name that CDN will have so nothing has to be re-sealed later.
+  cdn: ''
+  # Extra hostnames the consumer Ingress also answers on. Production adds
+  # `www.`; see the note in values-prod.yaml about the redirect.
+  consumerExtra: []
+
+# Where the data plane is. Service names come from `infra/k8s/data` (ADR-044) —
+# a rename there is a rename here.
+stores:
+  postgres:
+    # CloudNativePG's read-write Service. The replica-only `-ro` Service is
+    # deliberately unused: nothing in `apps/api` routes reads separately yet,
+    # and a pool that silently read from a lagging replica would produce
+    # "I just saved that and it is not there" bugs.
+    service: pg-jeiger-rw
+    port: 5432
+    database: jeiger
+    poolMax: '20'
+  cassandra:
+    service: cassandra
+    port: '9042'
+    # `CASSANDRA_DC` in infra/k8s/data; `roles-keyspaces.cql` replicates to it
+    # by name, and a driver pointed at a datacenter that does not exist gets no
+    # local host and fails every query.
+    datacenter: dc1
+    keyspaces:
+      core: jeiger_core
+      social: jeiger_social
+      game: jeiger_game
+      analytics: jeiger_analytics
+  redis:
+    # The HAProxy in front of the three nodes, not a node. ADR-044 §6.
+    service: redis
+    port: '6379'
+  opensearch:
+    service: opensearch-cluster-master
+    port: '9200'
+    scheme: https
+    # Verified, not merely encrypted: the CA is synced into this namespace by
+    # the pre-install hook and reaches Node through NODE_EXTRA_CA_CERTS.
+    tlsRejectUnauthorized: 'true'
+    # `jeiger_<env>` unless overridden. Prefixing by environment is what lets a
+    # single cluster hold both without a name collision.
+    indexPrefix: ''
+  objectStore:
+    service: minio
+    port: '9000'
+    region: us-east-1
+    bucketPrivate: media-private
+    bucketPublic: media-public
+    # MinIO addresses buckets by path; most managed S3 by subdomain.
+    forcePathStyle: 'true'
+
+# Values that are neither secret nor derivable from the cluster's shape. They
+# are product-adjacent deployment facts, and every one of them is in
+# `packages/config/src/env.schema.ts` rather than the `config` table because it
+# names a *deployment*, not a rule an administrator tunes.
+platform:
+  email:
+    provider: sendgrid
+    fromAddress: no-reply@jeiger.app
+    fromName: JEIGER
+  ai:
+    provider: anthropic
+    defaultModel: claude-opus-5
+  maps:
+    provider: google
+  game:
+    # PDD §9.2: `allowReconnection(client, 300s)`.
+    reconnectSeconds: '300'
+    # The Colyseus monitor is an unauthenticated room browser. Off.
+    monitorEnabled: 'false'
+
+# Where mounted material lands inside every container. These are the values of
+# the `*_PATH` environment variables, so they are here rather than repeated in
+# each deployable's key list.
+paths:
+  keyDir: /run/jeiger/keys
+  certDir: /run/jeiger/certs
+
+# Secrets this chart READS and never creates. Each is a SealedSecret an operator
+# produced with `infra/k8s/bootstrap/seal.sh`; `docs/SECRETS.md` holds the
+# recipes. A missing one is a pod stuck in `CreateContainerConfigError`, which
+# `NOTES.txt` says out loud.
+secrets:
+  # Ed25519 signing pair + the PII encryption key, mounted as files (CLAUDE.md:
+  # "rotation is a volume remount").
+  keyMaterial: jeiger-key-material
+
+# The CA certificates the application needs to verify its connections to the
+# data plane. They are public certificates, not secrets — but they live in the
+# data namespace, and a Secret cannot be read across namespaces, so a
+# pre-install hook copies them here.
+#
+# A JOB RATHER THAN A DOCUMENTED `kubectl` ONE-LINER because a CA is rotated
+# eventually, and a copy made by hand once is a copy that is wrong exactly when
+# it matters. This runs on every release.
+storeCa:
+  enabled: true
+  # The ConfigMap it writes, and what each deployable mounts.
+  configMap: jeiger-store-ca
+  # Secrets in `<dataNamespace>`, and the key inside each.
+  postgres:
+    secret: pg-jeiger-ca
+    key: ca.crt
+    # The file name under `paths.certDir`, and therefore DATABASE_SSL_CA_PATH.
+    file: postgres-ca.crt
+  opensearch:
+    secret: opensearch-ca
+    key: ca.crt
+    # NODE_EXTRA_CA_CERTS. One file, which is why PostgreSQL's CA goes through
+    # DATABASE_SSL_CA_PATH instead of being concatenated in here.
+    file: opensearch-ca.crt
+  # `alpine/k8s` rather than `registry.k8s.io/kubectl`: the latter is
+  # distroless, and this job wraps kubectl in a shell. P37 learned that at 03:00
+  # on a Sunday (`exec: "sh": executable file not found`).
+  #
+  # The SAME pin as `infra/k8s/data/versions.env` (KUBECTL_IMAGE), and
+  # `helm-chart.test.ts` asserts they have not drifted: two copies of a digest
+  # is two places to bump, and a skew between them is invisible.
+  image: alpine/k8s:1.36.4@sha256:358ddfc2d6ff3f00dd461dbd79aaa6d6738709f225b8da0945bb63bd4dbc304e
+
+# The pre-install / pre-upgrade migration hook (PDD §16: "database migrations
+# run as pre-deploy jobs").
+migrations:
+  enabled: true
+  # Runs the `api-core` image, and therefore `api-core`'s configuration: the
+  # relational migrations must run as the database OWNER, which is
+  # `jeiger_api` — the role only `api-core`'s DATABASE_URL carries.
+  deployable: api-core
+  backoffLimit: 1
+  # A failed hook must not be garbage-collected before anyone reads its logs.
+  # `before-hook-creation` keeps the last attempt until the next release.
+  activeDeadlineSeconds: 1800
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+
+# KEDA — PDD §16's "queue depth" half of the autoscaling. ADR-045 records why
+# it, and not prometheus-adapter.
+keda:
+  enabled: true
+  # The authentication the ScaledObjects reference. Empty means
+  # `jeiger-redis-<env>`, which is also the name of the Secret it reads — one
+  # per environment, because staging and production have different Redis
+  # passwords.
+  #
+  # A **Cluster**TriggerAuthentication, and its Secret lives in the KEDA
+  # namespace rather than this one. That is forced by, and is the point of,
+  # `permissions.operator.restrict.secret: true` in
+  # `infra/k8s/bootstrap/values/keda.values.yaml`: KEDA's chart default gives
+  # its operator `list` and `watch` on secrets across the whole cluster, which
+  # is every database password, every Stripe key and the PII encryption key —
+  # to read one Redis password. With the restriction on, the operator may read
+  # secrets only in its own namespace, so that is where the one secret it needs
+  # goes. ADR-045 §4.
+  #
+  # It holds the password ALONE, not `REDIS_URL`: the scaler takes an address
+  # and a password separately, and asking it to parse a URL it was not given is
+  # not an option.
+  authenticationName: ''
+  passwordSecretNamespace: keda
+  passwordKey: REDIS_PASSWORD
+  # BullMQ's key prefix — `QUEUE_KEY_PREFIX` in
+  # `apps/api/src/infra/queue/queue.constants.ts`. A queue's pending list is
+  # `<prefix>:<queue>:wait`.
+  queueKeyPrefix: jeiger:bull
+  # How often KEDA refreshes the cached queue lengths. Relevant only because the
+  # redis triggers set `useCachedMetrics`; see the note in
+  # templates/scaledobject.yaml. `cooldownPeriod` is deliberately absent — it
+  # applies only to scaling to zero, which nothing here does.
+  pollingIntervalSeconds: 30
+
+# Spread replicas across nodes. `ScheduleAnyway`, not `DoNotSchedule`: a
+# two-node staging cluster with three replicas would otherwise leave the third
+# Pending for ever, which reads like a broken manifest rather than a capacity
+# limit — the same argument `infra/k8s/data`'s staging overlay makes about
+# anti-affinity.
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+# Applied to every pod. Under Pod Security Standards `restricted`, which every
+# application namespace enforces (P36), all of this is mandatory rather than
+# decorative — a pod missing any of it is rejected at admission.
+podSecurityContext:
+  runAsNonRoot: true
+  # uid/gid 1000 is `node` in the base image, and the uid every Dockerfile's
+  # `USER node` selects. `fsGroup` is what makes a mounted Secret readable:
+  # the kubelet sets a volume's group to fsGroup, and without it a file at mode
+  # 0440 is root:root and the process cannot open it.
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  # Every image ships its application files root-owned for exactly this.
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# ---------------------------------------------------------------------------
+# The eight deployables of PDD §16.
+#
+# `kind` selects the behaviour a template cannot infer from a name:
+#
+#   api     an HTTP surface with Terminus probes at /api/v1/health/{live,ready}
+#   web     a Next.js standalone server with its own /api/health route
+#   worker  no listening socket at all — no probes, no Service, no Ingress
+#   game    a WebSocket surface with sticky sessions; a placeholder until P59
+#
+# `role` selects which per-deployable database role's credentials it holds
+# (`jeiger_api`, `jeiger_worker`, `jeiger_indexer`, `jeiger_game`), which is
+# what makes CLAUDE.md's "least-privilege DB roles per deployable" true rather
+# than aspirational.
+#
+# `labels.public` and `labels.dataClient` are P36's NetworkPolicy selectors and
+# the reason they are opt-in per deployable: a pod without `public` cannot be
+# reached by any Ingress, and a pod without `dataClient` cannot open a socket to
+# a database. Both failures look like the application rather than the policy,
+# so `helm-chart.test.ts` asserts exactly which deployables carry each.
+# ---------------------------------------------------------------------------
+deployables:
+  api-core:
+    enabled: true
+    kind: api
+    role: api
+    # OpenSearch has only `jeiger_api` and `jeiger_indexer`; see the note in
+    # `_helpers.tpl`. Absent means the deployable does not talk to OpenSearch.
+    opensearchRole: api
+    port: 3001
+    replicas: 2
+    labels:
+      public: true
+      dataClient: true
+    keyMaterial: true
+    storeCa: true
+    # Multipart uploads land in the platform temp directory before they reach
+    # the bucket (`MEDIA_TMP_DIR` defaults to it), and that is the read-only
+    # container's /tmp — hence a size limit that fits `upload.max_video_bytes`
+    # rather than the 64 MiB the other surfaces get.
+    tmpSizeLimit: 2Gi
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: '2'
+        memory: 1536Mi
+    ingress:
+      enabled: true
+      host: api
+      websocket: false
+      # Exactly `UPLOAD_HARD_CEILING_BYTES` in
+      # `apps/api/src/modules/content/media/media.constants.ts` (1 GiB), so an
+      # over-sized upload is refused by multer with a 413 that names the limit
+      # rather than by NGINX with one that does not. The controller's own
+      # default is 1 MiB, which would reject every video before the API saw it.
+      clientMaxBodySize: 1024m
+      annotations: {}
+    pdb:
+      enabled: true
+      minAvailable: 1
+    autoscaling:
+      mode: hpa
+      minReplicas: 2
+      maxReplicas: 8
+      cpuUtilization: 70
+    queues: []
+    configKeys:
+      - AI_DEFAULT_MODEL
+      - AI_PROVIDER
+      - CASSANDRA_CONTACT_POINTS
+      - CASSANDRA_KEYSPACE_ANALYTICS
+      - CASSANDRA_KEYSPACE_CORE
+      - CASSANDRA_KEYSPACE_GAME
+      - CASSANDRA_KEYSPACE_SOCIAL
+      - CASSANDRA_LOCAL_DATACENTER
+      - CASSANDRA_PORT
+      - CASSANDRA_USERNAME
+      - CDN_BASE_URL
+      - COLYSEUS_URL
+      - CORS_ALLOWED_ORIGINS
+      - DATABASE_POOL_MAX
+      - DATABASE_SSL_CA_PATH
+      - EMAIL_FROM_ADDRESS
+      - EMAIL_FROM_NAME
+      - EMAIL_PROVIDER
+      - JWT_AUDIENCE
+      - JWT_ED25519_PRIVATE_KEY_PATH
+      - JWT_ED25519_PUBLIC_KEY_PATH
+      - JWT_ISSUER
+      - LOG_LEVEL
+      - MAPS_PROVIDER
+      - NODE_ENV
+      - OPENSEARCH_INDEX_PREFIX
+      - OPENSEARCH_TLS_REJECT_UNAUTHORIZED
+      - OPENSEARCH_URL
+      - OPENSEARCH_USERNAME
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+      - PII_ENCRYPTION_KEY_PATH
+      - PORT
+      - S3_BUCKET_PRIVATE
+      - S3_BUCKET_PUBLIC
+      - S3_ENDPOINT
+      - S3_FORCE_PATH_STYLE
+      - S3_REGION
+    # Variables that belong to the Node RUNTIME rather than to the
+    # application's own schema, so they are listed apart: `helm-chart.test.ts`
+    # asserts that nothing here appears in `ENV_SCHEMAS`, which is what stops
+    # an app variable being smuggled in without the schema check.
+    #
+    # NODE_EXTRA_CA_CERTS is how the OpenSearch client trusts the cluster's
+    # cert-manager CA: `opensearch.service.ts` passes
+    # `ssl: { rejectUnauthorized }` and nothing else, so verification uses
+    # Node's default trust store — which this extends.
+    runtimeKeys:
+      - NODE_EXTRA_CA_CERTS
+    secretName: jeiger-api-core
+    secretKeys:
+      - CASSANDRA_PASSWORD
+      - DATABASE_URL
+      - NOTIFICATION_UNSUBSCRIBE_SECRET
+      - OPENSEARCH_PASSWORD
+      - REDIS_URL
+      - S3_ACCESS_KEY_ID
+      - S3_SECRET_ACCESS_KEY
+      - STRIPE_CONNECT_CLIENT_ID
+      - STRIPE_SECRET_KEY
+      - STRIPE_WEBHOOK_SECRET
+      - TWILIO_ACCOUNT_SID
+      - TWILIO_AUTH_TOKEN
+      - TWILIO_MESSAGING_SERVICE_SID
+
+  api-worker:
+    enabled: true
+    kind: worker
+    role: worker
+    # `jeiger_api`, not `jeiger_worker`: OpenSearch has no such user, and this
+    # is the deployable whose AUTH-6 erasure deletes a subject's documents.
+    opensearchRole: api
+    # No socket, but `serviceEnv` requires PORT and the process validates its
+    # whole schema at boot. A number nothing binds.
+    port: 3011
+    replicas: 1
+    labels:
+      public: false
+      dataClient: true
+    keyMaterial: true
+    storeCa: true
+    # The only image that spawns ffmpeg: a transcode writes the source and the
+    # output here before either reaches the bucket.
+    tmpSizeLimit: 4Gi
+    resources:
+      requests:
+        cpu: 250m
+        memory: 768Mi
+      limits:
+        cpu: '2'
+        memory: 2Gi
+    ingress:
+      enabled: false
+      host: ''
+      websocket: false
+      clientMaxBodySize: ''
+      annotations: {}
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: keda
+      minReplicas: 1
+      maxReplicas: 6
+      cpuUtilization: 75
+      # Jobs waiting per replica before KEDA adds one.
+      queueLength: '50'
+    queues:
+      - billing
+      - data-export
+      - erasure
+      - geo-import
+      - invoice
+      - media
+      - messaging-retention
+      - product-stats
+      - quota
+    configKeys:
+      - AI_DEFAULT_MODEL
+      - AI_PROVIDER
+      - CASSANDRA_CONTACT_POINTS
+      - CASSANDRA_KEYSPACE_ANALYTICS
+      - CASSANDRA_KEYSPACE_CORE
+      - CASSANDRA_KEYSPACE_GAME
+      - CASSANDRA_KEYSPACE_SOCIAL
+      - CASSANDRA_LOCAL_DATACENTER
+      - CASSANDRA_PORT
+      - CASSANDRA_USERNAME
+      - CDN_BASE_URL
+      - CORS_ALLOWED_ORIGINS
+      - DATABASE_POOL_MAX
+      - DATABASE_SSL_CA_PATH
+      - EMAIL_FROM_ADDRESS
+      - EMAIL_FROM_NAME
+      - EMAIL_PROVIDER
+      - JWT_AUDIENCE
+      - JWT_ED25519_PRIVATE_KEY_PATH
+      - JWT_ED25519_PUBLIC_KEY_PATH
+      - JWT_ISSUER
+      - LOG_LEVEL
+      - NODE_ENV
+      - OPENSEARCH_INDEX_PREFIX
+      - OPENSEARCH_TLS_REJECT_UNAUTHORIZED
+      - OPENSEARCH_URL
+      - OPENSEARCH_USERNAME
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+      - PII_ENCRYPTION_KEY_PATH
+      - PORT
+      - S3_BUCKET_PRIVATE
+      - S3_BUCKET_PUBLIC
+      - S3_ENDPOINT
+      - S3_FORCE_PATH_STYLE
+      - S3_REGION
+    # Variables that belong to the Node RUNTIME rather than to the
+    # application's own schema, so they are listed apart: `helm-chart.test.ts`
+    # asserts that nothing here appears in `ENV_SCHEMAS`, which is what stops
+    # an app variable being smuggled in without the schema check.
+    #
+    # NODE_EXTRA_CA_CERTS is how the OpenSearch client trusts the cluster's
+    # cert-manager CA: `opensearch.service.ts` passes
+    # `ssl: { rejectUnauthorized }` and nothing else, so verification uses
+    # Node's default trust store — which this extends.
+    runtimeKeys:
+      - NODE_EXTRA_CA_CERTS
+    secretName: jeiger-api-worker
+    secretKeys:
+      - CASSANDRA_PASSWORD
+      - DATABASE_URL
+      - NOTIFICATION_UNSUBSCRIBE_SECRET
+      - OPENSEARCH_PASSWORD
+      - REDIS_URL
+      - S3_ACCESS_KEY_ID
+      - S3_SECRET_ACCESS_KEY
+      - STRIPE_CONNECT_CLIENT_ID
+      - STRIPE_SECRET_KEY
+      - STRIPE_WEBHOOK_SECRET
+      - TWILIO_ACCOUNT_SID
+      - TWILIO_AUTH_TOKEN
+      - TWILIO_MESSAGING_SERVICE_SID
+
+  notification-worker:
+    enabled: true
+    kind: worker
+    role: worker
+    port: 3012
+    replicas: 1
+    labels:
+      public: false
+      dataClient: true
+    # It decrypts nothing and signs nothing — `workerEnvSchema` deliberately
+    # omits `authEnv`, and demanding a signing key of it would be the
+    # "validating the wrong contract" mistake `worker-entrypoint.ts` warns about.
+    keyMaterial: false
+    storeCa: true
+    tmpSizeLimit: 256Mi
+    resources:
+      requests:
+        cpu: 150m
+        memory: 512Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+    ingress:
+      enabled: false
+      host: ''
+      websocket: false
+      clientMaxBodySize: ''
+      annotations: {}
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: keda
+      minReplicas: 1
+      maxReplicas: 8
+      cpuUtilization: 75
+      queueLength: '100'
+    queues:
+      - notification
+      - notification-email
+      - notification-inbox
+      - notification-push
+      - notification-sms
+    configKeys:
+      - AI_DEFAULT_MODEL
+      - AI_PROVIDER
+      - CASSANDRA_CONTACT_POINTS
+      - CASSANDRA_KEYSPACE_ANALYTICS
+      - CASSANDRA_KEYSPACE_CORE
+      - CASSANDRA_KEYSPACE_GAME
+      - CASSANDRA_KEYSPACE_SOCIAL
+      - CASSANDRA_LOCAL_DATACENTER
+      - CASSANDRA_PORT
+      - CASSANDRA_USERNAME
+      - CDN_BASE_URL
+      - CORS_ALLOWED_ORIGINS
+      - DATABASE_POOL_MAX
+      - DATABASE_SSL_CA_PATH
+      - EMAIL_FROM_ADDRESS
+      - EMAIL_FROM_NAME
+      - EMAIL_PROVIDER
+      - LOG_LEVEL
+      - NODE_ENV
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+      - PORT
+      - S3_BUCKET_PRIVATE
+      - S3_BUCKET_PUBLIC
+      - S3_ENDPOINT
+      - S3_FORCE_PATH_STYLE
+      - S3_REGION
+    secretName: jeiger-notification-worker
+    secretKeys:
+      - CASSANDRA_PASSWORD
+      - DATABASE_URL
+      - NOTIFICATION_UNSUBSCRIBE_SECRET
+      - REDIS_URL
+      - S3_ACCESS_KEY_ID
+      - S3_SECRET_ACCESS_KEY
+      - STRIPE_CONNECT_CLIENT_ID
+      - STRIPE_SECRET_KEY
+      - STRIPE_WEBHOOK_SECRET
+      - TWILIO_ACCOUNT_SID
+      - TWILIO_AUTH_TOKEN
+      - TWILIO_MESSAGING_SERVICE_SID
+
+  indexer:
+    enabled: true
+    kind: worker
+    role: indexer
+    opensearchRole: indexer
+    port: 3013
+    replicas: 1
+    labels:
+      public: false
+      dataClient: true
+    # TRUE, AND IT SHOULD NOT HAVE TO BE. `IndexerModule` imports
+    # `IdentityModule` — `ProfileModule` and `BusinessModule` resolve services
+    # that reach it — and `IdentityModule` constructs `KeyMaterial` at boot,
+    # which reads the Ed25519 pair and the PII encryption key. So this process
+    # will not start without them, which P38 established by running
+    # `dist/indexer.js` with only `indexerEnvSchema`'s variables. See the note
+    # on `indexerEnvSchema` and PRD §12: the fix is `apps/api`'s, and until then
+    # a false `keyMaterial` here is a CrashLoopBackOff rather than a smaller
+    # blast radius.
+    keyMaterial: true
+    storeCa: true
+    tmpSizeLimit: 256Mi
+    resources:
+      requests:
+        cpu: 150m
+        memory: 512Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+    ingress:
+      enabled: false
+      host: ''
+      websocket: false
+      clientMaxBodySize: ''
+      annotations: {}
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: keda
+      minReplicas: 1
+      maxReplicas: 4
+      cpuUtilization: 75
+      queueLength: '200'
+    queues:
+      - indexer
+    configKeys:
+      - CASSANDRA_CONTACT_POINTS
+      - CASSANDRA_KEYSPACE_ANALYTICS
+      - CASSANDRA_KEYSPACE_CORE
+      - CASSANDRA_KEYSPACE_GAME
+      - CASSANDRA_KEYSPACE_SOCIAL
+      - CASSANDRA_LOCAL_DATACENTER
+      - CASSANDRA_PORT
+      - CASSANDRA_USERNAME
+      - CDN_BASE_URL
+      - CORS_ALLOWED_ORIGINS
+      - DATABASE_POOL_MAX
+      - DATABASE_SSL_CA_PATH
+      - JWT_AUDIENCE
+      - JWT_ED25519_PRIVATE_KEY_PATH
+      - JWT_ED25519_PUBLIC_KEY_PATH
+      - JWT_ISSUER
+      - LOG_LEVEL
+      - NODE_ENV
+      - OPENSEARCH_INDEX_PREFIX
+      - OPENSEARCH_TLS_REJECT_UNAUTHORIZED
+      - OPENSEARCH_URL
+      - OPENSEARCH_USERNAME
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+      - PII_ENCRYPTION_KEY_PATH
+      - PORT
+      - S3_BUCKET_PRIVATE
+      - S3_BUCKET_PUBLIC
+      - S3_ENDPOINT
+      - S3_FORCE_PATH_STYLE
+      - S3_REGION
+    # Variables that belong to the Node RUNTIME rather than to the
+    # application's own schema, so they are listed apart: `helm-chart.test.ts`
+    # asserts that nothing here appears in `ENV_SCHEMAS`, which is what stops
+    # an app variable being smuggled in without the schema check.
+    #
+    # NODE_EXTRA_CA_CERTS is how the OpenSearch client trusts the cluster's
+    # cert-manager CA: `opensearch.service.ts` passes
+    # `ssl: { rejectUnauthorized }` and nothing else, so verification uses
+    # Node's default trust store — which this extends.
+    runtimeKeys:
+      - NODE_EXTRA_CA_CERTS
+    secretName: jeiger-indexer
+    secretKeys:
+      - CASSANDRA_PASSWORD
+      - DATABASE_URL
+      - OPENSEARCH_PASSWORD
+      - REDIS_URL
+      - S3_ACCESS_KEY_ID
+      - S3_SECRET_ACCESS_KEY
+
+  colyseus:
+    enabled: true
+    kind: game
+    role: game
+    port: 2567
+    # Fixed, and not autoscaled: a room is state bound to one pod, and a
+    # scale-down would end matches that are in progress. P59 · TASK-059 builds
+    # the real server and decides what draining a room means; until then the
+    # process listens on nothing, so this Service has an endpoint that refuses
+    # connections and the Ingress answers 502. That is deliberate — the
+    # annotations and the sticky cookie are wired and reviewable now, and P59
+    # replaces a process rather than a deployment.
+    replicas: 2
+    labels:
+      public: true
+      dataClient: true
+    keyMaterial: true
+    storeCa: true
+    tmpSizeLimit: 64Mi
+    resources:
+      requests:
+        cpu: 150m
+        memory: 384Mi
+      limits:
+        cpu: '1'
+        memory: 768Mi
+    ingress:
+      enabled: true
+      host: game
+      # `nginx.org/websocket-services` + `nginx.org/sticky-cookie-services`,
+      # both proven against this controller by P36's test Ingress.
+      websocket: true
+      clientMaxBodySize: ''
+      annotations: {}
+    pdb:
+      enabled: true
+      minAvailable: 1
+    autoscaling:
+      mode: none
+    queues: []
+    configKeys:
+      - CASSANDRA_CONTACT_POINTS
+      - CASSANDRA_KEYSPACE_ANALYTICS
+      - CASSANDRA_KEYSPACE_CORE
+      - CASSANDRA_KEYSPACE_GAME
+      - CASSANDRA_KEYSPACE_SOCIAL
+      - CASSANDRA_LOCAL_DATACENTER
+      - CASSANDRA_PORT
+      - CASSANDRA_USERNAME
+      - COLYSEUS_MONITOR_ENABLED
+      - COLYSEUS_RECONNECT_SECONDS
+      - CORS_ALLOWED_ORIGINS
+      - DATABASE_POOL_MAX
+      - DATABASE_SSL_CA_PATH
+      - JWT_AUDIENCE
+      - JWT_ED25519_PRIVATE_KEY_PATH
+      - JWT_ED25519_PUBLIC_KEY_PATH
+      - JWT_ISSUER
+      - LOG_LEVEL
+      - NODE_ENV
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+      - PII_ENCRYPTION_KEY_PATH
+      - PORT
+    secretName: jeiger-colyseus
+    secretKeys:
+      - CASSANDRA_PASSWORD
+      - DATABASE_URL
+      - REDIS_URL
+
+  web-consumer:
+    enabled: true
+    kind: web
+    role: none
+    port: 3000
+    replicas: 2
+    labels:
+      public: true
+      # A Next.js server calls `api-core` over HTTP and reaches no store
+      # directly. Without the label it cannot open a socket into the data
+      # namespace, which is the correct posture and worth stating.
+      dataClient: false
+    keyMaterial: false
+    storeCa: false
+    tmpSizeLimit: 256Mi
+    resources:
+      requests:
+        cpu: 150m
+        memory: 384Mi
+      limits:
+        cpu: '1'
+        memory: 768Mi
+    ingress:
+      enabled: true
+      host: consumer
+      websocket: false
+      clientMaxBodySize: ''
+      annotations: {}
+    pdb:
+      enabled: true
+      minAvailable: 1
+    autoscaling:
+      mode: hpa
+      minReplicas: 2
+      maxReplicas: 6
+      cpuUtilization: 70
+    queues: []
+    configKeys:
+      - API_INTERNAL_URL
+      - NEXT_PUBLIC_API_URL
+      - NEXT_PUBLIC_CDN_URL
+      - NEXT_PUBLIC_COLYSEUS_URL
+      - NEXT_PUBLIC_SITE_URL
+      - NODE_ENV
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+    secretName: jeiger-web-consumer
+    secretKeys:
+      - CSRF_SECRET
+
+  web-business:
+    enabled: true
+    kind: web
+    role: none
+    port: 3002
+    replicas: 1
+    labels:
+      public: true
+      dataClient: false
+    keyMaterial: false
+    storeCa: false
+    tmpSizeLimit: 256Mi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        cpu: '1'
+        memory: 768Mi
+    ingress:
+      enabled: true
+      host: business
+      websocket: false
+      clientMaxBodySize: ''
+      annotations: {}
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: hpa
+      minReplicas: 1
+      maxReplicas: 4
+      cpuUtilization: 70
+    queues: []
+    configKeys:
+      - API_INTERNAL_URL
+      - NEXT_PUBLIC_API_URL
+      - NEXT_PUBLIC_CDN_URL
+      - NEXT_PUBLIC_COLYSEUS_URL
+      - NEXT_PUBLIC_SITE_URL
+      - NODE_ENV
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+    secretName: jeiger-web-business
+    secretKeys:
+      - CSRF_SECRET
+
+  web-admin:
+    enabled: true
+    kind: web
+    role: none
+    port: 3003
+    replicas: 1
+    labels:
+      public: true
+      dataClient: false
+    keyMaterial: false
+    storeCa: false
+    tmpSizeLimit: 256Mi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        cpu: '1'
+        memory: 768Mi
+    ingress:
+      enabled: true
+      host: admin
+      websocket: false
+      clientMaxBodySize: ''
+      annotations: {}
+    pdb:
+      enabled: false
+    # One console, few operators. An autoscaler here would only ever be a
+    # second pod nobody needed.
+    autoscaling:
+      mode: none
+    queues: []
+    configKeys:
+      - API_INTERNAL_URL
+      - NEXT_PUBLIC_API_URL
+      - NEXT_PUBLIC_SITE_URL
+      - NODE_ENV
+      - OTEL_EXPORTER_OTLP_ENDPOINT
+      - OTEL_SERVICE_NAME
+    secretName: jeiger-web-admin
+    secretKeys:
+      - CSRF_SECRET

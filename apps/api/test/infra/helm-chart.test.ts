@@ -1,0 +1,387 @@
+/**
+ * `infra/helm/jeiger`'s values, checked against the code they configure.
+ *
+ * The chart declares, per deployable, the NAMES of the environment variables it
+ * needs — `configKeys`, `runtimeKeys`, `secretKeys` — and derives the values in
+ * `templates/_helpers.tpl`. That split exists so this file can exist: the lists
+ * are the contract between `packages/config`'s `ENV_SCHEMAS` and the manifests,
+ * and a contract nothing checks is a convention.
+ *
+ * The failures it catches are all of the same shape — invisible until a pod
+ * refuses to start, and then reported as somebody else's problem:
+ *
+ *   · a variable added to a deployable's schema and forgotten in the chart
+ *     (zod rejects the environment at boot, and the message is about zod);
+ *   · a Stripe key handed to the indexer (nothing fails; the blast radius of a
+ *     compromised search worker quietly grew);
+ *   · a secret written into a ConfigMap (nothing fails; `kubectl get cm -o yaml`
+ *     now prints it, and so does `helm template` in a CI log);
+ *   · a queue added by a later prompt with no worker scaling on it (nothing
+ *     fails; the backlog just never drains any faster);
+ *   · `jeiger.app/data-client` missing from a pod (every store call times out,
+ *     and it looks like the database).
+ *
+ * It runs on every `pnpm test` and needs neither Helm nor a cluster: it reads
+ * the values files as YAML. `infra/helm/jeiger/verify.sh` and the `helm` CI job
+ * do the half that needs Helm.
+ *
+ * Lives in `apps/api/test/infra/` beside `dockerfiles.test.ts` and
+ * `workflows.test.ts`, which assert on `infra/` and `.github/` from here for the
+ * same reason: the API is the only workspace with a test runner that walks the
+ * repository.
+ */
+
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { ENV_SCHEMAS, type Deployable } from '@jeiger/config';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import type { ZodType } from 'zod';
+
+import { QUEUE_NAMES } from '../../src/infra/queue/queue.constants.js';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+const chartDir = resolve(repoRoot, 'infra/helm/jeiger');
+
+interface ChartDeployable {
+  readonly enabled: boolean;
+  readonly kind: 'api' | 'web' | 'worker' | 'game';
+  readonly role: string;
+  readonly opensearchRole?: string;
+  readonly port: number;
+  readonly labels: { readonly public: boolean; readonly dataClient: boolean };
+  readonly autoscaling: { readonly mode: 'hpa' | 'keda' | 'none' };
+  readonly queues: readonly string[];
+  readonly configKeys?: readonly string[];
+  readonly runtimeKeys?: readonly string[];
+  readonly secretKeys?: readonly string[];
+  readonly secretName: string;
+}
+
+interface ChartValues {
+  readonly deployables: Record<string, ChartDeployable>;
+  readonly keda: { readonly queueKeyPrefix: string };
+  readonly storeCa: { readonly image: string };
+}
+
+const values = parse(readFileSync(resolve(chartDir, 'values.yaml'), 'utf8')) as ChartValues;
+const deployables = Object.entries(values.deployables);
+
+/** Every template and values file, as raw text, for the whole-chart sweeps. */
+const chartFiles = [
+  'values.yaml',
+  'values-staging.yaml',
+  'values-prod.yaml',
+  'templates/_helpers.tpl',
+  'templates/configmap.yaml',
+  'templates/deployment.yaml',
+  'templates/hpa.yaml',
+  'templates/ingress.yaml',
+  'templates/migrations-job.yaml',
+  'templates/pdb.yaml',
+  'templates/scaledobject.yaml',
+  'templates/service.yaml',
+  'templates/serviceaccount.yaml',
+  'templates/store-ca-job.yaml',
+  'templates/tests/readiness.yaml',
+].map((name) => [name, readFileSync(resolve(chartDir, name), 'utf8')] as const);
+
+/**
+ * The keys a deployable's schema will not accept as absent.
+ *
+ * Asked of zod rather than read off the source, so `.optional()`, `.default()`
+ * and a field that became optional inside a nested refinement are all answered
+ * by the thing that actually validates at boot.
+ */
+function requiredKeys(schema: ZodType): Set<string> {
+  const shape = (schema as unknown as { shape: Record<string, ZodType> }).shape;
+  return new Set(
+    Object.entries(shape)
+      .filter(([, field]) => !field.safeParse(undefined).success)
+      .map(([key]) => key),
+  );
+}
+
+function declaredKeys(schema: ZodType): Set<string> {
+  const shape = (schema as unknown as { shape: Record<string, ZodType> }).shape;
+  return new Set(Object.keys(shape));
+}
+
+/**
+ * Keys written with the `secret()` helper in `env.schema.ts`, read off the
+ * source.
+ *
+ * There is no way to ask zod this — `secret()` is `z.string().min(1)` and so
+ * are a dozen harmless values. The source is the only place the *intent* is
+ * recorded, which is exactly why it is worth asserting against.
+ */
+const secretDeclaredKeys = new Set(
+  [
+    ...readFileSync(resolve(repoRoot, 'packages/config/src/env.schema.ts'), 'utf8').matchAll(
+      /^\s{2}([A-Z][A-Z0-9_]*):\s*secret\(\)/gmu,
+    ),
+  ].map(([, key]) => key ?? ''),
+);
+
+/**
+ * Values that carry a credential without being declared with `secret()`.
+ *
+ * Two connection URLs with the password inline, and the S3 access key id, which
+ * is half of a credential pair and is sealed alongside its other half in
+ * `media-object-credentials`. They are listed rather than detected because
+ * "this string contains a password" is not something a schema can be asked.
+ */
+const CREDENTIAL_BEARING_KEYS = new Set(['DATABASE_URL', 'REDIS_URL', 'S3_ACCESS_KEY_ID']);
+
+/**
+ * Queues with no worker draining them, and the prompt that will add one.
+ *
+ * Listed rather than ignored: the point of the sweep below is that a queue
+ * added later cannot go unnoticed, and an unexplained gap is exactly what would
+ * go unnoticed.
+ */
+const UNCLAIMED_QUEUES = new Map([
+  ['settlement', 'P45 · TASK-045 (cost-share settlement)'],
+  ['reminder', 'P60 · TASK-060 (RPS and event reminders)'],
+  ['game-forfeit', 'P58 · TASK-058 (RPS cycle deadlines)'],
+]);
+
+describe('helm chart — environment contract', () => {
+  it.each(deployables)('%s declares every variable its schema requires', (name, d) => {
+    const schema = ENV_SCHEMAS[name as Deployable];
+    expect(schema, `${name} is not a key of ENV_SCHEMAS`).toBeDefined();
+
+    const declared = new Set([...(d.configKeys ?? []), ...(d.secretKeys ?? [])]);
+    const missing = [...requiredKeys(schema)].filter((key) => !declared.has(key)).toSorted();
+
+    expect(missing, `${name} would fail its own schema validation at boot`).toEqual([]);
+  });
+
+  it.each(deployables)('%s declares nothing its schema does not have', (name, d) => {
+    const known = declaredKeys(ENV_SCHEMAS[name as Deployable]);
+    const unknown = [...(d.configKeys ?? []), ...(d.secretKeys ?? [])]
+      .filter((key) => !known.has(key))
+      .toSorted();
+
+    expect(unknown, `${name} is handed configuration it never reads`).toEqual([]);
+  });
+
+  it.each(deployables)('%s keeps runtimeKeys out of the application schema', (name, d) => {
+    // `runtimeKeys` is for variables the Node runtime reads — NODE_EXTRA_CA_CERTS
+    // — and the separation is only meaningful if an application variable cannot
+    // be filed there to dodge the two checks above.
+    const known = declaredKeys(ENV_SCHEMAS[name as Deployable]);
+    const misfiled = (d.runtimeKeys ?? []).filter((key) => known.has(key)).toSorted();
+
+    expect(misfiled, `${name} files an application variable under runtimeKeys`).toEqual([]);
+  });
+
+  it.each(deployables)('%s puts no credential in a ConfigMap', (name, d) => {
+    const leaked = (d.configKeys ?? [])
+      .filter((key) => secretDeclaredKeys.has(key) || CREDENTIAL_BEARING_KEYS.has(key))
+      .toSorted();
+
+    expect(leaked, `${name} would publish these in \`kubectl get configmap -o yaml\``).toEqual([]);
+  });
+
+  it('every key declared with secret() somewhere is a secretKey wherever it is used', () => {
+    // The converse sweep: a value the schema marks secret must never appear in a
+    // `configKeys` list for ANY deployable, not merely for the one being read.
+    const offenders = deployables.flatMap(([name, d]) =>
+      (d.configKeys ?? [])
+        .filter((key) => secretDeclaredKeys.has(key))
+        .map((key) => `${name}.${key}`),
+    );
+
+    expect(offenders).toEqual([]);
+    // And the extraction worked at all — an empty set would make the sweep
+    // above vacuously true if `secret()` were ever renamed.
+    expect(secretDeclaredKeys.size).toBeGreaterThan(8);
+  });
+});
+
+describe('helm chart — autoscaling', () => {
+  it('claims every BullMQ queue exactly once, or names the prompt that will', () => {
+    const claims = new Map<string, string[]>();
+    for (const [name, d] of deployables) {
+      for (const queue of d.queues) {
+        claims.set(queue, [...(claims.get(queue) ?? []), name]);
+      }
+    }
+
+    const unknown = [...claims.keys()]
+      .filter((queue) => !(QUEUE_NAMES as readonly string[]).includes(queue))
+      .toSorted();
+    expect(unknown, 'the chart scales on a queue that does not exist').toEqual([]);
+
+    const doubled = [...claims.entries()]
+      .filter(([, owners]) => owners.length > 1)
+      .map(([queue, owners]) => `${queue} -> ${owners.join(', ')}`);
+    expect(doubled, 'two deployables would scale on the same backlog').toEqual([]);
+
+    const unclaimed = QUEUE_NAMES.filter(
+      (queue) => !claims.has(queue) && !UNCLAIMED_QUEUES.has(queue),
+    ).toSorted();
+    expect(
+      unclaimed,
+      'add these to a worker’s `queues` list, or to UNCLAIMED_QUEUES with the prompt that will',
+    ).toEqual([]);
+
+    // And the exemption list cannot outlive its reason: once a prompt lands and
+    // claims its queue, the entry here has to go.
+    const stale = [...UNCLAIMED_QUEUES.keys()].filter((queue) => claims.has(queue)).toSorted();
+    expect(stale, 'these queues are claimed now; remove them from UNCLAIMED_QUEUES').toEqual([]);
+  });
+
+  it('gives every KEDA-scaled deployable at least one queue', () => {
+    const empty = deployables
+      .filter(([, d]) => d.autoscaling.mode === 'keda' && d.queues.length === 0)
+      .map(([name]) => name);
+
+    expect(empty, 'a ScaledObject with only a cpu trigger is an HPA with extra steps').toEqual([]);
+  });
+
+  it('scales no deployable that has no queue and no request traffic', () => {
+    // The inverse: a worker left on `hpa` would be scaled by a signal that does
+    // not describe its work at all.
+    const wrong = deployables
+      .filter(([, d]) => d.kind === 'worker' && d.autoscaling.mode === 'hpa')
+      .map(([name]) => name);
+
+    expect(wrong, 'a worker’s CPU is not its backlog — use mode `keda`').toEqual([]);
+  });
+
+  it('uses BullMQ’s own key prefix', () => {
+    // `jeiger:bull:<queue>:wait`. A prefix invented here would produce a scaler
+    // that reads a list nothing writes: always zero, never scaling, never
+    // erroring.
+    expect(values.keda.queueKeyPrefix).toBe('jeiger:bull');
+  });
+});
+
+describe('helm chart — NetworkPolicy labels', () => {
+  // The two labels P36's policies select on. Getting either wrong produces a
+  // failure that looks like the application: a pod without `public` is
+  // unreachable through any Ingress, a pod without `data-client` times out on
+  // every store call.
+  const expectedPublic = ['api-core', 'colyseus', 'web-admin', 'web-business', 'web-consumer'];
+  const expectedDataClient = [
+    'api-core',
+    'api-worker',
+    'colyseus',
+    'indexer',
+    'notification-worker',
+  ];
+
+  it('marks exactly the five publicly reachable surfaces', () => {
+    const actual = deployables
+      .filter(([, d]) => d.labels.public)
+      .map(([name]) => name)
+      .toSorted();
+    expect(actual).toEqual(expectedPublic);
+  });
+
+  it('marks exactly the five store clients', () => {
+    const actual = deployables
+      .filter(([, d]) => d.labels.dataClient)
+      .map(([name]) => name)
+      .toSorted();
+    expect(actual).toEqual(expectedDataClient);
+  });
+
+  it('gives an Ingress only to a deployable that is publicly reachable', () => {
+    const unreachable = deployables
+      .filter(([, d]) => (d as unknown as { ingress: { enabled: boolean } }).ingress.enabled)
+      .filter(([, d]) => !d.labels.public)
+      .map(([name]) => name);
+
+    expect(unreachable, 'an Ingress pointing at a pod the policy refuses').toEqual([]);
+  });
+});
+
+describe('helm chart — the migration hook', () => {
+  it('sets ALLOW_REMOTE_MIGRATIONS in the migration hook and nowhere else', () => {
+    // `migration-target.guard.ts` refuses a non-local DATABASE_URL because that
+    // variable is one stale shell export away from production. In-cluster the
+    // host is correctly not local, so the escape hatch belongs to the one
+    // workload that is an operator stating an intention.
+    const carriers = chartFiles
+      .filter(([, text]) => text.includes('ALLOW_REMOTE_MIGRATIONS'))
+      .map(([name]) => name)
+      .toSorted();
+
+    expect(carriers).toEqual(['templates/_helpers.tpl', 'templates/migrations-job.yaml']);
+  });
+
+  it('runs the three migration entry points that exist in apps/api', () => {
+    const [, job] = chartFiles.find(([name]) => name === 'templates/migrations-job.yaml') ?? [];
+    const scripts = JSON.parse(
+      readFileSync(resolve(repoRoot, 'apps/api/package.json'), 'utf8'),
+    ) as { scripts: Record<string, string> };
+
+    // Each `command:` must name the same built file the corresponding pnpm
+    // script runs, or the hook silently migrates nothing in a container that
+    // exits 1 with "Cannot find module".
+    for (const name of ['db:migrate', 'db:migrate:cql', 'db:migrate:search']) {
+      const script = scripts.scripts[name];
+      expect(script, `apps/api has no ${name} script`).toBeDefined();
+      const entry = /(dist\/\S+\.js)/u.exec(script ?? '')?.[1];
+      expect(entry, `${name} does not run a dist entry point`).toBeDefined();
+      expect(job, `the migration hook does not run ${name} (${entry})`).toContain(entry);
+    }
+  });
+});
+
+describe('helm chart — pinned images', () => {
+  it('pins the kubectl image to the same digest infra/k8s/data uses', () => {
+    // Two copies of a digest is two places to bump, and a skew between them is
+    // invisible until one of them is the version that behaves differently.
+    const versions = readFileSync(resolve(repoRoot, 'infra/k8s/data/versions.env'), 'utf8');
+    const pinned = /KUBECTL_IMAGE="([^"]+)"/u.exec(versions)?.[1];
+
+    expect(pinned).toBeDefined();
+    expect(values.storeCa.image).toBe(pinned);
+  });
+
+  it('pins every image reference in the chart by digest', () => {
+    // The application images are the exception and are named by tag: the tag is
+    // the release being deployed and `deploy.yml` supplies it. Everything else
+    // is somebody else's image and is pinned.
+    const references = chartFiles.flatMap(([file, text]) =>
+      [...text.matchAll(/^\s*image:\s*([a-z0-9][^\s{}]*)\s*$/gmu)].map(
+        ([, image]) => [file, image ?? ''] as const,
+      ),
+    );
+
+    expect(references.length).toBeGreaterThan(0);
+    for (const [file, image] of references) {
+      expect(image, `${file} pins ${image} by tag`).toMatch(/@sha256:[0-9a-f]{64}$/u);
+    }
+  });
+});
+
+describe('helm chart — ports', () => {
+  it('gives every deployable the port its image exposes', () => {
+    // `images.json` is the machine-readable copy of `infra/docker/README.md`'s
+    // table and the port is baked into each image (`ENV PORT` in the web
+    // Dockerfile, `EXPOSE` in the API one). A Service targeting a different one
+    // is a set of endpoints that refuse every connection.
+    const images = JSON.parse(
+      readFileSync(resolve(repoRoot, 'infra/docker/images.json'), 'utf8'),
+    ) as { name: string; port: number | null }[];
+
+    for (const image of images) {
+      const d = values.deployables[image.name];
+      expect(d, `images.json names ${image.name} and the chart does not`).toBeDefined();
+      if (image.port !== null) {
+        expect(d?.port, `${image.name} port disagrees with images.json`).toBe(image.port);
+      }
+    }
+
+    expect(Object.keys(values.deployables).toSorted()).toEqual(
+      images.map((image) => image.name).toSorted(),
+    );
+  });
+});

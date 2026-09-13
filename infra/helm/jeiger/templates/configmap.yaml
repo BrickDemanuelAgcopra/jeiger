@@ -1,0 +1,28 @@
+{{/*
+One ConfigMap per deployable — CLAUDE.md: "ConfigMaps for non-secret config".
+
+Its keys are exactly what that deployable declared in `configKeys` and
+`runtimeKeys`, and its values are derived in `_helpers.tpl`. A key with no
+derivation stops the render; a key its schema requires and this list omits fails
+`apps/api/test/infra/helm-chart.test.ts` on the next `pnpm test`.
+
+`immutable` is deliberately NOT set. An immutable ConfigMap cannot be updated at
+all — every configuration change would have to be a rename, and the checksum
+annotation on the pod template already gives us the thing immutability is
+usually reached for: a rollout when the content changes.
+*/}}
+{{- range $name, $d := .Values.deployables }}
+{{- if $d.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+data:
+  {{- include "jeiger.configMapData" (dict "root" $ "name" $name "d" $d) | trim | nindent 2 }}
+{{- end }}
+{{- end }}

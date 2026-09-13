@@ -1,0 +1,52 @@
+{{/*
+PodDisruptionBudgets — PDD §16: "PodDisruptionBudgets for API and game server".
+
+A PDB governs VOLUNTARY disruption only: `kubectl drain` during a node upgrade,
+a cluster autoscaler consolidating, an operator evicting a pod by hand. It does
+nothing about a node that dies, and it does not slow a rolling update — that is
+`strategy.rollingUpdate` in the Deployment, which already refuses to go below
+the declared replica count.
+
+`minAvailable: 1` rather than `maxUnavailable: 1`, and the difference is the
+failure this guards against: with `maxUnavailable: 1` a two-replica service can
+be drained to one, and then the *second* node's drain sees one healthy pod and
+one already-evicted one and is allowed to take the last one. `minAvailable: 1`
+says the thing that is actually meant — never zero.
+
+## Why the workers have none, and why that is not an oversight
+
+A PDB on a worker would block a node drain for a queue that is *meant* to stop
+briefly: BullMQ redelivers, `terminationGracePeriodSeconds: 180` lets the job in
+flight finish, and nothing user-facing is waiting on it. Worse, a PDB on a
+single-replica Deployment with `minAvailable: 1` makes the node undrainable —
+`kubectl drain` waits for ever and an operator eventually forces it, which is a
+harder eviction than the one the budget was refusing.
+*/}}
+{{- range $name, $d := .Values.deployables }}
+{{- if and $d.enabled $d.pdb.enabled }}
+{{/*
+The floor is whichever thing actually owns the replica count: the Deployment's
+own field when nothing autoscales it, the autoscaler's `minReplicas` when
+something does.
+*/}}
+{{- $floor := $d.replicas }}
+{{- if ne $d.autoscaling.mode "none" }}{{- $floor = $d.autoscaling.minReplicas }}{{- end }}
+{{- if lt (int $floor) 2 }}
+{{- fail (printf "deployable %s has a PodDisruptionBudget and a replica floor of %v; minAvailable: 1 would make every node holding it undrainable." $name $floor) }}
+{{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  minAvailable: {{ $d.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+{{- end }}
+{{- end }}

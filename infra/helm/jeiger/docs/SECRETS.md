@@ -1,0 +1,244 @@
+# Secrets the application plane reads
+
+Every Secret `infra/helm/jeiger` references, what reads it, and the exact
+`seal.sh` line that produces it. **Nothing in this repository holds a value**,
+and the chart creates no Secret — a missing one is a pod in
+`CreateContainerConfigError`, which `NOTES.txt` says out loud.
+
+This is the application-plane counterpart to
+`infra/k8s/data/docs/SECRETS.md`, which covers the stores. Several values below
+are the _same_ credential seen from the other side: `pg-jeiger-api` there is the
+password inside `DATABASE_URL` here.
+
+In staging and production these are **SealedSecrets** (ADR-007): encrypted with
+the cluster's public key, safe to commit, decryptable only by the controller
+inside that cluster. `seal.sh` writes
+`infra/k8s/secrets/<namespace>/<name>.sealedsecret.yaml`, and its scope is
+`strict` — the sealed value is bound to that exact namespace **and** name, so a
+renamed or moved manifest becomes permanently unreadable rather than silently
+readable somewhere it should not be.
+
+---
+
+## The rule for every value below
+
+Pass secrets through a **variable or a file**, never as a literal on the command
+line — an argument is in your shell history before `seal.sh` has finished
+running, and `seal.sh` warns when it sees one.
+
+```sh
+cd infra/k8s/bootstrap
+export ENV=staging          # or prod
+export NS="$ENV"            # the application namespace
+export DATA_NS="${ENV}-data"
+```
+
+You will need the passwords `infra/k8s/data/docs/SECRETS.md` generated. They are
+not recoverable from the SealedSecrets — read them out of the live cluster:
+
+```sh
+pw() { kubectl -n "$DATA_NS" get secret "$1" -o "jsonpath={.data['$2']}" | base64 -d; }
+
+PG_API="$(pw pg-jeiger-api password)"
+PG_WORKER="$(pw pg-jeiger-worker password)"
+PG_INDEXER="$(pw pg-jeiger-indexer password)"
+PG_GAME="$(pw pg-jeiger-game password)"
+CA_API="$(pw cassandra-credentials API_PASSWORD)"
+CA_WORKER="$(pw cassandra-credentials WORKER_PASSWORD)"
+CA_INDEXER="$(pw cassandra-credentials INDEXER_PASSWORD)"
+CA_GAME="$(pw cassandra-credentials GAME_PASSWORD)"
+REDIS="$(pw redis-credentials REDIS_PASSWORD)"
+OS_API="$(pw opensearch-credentials API_PASSWORD)"
+OS_INDEXER="$(pw opensearch-credentials INDEXER_PASSWORD)"
+S3_ID="$(pw media-object-credentials S3_ACCESS_KEY_ID)"
+S3_KEY="$(pw media-object-credentials S3_SECRET_ACCESS_KEY)"
+```
+
+Two host strings, which must match what the chart renders (`OPENSEARCH_URL`,
+`CASSANDRA_CONTACT_POINTS` in the ConfigMaps — `helm template` shows them):
+
+```sh
+PG_HOST="pg-jeiger-rw.${DATA_NS}.svc.cluster.local:5432"
+REDIS_HOST="redis.${DATA_NS}.svc.cluster.local:6379"
+```
+
+---
+
+## 1. Per-deployable Secrets — eight of them, and that is the point
+
+One Secret per deployable, not one shared. `indexer` has no business holding a
+Stripe key, and `packages/config/src/env.schema.ts` makes exactly this argument
+about its own per-deployable schemas. Each also carries its **own** database
+role, which is what makes CLAUDE.md's "least-privilege DB roles per deployable"
+true rather than aspirational: `jeiger_worker`, `jeiger_indexer` and
+`jeiger_game` are `.spec.managed.roles` with no DDL rights, and only
+`jeiger_api` owns the schema.
+
+`DATABASE_URL` and `REDIS_URL` carry their password inline, which is why they
+are sealed whole rather than assembled from a ConfigMap and a Secret.
+
+```sh
+# --- api-core -----------------------------------------------------------
+./seal.sh "$NS" jeiger-api-core \
+  "DATABASE_URL=postgresql://jeiger_api:${PG_API}@${PG_HOST}/jeiger" \
+  "CASSANDRA_PASSWORD=${CA_API}" \
+  "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}" \
+  "OPENSEARCH_PASSWORD=${OS_API}" \
+  "S3_ACCESS_KEY_ID=${S3_ID}" "S3_SECRET_ACCESS_KEY=${S3_KEY}" \
+  "STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}" \
+  "STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}" \
+  "STRIPE_CONNECT_CLIENT_ID=${STRIPE_CONNECT_CLIENT_ID}" \
+  "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
+  "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
+  "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=$(openssl rand -hex 32)"
+
+# --- api-worker ---------------------------------------------------------
+# The same shape with the worker's roles. `jeiger_api` on OpenSearch, not a
+# `jeiger_worker` that does not exist: the security plugin defines two users,
+# and this is the deployable whose AUTH-6 erasure deletes a subject's
+# documents.
+./seal.sh "$NS" jeiger-api-worker \
+  "DATABASE_URL=postgresql://jeiger_worker:${PG_WORKER}@${PG_HOST}/jeiger" \
+  "CASSANDRA_PASSWORD=${CA_WORKER}" \
+  "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}" \
+  "OPENSEARCH_PASSWORD=${OS_API}" \
+  "S3_ACCESS_KEY_ID=${S3_ID}" "S3_SECRET_ACCESS_KEY=${S3_KEY}" \
+  "STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}" \
+  "STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}" \
+  "STRIPE_CONNECT_CLIENT_ID=${STRIPE_CONNECT_CLIENT_ID}" \
+  "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
+  "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
+  "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=${UNSUBSCRIBE_SECRET}"
+
+# --- notification-worker ------------------------------------------------
+# No OpenSearch: it indexes nothing, and `workerEnvSchema` does not ask for it.
+./seal.sh "$NS" jeiger-notification-worker \
+  "DATABASE_URL=postgresql://jeiger_worker:${PG_WORKER}@${PG_HOST}/jeiger" \
+  "CASSANDRA_PASSWORD=${CA_WORKER}" \
+  "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}" \
+  "S3_ACCESS_KEY_ID=${S3_ID}" "S3_SECRET_ACCESS_KEY=${S3_KEY}" \
+  "STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}" \
+  "STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}" \
+  "STRIPE_CONNECT_CLIENT_ID=${STRIPE_CONNECT_CLIENT_ID}" \
+  "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
+  "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
+  "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=${UNSUBSCRIBE_SECRET}"
+
+# --- indexer ------------------------------------------------------------
+# Four values. It reads the stores, writes OpenSearch and touches no money.
+./seal.sh "$NS" jeiger-indexer \
+  "DATABASE_URL=postgresql://jeiger_indexer:${PG_INDEXER}@${PG_HOST}/jeiger" \
+  "CASSANDRA_PASSWORD=${CA_INDEXER}" \
+  "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}" \
+  "OPENSEARCH_PASSWORD=${OS_INDEXER}"
+
+# --- colyseus -----------------------------------------------------------
+./seal.sh "$NS" jeiger-colyseus \
+  "DATABASE_URL=postgresql://jeiger_game:${PG_GAME}@${PG_HOST}/jeiger" \
+  "CASSANDRA_PASSWORD=${CA_GAME}" \
+  "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}"
+
+# --- the three web surfaces --------------------------------------------
+# One value each, and a DIFFERENT one each: the CSRF token is scoped to the
+# surface that issued it, and sharing the secret would let a token minted for
+# the consumer site authorise a mutation on the admin console.
+for app in web-consumer web-business web-admin; do
+  ./seal.sh "$NS" "jeiger-${app}" "CSRF_SECRET=$(openssl rand -hex 32)"
+done
+```
+
+`NOTIFICATION_UNSUBSCRIBE_SECRET` **must be identical** in `api-core`,
+`api-worker` and `notification-worker`: the worker signs an unsubscribe link and
+`api-core` verifies it. Generate it once into `$UNSUBSCRIBE_SECRET` and use that
+variable in all three.
+
+Third-party credentials (`STRIPE_*`, `TWILIO_*`) come from those providers'
+dashboards and differ between staging and production — a staging deployment
+holding a live Stripe key is a real charge away from being a problem.
+
+---
+
+## 2. Key material — mounted as files, not as environment variables
+
+```sh
+# The pair `apps/api` signs access tokens with, and the HKDF root the four PII
+# subkeys derive from. `pnpm --filter api keys:dev` generates a development set;
+# production keys are generated once, on an operator's machine, and sealed.
+openssl genpkey -algorithm ed25519 -out /tmp/jwt.key
+openssl pkey -in /tmp/jwt.key -pubout -out /tmp/jwt.pub
+openssl rand -out /tmp/pii.key 32
+
+./seal.sh "$NS" jeiger-key-material \
+  --from-file=jwt.key=/tmp/jwt.key \
+  --from-file=jwt.pub=/tmp/jwt.pub \
+  --from-file=pii.key=/tmp/pii.key
+
+shred -u /tmp/jwt.key /tmp/jwt.pub /tmp/pii.key
+```
+
+Mounted at `/run/jeiger/keys` in `api-core`, `api-worker` and `colyseus` — the
+three deployables whose schemas require `JWT_ED25519_*_PATH` and
+`PII_ENCRYPTION_KEY_PATH`. `notification-worker` and `indexer` get neither, and
+must not: demanding a signing key of a process that signs nothing is the
+"validating the wrong contract" mistake `worker-entrypoint.ts` warns about.
+
+**`pii.key` is the one value that cannot be rotated casually.** Every
+`*_encrypted` column in `users` was written with a subkey derived from it; a new
+key makes every stored address and phone number undecryptable. Rotation is a
+migration, not a Secret edit.
+
+Rotating the **signing** pair is a volume remount plus a rollout: the `kid` is
+derived from the key, and `JWT_ED25519_PREVIOUS_PUBLIC_KEY_PATH` is what lets
+tokens signed by the outgoing key keep verifying through the overlap.
+
+---
+
+## 3. The KEDA Redis password — in the `keda` namespace, not this one
+
+```sh
+# NOTE THE NAMESPACE. This is the one Secret that does not live beside the
+# workload that causes it to be read.
+./seal.sh keda "jeiger-redis-${ENV}" "REDIS_PASSWORD=${REDIS}"
+```
+
+One key, one password, and it is next door because
+`infra/k8s/bootstrap/values/keda.values.yaml` sets
+`permissions.operator.restrict.secret`. KEDA's chart default gives its operator
+`list` and `watch` on Secrets **cluster-wide** — every database password, every
+Stripe key, every CSRF secret and the PII encryption key above, in order to read
+one Redis password. With the restriction on, the operator can read Secrets only
+in `keda`, so authentication is a `ClusterTriggerAuthentication` and its Secret
+goes there. ADR-045 §4. `06-verify.sh` asserts the restriction is still in
+place.
+
+The name carries the environment because a `ClusterTriggerAuthentication` is
+cluster-scoped and `staging-data` and `prod-data` have different Redis
+passwords.
+
+---
+
+## What this chart does NOT need sealed
+
+|                                                   |                                                                                                                                                                                                                                                    |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The PostgreSQL and OpenSearch **CA certificates** | Copied out of `<env>-data` on every release by the `jeiger-store-ca` pre-install hook. They are public certificates, and a copy made by hand once is a copy that is wrong the day a CA is rotated.                                                 |
+| `NEXT_PUBLIC_*`                                   | Public by definition, and **baked into the client bundle at build time** by `infra/docker/web.Dockerfile` — setting them here governs only what the Next.js server sees. PRD §12 carries the consequence.                                          |
+| Anything in a ConfigMap                           | `helm template` prints all of it. If something there looks like it should be secret, it is in the wrong list — `apps/api/test/infra/helm-chart.test.ts` asserts that no value declared with `secret()` in `env.schema.ts` is ever a ConfigMap key. |
+
+---
+
+## Checking before a deploy
+
+```sh
+kubectl -n "$NS" get secret \
+  jeiger-key-material jeiger-api-core jeiger-api-worker \
+  jeiger-notification-worker jeiger-indexer jeiger-colyseus \
+  jeiger-web-consumer jeiger-web-business jeiger-web-admin
+kubectl -n keda get secret "jeiger-redis-${ENV}"
+```
+
+Ten objects. A `NotFound` here is the failure you want — the alternative is
+finding out from a pod that will not start, twenty minutes into a release.

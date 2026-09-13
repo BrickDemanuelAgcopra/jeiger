@@ -1,0 +1,46 @@
+{{/*
+A Service for every deployable that listens, and none for the ones that do not.
+
+`api-worker`, `notification-worker` and `indexer` bind no port at all — their
+entry points build a Nest *application context* rather than an HTTP app, and
+their images ship `HEALTHCHECK NONE` for the same reason. A Service in front of
+one would be a name that resolves to a pod that refuses every connection, which
+is worse than no name: it invites somebody to point something at it.
+
+## Colyseus and sticky sessions
+
+PDD §16 asks for "sticky sessions for Colyseus". Where that actually lives is
+the Ingress (`nginx.org/sticky-cookie-services`), not here: the NGINX Inc.
+controller resolves the Service's *endpoints* and load-balances across pods
+itself, so `sessionAffinity` on the Service is never consulted — every request
+arrives from one of a handful of controller pods, and ClientIP affinity on the
+Service would pin all of them together rather than pinning one browser to one
+room. The `jeiger_room` cookie the Ingress sets is what does the work, and P36
+proved it against this controller before any of this existed.
+*/}}
+{{- range $name, $d := .Values.deployables }}
+{{- if and $d.enabled (has $d.kind (list "api" "web" "game")) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+spec:
+  # ClusterIP, always. `services.nodeports: "0"` and
+  # `services.loadbalancers: "0"` in every namespace's ResourceQuota (P36) mean
+  # the API server would refuse anything else — the public edge is the ingress
+  # controller's hostPorts and nothing else.
+  type: ClusterIP
+  selector:
+    {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $d.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}
+{{- end }}

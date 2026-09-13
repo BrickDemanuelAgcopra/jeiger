@@ -1,0 +1,248 @@
+{{/*
+Copies the data plane's CA certificates into this namespace, before anything
+that needs them starts.
+
+P37's `docs/SECRETS.md` ends with "What P38 will need that is not here": the
+application pods need the CA that signs PostgreSQL's and OpenSearch's server
+certificates, not just passwords. Both are Secrets in `<env>-data`, and a Secret
+cannot be read across namespaces — so something has to bring them over.
+
+## A Job rather than a documented one-liner
+
+The obvious alternative is a `kubectl get … | kubectl apply -` in the runbook,
+run once at bootstrap. That is fine until a CA is rotated, at which point every
+pod's next restart fails TLS and the copy that was made by hand two years ago is
+the reason. This runs on every release, so the certificate in the namespace is
+always the one the data plane is currently presenting, and a failure stops the
+deploy instead of surfacing as `unable to verify the first certificate` an hour
+later.
+
+## What it is allowed to do
+
+Two narrow Roles and nothing else:
+
+  in `<env>-data`   `get` on exactly two Secrets, named. Not `list` — a `list`
+                    on secrets in the data namespace returns every database
+                    password in the platform, and this job has no use for one.
+  in this namespace `create` on ConfigMaps, plus `get`/`update`/`patch` on one
+                    by name. `create` cannot be restricted by resourceName
+                    (there is no name to authorise against yet), which is why
+                    the two verbs are split across two rules rather than one.
+
+It is also the only pod in this chart that mounts a ServiceAccount token, and
+the only one labelled `jeiger.app/kube-api: "true"` — P36's app-namespace
+NetworkPolicies deny egress to every private range, and that label is what opens
+the API server for this pod and no other.
+
+## Not a `helm.sh/resource-policy: keep` ConfigMap
+
+The ConfigMap it writes is not part of the Helm release at all, so `helm
+uninstall` leaves it behind. Deliberate: a public certificate is cheap to leave
+and expensive to lose half-way through a rollback.
+*/}}
+{{- if .Values.storeCa.enabled }}
+{{- $dataNs := include "jeiger.dataNamespace" . }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-store-ca
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-store-ca-read
+  namespace: {{ $dataNs }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames:
+      - {{ .Values.storeCa.postgres.secret }}
+      - {{ .Values.storeCa.opensearch.secret }}
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-store-ca-read
+  namespace: {{ $dataNs }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-store-ca-read
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-store-ca
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-store-ca-write
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ .Values.storeCa.configMap | quote }}]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-store-ca-write
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-store-ca-write
+subjects:
+  - kind: ServiceAccount
+    name: jeiger-store-ca
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: jeiger-store-ca
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    # Before the migrations (weight 0), because a migration connects to
+    # PostgreSQL with `sslmode` governed by a CA file this job writes.
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jeiger-store-ca
+        {{- include "jeiger.commonLabels" (dict "root" $) | nindent 8 }}
+        # The one pod in this namespace permitted to reach the Kubernetes API
+        # server; see 20-network-policies.yaml.
+        jeiger.app/kube-api: "true"
+    spec:
+      serviceAccountName: jeiger-store-ca
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+      containers:
+        - name: sync
+          image: {{ .Values.storeCa.image }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          env:
+            # kubectl writes its discovery cache under $HOME; with a read-only
+            # root filesystem and no HOME it warns on every call and, on some
+            # versions, fails outright. /tmp is the one writable path.
+            - name: HOME
+              value: /tmp
+            - name: DATA_NAMESPACE
+              value: {{ $dataNs | quote }}
+            - name: TARGET_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: CONFIGMAP
+              value: {{ .Values.storeCa.configMap | quote }}
+            - name: PG_SECRET
+              value: {{ .Values.storeCa.postgres.secret | quote }}
+            - name: PG_SECRET_KEY
+              value: {{ .Values.storeCa.postgres.key | quote }}
+            - name: PG_FILE
+              value: {{ .Values.storeCa.postgres.file | quote }}
+            - name: OS_SECRET
+              value: {{ .Values.storeCa.opensearch.secret | quote }}
+            - name: OS_SECRET_KEY
+              value: {{ .Values.storeCa.opensearch.key | quote }}
+            - name: OS_FILE
+              value: {{ .Values.storeCa.opensearch.file | quote }}
+          command: ["/bin/sh", "-eu", "-c"]
+          args:
+            - |
+              # Bracket notation in the JSONPath, because both keys contain a
+              # dot: `{.data.ca.crt}` would look for a nested field and return
+              # nothing at all — silently, with exit status 0.
+              fetch() {
+                kubectl -n "$DATA_NAMESPACE" get secret "$1" \
+                  -o "jsonpath={.data['$2']}"
+              }
+
+              pg="$(fetch "$PG_SECRET" "$PG_SECRET_KEY")"
+              os="$(fetch "$OS_SECRET" "$OS_SECRET_KEY")"
+
+              # An empty value here means the Secret exists and the key does
+              # not — a rename upstream. Saying which one is missing is the
+              # difference between a two-minute fix and an afternoon.
+              [ -n "$pg" ] || { echo "store-ca: $DATA_NAMESPACE/$PG_SECRET has no key '$PG_SECRET_KEY'." >&2; exit 1; }
+              [ -n "$os" ] || { echo "store-ca: $DATA_NAMESPACE/$OS_SECRET has no key '$OS_SECRET_KEY'." >&2; exit 1; }
+
+              printf '%s' "$pg" | base64 -d > "/tmp/$PG_FILE"
+              printf '%s' "$os" | base64 -d > "/tmp/$OS_FILE"
+
+              # A certificate that does not parse must not be published: the
+              # pods that mount it would start and fail every connection.
+              openssl x509 -in "/tmp/$PG_FILE" -noout -subject -enddate
+              openssl x509 -in "/tmp/$OS_FILE" -noout -subject -enddate
+
+              # `create --dry-run | apply` rather than `create`: this runs on
+              # every release and the second one must update rather than fail.
+              kubectl -n "$TARGET_NAMESPACE" create configmap "$CONFIGMAP" \
+                --from-file="$PG_FILE=/tmp/$PG_FILE" \
+                --from-file="$OS_FILE=/tmp/$OS_FILE" \
+                --dry-run=client -o yaml | kubectl apply -f -
+
+              echo "store-ca: $CONFIGMAP updated in $TARGET_NAMESPACE from $DATA_NAMESPACE."
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            {{- toYaml $.Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+{{- end }}
