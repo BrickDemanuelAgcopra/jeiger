@@ -350,6 +350,51 @@ export class TopicService {
   }
 
   /**
+   * The same question for many entities at once, keyed by entity id.
+   *
+   * Added by P42 for one caller with one problem: `GroupSearchContributor`
+   * loads five hundred groups a page during a reindex, and five hundred calls
+   * to {@link assignedTo} would be a thousand round trips per page — the
+   * difference between a rebuild that takes minutes and one that takes a day.
+   * Every read in `BusinessSearchContributor` is batched for the same reason.
+   *
+   * An entity with no topics is **absent from the map** rather than present
+   * with an empty array, so a caller writes `?? []` once and cannot mistake
+   * "none" for "not asked about".
+   */
+  async assignedToMany(
+    entityType: TopicEntityType,
+    entityIds: readonly string[],
+  ): Promise<Map<string, Topic[]>> {
+    const distinct = [...new Set(entityIds)];
+    if (distinct.length === 0) return new Map();
+
+    const assignments = await this.dataSource.getRepository(TopicAssignmentRow).find({
+      where: { entityType, entityId: In(distinct) },
+      order: { position: 'ASC' },
+    });
+    if (assignments.length === 0) return new Map();
+
+    const rows = await this.dataSource.getRepository(TopicRow).find({
+      where: { id: In([...new Set(assignments.map((assignment) => assignment.topicId))]) },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+
+    const result = new Map<string, Topic[]>();
+    // Ordered by the assignment, not by whatever the `IN` returned — and the
+    // `ORDER BY position` above is what makes the per-entity order right.
+    for (const assignment of assignments) {
+      const row = byId.get(assignment.topicId);
+      if (row === undefined) continue;
+
+      const bucket = result.get(assignment.entityId);
+      if (bucket === undefined) result.set(assignment.entityId, [toTopic(row)]);
+      else bucket.push(toTopic(row));
+    }
+    return result;
+  }
+
+  /**
    * What is trending, from `topic_assignments` inside the configured window.
    *
    * Counted rather than stored: a `usage_count` column would have to be kept

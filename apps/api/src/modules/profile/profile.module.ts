@@ -35,6 +35,7 @@
  * | `ViewerRelationRegistry` | in | `matches` from P65, blocks from P24 |
  * | `MESSAGING_POLICY` | out | `PROF-5`'s `dmControl`, decided — P24 enforces it |
  * | `PEOPLE_DISCOVERY` | out | feature map §19's nearby discovery, a `profiles ⋈ locations` query |
+ * | `PROFILE_NAMES` | out | display names, batched — P42's join-request notification has to name who asked |
  *
  * **P17 claimed the `profile` media owner and P18 takes it back**, which is the
  * pattern working rather than a correction: `modules/content` could answer "the
@@ -75,6 +76,8 @@ import { ProfilePrivacyService } from './privacy/profile-privacy.service.js';
 import { MESSAGING_POLICY } from './privacy/messaging-policy.port.js';
 import { MessagingPolicyService } from './privacy/messaging-policy.service.js';
 import { PEOPLE_DISCOVERY } from './discovery/people-discovery.port.js';
+import { PROFILE_NAMES } from './directory/profile-names.port.js';
+import { ProfileNamesService } from './directory/profile-names.service.js';
 import { PeopleDiscoveryService } from './discovery/people-discovery.service.js';
 import { ViewerRelationRegistry } from './privacy/viewer-relation.registry.js';
 import { ProfileDataRightsContributor } from './profile-data-rights.contributor.js';
@@ -136,6 +139,15 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     PeopleDiscoveryService,
     { provide: MESSAGING_POLICY, useExisting: MessagingPolicyService },
     { provide: PEOPLE_DISCOVERY, useExisting: PeopleDiscoveryService },
+    /*
+     * P42's one. `profiles.display_name` is this module's column and a
+     * notification *about* somebody has to name them — `events.join_request`
+     * says "{{requesterName}} asked to join {{groupName}}". Batched and
+     * names-only; `profile-names.port.ts` sets out why it carries no viewer and
+     * applies no privacy.
+     */
+    ProfileNamesService,
+    { provide: PROFILE_NAMES, useExisting: ProfileNamesService },
     // The three registrations this module makes into other modules' registries.
     // Each is a provider that does its work in `onModuleInit` and is injected by
     // nothing, which is the point of the pattern.
@@ -154,6 +166,7 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     ProfileAgeService,
     MESSAGING_POLICY,
     PEOPLE_DISCOVERY,
+    PROFILE_NAMES,
   ],
 })
 export class ProfileModule {}
