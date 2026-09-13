@@ -68,6 +68,13 @@ export const DOMAIN_EVENT_NAMES = [
   'profile.updated',
   'event.published',
   /*
+   * P43 · `EVT-3`. Every write to a *published* event after the publish itself:
+   * a new time, a new venue, a new theme. One name for all of them, for the
+   * reason `business.updated` gives, with `payload.change` saying which part
+   * moved. The indexer subscribes; P48 and P49 will, to tell attendees.
+   */
+  'event.updated',
+  /*
    * The fifth CDC event, and the only one PDD §11 does not spell out.
    *
    * `docs/IMPLEMENTATION_PLAN.md` P21 names it in the same breath as the other

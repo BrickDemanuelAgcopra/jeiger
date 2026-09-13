@@ -15,7 +15,10 @@
 import { z } from 'zod';
 
 import type { FeatureKey } from './feature-keys.js';
+import type { FlagKey } from './flag-keys.js';
+import { PhoneNumberSchema } from './identity.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
+import { EventFormatSchema } from './search.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -232,6 +235,19 @@ export const EventDraftWriteSchema = z
   .object({
     fromProductId: IdSchema,
     type: eventDraftTypeSchema,
+    /**
+     * P43. A venue chosen instead of the product's own business — *Create Event
+     * here* reached from a business page (`BIZ-5`). Checked with
+     * `VenueService.isEligibleVenue` exactly as the derived one is; booking it
+     * is P44's.
+     */
+    venueBusinessId: IdSchema.optional(),
+    /**
+     * Reserved for P69's *Suggest a Date* (`DATE-6`). Accepted by the schema so
+     * the wire contract does not change when P69 lands, and refused by the
+     * service with `not_supported` until then.
+     */
+    matchId: IdSchema.optional(),
   })
   .strict();
 export type EventDraftWrite = z.infer<typeof EventDraftWriteSchema>;
@@ -269,3 +285,228 @@ export const EventDraftSchema = z
   })
   .strict();
 export type EventDraft = z.infer<typeof EventDraftSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P43 · `EVT-1`, `EVT-2`, `EVT-3`, `EVT-5`, `EVT-6` — the event aggregate
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * An event's primary kind (`EVT-1`, feature map §11).
+ *
+ * Feature map §11 lists thirteen "types", and they are not one dimension: an
+ * event can be in person **and** paid **and** a Meetup Event. So the list is
+ * split along the lines that are actually exclusive (ADR-051):
+ *
+ * - **the kind**, here: one value per event, and the one `@Requires` gates on;
+ * - **the format**: `EVENT_FORMATS` (`in_person | online | hybrid`), a column
+ *   of its own, gated on `event.online` / `event.hybrid` when not in person;
+ * - **paid / free**: `is_paid`, gated on `event.ticketing` when true;
+ * - **repeating**: P49's recurrence engine, gated on `event.recurring` there.
+ *
+ * `standard` is the one name no document uses. It is the ordinary event (a
+ * group's Tuesday meet-up with RSVPs and no cost share), which §11 describes
+ * but never labels. PRD §12 q223 carries the name.
+ */
+export const EVENT_TYPES = [
+  'standard',
+  'meetup',
+  'date',
+  'network',
+  'fundraising',
+  'template',
+  'community',
+  'elite_only',
+] as const;
+export const EventTypeSchema = z.enum(EVENT_TYPES);
+export type EventType = z.infer<typeof EventTypeSchema>;
+
+/** One row of `event_type_rules`: which capability and which flag a kind needs. */
+export interface EventTypeRule {
+  readonly type: EventType;
+  readonly featureKey: FeatureKey;
+  /** `null` where the kind ships without a rollout flag. */
+  readonly flagKey: FlagKey | null;
+}
+
+/**
+ * `event_type_rules(type, flag_key, feature_key)`: the catalogue the table is
+ * upserted from on every deploy, the arrangement `roles` has (ADR-051).
+ *
+ * The flag is recorded here for the admin console and for an auditor; the
+ * *enforcement* does not read it. `can()` step 1 already asks
+ * `FlagsService.allowsFeature(featureKey)`, which finds every flag that gates
+ * the key. A flag listed here but whose `gates` omit the key would be a rule
+ * that reads as enforced and is not, so `event.test.ts` holds the two in step.
+ *
+ * `standard` and `meetup` have no flag: P23's Meetup draft has worked unflagged
+ * since it shipped, and a flag seeded off would switch off the most basic thing
+ * an organizer does. Every kind P43 adds ships behind one, off, as CLAUDE.md
+ * requires of a new capability.
+ */
+export const EVENT_TYPE_RULES = [
+  { type: 'standard', featureKey: 'event.create.standard', flagKey: null },
+  { type: 'meetup', featureKey: 'event.create.meetup', flagKey: null },
+  { type: 'date', featureKey: 'event.create.date', flagKey: 'date_events' },
+  { type: 'network', featureKey: 'event.create.network', flagKey: 'network_events' },
+  { type: 'fundraising', featureKey: 'event.create.fundraising', flagKey: 'fundraising' },
+  { type: 'template', featureKey: 'event.create.template', flagKey: 'event_templates' },
+  { type: 'community', featureKey: 'event.create.community', flagKey: 'community_events' },
+  { type: 'elite_only', featureKey: 'event.create.elite_only', flagKey: 'elite_events' },
+] as const satisfies readonly EventTypeRule[];
+
+/** The capability a kind is created under. */
+export function featureKeyForEventType(type: EventType): FeatureKey {
+  const rule = EVENT_TYPE_RULES.find((entry) => entry.type === type);
+  /* c8 ignore next -- unreachable while the catalogue is total; the test asserts it is. */
+  if (rule === undefined) throw new Error(`No event type rule for "${type}".`);
+  return rule.featureKey;
+}
+
+/** Every key an event-create route may gate on: `@Requires`' `anyOf`. */
+export const EVENT_CREATE_FEATURE_KEYS: readonly FeatureKey[] = EVENT_TYPE_RULES.map(
+  (rule) => rule.featureKey,
+);
+
+/**
+ * The capability a non-default *attribute* of an event needs on top of its kind
+ * (ADR-051). Checked in the service, because a route gates on one key.
+ */
+export const EVENT_ATTRIBUTE_FEATURE_KEYS = {
+  online: 'event.online',
+  hybrid: 'event.hybrid',
+  paid: 'event.ticketing',
+} as const satisfies Record<string, FeatureKey>;
+
+/** The capabilities this event's format and pricing need beyond its kind. */
+export function attributeFeatureKeysFor(event: {
+  readonly format: z.infer<typeof EventFormatSchema>;
+  readonly isPaid: boolean;
+}): FeatureKey[] {
+  const keys: FeatureKey[] = [];
+  if (event.format === 'online') keys.push(EVENT_ATTRIBUTE_FEATURE_KEYS.online);
+  if (event.format === 'hybrid') keys.push(EVENT_ATTRIBUTE_FEATURE_KEYS.hybrid);
+  if (event.isPaid) keys.push(EVENT_ATTRIBUTE_FEATURE_KEYS.paid);
+  return keys;
+}
+
+/**
+ * Kinds that may not belong to a group (`EVT-2`).
+ *
+ * > "Events may belong to a group or be standalone (required for Date Events
+ * > and product-card events)"
+ *
+ * A product-card event is not a kind (it is a Meetup or Date Event with
+ * `created_from_product_id` set), so that half is enforced on draft conversion
+ * rather than here.
+ */
+export const STANDALONE_ONLY_EVENT_TYPES: readonly EventType[] = ['date'];
+
+/**
+ * Kinds that never enter `event_index`, whatever their status (ADR-051, PRD §12 q225).
+ *
+ * A Date Event is two people and a table for two; an Elite-only event is open to
+ * a closed audience. Neither is a directory entry, and a search result somebody
+ * cannot attend is a disclosure rather than a listing.
+ */
+export const UNINDEXED_EVENT_TYPES: readonly EventType[] = ['date', 'elite_only'];
+
+/**
+ * Whether an event is visible, and to whom (ADR-051).
+ *
+ * **Not PDD §8.1.** `EVENT_STATES` above is the cost-share negotiation machine
+ * (`Sent`, `PartiallyAccepted`, `Confirmed`), which P45 and P46 drive and which a
+ * group's RSVP event never enters at all. Publication is a different question
+ * with different answers, so it is a different column: `status` is P43's and
+ * `state` is P45's.
+ *
+ * `deleted` is not a status. PDD §8.1 writes "delete ▶ (removed)", so a draft is
+ * removed for real; a published event is cancelled instead, because other people
+ * were told about it.
+ */
+export const EVENT_STATUSES = ['draft', 'published', 'cancelled', 'archived'] as const;
+export const EventStatusSchema = z.enum(EVENT_STATUSES);
+export type EventStatus = z.infer<typeof EventStatusSchema>;
+
+/**
+ * Every legal publication move, as data (the shape `GROUP_STATUS_TRANSITIONS` has).
+ *
+ * `archived → published | cancelled` is *restore*, which returns an event to the
+ * status it was archived from; the service reads that from the row, and this
+ * table only says the move is legal. A cancelled event cannot be republished:
+ * everyone who held a place was told it was off, and "it is back on" is a new
+ * event with a new announcement.
+ */
+export const EVENT_STATUS_TRANSITIONS: Readonly<Record<EventStatus, readonly EventStatus[]>> = {
+  draft: ['published'],
+  published: ['cancelled', 'archived'],
+  cancelled: ['archived'],
+  archived: ['published', 'cancelled'],
+};
+
+export function canTransitionEventStatus(from: EventStatus, to: EventStatus): boolean {
+  return EVENT_STATUS_TRANSITIONS[from].includes(to);
+}
+
+/** Speaker or host (feature map §11, "speakers, hosts"). */
+export const EVENT_HOST_ROLES = ['host', 'speaker'] as const;
+export const EventHostRoleSchema = z.enum(EVENT_HOST_ROLES);
+export type EventHostRole = z.infer<typeof EventHostRoleSchema>;
+
+/** PDD §8.2's participant statuses. P43 writes only `Invited`. */
+export const EVENT_PARTICIPANT_STATUSES = [
+  'Invited',
+  'Accepted',
+  'Rejected',
+  'CounterProposed',
+] as const;
+export const EventParticipantStatusSchema = z.enum(EVENT_PARTICIPANT_STATUSES);
+export type EventParticipantStatus = z.infer<typeof EventParticipantStatusSchema>;
+
+/** Feature map §11's personal calendar. */
+export const EVENT_CALENDAR_LISTS = ['attending', 'hosting', 'saved', 'past'] as const;
+export const EventCalendarListSchema = z.enum(EVENT_CALENDAR_LISTS);
+export type EventCalendarList = z.infer<typeof EventCalendarListSchema>;
+
+/**
+ * One participant as the organizer enters them (`EVT-6`).
+ *
+ * > "Participant list with names, emails, phone numbers; non-members invitable"
+ *
+ * An account, or a contact, or both, never neither: a participant with no way to
+ * be reached is a row P46 can never send an invitation to.
+ */
+export const EventParticipantWriteSchema = z
+  .object({
+    userId: IdSchema.optional(),
+    name: z.string().trim().min(1).max(120),
+    email: z.email().max(254).optional(),
+    phone: PhoneNumberSchema.optional(),
+  })
+  .strict()
+  .refine(
+    (value) => value.userId !== undefined || value.email !== undefined || value.phone !== undefined,
+    {
+      message: 'A participant needs an account, an email address or a phone number.',
+      path: ['email'],
+    },
+  );
+export type EventParticipantWrite = z.infer<typeof EventParticipantWriteSchema>;
+
+/**
+ * One host or speaker. A host runs the day and needs an account to do it; a
+ * speaker may be a name on the page.
+ */
+export const EventHostWriteSchema = z
+  .object({
+    userId: IdSchema.optional(),
+    name: z.string().trim().min(1).max(120),
+    role: EventHostRoleSchema,
+  })
+  .strict()
+  .refine((value) => value.role === 'speaker' || value.userId !== undefined, {
+    message: 'A host must be an account; only a speaker may be a name alone.',
+    path: ['userId'],
+  });
+export type EventHostWrite = z.infer<typeof EventHostWriteSchema>;

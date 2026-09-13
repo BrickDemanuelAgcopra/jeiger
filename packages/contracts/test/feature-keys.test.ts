@@ -18,8 +18,10 @@ describe('FEATURE_KEYS', () => {
     expect(new Set(FEATURE_KEYS).size).toBe(FEATURE_KEYS.length);
   });
 
-  it('covers the 53 capabilities named in PDD §6 and feature map §29', () => {
-    expect(FEATURE_KEYS).toHaveLength(53);
+  it('covers the 53 capabilities named in PDD §6 and feature map §29, plus P43’s six event kinds', () => {
+    // P43 · `EVT-1` added `event.create.{standard,network,fundraising,template,
+    // community,elite_only}`; see `EVENT_TYPE_RULES` and ADR-051.
+    expect(FEATURE_KEYS).toHaveLength(59);
   });
 
   it('names the eight keys PDD §6 spells out verbatim', () => {

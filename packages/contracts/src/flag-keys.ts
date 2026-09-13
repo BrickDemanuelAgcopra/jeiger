@@ -125,6 +125,36 @@ const featureMapExampleKeys = [
     source: 'Feature map §37 (named example); §11',
     gates: ['event.hybrid'],
   }),
+  /*
+   * P43 · `EVT-1`: "each type individually flaggable". Four of the kinds P43
+   * adds; the fifth, fundraising, reuses P08's `fundraising` flag below. Seeded
+   * off, as every new capability is (CLAUDE.md, Kubernetes). `EVENT_TYPE_RULES`
+   * in `event.ts` names the same pairing, and a test holds the two in step.
+   */
+  define({
+    key: 'network_events',
+    description: 'Network events: one event run across several groups of a Pro Network.',
+    source: 'PRD EVT-1; feature map §11 ("network/multi-group"), §27',
+    gates: ['event.create.network'],
+  }),
+  define({
+    key: 'event_templates',
+    description: 'Events created from a template.',
+    source: 'PRD EVT-1; feature map §11 ("template-based"), §14 ("Event templates (Pro)")',
+    gates: ['event.create.template'],
+  }),
+  define({
+    key: 'community_events',
+    description: 'Official community events run by the platform’s community team.',
+    source: 'PRD EVT-1; feature map §11 ("community (official)")',
+    gates: ['event.create.community'],
+  }),
+  define({
+    key: 'elite_events',
+    description: 'Elite-only events, open to a recognised audience alone.',
+    source: 'PRD EVT-1; feature map §11 ("Elite-only"), §16',
+    gates: ['event.create.elite_only'],
+  }),
   define({
     key: 'event_reviews',
     description: 'Reviews on events, as distinct from reviews on businesses and products.',
@@ -212,8 +242,11 @@ const sectionGatedKeys = [
     description:
       'Fundraising campaigns on events. Feature map §14 gives the administrator control for this ' +
       'row as, literally, “feature flag, provider integration”.',
-    source: 'Feature map §14; PRD RSVP-5',
-    gates: [],
+    source: 'Feature map §14; PRD RSVP-5; PRD EVT-1 (P43)',
+    // P43 gives it its first gate. A fundraising *event* is the campaign's
+    // host, and a second `fundraising_events` flag beside this one would be two
+    // switches an operator must remember to flip together.
+    gates: ['event.create.fundraising'],
   }),
 ] as const;
 

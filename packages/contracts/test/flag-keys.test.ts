@@ -35,17 +35,20 @@ const P08_FLAG_KEYS = [
   'fundraising',
 ];
 
+/** P43 · `EVT-1` ("each type individually flaggable"). ADR-051. */
+const P43_FLAG_KEYS = ['network_events', 'event_templates', 'community_events', 'elite_events'];
+
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
     const keys = FLAG_KEYS.map((definition) => definition.key);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, and no more', () => {
+  it('is exactly the twenty keys P08 seeds plus P43’s four event kinds, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
-      P08_FLAG_KEYS.toSorted(),
+      [...P08_FLAG_KEYS, ...P43_FLAG_KEYS].toSorted(),
     );
   });
 

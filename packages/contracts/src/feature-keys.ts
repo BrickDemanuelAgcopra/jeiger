@@ -26,6 +26,14 @@ export const FEATURE_KEYS = [
   // Events, cost-share and the RPS game (PDD §6, §8, §9; feature map §11–13)
   'event.create.meetup',
   'event.create.date',
+  // P43 · `EVT-1`. The kinds feature map §11 lists that are not a format, a
+  // price or a recurrence (ADR-051); `EVENT_TYPE_RULES` maps each onto its key.
+  'event.create.standard',
+  'event.create.network',
+  'event.create.fundraising',
+  'event.create.template',
+  'event.create.community',
+  'event.create.elite_only',
   'rps.challenge',
   'gift.send',
   'venue.book',
@@ -131,6 +139,20 @@ export interface FeatureKeyMeta {
 export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.create.meetup': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'event.create.date': { kind: 'boolean', audience: ['consumer'] },
+  /*
+   * P43. The same audience `event.create.meetup` has wherever a consumer can
+   * reasonably run one (an ordinary event, a network event, a fundraiser, one
+   * made from a template), and organizer-only for the two §11 calls official.
+   * An organizer audience alone is not what keeps a community event official:
+   * `EventService` also requires `permission.community.manage`, because
+   * `rbac.ts` forbids role-gating a key a non-business plan can carry.
+   */
+  'event.create.standard': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.create.network': { kind: 'boolean', audience: ['organizer'] },
+  'event.create.fundraising': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.create.template': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.create.community': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  'event.create.elite_only': { kind: 'boolean', audience: ['consumer', 'organizer'] },
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
   'gift.send': { kind: 'boolean', audience: ['consumer'] },
   /*

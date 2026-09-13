@@ -467,7 +467,12 @@ const eventTemplates = [
     description: 'A group you belong to published a new event.',
     source: 'Feature map §32 (Events: "new event"); PRD EVT-1',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    // P43 fires it: publishing a group event with `announce: true` (feature map
+    // §11, "publish announcement"). Copy ships with the trigger, as P42's two
+    // join templates did.
+    variables: ['groupName', 'eventTitle', 'startsAt', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.updated',

@@ -229,6 +229,120 @@ const eventKeys = [
     source: 'PDD §21, §8.5',
     description: 'Request venue availability at event send rather than at confirmation.',
   }),
+  /*
+   * P43 · `EVT-3`, `EVT-5`, `EVT-6`. Feature map §11's Super Admin column:
+   * "Character limits, editor rules, file limits, scheduling limits, max
+   * topics, host permissions, AI config, cancellation rules, restore/archive"
+   * and, on the Theme row, "max products". None of them has a number in any
+   * document; each default below is an ADR-051 working value that says which
+   * way it errs. Two existing rules are reused rather than restated:
+   * `taxonomy.max_topics_per_event` (§11's "max 5") and `event.max_participants`
+   * (PDD §21), and file limits are `media.*`'s per-owner rows.
+   */
+  define({
+    key: 'event.title_max_length',
+    schema: z.int().min(8).max(500),
+    // A hundred and twenty, matching `group.name_max_length`: a title is a
+    // heading on a card, not a description.
+    default: 120,
+    scope: 'brand',
+    source: 'Feature map §11 ("Character limits") — ADR-051 working default',
+    description: 'Longest title an event may carry.',
+  }),
+  define({
+    key: 'event.description_max_length',
+    schema: z.int().min(100).max(100_000),
+    // Ten thousand: twice a group's, because an event page carries the agenda,
+    // directions and "how to find us" in one body.
+    default: 10_000,
+    scope: 'brand',
+    source: 'Feature map §11 ("rich description", "Character limits") — ADR-051 working default',
+    description: 'Longest description an event may carry.',
+  }),
+  define({
+    key: 'event.max_hosts',
+    schema: z.int().min(1).max(100),
+    default: 10,
+    scope: 'brand',
+    source: 'Feature map §11 ("hosts", "host permissions") — ADR-051 working default',
+    description: 'How many hosts one event may name.',
+  }),
+  define({
+    key: 'event.max_speakers',
+    schema: z.int().min(0).max(100),
+    default: 10,
+    scope: 'brand',
+    source: 'Feature map §11 ("speakers") — ADR-051 working default',
+    description: 'How many speakers one event may name.',
+  }),
+  define({
+    key: 'event.min_lead_minutes',
+    schema: z.int().min(0).max(525_600),
+    // Zero: an event may start as soon as it is published. Errs permissive,
+    // because a spontaneous "coffee in ten minutes" is a real use and a lead
+    // time is an operator's decision to add, not a default to discover.
+    default: 0,
+    scope: 'region',
+    source: 'Feature map §11 ("scheduling limits") — ADR-051 working default',
+    description: 'How far in the future an event must start when it is published.',
+  }),
+  define({
+    key: 'event.max_advance_days',
+    schema: z.int().min(1).max(3_650),
+    // A year: far enough for an annual meet-up, short enough that a typo in the
+    // year is caught.
+    default: 365,
+    scope: 'region',
+    source: 'Feature map §11 ("scheduling limits") — ADR-051 working default',
+    description: 'How far ahead an event may be scheduled.',
+  }),
+  define({
+    key: 'event.max_duration_minutes',
+    schema: z.int().min(15).max(525_600),
+    // A week: covers a festival or a retreat; anything longer is a series,
+    // which is P49's recurrence.
+    default: 10_080,
+    scope: 'brand',
+    source: 'Feature map §11 ("duration", "scheduling limits") — ADR-051 working default',
+    description: 'Longest duration a single event may have.',
+  }),
+  define({
+    key: 'event.max_theme_products',
+    schema: z.int().min(1).max(100),
+    // Ten. `EVT-5` says "admin max" and gives none; ten is enough for a tasting
+    // menu and few enough that the invitation email stays a readable page.
+    default: 10,
+    scope: 'brand',
+    source:
+      'PRD EVT-5 ("+ to add more (admin max)"); feature map §11 ("Theme rules, max products") — ADR-051 working default',
+    description: 'How many products one event may carry as its Theme.',
+  }),
+  define({
+    key: 'event.cancel_cutoff_minutes',
+    schema: z.int().min(0).max(525_600),
+    // Zero: an organizer may cancel right up to the start. After the start the
+    // event has happened, and cancelling it would rewrite history for everyone
+    // who went; that part is not configurable.
+    default: 0,
+    scope: 'region',
+    source: 'Feature map §11 ("cancellation rules") — ADR-051 working default',
+    description: 'How many minutes before its start an event stops being cancellable.',
+  }),
+  define({
+    key: 'event.participant_invites_per_day',
+    schema: z.int().min(1).max(100_000),
+    /*
+     * Two hundred per organizer per day: four full events at PDD §21's
+     * `event.max_participants` of 50. It exists for `EVT-6`'s "invite
+     * anti-spam", and it is enforced on top of the `invitation` throttle bucket,
+     * which bounds requests rather than people added.
+     */
+    default: 200,
+    scope: 'region',
+    source:
+      'PRD EVT-6 ("anti-spam"); feature map §11 ("invite anti-spam") — ADR-051 working default',
+    description: 'How many participants one organizer may add across all events in a day.',
+  }),
 ] as const;
 
 const costShareKeys = [

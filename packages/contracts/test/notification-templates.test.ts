@@ -122,6 +122,9 @@ describe('placeholder and transactional flags', () => {
       'reviews_content.reply',
       'reviews_content.collection_invite',
       'business.submission_verify',
+      // Catalogue order, not prompt order: P43's `events.new_event` is declared
+      // before P42's two join templates.
+      'events.new_event',
       'events.join_request',
       'events.join_approved',
     ]);
