@@ -91,6 +91,8 @@ import { CaptchaService } from './captcha/captcha.service.js';
 import { AuthResponseFactory } from './auth-response.factory.js';
 import { AuthenticationService } from './authentication.service.js';
 import { BlindIndex } from './crypto/blind-index.js';
+import { CONTACT_VAULT } from './crypto/contact-vault.port.js';
+import { ContactVaultService } from './crypto/contact-vault.service.js';
 import { KeyMaterial } from './crypto/key-material.js';
 import { PasswordHasher } from './crypto/password-hasher.js';
 import { PiiCipher } from './crypto/pii-cipher.js';
@@ -207,6 +209,10 @@ export class IdentityModule {
         KeyMaterial,
         PiiCipher,
         BlindIndex,
+        // P43 · `EVT-6`. The one exported way to encrypt a contact outside this
+        // module, closed over its columns. `PiiCipher` stays unexported.
+        ContactVaultService,
+        { provide: CONTACT_VAULT, useExisting: ContactVaultService },
         RequestFingerprint,
         PasswordHasher,
         AccessTokenService,
@@ -291,7 +297,7 @@ export class IdentityModule {
 
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [IdentityService, CaptchaService],
+      exports: [IdentityService, CaptchaService, CONTACT_VAULT],
     };
   }
 }

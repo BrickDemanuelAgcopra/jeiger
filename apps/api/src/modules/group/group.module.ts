@@ -19,19 +19,19 @@
  *
  * Filling them in is most of what this module does that is not a route.
  *
- * ## Plain `@Module`, not `forRoot`, and not `@Global()`
+ * ## Not `forRoot`, and `@Global()` for one port
  *
  * **No `forRoot`** because there is no background work to split between
  * `api-core` and `api-worker`: no queue, no processor, no scheduler. The
  * approval queue is a `status` column read on demand, not a job. A `forRoot`
  * whose options object had no members would be ceremony.
  *
- * **Not `@Global()`** because nothing injects anything from here. Every arrow
- * points *outward* — this module registers into other modules' registries and
- * consumes their ports — which is the direction that needs no import line at
- * all. `EventModule`, `FeedModule` and P43's event engine will want a
- * `GroupService` eventually; the export list is where that will go, and it is
- * empty until somebody actually asks.
+ * **`@Global()` since P43**, and for one export: `GROUP_EVENTS`. Until then
+ * nothing injected anything from here and every arrow pointed outward. P43's
+ * event engine is the first caller, and `@Global()` rather than `EventModule`
+ * importing this one for the reason every exported port in the graph gives —
+ * `SearchModule`, `ContentModule`, `ProfileModule` — an import line that
+ * expresses nothing, repeated in every composition root that holds both.
  *
  * ## What it reaches for, and how
  *
@@ -79,7 +79,7 @@
  *   consumer was absent is one nothing ever applies.
  */
 
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdminGroupsController } from './admin-groups.controller.js';
@@ -89,6 +89,8 @@ import { GroupDuplicateService } from './approval/group-duplicate.service.js';
 import { GroupQueueContributor } from './approval/group-queue.contributor.js';
 import { GroupDataRightsContributor } from './group-data-rights.contributor.js';
 import { GroupEvents } from './group.events.js';
+import { GROUP_EVENTS } from './group-events.port.js';
+import { GroupEventsProvider } from './group-events.provider.js';
 import { GroupListingController } from './group-listing.controller.js';
 import { GroupMembersController } from './group-members.controller.js';
 import { GroupOrganizersController } from './group-organizers.controller.js';
@@ -104,6 +106,7 @@ import { GroupMembershipService } from './membership/group-membership.service.js
 import { GroupSearchContributor } from './search/group-search.contributor.js';
 import { GroupEnforcementListener } from './trust/group-enforcement.listener.js';
 
+@Global()
 @Module({
   imports: [TypeOrmModule.forFeature([GroupRow, GroupQuestionRow, GroupMemberRow])],
   controllers: [
@@ -136,12 +139,16 @@ import { GroupEnforcementListener } from './trust/group-enforcement.listener.js'
     GroupDataRightsContributor,
     GroupQueueContributor,
     GroupEnforcementListener,
+    // P43. The port `modules/event` depends on.
+    GroupEventsProvider,
+    { provide: GROUP_EVENTS, useExisting: GroupEventsProvider },
   ],
   /*
-   * Nothing yet, and that is not an omission. P43's event engine needs "does
-   * this group exist and may this person publish an event in it", which is a
-   * `GroupService` question — it goes here when there is a caller, not before.
+   * P43's one. `modules/event` asks what state a group is in and who belongs to
+   * it, and nothing else; see `group-events.port.ts`. Exported as a token, not
+   * as `GroupService`, which would hand the event engine every write this
+   * module can make.
    */
-  exports: [],
+  exports: [GROUP_EVENTS],
 })
 export class GroupModule {}

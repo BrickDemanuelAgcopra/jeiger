@@ -59,7 +59,16 @@ export type PiiField =
    * account's address yet: a ciphertext written here must not be readable as —
    * or writable into — the column that decides who can reset the password.
    */
-  | 'user_tokens.payload';
+  | 'user_tokens.payload'
+  /**
+   * P43, `EVT-6`. An event participant's contact details: somebody the
+   * organizer typed in, who may have no account at all. Sealed through
+   * `CONTACT_VAULT` rather than by `modules/event` holding this class, and each
+   * has its own AAD so an invitee's address can never be read back out of — or
+   * written into — `users.email`.
+   */
+  | 'event_participants.email'
+  | 'event_participants.phone';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

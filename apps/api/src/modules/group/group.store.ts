@@ -354,6 +354,21 @@ export class GroupStore {
     return (await repository.findOne({ where: { id } })) ?? undefined;
   }
 
+  /**
+   * Every active member of one group, for `GROUP_EVENTS`' announcement.
+   *
+   * Ids only: the notification engine resolves each recipient's addresses and
+   * preferences itself, and a list of names here would be a roster leaving the
+   * module for no reason.
+   */
+  async activeMemberIds(groupId: string, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager).query<{ user_id: string }[]>(
+      `SELECT user_id FROM group_members WHERE group_id = $1 AND status = 'active'`,
+      [groupId],
+    );
+    return rows.map((row) => row.user_id);
+  }
+
   /** Every group this account is an active member of. Batched for the presenter. */
   async activeMembershipGroupIds(userId: string, manager?: EntityManager): Promise<string[]> {
     const rows = await this.manager(manager).query<{ group_id: string }[]>(
