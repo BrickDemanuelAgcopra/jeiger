@@ -83,6 +83,7 @@ const chartFiles = [
   'templates/pdb.yaml',
   'templates/scaledobject.yaml',
   'templates/service.yaml',
+  'templates/seed-job.yaml',
   'templates/serviceaccount.yaml',
   'templates/store-ca-job.yaml',
   'templates/tests/readiness.yaml',
@@ -312,6 +313,11 @@ describe('helm chart — the migration hook', () => {
       .map(([name]) => name)
       .toSorted();
 
+    // `_helpers.tpl` twice — `jeiger.migrationEnv` and, since P41, the seed
+    // hook's `jeiger.seedEnv`, which needs the same escape hatch for the same
+    // reason. The two Jobs reference the helpers rather than the variable, which
+    // is why `seed-job.yaml` is not in this list: the sweep is over literal
+    // occurrences, and the helpers are where the value is decided.
     expect(carriers).toEqual(['templates/_helpers.tpl', 'templates/migrations-job.yaml']);
   });
 
@@ -330,6 +336,84 @@ describe('helm chart — the migration hook', () => {
       const entry = /(dist\/\S+\.js)/u.exec(script ?? '')?.[1];
       expect(entry, `${name} does not run a dist entry point`).toBeDefined();
       expect(job, `the migration hook does not run ${name} (${entry})`).toContain(entry);
+    }
+  });
+});
+
+describe('helm chart — the staging seed hook (P41 · TASK-041a)', () => {
+  const seedJob = chartFiles.find(([name]) => name === 'templates/seed-job.yaml')?.[1] ?? '';
+
+  it('is the only place STAGING_SEED_ALLOW is set', () => {
+    // `staging-seed.guard.ts` has two independent refusals and this is the
+    // second. A values file is one `--set` away from being wrong, so the
+    // variable that says "yes, really" must belong to exactly one workload.
+    // `name: STAGING_SEED_ALLOW` rather than a bare substring: three files
+    // *mention* it in a comment explaining why they do not set it, and a sweep
+    // that counted those would have to grow an exception list — which is how a
+    // sweep stops meaning anything.
+    const carriers = chartFiles
+      .filter(([, text]) => text.includes('name: STAGING_SEED_ALLOW'))
+      .map(([name]) => name)
+      .toSorted();
+
+    // Only `jeiger.seedEnv` sets it, and only `seed-job.yaml` uses that helper
+    // — which the next assertion pins, so the pair is a real "nowhere else".
+    expect(carriers).toEqual(['templates/_helpers.tpl']);
+    const users = chartFiles
+      .filter(([, text]) => text.includes('jeiger.seedEnv'))
+      .map(([name]) => name)
+      .toSorted();
+    expect(users).toEqual(['templates/_helpers.tpl', 'templates/seed-job.yaml']);
+  });
+
+  it('runs the two seed entry points that exist in apps/api', () => {
+    const scripts = JSON.parse(
+      readFileSync(resolve(repoRoot, 'apps/api/package.json'), 'utf8'),
+    ) as { scripts: Record<string, string> };
+
+    for (const name of ['db:seed', 'db:seed:staging']) {
+      const script = scripts.scripts[name];
+      expect(script, `apps/api has no ${name} script`).toBeDefined();
+      const entry = /(dist\/\S+\.js)/u.exec(script ?? '')?.[1];
+      expect(entry, `${name} does not run a dist entry point`).toBeDefined();
+      expect(seedJob, `the seed hook does not run ${name} (${entry})`).toContain(entry);
+    }
+  });
+
+  it('is off by default and in production, and on only in staging', () => {
+    // The chart default is off, so a values file that forgets to say either way
+    // gets the safe answer. `values-prod.yaml` says it out loud anyway, because
+    // "the default happened to be right" is not a control anybody can audit.
+    const read = (file: string): string => readFileSync(resolve(chartDir, file), 'utf8');
+    expect(read('values.yaml')).toMatch(/^seed:\n  enabled: false$/mu);
+    expect(read('values-prod.yaml')).toMatch(/^seed:\n  enabled: false$/mu);
+    expect(read('values-staging.yaml')).toMatch(/^seed:\n  enabled: true$/mu);
+  });
+
+  it('renders nothing at all when it is off', () => {
+    // `{{- if .Values.seed.enabled }}` wraps the whole file, so an environment
+    // with the hook off has no Job, no ServiceAccount and — the one that
+    // matters — no reference to a Secret that does not exist there.
+    const prod = readFileSync(resolve(chartDir, 'snapshots/prod.yaml'), 'utf8');
+    expect(prod).not.toContain('jeiger-seed');
+    expect(prod).not.toContain('STAGING_SEED_SECRET');
+
+    const staging = readFileSync(resolve(chartDir, 'snapshots/staging.yaml'), 'utf8');
+    expect(staging).toContain('name: jeiger-seed');
+    expect(staging).toContain('STAGING_SEED_SECRET');
+  });
+
+  it('is a post-install hook, not a gate', () => {
+    // Deliberate: a release whose reference data is a minute late is a release.
+    // A `pre-install` seeder would block a deploy on a fixture.
+    const annotations = [...seedJob.matchAll(/^\s*helm\.sh\/hook: (.+)$/gmu)].map(
+      ([, value]) => value,
+    );
+    expect(annotations.length).toBeGreaterThan(0);
+    for (const value of annotations) {
+      expect(value, 'a seed hook resource that gates the rollout').toBe(
+        'post-install,post-upgrade',
+      );
     }
   });
 });

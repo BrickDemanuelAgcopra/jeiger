@@ -28,6 +28,7 @@ import { Module } from '@nestjs/common';
 import { WorkerEnvModule } from './env/worker-env.module.js';
 import { CassandraModule } from './infra/cassandra/cassandra.module.js';
 import { DataRightsModule } from './infra/data-rights/data-rights.module.js';
+import { StagingSeedModule } from './infra/staging-seed/staging-seed.module.js';
 import { DatabaseModule } from './infra/database/database.module.js';
 import { EventBusModule } from './infra/event-bus/event-bus.module.js';
 import { QueueModule } from './infra/queue/queue.module.js';
@@ -55,6 +56,12 @@ import { NotificationModule } from './modules/notification/notification.module.j
     // the registry — including this one, which never runs an erasure. Leaving it
     // out is not a missing capability, it is a container that will not start.
     DataRightsModule,
+    // P41 · TASK-041a, and the same sentence one line up: `ConfigModule`
+    // registers two `StagingSeedRegistry` contributors in their own
+    // `onModuleInit`, so every process that instantiates it needs the registry —
+    // including this one, which never seeds anything. `composition-roots.test.ts`
+    // is what caught the omission, which is exactly what that test is for.
+    StagingSeedModule,
     // `ConfigStore` — the worker reads `notification.*`, `site.name` and the
     // provider order through it — and `AuditService`, which nothing here writes
     // but which comes with the module.

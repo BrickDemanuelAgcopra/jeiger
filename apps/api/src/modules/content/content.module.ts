@@ -137,6 +137,7 @@ import { TranscodeService } from './media/transcode/transcode.service.js';
 import { VIDEO_PROBE, VIDEO_TRANSCODER } from './media/transcode/transcode.tokens.js';
 import { FfprobeVideoProbe } from './media/transcode/video.probe.js';
 import { FfmpegVideoTranscoder } from './media/transcode/video.transcoder.js';
+import { MediaStagingSeedContributor } from './media/staging-seed.contributor.js';
 
 /** The classes only `api-worker` instantiates. */
 const PROCESSORS: Provider[] = [MediaProcessor];
@@ -219,6 +220,9 @@ export class ContentModule {
         // that is absent from a composition root is a module whose rows survive
         // an erasure, silently — see `api-worker.module.ts`.
         MediaDataRightsContributor,
+        // P41 · TASK-041a. The `media` rows the staging product fixture points at.
+        // Here rather than in `business`, because `media` is this module's table.
+        MediaStagingSeedContributor,
         { provide: MODERATION_PIPELINE, useClass: RulesOnlyModerationPass },
         // The pipeline asks one question of the store and gets one answer, so
         // it cannot end up deciding from an uploader's history.

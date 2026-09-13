@@ -47,6 +47,21 @@ hosts:
   # The name is set so that when one exists, nothing has to be re-sealed.
   cdn: cdn.staging.jeiger.app
 
+# The post-deploy seed hook — P41 · TASK-041a, PDD §19 step 1.
+#
+# On here and nowhere else. It writes the staging fixture PDD §19 step 1 needs —
+# a pilot region, a browsable catalogue, an entitlement matrix that is not empty,
+# and one account per catalogued role, including the Super Admin that no sequence
+# of HTTP requests can create and the two `SMOKE_*` accounts the deploy gate signs
+# in as (PRD §12 question 204).
+#
+# It needs one SealedSecret, `jeiger-staging-seed`, holding `STAGING_SEED_SECRET`
+# — every account's password is derived from it, so the same value on every run
+# reproduces the same credentials. `infra/helm/jeiger/docs/SECRETS.md` has the
+# recipe.
+seed:
+  enabled: true
+
 deployables:
   api-core:
     replicas: 1

@@ -86,6 +86,7 @@ import { EntitlementSupportContributor } from './support/entitlement-support.con
 import { QuotaProcessor } from './quota/quota.processor.js';
 import { QuotaScheduler } from './quota/quota.scheduler.js';
 import { QuotaService } from './quota/quota.service.js';
+import { EntitlementStagingSeedContributor } from './staging-seed.contributor.js';
 
 /** The queue this module drains, and therefore what `api-worker` registers. */
 export const ENTITLEMENT_QUEUE_NAMES = ['quota'] as const;
@@ -160,6 +161,14 @@ export class EntitlementModule {
          * module that owns both, through `SupportConsoleRegistry`.
          */
         EntitlementSupportContributor,
+        /*
+         * P41 · TASK-041a. `entitlements` ships empty, so on a fresh database every
+         * gated capability denies with reason `plan` — correct in production and
+         * unusable in staging. A `StagingSeedRegistry` contributor rather than a
+         * line in `plan-defaults.ts`, because a matrix cell in production is an
+         * administrator decision and a deploy must never restate one.
+         */
+        EntitlementStagingSeedContributor,
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [

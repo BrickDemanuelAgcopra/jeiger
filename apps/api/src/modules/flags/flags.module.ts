@@ -25,6 +25,7 @@ import { IsFlagKeyConstraint, IsFlagTargetingConstraint } from './dto/flags.dto.
 import { FeatureFlag } from './entities/feature-flag.entity.js';
 import { FlagsController } from './flags.controller.js';
 import { FlagsService } from './flags.service.js';
+import { FlagsStagingSeedContributor } from './staging-seed.contributor.js';
 
 @Global()
 @Module({
@@ -36,6 +37,9 @@ import { FlagsService } from './flags.service.js';
     // as in `ConfigModule`.
     IsFlagKeyConstraint,
     IsFlagTargetingConstraint,
+    // PDD §19 step 1's flag states, as a `StagingSeedRegistry` contributor
+    // (P41 · TASK-041a).
+    FlagsStagingSeedContributor,
   ],
   exports: [FlagsService],
 })

@@ -151,6 +151,7 @@ import { ProductStore } from './products/product.store.js';
 import { ProductsController } from './products/products.controller.js';
 import { VenueService } from './venue/venue.service.js';
 import { VerificationService } from './verification/verification.service.js';
+import { BusinessStagingSeedContributor } from './staging-seed.contributor.js';
 
 /** The one queue this module drains, and only in `api-worker`. */
 const PRODUCT_QUEUES = ['product-stats'] as const;
@@ -254,6 +255,9 @@ export class BusinessModule {
         // `onModuleInit`.
         BusinessMediaOwnerContributor,
         BusinessDataRightsContributor,
+        // P41 · TASK-041a. The two staging listings and their product catalogue,
+        // as a `StagingSeedRegistry` contributor.
+        BusinessStagingSeedContributor,
         ProductMediaOwnerContributor,
         ProductDataRightsContributor,
         /*

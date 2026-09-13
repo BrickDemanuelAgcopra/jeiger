@@ -62,6 +62,7 @@ import { TaxonomyController } from './taxonomy.controller.js';
 import { TaxonomyEvents } from './taxonomy.events.js';
 import { AdminTopicsController } from './topics/admin-topics.controller.js';
 import { TopicService } from './topics/topic.service.js';
+import { TaxonomyStagingSeedContributor } from './staging-seed.contributor.js';
 
 @Global()
 @Module({
@@ -100,6 +101,9 @@ import { TopicService } from './topics/topic.service.js';
     // module.
     CategoryEligibilityHook,
     TaxonomyEvents,
+    // Registers itself into `StagingSeedRegistry` — the same contributor pattern,
+    // so `db:seed:staging` never learns this module's tables (P41 · TASK-041a).
+    TaxonomyStagingSeedContributor,
   ],
   exports: [CategoryService, TopicService, AttributeService, CatalogService],
 })

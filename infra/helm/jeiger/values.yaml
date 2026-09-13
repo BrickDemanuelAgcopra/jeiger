@@ -158,6 +158,25 @@ platform:
     defaultModel: claude-opus-5
   maps:
     provider: google
+  # The mobile app this origin is associated with, for the two `.well-known`
+  # documents `apps/web` serves (PDD §12 universal links, CLAUDE.md Mobile).
+  #
+  # BLANK EVERYWHERE, and blank is a coherent state: both routes answer 200 with
+  # an empty document, so no association exists. What is NOT coherent is a wrong
+  # value — iOS and Android decline the association silently and every deep link
+  # opens the browser with no error anywhere — which is why `smoke.sh` checks the
+  # shape of both documents rather than only that the route answers, and why
+  # these are filled in from the store listings rather than guessed.
+  #
+  # `certFingerprints` is the SHA-256 of the PUBLIC signing certificate. It is
+  # published by definition — that is the whole mechanism — so it belongs in a
+  # ConfigMap and not in a Secret. Comma-separated, because an app signed by
+  # Play App Signing has both an upload and a Play-managed certificate and both
+  # must be listed during a migration.
+  mobile:
+    appleAppId: ''
+    androidPackageName: ''
+    androidCertFingerprints: ''
   game:
     # PDD §9.2: `allowReconnection(client, 300s)`.
     reconnectSeconds: '300'
@@ -225,6 +244,51 @@ migrations:
   # A failed hook must not be garbage-collected before anyone reads its logs.
   # `before-hook-creation` keeps the last attempt until the next release.
   activeDeadlineSeconds: 1800
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+
+# The post-deploy seed hook — P41 · TASK-041a, PDD §19 step 1.
+#
+# ## Why post-install rather than pre-install
+#
+# It is the migration hook's sibling on the other side of the rollout, and the
+# ordering is not arbitrary. `db:seed` reads the `config` table its own
+# migration created and `db:seed:staging` builds the whole `AppModule` graph —
+# both need the schema the migration hook applies, and neither needs to gate the
+# rollout: a release whose reference data is a minute late is a release; a
+# release whose schema is missing is a crash loop. And a pre-install hook that
+# failed would block a deploy for a seeder, which is the wrong trade.
+#
+# ## `enabled` is FALSE here and true only in `values-staging.yaml`
+#
+# `db:seed:staging` creates thirty-four accounts whose passwords are derivable
+# from one secret and grants one of them every internal permission. The script
+# refuses `NODE_ENV=production` with no override and demands `STAGING_SEED_ALLOW`
+# on top, so this switch is the third of three controls rather than the only one
+# — deliberately, because a values file is one `--set` away from being wrong.
+seed:
+  enabled: false
+  # `api-core`'s image and configuration, for the reason the migration job gives:
+  # the relational writes must run as the schema owner, `jeiger_api`.
+  deployable: api-core
+  # The Secret holding `STAGING_SEED_SECRET`. A SealedSecret an operator creates
+  # once per environment; `docs/SECRETS.md` has the recipe. Rotating it rotates
+  # every account's password — including the deploy gate's `SMOKE_*` — so it is
+  # rotated deliberately and not on a schedule.
+  secretName: jeiger-staging-seed
+  # One attempt. A seed that failed is a seed somebody has to read the log of,
+  # and every contributor is idempotent, so a retry adds a second confusing log
+  # rather than a recovery.
+  backoffLimit: 1
+  # Thirty-four Argon2id hashes at the shipped parameters, plus a full module
+  # graph boot, against a cold database. Ten minutes is generous; the observed
+  # local run is under two seconds for the hashes and about six for the boot.
+  activeDeadlineSeconds: 900
   resources:
     requests:
       cpu: 100m
@@ -840,7 +904,13 @@ deployables:
       cpuUtilization: 70
     queues: []
     configKeys:
+      # The mobile app-link association. Only this surface serves the two
+      # `.well-known` documents — PDD §12's universal links are on the consumer
+      # origin — so only this surface declares them (`consumerEnvSchema`).
+      - ANDROID_CERT_FINGERPRINTS
+      - ANDROID_PACKAGE_NAME
       - API_INTERNAL_URL
+      - APPLE_APP_ID
       - NEXT_PUBLIC_API_URL
       - NEXT_PUBLIC_CDN_URL
       - NEXT_PUBLIC_COLYSEUS_URL

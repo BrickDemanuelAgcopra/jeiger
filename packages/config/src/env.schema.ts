@@ -537,6 +537,58 @@ export const webEnvSchema = z.object({
 });
 
 /**
+ * `web-consumer`: the shared web schema plus the mobile app-link association.
+ *
+ * ## What these three values are for
+ *
+ * `apps/web/src/app/.well-known/apple-app-site-association/route.ts` and its
+ * `assetlinks.json` sibling read them, and they are served only from the
+ * **consumer** origin — PDD §12's universal links are `https://jeiger.app/…`,
+ * not `business.` or `admin.`. So they belong here rather than in
+ * `webEnvSchema`, exactly as `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` belongs to
+ * the business surface: "an unused-but-required value is how a wrong one
+ * survives to production unnoticed".
+ *
+ * ## All three optional, and why that is not a loophole
+ *
+ * A deployment with no published mobile app is coherent, and both routes already
+ * answer `200` with an empty document when these are unset — the association
+ * simply does not exist, which is the truth. Making them required would mean a
+ * developer running `apps/web` had to invent an Apple team id.
+ *
+ * They are **not** `NEXT_PUBLIC_`: both documents are produced by a Route
+ * Handler on the server, and a team id in the client bundle would be a value
+ * shipped to every visitor for no reason.
+ *
+ * What none of this prevents is the failure worth knowing about: a **wrong**
+ * fingerprint or app id makes iOS and Android decline the association silently,
+ * with every link opening the browser and no error anywhere. That is why
+ * `infra/release/smoke.sh` checks the shape of both documents on every release
+ * rather than only that the route answers.
+ */
+export const consumerEnvSchema = webEnvSchema.extend({
+  APPLE_APP_ID: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('`<teamID>.<bundleID>` — the iOS app this origin is associated with.'),
+  ANDROID_PACKAGE_NAME: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('The Android application id, e.g. `app.jeiger`.'),
+  ANDROID_CERT_FINGERPRINTS: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Comma-separated SHA-256 fingerprints of the signing certificate(s). Public by ' +
+        'definition; both the upload and the Play-managed certificate are listed during a ' +
+        'Play App Signing migration.',
+    ),
+});
+
+/**
  * `web-business`: the consumer app's schema plus the Stripe publishable key.
  *
  * ## Why it is not in `nextPublicEnv`
@@ -627,7 +679,7 @@ export const ENV_SCHEMAS = {
   'notification-worker': workerEnvSchema,
   indexer: indexerEnvSchema,
   colyseus: gameEnvSchema,
-  'web-consumer': webEnvSchema,
+  'web-consumer': consumerEnvSchema,
   'web-business': businessEnvSchema,
   'web-admin': adminEnvSchema,
   mobile: mobileEnvSchema,
@@ -641,6 +693,7 @@ export type ApiWorkerEnv = z.infer<typeof apiWorkerEnvSchema>;
 export type IndexerEnv = z.infer<typeof indexerEnvSchema>;
 export type GameEnv = z.infer<typeof gameEnvSchema>;
 export type WebEnv = z.infer<typeof webEnvSchema>;
+export type ConsumerEnv = z.infer<typeof consumerEnvSchema>;
 export type BusinessEnv = z.infer<typeof businessEnvSchema>;
 export type AdminEnv = z.infer<typeof adminEnvSchema>;
 export type MobileEnv = z.infer<typeof mobileEnvSchema>;

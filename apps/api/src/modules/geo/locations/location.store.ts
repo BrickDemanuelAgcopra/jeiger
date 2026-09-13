@@ -165,6 +165,28 @@ export class LocationStore {
     return row === undefined ? undefined : toLocation(row);
   }
 
+  /**
+   * A node by the external identifier it was imported or seeded under.
+   *
+   * `external_ref` is the import's idempotency key (see `upsertImported`), and
+   * `upsertImported` answers with a count rather than with rows — which is
+   * right for a batch of twenty-five thousand cities and useless to a caller
+   * that needs the surrogate key of the three it just wrote. P41's staging seed
+   * is that caller: it publishes the pilot region's ids for the business
+   * fixture to hang off.
+   */
+  async findByExternalRef(
+    externalRef: string,
+    manager: EntityManager = this.reader,
+  ): Promise<Location | undefined> {
+    const rows: LocationSqlRow[] = await manager.query(
+      `SELECT ${COLUMNS} FROM locations WHERE external_ref = $1`,
+      [externalRef],
+    );
+    const row = rows.at(0);
+    return row === undefined ? undefined : toLocation(row);
+  }
+
   async list(
     filter: LocationFilter,
     manager: EntityManager = this.reader,

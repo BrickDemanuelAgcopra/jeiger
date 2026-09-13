@@ -54,6 +54,8 @@ import { UserRole } from './rbac/entities/user-role.entity.js';
 import { RbacDataRightsContributor } from './rbac/rbac-data-rights.contributor.js';
 import { RbacService } from './rbac/rbac.service.js';
 import { RolesGuard } from './rbac/roles.guard.js';
+import { ConfigStagingSeedContributor } from './staging-seed.contributor.js';
+import { RbacStagingSeedContributor } from './rbac/staging-seed.contributor.js';
 
 @Global()
 @Module({
@@ -102,6 +104,11 @@ import { RolesGuard } from './rbac/roles.guard.js';
     IsConfigKeyConstraint,
     IsConfigScopeConstraint,
     IsRoleKeyConstraint,
+    // The two `StagingSeedRegistry` contributors this module owns: the staging
+    // config rows, and the role grants that bootstrap the first Super Admin
+    // (P41 · TASK-041a).
+    ConfigStagingSeedContributor,
+    RbacStagingSeedContributor,
   ],
   exports: [ConfigStore, AuditService, RbacService],
 })

@@ -252,6 +252,18 @@ AI_PROVIDER: {{ $root.Values.platform.ai.provider | quote }}
 AI_DEFAULT_MODEL: {{ $root.Values.platform.ai.defaultModel | quote }}
 MAPS_PROVIDER: {{ $root.Values.platform.maps.provider | quote }}
 
+{{/*
+The two `.well-known` documents' contents, for `web-consumer` only.
+
+Not `NEXT_PUBLIC_*`: both are produced by a Route Handler on the server, so a
+team id in the client bundle would be published to every visitor for nothing.
+Empty is a coherent value — the routes answer 200 with an empty document, which
+is the truth when no app is associated.
+*/}}
+APPLE_APP_ID: {{ $root.Values.platform.mobile.appleAppId | quote }}
+ANDROID_PACKAGE_NAME: {{ $root.Values.platform.mobile.androidPackageName | quote }}
+ANDROID_CERT_FINGERPRINTS: {{ $root.Values.platform.mobile.androidCertFingerprints | quote }}
+
 COLYSEUS_URL: {{ printf "ws://%s:%s" (include "jeiger.appHost" (dict "root" $root "service" "colyseus")) (index $root.Values.deployables "colyseus" "port" | toString) | quote }}
 COLYSEUS_RECONNECT_SECONDS: {{ $root.Values.platform.game.reconnectSeconds | quote }}
 COLYSEUS_MONITOR_ENABLED: {{ $root.Values.platform.game.monitorEnabled | quote }}
@@ -453,6 +465,51 @@ minutes.
   value: "true"
 - name: OTEL_SERVICE_NAME
   value: jeiger-migrate
+{{- end -}}
+
+{{/* ------------------------------------------------------------------ */}}
+{{/* The staging seed hook's own environment                              */}}
+{{/* ------------------------------------------------------------------ */}}
+
+{{/*
+The seed hook's overrides (P41 · TASK-041a).
+
+`ALLOW_REMOTE_MIGRATIONS` for the same reason the migration job sets it: the
+shared `standalone-data-source.ts` guard refuses a non-local host, and in-cluster
+the host is correctly not local.
+
+`STAGING_SEED_ALLOW` is the second of `staging-seed.guard.ts`'s two independent
+refusals, and this is the **only** place in the chart that sets it —
+`observability.test.ts`-style, `helm-chart.test.ts` asserts that, because a
+values file is one `--set` away from being wrong and the guard is worth more than
+a convention.
+
+`STAGING_SEED_SECRET` is a `secretKeyRef` on a Secret that exists only in
+staging. `optional: false` on purpose: a seed that ran with no secret would fail
+inside the script anyway, and a pod that will not start says so in
+`kubectl describe` rather than in a log somebody has to go and read.
+
+`STAGING_SEED_WEB_BASE_URL` is derived from the same `jeiger.host` helper the
+consumer Ingress uses, so it cannot name a host this environment does not serve.
+Without it the seed leaves `notification.web_base_url` at its shipped
+`https://jeiger.app` — which is production, and every link staging sends would
+point there.
+*/}}
+{{- define "jeiger.seedEnv" -}}
+{{- $root := .root -}}
+- name: ALLOW_REMOTE_MIGRATIONS
+  value: "true"
+- name: STAGING_SEED_ALLOW
+  value: "true"
+- name: STAGING_SEED_WEB_BASE_URL
+  value: {{ printf "https://%s" (include "jeiger.host" (dict "root" $root "key" "consumer")) | quote }}
+- name: OTEL_SERVICE_NAME
+  value: jeiger-seed
+- name: STAGING_SEED_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ $root.Values.seed.secretName | quote }}
+      key: STAGING_SEED_SECRET
 {{- end -}}
 
 {{/*

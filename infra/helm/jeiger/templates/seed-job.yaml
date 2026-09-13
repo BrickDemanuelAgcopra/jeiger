@@ -1,0 +1,163 @@
+{{/*
+The post-deploy seed job — P41 · TASK-041a, PDD §19 step 1.
+
+`seed.ts`'s own header has claimed since P07 that `db:seed` runs "as a
+post-deploy step in staging". Nothing ran it. This does.
+
+## Two steps, and why they are containers rather than `&&`
+
+The same argument `migrations-job.yaml` makes: containers in a pod start in
+parallel, initContainers do not — they run sequentially and each must succeed
+before the next begins.
+
+  1. `db:seed`         reference data. Catalogues every environment needs, safe
+                       anywhere: the config keys, the RBAC matrix, the fourteen
+                       plans, the notification templates, the attribute families,
+                       the profile fields.
+  2. `db:seed:staging` the staging fixture. A pilot region, a browsable
+                       catalogue, a priced-out entitlement matrix, and one
+                       account per catalogued role.
+
+Step 2 depends on step 1 for all of it — a category cannot link an attribute
+family that is not there, the entitlement matrix needs the plans, and every grant
+needs the roles. `kubectl logs job/jeiger-seed -c seed-reference` is the first and
+`-c seed-staging` the second, so a failure names its own step.
+
+## Post-install rather than pre-install, and therefore NOT a gate
+
+`helm.sh/hook: post-install,post-upgrade` with weight 0, so it runs after the
+Deployments are applied. A release whose reference data lands a minute late is a
+release; one whose schema is missing is a crash loop, which is why the *migration*
+is a pre-install gate and this is not.
+
+The consequence is worth stating: **`--wait` does not wait for this**, and
+`deploy.sh`'s smoke gate may run before the seed finishes on a first install.
+That is the right order anyway — the gate checks that the environment answers,
+and `SMOKE_ALLOW_ANONYMOUS` covers the one install where the accounts do not
+exist yet. From the second release onward they do.
+
+## It is not rendered in production
+
+`values-prod.yaml` sets `seed.enabled: false`, so no Job, no ServiceAccount and
+no reference to `jeiger-staging-seed` exists there at all. The script refuses
+`NODE_ENV=production` independently and demands `STAGING_SEED_ALLOW` on top;
+three controls, because this Job creates a Super Admin whose password is
+derivable from one secret.
+
+## Its ServiceAccount and ConfigMap are hooks too
+
+For the same reason the migration job's are, inverted: Helm deletes hook
+resources by policy rather than by ownership, and a post-install hook that named
+`api-core`'s ConfigMap would work — but would then be deleted or recreated on a
+schedule Helm chooses for hooks rather than for Deployments. Hook copies at
+weight -5 keep the two lifecycles separate, and both render from the same
+`jeiger.configMapData` the real one uses so they cannot drift.
+*/}}
+{{- if .Values.seed.enabled }}
+{{- $name := .Values.seed.deployable }}
+{{- $d := index .Values.deployables $name }}
+{{- if not $d }}
+{{- fail (printf "seed.deployable is %q, which is not a deployable." $name) }}
+{{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jeiger-seed
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: false
+{{- with .Values.global.imagePullSecrets }}
+imagePullSecrets:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jeiger-seed
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  {{- include "jeiger.configMapData" (dict "root" $ "name" $name "d" $d) | trim | nindent 2 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: jeiger-seed
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: jeiger-seed
+    {{- include "jeiger.commonLabels" (dict "root" $) | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    # NOT `hook-succeeded`: the interesting output of this Job is its report —
+    # the per-contributor counts, what it deferred and why, and the account
+    # table. Deleting it on success would throw that away on every release.
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ .Values.seed.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.seed.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jeiger-seed
+        {{- include "jeiger.commonLabels" (dict "root" $) | nindent 8 }}
+        # It reaches PostgreSQL, Redis, Cassandra and OpenSearch (it builds the
+        # whole `AppModule` graph), so it needs the data-client label. It is
+        # emphatically NOT `public`.
+        jeiger.app/data-client: "true"
+    spec:
+      serviceAccountName: jeiger-seed
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      volumes:
+        {{- include "jeiger.volumes" (dict "root" $ "d" $d) | nindent 8 }}
+      initContainers:
+        - name: seed-reference
+          image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["node", "dist/infra/database/scripts/seed.js"]
+          envFrom:
+            {{- include "jeiger.envFrom" (dict "name" "jeiger-seed" "d" $d) | nindent 12 }}
+          env:
+            {{- include "jeiger.seedEnv" (dict "root" $) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.seed.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "jeiger.volumeMounts" (dict "root" $ "d" $d) | nindent 12 }}
+      containers:
+        - name: seed-staging
+          image: {{ include "jeiger.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          command: ["node", "dist/infra/staging-seed/scripts/seed-staging.js"]
+          envFrom:
+            {{- include "jeiger.envFrom" (dict "name" "jeiger-seed" "d" $d) | nindent 12 }}
+          env:
+            {{- include "jeiger.seedEnv" (dict "root" $) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.seed.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "jeiger.volumeMounts" (dict "root" $ "d" $d) | nindent 12 }}
+{{- end }}

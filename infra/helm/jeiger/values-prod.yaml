@@ -52,6 +52,21 @@ hosts:
   consumerExtra:
     - www.jeiger.app
 
+# The staging seed hook — OFF, and this line is the least important of the three
+# controls that keep it off.
+#
+# `db:seed:staging` creates thirty-four accounts whose passwords are all derivable
+# from one secret and grants one of them every internal permission there is.
+# `staging-seed.guard.ts` refuses `NODE_ENV=production` **with no override** and
+# separately demands `STAGING_SEED_ALLOW=true`, which only the seed hook sets.
+# This switch means the Job does not exist here at all; the other two mean it
+# would refuse if it somehow did.
+#
+# Reference data (`db:seed`) is a different thing and production needs it. It is
+# run deliberately rather than by this hook — see `docs/RELEASE.md`.
+seed:
+  enabled: false
+
 deployables:
   api-core:
     replicas: 3

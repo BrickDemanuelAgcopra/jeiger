@@ -16,6 +16,7 @@
     "db:migrate:generate": "node --env-file-if-exists=.env ./node_modules/typeorm/cli.js migration:generate -d dist/infra/database/data-source.cli.js",
     "db:seed": "node --env-file-if-exists=.env dist/infra/database/scripts/seed.js",
     "db:seed:load": "node --env-file-if-exists=.env dist/infra/database/scripts/seed-load-fixture.js",
+    "db:seed:staging": "node --env-file-if-exists=.env dist/infra/staging-seed/scripts/seed-staging.js",
     "search:reindex": "node --env-file-if-exists=.env dist/modules/search/scripts/reindex.js",
     "keys:dev": "node scripts/generate-dev-keys.mjs",
     "env:probe": "node scripts/env-contract-probe.mjs",

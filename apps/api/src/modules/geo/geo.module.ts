@@ -79,6 +79,7 @@ import { GeoFeatureRuleService } from './rules/geo-feature-rule.service.js';
 import { AdminServiceAreasController } from './service-areas/admin-service-areas.controller.js';
 import { BusinessServiceAreasController } from './service-areas/business-service-areas.controller.js';
 import { ServiceAreaService } from './service-areas/service-area.service.js';
+import { GeoStagingSeedContributor } from './staging-seed.contributor.js';
 
 /** The queue this module drains, and therefore what `api-worker` registers. */
 export const GEO_QUEUE_NAMES = ['geo-import'] as const;
@@ -130,6 +131,9 @@ export class GeoModule implements NestModule {
         // `onModuleInit` — the contributor pattern, so `can()` never imports
         // this module.
         GeoFeatureRuleHook,
+        // P41 · TASK-041a. The pilot region, for a staging environment that has not
+        // run the GeoNames import — a `StagingSeedRegistry` contributor.
+        GeoStagingSeedContributor,
         ServiceAreaService,
         LocationImportService,
         LocationImportEnqueuer,

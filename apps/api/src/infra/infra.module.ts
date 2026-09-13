@@ -19,6 +19,13 @@
  * it — depend on `infra` already, which is the same argument `EventBusModule`
  * makes.
  *
+ * `StagingSeedModule` is its sibling and opens nothing either: it holds the
+ * P41 registry of "which module seeds what in staging", for the same reason —
+ * the script that runs the fan-out and every module that contributes to it both
+ * already depend on `infra`. It is present in every deployable and costs a
+ * `Map`, which is the price of the contributors being registered by the same
+ * module graph that serves traffic rather than by a list assembled for the seed.
+ *
  * **Boot does not depend on any store being reachable.** Each service attempts
  * its connection at bootstrap, logs a failure and carries on; `/health/ready`
  * is what keeps traffic away until the stores answer. A pod that crash-loops on
@@ -36,6 +43,7 @@ import { IdempotencyModule } from './idempotency/idempotency.module.js';
 import { OpenSearchModule } from './opensearch/opensearch.module.js';
 import { QueueModule } from './queue/queue.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { StagingSeedModule } from './staging-seed/staging-seed.module.js';
 import { StorageModule } from './storage/storage.module.js';
 
 @Module({
@@ -48,6 +56,7 @@ import { StorageModule } from './storage/storage.module.js';
     QueueModule,
     EventBusModule,
     DataRightsModule,
+    StagingSeedModule,
     IdempotencyModule,
   ],
   exports: [
@@ -59,6 +68,7 @@ import { StorageModule } from './storage/storage.module.js';
     QueueModule,
     EventBusModule,
     DataRightsModule,
+    StagingSeedModule,
   ],
 })
 export class InfraModule {}

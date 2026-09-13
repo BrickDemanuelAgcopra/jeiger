@@ -140,6 +140,7 @@ import { SessionsController } from './sessions.controller.js';
 import { AccessTokenService } from './tokens/access-token.service.js';
 import { SingleUseTokenService } from './tokens/single-use-token.service.js';
 import { UserStore } from './user-store.service.js';
+import { IdentityStagingSeedContributor } from './staging-seed.contributor.js';
 
 /** The two queues this module drains, and therefore what `api-worker` registers. */
 export const IDENTITY_QUEUE_NAMES = ['erasure', 'data-export'] as const;
@@ -200,6 +201,9 @@ export class IdentityModule {
       ],
       providers: [
         MemberSinceContributor,
+        // P41 · TASK-041a. The staging test accounts, including the first Super
+        // Admin — the one grant no sequence of HTTP requests can produce.
+        IdentityStagingSeedContributor,
         KeyMaterial,
         PiiCipher,
         BlindIndex,
