@@ -1,0 +1,339 @@
+/**
+ * The release pipeline, as a set of properties rather than a file
+ * (P39 · TASK-039; PDD §16 CI/CD; ADR-046).
+ *
+ * `workflows.test.ts` already sweeps every workflow for the supply-chain rules
+ * — SHA-pinned actions, a deny-by-default permission block, a timeout on every
+ * job — and `deploy.yml` inherits all of it. What is here is the half those
+ * rules cannot see: the ORDER of the gates, and the properties that make them
+ * gates at all.
+ *
+ * Each assertion below is something somebody could remove in a hurry, with the
+ * pipeline still green and the release still apparently working:
+ *
+ *   · production deploying without staging having deployed first;
+ *   · a release candidate reaching production;
+ *   · a smoke suite that stops being a precondition of anything;
+ *   · a `helm upgrade` written inline in YAML, which nobody can run at 03:00;
+ *   · a long-lived kubeconfig in a secret, "just until OIDC is set up";
+ *   · a web image promoted between environments, which looks like a saving.
+ *
+ * Lives beside `dockerfiles.test.ts` and `workflows.test.ts` for the reason
+ * they give: `apps/api` is the only workspace with a runner that walks the
+ * repository, and a package of its own for three files would be a package
+ * nobody runs.
+ */
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+const read = (relative: string): string => readFileSync(resolve(repoRoot, relative), 'utf8');
+
+const deploy = read('.github/workflows/deploy.yml');
+/**
+ * The same text with every full-line comment removed.
+ *
+ * Both files explain themselves at length, and several of the assertions below
+ * are "this string appears nowhere" — which a sentence in a header describing
+ * why it appears nowhere would otherwise fail.
+ */
+const withoutComments = (source: string): string =>
+  source
+    .split(/\r?\n/u)
+    .filter((line) => !/^\s*#/u.test(line))
+    .join('\n');
+const deployScript = read('infra/release/deploy.sh');
+const smokeScript = read('infra/release/smoke.sh');
+const helpers = read('infra/helm/jeiger/templates/_helpers.tpl');
+
+interface ImageEntry {
+  readonly name: string;
+  readonly perEnvironment: boolean;
+  readonly buildable: boolean;
+}
+const images = JSON.parse(read('infra/docker/images.json')) as ImageEntry[];
+
+/** The body of one top-level job, from its key to the next one. */
+const jobBlock = (workflow: string, name: string): string => {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  expect(start, `deploy.yml declares no job \`${name}\``).toBeGreaterThan(-1);
+  const rest = workflow.slice(start + 1);
+  const next = /\n {2}[a-z][\w-]*:\n/.exec(rest.slice(1));
+  return next ? rest.slice(0, next.index + 1) : rest;
+};
+
+describe('deploy.yml', () => {
+  it('releases on a tag, and can be re-run by hand for a rollback', () => {
+    // The `workflow_dispatch` half is not a convenience: re-deploying a
+    // known-good tag is the rollback that leaves a record, and docs/RELEASE.md
+    // sends people to it.
+    expect(withoutComments(deploy)).toMatch(/^on:\n\s+push:\n\s+tags: \['v\*'\]/mu);
+    expect(deploy).toContain('workflow_dispatch:');
+  });
+
+  it('deploys to staging before production, never the other way round', () => {
+    const prod = jobBlock(deploy, 'deploy-prod');
+    expect(prod).toMatch(/needs: \[[^\]]*deploy-staging[^\]]*\]/u);
+
+    // And the reverse must not be true, or the two would deadlock — or worse,
+    // somebody would "fix" the deadlock by dropping the dependency that makes
+    // the production approval mean anything.
+    const stagingNeeds = /needs: \[([^\]]*)\]/u.exec(jobBlock(deploy, 'deploy-staging'));
+    expect(stagingNeeds?.[1] ?? '').not.toContain('deploy-prod');
+  });
+
+  it('names a GitHub Environment on both deploy jobs', () => {
+    // The environment is where the approval, the reviewers and the tag policy
+    // live (`infra/release/environments.sh`). A job that deploys without
+    // naming one has no approval — and, because of the `sub` claim the cluster
+    // checks, no identity either.
+    expect(jobBlock(deploy, 'deploy-staging')).toMatch(/environment:\s*\n\s*name: staging/u);
+    expect(jobBlock(deploy, 'deploy-prod')).toMatch(/environment:\s*\n\s*name: prod/u);
+  });
+
+  it('keeps a prerelease out of production', () => {
+    // `v0.1.0-rc.1` must not create a production job at all. Enforced in three
+    // places — here, in `release`'s resolve step, and by the cluster — and
+    // this is the one that fails in CI.
+    expect(jobBlock(deploy, 'deploy-prod')).toContain(
+      "needs.release.outputs.prerelease == 'false'",
+    );
+  });
+
+  it('never cancels a deploy in flight', () => {
+    // A `helm upgrade` killed halfway leaves a release in `pending-upgrade`,
+    // which the next run cannot upgrade and a human has to unpick. Queue, do
+    // not cancel — the opposite of what `ci.yml` wants.
+    for (const job of ['deploy-staging', 'deploy-prod']) {
+      expect(jobBlock(deploy, job), `${job} must not cancel in progress`).toMatch(
+        /concurrency:\s*\n\s*group: deploy-\w+\s*\n\s*cancel-in-progress: false/u,
+      );
+    }
+  });
+
+  it('holds no cluster credential, and mints an OIDC token instead', () => {
+    // The whole of ADR-046 §2. A kubeconfig in a secret does not expire,
+    // nothing rotates it, and anybody with write access to the repository can
+    // exfiltrate it by editing a workflow.
+    expect(deploy).not.toMatch(/secrets\.KUBE/u);
+    expect(deploy).not.toMatch(/KUBECONFIG_/u);
+    expect(deploy).not.toMatch(/secrets\.\w*KUBECONFIG/u);
+
+    for (const job of ['deploy-staging', 'deploy-prod']) {
+      expect(jobBlock(deploy, job), `${job} cannot request an OIDC token`).toContain(
+        'id-token: write',
+      );
+    }
+    expect(deploy).toContain('infra/release/kubeconfig.sh');
+  });
+
+  it('publishes an SBOM and a signed provenance attestation with every image', () => {
+    const build = jobBlock(deploy, 'images');
+    expect(build).toContain('push: true');
+    expect(build).toContain('sbom: true');
+    expect(build).toContain('provenance: mode=max');
+    // BuildKit's attestations say what is inside the image; this one is a
+    // signed claim about who built it and from which commit, verifiable by
+    // somebody who does not trust this repository's logs.
+    expect(build).toContain('actions/attest-build-provenance@');
+    expect(build).toContain('push-to-registry: true');
+    expect(build).toContain('attestations: write');
+  });
+
+  it('never publishes or deploys a floating tag', () => {
+    // `:latest` in a release pipeline means the chart and the registry can
+    // disagree about what is running, and nothing says so.
+    expect(deploy).not.toMatch(/:latest\b/u);
+  });
+
+  it('runs the release scripts rather than inlining helm', () => {
+    // A rollback is what somebody needs at three in the morning, and "read the
+    // YAML to work out what it would have run" is not a procedure.
+    expect(deploy).toContain('infra/release/deploy.sh');
+    expect(withoutComments(deploy)).not.toMatch(/helm (upgrade|install|rollback)/u);
+  });
+
+  it('tells somebody what happened, whatever happened', () => {
+    const notify = jobBlock(deploy, 'notify');
+    expect(notify).toContain('if: always()');
+    // A pipeline whose failures are visible only to whoever opens the Actions
+    // tab is a pipeline that fails silently at the weekend.
+    expect(notify).toMatch(/needs: \[[^\]]*deploy-prod[^\]]*\]/u);
+  });
+});
+
+describe('infra/release', () => {
+  const scripts = readdirSync(resolve(repoRoot, 'infra/release'))
+    .filter((name) => name.endsWith('.sh'))
+    .toSorted();
+
+  it('is a set of scripts a human can run', () => {
+    expect(scripts).toEqual([
+      'build-matrix.sh',
+      'deploy.sh',
+      'environments.sh',
+      'image-refs.sh',
+      'kubeconfig.sh',
+      'lib.sh',
+      'smoke.sh',
+      'web-build-args.sh',
+    ]);
+
+    for (const name of scripts) {
+      const source = read(`infra/release/${name}`);
+      expect(source.startsWith('#!/usr/bin/env bash'), `${name} has no shebang`).toBe(true);
+      // `lib.sh` sets `set -euo pipefail` for everything that sources it; it
+      // sets it for itself too.
+      const guarded = name === 'lib.sh' || source.includes('source "$(dirname');
+      expect(guarded, `${name} does not source lib.sh`).toBe(true);
+    }
+  });
+
+  it('always runs the smoke suite, and rolls back on its verdict', () => {
+    expect(deployScript).toContain('infra/release/smoke.sh');
+    expect(deployScript).toContain('helm rollback');
+
+    // There is no way to deploy without the gate. A `--skip-smoke` added in a
+    // hurry is exactly the flag that is still there a year later.
+    expect(deployScript).not.toMatch(/--skip-smoke|SKIP_SMOKE/u);
+
+    // And the rollback is not finished when Helm says so: the same gate runs
+    // again against the restored release.
+    const afterRollback = deployScript.slice(deployScript.indexOf('helm rollback'));
+    expect(afterRollback).toContain('infra/release/smoke.sh');
+  });
+
+  it('fails the gate deliberately only on the release run, never on the recovery', () => {
+    // `--fail-deliberately` proves the rollback path. If it reached the
+    // post-rollback run too, the rehearsal would "prove" that a rollback
+    // cannot recover — the opposite of what it is for.
+    expect(deployScript).toContain('GATE_ARGS+=(--fail-deliberately)');
+    expect(smokeScript).toContain('--fail-deliberately');
+  });
+
+  it('has nowhere to roll back to on a first install, and says so', () => {
+    // The one case where the honest answer is "a human decides". Uninstalling
+    // takes a namespace's objects with it.
+    expect(deployScript).toContain('there is no previous revision to return to');
+    expect(deployScript).not.toMatch(/helm uninstall "\$RELEASE_NAME"/u);
+  });
+
+  it('checks the deployed image tag before it checks anything else', () => {
+    // A smoke suite that passes against the previous release's pods is worse
+    // than no smoke suite, and that is the ordinary outcome of an upgrade that
+    // touched one deployable and skipped another.
+    const body = withoutComments(smokeScript);
+    const rollout = body.indexOf('rollout in ${NAMESPACE} at ${TAG}');
+    const firstHttp = body.indexOf('"${api}/health/live"');
+    expect(rollout).toBeGreaterThan(-1);
+    expect(firstHttp).toBeGreaterThan(rollout);
+    expect(smokeScript).toContain('expected the tag ${expected}');
+  });
+
+  it('refuses to downgrade itself when a credential is missing', () => {
+    // A gate that goes quiet when a secret is forgotten reports green for a
+    // year and then does not catch the release it was written for.
+    expect(smokeScript).toContain('SMOKE_ALLOW_ANONYMOUS');
+    expect(smokeScript).toContain('SMOKE_USER_EMAIL and SMOKE_USER_PASSWORD are required');
+  });
+
+  it('commits the local rehearsal instead of describing it', () => {
+    // P38 built the same harness, threw it away, and its evidence file has
+    // been the only record since.
+    for (const path of [
+      'infra/release/local/rehearse.sh',
+      'infra/release/local/values-local.yaml',
+      'infra/release/local/README.md',
+    ]) {
+      expect(existsSync(resolve(repoRoot, path)), `${path} is missing`).toBe(true);
+      expect(statSync(resolve(repoRoot, path)).size).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the per-environment web images', () => {
+  it('are exactly the images the chart suffixes', () => {
+    // Two halves of one decision (ADR-046 §1), in two files. They cannot drift
+    // without this failing: the chart appends `-<env>` for a `kind: web`
+    // deployable, and the manifest marks the same images `perEnvironment`.
+    expect(helpers).toContain('{{- if eq ($d.kind | default "") "web" -}}');
+    expect(helpers).toContain('$tag = printf "%s-%s" $tag (include "jeiger.env" .root)');
+
+    const chartValues = read('infra/helm/jeiger/values.yaml');
+    // The `deployables:` section only, split at its own two-space keys. A
+    // regex over the whole file matches `stores.postgres` on its way to a
+    // `kind: web` several hundred lines further down.
+    const section = chartValues.slice(chartValues.indexOf('\ndeployables:\n'));
+    const webDeployables = section
+      .split(/^ {2}(?=[a-z])/mu)
+      .filter((chunk) => /^ {4}kind: web$/mu.test(chunk))
+      .map((chunk) => (/^([a-z-]+):/u.exec(chunk) ?? [])[1] ?? '')
+      .toSorted();
+    const perEnvironment = images
+      .filter((image) => image.perEnvironment)
+      .map((image) => image.name)
+      .toSorted();
+
+    expect(webDeployables).toEqual(perEnvironment);
+    expect(perEnvironment.length).toBeGreaterThan(0);
+  });
+
+  it('are built once per environment by the matrix, and the others once in total', () => {
+    const matrix = read('infra/release/build-matrix.sh');
+    expect(matrix).toContain("if [[ $per_env == 'false' ]]; then");
+    expect(matrix).toContain('BUILT[$name]=1');
+    // The reference comes from the chart, so what is pushed is what is pulled.
+    expect(matrix).toContain('image-refs.sh');
+  });
+});
+
+describe('the cluster side of the pipeline', () => {
+  const authn = read('infra/k8s/bootstrap/manifests/41-authentication-config.yaml.tmpl');
+  const rbacCluster = read('infra/k8s/bootstrap/manifests/40-ci-access-cluster.yaml.tmpl');
+  const rbacNamespace = read('infra/k8s/bootstrap/manifests/40-ci-access-namespace.yaml.tmpl');
+
+  it('pins the token to this repository, this owner, this workflow and an environment', () => {
+    expect(authn).toContain('apiVersion: apiserver.config.k8s.io/v1');
+    expect(authn).toContain('url: https://token.actions.githubusercontent.com');
+
+    // Four rules, each closing a different way in. Removing any one of them
+    // still authenticates somebody.
+    expect(authn).toContain('claim: repository');
+    // Account names are reusable; a numeric owner id is not.
+    expect(authn).toContain('claim: repository_owner_id');
+    expect(authn).toContain('.github/workflows/deploy.yml@');
+    expect(authn).toContain(":environment:')");
+
+    // No groups from a token: group membership would be a second, invisible
+    // way to hold permissions.
+    expect(authn).toMatch(/groups:\n(?:\s*#.*\n)*\s*expression: '\[\]'/u);
+  });
+
+  it('grants the deployer nothing cluster-wide that reads data', () => {
+    // The ClusterRole exists for one namespace read and one KEDA object. A
+    // `secrets`, `nodes` or wildcard rule here would be a cluster-wide grant
+    // wearing a least-privilege name.
+    expect(rbacCluster).not.toMatch(/resources: \[.*secrets.*\]/u);
+    expect(rbacCluster).not.toMatch(/resources: \['\*'\]|verbs: \['\*'\]/u);
+    expect(rbacCluster).toContain('resources: [clustertriggerauthentications]');
+  });
+
+  it('scopes every other grant to one environment and never to the stores', () => {
+    expect(rbacNamespace).toContain('namespace: ${ENVIRONMENT}');
+    expect(rbacNamespace).toContain(
+      "name: 'github:repo:${CI_GITHUB_REPOSITORY}:environment:${ENVIRONMENT}'",
+    );
+
+    // In the data namespace it may create the store-CA hook's RBAC and read
+    // exactly two CA certificates — the minimum that stops creating that Role
+    // from being a privilege escalation.
+    expect(rbacNamespace).toContain('resourceNames: [pg-jeiger-ca, opensearch-ca]');
+    const dataBlock = rbacNamespace.slice(rbacNamespace.indexOf('${ENVIRONMENT}-data'));
+    expect(dataBlock).not.toMatch(/resources: \[deployments/u);
+    expect(dataBlock).not.toMatch(/statefulsets|clusters\.postgresql/u);
+  });
+});

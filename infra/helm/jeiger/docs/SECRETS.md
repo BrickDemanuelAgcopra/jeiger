@@ -230,15 +230,51 @@ passwords.
 
 ---
 
+## `ghcr-pull` — the registry credential (P39 · TASK-039)
+
+`deploy.yml` publishes to **private** GHCR packages, so the kubelet needs
+credentials to pull them. `global.imagePullSecrets` in both environment values
+files names `ghcr-pull`, and every Deployment, ServiceAccount and hook Job
+carries it.
+
+It is the one Secret here that is not JEIGER's own material: it is a GitHub
+token with `read:packages` and nothing else, belonging to a machine account
+rather than to a person — a personal token in a cluster keeps working after the
+person leaves, and carries every scope they ever granted it.
+
+```sh
+NS=staging
+GHCR_USER=<the machine account>
+GHCR_TOKEN=<a classic PAT with read:packages ONLY>
+
+kubectl create secret docker-registry ghcr-pull   --docker-server=ghcr.io   --docker-username="$GHCR_USER"   --docker-password="$GHCR_TOKEN"   --namespace "$NS" --dry-run=client -o yaml | kubeseal --format yaml --scope strict > sealed/ghcr-pull.${NS}.yaml
+
+unset GHCR_TOKEN
+```
+
+**The one thing that will go wrong.** A pull secret is read by the kubelet at
+pull time, not by the pod, so a wrong or expired one produces
+`ImagePullBackOff: unauthorized` **minutes after** `helm upgrade` reported
+success — which is precisely the failure `deploy.sh` treats as "the rollout
+never became healthy" and rolls back. The rollback is right; the token still
+needs replacing, and `kubectl -n "$NS" describe pod` is where it says so.
+
+Rotate it on the same cadence as any other credential. The images are immutable
+and already pulled, so a rotation breaks nothing until the next pod starts —
+which is the worst possible property, because it means a broken token is
+discovered by a node reboot at 04:00 rather than by a release.
+
+---
+
 ## Checking before a deploy
 
 ```sh
 kubectl -n "$NS" get secret \
   jeiger-key-material jeiger-api-core jeiger-api-worker \
   jeiger-notification-worker jeiger-indexer jeiger-colyseus \
-  jeiger-web-consumer jeiger-web-business jeiger-web-admin
+  jeiger-web-consumer jeiger-web-business jeiger-web-admin ghcr-pull
 kubectl -n keda get secret "jeiger-redis-${ENV}"
 ```
 
-Ten objects. A `NotFound` here is the failure you want — the alternative is
+Eleven objects. A `NotFound` here is the failure you want — the alternative is
 finding out from a pod that will not start, twenty minutes into a release.

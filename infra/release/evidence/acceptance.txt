@@ -1,0 +1,256 @@
+JEIGER — P39 · TASK-039 · the release pipeline, acceptance
+==========================================================
+
+Recorded 2026-09-12 on a single-node k3s v1.36.4+k3s1 in Docker
+(infra/k8s/bootstrap/local/k3s-up.sh + 03-apply-cluster-config.sh), with the
+infra/local docker-compose stack aliased into staging-data as the data plane.
+infra/release/local/README.md lists the seven deviations; the two that matter
+most are that only api-core is deployed and that the data plane is compose
+rather than infra/k8s/data (the two do not fit in 16 GiB of Docker together).
+
+What CANNOT be executed here, and is not claimed anywhere: a real GitHub
+Actions run. No OIDC token was minted, nothing was pushed to GHCR, no
+environment approval was clicked and no webhook was called. Those close in P41
+with the VPS and DNS. PRD §12 question 202 carries the gap.
+
+--------------------------------------------------------------------
+0. Static gates
+--------------------------------------------------------------------
+
+  pnpm lint                 10/10 tasks
+  pnpm typecheck            13/13 tasks
+  pnpm test                 257 files, 4632 passed, 1 skipped  (apps/api)
+  pnpm format:check         all matched files use Prettier code style
+  infra/helm/jeiger/verify.sh
+                            staging 3107 lines, prod 3141 lines — snapshots match
+  actionlint (rhysd/actionlint, containerised)
+                            2 files, 0 errors
+
+23 of those tests are new: apps/api/test/infra/release-workflow.test.ts (22)
+and one added to dockerfiles.test.ts.
+
+--------------------------------------------------------------------
+1. The image matrix and the references it will push
+--------------------------------------------------------------------
+
+$ infra/release/build-matrix.sh --tag v0.1.0-rc.1 --staging --sha 0123456789abcdef
+  api-core	staging	ghcr.io/jeiger/api-core:v0.1.0-rc.1
+  api-worker	staging	ghcr.io/jeiger/api-worker:v0.1.0-rc.1
+  notification-worker	staging	ghcr.io/jeiger/notification-worker:v0.1.0-rc.1
+  indexer	staging	ghcr.io/jeiger/indexer:v0.1.0-rc.1
+  colyseus	staging	ghcr.io/jeiger/colyseus:v0.1.0-rc.1
+  web-consumer	staging	ghcr.io/jeiger/web-consumer:v0.1.0-rc.1-staging
+  web-business	staging	ghcr.io/jeiger/web-business:v0.1.0-rc.1-staging
+  web-admin	staging	ghcr.io/jeiger/web-admin:v0.1.0-rc.1-staging
+
+  Eight entries for a prerelease: five shared images plus the three web images
+  for staging. Production is not built for a release candidate at all.
+
+$ infra/release/build-matrix.sh --tag v0.1.0 --staging --prod
+  api-core	staging	ghcr.io/jeiger/api-core:v0.1.0
+  api-worker	staging	ghcr.io/jeiger/api-worker:v0.1.0
+  notification-worker	staging	ghcr.io/jeiger/notification-worker:v0.1.0
+  indexer	staging	ghcr.io/jeiger/indexer:v0.1.0
+  colyseus	staging	ghcr.io/jeiger/colyseus:v0.1.0
+  web-consumer	staging	ghcr.io/jeiger/web-consumer:v0.1.0-staging
+  web-business	staging	ghcr.io/jeiger/web-business:v0.1.0-staging
+  web-admin	staging	ghcr.io/jeiger/web-admin:v0.1.0-staging
+  web-consumer	prod	ghcr.io/jeiger/web-consumer:v0.1.0-prod
+  web-business	prod	ghcr.io/jeiger/web-business:v0.1.0-prod
+  web-admin	prod	ghcr.io/jeiger/web-admin:v0.1.0-prod
+
+  Eleven for a full release. The five runtime-configured images appear ONCE and
+  are promoted; the three Next.js images appear twice and their tags say which
+  environment they were built for. Every reference is read back out of the
+  chart by image-refs.sh, so what is pushed is what is pulled.
+
+$ infra/release/web-build-args.sh prod web-admin
+  NEXT_PUBLIC_API_URL=https://api.jeiger.app
+  NEXT_PUBLIC_SITE_URL=https://admin.jeiger.app
+
+--------------------------------------------------------------------
+2. A first install whose gate fails — the one case with no way back
+--------------------------------------------------------------------
+
+  ==> no release named jeiger in staging — this is a first install
+  ==> revision 1 is deployed
+    FAIL  deliberate failure requested with --fail-deliberately (rollback rehearsal)
+  10 passed, 1 failed
+  Smoke failed:
+  ==> the smoke suite failed against v0.1.0-rc.1
+  error: this was a first install — there is no previous revision to return to.
+    helm uninstall jeiger -n staging
+      exit non-zero, and the release was left in place for diagnosis — correct
+
+  The release is left in place rather than uninstalled: taking a namespace's
+  objects out on a script's own judgement is a decision for a human.
+
+--------------------------------------------------------------------
+3. v0.1.0-rc.1 — a release that works
+--------------------------------------------------------------------
+
+  ==> helm upgrade --install jeiger → staging at v0.1.0-rc.1
+  REVISION: 1
+  ==> revision 1 is deployed
+    PASS  api-core 1/1 at v0.1.0-rc.1
+    PASS  GET /health/live → 200
+    PASS  GET /health/ready → 200
+    PASS    readiness covers: cassandra, opensearch, postgres, redis
+    PASS  GET /feed/masonry → 403 refused by can(), reason 'flag'
+    PASS  GET /flags/evaluate → 200
+    PASS    /flags/evaluate returned 20 resolved booleans and nothing else
+    PASS  POST /auth/login (unknown account) → 401
+    PASS  GET /me/can (anonymous) → 401
+    PASS  GET /admin/flags (anonymous) → 401
+  10 passed, 0 failed
+  ==> released v0.1.0-rc.1 to staging (revision 1)
+  REVISION	UPDATED                 	STATUS  	CHART       	APP VERSION	DESCRIPTION     
+  1       	Sat Sep 12 21:42:34 2026	deployed	jeiger-0.1.0	0.0.0      	Install complete
+
+--------------------------------------------------------------------
+4. v0.1.0-rc.2 — the gate fails, and the rollback that follows
+--------------------------------------------------------------------
+
+  ==> current release: revision 1 at v0.1.0-rc.1
+  ==> helm upgrade --install jeiger → staging at v0.1.0-rc.2
+  REVISION: 2
+  ==> revision 2 is deployed
+  ==> rollout in staging at v0.1.0-rc.2
+    PASS  api-core 1/1 at v0.1.0-rc.2
+    FAIL  deliberate failure requested with --fail-deliberately (rollback rehearsal)
+  10 passed, 1 failed
+  ==> the smoke suite failed against v0.1.0-rc.2
+  ==> rolling back to revision 1 (v0.1.0-rc.1)
+  Rollback was a success! Happy Helming!
+  ==> smoke, against the restored v0.1.0-rc.1
+  ==> rollout in staging at v0.1.0-rc.1
+    PASS  api-core 1/1 at v0.1.0-rc.1
+  10 passed, 0 failed
+  ==> smoke passed against v0.1.0-rc.1 in staging
+  ==> v0.1.0-rc.2 was NOT released. staging is healthy on v0.1.0-rc.1 again.
+  api-core	jeiger/api-core:v0.1.0-rc.1
+  REVISION	UPDATED                 	STATUS    	CHART       	APP VERSION	DESCRIPTION     
+  1       	Sat Sep 12 21:42:34 2026	superseded	jeiger-0.1.0	0.0.0      	Install complete
+  2       	Sat Sep 12 21:46:23 2026	superseded	jeiger-0.1.0	0.0.0      	Upgrade complete
+  3       	Sat Sep 12 21:50:11 2026	deployed  	jeiger-0.1.0	0.0.0      	Rollback to 1   
+
+--------------------------------------------------------------------
+5. The cluster side: who the pipeline is, and what it may do
+--------------------------------------------------------------------
+
+$ CI_GITHUB_REPOSITORY=jeiger/jeiger infra/k8s/bootstrap/07-ci-access.sh --local
+  ==> rendering and applying the deployer RBAC
+  ==> rendered .rendered/41-authentication-config.yaml
+  ==> installing the authenticator into jeiger-k3s
+  ==> restarting the local k3s so the API server reads it
+  ==> the API server accepted the authentication config and is serving again
+
+  The API server REFUSES TO START on a malformed authentication config, so
+  "it came back" is the check. It refused twice during this run, and both were
+  real defects rather than typos in a rehearsal — see the end of this file.
+
+$ infra/k8s/bootstrap/07-ci-access.sh --verify
+  ==> what the staging identity may do
+    PASS  staging create apps/deployments                   staging        -> true
+    PASS  staging create secrets                            staging        -> true
+    PASS  staging create pods/portforward                   staging        -> true
+    PASS  staging create keda.sh/clustertriggerauthentications cluster-wide   -> true
+    PASS  staging create rbac.authorization.k8s.io/roles    staging-data   -> true
+    PASS  staging get    secrets                            staging-data/pg-jeiger-ca -> true
+    PASS  staging get    secrets                            staging-data/opensearch-ca -> true
+  ==> and what it may not
+    PASS  staging create apps/deployments                   prod           -> false
+    PASS  staging get    secrets                            prod           -> false
+    PASS  staging get    secrets                            staging-data/pg-jeiger-superuser -> false
+    PASS  staging list   secrets                            staging-data   -> false
+    PASS  staging list   secrets                            cluster-wide   -> false
+    PASS  staging get    nodes                              cluster-wide   -> false
+    PASS  staging create rbac.authorization.k8s.io/clusterrolebindings cluster-wide   -> false
+    PASS  staging delete namespaces                         cluster-wide   -> false
+    PASS  staging delete apps/statefulsets                  staging-data   -> false
+    PASS  staging delete postgresql.cnpg.io/clusters        staging-data   -> false
+    PASS  staging create apps/deployments                   staging-data   -> false
+  ==> the production identity is the mirror image
+    PASS  prod    create apps/deployments                   prod           -> true
+    PASS  prod    create apps/deployments                   staging        -> false
+    PASS  prod    get    secrets                            prod-data      -> false
+  ==> every authorisation check matched
+
+  Twenty SubjectAccessReviews against the two environment identities. The
+  interesting half is the refusals: the other environment's namespace, every
+  secret in <env>-data except the two CA certificates by name, cluster-wide
+  secret listing, nodes, ClusterRoleBindings, and deleting a StatefulSet or a
+  CNPG Cluster where the databases live.
+
+$ curl -k https://<api>/api/v1/namespaces                       (no credentials)
+  401  — anonymous authentication is off
+
+$ curl -k -H 'Authorization: Bearer <GitHub-shaped, unsigned>' …
+  401  — every claim the authenticator wants, no valid signature
+
+$ 06-verify.sh, the new "Release pipeline access" section
+  Release pipeline access
+    PASS  the jeiger-deployer ClusterRole exists (07-ci-access.sh has run)
+    PASS  it grants no cluster-wide access to secrets
+    PASS  an anonymous request to the API server is refused 401
+    PASS  an unsigned GitHub-shaped token is refused 401
+  
+
+  That section was also mutation-tested: a `secrets` rule added to the
+  ClusterRole by hand made "it grants no cluster-wide access to secrets" fail,
+  and re-applying 40-ci-access restored it. A check that has never failed is a
+  check nobody knows the meaning of.
+
+  The rest of 06-verify.sh was NOT run to completion on this cluster: it needs
+  cert-manager and the ingress controller (04/05), which the rehearsal does not
+  install. The four checks above were executed against the running cluster
+  through a harness that sources the same file.
+
+--------------------------------------------------------------------
+6. Four defects this run found, none of them visible on paper
+--------------------------------------------------------------------
+
+  1. `ci.yml` never passed `matrix.image.buildArgs`. `web.Dockerfile` defaults
+     `APP=web`, so `web-business` and `web-admin` were both being built as
+     `apps/web` — three green builds of the same image, and nothing said so.
+     Found while reading the job that `deploy.yml` had to get right.
+
+  2. `app.kubernetes.io/managed-by: infra/k8s/bootstrap` is not a valid label
+     value: a `/` is rejected by the API server. Every RBAC object in
+     40-ci-access was refused.
+
+  3. `claimValidationRules[].message` "may not be specified when claim is set"
+     — a message belongs to an `expression` rule. The API server refused to
+     start, which is the right way for an authentication config to be wrong,
+     and the die message now says how to recover from it.
+
+  4. `kubectl get --raw /readyz` is unusable from Git Bash: the shell rewrites
+     the path-shaped argument, so the server answers NotFound on a perfectly
+     healthy cluster and the readiness wait reported a failure that had not
+     happened. Asking for a resource proves the same thing.
+
+  And one in the release scripts themselves, found before it could matter:
+  `jq` on Windows writes CRLF, so `name="$(jq -r .name …)"` captures
+  `api-core\r` — a value that prints exactly like `api-core`, compares equal to
+  nothing, and turns every downstream match into a silent miss. `lib.sh` wraps
+  `jq` for that reason.
+
+--------------------------------------------------------------------
+7. What is not proven here
+--------------------------------------------------------------------
+
+  * A real GitHub OIDC token. Nothing minted one, so the audience, the API
+    server's JWKS fetch and the exact shape of `job_workflow_ref` are
+    code-reviewed. PRD §12 question 202.
+  * GHCR. Nothing was pushed; the SBOM, the provenance attestation and the
+    "already published, skipping" path are the actions' documented behaviour
+    rather than something observed.
+  * The production approval, the tag deployment policy and the webhook.
+    `infra/release/environments.sh` needs a GitHub repository with admin
+    rights, and this checkout has no remote.
+  * The store-CA hook, the three web images, the workers and `colyseus` — the
+    rehearsal deploys `api-core` alone. `infra/release/local/README.md` §4.
+  * The ingress half of the smoke suite (`--ingress`), which needs DNS.
+
+  All of it closes in P41, the first real staging release, alongside the VPS
+  and DNS prerequisites P36 and P37 already deferred there.

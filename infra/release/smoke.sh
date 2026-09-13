@@ -1,0 +1,421 @@
+#!/usr/bin/env bash
+# The release gate: is the thing that was just deployed actually working?
+#
+#   infra/release/smoke.sh --environment staging --tag v0.1.0-rc.1
+#   infra/release/smoke.sh --environment prod --tag v0.1.0 --ingress
+#   infra/release/smoke.sh --environment staging --tag v0.1.0-rc.2 --fail-deliberately
+#
+# Called by `deploy.sh` after every `helm upgrade`, and by a human when they
+# want to know whether an environment is healthy right now.
+#
+# ## What it checks, and why those things
+#
+#   1. **The rollout, at the expected tag.** Before any HTTP: every Deployment
+#      the chart owns is fully rolled out AND its containers run the image tag
+#      this release is supposed to have. A smoke suite that passes against the
+#      pods of the PREVIOUS release is worse than no smoke suite, and that is
+#      the ordinary outcome of a `helm upgrade` that touched one deployable and
+#      silently skipped another.
+#   2. **Health.** `/health/live` says the process is up; `/health/ready` is the
+#      one that matters, because `apps/api` deliberately boots with a store
+#      unreachable (CLAUDE.md: "boot never depends on a store being reachable")
+#      and readiness is the only thing that notices.
+#   3. **Login, feed, flags, admin.** One request through each layer a deploy
+#      can break on its own: `POST /auth/login` needs PostgreSQL, the blind
+#      index and the mounted PII key; `GET /me/can` runs the whole PDD §6
+#      pipeline; `GET /feed/masonry` needs flags and the guard; `GET
+#      /admin/flags` needs RBAC and a real internal role. Together they are the
+#      shortest path that touches every store.
+#   4. **Each web surface answers its own health route**, which is what proves
+#      the three Next.js standalone servers started rather than crash-looping.
+#
+# ## Two things it deliberately does NOT do
+#
+# **It does not skip anything quietly.** Missing credentials are a failure, not
+# a skip, unless `SMOKE_ALLOW_ANONYMOUS=true` is set on purpose — a gate that
+# downgrades itself when a secret is forgotten is a gate that reports green for
+# a year and then does not catch the release it was written for.
+#
+# **It reaches the cluster through `kubectl port-forward`, not DNS.** The public
+# hostnames need a resolver, a certificate and an ingress path that exist only
+# once P41 finishes; the application is the same application either way. Add
+# `--ingress` to check the edge as well, which is the form a real staging run
+# uses.
+#
+# ## Credentials
+#
+#   SMOKE_USER_EMAIL / SMOKE_USER_PASSWORD     an ordinary consumer account
+#   SMOKE_ADMIN_EMAIL / SMOKE_ADMIN_PASSWORD   an account holding an internal role
+#   SMOKE_ALLOW_ANONYMOUS=true                 run the negative variants instead
+#
+# The negative variants are not nothing: an unknown e-mail address reaching
+# `POST /auth/login` still resolves the blind index against PostgreSQL and still
+# spends an Argon2 hash, so a 401 proves that path end to end. What it cannot
+# prove is that a real session comes back.
+
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+ENVIRONMENT=''
+TAG=''
+NAMESPACE=''
+CHECK_INGRESS=0
+FAIL_DELIBERATELY=0
+
+while (($#)); do
+  case "$1" in
+    --environment)
+      ENVIRONMENT="${2-}"
+      shift 2
+      ;;
+    --tag)
+      TAG="${2-}"
+      shift 2
+      ;;
+    --namespace)
+      NAMESPACE="${2-}"
+      shift 2
+      ;;
+    --ingress)
+      CHECK_INGRESS=1
+      shift
+      ;;
+    --no-ingress)
+      CHECK_INGRESS=0
+      shift
+      ;;
+    # The switch that proves the rollback path in `deploy.sh` is real. It fails
+    # one check and leaves every other one running, so the transcript shows a
+    # rollback triggered by a failing gate rather than by a broken script.
+    --fail-deliberately)
+      FAIL_DELIBERATELY=1
+      shift
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+
+require_environment "$ENVIRONMENT"
+require_release_tag "$TAG"
+require_cmd kubectl curl jq
+NAMESPACE="${NAMESPACE:-$ENVIRONMENT}"
+readonly ENVIRONMENT TAG NAMESPACE CHECK_INGRESS FAIL_DELIBERATELY
+
+# `LAST_OK` rather than a return code, because a failing check must not end the
+# run: `set -e` would exit on the first `return 1` and the summary — the part
+# anybody reads — would never print. Every check records itself and the script
+# decides at the end.
+PASSED=0
+FAILED=0
+LAST_OK=1
+declare -a FAILURES=()
+
+pass() {
+  PASSED=$((PASSED + 1))
+  LAST_OK=1
+  printf '  %sPASS%s  %s\n' "$C_GREEN" "$C_OFF" "$1"
+}
+
+fail() {
+  FAILED=$((FAILED + 1))
+  LAST_OK=0
+  FAILURES+=("$1")
+  printf '  %sFAIL%s  %s\n' "$C_RED" "$C_OFF" "$1"
+}
+
+TMP="$(mktemp -d)"
+declare -a FORWARD_PIDS=()
+cleanup() {
+  local pid
+  if ((${#FORWARD_PIDS[@]})); then
+    for pid in "${FORWARD_PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+# ---------------------------------------------------------------------------
+# 1. The rollout, at the expected tag
+# ---------------------------------------------------------------------------
+
+log "rollout in ${NAMESPACE} at ${TAG}"
+
+deployments="$(kubectl get deploy -n "$NAMESPACE" \
+  -l app.kubernetes.io/part-of=jeiger -o json 2>/dev/null || printf '')"
+
+[[ -n $deployments ]] ||
+  die "no Deployments labelled app.kubernetes.io/part-of=jeiger in namespace ${NAMESPACE}.
+Is the release installed, and is KUBECONFIG pointing at the right cluster?"
+
+mapfile -t names < <(printf '%s' "$deployments" | jq -r '.items[].metadata.name' | sort)
+((${#names[@]})) || die "the chart's label selector matched no Deployment in ${NAMESPACE}."
+
+has_deployable() { printf '%s\n' "${names[@]}" | grep -qx "$1"; }
+
+for name in "${names[@]}"; do
+  expected="$(image_tag "$name" "$TAG" "$ENVIRONMENT")"
+  read -r desired ready updated available images <<<"$(
+    printf '%s' "$deployments" | jq -r --arg n "$name" '
+      .items[] | select(.metadata.name == $n)
+      | [ (.spec.replicas // 0),
+          (.status.readyReplicas // 0),
+          (.status.updatedReplicas // 0),
+          (.status.availableReplicas // 0),
+          ([.spec.template.spec.containers[].image] | join(",")) ]
+      | @tsv'
+  )"
+
+  # Every container of every pod template, not just the first: a sidecar added
+  # later would otherwise be exempt from the version check.
+  wrong_tag=0
+  for image in ${images//,/ }; do
+    [[ ${image##*:} == "$expected" ]] || wrong_tag=1
+  done
+
+  if ((wrong_tag)); then
+    fail "${name} runs ${images} — expected the tag ${expected}"
+  elif ((desired == 0)); then
+    fail "${name} is scaled to zero replicas"
+  elif ((ready != desired || updated != desired || available != desired)); then
+    fail "${name} is not fully rolled out (desired ${desired}, updated ${updated}, ready ${ready}, available ${available})"
+  else
+    pass "${name} ${desired}/${desired} at ${expected}"
+  fi
+done
+
+# ---------------------------------------------------------------------------
+# 2. Port-forwards and HTTP helpers
+# ---------------------------------------------------------------------------
+
+# forward <service> <remote port> — sets FORWARD_PORT, returns non-zero on
+# failure.
+#
+# It sets a global rather than echoing, because a command substitution runs the
+# function in a SUBSHELL: the background `kubectl` would survive the subshell
+# while the pid recorded for the cleanup trap would not, and every run would
+# leak a port-forward.
+#
+# Local port 0 lets kubectl pick a free one. Asking for a fixed port is how a
+# smoke run fails on a developer's machine because something else holds 3001,
+# and that failure looks exactly like a broken deployment.
+FORWARD_PORT=''
+forward() {
+  local service="$1" port="$2" out="${TMP}/pf-${1}.log" pid
+  FORWARD_PORT=''
+  kubectl port-forward -n "$NAMESPACE" "svc/${service}" "0:${port}" >"$out" 2>&1 &
+  pid=$!
+  FORWARD_PIDS+=("$pid")
+  for _ in $(seq 1 60); do
+    # `q` on the first match rather than `| head -1`: `pipefail` is on, and a
+    # `head` that closes the pipe early makes `sed` fail, which would make this
+    # assignment fail, which under `set -e` would end the run.
+    FORWARD_PORT="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p;/^Forwarding from/q' "$out")"
+    [[ -n $FORWARD_PORT ]] && return 0
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.25
+  done
+  return 1
+}
+
+service_exists() { kubectl get svc -n "$NAMESPACE" "$1" >/dev/null 2>&1; }
+
+# http <method> <url> [curl args…] — echoes the status code; body in $TMP/body.
+# `000` means the connection never completed, which is a distinct failure from
+# any status the server chose to send.
+http() {
+  local method="$1" url="$2"
+  shift 2
+  curl -sS --max-time 25 -o "${TMP}/body" -w '%{http_code}' \
+    -X "$method" "$url" "$@" 2>"${TMP}/curl.err" || printf '000'
+}
+
+# expect <label> <expected status> <actual status>. Records the result and sets
+# LAST_OK; never returns non-zero — see the note above.
+expect() {
+  local label="$1" expected="$2" actual="$3" excerpt=''
+  if [[ $actual == "$expected" ]]; then
+    pass "${label} → ${actual}"
+    return 0
+  fi
+  [[ -s ${TMP}/body ]] && excerpt=" · $(head -c 200 "${TMP}/body" | tr -d '\n')"
+  fail "${label} → ${actual}, expected ${expected}${excerpt}"
+  return 0
+}
+
+# ---------------------------------------------------------------------------
+# 3. api-core
+# ---------------------------------------------------------------------------
+
+api=''
+if has_deployable 'api-core' && service_exists api-core; then
+  log 'api-core'
+  if forward api-core 3001; then
+    api="http://127.0.0.1:${FORWARD_PORT}/api/v1"
+  else
+    fail 'api-core: port-forward did not open'
+  fi
+fi
+
+if [[ -n $api ]]; then
+  expect 'GET /health/live' 200 "$(http GET "${api}/health/live")"
+
+  expect 'GET /health/ready' 200 "$(http GET "${api}/health/ready")"
+  if ((LAST_OK)); then
+    # Terminus answers 200 only when every indicator is up, but the payload is
+    # what says WHICH store was checked — a readiness probe that silently lost
+    # an indicator would still be green.
+    stores="$(jq -r '.details | keys | join(", ")' "${TMP}/body" 2>/dev/null || printf '')"
+    if [[ -n $stores ]]; then
+      pass "  readiness covers: ${stores}"
+    else
+      fail '  /health/ready answered 200 with no indicator details'
+    fi
+  fi
+
+  # `masonry_home_v2` is off until PDD §19 step 1 rolls it out, so a refusal is
+  # the correct answer in a fresh environment — but only a refusal that came
+  # from the `can()` pipeline. A 403 whose envelope carries `details.reason`
+  # proves flags, entitlements and the guard all ran; a 500 or a 404 does not.
+  feed_status="$(http GET "${api}/feed/masonry?limit=4")"
+  case "$feed_status" in
+    200)
+      pass "GET /feed/masonry → 200 ($(jq -r '(.items // []) | length' "${TMP}/body" 2>/dev/null || printf '?') items)"
+      ;;
+    403)
+      reason="$(jq -r '.details.reason // empty' "${TMP}/body" 2>/dev/null || printf '')"
+      if [[ -n $reason ]]; then
+        pass "GET /feed/masonry → 403 refused by can(), reason '${reason}'"
+      else
+        fail 'GET /feed/masonry → 403 with no details.reason — that is not a can() refusal'
+      fi
+      ;;
+    *) fail "GET /feed/masonry → ${feed_status}, expected 200 or a can() 403" ;;
+  esac
+
+  expect 'GET /flags/evaluate' 200 "$(http GET "${api}/flags/evaluate")"
+  if ((LAST_OK)); then
+    # FLAG-1: the public evaluator returns `{flags: {key: boolean}}` and never
+    # the rule that produced it — targeting names plan, group and cohort
+    # identifiers and describes unreleased features. Asserted on the shape
+    # rather than by grepping for the word, and asserted here as well as in the
+    # unit tests because this is the deployed artefact rather than the source.
+    if jq -e '(.flags | type == "object") and (.flags | to_entries | all(.value | type == "boolean")) and ((keys - ["flags"]) | length == 0)' \
+      "${TMP}/body" >/dev/null 2>&1; then
+      pass "  /flags/evaluate returned $(jq -r '.flags | length' "${TMP}/body") resolved booleans and nothing else"
+    else
+      fail "  /flags/evaluate answered something other than booleans: $(head -c 200 "${TMP}/body" | tr -d '\n')"
+    fi
+  fi
+
+  if [[ ${SMOKE_ALLOW_ANONYMOUS-} == 'true' ]]; then
+    warn 'SMOKE_ALLOW_ANONYMOUS=true — running the negative variants; no real session is proven'
+    body='{"email":"smoke-no-such-account@jeiger.invalid","password":"not-the-password-1A!"}'
+    expect 'POST /auth/login (unknown account)' 401 \
+      "$(http POST "${api}/auth/login" -H 'content-type: application/json' -d "$body")"
+    expect 'GET /me/can (anonymous)' 401 "$(http GET "${api}/me/can?keys=event.create.date")"
+    expect 'GET /admin/flags (anonymous)' 401 "$(http GET "${api}/admin/flags")"
+  else
+    [[ -n ${SMOKE_USER_EMAIL-} && -n ${SMOKE_USER_PASSWORD-} ]] ||
+      die 'SMOKE_USER_EMAIL and SMOKE_USER_PASSWORD are required. Set
+SMOKE_ALLOW_ANONYMOUS=true to run the negative variants instead, deliberately.'
+    [[ -n ${SMOKE_ADMIN_EMAIL-} && -n ${SMOKE_ADMIN_PASSWORD-} ]] ||
+      die 'SMOKE_ADMIN_EMAIL and SMOKE_ADMIN_PASSWORD are required (see above).'
+
+    login() {
+      http POST "${api}/auth/login" -H 'content-type: application/json' \
+        -d "$(jq -nc --arg e "$1" --arg p "$2" '{email: $e, password: $p}')"
+    }
+
+    expect 'POST /auth/login' 200 "$(login "$SMOKE_USER_EMAIL" "$SMOKE_USER_PASSWORD")"
+    if ((LAST_OK)); then
+      user_token="$(jq -r '.tokens.accessToken // empty' "${TMP}/body")"
+      if [[ -n $user_token ]]; then
+        pass '  the response carried an access token'
+        expect 'GET /me/can (authenticated)' 200 \
+          "$(http GET "${api}/me/can?keys=event.create.date" -H "authorization: Bearer ${user_token}")"
+      else
+        # A 200 answering with an MFA challenge instead of a session is not a
+        # failure of the platform — it is the wrong account for a smoke test.
+        fail '  no tokens in the login response (an MFA challenge? use an account without a second factor)'
+      fi
+    fi
+
+    expect 'POST /auth/login (admin)' 200 "$(login "$SMOKE_ADMIN_EMAIL" "$SMOKE_ADMIN_PASSWORD")"
+    if ((LAST_OK)); then
+      admin_token="$(jq -r '.tokens.accessToken // empty' "${TMP}/body")"
+      if [[ -n $admin_token ]]; then
+        expect 'GET /admin/flags' 200 \
+          "$(http GET "${api}/admin/flags" -H "authorization: Bearer ${admin_token}")"
+      else
+        fail '  no tokens in the admin login response'
+      fi
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# 4. The web surfaces
+# ---------------------------------------------------------------------------
+
+for name in "${names[@]}"; do
+  case "$name" in
+    web-*) ;;
+    *) continue ;;
+  esac
+  log "$name"
+  if ! service_exists "$name"; then
+    fail "${name} has no Service"
+    continue
+  fi
+  port="$(kubectl get svc -n "$NAMESPACE" "$name" -o jsonpath='{.spec.ports[0].port}' | tr -d '\r')"
+  if forward "$name" "$port"; then
+    expect "GET ${name} /api/health" 200 "$(http GET "http://127.0.0.1:${FORWARD_PORT}/api/health")"
+  else
+    fail "${name}: port-forward did not open"
+  fi
+done
+
+# `colyseus` is exempt, by name and with the prompt that ends the exemption.
+# Its image is the P06 placeholder that listens on nothing, so its Service has
+# an endpoint that refuses connections; checking it would fail every release
+# until P59 and teach everyone to ignore a red line.
+if has_deployable 'colyseus'; then
+  detail 'colyseus: no HTTP check — placeholder process until P59 · TASK-059'
+fi
+
+# ---------------------------------------------------------------------------
+# 5. The edge, when asked
+# ---------------------------------------------------------------------------
+
+if ((CHECK_INGRESS)); then
+  log 'ingress and TLS'
+  mapfile -t hosts < <(kubectl get ingress -n "$NAMESPACE" \
+    -o jsonpath='{range .items[*]}{range .spec.rules[*]}{.host}{"\n"}{end}{end}' | tr -d '\r' | grep . | sort -u)
+  ((${#hosts[@]})) || fail 'no Ingress hosts found'
+  for host in "${hosts[@]}"; do
+    # No `-k`. A certificate that does not verify is a failed release: every
+    # browser and every mobile client would refuse it, and the whole point of
+    # cert-manager is that this never needs a human.
+    status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://${host}/" 2>"${TMP}/curl.err" || printf '000')"
+    if [[ $status == '000' ]]; then
+      fail "https://${host}/ did not answer: $(head -c 160 "${TMP}/curl.err" | tr -d '\n')"
+    else
+      pass "https://${host}/ → ${status} with a verified certificate"
+    fi
+  done
+fi
+
+# ---------------------------------------------------------------------------
+# 6. The deliberate failure
+# ---------------------------------------------------------------------------
+
+if ((FAIL_DELIBERATELY)); then
+  fail 'deliberate failure requested with --fail-deliberately (rollback rehearsal)'
+fi
+
+printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
+if ((FAILED)); then
+  printf '\n%sSmoke failed:%s\n' "$C_RED" "$C_OFF" >&2
+  printf '  · %s\n' "${FAILURES[@]}" >&2
+  exit 1
+fi
+log "smoke passed against ${TAG} in ${NAMESPACE}"

@@ -26,6 +26,17 @@ global:
   clusterIssuer: letsencrypt-prod
   logLevel: debug
 
+  # The GHCR pull secret. `deploy.yml` publishes to a PRIVATE package, so the
+  # kubelet needs credentials — an `ImagePullBackOff` whose message is
+  # "unauthorized" is the whole failure mode, and it appears minutes after a
+  # release that Helm reported as fine.
+  #
+  # It is a `kubernetes.io/dockerconfigjson` SealedSecret an operator creates
+  # once; `infra/helm/jeiger/docs/SECRETS.md` has the recipe. Not created here:
+  # this chart creates no Secret, deliberately (ADR-045).
+  imagePullSecrets:
+    - name: ghcr-pull
+
 hosts:
   consumer: staging.jeiger.app
   business: business.staging.jeiger.app

@@ -1,0 +1,449 @@
+# ---------------------------------------------------------------------------
+# JEIGER release pipeline (P39 · TASK-039; CLAUDE.md, GitHub Actions; PDD §16).
+#
+# A tag goes in, a running environment comes out:
+#
+#   git tag -s v0.1.0-rc.1 && git push origin v0.1.0-rc.1
+#     → images built and pushed to GHCR with an SBOM and a signed provenance
+#       attestation
+#     → helm upgrade --install into `staging`
+#     → smoke; a failure rolls the release back and the tag is not released
+#     → for a FULL release only (`v0.1.0`, no prerelease suffix), a production
+#       job that waits for a required reviewer, then the same again in `prod`
+#
+# `docs/RELEASE.md` is the procedure — tagging, approving, rolling back, and
+# what to do when a hotfix cannot wait. This file is the mechanism.
+#
+# Four rules it keeps, inherited from `ci.yml` and extended:
+#
+#   · **Every action is pinned by commit SHA.** A tag is a mutable pointer, and
+#     these jobs hold a registry write token and a cluster identity.
+#   · **Least privilege per job.** The workflow default is no permission at all.
+#     Only `images` may write packages; only the deploy jobs may mint an OIDC
+#     token; nothing here can write to the repository.
+#   · **No long-lived cluster credential exists anywhere.** The deploy jobs
+#     authenticate with a GitHub OIDC token the cluster validates directly
+#     (ADR-046). There is no kubeconfig in a secret to leak, rotate or forget.
+#   · **The logic lives in `infra/release/`, not in YAML.** A rollback is the
+#     thing somebody needs at three in the morning, and "read the workflow to
+#     work out what it would have run" is not a procedure. Every step below is
+#     a call to a script a human can run with the same arguments.
+# ---------------------------------------------------------------------------
+
+name: Deploy
+
+on:
+  push:
+    # Every release tag. `release` below rejects anything that is not `v` plus
+    # a strict semantic version, so a stray `v-wip` tag fails in ten seconds
+    # rather than deploying something.
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'An existing release tag to (re)deploy, e.g. v0.1.0-rc.1'
+        required: true
+        type: string
+      environment:
+        description: 'Where to deploy it'
+        required: true
+        default: staging
+        type: choice
+        options: [staging, prod]
+
+permissions: {}
+
+env:
+  DO_NOT_TRACK: 1
+
+jobs:
+  # -------------------------------------------------------------------------
+  # release — what is being released, and what has to be built for it.
+  #
+  # Everything downstream reads its outputs, so the questions "is this a
+  # prerelease", "which images", "at which exact reference" are answered once,
+  # in one place, by scripts that also work on a laptop.
+  # -------------------------------------------------------------------------
+  release:
+    name: Resolve the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      images: ${{ steps.matrix.outputs.images }}
+      deploy_staging: ${{ steps.resolve.outputs.deploy_staging }}
+      deploy_prod: ${{ steps.resolve.outputs.deploy_prod }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # For a tag push this is the tag already; for a dispatch it is what
+          # the operator asked for. Either way the rest of the run uses the
+          # code that tag names, never the default branch.
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          # The version infra/k8s/bootstrap/versions.env pins for the VPS, and
+          # the one `ci.yml` renders the snapshots with. Rendering a release
+          # with a different Helm than the one that installs it is how a
+          # snapshot passes CI and the deploy produces something else.
+          version: v4.3.0
+
+      - name: Resolve the tag
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          DISPATCH_ENVIRONMENT: ${{ inputs.environment }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          source infra/release/lib.sh
+          tag="${INPUT_TAG:-$REF_NAME}"
+          require_release_tag "$tag"
+
+          # PRODUCTION IS NOT OFFERED FOR A PRERELEASE. A release candidate is
+          # by definition not production, and a pending approval that nobody
+          # should ever click is an approval somebody eventually clicks.
+          # docs/RELEASE.md and ADR-046 §4.
+          if is_prerelease "$tag"; then prerelease=true; else prerelease=false; fi
+
+          if [ "$EVENT" = 'workflow_dispatch' ]; then
+            # A dispatch deploys exactly one environment, the one asked for —
+            # and prod still has to pass the same prerelease rule.
+            staging=false
+            prod=false
+            case "$DISPATCH_ENVIRONMENT" in
+              staging) staging=true ;;
+              prod)
+                [ "$prerelease" = 'false' ] ||
+                  die "$tag is a prerelease and cannot be deployed to production."
+                prod=true
+                ;;
+              *) die "unknown environment '$DISPATCH_ENVIRONMENT'." ;;
+            esac
+          else
+            staging=true
+            prod=$( [ "$prerelease" = 'false' ] && echo true || echo false )
+          fi
+
+          {
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+            echo "deploy_staging=$staging"
+            echo "deploy_prod=$prod"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "::notice title=Release::$tag (prerelease=$prerelease, staging=$staging, prod=$prod)"
+
+      - name: Resolve the image matrix
+        id: matrix
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+          BUILD_STAGING: ${{ steps.resolve.outputs.deploy_staging }}
+          BUILD_PROD: ${{ steps.resolve.outputs.deploy_prod }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          args=(--tag "$TAG" --sha "$SHA")
+          [ "$BUILD_STAGING" = 'true' ] && args+=(--staging)
+          [ "$BUILD_PROD" = 'true' ] && args+=(--prod)
+
+          images="$(infra/release/build-matrix.sh "${args[@]}")"
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          jq -r '.[] | "  \(.ref)"' <<<"$images"
+
+  # -------------------------------------------------------------------------
+  # images — build and push, with an SBOM and a signed provenance attestation.
+  #
+  # `sbom: true` and `provenance: mode=max` attach BuildKit's own attestations
+  # to the pushed index; `actions/attest-build-provenance` then signs a SLSA
+  # provenance statement through Sigstore and pushes that too. They are not the
+  # same thing and both are wanted: the first says what is inside the image,
+  # the second is a signed claim about who built it and from which commit,
+  # verifiable with `gh attestation verify` by somebody who does not trust this
+  # repository's logs.
+  # -------------------------------------------------------------------------
+  images:
+    name: Build ${{ matrix.image.name }} (${{ matrix.image.environment }})
+    needs: [release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Push to GHCR, and read it back to decide whether a push is needed.
+      packages: write
+      # The Sigstore identity the attestation is signed with, and the record
+      # GitHub keeps of it.
+      id-token: write
+      attestations: write
+    strategy:
+      # One image failing should not hide whether the others build; the deploy
+      # job needs all of them anyway and will not start.
+      fail-fast: false
+      # GHCR is the bottleneck, not the runners.
+      max-parallel: 4
+      matrix:
+        image: ${{ fromJSON(needs.release.outputs.images) }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Is it already published?
+        id: exists
+        env:
+          REF: ${{ matrix.image.ref }}
+        run: |
+          # A release tag is immutable (docs/RELEASE.md), so an image that
+          # already exists at this reference IS the image for this release.
+          # Re-running the workflow after a failed deploy therefore costs
+          # nothing, and a re-run can never replace an artefact that has
+          # already been through an approval.
+          if docker buildx imagetools inspect "$REF" > /dev/null 2>&1; then
+            echo 'published=true' >> "$GITHUB_OUTPUT"
+            echo "::notice title=Skipped::$REF is already published"
+          else
+            echo 'published=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Buildx
+        if: steps.exists.outputs.published == 'false'
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+
+      - name: Build and push
+        id: build
+        if: steps.exists.outputs.published == 'false'
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: .
+          file: ${{ matrix.image.dockerfile }}
+          target: ${{ matrix.image.target }}
+          build-args: ${{ matrix.image.buildArgs }}
+          push: true
+          tags: |
+            ${{ matrix.image.ref }}
+            ${{ matrix.image.shaRef }}
+          sbom: true
+          provenance: mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.release.outputs.tag }}
+          # The same scope `ci.yml` uses, so a release reuses the layers the
+          # pull request already built. Per image AND per environment: the
+          # three web images differ by a build argument that invalidates the
+          # `next build` layer, and one shared scope would thrash.
+          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.image.environment }}
+          cache-to: type=gha,scope=${{ matrix.image.name }}-${{ matrix.image.environment }},mode=max
+
+      - name: Attest the provenance
+        if: steps.exists.outputs.published == 'false'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          # The repository without the tag: an attestation is about a digest,
+          # and a tag is a mutable label that may point elsewhere tomorrow.
+          subject-name: ${{ matrix.image.ref }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  # -------------------------------------------------------------------------
+  # deploy-staging — automatic. No approval, because that is what staging is.
+  # -------------------------------------------------------------------------
+  deploy-staging:
+    name: Deploy to staging
+    needs: [release, images]
+    if: needs.release.outputs.deploy_staging == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment:
+      name: staging
+      url: https://staging.jeiger.app
+    # Never cancel a deploy in flight: a `helm upgrade` killed halfway leaves a
+    # release in `pending-upgrade`, which the next run cannot upgrade and a
+    # human has to unpick. Queue instead.
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          version: v4.3.0
+
+      - name: Cluster credentials from the GitHub OIDC token
+        env:
+          KUBE_API_SERVER: ${{ vars.KUBE_API_SERVER }}
+          KUBE_CA_CERT: ${{ vars.KUBE_CA_CERT }}
+          KUBE_OIDC_AUDIENCE: ${{ vars.KUBE_OIDC_AUDIENCE }}
+        run: infra/release/kubeconfig.sh staging
+
+      - name: Release
+        env:
+          SMOKE_USER_EMAIL: ${{ secrets.SMOKE_USER_EMAIL }}
+          SMOKE_USER_PASSWORD: ${{ secrets.SMOKE_USER_PASSWORD }}
+          SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
+          SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+          SMOKE_ALLOW_ANONYMOUS: ${{ vars.SMOKE_ALLOW_ANONYMOUS }}
+        run: |
+          infra/release/deploy.sh \
+            --environment staging \
+            --tag '${{ needs.release.outputs.tag }}' \
+            --timeout 15m \
+            --ingress
+
+  # -------------------------------------------------------------------------
+  # deploy-prod — the same script, behind a required reviewer.
+  #
+  # The approval is a property of the `prod` GitHub Environment, not of this
+  # file: `infra/release/environments.sh` configures the reviewers, the wait
+  # timer and the tag policy, and a change to them is a change an
+  # administrator makes deliberately rather than one that arrives in a pull
+  # request. `needs: deploy-staging` is what makes the approval meaningful —
+  # by the time a human is asked, the same tag has already been installed and
+  # smoke-tested somewhere real.
+  # -------------------------------------------------------------------------
+  deploy-prod:
+    name: Deploy to production
+    needs: [release, images, deploy-staging]
+    if: |
+      always()
+      && needs.release.outputs.deploy_prod == 'true'
+      && needs.release.outputs.prerelease == 'false'
+      && needs.images.result == 'success'
+      && (needs.deploy-staging.result == 'success' || needs.deploy-staging.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: prod
+      url: https://jeiger.app
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          version: v4.3.0
+
+      - name: Cluster credentials from the GitHub OIDC token
+        env:
+          KUBE_API_SERVER: ${{ vars.KUBE_API_SERVER }}
+          KUBE_CA_CERT: ${{ vars.KUBE_CA_CERT }}
+          KUBE_OIDC_AUDIENCE: ${{ vars.KUBE_OIDC_AUDIENCE }}
+        run: infra/release/kubeconfig.sh prod
+
+      - name: Release
+        env:
+          SMOKE_USER_EMAIL: ${{ secrets.SMOKE_USER_EMAIL }}
+          SMOKE_USER_PASSWORD: ${{ secrets.SMOKE_USER_PASSWORD }}
+          SMOKE_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
+          SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+          SMOKE_ALLOW_ANONYMOUS: ${{ vars.SMOKE_ALLOW_ANONYMOUS }}
+        run: |
+          infra/release/deploy.sh \
+            --environment prod \
+            --tag '${{ needs.release.outputs.tag }}' \
+            --timeout 20m \
+            --ingress
+
+  # -------------------------------------------------------------------------
+  # notify — one message per release, whatever happened.
+  #
+  # `if: always()` and it depends on every job, so a cancelled prod approval, a
+  # rolled-back staging deploy and a clean release all produce a line somewhere
+  # a human reads. A pipeline whose failures are only visible to whoever
+  # happens to open the Actions tab is a pipeline that fails silently at the
+  # weekend.
+  #
+  # The webhook is optional: with no `DEPLOY_WEBHOOK_URL` configured the job
+  # prints the same summary and succeeds, rather than failing a release that
+  # actually worked.
+  # -------------------------------------------------------------------------
+  notify:
+    name: Notify
+    needs: [release, images, deploy-staging, deploy-prod]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Compose and send the result
+        env:
+          WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          TAG: ${{ needs.release.outputs.tag || github.ref_name }}
+          PRERELEASE: ${{ needs.release.outputs.prerelease }}
+          RESULT_IMAGES: ${{ needs.images.result }}
+          RESULT_STAGING: ${{ needs.deploy-staging.result }}
+          RESULT_PROD: ${{ needs.deploy-prod.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          status=success
+          for result in "$RESULT_IMAGES" "$RESULT_STAGING" "$RESULT_PROD"; do
+            case "$result" in
+              success | skipped) ;;
+              cancelled) [ "$status" = 'failure' ] || status=cancelled ;;
+              *) status=failure ;;
+            esac
+          done
+
+          text="JEIGER ${TAG}: ${status} — images ${RESULT_IMAGES}, staging ${RESULT_STAGING}, prod ${RESULT_PROD}"
+          {
+            echo "### ${text}"
+            echo
+            echo "- prerelease: \`${PRERELEASE}\`"
+            echo "- run: ${RUN_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "${WEBHOOK_URL}" ]; then
+            echo '::notice title=Notify::no DEPLOY_WEBHOOK_URL configured; the summary above is the record'
+            exit 0
+          fi
+
+          # `text` is what Slack, Mattermost and most incoming-webhook
+          # receivers render; the rest is there for anything that parses.
+          payload="$(jq -nc \
+            --arg text "$text" --arg tag "$TAG" --arg status "$status" \
+            --arg prerelease "$PRERELEASE" --arg url "$RUN_URL" \
+            --arg images "$RESULT_IMAGES" --arg staging "$RESULT_STAGING" --arg prod "$RESULT_PROD" \
+            '{text: $text, tag: $tag, status: $status, prerelease: $prerelease,
+              run_url: $url, jobs: {images: $images, staging: $staging, prod: $prod}}')"
+
+          # A webhook that is down must not fail a release that worked.
+          curl -sS --max-time 20 --retry 2 -X POST \
+            -H 'content-type: application/json' -d "$payload" "$WEBHOOK_URL" \
+            || echo '::warning title=Notify::the webhook did not accept the release result'
