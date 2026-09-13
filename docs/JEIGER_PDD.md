@@ -383,9 +383,68 @@ trigger event → template lookup → audience resolution → preference & suppr
 | Event funnel | created → sent → accepted → confirmed, counter-proposal rounds, expiry rate |
 | Commerce | PaymentIntent success/failure, settlement lag, payout status, revenue by stream |
 | Data stores | Postgres replication lag, Cassandra compaction/latency, Redis memory, OpenSearch query latency |
-| Alerts | SLO burn-rate alerts (99.9% API), queue age > 5 min, game timer job failures, webhook failures |
+| Alerts | SLO burn-rate alerts (99.9% API), queue age > 5 min, game timer job failures, webhook failures, replication lag, disk |
 
 Traces propagate `eventId`, `gameId`, `userId` (hashed) as span attributes for end-to-end debugging of invitation → game → settlement.
+
+The stack is **`infra/observability`** — kube-prometheus-stack, an OpenTelemetry
+collector, Tempo, Loki and Alloy in one `observability` namespace — and **ADR-047**
+carries six shapes this table does not imply.
+
+**One namespace serves both environments.** There is no `prod-obs`/`staging-obs`
+pair: every metric and every span already carries `k8s.namespace.name`, so one
+Prometheus separates them with a label and a query can compare them, which is the
+point of the component. That answers PRD §12 q186. **`deployment.environment.name`
+is NOT the environment** — `otel.ts` sets it from `NODE_ENV`, which reads
+`production` in staging too, so every dashboard variable and every SLO rule uses
+`k8s_namespace_name`.
+
+**Metrics reach Prometheus through the collector, not a `/metrics` route.**
+`apps/api` pushes OTLP; the collector's `prometheus` exporter republishes on `:8889`;
+Prometheus scrapes that. `resource_constant_labels` is an **allow-list of five**
+resource attributes, because without one `process.command_args` — the full argv —
+becomes a label on every series the platform produces.
+
+**The "disk" alert needed a second `privileged` namespace, and finding that out is
+worth recording.** It was first built on `kubelet_volume_stats_available_bytes` so
+that no privileged pod was needed anywhere — on the argument that with `local-path`
+storage a PersistentVolume *is* a directory on the node. `02-verify.sh --disk` tested
+that rather than asserting it, and it is false: local-path provisions `hostPath`
+volumes, whose kubelet plugin implements no metrics provider, so no volume carries a
+`pvcRef` and there are no PVC statistics at all. The alert could never have fired. So
+`prometheus-node-exporter` runs in `observability-node` — the only namespace besides
+`nginx-ingress` that is not `restricted`, holding that one DaemonSet — and the alert
+is on `node_filesystem_avail_bytes`.
+
+**The four store exporters live beside their store in `<env>-data`** — two as
+sidecars — because an exporter needs the store's password and a Secret cannot be read
+across namespaces; Cassandra's JMX is loopback-only, so a sidecar is the only thing
+that can read it at all. The ServiceMonitors that scrape them live in
+`infra/observability`, because a CRD-typed object cannot be applied before its CRD
+exists. Neither layer waits for the other.
+
+**The API row's two halves come from two different instruments.** p50/p95 and the
+error rate — and therefore the 99.9% SLO — are `http.server.request.duration`, from
+the HTTP layer, which sees a 401 from a guard and the terminal 404. "RPS per module"
+is `jeiger.http.server.requests`, recorded by a Nest interceptor, which runs *after*
+the guards and so cannot be the SLO's denominator. Every metric name lives in
+`apps/api/src/telemetry/metrics.constants.ts`, and
+`test/infra/observability.test.ts` fails when a panel and an instrument disagree in
+either direction — because a Grafana panel names a metric as text, and an empty graph
+during an incident reads as "the system is quiet".
+
+**Two dashboards ship as placeholders and say so on the panel.** Game's signals need
+the Colyseus server (P59); Event funnel's need PDD §8's state machines (P43, P47).
+Commerce's settlement lag and payout status need P77. The one live Game panel is the
+`game-forfeit` queue, which is the authoritative half of §9.2's design.
+
+The alert row is four families across `infra/observability/alerts/`: the 99.9% SLO as
+a **multi-window multi-burn-rate ladder** (14.4× and 6× page, 3× and 1× ticket, each
+threshold derived from the 0.1% budget rather than chosen), queue age, game timer
+jobs and webhook failures — plus replication lag, disk, and the `absent()` guards
+that fire when a metric an alert depends on stops existing. Every rule carries a
+`runbook_url` into `docs/ALERTS.md`, and Alertmanager routes `page` to email and
+Slack, `ticket` to Slack only.
 
 ## 18. Testing Strategy
 
