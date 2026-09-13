@@ -45,6 +45,12 @@ listed at the end.
    shellcheck exit=0
    (The same command `ci.yml`'s `quality` job now runs. shellcheck 0.11.0.)
 
+  $ pnpm test:integration
+   Test Files  29 passed (29)
+        Tests  615 passed | 6 skipped (621)
+   Duration    490.34s
+   (Run with the k3s container STOPPED. See the note at the end of this section.)
+
   $ infra/helm/jeiger/verify.sh
    ==> helm lint (staging)     1 chart(s) linted, 0 chart(s) failed
    ==> helm template (staging) snapshot matches (3195 lines)
@@ -64,7 +70,32 @@ task, each of which would otherwise have shipped looking correct:
 
   $ cd apps/api && pnpm vitest run test/infra/observability.test.ts
    Test Files  1 passed (1)
-        Tests  185 passed (185)
+        Tests  186 passed (186)
+
+### Why `pnpm test:integration` needs the cluster stopped
+
+It failed twice before it passed, and the cause is worth writing down because it is
+the same cause as two Docker Desktop engine crashes during this task.
+
+`test/setup/containers.ts` starts Cassandra with no heap cap, so the JVM sizes itself
+from the VM's total memory:
+
+  $ docker logs <cassandra testcontainer> | grep 'JVM Arguments'
+   -Xms7922M, -Xmx7922M, -XX:MaxDirectMemorySize=3961M
+
+  $ docker stats --no-stream
+   xenodochial_shamir   8.594GiB / 15.47GiB      <- Cassandra, one container
+   jeiger-k3s           1.92GiB  / 15.47GiB
+
+Two thirds of the Docker VM, for one test dependency. With k3s also running,
+OpenSearch never becomes ready and the run dies:
+
+   Error: URL / not accessible after 120000ms
+    ❯ OpenSearchContainer.start … ❯ startStores test/setup/containers.ts:117:68
+
+Stopping `jeiger-k3s` frees enough and the suite passes in 490s. **The fix is a heap
+cap in `test/setup/containers.ts` — P05's file, and outside this task**, so it is
+recorded rather than changed. Until then the rule is: run integration tests alone.
 
 2. The stack, installed and verified
 ------------------------------------

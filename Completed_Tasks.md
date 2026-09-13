@@ -4772,6 +4772,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   $ shellcheck (45 scripts)  exit 0
   $ infra/helm/jeiger/verify.sh
                              snapshot matches (3195 / 3229 lines) · OK
+  $ pnpm test:integration    Test Files 29 passed (29) · Tests 615 passed | 6 skipped
   $ infra/observability/02-verify.sh staging --all
                              13 sections, PASS 69   FAIL 0
   ```
@@ -4801,4 +4802,5 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   - **Grafana, Prometheus and Alertmanager have no Ingress.** Publishing Grafana needs an authentication decision no document in this repository makes. Access is `kubectl port-forward`. PRD §12 q205.
   - **Loki and Tempo store on local filesystem volumes with no off-site copy** — the sibling of q191. PRD §12 q207.
   - **The OpenSearch latency alert is on a mean, not the p95** PRD §8 sets its objective against, because `elasticsearch_exporter` publishes only a cumulative total and a count. PRD §12 q209.
+  - **`pnpm test:integration` cannot run while anything else uses Docker, and the reason is measurable.** `test/setup/containers.ts` starts Cassandra with no heap cap, so it sizes itself from the VM total: `-Xms7922M -Xmx7922M` plus `-XX:MaxDirectMemorySize=3961M` — **8.59 GiB of a 15.47 GiB Docker VM**, measured with `docker stats`. With k3s (1.92 GiB) also up, OpenSearch cannot start and the run dies with `URL / not accessible after 120000ms`. That is what took Docker Desktop's engine down twice during this task. Stopping k3s frees enough and the suite passes in 490s. **The fix is a heap cap in `test/setup/containers.ts`, which is P05's file and outside this task** — recorded here rather than changed, because a test-infrastructure edit is not P40's to make. Until then: run integration tests alone.
   - Carried over and still true: the React Native / Expo upgrade group is deferred (P34's, as P38 and P39 also recorded); the CI `e2e` and `helm` jobs have never executed; local Node is v22.20.0 against the pinned 24.20.0.
