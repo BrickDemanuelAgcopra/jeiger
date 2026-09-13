@@ -51,7 +51,9 @@ import { Module } from '@nestjs/common';
 
 import { ApiWorkerEnvModule } from './env/api-worker-env.module.js';
 import { InfraModule } from './infra/infra.module.js';
+import { QueueMetricsModule } from './infra/queue/queue-metrics.module.js';
 import { LoggingModule } from './logging/logging.module.js';
+import { TelemetryModule } from './telemetry/telemetry.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { ContentModule } from './modules/content/content.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
@@ -75,7 +77,18 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
   imports: [
     ApiWorkerEnvModule,
     LoggingModule,
+    TelemetryModule,
     InfraModule,
+    /*
+     * P40 · PDD §17 "BullMQ depth/age per queue" — the BullMQ exporter, and this
+     * is the one deployable that runs it.
+     *
+     * The numbers describe the *queues*, not the process, so every replica
+     * asking would be the same series many times over; `api-worker` is the
+     * process that drains most of them and is always deployed.
+     * `queue-metrics.module.ts` carries the whole argument.
+     */
+    QueueMetricsModule,
     // `processors: true`: this worker drains the `quota` queue and registers
     // the reset and reconciliation schedules. Neither is on the correctness
     // path — a quota counter's Redis key embeds its period start, so allowances

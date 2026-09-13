@@ -73,7 +73,7 @@ import {
   type FeatureAudience,
   type FeatureKey,
 } from '@jeiger/contracts';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
@@ -83,6 +83,7 @@ import { ModeEligibilityRegistry } from '../mode/mode-eligibility.registry.js';
 import { EntitlementMatrixService } from '../matrix/entitlement-matrix.service.js';
 import { QuotaService, type QuotaOutcome, type QuotaRequest } from '../quota/quota.service.js';
 import type { EntitlementContext } from './entitlement-context.js';
+import { EntitlementMetrics } from './entitlement-metrics.js';
 
 export interface ResolveOptions {
   /**
@@ -110,6 +111,13 @@ export interface ResolvedDecision {
 export class EntitlementResolver {
   private readonly logger = new Logger(EntitlementResolver.name);
 
+  /**
+   * @param metrics PDD §17's deny-reason panel. `@Optional()` with a default, so
+   * a caller that constructs this class with six arguments — the two tests that
+   * do, and any later one — still gets a working resolver rather than a crash,
+   * and so Nest can reach the default at all (a `Meter`-backed provider is
+   * optional by the same argument `NotificationMetrics` makes).
+   */
   constructor(
     private readonly flags: FlagsService,
     private readonly geo: GeoEligibilityRegistry,
@@ -117,6 +125,7 @@ export class EntitlementResolver {
     private readonly matrix: EntitlementMatrixService,
     private readonly rbac: RbacService,
     private readonly quotas: QuotaService,
+    @Optional() private readonly metrics: EntitlementMetrics = new EntitlementMetrics(),
   ) {}
 
   /** PDD §6's `can()`, for one key. */
@@ -133,8 +142,24 @@ export class EntitlementResolver {
    *
    * The guard uses this rather than `can` so the interceptor has something to
    * release when the handler it guarded fails.
+   *
+   * This method is the pipeline's only exit, which is the reason it is a thin
+   * wrapper: PDD §17's deny-reason counter has to see *every* decision, and
+   * {@link resolve} returns from nine places. Recording at each of them would be
+   * nine chances to add a tenth and forget.
    */
   async decide(
+    context: EntitlementContext,
+    featureKey: FeatureKey,
+    options: ResolveOptions = {},
+  ): Promise<ResolvedDecision> {
+    const resolved = await this.resolve(context, featureKey, options);
+    this.metrics.record(featureKey, resolved.decision);
+    return resolved;
+  }
+
+  /** The pipeline itself. Everything above and below it is bookkeeping. */
+  private async resolve(
     context: EntitlementContext,
     featureKey: FeatureKey,
     options: ResolveOptions = {},

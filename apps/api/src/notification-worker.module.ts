@@ -33,6 +33,7 @@ import { EventBusModule } from './infra/event-bus/event-bus.module.js';
 import { QueueModule } from './infra/queue/queue.module.js';
 import { RedisModule } from './infra/redis/redis.module.js';
 import { LoggingModule } from './logging/logging.module.js';
+import { TelemetryModule } from './telemetry/telemetry.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 
@@ -40,6 +41,7 @@ import { NotificationModule } from './modules/notification/notification.module.j
   imports: [
     WorkerEnvModule,
     LoggingModule,
+    TelemetryModule,
     // RedisModule first, because QueueModule and EventBusModule each take one of
     // its three connections. Nest resolves by dependency rather than by array
     // order, so this is documentation of a constraint, as in `InfraModule`.

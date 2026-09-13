@@ -31,15 +31,25 @@
  * use.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { isHandledStripeEvent } from '@jeiger/contracts';
 
+import { CommerceMetrics } from './commerce-metrics.js';
 import { AccountWebhookHandler } from './handlers/account.handler.js';
 import { DisputeWebhookHandler } from './handlers/dispute.handler.js';
 import { InvoiceWebhookHandler } from './handlers/invoice.handler.js';
 import { PaymentIntentWebhookHandler } from './handlers/payment-intent.handler.js';
 import { SubscriptionWebhookHandler } from './handlers/subscription.handler.js';
 import { WebhookLogStore } from './webhook-log.store.js';
+
+/**
+ * The only provider this dispatcher speaks for, named once.
+ *
+ * A constant rather than a literal in two places because it is now also a
+ * Prometheus label, and a label that disagreed with the `webhook_events` row
+ * would make the dashboard and the database describe different deliveries.
+ */
+const PROVIDER = 'stripe';
 
 /** What one delivery did, for the controller's log line and the tests. */
 export interface DispatchOutcome {
@@ -58,15 +68,42 @@ export class WebhookDispatcherService {
     private readonly paymentIntents: PaymentIntentWebhookHandler,
     private readonly disputes: DisputeWebhookHandler,
     private readonly accounts: AccountWebhookHandler,
+    /*
+     * `@Optional()` with a default, the arrangement `NotificationMetrics` and
+     * `EntitlementResolver` already use: a test that constructs this class with
+     * six handlers still gets a working dispatcher, and the container still
+     * injects the shared provider. Without `@Optional()` Nest would refuse to
+     * build it rather than fall through to the default.
+     */
+    @Optional() private readonly metrics: CommerceMetrics = new CommerceMetrics(),
   ) {}
 
+  /**
+   * One verified delivery.
+   *
+   * A wrapper around {@link settleDelivery} for the reason
+   * `EntitlementResolver.decide` is one: PDD §17's Commerce counter and the
+   * "webhook failures" alert have to see every outcome, and there are four exits
+   * — duplicate, ignored, processed, failed. Recording at each is four chances
+   * to add a fifth and forget.
+   */
   async dispatch(event: {
     readonly id: string;
     readonly type: string;
     readonly payload: Record<string, unknown>;
   }): Promise<DispatchOutcome> {
+    const outcome = await this.settleDelivery(event);
+    this.metrics.recordWebhook(PROVIDER, event.type, outcome.status);
+    return outcome;
+  }
+
+  private async settleDelivery(event: {
+    readonly id: string;
+    readonly type: string;
+    readonly payload: Record<string, unknown>;
+  }): Promise<DispatchOutcome> {
     const claim = await this.log.claim({
-      provider: 'stripe',
+      provider: PROVIDER,
       eventId: event.id,
       type: event.type,
       payload: event.payload,

@@ -94,6 +94,55 @@ spec:
               containerPort: {{ $d.port }}
               protocol: TCP
           {{- end }}
+          {{- /*
+          The three values the collector needs to tell one pod from another, and
+          the one variable that carries them.
+
+          `OTEL_RESOURCE_ATTRIBUTES` is read by the OpenTelemetry SDK's env
+          detector, which `NodeSDK` runs by default — so these become resource
+          attributes on every span and every metric the process produces, and
+          `infra/observability`'s collector promotes a named few of them to
+          Prometheus labels.
+
+          ## Why it is here and not in `configKeys`
+
+          Because the value cannot be known when the ConfigMap is rendered. The
+          `$(POD_NAME)` form is expanded by the KUBELET, from the other entries in
+          this same `env` list; a ConfigMap value containing `$(POD_NAME)` arrives
+          in the container as that literal string. So this is the one piece of
+          configuration that has to be a `env:` entry rather than a declared key.
+
+          It is also not an application variable: `@jeiger/config` does not
+          declare it and `EnvService` never reads it. `helm-chart.test.ts` asserts
+          exactly that separation — `runtimeKeys` is for what the Node runtime
+          reads, `configKeys` for what the schema validates — and this belongs to
+          neither list because the chart supplies it directly.
+
+          ## What each attribute buys
+
+            service.instance.id  the pod. Becomes Prometheus's `instance`, which
+                                 is what lets the collector's `metric_expiration`
+                                 retire a dead replica's series instead of
+                                 republishing its last value for ever.
+            k8s.namespace.name   `prod` or `staging`. THE environment label:
+                                 `deployment.environment.name` is NODE_ENV and
+                                 reads `production` in both, so every per-
+                                 environment query and the whole SLO depend on
+                                 this one.
+            k8s.pod.name         the same string as service.instance.id, under the
+                                 name a Kubernetes-aware reader looks for.
+          */}}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.instance.id=$(POD_NAME),k8s.pod.name=$(POD_NAME),k8s.namespace.name=$(POD_NAMESPACE)
           envFrom:
             {{- include "jeiger.envFrom" (dict "name" $name "d" $d) | nindent 12 }}
           {{- with (include "jeiger.probes" (dict "d" $d) | trim) }}{{ . | nindent 10 }}{{- end }}

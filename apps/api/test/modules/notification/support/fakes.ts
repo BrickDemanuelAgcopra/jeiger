@@ -21,7 +21,6 @@ import type {
   NotificationChannel,
   ThrottleRule,
 } from '@jeiger/contracts';
-import type { Counter, Histogram, Meter } from '@opentelemetry/api';
 
 import type { RedisCounter } from '../../../../src/infra/redis/redis.types.js';
 import type { DeliveryLogEntry } from '../../../../src/modules/notification/notification-log.service.js';
@@ -126,42 +125,14 @@ export class FakeQueues {
   }
 }
 
-/** A counter that remembers what it was told, for the metrics assertions. */
-export class FakeMeter implements Pick<Meter, 'createCounter' | 'createHistogram'> {
-  readonly added: { name: string; value: number; attributes: Record<string, unknown> }[] = [];
-  readonly recorded: { name: string; value: number; attributes: Record<string, unknown> }[] = [];
-
-  createCounter(name: string): Counter {
-    return {
-      add: (value: number, attributes?: Record<string, unknown>) => {
-        this.added.push({ name, value, attributes: attributes ?? {} });
-      },
-    } as unknown as Counter;
-  }
-
-  createHistogram(name: string): Histogram {
-    return {
-      record: (value: number, attributes?: Record<string, unknown>) => {
-        this.recorded.push({ name, value, attributes: attributes ?? {} });
-      },
-    } as unknown as Histogram;
-  }
-
-  /** Satisfies the rest of `Meter` without implementing observables nothing uses. */
-  createUpDownCounter = this.createCounter.bind(this);
-  createGauge = this.createHistogram.bind(this);
-  createObservableCounter = (): never => {
-    throw new Error('not used');
-  };
-  createObservableGauge = (): never => {
-    throw new Error('not used');
-  };
-  createObservableUpDownCounter = (): never => {
-    throw new Error('not used');
-  };
-  addBatchObservableCallback = (): void => undefined;
-  removeBatchObservableCallback = (): void => undefined;
-}
+/*
+ * `FakeMeter` moved to `test/support/fake-meter.ts` in P40: four more places in
+ * the application are instrumented now, and it grew observable-gauge support
+ * for the BullMQ exporter, which records nothing until a reader calls back.
+ * Re-exported so every import in this directory still resolves.
+ */
+export { FakeMeter } from '../../../support/fake-meter.js';
+export type { RecordedMeasurement } from '../../../support/fake-meter.js';
 
 /** A resolved template with sensible defaults, so a test states only what it varies. */
 export function resolvedTemplate(

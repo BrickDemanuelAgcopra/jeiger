@@ -61,6 +61,7 @@ import { Module } from '@nestjs/common';
 import { IndexerEnvModule } from './env/indexer-env.module.js';
 import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
+import { TelemetryModule } from './telemetry/telemetry.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
@@ -78,6 +79,7 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
   imports: [
     IndexerEnvModule,
     LoggingModule,
+    TelemetryModule,
     InfraModule,
     EntitlementModule.forRoot({ processors: false }),
     ConfigModule,

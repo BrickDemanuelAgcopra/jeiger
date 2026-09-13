@@ -107,6 +107,7 @@ import { InvoiceWebhookHandler } from './webhooks/handlers/invoice.handler.js';
 import { PaymentIntentWebhookHandler } from './webhooks/handlers/payment-intent.handler.js';
 import { SubscriptionWebhookHandler } from './webhooks/handlers/subscription.handler.js';
 import { StripeWebhookController } from './webhooks/stripe-webhook.controller.js';
+import { CommerceMetrics } from './webhooks/commerce-metrics.js';
 import { WebhookDispatcherService } from './webhooks/webhook-dispatcher.service.js';
 import { WebhookLogStore } from './webhooks/webhook-log.store.js';
 
@@ -197,6 +198,8 @@ export class CommerceModule {
         DisputeWebhookHandler,
         AccountWebhookHandler,
         WebhookDispatcherService,
+        // PDD §17's Commerce counter and the "webhook failures" alert (P40).
+        CommerceMetrics,
 
         /*
          * `AUTH-6`. It does its work in `onModuleInit` and is injected by

@@ -14,11 +14,18 @@
  * the cardinality of the time series is the product of four small numbers. A
  * recipient id or an error message as an attribute would make one series per
  * user; that belongs in the log line, which is where it is.
+ *
+ * **P40 moved the three names into `telemetry/metrics.constants.ts`.** The
+ * strings are unchanged; what changed is that a Grafana panel referencing one of
+ * them now fails a unit test if the instrument here is renamed
+ * (`test/infra/observability.test.ts`). A dashboard cannot notice a missing
+ * metric — it draws an empty graph, and an empty graph reads as "quiet".
  */
 
 import { Injectable, Optional } from '@nestjs/common';
 import { metrics, type Counter, type Histogram, type Meter } from '@opentelemetry/api';
 
+import { METRICS } from '../../telemetry/metrics.constants.js';
 import { NOTIFICATION_METER_NAME } from './notification.constants.js';
 
 /** The attributes every delivery records. */
@@ -46,17 +53,17 @@ export class NotificationMetrics {
    * this provider rather than falling through to the default.
    */
   constructor(@Optional() meter: Meter = metrics.getMeter(NOTIFICATION_METER_NAME)) {
-    this.deliveries = meter.createCounter('jeiger.notification.deliveries', {
+    this.deliveries = meter.createCounter(METRICS.notificationDeliveries.name, {
       description:
         'Delivery attempts by channel, provider and outcome. "Delivery success by provider" is ' +
         'this counter filtered to outcome=sent.',
     });
-    this.triggers = meter.createCounter('jeiger.notification.triggers', {
+    this.triggers = meter.createCounter(METRICS.notificationTriggers.name, {
       description: 'Triggers accepted, by template and by how many channel jobs they produced.',
     });
-    this.latency = meter.createHistogram('jeiger.notification.provider.duration', {
+    this.latency = meter.createHistogram(METRICS.notificationProviderDuration.name, {
       description: 'Time one provider call took.',
-      unit: 'ms',
+      unit: METRICS.notificationProviderDuration.unit,
     });
   }
 

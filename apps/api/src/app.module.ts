@@ -112,6 +112,7 @@ import { EnvModule } from './env/env.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InfraModule } from './infra/infra.module.js';
 import { LoggingModule } from './logging/logging.module.js';
+import { TelemetryModule } from './telemetry/telemetry.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
 import { ConfigModule } from './modules/config/config.module.js';
 import { ContentModule } from './modules/content/content.module.js';
@@ -139,6 +140,12 @@ import { ThrottlingModule } from './security/throttling.module.js';
   imports: [
     EnvModule,
     LoggingModule,
+    // P40 · PDD §17. Next to `LoggingModule` because it is the same kind of
+    // thing: a cross-cutting concern that observes every request and is
+    // configured nowhere else. It registers the `APP_INTERCEPTOR` behind
+    // PDD §17's "RPS per module", which needs `ModulesContainer` and so has to
+    // come from the container rather than from `bootstrap.ts`.
+    TelemetryModule,
     ThrottlingModule,
     InfraModule,
     EntitlementModule.forRoot({ processors: false }),

@@ -66,6 +66,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { EligibilityRegistriesModule } from './eligibility-registries.module.js';
 import { EntitlementInterceptor } from './can/entitlement.interceptor.js';
 import { EntitlementResolver } from './can/entitlement-resolver.service.js';
+import { EntitlementMetrics } from './can/entitlement-metrics.js';
 import { MeCanController } from './can/me-can.controller.js';
 import { RequiresGuard } from './can/requires.guard.js';
 import { PlanEntitlementRow } from './entities/plan-entitlement.entity.js';
@@ -128,6 +129,11 @@ export class EntitlementModule {
         SubscriptionChangedListener,
         QuotaService,
         EntitlementResolver,
+        // PDD §17's deny-reason counter (P40). A provider rather than something
+        // `EntitlementResolver` news up, so a test can supply a fake meter
+        // through the container; the resolver's parameter is `@Optional()` so
+        // the two tests that construct it by hand keep working.
+        EntitlementMetrics,
         // Registered as providers, not only referenced by the decorator: Nest
         // constructs a `UseGuards`/`UseInterceptors` class from the container,
         // so both need their dependencies resolvable from this module.

@@ -1,0 +1,614 @@
+/**
+ * The dashboards and the alert rules, checked against the code that feeds them
+ * (P40 · TASK-040 · PDD §17).
+ *
+ * ## Why this test exists
+ *
+ * A Grafana panel names a metric as *text*. Nothing fails when the instrument
+ * behind it is renamed, or was never added: the panel draws an empty graph. An
+ * empty graph during an incident reads as "the system is quiet", which is the
+ * worst possible way for a dashboard to be wrong — it is confidently
+ * reassuring. A Prometheus alert on a metric that does not exist is worse
+ * still: it can never fire, and nothing anywhere says so.
+ *
+ * Neither failure is visible in staging, because both look exactly like a
+ * healthy platform. So they are caught here, where a `pnpm test` fails.
+ *
+ * The same argument the repository already makes twice over:
+ * `test/infra/helm-chart.test.ts` compares the chart's declared environment
+ * variables against `ENV_SCHEMAS` so "a variable added to a deployable's schema
+ * and forgotten here fails a unit test rather than a pod", and
+ * `test/infra/dockerfiles.test.ts` asserts the eight PDD §16 deployables exist.
+ * This is that, for observability.
+ *
+ * ## What it does NOT check
+ *
+ * That a query returns data. That needs a running Prometheus with real traffic,
+ * which is `infra/observability/02-verify.sh` — and it is an acceptance
+ * criterion of this task rather than a unit test.
+ */
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+import {
+  allPrometheusNames,
+  HTTP_SERVER_DURATION_METRIC,
+  METRICS,
+  prometheusName,
+} from '../../src/telemetry/metrics.constants.js';
+
+const OBS_DIR = join(import.meta.dirname, '../../../../infra/observability');
+const DASHBOARD_DIR = join(OBS_DIR, 'dashboards');
+const ALERT_DIR = join(OBS_DIR, 'alerts');
+
+/**
+ * PDD §17's table, one dashboard per row, plus the Notification dashboard the
+ * P40 prompt asks for separately. The file names are asserted rather than
+ * discovered: a dashboard deleted in a refactor is exactly the kind of loss
+ * nobody notices, and "the directory has seven files" would not catch a rename.
+ */
+const REQUIRED_DASHBOARDS = [
+  'jeiger-api.json',
+  'jeiger-queues.json',
+  'jeiger-game.json',
+  'jeiger-event-funnel.json',
+  'jeiger-commerce.json',
+  'jeiger-data-stores.json',
+  'jeiger-notifications.json',
+] as const;
+
+/**
+ * The alerts PDD §17 names, plus the two the P40 prompt adds ("webhook
+ * failures", "disk"). Every one of these is a rule somebody decided was worth
+ * waking a human for; a refactor that drops one is a capability lost silently.
+ */
+const REQUIRED_ALERTS = [
+  // "SLO burn-rate alerts (99.9% API)" — the multi-window pair plus its
+  // ticket-level siblings.
+  'JeigerApiErrorBudgetBurnFast',
+  'JeigerApiErrorBudgetBurnMedium',
+  'JeigerApiErrorBudgetBurnSlow',
+  'JeigerApiErrorBudgetBurnVerySlow',
+  // "queue age > 5 min"
+  'JeigerQueueBacklogAge',
+  // "game timer job failures"
+  'JeigerGameTimerJobsFailing',
+  // "webhook failures"
+  'JeigerWebhookHandlerFailing',
+  // "replication lag"
+  'JeigerPostgresReplicationLag',
+  // "disk"
+  'JeigerVolumeAlmostFull',
+] as const;
+
+/** The four datasource uids Grafana is provisioned with. */
+const DATASOURCE_UIDS = new Set(['prometheus', 'tempo', 'loki', 'alertmanager']);
+
+/* ------------------------------------------------------------------------- */
+
+interface Panel {
+  readonly type?: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly datasource?: { readonly type?: string; readonly uid?: string };
+  readonly targets?: readonly { readonly expr?: string }[];
+  readonly panels?: readonly Panel[];
+}
+
+interface Dashboard {
+  readonly uid?: string;
+  readonly title?: string;
+  readonly id?: unknown;
+  readonly panels?: readonly Panel[];
+  readonly templating?: { readonly list?: readonly { readonly query?: unknown }[] };
+}
+
+function readDashboard(file: string): Dashboard {
+  return JSON.parse(readFileSync(join(DASHBOARD_DIR, file), 'utf8')) as Dashboard;
+}
+
+/** Rows nest their children, so panels are collected depth-first. */
+function flattenPanels(panels: readonly Panel[] | undefined): Panel[] {
+  const flat: Panel[] = [];
+  for (const panel of panels ?? []) {
+    flat.push(panel, ...flattenPanels(panel.panels));
+  }
+  return flat;
+}
+
+const dashboardFiles = readdirSync(DASHBOARD_DIR).filter((f) => f.endsWith('.json'));
+const dashboards = dashboardFiles.map((file) => [file, readDashboard(file)] as const);
+
+interface AlertRule {
+  readonly alert?: string;
+  readonly record?: string;
+  readonly expr?: string;
+  readonly for?: string;
+  readonly labels?: Record<string, string>;
+  readonly annotations?: Record<string, string>;
+}
+
+interface RuleFile {
+  readonly kind?: string;
+  readonly metadata?: { readonly labels?: Record<string, string> };
+  readonly spec?: {
+    readonly groups?: readonly { readonly name?: string; readonly rules?: readonly AlertRule[] }[];
+  };
+}
+
+const alertFiles = readdirSync(ALERT_DIR).filter((f) => f.endsWith('.yaml'));
+const ruleFiles = alertFiles.map((file) => {
+  // The files are templates in one respect only: `${OBS_NAMESPACE}` in the
+  // namespace. Substituted here with a placeholder so `yaml` can parse them,
+  // rather than skipping the files the installer actually applies.
+  const raw = readFileSync(join(ALERT_DIR, file), 'utf8').replaceAll(
+    '${OBS_NAMESPACE}',
+    'observability',
+  );
+  return [file, parse(raw) as RuleFile] as const;
+});
+
+const allRules = ruleFiles.flatMap(([file, doc]) =>
+  (doc.spec?.groups ?? []).flatMap((group) =>
+    (group.rules ?? []).map((rule) => ({ file, group: group.name ?? '', rule })),
+  ),
+);
+const alertRules = allRules.filter((r) => r.rule.alert !== undefined);
+const recordedNames = new Set(allRules.flatMap((r) => (r.rule.record ? [r.rule.record] : [])));
+
+/**
+ * Every metric name a panel or a rule is allowed to reference.
+ *
+ * Three sources, and the split matters:
+ *  · {@link allPrometheusNames} — what `apps/api` emits, computed from the
+ *    registry through the same `prometheusName()` the dashboards were written
+ *    against, so the OTel-to-Prometheus translation cannot drift.
+ *  · the recording rules' own outputs, which are metrics too.
+ *  · `EXTERNAL_METRICS` — everything published by something other than JEIGER.
+ */
+const EXTERNAL_METRICS = [
+  /*
+   * The OTel HTTP instrumentation's histogram, which the SLO is built on (see
+   * the note on HTTP_SERVER_DURATION_METRIC for why, and not on ours).
+   *
+   * `_seconds` IS PART OF THE NAME. The instrument's unit is `s` and the
+   * collector's exporter appends the spelled-out unit before the histogram
+   * suffix — the same rule `prometheusName()` implements for JEIGER's own
+   * metrics. Writing these three by hand without it is exactly the mistake this
+   * test exists to catch, and it caught it here first.
+   */
+  ...(['bucket', 'count', 'sum'] as const).map(
+    (suffix) => `${HTTP_SERVER_DURATION_METRIC.replaceAll('.', '_')}_seconds_${suffix}`,
+  ),
+  /*
+   * node-exporter, in the `observability-node` namespace (ADR-047 §4).
+   *
+   * These two replaced `kubelet_volume_stats_*`, which P40 first built PDD §17's
+   * disk alert on and which DOES NOT EXIST on this cluster: `local-path`
+   * provisions `hostPath` volumes and the kubelet's hostPath plugin implements no
+   * metrics provider, so no volume carries a `pvcRef` and no PVC statistics are
+   * emitted. `02-verify.sh --disk` is what found that.
+   */
+  'node_filesystem_avail_bytes',
+  'node_filesystem_size_bytes',
+  // CloudNativePG's instance exporter.
+  'cnpg_pg_replication_lag',
+  'cnpg_backends_total',
+  // The three store exporters, all verified against a live store — see
+  // infra/observability/evidence/acceptance.txt.
+  'redis_up',
+  'redis_memory_used_bytes',
+  'redis_memory_max_bytes',
+  'redis_evicted_keys_total',
+  'redis_instance_info',
+  'elasticsearch_cluster_health_status',
+  'elasticsearch_cluster_health_unassigned_shards',
+  'elasticsearch_indices_search_query_time_seconds',
+  'elasticsearch_indices_search_query_total',
+  // JEIGER's own jmx_exporter rules — infra/k8s/data/base/cassandra.
+  'cassandra_compaction_pending_tasks',
+  'cassandra_client_request_latency_seconds',
+  // Alloy's internal metrics.
+  'loki_write_sent_entries_total',
+] as const;
+
+const knownMetrics = new Set<string>([
+  ...allPrometheusNames(),
+  ...recordedNames,
+  ...EXTERNAL_METRICS,
+]);
+
+/**
+ * Pull metric names out of a PromQL expression.
+ *
+ * Not a parser. It matches identifiers that are followed by `{`, `[`, a space
+ * or the end, and then discards PromQL's own vocabulary — which is enough to
+ * find `jeiger_*` and the handful of external families this codebase uses, and
+ * is the property being tested. A full parser would be a dependency for no
+ * extra confidence.
+ */
+const PROMQL_KEYWORDS = new Set([
+  'sum',
+  'rate',
+  'irate',
+  'increase',
+  'avg',
+  'min',
+  'max',
+  'count',
+  'count_values',
+  'histogram_quantile',
+  'absent',
+  'absent_over_time',
+  'clamp_min',
+  'clamp_max',
+  'vector',
+  'topk',
+  'bottomk',
+  'and',
+  'or',
+  'unless',
+  'predict_linear',
+  'delta',
+  'idelta',
+  'quantile',
+  'stddev',
+  'stdvar',
+  'group',
+  'label_replace',
+  'label_join',
+  'time',
+  'offset',
+  'bool',
+  'scalar',
+  'round',
+  'abs',
+  'ceil',
+  'floor',
+  'sum_over_time',
+  'avg_over_time',
+  'max_over_time',
+  'min_over_time',
+  'last_over_time',
+  'deriv',
+]);
+
+/**
+ * Pull metric names out of a PromQL expression.
+ *
+ * Not a parser — a parser would be a dependency for no extra confidence. It
+ * removes the four places an identifier can appear WITHOUT being a metric name,
+ * and then matches what is left:
+ *
+ *  1. **quoted strings.** `event_type=~"payment_intent.(succeeded|payment_failed)"`
+ *     contains `payment_failed`, which is a value and not a metric.
+ *  2. **`by (…)` / `without (…)` / `on (…)` lists.** Those are label names:
+ *     `by (le, k8s_namespace_name)`.
+ *  3. **label matchers.** Everything inside `{…}` is a label name or a value.
+ *  4. **range and offset selectors.** `[$__rate_interval]`, `[30d]`.
+ *
+ * What survives is the metric names, each of which sits immediately before a
+ * `{`, a `[` or an operator. The residual filter — must contain `_` or `:` —
+ * discards the handful of bare words that get through.
+ */
+function metricsIn(expr: string): string[] {
+  const stripped = expr
+    // Quoted strings. No expression here contains an escaped quote, so the
+    // simple form is correct and avoids a regex nobody can read.
+    .replaceAll(/"[^"]*"/gu, '""')
+    .replaceAll(/'[^']*'/gu, "''")
+    .replaceAll(/\b(?:by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)/giu, ' ')
+    // The brace is kept as the anchor that says "a metric name preceded this".
+    .replaceAll(/\{[^}]*\}/gu, '{}')
+    .replaceAll(/\[[^\]]*\]/gu, '[]');
+
+  const found = new Set<string>();
+  for (const match of stripped.matchAll(/(?<![:\w."$])([a-z_][a-z\d_]*(?::[a-z\d_:]+)?)/giu)) {
+    const name = match[1];
+    if (name === undefined) continue;
+    if (PROMQL_KEYWORDS.has(name.toLowerCase())) continue;
+    // Recording-rule names carry a colon; anything else without an underscore is
+    // a keyword or a stray word rather than a metric.
+    if (!name.includes('_') && !name.includes(':')) continue;
+    found.add(name);
+  }
+  return [...found];
+}
+
+/* ------------------------------------------------------------------------- */
+
+describe('dashboards — PDD §17 coverage', () => {
+  it.each(REQUIRED_DASHBOARDS)('%s exists', (file) => {
+    expect(dashboardFiles).toContain(file);
+  });
+
+  it('ships no dashboard PDD §17 and the P40 prompt do not name', () => {
+    // Not pedantry: an extra dashboard is an extra thing to keep true, and the
+    // point of dashboards-as-code is that the set is a decision rather than an
+    // accretion.
+    expect(dashboardFiles.toSorted()).toEqual([...REQUIRED_DASHBOARDS].toSorted());
+  });
+});
+
+describe('dashboards — structure', () => {
+  it.each(dashboards)('%s has a stable uid and a title', (_file, dashboard) => {
+    // Without a uid, every sync creates a duplicate instead of updating the
+    // existing dashboard.
+    expect(dashboard.uid).toMatch(/^jeiger-[a-z-]+$/u);
+    expect(dashboard.title).toMatch(/^JEIGER \/ /u);
+  });
+
+  it.each(dashboards)('%s carries no exported id', (_file, dashboard) => {
+    // A dashboard exported from a Grafana instance carries that instance's
+    // numeric id, which means something different here.
+    expect(dashboard.id).toBeNull();
+  });
+
+  it('declares every uid exactly once', () => {
+    const uids = dashboards.map(([, d]) => d.uid);
+    expect(new Set(uids).size).toBe(uids.length);
+  });
+
+  it.each(dashboards)('%s gives every panel a title', (_file, dashboard) => {
+    const untitled = flattenPanels(dashboard.panels)
+      .filter((panel) => (panel.title ?? '') === '')
+      .map((panel) => panel.type ?? 'unknown');
+    expect(untitled).toEqual([]);
+  });
+
+  it.each(dashboards)('%s gives every panel a description', (_file, dashboard) => {
+    // A panel without a description is a graph whose meaning lives in whoever
+    // wrote it. During an incident that person is asleep.
+    const undescribed = flattenPanels(dashboard.panels)
+      .filter((panel) => panel.type !== 'row')
+      .filter((panel) => (panel.description ?? '').length < 20)
+      .map((panel) => panel.title);
+    expect(undescribed).toEqual([]);
+  });
+
+  it.each(dashboards)('%s names only provisioned datasources', (_file, dashboard) => {
+    const unknown = flattenPanels(dashboard.panels)
+      .filter((panel) => panel.type !== 'row' && panel.type !== 'text')
+      .map((panel) => panel.datasource?.uid)
+      .filter((uid) => uid === undefined || !DATASOURCE_UIDS.has(uid));
+    // `undefined` included on purpose: a panel with no datasource inherits
+    // Grafana's default, which is a silent dependency on install order.
+    expect(unknown).toEqual([]);
+  });
+
+  it.each(dashboards)('%s gives every query panel a target', (_file, dashboard) => {
+    const empty = flattenPanels(dashboard.panels)
+      .filter((panel) => panel.type !== 'row' && panel.type !== 'text')
+      .filter((panel) => (panel.targets ?? []).length === 0)
+      .map((panel) => panel.title);
+    expect(empty).toEqual([]);
+  });
+});
+
+describe('dashboards — every metric a panel names is one something emits', () => {
+  it.each(dashboards)('%s references no unknown metric', (_file, dashboard) => {
+    const unknown = new Set<string>();
+    for (const panel of flattenPanels(dashboard.panels)) {
+      if (panel.datasource?.type !== 'prometheus') continue;
+      for (const target of panel.targets ?? []) {
+        for (const metric of metricsIn(target.expr ?? '')) {
+          if (!knownMetrics.has(metric)) unknown.add(metric);
+        }
+      }
+    }
+    expect([...unknown].toSorted()).toEqual([]);
+  });
+
+  it('references every jeiger_* metric the application emits, somewhere', () => {
+    // The converse sweep. An instrument nobody plots is either dead code or a
+    // panel somebody forgot, and both are worth knowing about — the whole
+    // reason to emit a metric is that a human will look at it.
+    const referenced = new Set<string>();
+    for (const [, dashboard] of dashboards) {
+      for (const panel of flattenPanels(dashboard.panels)) {
+        for (const target of panel.targets ?? []) {
+          for (const metric of metricsIn(target.expr ?? '')) referenced.add(metric);
+        }
+      }
+    }
+    for (const { rule } of allRules) {
+      for (const metric of metricsIn(rule.expr ?? '')) referenced.add(metric);
+    }
+
+    const orphans = allPrometheusNames().filter(
+      (name) =>
+        !referenced.has(name) &&
+        // A histogram is plotted through its `_bucket`; `_sum` and `_count`
+        // existing unreferenced is normal.
+        !name.endsWith('_sum') &&
+        !name.endsWith('_count'),
+    );
+    expect(orphans).toEqual([]);
+  });
+});
+
+describe('alert rules', () => {
+  it.each(ruleFiles)('%s is a PrometheusRule with the selector label', (_file, doc) => {
+    expect(doc.kind).toBe('PrometheusRule');
+    // Without it the object is applied, accepted and never evaluated — the
+    // failure mode with no error message anywhere. See
+    // `ruleSelectorNilUsesHelmValues: false` in the chart values.
+    expect(doc.metadata?.labels?.['jeiger.app/observability']).toBe('true');
+  });
+
+  it.each(REQUIRED_ALERTS)('%s is defined', (name) => {
+    expect(alertRules.map((r) => r.rule.alert)).toContain(name);
+  });
+
+  it('names every alert exactly once', () => {
+    const names = alertRules.map((r) => r.rule.alert);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it.each(alertRules.map((r) => [r.rule.alert ?? '', r.rule] as const))(
+    '%s has a severity Alertmanager routes',
+    (_name, rule) => {
+      // `config/alertmanager.yaml.tmpl` routes on exactly these. A rule with any
+      // other severity reaches the catch-all, which pages.
+      expect(['page', 'ticket']).toContain(rule.labels?.['severity']);
+    },
+  );
+
+  it.each(alertRules.map((r) => [r.rule.alert ?? '', r.rule] as const))(
+    '%s has a `for` window',
+    (_name, rule) => {
+      // An alert with no `for` fires on a single evaluation, which for every
+      // rule here means firing on one bad scrape during a rolling restart.
+      expect(rule.for).toMatch(/^\d+[smh]$/u);
+    },
+  );
+
+  it.each(alertRules.map((r) => [r.rule.alert ?? '', r.rule] as const))(
+    '%s has a summary, a description and a runbook',
+    (_name, rule) => {
+      expect(rule.annotations?.['summary'] ?? '').not.toBe('');
+      expect((rule.annotations?.['description'] ?? '').length).toBeGreaterThan(40);
+      // The runbook URL is put in the notification itself
+      // (`config/alertmanager.yaml.tmpl`), so an empty one is a page with
+      // nowhere to go.
+      expect(rule.annotations?.['runbook_url'] ?? '').toMatch(
+        /^https:\/\/github\.com\/jeiger\/jeiger\/blob\/main\/infra\/observability\/docs\/ALERTS\.md#[a-z]+$/u,
+      );
+    },
+  );
+
+  it.each(alertRules.map((r) => [r.rule.alert ?? '', r.rule] as const))(
+    '%s references no unknown metric',
+    (_name, rule) => {
+      const unknown = metricsIn(rule.expr ?? '').filter((m) => !knownMetrics.has(m));
+      expect(unknown).toEqual([]);
+    },
+  );
+
+  it('builds the SLO on the HTTP-layer histogram, not on the interceptor counter', () => {
+    // The one substantive claim in `alerts/api-slo.rules.yaml`, asserted rather
+    // than left to a comment: JEIGER's own counter is recorded by a Nest
+    // interceptor, which runs after the guards, so a 401, a 429, a 403 and the
+    // terminal 404 never reach it. Using it as the SLO's denominator would
+    // divide by the wrong number.
+    const sli = allRules.filter((r) => r.rule.record?.startsWith('jeiger:api_error_ratio'));
+    expect(sli.length).toBeGreaterThan(0);
+    for (const { rule } of sli) {
+      expect(rule.expr).toContain('http_server_request_duration_seconds_count');
+      expect(rule.expr).not.toContain(prometheusName(METRICS.httpRequests));
+    }
+  });
+
+  it('derives every burn-rate threshold from the 99.9% objective', () => {
+    // PRD §8's number appears as `0.001` in each threshold, multiplied by the
+    // burn rate. A hard-coded `0.0144` would be the same number today and
+    // would silently stop tracking the objective if it ever changed.
+    const burnRules = alertRules.filter((r) =>
+      r.rule.alert?.startsWith('JeigerApiErrorBudgetBurn'),
+    );
+    expect(burnRules).toHaveLength(4);
+    for (const { rule } of burnRules) {
+      expect(rule.expr).toContain('* 0.001');
+    }
+  });
+
+  it('pairs a long window with a short one in every burn-rate alert', () => {
+    // Without the short window a five-minute outage keeps the alert firing for
+    // an hour after recovery, and the next page is trusted less.
+    for (const { rule } of alertRules.filter((r) =>
+      r.rule.alert?.startsWith('JeigerApiErrorBudgetBurn'),
+    )) {
+      const windows = [...(rule.expr ?? '').matchAll(/jeiger:api_error_ratio:rate(\w+)/gu)].map(
+        (m) => m[1],
+      );
+      expect(new Set(windows).size).toBe(2);
+    }
+  });
+
+  it('guards every metric family whose name could not be verified upstream', () => {
+    // `cnpg_*` and `cassandra_*` are the two families no live exporter was
+    // available to confirm — one because a developer machine has no
+    // CloudNativePG, the other because JEIGER defines the names itself. Each
+    // gets an `absent()` alert, so a name that turns out wrong is loud rather
+    // than a panel drawing nothing for ever.
+    const absentGuards = alertRules
+      .filter((r) => (r.rule.expr ?? '').includes('absent('))
+      .map((r) => r.rule.expr ?? '')
+      .join('\n');
+    expect(absentGuards).toContain('cnpg_pg_replication_lag');
+    expect(absentGuards).toContain('cassandra_compaction_pending_tasks');
+  });
+});
+
+/*
+ * THE LABEL THE WHOLE API SLO IS FILTERED ON, AND WHERE ITS VALUE COMES FROM.
+ *
+ * Every SLO rule, the four burn-rate alerts, `JeigerApiNoTelemetry` and six panels
+ * on the API dashboard select `service_name="…"`. That label is not the deployable's
+ * name: it is `OTEL_SERVICE_NAME`, which `infra/helm/jeiger/templates/_helpers.tpl`
+ * has set to `jeiger-<name>` since P38.
+ *
+ * P40 first wrote `service_name="api-core"` in all twenty-two places, from memory
+ * rather than from the chart. Nothing failed. The rules loaded, the dashboards
+ * rendered, `02-verify.sh` passed 59 checks — and the entire SLO selected zero
+ * series, which is indistinguishable from a healthy API that nobody is calling.
+ * It was found by deploying api-core and reading its ConfigMap.
+ *
+ * So the agreement is asserted against the chart's own helper, not against a
+ * constant repeated here. Renaming the scheme in `_helpers.tpl` fails this test.
+ */
+describe('the API SLO selects the service name the chart actually sets', () => {
+  const HELPERS = readFileSync(
+    join(import.meta.dirname, '../../../../infra/helm/jeiger/templates/_helpers.tpl'),
+    'utf8',
+  );
+
+  /** The literal `OTEL_SERVICE_NAME` line in the chart, e.g. `printf "jeiger-%s" .name`. */
+  const serviceNameLine = HELPERS.split('\n').find((l) => l.includes('OTEL_SERVICE_NAME:'));
+
+  it('the chart still derives OTEL_SERVICE_NAME from a prefix and the deployable name', () => {
+    expect(serviceNameLine).toBeDefined();
+    // If this ever stops being a `printf` of a prefix and `.name`, the expected
+    // value below is no longer derivable and this test has to be rewritten rather
+    // than quietly keep asserting a stale string.
+    expect(serviceNameLine).toMatch(/printf\s+"([a-z-]+)-%s"\s+\.name/);
+  });
+
+  const prefix = /printf\s+"([a-z-]+)-%s"\s+\.name/.exec(serviceNameLine ?? '')?.[1];
+  const expected = `${prefix}-api-core`;
+
+  const promqlOf = (): readonly string[] => [
+    ...allRules.map((r) => r.rule.expr ?? ''),
+    ...dashboards.flatMap(([, d]) =>
+      flattenPanels(d.panels).flatMap((p) => (p.targets ?? []).map((t) => t.expr ?? '')),
+    ),
+  ];
+
+  it(`every service_name selector names ${'`'}${expected}${'`'}`, () => {
+    const wrong: string[] = [];
+    for (const expr of promqlOf()) {
+      for (const [, value] of expr.matchAll(/service_name\s*=\s*"([^"]*)"/g)) {
+        if (value !== expected) wrong.push(value);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('the API SLO recording rules do select it, so the assertion above is not vacuous', () => {
+    const sli = allRules.filter((r) => r.rule.record?.startsWith('jeiger:api_error_ratio:'));
+    expect(sli.length).toBeGreaterThan(0);
+    for (const r of sli) {
+      expect(r.rule.expr).toContain(`service_name="${expected}"`);
+    }
+  });
+
+  it('02-verify.sh probes the same label, so the acceptance run cannot disagree', () => {
+    const verify = readFileSync(join(OBS_DIR, '02-verify.sh'), 'utf8');
+    expect(verify).toContain(`service_name=\\"${expected}\\"`);
+    expect(verify).not.toMatch(/service_name=\\"(?!jeiger-)/);
+  });
+});

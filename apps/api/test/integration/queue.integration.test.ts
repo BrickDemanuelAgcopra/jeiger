@@ -13,7 +13,13 @@
  *    runs it, which no unit test can see; `jobIdFor` is what prevents that, and
  *    this is where it is proved against a real Redis;
  *  - a job that exhausts its attempts lands in the queue's dead-letter queue,
- *    which is a separate queue and not the `failed` set `removeOnFail` trims.
+ *    which is a separate queue and not the `failed` set `removeOnFail` trims;
+ *  - and, from P40, that the job `QueueMetrics` measures the age of is really
+ *    the next one out. The exporter reads index `-1` of the `wait` list because
+ *    BullMQ adds with `LPUSH` and consumes with `RPOPLPUSH` — a claim about
+ *    somebody else's Lua, which is exactly the kind a unit test cannot check.
+ *    Get it backwards and the queue-age alert measures the newest job, reports
+ *    a few seconds for ever, and never fires.
  */
 
 import { Redis } from 'ioredis';
@@ -21,6 +27,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { jobIdFor } from '../../src/infra/queue/job-options.js';
+import { QueueMetrics } from '../../src/infra/queue/queue-metrics.js';
 import { deadLetterQueueName, QUEUE_KEY_PREFIX } from '../../src/infra/queue/queue.constants.js';
 import { QueueService } from '../../src/infra/queue/queue.service.js';
 import { redisOptionsFor } from '../../src/infra/redis/redis.factory.js';
@@ -87,6 +94,52 @@ describe('QueueService', () => {
 
     const keys = await connection.keys(`${QUEUE_KEY_PREFIX}:reminder:*`);
     expect(keys.length).toBeGreaterThan(0);
+  });
+
+  it('measures the age of the job that will be processed next', async () => {
+    const queue = queues.queueFor('reminder');
+    await queue.drain(true);
+    await queue.clean(0, 1_000, 'failed');
+
+    // Three jobs, oldest first. BullMQ `LPUSH`es, so the FIRST one enqueued is
+    // the one a worker takes next — and it is at the TAIL of the Redis list.
+    const first = await queues.add('reminder', 'remind', { order: 1 });
+    await queues.add('reminder', 'remind', { order: 2 });
+    await queues.add('reminder', 'remind', { order: 3 });
+
+    const head = await queue.getJobs(['waiting'], -1, -1);
+    expect(head[0]?.id).toBe(first.id);
+
+    const metrics = new QueueMetrics(queues);
+    const reminder = (await metrics.collect()).find((snapshot) => snapshot.queue === 'reminder');
+
+    expect(reminder?.waiting).toBe(3);
+    // The oldest job was enqueued moments ago, so the age is small — the
+    // assertion that matters is that it is defined and non-negative, which is
+    // only true if the read found a job at all.
+    expect(reminder?.oldestWaitingAgeSeconds).toBeGreaterThanOrEqual(0);
+    expect(reminder?.oldestWaitingAgeSeconds).toBeLessThan(60);
+
+    await queue.drain(true);
+  });
+
+  it('reports a delayed job as delayed and not as a backlog', async () => {
+    // `billing`'s normal state is full of dunning retries due in days, and the
+    // `queue age > 5 min` alert must not fire on it. Proven against a real
+    // Redis because "delayed" is a sorted set BullMQ maintains, not a field.
+    const queue = queues.queueFor('billing');
+    await queue.drain(true);
+
+    await queues.add('billing', 'dun', { invoice: randomUUID() }, { delay: 3_600_000 });
+
+    const metrics = new QueueMetrics(queues);
+    const billing = (await metrics.collect()).find((snapshot) => snapshot.queue === 'billing');
+
+    expect(billing?.delayed).toBe(1);
+    expect(billing?.waiting).toBe(0);
+    expect(billing?.oldestWaitingAgeSeconds).toBe(0);
+
+    await queue.drain(true);
   });
 
   it('writes a dead letter to a separate queue, carrying the payload and the error', async () => {
