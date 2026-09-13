@@ -481,6 +481,43 @@ describe('alert rules', () => {
     },
   );
 
+  /*
+   * AND THE SECTION IT POINTS AT EXISTS.
+   *
+   * The assertion above checks the URL's shape, which is the easy half. A
+   * well-formed link to a heading nobody wrote is a page at 3am that ends in a
+   * GitHub anchor that silently does nothing — strictly worse than no link, because
+   * the responder spends the first minute wondering whether they misread it.
+   *
+   * The anchor is GitHub's slug of the `### Heading`: lower-cased, spaces to
+   * hyphens, punctuation dropped. Every `runbook_url` in this repository ends in a
+   * bare `[a-z]+`, so comparing against the squashed heading text is exact.
+   */
+  it('every runbook_url points at a section that exists in ALERTS.md', () => {
+    const runbook = readFileSync(join(OBS_DIR, 'docs/ALERTS.md'), 'utf8');
+    const anchors = new Set(
+      [...runbook.matchAll(/^#{2,3} (.+)$/gmu)].flatMap(([, heading]) =>
+        // A heading may name two alerts — "### JeigerA · JeigerB" — and GitHub
+        // slugs the whole line, but each alert also has to be findable, so both
+        // the whole slug and each word are accepted.
+        [
+          heading.toLowerCase().replaceAll(/[^a-z0-9]/gu, ''),
+          ...heading.split(/[^A-Za-z0-9]+/u).map((word) => word.toLowerCase()),
+        ],
+      ),
+    );
+
+    const missing = alertRules
+      .map((r) => ({
+        alert: r.rule.alert ?? '',
+        anchor: (r.rule.annotations?.['runbook_url'] ?? '').split('#')[1] ?? '',
+      }))
+      .filter(({ anchor }) => !anchors.has(anchor))
+      .map(({ alert, anchor }) => `${alert} -> #${anchor}`);
+
+    expect(missing).toEqual([]);
+  });
+
   it.each(alertRules.map((r) => [r.rule.alert ?? '', r.rule] as const))(
     '%s references no unknown metric',
     (_name, rule) => {
