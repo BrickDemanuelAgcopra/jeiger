@@ -356,6 +356,54 @@ fi
 # 4. The web surfaces
 # ---------------------------------------------------------------------------
 
+# The two `.well-known` documents that associate this origin with the mobile
+# apps (PDD §12 universal links; P41 · TASK-041a).
+#
+# ## Why a release checks these, when neither is on any user's critical path
+#
+# Because the failure is completely silent. Both routes answer `200` with an
+# EMPTY document when `APPLE_APP_ID` / `ANDROID_PACKAGE_NAME` /
+# `ANDROID_CERT_FINGERPRINTS` are unset — which is the correct answer when no app
+# is associated, and indistinguishable from a deployment that forgot them. iOS
+# and Android then decline the association with no error surfaced anywhere, every
+# deep link opens the browser instead of the app, and the first report is a user
+# saying "the link does not work on my phone" weeks later.
+#
+# So this checks the SHAPE rather than only the status: a non-empty
+# `applinks.details` carrying an `appIDs` entry, and a statement carrying a
+# `package_name` and at least one fingerprint.
+#
+# An empty document is a WARNING, not a failure. It is the legitimate state of an
+# environment with no published app — which is every environment today — and
+# failing a release for it would teach everybody to ignore a red line, which is
+# the argument the `colyseus` exemption below makes. A 404, a 500 or a document
+# that is present and malformed is a failure.
+check_app_links() {
+  local base="$1" status
+
+  status="$(http GET "${base}/.well-known/apple-app-site-association")"
+  if [[ $status != '200' ]]; then
+    fail "GET /.well-known/apple-app-site-association -> ${status}, expected 200"
+  elif grep -q '"appIDs":\["[^"]' "${TMP}/body"; then
+    # `grep -o` rather than a `sed` backreference. An earlier draft of this
+    # line carried a literal 0x01 byte where the backreference was meant, so
+    # the identifier never printed and the PASS line read
+    # "apple-app-site-association:" and nothing. It passed.
+    pass "apple-app-site-association: $(grep -o '"appIDs":\["[^"]*' "${TMP}/body" | cut -d'"' -f4)"
+  else
+    warn "apple-app-site-association: served, but applinks.details is empty. APPLE_APP_ID is unset, so iOS will not associate this origin with any app."
+  fi
+
+  status="$(http GET "${base}/.well-known/assetlinks.json")"
+  if [[ $status != '200' ]]; then
+    fail "GET /.well-known/assetlinks.json -> ${status}, expected 200"
+  elif grep -q '"sha256_cert_fingerprints":\["[0-9A-Fa-f:]' "${TMP}/body"; then
+    pass "assetlinks.json: $(grep -o '"package_name":"[^"]*' "${TMP}/body" | cut -d'"' -f4)"
+  else
+    warn "assetlinks.json: served, but the statement list is empty. ANDROID_PACKAGE_NAME and ANDROID_CERT_FINGERPRINTS are unset, so Android will not associate this origin."
+  fi
+}
+
 for name in "${names[@]}"; do
   case "$name" in
     web-*) ;;
@@ -368,7 +416,12 @@ for name in "${names[@]}"; do
   fi
   port="$(kubectl get svc -n "$NAMESPACE" "$name" -o jsonpath='{.spec.ports[0].port}' | tr -d '\r')"
   if forward "$name" "$port"; then
-    expect "GET ${name} /api/health" 200 "$(http GET "http://127.0.0.1:${FORWARD_PORT}/api/health")"
+    base="http://127.0.0.1:${FORWARD_PORT}"
+    expect "GET ${name} /api/health" 200 "$(http GET "${base}/api/health")"
+    # An `if` rather than `[[ … ]] && …`: under `set -e` an AND-list whose first
+    # element is false returns 1 and ends the run, so the two surfaces that are
+    # not the consumer would silently abort the smoke suite.
+    if [[ $name == 'web-consumer' ]]; then check_app_links "$base"; fi
   else
     fail "${name}: port-forward did not open"
   fi

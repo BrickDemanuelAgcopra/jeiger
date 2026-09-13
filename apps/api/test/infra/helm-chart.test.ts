@@ -403,6 +403,38 @@ describe('helm chart — the staging seed hook (P41 · TASK-041a)', () => {
     expect(staging).toContain('STAGING_SEED_SECRET');
   });
 
+  it('refuses to render at all for a prod release', () => {
+    // The third control, and the only one that acts before a Job exists:
+    // `helm template … --set seed.enabled=true` against prod is a template
+    // error. Executed in `infra/release/evidence/p41a-staging-seed.txt`; this
+    // pins that the refusal is still wired to the environment rather than to a
+    // values key somebody could flip.
+    const helpers = chartFiles.find(([name]) => name === 'templates/_helpers.tpl')?.[1] ?? '';
+    expect(helpers).toMatch(
+      /jeiger\.seedEnv[\s\S]{0,200}?eq \(include "jeiger\.env" \$root\) "prod"/u,
+    );
+    expect(helpers).toMatch(/eq \(include "jeiger\.env" \$root\) "prod"[\s\S]{0,120}?\{\{- fail/u);
+  });
+
+  it('passes JEIGER_ENV rather than relying on NODE_ENV', () => {
+    // `global.nodeEnv` is `production` in BOTH environments, so a guard keyed on
+    // NODE_ENV would refuse the staging hook on every release. The chart's own
+    // `global.env` is the signal that distinguishes them.
+    const helpers = chartFiles.find(([name]) => name === 'templates/_helpers.tpl')?.[1] ?? '';
+    // The whole line, not a substring: `- name: JEIGER_ENVIRONMENT` contains
+    // `- name: JEIGER_ENV`, so a `toContain` here survives a rename that would
+    // leave the guard reading an variable nothing sets. Mutation-tested.
+    expect(helpers).toMatch(/^- name: JEIGER_ENV$/mu);
+
+    const guard = readFileSync(
+      resolve(repoRoot, 'apps/api/src/infra/staging-seed/staging-seed.guard.ts'),
+      'utf8',
+    );
+    const code = guard.slice(guard.indexOf('const PRODUCTION_ENVIRONMENTS'));
+    expect(code).toContain("env['JEIGER_ENV']");
+    expect(code, 'the guard reads NODE_ENV again').not.toContain("env['NODE_ENV']");
+  });
+
   it('is a post-install hook, not a gate', () => {
     // Deliberate: a release whose reference data is a minute late is a release.
     // A `pre-install` seeder would block a deploy on a fixture.

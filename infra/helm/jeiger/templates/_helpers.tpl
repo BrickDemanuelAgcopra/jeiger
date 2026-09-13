@@ -478,11 +478,12 @@ The seed hook's overrides (P41 · TASK-041a).
 shared `standalone-data-source.ts` guard refuses a non-local host, and in-cluster
 the host is correctly not local.
 
-`STAGING_SEED_ALLOW` is the second of `staging-seed.guard.ts`'s two independent
-refusals, and this is the **only** place in the chart that sets it —
-`observability.test.ts`-style, `helm-chart.test.ts` asserts that, because a
-values file is one `--set` away from being wrong and the guard is worth more than
-a convention.
+`STAGING_SEED_ALLOW` is one of `staging-seed.guard.ts`'s two runtime refusals,
+and this is the **only** place in the chart that sets it — `helm-chart.test.ts`
+asserts that, because a values file is one `--set` away from being wrong and the
+guard is worth more than a convention. `JEIGER_ENV` is the other, and the `fail`
+above is the third control: a `prod` release does not render this hook, it
+refuses to template at all.
 
 `STAGING_SEED_SECRET` is a `secretKeyRef` on a Secret that exists only in
 staging. `optional: false` on purpose: a seed that ran with no secret would fail
@@ -497,10 +498,22 @@ point there.
 */}}
 {{- define "jeiger.seedEnv" -}}
 {{- $root := .root -}}
+{{- if eq (include "jeiger.env" $root) "prod" -}}
+{{- fail "seed.enabled is true for a prod release. `db:seed:staging` creates a Super Admin whose password is derivable from STAGING_SEED_SECRET; the hook is refused at render time so that `--set seed.enabled=true` against production cannot produce a Job." -}}
+{{- end -}}
 - name: ALLOW_REMOTE_MIGRATIONS
   value: "true"
 - name: STAGING_SEED_ALLOW
   value: "true"
+{{/*
+The chart's own environment, which is what `staging-seed.guard.ts` keys on.
+
+NOT `NODE_ENV`: that is `production` in staging too (`global.nodeEnv`), because
+that is what puts Node itself in production mode. A guard keyed on it would
+refuse the staging seed on every release.
+*/}}
+- name: JEIGER_ENV
+  value: {{ include "jeiger.env" $root | quote }}
 - name: STAGING_SEED_WEB_BASE_URL
   value: {{ printf "https://%s" (include "jeiger.host" (dict "root" $root "key" "consumer")) | quote }}
 - name: OTEL_SERVICE_NAME

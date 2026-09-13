@@ -17,6 +17,7 @@
     "db:seed": "node --env-file-if-exists=.env dist/infra/database/scripts/seed.js",
     "db:seed:load": "node --env-file-if-exists=.env dist/infra/database/scripts/seed-load-fixture.js",
     "db:seed:staging": "node --env-file-if-exists=.env dist/infra/staging-seed/scripts/seed-staging.js",
+    "notify:probe": "node --env-file-if-exists=.env dist/modules/notification/scripts/provider-probe.js",
     "search:reindex": "node --env-file-if-exists=.env dist/modules/search/scripts/reindex.js",
     "keys:dev": "node scripts/generate-dev-keys.mjs",
     "env:probe": "node scripts/env-contract-probe.mjs",

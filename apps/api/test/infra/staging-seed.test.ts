@@ -170,14 +170,31 @@ describe('StagingSeedLedger', () => {
 });
 
 describe('assertStagingSeedAllowed', () => {
-  it('refuses production with no override', () => {
-    expect(() =>
-      assertStagingSeedAllowed({ NODE_ENV: 'production', STAGING_SEED_ALLOW: 'true' }),
-    ).toThrow(StagingSeedRefusedError);
+  it('refuses a production environment with no override', () => {
+    for (const value of ['prod', 'production', 'PROD', ' Production ']) {
+      expect(
+        () => assertStagingSeedAllowed({ JEIGER_ENV: value, STAGING_SEED_ALLOW: 'true' }),
+        `"${value}" was accepted`,
+      ).toThrow(StagingSeedRefusedError);
+    }
     // Specifically: the override does not help, which is the property.
     expect(() =>
-      assertStagingSeedAllowed({ NODE_ENV: 'PRODUCTION', STAGING_SEED_ALLOW: 'true' }),
+      assertStagingSeedAllowed({ JEIGER_ENV: 'prod', STAGING_SEED_ALLOW: 'true' }),
     ).toThrow(/no override for this one/u);
+  });
+
+  it('does not key on NODE_ENV, which is `production` in staging too', () => {
+    // `global.nodeEnv` is `production` in BOTH environments — that is what puts
+    // Node itself in production mode. An earlier version of this guard keyed on
+    // it and would have refused the staging seed hook on every release, with a
+    // failure that read as a broken seeder.
+    expect(() =>
+      assertStagingSeedAllowed({
+        NODE_ENV: 'production',
+        JEIGER_ENV: 'staging',
+        STAGING_SEED_ALLOW: 'true',
+      }),
+    ).not.toThrow();
   });
 
   it('refuses anything without STAGING_SEED_ALLOW=true', () => {
@@ -190,7 +207,7 @@ describe('assertStagingSeedAllowed', () => {
       expect(
         () =>
           assertStagingSeedAllowed({
-            NODE_ENV: 'staging',
+            JEIGER_ENV: 'staging',
             ...(value === undefined ? {} : { STAGING_SEED_ALLOW: value }),
           }),
         `"${String(value)}" was accepted`,
@@ -200,13 +217,15 @@ describe('assertStagingSeedAllowed', () => {
 
   it('allows a non-production environment that states the intention', () => {
     expect(() =>
-      assertStagingSeedAllowed({ NODE_ENV: 'staging', STAGING_SEED_ALLOW: 'true' }),
+      assertStagingSeedAllowed({ JEIGER_ENV: 'staging', STAGING_SEED_ALLOW: 'true' }),
     ).not.toThrow();
+    // No `JEIGER_ENV` at all is a developer running it against their own
+    // database, which this must not make impossible. In-cluster the variable is
+    // always present, because the only thing that creates the Job is the
+    // template that sets it.
+    expect(() => assertStagingSeedAllowed({ STAGING_SEED_ALLOW: 'true' })).not.toThrow();
     expect(() =>
-      assertStagingSeedAllowed({ NODE_ENV: 'development', STAGING_SEED_ALLOW: 'true' }),
-    ).not.toThrow();
-    expect(() =>
-      assertStagingSeedAllowed({ NODE_ENV: 'staging', STAGING_SEED_ALLOW: ' true ' }),
+      assertStagingSeedAllowed({ JEIGER_ENV: 'staging', STAGING_SEED_ALLOW: ' true ' }),
     ).not.toThrow();
   });
 });

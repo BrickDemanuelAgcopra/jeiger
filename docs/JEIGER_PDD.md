@@ -457,6 +457,14 @@ Slack, `ticket` to Slack only.
 ## 19. Rollout and Migration
 
 1. Ship Phase 1 with `date_events`, `rps_challenge`, `gift_this` flags **off**; masonry behind `masonry_home_v2` at 10% → 100%.
+   *Implemented by P41a as the chart's `post-install,post-upgrade` seed hook — `db:seed` (reference data,
+   safe anywhere) then `db:seed:staging` (the fixture). The three "off" flags and `masonry_home_v2` at
+   `rollout 0` are written on every release rather than left to `ON CONFLICT DO NOTHING`, because staging
+   is long-lived and flags are what people toggle in it: a release has to put the environment back to the
+   state this step names rather than inherit last week's experiment. The seed refuses production three
+   independent ways — `JEIGER_ENV` with no override, `STAGING_SEED_ALLOW`, and a Helm `fail` that will not
+   render the hook for a `prod` release — because it creates thirty-four accounts whose passwords are
+   derivable from one secret. ADR-048.*
 2. Enable Meetup Events and cost sharing for a pilot region; monitor funnel dashboard.
 3. Enable Date Events and RPS for verified users in pilot cities; legal sign-off on virtual goods before coins go live.
 4. Expand streams in `fee_schedule` without deploys as partners and regions onboard.

@@ -264,6 +264,54 @@ and already pulled, so a rotation breaks nothing until the next pod starts —
 which is the worst possible property, because it means a broken token is
 discovered by a node reboot at 04:00 rather than by a release.
 
+## `jeiger-staging-seed` — the seed secret, **staging only** (P41a · TASK-041a)
+
+One key, `STAGING_SEED_SECRET`, read by the chart's `post-install` seed hook and
+by nothing else. It is what every staging test account's password is derived from:
+`HKDF-SHA256(STAGING_SEED_SECRET, <account key>)`, so **the same value on every
+run reproduces the same thirty-four credentials** — including the two the deploy
+gate signs in as.
+
+```sh
+NS=staging
+openssl rand -base64 32 > /tmp/staging-seed
+
+kubectl create secret generic jeiger-staging-seed \
+  --from-file=STAGING_SEED_SECRET=/tmp/staging-seed \
+  --namespace "$NS" --dry-run=client -o yaml \
+  | kubeseal --format yaml --scope strict > sealed/jeiger-staging-seed.${NS}.yaml
+```
+
+Then derive the gate's two credentials from it and store them as GitHub
+**environment** secrets for `staging`:
+
+```sh
+STAGING_SEED_SECRET="$(cat /tmp/staging-seed)" \
+  pnpm --filter api db:seed:staging --print-credentials
+# copy the rows marked SMOKE_USER and SMOKE_ADMIN
+gh secret set SMOKE_USER_PASSWORD  --env staging
+gh secret set SMOKE_ADMIN_PASSWORD --env staging
+
+# Last, not first: the step above needs it, and an earlier draft of this recipe
+# shredded the file and then read it back.
+shred -u /tmp/staging-seed
+```
+
+**There is no production equivalent, deliberately.** `values-prod.yaml` sets
+`seed.enabled: false`, `jeiger.seedEnv` **refuses to render** for a `prod` release
+so `--set seed.enabled=true` is a template error rather than a Job, and
+`staging-seed.guard.ts` refuses `JEIGER_ENV=prod` with no override. Three controls,
+because the Job creates a Super Admin whose password anybody holding this secret
+can compute. Production's two smoke accounts are still unowned — PRD §12
+question 204.
+
+**Rotating it re-passwords nothing that already exists.** The identity contributor
+skips an account it finds rather than updating it, because a rerun must not reset
+the password of an account somebody is using or resurrect one an erasure removed.
+So a rotation changes the credentials of accounts created _after_ it, and the
+honest way to rotate all of them is to delete the seeded accounts first. The seed
+report names how many it skipped.
+
 ---
 
 ## Checking before a deploy
@@ -272,7 +320,8 @@ discovered by a node reboot at 04:00 rather than by a release.
 kubectl -n "$NS" get secret \
   jeiger-key-material jeiger-api-core jeiger-api-worker \
   jeiger-notification-worker jeiger-indexer jeiger-colyseus \
-  jeiger-web-consumer jeiger-web-business jeiger-web-admin ghcr-pull
+  jeiger-web-consumer jeiger-web-business jeiger-web-admin ghcr-pull \
+  jeiger-staging-seed
 kubectl -n keda get secret "jeiger-redis-${ENV}"
 ```
 

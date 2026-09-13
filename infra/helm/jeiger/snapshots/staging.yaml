@@ -3225,6 +3225,9 @@ spec:
               value: "true"
             - name: STAGING_SEED_ALLOW
               value: "true"
+            
+            - name: JEIGER_ENV
+              value: "staging"
             - name: STAGING_SEED_WEB_BASE_URL
               value: "https://staging.jeiger.app"
             - name: OTEL_SERVICE_NAME
@@ -3271,6 +3274,9 @@ spec:
               value: "true"
             - name: STAGING_SEED_ALLOW
               value: "true"
+            
+            - name: JEIGER_ENV
+              value: "staging"
             - name: STAGING_SEED_WEB_BASE_URL
               value: "https://staging.jeiger.app"
             - name: OTEL_SERVICE_NAME

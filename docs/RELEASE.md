@@ -243,14 +243,43 @@ SMOKE_USER_EMAIL / SMOKE_USER_PASSWORD
 SMOKE_ADMIN_EMAIL / SMOKE_ADMIN_PASSWORD
 ```
 
+**In staging, the seed creates them** (P41a). `STAGING_ACCOUNTS` in
+`packages/contracts` names the two keys — `consumer-primary` and
+`role-super_admin` — so the gate and the seed cannot disagree about which
+accounts they are, and their addresses are fixed:
+
+```
+SMOKE_USER_EMAIL   staging-consumer@example.test
+SMOKE_ADMIN_EMAIL  staging-super_admin@example.test
+```
+
+The passwords are derived from `STAGING_SEED_SECRET`, so the same secret
+reproduces them on every run and you set them once:
+
+```sh
+STAGING_SEED_SECRET=<the sealed value> \
+  pnpm --filter api db:seed:staging --print-credentials
+```
+
+`infra/helm/jeiger/docs/SECRETS.md` has the recipe for the secret itself.
+
+**In production, nobody owns them yet** — PRD §12 question 204. The seed refuses
+to run there three separate ways, deliberately, because it creates a Super Admin
+whose password is derivable. Until production's two accounts exist, a production
+release runs the negative variants.
+
 Use an account without a second factor: `POST /auth/login` answers a challenge
 rather than a session for an account that has one, and the smoke suite reports
-that as a failure because it cannot tell it from a broken login.
+that as a failure because it cannot tell it from a broken login. That is why the
+staging seed writes `security.mfa_required_for_internal_roles = false` — the
+bluntest fix, and PRD §12 question 211 records the better one.
 
 Without them the deploy fails. To run the negative variants instead — a 401
 from an unknown account still proves PostgreSQL, the blind index and the Argon2
 path — set the repository variable `SMOKE_ALLOW_ANONYMOUS=true`, deliberately
-and visibly.
+and visibly. A **first** install of a brand-new environment needs it even in
+staging: the seed hook is `post-install`, so `--wait` does not wait for it and
+the gate can reach `POST /auth/login` a few seconds early (PRD §12 question 214).
 
 ### 5. Pulling from GHCR
 

@@ -1,0 +1,266 @@
+P41a · TASK-041a — executed transcript
+======================================
+
+Machine: Windows 11, Docker Desktop 28.3.3 (16 CPU, 15.47 GiB VM), Node v22.20.0.
+Cluster: single-node k3s v1.36.4+k3s1 in Docker (`jeiger-k3s`), the one P39/P40
+left running, with the `infra/local` compose stack aliased into `staging-data`
+and the P40 observability stack in `observability`.
+
+Every block below was run, in this order. Nothing here is inferred from reading.
+
+
+1. The seed, against the local database
+---------------------------------------
+
+$ pnpm --filter api db:migrate && pnpm --filter api db:seed
+  db:seed: ran config defaults (CFG-1)
+  db:seed: ran RBAC: 30 roles, 69 permissions (CFG-2)
+  db:seed: ran feature flags, all off (FLAG-1)
+  db:seed: ran plans, 14 catalogued and unpriced (PLAN-1)
+  db:seed: ran notification templates, 58 catalogued (NOT-1)
+  db:seed: ran attribute groups, 11 families (TAX-3)
+  db:seed: ran profile fields, 30 catalogued (PROF-3)
+
+$ STAGING_SEED_ALLOW=true STAGING_SEED_SECRET=... pnpm --filter api db:seed:staging
+
+  FIRST RUN — two defects, both found by running it:
+
+    - `s0000001-0000-4000-8000-000000000000` is not a uuid. PostgreSQL:
+      "invalid input syntax for type uuid". `s` is not a hex digit; the id space
+      is now `5eed0001`/`5eed0002`/`5eed0003`, which is hex and reads as "seed".
+    - `media.uploaded_by` is NOT NULL. The load fixture puts a business id in it;
+      the listing's OWNER is the honest value, so `business` now publishes a
+      `media-uploader` handle per media id and `content.media` reads it.
+
+  SECOND RUN — complete:
+
+    db:seed:staging: 9 contributor(s): geo, taxonomy, config, flags, identity,
+                     entitlement, business, content.media, rbac
+
+      geo               115ms  locations=5
+      taxonomy          144ms  categories=7 topics=6 category_feature_eligibility=1
+      config             23ms  config=2
+      flags              47ms  feature_flags=4
+      identity          749ms  users=32 user_credentials=32
+      entitlement       119ms  entitlements=65 user_subscriptions=6
+      business           42ms  businesses=2 business_categories=2 products=12
+      content.media       9ms  media=12
+      rbac              412ms  user_roles=24
+
+  THIRD RUN — idempotent. Every insert count is 0 except the four contributors
+  that write declaratively on purpose (config, flags, the entitlement matrix, and
+  geo's upsert), and each reports what it deferred and why:
+
+      identity:      32 account(s) already existed and were left untouched
+      rbac:          24 account(s) already held their role
+      rbac:          6 organizer roles deferred — no `groups`/`networks` table
+                     until P42 / P27
+      entitlement:   no price written — a plan's price is a commercial decision
+      content.media: no bytes uploaded — the rows describe objects that do not
+                     exist in the bucket (PRD §12 q197)
+
+
+2. What is in PostgreSQL afterwards
+-----------------------------------
+
+    seeded accounts              32
+      their role grants          24   (16 internal + 8 business)
+      organizer roles granted     0   — deferred, P42/P27
+    locations (staging-seed:)     5
+    categories                    7
+    topics                        6
+    entitlements                 65
+    user_subscriptions            6   (organizer_starter, store='admin')
+    businesses                    2
+    products                     12   — all 12 resolve images[1] to an
+                                        approved AND published media row
+    media                        12   status=approved, published=t
+
+    super_admin grant:  scope_id IS NULL (platform-wide), granted_by IS NULL
+                        (the seeder, not a person) — and audited.
+
+    feature_flags, exactly as PDD §19 step 1 names them:
+      date_events      disabled  0
+      gift_this        disabled  0
+      rps_challenge    disabled  0
+      masonry_home_v2  rollout   0     <- the state a rollout starts from
+
+    config:
+      security.mfa_required_for_internal_roles  false
+      notification.web_base_url                 "https://staging.jeiger.app"
+
+
+3. The accounts actually work
+-----------------------------
+
+Against a running api-core (`dist/main.js`, the local compose stores):
+
+  POST /auth/login  staging-consumer@example.test      -> 200, session
+  POST /auth/login  staging-super_admin@example.test   -> 200, session
+                                                          (NOT an MFA challenge)
+  GET  /admin/flags as super_admin                     -> 200
+  GET  /admin/flags as consumer                        -> 403 "Administrator
+                                                          access is required."
+  GET  /admin/flags as readonly_auditor                -> 200
+  PUT  /admin/flags/gift_this as readonly_auditor      -> 403
+
+  GET /me/can?keys=... as the seeded consumer:
+    event.create.meetup   allowed: true   limit null      <- was `plan` before
+    event.create.date     allowed: false  reason "flag"
+    rps.challenge         allowed: false  reason "flag"
+    gift.send             allowed: false  reason "flag"
+
+  That last block is PDD §19 step 1 realised: the Phase-1 capability is granted
+  and the three Phase-2/3 ones are denied by the FLAG, not by an empty matrix.
+
+  GET /feed/masonry (masonry_home_v2 at rollout 0)      -> 403 reason "flag"
+  PUT /admin/flags/masonry_home_v2 -> rollout 100       -> 200
+  GET /feed/masonry                                     -> 12 hydrated cards,
+      first: 5eed0002-...-000 "Tasting menu for two" - Harbour Kitchen - CAD 1500
+  (flag put back to rollout 0 afterwards; the 10% -> 100% rollout is P41b's)
+
+
+4. The seed as a real Helm hook, on the cluster
+-----------------------------------------------
+
+A defect found here, and it would have failed every staging release:
+
+  `global.nodeEnv` is `production` in BOTH environments — that is what puts Node
+  itself in production mode. The guard keyed on `NODE_ENV=production` and would
+  therefore have refused the staging seed hook every time, with a failure that
+  reads as a broken seeder rather than a guard doing what it was told. It now
+  keys on the chart's own `global.env`, passed as `JEIGER_ENV`, and a Helm
+  `fail` refuses to render the hook for a `prod` release at all.
+
+$ helm template ... -f values-prod.yaml --set seed.enabled=true
+  Error: execution error at (jeiger/templates/seed-job.yaml:141:16):
+  seed.enabled is true for a prod release. `db:seed:staging` creates a Super
+  Admin whose password is derivable from STAGING_SEED_SECRET; the hook is
+  refused at render time ...
+
+$ kubectl create secret generic jeiger-staging-seed -n staging ...
+$ docker build --target api-core -t jeiger/api-core:v0.1.0-rc.5 . && ctr import
+$ helm upgrade jeiger infra/helm/jeiger -n staging \
+    -f values-staging.yaml -f infra/release/local/values-local.yaml \
+    --set global.tag=v0.1.0-rc.5 --wait --timeout 10m
+
+  helm history jeiger -n staging
+    1  Sun Sep 13 05:03:48 2026  superseded  Install complete
+    2  Sun Sep 13 09:17:36 2026  deployed    Upgrade complete
+
+  kubectl get jobs -n staging
+    jeiger-migrate   Complete  1/1  3m5s
+    jeiger-seed      Complete  1/1   60s
+
+  kubectl logs job/jeiger-seed -c seed-reference   -> the seven reference seeders
+  kubectl logs job/jeiger-seed -c seed-staging     -> the nine contributors, the
+    deferred list, and the 32-row account table (addresses and roles only —
+    passwords are not printed without --print-credentials)
+
+
+5. The deploy gate's POSITIVE path — PRD §12 q204
+-------------------------------------------------
+
+First time this has ever run. Every rehearsal since P39 has used
+`SMOKE_ALLOW_ANONYMOUS=true`.
+
+$ SMOKE_USER_EMAIL=staging-consumer@example.test \
+  SMOKE_ADMIN_EMAIL=staging-super_admin@example.test \
+  SMOKE_USER_PASSWORD=... SMOKE_ADMIN_PASSWORD=... \
+  infra/release/smoke.sh --environment staging --tag v0.1.0-rc.5
+
+  ==> rollout in staging at v0.1.0-rc.5
+    PASS  api-core 1/1 at v0.1.0-rc.5
+  ==> api-core
+    PASS  GET /health/live -> 200
+    PASS  GET /health/ready -> 200
+    PASS    readiness covers: cassandra, opensearch, postgres, redis
+    PASS  GET /feed/masonry -> 403 refused by can(), reason 'flag'
+    PASS  GET /flags/evaluate -> 200
+    PASS    /flags/evaluate returned 20 resolved booleans and nothing else
+    PASS  POST /auth/login -> 200
+    PASS    the response carried an access token      <- the line q204 was about
+    PASS  GET /me/can (authenticated) -> 200
+    PASS  POST /auth/login (admin) -> 200
+    PASS  GET /admin/flags -> 200
+
+  12 passed, 0 failed
+
+
+6. AASA / assetlinks
+--------------------
+
+The two routes have existed since P30 and NO environment has ever set the three
+values they read — the chart declared none — so every deployment served
+`{"applinks":{"details":[]}}` and `[]`. Now wired through `platform.mobile` ->
+`consumerEnvSchema` -> `web-consumer.configKeys`, and checked for SHAPE by
+`smoke.sh`, because an empty document is served with a 200 and declined
+silently by both platforms.
+
+The check was mutation-tested before being believed, and the mutation test found
+a defect IN THE CHECK: a `sed` backreference written as a literal 0x01, so the
+PASS line printed no identifier and passed anyway. Replaced with `grep -o`.
+
+$ node stub.mjs   # three origins: configured, served-but-empty, 404
+$ bash harness.sh # `check_app_links` lifted verbatim out of smoke.sh
+
+  == configured ==
+    PASS  apple-app-site-association: ABCDE12345.app.jeiger
+    PASS  assetlinks.json: app.jeiger
+    -> 2 pass, 0 warn, 0 fail
+  == empty ==
+    WARN  apple-app-site-association: served, but applinks.details is empty...
+    WARN  assetlinks.json: served, but the statement list is empty...
+    -> 0 pass, 2 warn, 0 fail
+  == absent ==
+    FAIL  GET /.well-known/apple-app-site-association -> 404, expected 200
+    FAIL  GET /.well-known/assetlinks.json -> 404, expected 200
+    -> 0 pass, 0 warn, 2 fail
+
+The route bodies themselves are pinned by `apps/web/test/unit/app-links.test.ts`
+in both states, including that the exclusions precede the claims (iOS matches
+components in order, so a `/.well-known/*` the app claimed would intercept the
+request that establishes the association).
+
+
+7. `notify:probe` — the providers
+---------------------------------
+
+A defect found on the first run, and it is the kind that makes a probe useless:
+it read `row['status']`, the column is `outcome`, so it reported FAIL for two
+messages that had been sent.
+
+$ node dist/notification.js &     # notification-worker, draining the queue
+$ NOTIFY_PROBE_EMAIL=probe@example.test NOTIFY_PROBE_PHONE=+15555550123 \
+    pnpm --filter api notify:probe
+
+  notify:probe: account.verification -> probe@example.test (bdb71223-...)
+  notify:probe: account.otp -> +15555550123 (b0b66ffd-...)
+    PASS  email - account.verification: sent - smtp
+    PASS  sms - account.otp: sent - console
+  notify:probe: 2/2 delivered.
+
+  Mailpit: "Verify your email address" -> probe@example.test.
+
+  WHAT THIS DOES NOT PROVE. `smtp` is Mailpit and `console` is the local SMS
+  sink. No SendGrid, Brevo or Twilio credential exists in this checkout, so the
+  real-provider half of P41's prompt is NOT done — this is the command that
+  answers it the day the keys exist, and it goes through
+  `NotificationsService.trigger` so it exercises suppression, preferences,
+  throttling, the template lookup, the render and the provider order rather
+  than an adapter in isolation.
+
+
+8. Gates
+--------
+
+$ pnpm lint                 Tasks: 10 successful, 10 total - 0 errors
+$ pnpm typecheck            Tasks: 13 successful, 13 total
+$ pnpm test                 Tasks: 13 successful. api 264 files / 4955 passed,
+                            1 skipped; contracts 45 / 1039; web 16 / 202;
+                            admin 13 / 210; business 6 / 148; ui 13 / 278;
+                            config 3 / 67
+$ pnpm format:check         All matched files use Prettier code style!
+$ shellcheck (45 scripts)   exit 0
+$ infra/helm/jeiger/verify.sh
+                            lint OK - staging and prod snapshots match
