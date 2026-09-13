@@ -377,6 +377,39 @@ its `for:` is shortest, the three slower ones sit `pending`, and only Fast reach
 Alertmanager — one incident, one page, which is the whole point of pairing a long
 window with a short one.
 
+### It also RESOLVES, which is the half nobody checks
+
+Half an hour after the burst stopped, with nothing done to the cluster:
+
+  $ …/api/v1/query?query=ALERTS{alertname="JeigerApiErrorBudgetBurnFast"}
+   {"status":"success","data":{"resultType":"vector","result":[]}}      <- gone
+  $ …/api/v2/alerts   (Alertmanager)
+   JeigerApiErrorBudgetBurnFast no longer present
+   JeigerApiErrorBudgetBurnMedium                                       <- now firing
+
+  $ …/api/v1/query?query=jeiger:api_error_ratio:rate5m    => []      (no samples)
+  $ …/api/v1/query?query=jeiger:api_error_ratio:rate1h    => 0.9608
+
+That is the design working in both directions, and it is worth spelling out because
+an alert that fires and never clears is as useless as one that never fires:
+
+  · the injected series **expired** (`metric_expiration: 5m` on the collector's
+    Prometheus exporter), so `rate5m` has nothing and the **short** window of the
+    Fast alert went to zero — and the Fast alert cleared itself, with no
+    intervention and no silence;
+  · `rate1h` is still 0.96, so the **long** windows still see the burst — which is
+    why Medium is now firing and Slow/VerySlow are pending. They will clear in turn
+    as their windows roll past it.
+
+This is precisely PDD §17's reason for multi-window multi-burn-rate: **a recovered
+incident stops paging**, and a slow burn that has not recovered keeps a ticket open.
+It was demonstrated here by accident rather than by design — the synthetic burst was
+left to decay — but it is the same mechanism a real incident would exercise.
+
+**A note for anyone reading this cluster later:** `JeigerApiErrorBudgetBurnMedium`
+will keep firing for up to six hours after a `--burst` run, from synthetic data.
+That is correct behaviour, not a leftover to clean up; the windows have to roll.
+
 Two defects in the check itself, found by running it:
 
   · **the injected counter did not increase.** It pushed the same `count` every
