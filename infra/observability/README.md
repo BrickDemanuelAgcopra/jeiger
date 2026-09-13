@@ -92,7 +92,7 @@ docs/ALERTS.md        the runbook every alert's runbook_url points at
 evidence/             what was executed, and what it proved
 ```
 
-## Five decisions worth knowing before editing anything
+## Six decisions worth knowing before editing anything
 
 **1. One namespace, both environments.** `observability` is not paired per
 environment. Every metric and span carries `k8s.namespace.name`, so one Prometheus
@@ -131,6 +131,20 @@ authentication at all.
 **5. Dashboards are files.** `allowUiUpdates: false`, so a change made in the
 browser is overwritten on the next sync. Keeping one means exporting the JSON and
 committing it — `docs/OBSERVABILITY.md` has the workflow.
+
+**6. `02-verify.sh` is allowed to be wrong, and its checks are written on that
+assumption.** Three of them test a premise rather than assert it, and all three
+found something:
+
+| check         | the premise                                                                    | what it found                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `--disk`      | a local-path PV _is_ a node directory, so `kubelet_volume_stats_*` is the disk | there are no such series **at all** (decision 3)                                                                |
+| `--pins`      | the chart at this version in this repository is the software we think          | two of five had moved house — `grafana/tempo` is deprecated, `grafana/loki` 7.x is now the **Enterprise** chart |
+| `--redaction` | `REDACT_PATHS` is configured, so secrets do not reach the aggregator           | `req.url` carried the query string in clear (ADR-047 §8)                                                        |
+
+Two of those three had passing unit tests over the defect, which is the whole point:
+**a unit test proves a configuration is what it says it is; only the live path proves
+it does what it is for.** When adding a check here, prefer the form that can fail.
 
 ## What is deliberately empty
 

@@ -89,12 +89,19 @@ task, each of which would otherwise have shipped looking correct:
    ===== 01-install.sh exit=0 =====
 
   $ infra/observability/02-verify.sh staging --pins --disk
-   [full run: 59 named checks]
+   [full run: 60 named checks]
    --------------------------------------------------------------
-   PASS 59   FAIL 0
+   PASS 60   FAIL 0
    --------------------------------------------------------------
 
-Of those 59, the ones that matter most:
+Run again after Docker Desktop's engine crashed under the combined load of k3s, the
+observability stack, the compose data plane and a testcontainers suite — the whole
+runtime was restarted and the cluster came back on its own, with the same result.
+That is worth recording: nine workloads, four PersistentVolumes and 60 checks
+survived a hard restart of the container runtime underneath them with no
+intervention.
+
+Of those 60, the ones that matter most:
 
    PASS  every workload Ready under the `restricted` Pod Security Standard
          (9 pods in `observability`; node-exporter alone in `observability-node`)

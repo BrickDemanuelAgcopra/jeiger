@@ -4719,7 +4719,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   - **The rest of `06-verify.sh` was not run to completion** on the rehearsal cluster: it needs cert-manager and the ingress controller, which the rehearsal does not install. The four new checks were executed against the running cluster through a harness that sources the same file, and the cluster-wide-secrets check was mutation-tested.
   - Carried over and still true: the CI `e2e` (Playwright) and `helm` jobs have never executed, `04-install-addons.sh` installs a Linux `kubeseal` a Windows workstation cannot run, and local Node is v22.20.0 against the pinned 24.20.0.
 
-- [x] TASK-040 · 2026-09-13 · PDD §17 · PRD §8 Observability · ADR-047 · 34 new files + 38 amended, listed below · 59/59 named cluster checks, 4925 unit tests, 45 shell scripts shellcheck-clean; three acceptance criteria — one met outright, one met and split, one met after the leak it found was fixed
+- [x] TASK-040 · 2026-09-13 · PDD §17 · PRD §8 Observability · ADR-047 · 34 new files + 38 amended, listed below · 60/60 named cluster checks, 4925 unit tests, 45 shell scripts shellcheck-clean; three acceptance criteria — one met outright, one met and split, one met after the leak it found was fixed
 
   **Prompt:** P40 · TASK-040 — Prometheus, Grafana, Loki, Tempo, dashboards-as-code, alerts.
 
@@ -4765,7 +4765,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   $ infra/helm/jeiger/verify.sh
                              snapshot matches (3195 / 3229 lines) · OK
   $ infra/observability/02-verify.sh staging --pins --disk
-                             PASS 59   FAIL 0
+                             PASS 60   FAIL 0
   $ infra/observability/02-verify.sh staging --trace
                              PASS  Tempo answers a TraceQL search on .jeiger.event_id
   ```
