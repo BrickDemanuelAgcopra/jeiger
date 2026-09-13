@@ -33,7 +33,10 @@
  * identifiers themselves as still open.
  */
 
-import { NextResponse } from 'next/server';
+import { connection, NextResponse } from 'next/server';
+
+
+
 
 /**
  * The paths the iOS app claims.
@@ -64,7 +67,35 @@ const CLAIMED_PATHS: readonly string[] = [
 /** Paths the app must never claim, listed first because iOS matches in order. */
 const EXCLUDED_PATHS: readonly string[] = ['/api/*', '/.well-known/*', '/auth/*'];
 
-export function GET(): NextResponse {
+/**
+ * `async` and `await connection()`, so this is rendered PER REQUEST.
+ *
+ * Without it Next prerenders the document into a static `.body` at `next build`
+ * — the handler has no request input, so it looks statically optimisable — and
+ * bakes in whatever `process.env` held **in the builder**, which is nothing. The
+ * pod then receives the correct value from its ConfigMap and serves the empty
+ * association regardless, for ever.
+ *
+ * P41a wired the values through the chart and P41b deployed them; the empty
+ * document arrived anyway, and only `smoke.sh`'s shape check noticed. Every
+ * layer looked right — the values file, the ConfigMap, the pod's own `printenv`.
+ * A value that is read at runtime and discarded is worse than one that was never
+ * wired, because there is nothing left to suspect.
+ *
+ * `connection()` rather than `export const dynamic = 'force-dynamic'`:
+ * `next.config.ts` sets `cacheComponents: true`, and Next 16 refuses the route
+ * segment config outright under it — "not compatible with
+ * `nextConfig.cacheComponents`. Please remove it." `connection()` is its
+ * replacement and says the same thing more precisely: this response depends on
+ * an actual request. It never resolves during prerendering and resolves
+ * immediately when serving.
+ *
+ * The response still carries its own `Cache-Control: public, max-age=3600`, so
+ * the cost is a render rather than a cache.
+ */
+export async function GET(): Promise<NextResponse> {
+  await connection();
+
   const appId = process.env['APPLE_APP_ID'];
 
   const details =

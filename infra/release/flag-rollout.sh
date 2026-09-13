@@ -227,10 +227,17 @@ ROLLOUT_MODULE="${REPO_ROOT}/apps/api/dist/modules/flags/rollout.js"
 
 log "realised share over ${SAMPLES} synthetic ids"
 node --input-type=module -e '
-  const [modulePath, flag, pct, samples] = process.argv.slice(2);
+  const { pathToFileURL } = await import("node:url");
+  // `node -e` has no script path, so the first user argument is argv[1] and not
+  // argv[2]. Getting this wrong made `modulePath` the flag name and produced
+  // `ERR_MODULE_NOT_FOUND file://masonry_home_v2/`, which names neither mistake.
+  const [modulePath, flag, pct, samples] = process.argv.slice(1);
   // The SHIPPED function, not a copy of it. A reimplementation here would agree
   // with the API right up until somebody changed one of them.
-  const { isInRollout } = await import(new URL(`file://${modulePath.replaceAll("\\", "/")}`));
+  // `pathToFileURL`, not string concatenation: on Windows the path starts
+  // `C:/…` and `file://C:/…` parses `C:` as the HOST, so the import resolves to
+  // nothing with an error that mentions neither the drive nor the file.
+  const { isInRollout } = await import(pathToFileURL(modulePath).href);
 
   let inside = 0;
   const total = Number(samples);
@@ -239,12 +246,19 @@ node --input-type=module -e '
   }
   const realised = (inside / total) * 100;
   const target = Number(pct);
-  // ±2% is FLAG-1'"'"'s own acceptance tolerance, and `rollout.ts` explains why the
-  // quantisation inside it is negligible: 10 000 buckets, so the slack is
-  // sampling noise rather than rounding. At a smaller sample size the noise is
-  // larger, so the tolerance scales with it rather than being a constant that is
-  // only right at 10 000.
-  const tolerance = Math.max(2, (300 / Math.sqrt(total)));
+  // The FLAG-1 acceptance criterion is "within +/-2% at 10 000 users", and
+  // rollout.ts explains why the quantisation inside that is negligible: 10 000
+  // buckets, so the slack is sampling noise rather than rounding.
+  //
+  // 200 / sqrt(n) is therefore EXACTLY 2 at the sample size the requirement
+  // names, and widens only below it: a smaller sample has more noise and
+  // deserves more slack, but the published number must not be loosened at the
+  // size it was published for. An earlier 300 / sqrt(n) gave +/-3 at 10 000,
+  // which would have accepted a distribution FLAG-1 rejects.
+  //
+  // No apostrophes in this block on purpose. It lives inside a single-quoted
+  // shell string, and one unescaped apostrophe ends the string mid-script.
+  const tolerance = 200 / Math.sqrt(total);
   const ok = Math.abs(realised - target) <= tolerance;
   console.log(`${ok ? "PASS" : "FAIL"} ${realised.toFixed(2)} ${target} ${tolerance.toFixed(2)} ${inside}`);
 ' "$ROLLOUT_MODULE" "$FLAG" "$LIVE_PCT" "$SAMPLES" >"${TMP}/share" ||
@@ -266,8 +280,9 @@ if [[ -n ${SMOKE_USER_EMAIL-} && -n ${SMOKE_USER_PASSWORD-} ]]; then
 
   EXPECTED="$(
     node --input-type=module -e '
-      const [modulePath, flag, pct, userId] = process.argv.slice(2);
-      const { isInRollout } = await import(new URL(`file://${modulePath.replaceAll("\\", "/")}`));
+      const { pathToFileURL } = await import("node:url");
+      const [modulePath, flag, pct, userId] = process.argv.slice(1);
+      const { isInRollout } = await import(pathToFileURL(modulePath).href);
       console.log(isInRollout(userId, flag, Number(pct)) ? "true" : "false");
     ' "$ROLLOUT_MODULE" "$FLAG" "$LIVE_PCT" "$USER_ID"
   )"

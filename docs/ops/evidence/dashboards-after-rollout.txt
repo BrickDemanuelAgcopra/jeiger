@@ -1,0 +1,161 @@
+JEIGER dashboards, queried live after masonry_home_v2 reached 100%
+P41b - TASK-041b - 2026-09-13T14:49:21.961Z
+
+Every panel below was read out of Grafana through its API and its first
+expression run against Prometheus, with Grafana variables interpolated
+($env, $__rate_interval). "series" is how many that expression selects
+RIGHT NOW: 0 means the panel renders empty, which is the failure P40
+shipped once and which looks exactly like a healthy platform that nobody
+is using.
+
+A 0 here is NOT automatically a defect. Most of this platform is not built
+yet: there are no events until P43, no games until P58, no Stripe account
+in this environment, and the store exporters are not installed on this
+cluster. What matters is that every panel measuring something that EXISTS
+today selects series.
+
+## JEIGER / API
+    1 series   Availability, trailing 30 days   e.g. 0.04338
+    1 series   Error budget remaining   e.g. -955.6
+    0 series   Error-budget burn rate
+    1 series   Latency p50 / p95   e.g. 0.01768
+    2 series   Responses by status class   e.g. 0.1565
+    4 series   Requests per second, by module   e.g. 0.000
+    0 series   Failing modules (5xx per second)
+    1 series   Denials by reason   e.g. 0.3055
+    2 series   Most-denied feature keys   e.g. 0.1527
+    0 series   api-core errors
+
+## JEIGER / Queues
+    0 series   Oldest eligible job, by queue
+    0 series   Dead-lettered jobs
+    0 series   Waiting
+    0 series   Active
+    0 series   Delayed
+    0 series   Delivery success rate by channel and provider
+    0 series   Worker errors
+
+## JEIGER / Data stores
+    7 series   Free space per filesystem   e.g. 0.7391
+    0 series   Replication lag
+    0 series   Connections in use
+    0 series   Pending compactions, per node
+    0 series   Client request latency, p99
+    0 series   Memory used vs maxmemory
+    0 series   Evicted keys
+    0 series   Sentinel roles
+    0 series   Mean query time
+    0 series   Cluster health and unassigned shards
+
+## JEIGER / Notifications
+    0 series   Success rate, 1h
+    0 series   Success rate by channel and provider
+    0 series   Refusals by outcome
+    0 series   Provider call duration, p50 / p95
+    0 series   Triggers accepted, by template
+    0 series   Fan-out: channel jobs per trigger
+  ERR series   notification-worker   invalid parameter "query": 1:29: parse error: unexpected character: '|'
+
+## JEIGER / Commerce
+    0 series   PaymentIntent success rate, 24h
+    0 series   PaymentIntents: succeeded vs failed
+    0 series   Webhook outcomes
+    0 series   Webhooks by event family
+    0 series   Ignored vs processed, 1h
+  ERR series   Webhook failures   invalid parameter "query": 1:18: parse error: unexpected character: '|'
+
+## JEIGER / Event funnel
+    0 series   Event module request rate, by status class
+    1 series   Reminder queue   e.g. 0.000
+
+## JEIGER / Game (RPS)
+    1 series   Forfeit resolution queue   e.g. 0.000
+    1 series   Forfeit job age   e.g. 0.000
+
+11/42 panels select at least one series.
+
+Empty:
+  - JEIGER / API :: Error-budget burn rate
+  - JEIGER / API :: Failing modules (5xx per second)
+  - JEIGER / API :: api-core errors
+  - JEIGER / Queues :: Oldest eligible job, by queue
+  - JEIGER / Queues :: Dead-lettered jobs
+  - JEIGER / Queues :: Waiting
+  - JEIGER / Queues :: Active
+  - JEIGER / Queues :: Delayed
+  - JEIGER / Queues :: Delivery success rate by channel and provider
+  - JEIGER / Queues :: Worker errors
+  - JEIGER / Data stores :: Replication lag
+  - JEIGER / Data stores :: Connections in use
+  - JEIGER / Data stores :: Pending compactions, per node
+  - JEIGER / Data stores :: Client request latency, p99
+  - JEIGER / Data stores :: Memory used vs maxmemory
+  - JEIGER / Data stores :: Evicted keys
+  - JEIGER / Data stores :: Sentinel roles
+  - JEIGER / Data stores :: Mean query time
+  - JEIGER / Data stores :: Cluster health and unassigned shards
+  - JEIGER / Notifications :: Success rate, 1h
+  - JEIGER / Notifications :: Success rate by channel and provider
+  - JEIGER / Notifications :: Refusals by outcome
+  - JEIGER / Notifications :: Provider call duration, p50 / p95
+  - JEIGER / Notifications :: Triggers accepted, by template
+  - JEIGER / Notifications :: Fan-out: channel jobs per trigger
+  - JEIGER / Commerce :: PaymentIntent success rate, 24h
+  - JEIGER / Commerce :: PaymentIntents: succeeded vs failed
+  - JEIGER / Commerce :: Webhook outcomes
+  - JEIGER / Commerce :: Webhooks by event family
+  - JEIGER / Commerce :: Ignored vs processed, 1h
+  - JEIGER / Event funnel :: Event module request rate, by status class
+
+
+Two readings that need explaining rather than reporting
+-------------------------------------------------------
+
+1. "Availability, trailing 30 days" reads 0.043, and "Error budget remaining"
+   reads -955. Neither is a real availability figure.
+
+   The panel is `increase(...[30d])`, and this cluster is nine hours old. Every
+   pod in it has restarted repeatedly today — the CrashLoopBackOff while the
+   store-CA keys were wrong, three rebuilds of web-consumer, two failed
+   releases — and `increase()` extrapolates across counter resets. A 30-day
+   window over nine hours of discontinuous data produces a number with no
+   meaning.
+
+   The check that settles it: `increase(...{status=~"5.."}[15m])` selects NO
+   SERIES, and `http_server_request_duration_seconds_count{status=~"5.."}`
+   selects none either. **There is no 5xx series in existence right now.** The
+   19 893 the 30-day query reports is extrapolation over resets, not requests.
+
+   On a real staging environment with a stable pod lifetime this panel is
+   correct. Here it is the one number in this file not to read.
+
+2. Every "JEIGER / Queues" panel is empty, and that is the panel working.
+
+   The expressions end `> 0` — `max by (queue) (jeiger_queue_waiting{...}) > 0`.
+   The metrics exist (`jeiger_queue_waiting` and its five siblings each carry 18
+   series, one per queue, published by api-worker) and every one of them is
+   0.0000, because nothing has been enqueued. A queue dashboard that listed
+   eighteen zeroes would be worse than an empty one.
+
+   Checked rather than assumed: `count by (__name__) ({__name__=~"jeiger_queue.*"})`
+   returns six metric names at 18 series each.
+
+What is NOT covered here
+------------------------
+
+Most of the empty panels are measuring something that does not exist yet, and
+each is empty for a reason that is not a defect:
+
+  · Commerce         — no Stripe account in this environment; the API logs
+                       "every charging route will answer 503" at boot.
+  · Notifications    — the panels read `jeiger_notification_*`, and nothing has
+                       triggered a notification since this release.
+  · Data stores      — nine of ten panels need the store exporters, which are
+                       `infra/k8s/data`'s and are NOT installed on this cluster
+                       (P40 recorded the same: the compose stack and the
+                       observability stack do not fit in 16 GiB together). The
+                       one that does select — free space per filesystem, 7
+                       series — is node-exporter's, which is installed.
+  · Event funnel     — no `events` rows until P43 · TASK-043.
+  · Game (RPS)       — no games until P58/P59; both queue panels select the
+                       queue and report 0, which is correct.

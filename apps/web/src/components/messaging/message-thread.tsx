@@ -49,6 +49,21 @@ export function MessageThread({
   csrf,
 }: MessageThreadProps): React.JSX.Element {
   const t = useTranslations('messages.thread');
+  /*
+   * `someone` is at `messages.someone`, not `messages.thread.someone` — it is
+   * the shared fallback for a sender whose display name did not resolve, and
+   * the list view at `(consumer)/messages/page.tsx` reads it from the parent
+   * namespace too.
+   *
+   * The three call sites below used `t('someone')`, which resolved
+   * `messages.thread.someone` and raised `MISSING_MESSAGE: messages.thread.
+   * someone (en)` on every incoming message from an unknown sender. next-intl
+   * renders the key itself rather than throwing, so the thread showed a person
+   * called "messages.thread.someone" and nothing failed. Found by the P41b
+   * Playwright run against staging: the suite passed and the web server logged
+   * it, which is how a missing string usually surfaces — never as a test.
+   */
+  const shared = useTranslations('messages');
   const bodyId = useId();
 
   const [messages, setMessages] = useState<readonly Message[]>(initial);
@@ -62,7 +77,7 @@ export function MessageThread({
         if (message.conversationId !== conversationId) return;
         setMessages((current) => merge(current, message));
         if (message.senderId !== viewerId) {
-          setAnnouncement(t('announce', { name: nameOf(message.senderId, people, t('someone')) }));
+          setAnnouncement(t('announce', { name: nameOf(message.senderId, people, shared('someone')) }));
         }
       },
       onMessageUpdated: (message) => {
@@ -136,7 +151,7 @@ export function MessageThread({
     endRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messageCount]);
 
-  const typingNames = [...typingBy].map((id) => nameOf(id, people, t('someone')));
+  const typingNames = [...typingBy].map((id) => nameOf(id, people, shared('someone')));
 
   return (
     <div className="flex flex-col gap-4">
@@ -149,7 +164,7 @@ export function MessageThread({
             author={
               message.senderId === viewerId
                 ? undefined
-                : nameOf(message.senderId, people, t('someone'))
+                : nameOf(message.senderId, people, shared('someone'))
             }
             sentAt={formatTime(message.sentAt)}
             sentAtIso={message.sentAt}

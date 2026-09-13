@@ -292,12 +292,37 @@ The `data:` of one deployable's ConfigMap: its declared keys, each looked up in
 
 A declared key with no source is `fail`, not an empty string — see the note on
 `jeiger.envSources`.
+
+## The two keys that are dropped when there is no store CA to point at
+
+`DATABASE_SSL_CA_PATH` and `NODE_EXTRA_CA_CERTS` both name a file inside
+`paths.certDir`, and that directory is a volume mounted only when the deployable
+carries `storeCa: true` AND the cluster-wide `storeCa.enabled` is on. When either
+is off, emitting the keys anyway hands a pod the absolute path of a file the
+chart deliberately did not mount — and the pod dies at boot with
+
+    ENOENT … open '/run/jeiger/certs/postgres-ca.crt'
+
+which reads like a broken image rather than a values combination. P41b found it
+that way, on `indexer` and `notification-worker`, and P39's rehearsal overlay had
+already been working around it: `values-local.yaml` restates `api-core`'s entire
+thirty-key `configKeys` list for the sole purpose of leaving these two out.
+
+Dropped rather than `fail`ed, because `storeCa: false` is a legitimate,
+documented state — every `kind: web` deployable ships that way, since a Next.js
+server reaches no store directly — and a render that refused it would refuse the
+default values file.
 */}}
 {{- define "jeiger.configMapData" -}}
 {{- $sources := include "jeiger.envSources" . | fromYaml -}}
 {{- $name := .name -}}
 {{- $d := .d -}}
+{{- $hasStoreCa := and $.root.Values.storeCa.enabled $d.storeCa -}}
+{{- $caKeys := list "DATABASE_SSL_CA_PATH" "NODE_EXTRA_CA_CERTS" -}}
 {{- range concat (default (list) $d.configKeys) (default (list) $d.runtimeKeys) | sortAlpha }}
+{{- if and (not $hasStoreCa) (has . $caKeys) }}
+{{- continue }}
+{{- end }}
 {{- if not (hasKey $sources .) }}
 {{- fail (printf "deployable %s declares %s but templates/_helpers.tpl has no source for it. Add the derivation to `jeiger.envSources`." $name .) }}
 {{- end }}

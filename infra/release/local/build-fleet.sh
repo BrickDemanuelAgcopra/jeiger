@@ -5,14 +5,24 @@
 #   infra/release/local/build-fleet.sh v0.1.0 web-consumer api-worker   # a subset
 #
 # P41b · TASK-041b. The rehearsal's answer to the `images` job in `deploy.yml`:
-# same Dockerfiles, same targets, same `NEXT_PUBLIC_*` build arguments derived
-# from the chart by `web-build-args.sh` — and then `docker save | ctr import`
-# instead of a registry push, because this cluster pulls nothing
-# (`global.imagePullPolicy: Never`).
+# same Dockerfiles, same targets, same `NEXT_PUBLIC_*` build arguments, same
+# image references — and then `docker save | ctr import` instead of a registry
+# push, because this cluster pulls nothing (`global.imagePullPolicy: Never`).
 #
-# It is deliberately NOT a second build matrix. `images.json` is the list and
-# `web-build-args.sh` is the derivation; duplicating either here is how the
-# rehearsal ends up building something the pipeline would not.
+# It is deliberately NOT a second build matrix. `images.json` is the list,
+# `web-build-args.sh` is the `NEXT_PUBLIC_*` derivation and `image-refs.sh` is
+# the derivation of the TAG; duplicating any of them here is how the rehearsal
+# ends up building something the pipeline would not.
+#
+# ## The tag is the one that bit
+#
+# `jeiger.image` appends `-<env>` for a `kind: web` deployable (P39, PRD §12
+# question 196), so a staging release pulls `web-consumer:v0.1.0-staging` while
+# a naive `-t jeiger/web-consumer:v0.1.0` builds something else entirely. With
+# `imagePullPolicy: Never` the symptom is `ErrImageNeverPull` on three pods and
+# a tag nobody wrote down — precisely the failure `image-refs.sh`'s own header
+# says it exists to prevent, and it happened here anyway, because the first
+# version of this script was not asking it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,6 +40,22 @@ WANTED=("$@")
 
 cd "$REPO_ROOT"
 
+# What the chart says a `staging` release at this tag pulls. One line per image,
+# `name<TAB>ghcr.io/owner/name:tag`.
+mapfile -t REFS < <("${SCRIPT_DIR}/../image-refs.sh" staging "$TAG")
+((${#REFS[@]})) || {
+  printf 'image-refs.sh printed nothing for %s\n' "$TAG" >&2
+  exit 1
+}
+
+# `local_ref_for <name>` — the chart's reference with the registry stripped.
+# Nothing is pushed here and the overlay sets `global.registry: jeiger`, so the
+# local tag is the chart's own minus the host.
+local_ref_for() {
+  printf '%s\n' "${REFS[@]}" |
+    awk -v want="$1" -F'\t' '$1 == want { sub(".*/", "", $2); print "jeiger/" $2 }'
+}
+
 mapfile -t ALL < <(node -e '
   const images = require("./infra/docker/images.json");
   for (const i of images) if (i.buildable) console.log([i.name, i.dockerfile, i.target].join("\t"));
@@ -44,10 +70,10 @@ for entry in "${ALL[@]}"; do
 
   args=()
 
-  # The two build arguments `images.json` states, and then — for a `kind: web`
-  # image — the four the CHART derives. Reading them from `web-build-args.sh`
-  # rather than from the values file is what makes the bundle and the ConfigMap
-  # beside it agree; see that script's header and PRD §12 question 196.
+  # The build arguments `images.json` states (APP, PORT), then — for a
+  # `perEnvironment` image — the four the CHART derives. Reading those from
+  # `web-build-args.sh` rather than from the values file is what makes the
+  # browser bundle and the ConfigMap beside it agree.
   while IFS='=' read -r key value; do
     [[ -n $key ]] && args+=(--build-arg "${key}=${value}")
   done < <(node -e '
@@ -65,18 +91,34 @@ for entry in "${ALL[@]}"; do
     done < <("${SCRIPT_DIR}/../web-build-args.sh" staging "$name")
   fi
 
-  printf '\n==> %s:%s (%s, target %s)\n' "$name" "$TAG" "$dockerfile" "$target"
-  docker build -q -f "$dockerfile" --target "$target" "${args[@]}" \
-    -t "jeiger/${name}:${TAG}" . >/dev/null
+  ref="$(local_ref_for "$name")"
+  [[ -n $ref ]] || {
+    printf 'the chart names no image for %s\n' "$name" >&2
+    exit 1
+  }
 
-  printf '    importing into %s…\n' "$K3S_CONTAINER"
-  docker save "jeiger/${name}:${TAG}" | docker exec -i "$K3S_CONTAINER" ctr -n k8s.io images import - >/dev/null
+  printf '\n==> %s (%s, target %s)\n' "$ref" "$dockerfile" "$target"
+  docker build -q -f "$dockerfile" --target "$target" "${args[@]}" -t "$ref" . >/dev/null
+
+  printf '    importing into %s\n' "$K3S_CONTAINER"
+  docker save "$ref" | docker exec -i "$K3S_CONTAINER" ctr -n k8s.io images import - >/dev/null
   printf '    ok\n'
 done
 
-printf '\nimages in containerd at %s:\n' "$TAG"
-# An exact suffix, not `index()`: a substring match on ":v0.1.0" also lists
-# every ":v0.1.0-rc.N" left over from an earlier rehearsal, which makes the
-# summary claim images this run did not build.
-docker exec "$K3S_CONTAINER" ctr -n k8s.io images ls 2>/dev/null |
-  awk -v suffix=":${TAG}" 'substr($1, length($1) - length(suffix) + 1) == suffix { print "  " $1 }'
+# Exactly the references the chart named, looked up one at a time. A pattern
+# match over the whole image list also catches the `:v0.1.0-rc.N` images an
+# earlier rehearsal left behind, which makes the summary claim images this run
+# did not build.
+printf '\nin containerd:\n'
+missing=0
+for entry in "${REFS[@]}"; do
+  ref="$(local_ref_for "${entry%%$'\t'*}")"
+  if docker exec "$K3S_CONTAINER" ctr -n k8s.io images ls 2>/dev/null |
+    awk -v want="docker.io/${ref}" '$1 == want { found = 1 } END { exit !found }'; then
+    printf '  %s\n' "$ref"
+  else
+    printf '  %s  MISSING\n' "$ref"
+    missing=1
+  fi
+done
+exit "$missing"

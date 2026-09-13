@@ -129,20 +129,27 @@ value_for() {
   esac
 }
 
-# `name<TAB>role<TAB>secretName<TAB>key,key,…`, straight out of the chart.
+# `name<TAB>role<TAB>opensearchRole<TAB>secretName<TAB>key,key,…`, straight out
+# of the chart. `opensearchRole` is its own field and not derivable from `role`:
+# `api-worker` is `role: worker` and `opensearchRole: api`, because `AUTH-6`
+# erasure has to delete a subject's documents and OpenSearch has two roles where
+# PostgreSQL has four. Guessing it from `role` is how the first version of this
+# left `api-worker` authenticating as a user that does not exist.
 mapfile -t DEPLOYABLES < <(node -e '
   const { readFileSync } = require("node:fs");
   const text = readFileSync("infra/helm/jeiger/values.yaml", "utf8");
-  let name = null, role = null, secretName = null, keys = [], inKeys = false;
+  let name = null, role = null, osRole = null, secretName = null, keys = [], inKeys = false;
   const flush = () => {
-    if (name && secretName && keys.length) console.log([name, role ?? "none", secretName, keys.join(",")].join("\t"));
-    role = null; secretName = null; keys = []; inKeys = false;
+    if (name && secretName && keys.length) console.log([name, role ?? "none", osRole ?? "none", secretName, keys.join(",")].join("\t"));
+    role = null; osRole = null; secretName = null; keys = []; inKeys = false;
   };
   for (const line of text.split("\n")) {
     const m = /^  ([a-z][a-z0-9-]*):$/.exec(line);
     if (m) { flush(); name = m[1]; continue; }
     const r = /^    role: (\S+)$/.exec(line);
     if (r) role = r[1];
+    const o = /^    opensearchRole: (\S+)$/.exec(line);
+    if (o) osRole = o[1];
     const s = /^    secretName: (\S+)$/.exec(line);
     if (s) secretName = s[1];
     if (/^    secretKeys:$/.test(line)) { inKeys = true; continue; }
@@ -160,7 +167,7 @@ mapfile -t DEPLOYABLES < <(node -e '
 }
 
 for entry in "${DEPLOYABLES[@]}"; do
-  IFS=$'\t' read -r name role secretName keys <<<"$entry"
+  IFS=$'\t' read -r name role osRole secretName keys <<<"$entry"
 
   if ((DELETE)); then
     kubectl delete secret "$secretName" -n "$NS" --ignore-not-found
@@ -173,10 +180,21 @@ for entry in "${DEPLOYABLES[@]}"; do
     args+=(--from-literal="${key}=$(value_for "$key" "$role")")
   done
 
-  # `OPENSEARCH_USERNAME` is the one key the chart puts in the ConfigMap for a
-  # deployable that declares `opensearchRole` and in the Secret for one that
-  # does not — see `jeiger.envSources`. Nothing to do here: it is already in
-  # `keys` if this deployable needs it from the Secret.
+  # DEVIATION — one OpenSearch user, not two.
+  #
+  # `jeiger.envSources` puts `OPENSEARCH_USERNAME` in the ConfigMap, derived from
+  # the deployable's `opensearchRole`, because `infra/k8s/data` defines
+  # `jeiger_api` and `jeiger_indexer` in `internal_users.yml`. The compose
+  # OpenSearch has neither: it ships a single `admin`. A Secret key wins over a
+  # ConfigMap key of the same name (`jeiger.envFrom` orders them that way on
+  # purpose), so overriding it here is the one-line fix — and it is a fix, not a
+  # preference: without it `db:migrate:search` fails the pre-upgrade hook with
+  # `Response Error`, which is what OpenSearch says for a 401 and which names
+  # nothing. That is exactly how this was found.
+  if [[ $osRole != 'none' ]]; then
+    args+=(--from-literal="OPENSEARCH_USERNAME=admin")
+  fi
+
   kubectl create secret generic "$secretName" -n "$NS" "${args[@]}" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 

@@ -14,6 +14,9 @@
  * on every release for the same reason.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { GET as assetlinks } from '@/app/.well-known/assetlinks.json/route';
@@ -25,11 +28,40 @@ afterEach(() => {
   for (const key of KEYS) delete process.env[key];
 });
 
+describe('both routes render per request', () => {
+  it('awaits `connection()`, so neither is prerendered at build time', async () => {
+    // The defect this pins is the one that made P41a's wiring useless: both
+    // handlers take no request input, so `next build` prerenders them into a
+    // static `.body` and bakes in whatever `process.env` held IN THE BUILDER —
+    // nothing. The pod then gets the right `APPLE_APP_ID` from its ConfigMap,
+    // ignores it, and serves `{"applinks":{"details":[]}}` for ever.
+    //
+    // Every layer looked correct: the values file, the ConfigMap, the pod's own
+    // `printenv`. Only fetching the document showed it, which is why
+    // `smoke.sh` checks the SHAPE and not the status.
+    //
+    // Asserted on the SOURCE rather than on a runtime property, because there is
+    // no runtime property to read: `connection()` is a call inside the handler,
+    // and `export const dynamic` — which would have been readable — is refused
+    // by Next 16 under `cacheComponents: true`.
+    for (const file of [
+      'src/app/.well-known/apple-app-site-association/route.ts',
+      'src/app/.well-known/assetlinks.json/route.ts',
+    ]) {
+      const source = readFileSync(resolve(import.meta.dirname, '../..', file), 'utf8');
+      expect(source, `${file} does not import connection()`).toMatch(
+        /import \{[^}]*connection[^}]*\} from 'next\/server'/u,
+      );
+      expect(source, `${file} does not await connection()`).toContain('await connection();');
+    }
+  });
+});
+
 describe('/.well-known/apple-app-site-association', () => {
   it('associates the origin when APPLE_APP_ID is set', async () => {
     process.env['APPLE_APP_ID'] = 'ABCDE12345.app.jeiger';
 
-    const body = (await aasa().json()) as {
+    const body = (await (await aasa()).json()) as {
       applinks: { details: { appIDs: string[]; components: Record<string, unknown>[] }[] };
       webcredentials: { apps: string[] };
     };
@@ -45,7 +77,7 @@ describe('/.well-known/apple-app-site-association', () => {
   it('excludes /api, /.well-known and /auth before it claims anything', async () => {
     process.env['APPLE_APP_ID'] = 'ABCDE12345.app.jeiger';
 
-    const body = (await aasa().json()) as {
+    const body = (await (await aasa()).json()) as {
       applinks: { details: { components: { '/': string; exclude?: boolean }[] }[] };
     };
     const components = body.applinks.details[0]?.components ?? [];
@@ -64,7 +96,7 @@ describe('/.well-known/apple-app-site-association', () => {
   });
 
   it('serves an empty association when nothing is configured', async () => {
-    const response = aasa();
+    const response = await aasa();
     const body = (await response.json()) as { applinks: { details: unknown[] } };
 
     // 200 with an empty document, not a 404: the file must exist for Apple to
@@ -76,7 +108,7 @@ describe('/.well-known/apple-app-site-association', () => {
   it('is served as application/json despite the extensionless path', async () => {
     // Apple requires this exact type and the path has no `.json` on it, so the
     // header is set by hand — which is the sort of thing a refactor drops.
-    expect(aasa().headers.get('Content-Type')).toBe('application/json');
+    expect((await aasa()).headers.get('Content-Type')).toBe('application/json');
   });
 });
 
@@ -85,7 +117,7 @@ describe('/.well-known/assetlinks.json', () => {
     process.env['ANDROID_PACKAGE_NAME'] = 'app.jeiger';
     process.env['ANDROID_CERT_FINGERPRINTS'] = 'AA:BB:CC';
 
-    const body = (await assetlinks().json()) as {
+    const body = (await (await assetlinks()).json()) as {
       relation: string[];
       target: { namespace: string; package_name: string; sha256_cert_fingerprints: string[] };
     }[];
@@ -104,7 +136,7 @@ describe('/.well-known/assetlinks.json', () => {
     process.env['ANDROID_PACKAGE_NAME'] = 'app.jeiger';
     process.env['ANDROID_CERT_FINGERPRINTS'] = ' AA:BB , CC:DD ,, ';
 
-    const body = (await assetlinks().json()) as {
+    const body = (await (await assetlinks()).json()) as {
       target: { sha256_cert_fingerprints: string[] };
     }[];
 
@@ -115,10 +147,10 @@ describe('/.well-known/assetlinks.json', () => {
     // A package name with no fingerprint is not half an association — Android
     // rejects the statement — so both halves are required together.
     process.env['ANDROID_PACKAGE_NAME'] = 'app.jeiger';
-    expect(await assetlinks().json()).toEqual([]);
+    expect(await (await assetlinks()).json()).toEqual([]);
 
     delete process.env['ANDROID_PACKAGE_NAME'];
     process.env['ANDROID_CERT_FINGERPRINTS'] = 'AA:BB';
-    expect(await assetlinks().json()).toEqual([]);
+    expect(await (await assetlinks()).json()).toEqual([]);
   });
 });

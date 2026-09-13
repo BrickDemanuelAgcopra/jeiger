@@ -1,0 +1,111 @@
+# Release checklist
+
+P41 · TASK-041b. The list somebody ticks. [`docs/RELEASE.md`](../RELEASE.md) is the
+pipeline's reference — what the workflow does and why — and
+[ADR-046](../adr/ADR-046-release-pipeline-and-rollback.md) is the reasoning behind
+it. This is neither: it is the sequence, in order, with the command on each line
+and **what a failure means** beside it, because the thing you need at the moment
+something goes wrong is not an explanation.
+
+Copy it into the release issue and tick as you go.
+
+---
+
+## Before you tag
+
+|     | Step                                                                                 | If it fails                                                                                                                                                 |
+| --- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ☐   | `git switch main && git pull` — you are releasing what is on `main`, not what is open | —                                                                                                                                                             |
+| ☐   | CI is green on the commit you are about to tag                                       | Do not tag. `deploy.yml` does not re-run the suites; the tag assumes they passed.                                                                            |
+| ☐   | `pnpm audit --audit-level=high`                                                       | A new advisory is a decision, not a formality. Either take the upgrade or add it to `pnpm.auditConfig.ignoreGhsas` **with a reason in the commit message**.  |
+| ☐   | **Every migration in this release is backward-compatible with the release before it** | Stop. `helm rollback` runs no migration (the hook is `pre-install,pre-upgrade` only), so a release that cannot honour this **cannot be rolled back**. Ship it behind a flag instead — expand, deploy, contract in a later release. |
+| ☐   | Any new capability is behind a flag that defaults **off**                              | CLAUDE.md. A capability that ships on cannot be turned off without a deploy, which is the thing a flag exists to avoid.                                      |
+| ☐   | `infra/helm/jeiger/verify.sh` — the rendered chart matches its snapshot               | An unexpected diff is a values change nobody reviewed. Read the diff before `--update`.                                                                      |
+
+**Secrets, only when the release adds a key.** The chart creates no Secret by
+design (ADR-045), so a new `secretKeys` entry is a pod stuck in
+`CreateContainerConfigError` minutes after Helm reports success.
+[`infra/helm/jeiger/docs/SECRETS.md`](../../infra/helm/jeiger/docs/SECRETS.md)
+has the recipes; `kubectl -n <env> get secret` is the check.
+
+---
+
+## Tag
+
+|     | Step                                                                        | If it fails                                                                                                                    |
+| --- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| ☐   | `git tag -a vX.Y.Z -m '…'` and push it                                       | —                                                                                                                              |
+| ☐   | A **prerelease** (`v0.1.0-rc.1`) if this is going to staging only            | A clean `vX.Y.Z` additionally creates a production job that waits for a reviewer. A prerelease never reaches production at all. |
+| ☐   | The tag message names the PRD phase or the requirement IDs this release ships | Not enforced. It is what somebody reads in `git tag -n` two months later.                                                      |
+
+---
+
+## Watch it land
+
+|     | Step                                                                      | If it fails                                                                                                                                                                             |
+| --- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ☐   | The `images` job builds all eight                                          | The three web images are built **per environment** because `next build` inlines `NEXT_PUBLIC_*`. A green build of the wrong `APP` is possible and has happened — P39 defect 1.         |
+| ☐   | The **migration hook** completes before any pod is replaced                | `kubectl logs job/jeiger-migrate -c migrate-postgres` / `-c migrate-cassandra` / `-c migrate-search`. A failure here leaves the previous version serving and no new pod created at all — which is the property that makes it a gate. |
+| ☐   | The rollout becomes healthy                                                | `--rollback-on-failure` has already put the previous revision back. `kubectl -n <env> describe pod` names the reason; `ImagePullBackOff: unauthorized` is the pull secret, not the image. |
+| ☐   | **The smoke gate passes**                                                  | `deploy.sh` rolls back on its verdict and then runs the gate **again** against the restored release. Read both runs: a second failure means the environment was already unhealthy.       |
+| ☐   | The **seed hook** completed (staging only)                                 | `kubectl logs job/jeiger-seed -c seed-staging`. It is `post-install`, so `--wait` does not wait for it and a failure does **not** fail the release — which means nobody finds out unless somebody looks. |
+
+---
+
+## After it is live
+
+|     | Step                                                                              | If it fails                                                                                                                                          |
+| --- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ☐   | `infra/release/smoke.sh --environment <env> --tag vX.Y.Z --ingress`                | `--ingress` is the half the pipeline skips: it checks the public hostnames and their certificates, which `kubectl port-forward` cannot.               |
+| ☐   | Grafana: the SLO panel has **series**, not just a healthy-looking zero             | "An SLO over no series looks exactly like a healthy API nobody is calling" — P40 shipped that bug and it passed 59 checks. Check the denominator.     |
+| ☐   | No alert is firing that was not firing before                                       | `kubectl -n observability port-forward svc/…-alertmanager 9093`. A new one is this release; see [RUNBOOK-incident.md](RUNBOOK-incident.md).            |
+| ☐   | Queue depth is falling, not growing                                                  | `JeigerQueueBacklogAge` fires eventually; a human notices sooner. A worker that boots and cannot reach Redis looks healthy and drains nothing.        |
+| ☐   | The two `.well-known` documents are non-empty, if this release changed an app id    | `smoke.sh` warns rather than fails for an empty one, because that is legitimate — so it is a line here rather than a gate.                            |
+
+**Then roll the flags.** A release that ships a flagged capability is not
+finished when it deploys; it is finished when the flag is where you meant it to
+be:
+
+```sh
+infra/release/flag-rollout.sh --environment staging --flag <key> --to 10
+#   …watch the dashboards for as long as the change deserves…
+infra/release/flag-rollout.sh --environment staging --flag <key> --to 100
+```
+
+The script writes, reads back, and checks both the realised share and one real
+user, because `PUT /admin/flags/:key` answering `200` proves none of that: a flag
+left `disabled` at 10% is a rollout that is off for everybody and looks perfectly
+configured.
+
+---
+
+## Rolling back
+
+The gate does it for you on a failed release. By hand:
+
+```sh
+helm rollback jeiger -n <env>                       # to the previous revision
+helm history jeiger -n <env>                        # …or pick one
+infra/release/smoke.sh --environment <env> --tag <the tag you went back to>
+```
+
+**Two things a rollback does not undo**, and both are on you:
+
+- **Migrations.** The hook is `pre-install,pre-upgrade`, so `helm rollback` runs
+  none — deliberately, because a down-migration executed automatically during an
+  incident is how data is lost. This is why the backward-compatibility line is in
+  the pre-flight.
+- **Flags and config rows.** They are administrator decisions in a table, not part
+  of the release. If the release turned something on, turn it off:
+  `flag-rollout.sh --to 0`.
+
+---
+
+## What this checklist cannot do for you
+
+- **Tell you the release is good.** The smoke suite is four minutes of evidence
+  that the environment answers. The test suites ran in CI before the tag existed.
+- **Approve a production release.** The reviewer is a person, and
+  `prevent_self_review` means it is not the person who pushed the tag.
+- **Notice a slow regression.** Nothing here would catch a p95 that doubled.
+  That is what the burn-rate ladder is for, and it takes hours by design.
