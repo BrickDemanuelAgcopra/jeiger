@@ -1,0 +1,584 @@
+/**
+ * Venue bookings — `EVT-4`, `RST-4`, `INB-1` routing (PDD §8.5; P44).
+ *
+ * > "`event.confirmed` (or `event.sent` if config `venue.request_on_send=true`) →
+ * > `venue_bookings` row → routed into the business inbox as a "Venue request"
+ * > thread with Accept / Decline / Propose time actions. Acceptance blocks
+ * > capacity for the slot" — PDD §8.5
+ *
+ * ## The request is the platform's; the decision is the venue's
+ *
+ * Nobody *asks* for a booking over HTTP. The organizer chose the venue on the
+ * event — `venue.book` was asked then, against the venue's categories
+ * (`EventCapabilities.assertVenueBooking`) — and the request follows from the
+ * event reaching the configured point. The venue answers through three gated
+ * routes, and every answer is one transaction, one system line in the thread,
+ * one notification to the organizer and one `venue.booking.updated`.
+ *
+ * ## Capacity is enforced on acceptance, and nowhere else
+ *
+ * A request is only a request: a venue may hold three for one Friday and accept
+ * the one that fits. Accepting takes the venue's advisory lock, sums the places
+ * other accepted bookings hold for an overlapping slot, and refuses with
+ * `capacity` when this party does not fit in `venue_capacity`. The declared
+ * availability is a hint the search shows, never a refusal here — the venue
+ * is the one who knows whether Friday's 23:00 close is negotiable.
+ *
+ * ## Everything after the commit is best-effort
+ *
+ * The booking row is the record. The thread line, the notification and the
+ * domain event each log and carry on when they fail, because a venue told "your
+ * acceptance failed" when it did not would accept again — and the second one is
+ * refused as an illegal transition.
+ *
+ * ## Idempotent under redelivery
+ *
+ * `venue_bookings_active_event_key` allows one standing booking per event, so a
+ * second `event.confirmed` finds the first. A booking whose thread could not be
+ * opened the first time is routed again on the next delivery rather than left
+ * invisible in the inbox.
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import {
+  BUSINESS_THREAD_SUBJECT_TYPES,
+  VENUE_BOOKING_DECISION_STATUS,
+  VenueBookingProposeTimeSchema,
+  canTransitionVenueBooking,
+  type EventState,
+  type VenueBookingDecision,
+  type VenueBookingStatus,
+  type VenuePreorderItem,
+} from '@jeiger/contracts';
+import { DataSource } from 'typeorm';
+
+import { ProductService } from '../business/products/product.service.js';
+import { VenueService } from '../business/venue/venue.service.js';
+import { ConfigStore } from '../config/config-store.service.js';
+import {
+  EVENT_BOOKINGS,
+  type EventBookingFacts,
+  type EventBookingsPort,
+} from '../event/bookings/event-bookings.port.js';
+import { NotificationsService } from '../notification/notifications.service.js';
+import {
+  BUSINESS_THREADS,
+  type BusinessThreadsPort,
+} from '../social/inbox/business-threads.port.js';
+import type { VenueBookingRow } from './entities/venue-booking.entity.js';
+import { ThemeNoticeService } from './theme-notice.service.js';
+import { VenueBookingRejectedError } from './venue-booking-errors.js';
+import { VenueBookingEvents } from './venue-booking.events.js';
+import { VenueBookingStore, type VenueBookingFilter } from './venue-booking.store.js';
+
+const UNIQUE_VIOLATION = '23505';
+const MS_PER_MINUTE = 60_000;
+
+/** What a trigger was: PDD §8.5's two points in the event's life. */
+export type VenueBookingTrigger = 'sent' | 'confirmed';
+
+/** A decision's optional parts: the note to the organizer and, for a proposal, the slot. */
+export interface VenueBookingDecisionInput {
+  readonly notes?: string | undefined;
+  readonly slot?: { readonly start: string; readonly end: string } | undefined;
+}
+
+/**
+ * Has the event reached the point at which its venue is asked?
+ *
+ * `Confirmed` always; `Sent` and `PartiallyAccepted` only when
+ * `venue.request_on_send` is on. Exported because the trigger listener and the
+ * reconciliation after an edit must agree on it.
+ */
+export function venueRequestDue(state: EventState, requestOnSend: boolean): boolean {
+  if (state === 'Confirmed') return true;
+  return requestOnSend && (state === 'Sent' || state === 'PartiallyAccepted');
+}
+
+@Injectable()
+export class VenueBookingService {
+  private readonly logger = new Logger(VenueBookingService.name);
+
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly store: VenueBookingStore,
+    private readonly bookingEvents: VenueBookingEvents,
+    @Inject(EVENT_BOOKINGS) private readonly events: EventBookingsPort,
+    @Inject(BUSINESS_THREADS) private readonly threads: BusinessThreadsPort,
+    private readonly venues: VenueService,
+    private readonly products: ProductService,
+    private readonly notifications: NotificationsService,
+    private readonly config: ConfigStore,
+    private readonly notices: ThemeNoticeService,
+  ) {}
+
+  /*
+   * ---------------------------------------------------------------- the trigger
+   */
+
+  /**
+   * `event.sent` or `event.confirmed` arrived for this event.
+   *
+   * Requests the venue and tells the theme products' businesses. Answers the
+   * booking that now stands, or `null` when this trigger is not the configured
+   * one or the event has no venue to book (its theme notices still go).
+   */
+  async onTrigger(eventId: string, trigger: VenueBookingTrigger): Promise<VenueBookingRow | null> {
+    const requestOnSend = await this.config.get('venue.request_on_send');
+    // `event.confirmed` always qualifies: with the flag on, an event that went
+    // straight to confirmed still needs its venue asked, and one already asked at
+    // send finds its booking and does nothing.
+    if (trigger === 'sent' && !requestOnSend) return null;
+
+    const facts = await this.events.factsFor(eventId);
+    if (facts === undefined) return null;
+    const booking = await this.requestFor(facts);
+    await this.notices.notify(facts);
+    return booking;
+  }
+
+  /**
+   * An event that already had its venue asked was cancelled, archived, moved to
+   * another venue or another slot — or had a venue added after the fact.
+   *
+   * An acceptance is for a venue and a slot; one for a different slot is not an
+   * acceptance of this one. So a standing booking that no longer matches is
+   * withdrawn (releasing its capacity) and, if the event is past its trigger
+   * point, a fresh request is made. PRD §12 q229 records that this is a working
+   * rule rather than a documented one.
+   */
+  async reconcile(eventId: string, actorId: string | null): Promise<VenueBookingRow | null> {
+    const facts = await this.events.factsFor(eventId);
+    if (facts === undefined) return null;
+
+    if (facts.status === 'cancelled' || facts.status === 'archived') {
+      await this.cancelForEvent(eventId, `the event was ${facts.status}`, actorId);
+      return null;
+    }
+
+    const active = await this.store.findActiveForEvent(eventId);
+    if (active !== null && !matches(active, facts)) {
+      await this.cancelForEvent(eventId, 'the event’s venue or time changed', actorId);
+    }
+
+    const requestOnSend = await this.config.get('venue.request_on_send');
+    if (!venueRequestDue(facts.state, requestOnSend)) return null;
+    const booking = await this.requestFor(facts);
+    await this.notices.notify(facts);
+    return booking;
+  }
+
+  /** The request itself. Idempotent; see the header. */
+  async requestFor(facts: EventBookingFacts): Promise<VenueBookingRow | null> {
+    const venueId = facts.venueBusinessId;
+    if (venueId === null) return null;
+    if (facts.status === 'cancelled' || facts.status === 'archived') return null;
+    if (facts.startsAt === null || facts.durationMin === null || facts.organizerUserId === null) {
+      this.logger.warn(
+        `event ${facts.eventId} has a venue but no complete slot or organizer; not requested`,
+      );
+      return null;
+    }
+
+    const existing = await this.store.findActiveForEvent(facts.eventId);
+    if (existing !== null) {
+      if (existing.conversationId === null) await this.route(existing, facts);
+      return existing;
+    }
+
+    const venue = await this.venues.bookingProfile(venueId);
+    if (venue === undefined || !venue.bookable) {
+      // The venue stopped being bookable between the organizer choosing it and
+      // the event reaching its trigger. Recorded, not thrown: a redelivery would
+      // find the same answer.
+      this.logger.warn(`venue ${venueId} for event ${facts.eventId} is no longer bookable`);
+      return null;
+    }
+
+    const slotStart = facts.startsAt;
+    const slotEnd = new Date(slotStart.getTime() + facts.durationMin * MS_PER_MINUTE);
+    const preorder = await this.preorderFor(facts.themeProductIds, venueId);
+
+    let booking: VenueBookingRow;
+    try {
+      booking = await this.store.insert({
+        eventId: facts.eventId,
+        businessId: venueId,
+        slotStart,
+        slotEnd,
+        partySize: facts.partySize,
+        preorder,
+      });
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== UNIQUE_VIOLATION) throw error;
+      // A concurrent delivery won. Its booking is this booking.
+      return this.store.findActiveForEvent(facts.eventId);
+    }
+
+    await this.route(booking, facts, venue.name);
+    await this.bookingEvents.updated(booking, facts.organizerUserId);
+    return booking;
+  }
+
+  /**
+   * Put the request in the venue's inbox and tell whoever works it.
+   *
+   * The thread's customer is the organizer, so the two can talk in it; its
+   * business side is everyone holding `permission.inbox.manage` at the venue —
+   * a Manager, not a Billing Only account.
+   */
+  private async route(
+    booking: VenueBookingRow,
+    facts: EventBookingFacts,
+    venueName?: string,
+  ): Promise<void> {
+    if (facts.organizerUserId === null) return;
+    const title = facts.title ?? 'Untitled event';
+    try {
+      const thread = await this.threads.openSystemThread({
+        businessId: booking.businessId,
+        customerId: facts.organizerUserId,
+        subjectType: BUSINESS_THREAD_SUBJECT_TYPES.venueBooking,
+        subjectId: booking.id,
+        title: `Venue request · ${title}`,
+        body: requestLine(booking, title),
+      });
+      await this.store.update(booking.id, { conversationId: thread.conversationId });
+      booking.conversationId = thread.conversationId;
+      if (!thread.created) return;
+
+      const name = venueName ?? (await this.venues.bookingProfile(booking.businessId))?.name;
+      const team = await this.threads.businessTeam(booking.businessId);
+      if (team.length === 0) return;
+      await this.notifications.trigger({
+        templateKey: 'business.venue_request',
+        recipients: team.map((userId) => ({ userId })),
+        variables: {
+          businessName: name ?? 'your venue',
+          eventTitle: title,
+          slotStart: booking.slotStart.toISOString(),
+          partySize: String(booking.partySize),
+          inboxUrl: `/b/${booking.businessId}/inbox/${thread.conversationId}`,
+        },
+        idempotencyKey: `venue-request:${booking.id}`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `could not route venue booking ${booking.id} into the inbox: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+
+  /**
+   * `RST-4`'s pre-order: the themed products the venue itself sells.
+   *
+   * One of each (PRD §12 q228 — no document says how many), at the price and
+   * currency the catalogue holds now. A product that is no longer public is
+   * left out rather than failing the request.
+   */
+  private async preorderFor(
+    productIds: readonly string[],
+    venueId: string,
+  ): Promise<VenuePreorderItem[]> {
+    const items: VenuePreorderItem[] = [];
+    for (const productId of productIds) {
+      try {
+        // Sequential: a handful of theme products (`event.max_theme_products`).
+        // oxlint-disable-next-line no-await-in-loop
+        const product = await this.products.getPublic(productId);
+        if (product.businessId !== venueId) continue;
+        items.push({
+          productId: product.id,
+          name: product.name,
+          quantity: 1,
+          unitPriceMinor: product.priceMinor === null ? null : Number(product.priceMinor),
+          currency: product.currency ?? null,
+        });
+      } catch {
+        this.logger.debug?.(`theme product ${productId} is not public; left out of the pre-order`);
+      }
+    }
+    return items;
+  }
+
+  /*
+   * --------------------------------------------------------------- the decision
+   */
+
+  /** Accept, decline or propose a time — PDD §8.5's three inbox actions. */
+  async decide(
+    businessId: string,
+    bookingId: string,
+    decision: VenueBookingDecision,
+    input: VenueBookingDecisionInput,
+    actorId: string,
+    now: Date = new Date(),
+  ): Promise<VenueBookingRow> {
+    const booking = await this.store.findById(bookingId);
+    if (booking === null || booking.businessId !== businessId) {
+      throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
+    }
+    const target = VENUE_BOOKING_DECISION_STATUS[decision];
+    assertTransition(booking.status, target);
+
+    const proposed = decision === 'propose_time' ? parseProposal(input, now) : null;
+
+    let capacity: number | null = null;
+    if (decision === 'accept') {
+      const venue = await this.venues.bookingProfile(businessId);
+      if (venue === undefined || !venue.bookable || venue.capacity === null) {
+        throw new VenueBookingRejectedError(
+          'not_bookable',
+          'This listing is not currently a bookable venue, so nothing can be accepted.',
+        );
+      }
+      capacity = venue.capacity;
+    }
+
+    const decided = await this.dataSource.transaction(async (manager) => {
+      // The venue lock first, then the row: every acceptance takes them in this
+      // order, so two cannot deadlock.
+      if (capacity !== null) await this.store.lockVenue(businessId, manager);
+
+      const row = await this.store.findForUpdate(bookingId, manager);
+      /* c8 ignore next 3 -- deleted between the read and the lock; nothing deletes bookings. */
+      if (row === null) {
+        throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
+      }
+      // Re-checked under the lock: a colleague may have answered a moment ago.
+      assertTransition(row.status, target);
+
+      if (capacity !== null) {
+        const held = await this.store.placesHeld(
+          businessId,
+          row.slotStart,
+          row.slotEnd,
+          row.id,
+          manager,
+        );
+        if (held + row.partySize > capacity) {
+          throw new VenueBookingRejectedError(
+            'capacity',
+            `Accepting this would put ${held + row.partySize} people in a venue for ${capacity}.`,
+            { capacity, held, partySize: row.partySize },
+          );
+        }
+      }
+
+      const patch = {
+        status: target,
+        capacityBlocked: target === 'accepted',
+        proposedSlotStart: proposed?.start ?? null,
+        proposedSlotEnd: proposed?.end ?? null,
+        // The note belongs to this decision; an old one is not repeated on the next.
+        notes: input.notes ?? null,
+        decidedBy: actorId,
+        decidedAt: now,
+      };
+      await this.store.update(row.id, patch, manager);
+      return Object.assign(row, patch);
+    });
+
+    await this.announceDecision(decided, decision, actorId);
+    return decided;
+  }
+
+  private async announceDecision(
+    booking: VenueBookingRow,
+    decision: VenueBookingDecision,
+    actorId: string,
+  ): Promise<void> {
+    const proposal =
+      booking.proposedSlotStart === null || booking.proposedSlotEnd === null
+        ? null
+        : `${booking.proposedSlotStart.toISOString()} to ${booking.proposedSlotEnd.toISOString()}`;
+
+    if (booking.conversationId !== null) {
+      await this.threads.postSystemLine(
+        booking.conversationId,
+        decisionLine(decision, proposal, booking.notes),
+      );
+    }
+
+    try {
+      const [facts, venue] = await Promise.all([
+        this.events.factsFor(booking.eventId),
+        this.venues.bookingProfile(booking.businessId),
+      ]);
+      if (facts?.organizerUserId !== null && facts?.organizerUserId !== undefined) {
+        await this.notifications.trigger({
+          templateKey: 'events.venue_booking_decision',
+          recipients: [{ userId: facts.organizerUserId }],
+          variables: {
+            venueName: venue?.name ?? 'The venue',
+            eventTitle: facts.title ?? 'your event',
+            decision: DECISION_PHRASE[decision],
+            detail:
+              [proposal === null ? null : `Proposed time: ${proposal}.`, booking.notes]
+                .filter((part): part is string => part !== null)
+                .join(' ') || 'No note was added.',
+            eventUrl: `/events/${booking.eventId}`,
+          },
+          idempotencyKey: `venue-decision:${booking.id}:${booking.status}:${booking.decidedAt?.getTime() ?? 0}`,
+        });
+      }
+    } catch (error) {
+      this.logger.warn(
+        `could not tell the organizer about venue booking ${booking.id}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+
+    await this.bookingEvents.updated(booking, actorId);
+  }
+
+  /*
+   * ------------------------------------------------------------- withdrawal
+   */
+
+  /** Withdraw the event's standing booking, releasing any capacity it held. */
+  async cancelForEvent(
+    eventId: string,
+    reason: string,
+    actorId: string | null,
+  ): Promise<VenueBookingRow | null> {
+    const active = await this.store.findActiveForEvent(eventId);
+    if (active === null) return null;
+
+    const cancelled = await this.dataSource.transaction(async (manager) => {
+      const row = await this.store.findForUpdate(active.id, manager);
+      if (row === null || !canTransitionVenueBooking(row.status, 'cancelled')) return null;
+      const patch = { status: 'cancelled' as const, capacityBlocked: false };
+      await this.store.update(row.id, patch, manager);
+      return Object.assign(row, patch);
+    });
+    if (cancelled === null) return null;
+
+    if (cancelled.conversationId !== null) {
+      await this.threads.postSystemLine(
+        cancelled.conversationId,
+        `This venue request was withdrawn: ${reason}.`,
+      );
+    }
+    await this.bookingEvents.updated(cancelled, actorId);
+    return cancelled;
+  }
+
+  /*
+   * ------------------------------------------------------------------- reads
+   */
+
+  async list(
+    filter: VenueBookingFilter,
+    page: { limit: number; offset: number },
+  ): Promise<{ items: VenueBookingRow[]; total: number }> {
+    return this.store.list(filter, page);
+  }
+
+  async forBusiness(businessId: string, bookingId: string): Promise<VenueBookingRow> {
+    const booking = await this.store.findById(bookingId);
+    if (booking === null || booking.businessId !== businessId) {
+      throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
+    }
+    return booking;
+  }
+
+  /** The organizer's view: the newest booking for their event, or 404. */
+  async forOrganizer(eventId: string, userId: string): Promise<VenueBookingRow> {
+    const facts = await this.events.factsFor(eventId);
+    if (facts === undefined || facts.organizerUserId !== userId) {
+      throw new VenueBookingRejectedError('not_found', 'No such event.');
+    }
+    const booking = await this.store.latestForEvent(eventId);
+    if (booking === null) {
+      throw new VenueBookingRejectedError('not_found', 'This event has no venue booking.');
+    }
+    return booking;
+  }
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Helpers
+ * ---------------------------------------------------------------------------
+ */
+
+const DECISION_PHRASE: Readonly<Record<VenueBookingDecision, string>> = {
+  accept: 'accepted your venue request',
+  decline: 'declined your venue request',
+  propose_time: 'proposed another time',
+};
+
+function assertTransition(from: VenueBookingStatus, to: VenueBookingStatus): void {
+  if (!canTransitionVenueBooking(from, to)) {
+    throw new VenueBookingRejectedError(
+      'illegal_transition',
+      `A ${from} venue booking cannot become ${to}.`,
+      { from, to },
+    );
+  }
+}
+
+/** A proposed slot: well-formed, running forwards, and in the future. */
+function parseProposal(input: VenueBookingDecisionInput, now: Date): { start: Date; end: Date } {
+  const parsed = VenueBookingProposeTimeSchema.safeParse({
+    slot: input.slot,
+    ...(input.notes === undefined ? {} : { notes: input.notes }),
+  });
+  if (!parsed.success) {
+    throw new VenueBookingRejectedError(
+      'invalid',
+      'A proposed time needs a start and a later end.',
+      {
+        field: 'slot',
+      },
+    );
+  }
+  const start = new Date(parsed.data.slot.start);
+  const end = new Date(parsed.data.slot.end);
+  if (start.getTime() <= now.getTime()) {
+    throw new VenueBookingRejectedError('invalid', 'A proposed time must be in the future.', {
+      field: 'slot',
+    });
+  }
+  return { start, end };
+}
+
+/** Does the standing booking still describe this event's venue and slot? */
+function matches(booking: VenueBookingRow, facts: EventBookingFacts): boolean {
+  if (facts.venueBusinessId !== booking.businessId) return false;
+  if (facts.startsAt === null || facts.durationMin === null) return false;
+  return (
+    facts.startsAt.getTime() === booking.slotStart.getTime() &&
+    facts.startsAt.getTime() + facts.durationMin * MS_PER_MINUTE === booking.slotEnd.getTime()
+  );
+}
+
+function requestLine(booking: VenueBookingRow, title: string): string {
+  const lines = [
+    `Venue request for “${title}”: ${booking.slotStart.toISOString()} to ${booking.slotEnd.toISOString()}, party of ${booking.partySize}.`,
+  ];
+  if (booking.preorder.length > 0) {
+    lines.push(
+      `Pre-order: ${booking.preorder.map((item) => `${item.quantity} × ${item.name}`).join(', ')}.`,
+    );
+  }
+  lines.push('Accept, decline or propose another time.');
+  return lines.join('\n');
+}
+
+function decisionLine(
+  decision: VenueBookingDecision,
+  proposal: string | null,
+  notes: string | null,
+): string {
+  const head =
+    decision === 'accept'
+      ? 'The venue accepted this request.'
+      : decision === 'decline'
+        ? 'The venue declined this request.'
+        : `The venue proposed ${proposal ?? 'another time'} instead.`;
+  return notes === null ? head : `${head}\n${notes}`;
+}

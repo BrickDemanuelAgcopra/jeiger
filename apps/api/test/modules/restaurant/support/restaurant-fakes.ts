@@ -1,0 +1,384 @@
+/**
+ * In-memory stand-ins for everything `modules/restaurant` reaches for (P44).
+ *
+ * The store fake keeps the two database rules the service relies on — one
+ * active booking per event (the partial unique index, as a `23505`) and the
+ * overlap sum — so the unit tests exercise the same refusals the integration
+ * test proves against PostgreSQL.
+ */
+
+import { vi } from 'vitest';
+import { ACTIVE_VENUE_BOOKING_STATUSES, type VenueBookingStatus } from '@jeiger/contracts';
+
+import type { EventBookingFacts } from '../../../../src/modules/event/bookings/event-bookings.port.js';
+import type {
+  OpenSystemThreadInput,
+  OpenedThread,
+} from '../../../../src/modules/social/inbox/business-threads.port.js';
+import type { VenueBookingRow } from '../../../../src/modules/restaurant/entities/venue-booking.entity.js';
+import { VenueBookingEvents } from '../../../../src/modules/restaurant/venue-booking.events.js';
+import { VenueBookingService } from '../../../../src/modules/restaurant/venue-booking.service.js';
+import { ThemeNoticeService } from '../../../../src/modules/restaurant/theme-notice.service.js';
+import type {
+  NewVenueBooking,
+  VenueBookingFilter,
+} from '../../../../src/modules/restaurant/venue-booking.store.js';
+
+export const ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a001';
+export const MANAGER = 'aaaaaaaa-0000-4000-8000-00000000a002';
+export const BILLING = 'aaaaaaaa-0000-4000-8000-00000000a003';
+export const EVENT = 'eeeeeeee-0000-4000-8000-00000000e001';
+export const OTHER_EVENT = 'eeeeeeee-0000-4000-8000-00000000e002';
+export const THIRD_EVENT = 'eeeeeeee-0000-4000-8000-00000000e003';
+export const VENUE = 'dddddddd-0000-4000-8000-00000000d001';
+export const OTHER_VENUE = 'dddddddd-0000-4000-8000-00000000d002';
+export const BAKERY = 'dddddddd-0000-4000-8000-00000000d003';
+export const COCKTAIL = 'cccccccc-0000-4000-8000-00000000c001';
+export const LOAF = 'cccccccc-0000-4000-8000-00000000c002';
+
+/** Friday 2 October 2026, 19:00 UTC, two hours. */
+export const STARTS_AT = new Date('2026-10-02T19:00:00.000Z');
+export const NOW = new Date('2026-09-20T12:00:00.000Z');
+
+export function facts(overrides: Partial<EventBookingFacts> = {}): EventBookingFacts {
+  return {
+    eventId: EVENT,
+    type: 'meetup',
+    status: 'published',
+    state: 'Confirmed',
+    title: 'Cocktail night',
+    organizerUserId: ORGANIZER,
+    venueBusinessId: VENUE,
+    startsAt: STARTS_AT,
+    durationMin: 120,
+    timezone: 'Europe/London',
+    partySize: 10,
+    themeProductIds: [COCKTAIL],
+    ...overrides,
+  };
+}
+
+let sequence = 0;
+function nextId(): string {
+  sequence += 1;
+  return `ffffffff-0000-4000-8000-${String(sequence).padStart(12, '0')}`;
+}
+
+export class FakeVenueBookingStore {
+  readonly rows = new Map<string, VenueBookingRow>();
+  readonly notices = new Map<
+    string,
+    {
+      id: string;
+      eventId: string;
+      businessId: string;
+      productIds: string[];
+      conversationId: string | null;
+    }
+  >();
+  readonly locks: string[] = [];
+
+  seed(row: Partial<VenueBookingRow>): VenueBookingRow {
+    const complete = { ...bookingRow(), ...row } as VenueBookingRow;
+    this.rows.set(complete.id, complete);
+    return complete;
+  }
+
+  async insert(booking: NewVenueBooking): Promise<VenueBookingRow> {
+    if (
+      [...this.rows.values()].some((row) => row.eventId === booking.eventId && isActive(row.status))
+    ) {
+      throw Object.assign(new Error('duplicate key value violates unique constraint'), {
+        code: '23505',
+      });
+    }
+    return this.seed({
+      id: nextId(),
+      ...booking,
+      preorder: [...booking.preorder],
+      status: 'requested',
+    });
+  }
+
+  async findById(id: string): Promise<VenueBookingRow | null> {
+    const row = this.rows.get(id);
+    return row === undefined ? null : { ...row };
+  }
+
+  async findForUpdate(id: string): Promise<VenueBookingRow | null> {
+    return this.findById(id);
+  }
+
+  async findActiveForEvent(eventId: string): Promise<VenueBookingRow | null> {
+    const row = [...this.rows.values()].find(
+      (candidate) => candidate.eventId === eventId && isActive(candidate.status),
+    );
+    return row === undefined ? null : { ...row };
+  }
+
+  async latestForEvent(eventId: string): Promise<VenueBookingRow | null> {
+    const rows = [...this.rows.values()].filter((row) => row.eventId === eventId);
+    return rows.at(-1) ?? null;
+  }
+
+  async update(id: string, patch: Partial<VenueBookingRow>): Promise<void> {
+    const row = this.rows.get(id);
+    if (row === undefined) return;
+    const next = { ...row, ...patch };
+    // `venue_bookings_capacity_check`, held by the fake as the table holds it.
+    if (next.capacityBlocked !== (next.status === 'accepted')) {
+      throw new Error('violates check constraint "venue_bookings_capacity_check"');
+    }
+    this.rows.set(id, next);
+  }
+
+  async list(filter: VenueBookingFilter, page: { limit: number; offset: number }) {
+    const items = [...this.rows.values()].filter(
+      (row) =>
+        row.businessId === filter.businessId &&
+        (filter.status === undefined || row.status === filter.status),
+    );
+    return { items: items.slice(page.offset, page.offset + page.limit), total: items.length };
+  }
+
+  async lockVenue(businessId: string): Promise<void> {
+    this.locks.push(businessId);
+  }
+
+  async placesHeld(
+    businessId: string,
+    slotStart: Date,
+    slotEnd: Date,
+    excludeBookingId: string | null,
+  ): Promise<number> {
+    return [...this.rows.values()]
+      .filter(
+        (row) =>
+          row.businessId === businessId &&
+          row.status === 'accepted' &&
+          row.id !== excludeBookingId &&
+          row.slotStart.getTime() < slotEnd.getTime() &&
+          row.slotEnd.getTime() > slotStart.getTime(),
+      )
+      .reduce((sum, row) => sum + row.partySize, 0);
+  }
+
+  async placesHeldByVenue(
+    businessIds: readonly string[],
+    slotStart: Date,
+    slotEnd: Date,
+  ): Promise<Map<string, number>> {
+    const held = new Map<string, number>();
+    for (const businessId of businessIds) {
+      // oxlint-disable-next-line no-await-in-loop
+      const places = await this.placesHeld(businessId, slotStart, slotEnd, null);
+      if (places > 0) held.set(businessId, places);
+    }
+    return held;
+  }
+
+  async insertNotice(notice: {
+    eventId: string;
+    businessId: string;
+    productIds: readonly string[];
+  }): Promise<string | null> {
+    const key = `${notice.eventId}:${notice.businessId}`;
+    if (this.notices.has(key)) return null;
+    const id = nextId();
+    this.notices.set(key, {
+      id,
+      ...notice,
+      productIds: [...notice.productIds],
+      conversationId: null,
+    });
+    return id;
+  }
+
+  async setNoticeConversation(noticeId: string, conversationId: string): Promise<void> {
+    for (const notice of this.notices.values()) {
+      if (notice.id === noticeId) notice.conversationId = conversationId;
+    }
+  }
+
+  async decidedBy(userId: string): Promise<VenueBookingRow[]> {
+    return [...this.rows.values()].filter((row) => row.decidedBy === userId);
+  }
+
+  async forgetDecider(userId: string): Promise<number> {
+    let changed = 0;
+    for (const row of this.rows.values()) {
+      if (row.decidedBy === userId) {
+        row.decidedBy = null;
+        changed += 1;
+      }
+    }
+    return changed;
+  }
+
+  active(): VenueBookingRow[] {
+    return [...this.rows.values()].filter((row) => isActive(row.status));
+  }
+}
+
+function isActive(status: VenueBookingStatus): boolean {
+  return (ACTIVE_VENUE_BOOKING_STATUSES as readonly string[]).includes(status);
+}
+
+export function bookingRow(overrides: Partial<VenueBookingRow> = {}): VenueBookingRow {
+  return {
+    id: nextId(),
+    eventId: EVENT,
+    businessId: VENUE,
+    slotStart: STARTS_AT,
+    slotEnd: new Date(STARTS_AT.getTime() + 120 * 60_000),
+    partySize: 10,
+    status: 'requested',
+    proposedSlotStart: null,
+    proposedSlotEnd: null,
+    capacityBlocked: false,
+    preorder: [],
+    notes: null,
+    conversationId: null,
+    decidedBy: null,
+    decidedAt: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides,
+  };
+}
+
+/** `BUSINESS_THREADS`, remembering every thread and line. Idempotent per subject, as the real one is. */
+export class FakeThreads {
+  readonly opened: (OpenSystemThreadInput & { conversationId: string })[] = [];
+  readonly lines: { conversationId: string; body: string }[] = [];
+  team: string[] = [MANAGER];
+  failing = false;
+
+  async openSystemThread(input: OpenSystemThreadInput): Promise<OpenedThread> {
+    if (this.failing) throw new Error('cassandra unavailable');
+    const existing = this.opened.find(
+      (thread) => thread.subjectType === input.subjectType && thread.subjectId === input.subjectId,
+    );
+    if (existing !== undefined) return { conversationId: existing.conversationId, created: false };
+    const conversationId = nextId();
+    this.opened.push({ ...input, conversationId });
+    return { conversationId, created: true };
+  }
+
+  async postSystemLine(conversationId: string, body: string): Promise<void> {
+    this.lines.push({ conversationId, body });
+  }
+
+  async businessTeam(): Promise<readonly string[]> {
+    return this.team;
+  }
+}
+
+export interface Harness {
+  readonly service: VenueBookingService;
+  readonly notices: ThemeNoticeService;
+  readonly store: FakeVenueBookingStore;
+  readonly threads: FakeThreads;
+  readonly facts: Map<string, EventBookingFacts>;
+  readonly venues: Map<
+    string,
+    { id: string; name: string; bookable: boolean; capacity: number | null }
+  >;
+  readonly notifications: { trigger: ReturnType<typeof vi.fn> };
+  readonly bus: { publish: ReturnType<typeof vi.fn> };
+  readonly config: Record<string, unknown>;
+}
+
+export function harness(options: { requestOnSend?: boolean } = {}): Harness {
+  const store = new FakeVenueBookingStore();
+  const threads = new FakeThreads();
+  const eventFacts = new Map<string, EventBookingFacts>([[EVENT, facts()]]);
+  const venues = new Map([
+    [VENUE, { id: VENUE, name: 'The Old Hall', bookable: true, capacity: 40 }],
+    [OTHER_VENUE, { id: OTHER_VENUE, name: 'The New Hall', bookable: true, capacity: 40 }],
+    [BAKERY, { id: BAKERY, name: 'Crumb', bookable: false, capacity: null }],
+  ]);
+  const products = new Map([
+    [
+      COCKTAIL,
+      { id: COCKTAIL, businessId: VENUE, name: 'Negroni', priceMinor: '1200', currency: 'GBP' },
+    ],
+    [
+      LOAF,
+      { id: LOAF, businessId: BAKERY, name: 'Sourdough loaf', priceMinor: null, currency: 'GBP' },
+    ],
+  ]);
+  const notifications = { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) };
+  const bus = { publish: vi.fn(async () => ({ id: 'e', streamId: '1-0' })) };
+  const config: Record<string, unknown> = {
+    'venue.request_on_send': options.requestOnSend ?? false,
+  };
+
+  const eventsPort = { factsFor: async (eventId: string) => eventFacts.get(eventId) };
+  const venueService = {
+    bookingProfile: async (id: string) => {
+      const venue = venues.get(id);
+      return venue === undefined
+        ? undefined
+        : { ...venue, availability: null, timezone: 'Europe/London' };
+    },
+  };
+  const productService = {
+    getPublic: async (id: string) => {
+      const product = products.get(id);
+      if (product === undefined) throw new Error('No such product.');
+      return product;
+    },
+  };
+  const configStore = { get: async (key: string) => config[key] };
+  const dataSource = {
+    transaction: async <T>(run: (manager: unknown) => Promise<T>): Promise<T> => run({}),
+  };
+
+  const notices = new ThemeNoticeService(
+    store as never,
+    productService as never,
+    venueService as never,
+    notifications as never,
+    threads,
+  );
+  const service = new VenueBookingService(
+    dataSource as never,
+    store as never,
+    new VenueBookingEvents(bus as never),
+    eventsPort,
+    threads,
+    venueService as never,
+    productService as never,
+    notifications as never,
+    configStore as never,
+    notices,
+  );
+
+  return {
+    service,
+    notices,
+    store,
+    threads,
+    facts: eventFacts,
+    venues,
+    notifications,
+    bus,
+    config,
+  };
+}
+
+/** The template keys `trigger` was called with, in order. */
+export function templatesFired(notifications: { trigger: ReturnType<typeof vi.fn> }): string[] {
+  return notifications.trigger.mock.calls.map(
+    (call) => (call[0] as { templateKey: string }).templateKey,
+  );
+}
+
+/** The `venue.booking.updated` statuses published, in order. */
+export function statusesPublished(bus: { publish: ReturnType<typeof vi.fn> }): string[] {
+  return bus.publish.mock.calls
+    .map((call) => call[0] as { name: string; payload: { status: string } })
+    .filter((event) => event.name === 'venue.booking.updated')
+    .map((event) => event.payload.status);
+}

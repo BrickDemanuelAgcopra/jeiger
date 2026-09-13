@@ -679,6 +679,35 @@ describe('a business thread’s lead status', () => {
   });
 });
 
+describe('a system line (P44)', () => {
+  const businessThread = conversationRow({
+    kind: 'user_business',
+    businessId: BUSINESS,
+    status: 'new',
+  });
+
+  it('belongs to nobody, moves no lead status and fires no business.message', async () => {
+    const harness = build();
+    harness.store.seed(businessThread, [
+      participantRow({ userId: ALICE }),
+      participantRow({ userId: BOB, role: 'business' }),
+    ]);
+
+    const line = await harness.messageService.appendSystem(CONVERSATION, 'The venue accepted.');
+
+    expect(line).toMatchObject({ senderId: null, kind: 'system', body: 'The venue accepted.' });
+    expect(harness.notifications.triggered).toHaveLength(0);
+    expect((await harness.store.find(CONVERSATION))?.status).toBe('new');
+  });
+
+  it('refuses a conversation that does not exist', async () => {
+    const harness = build();
+    await expect(harness.messageService.appendSystem(CONVERSATION, 'x')).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+});
+
 describe('message.sent', () => {
   it('names the recipients and never the body', async () => {
     const harness = build();

@@ -37,6 +37,10 @@ import {
   EventTypeRuleRow,
 } from '../../modules/event/entities/event-children.entity.js';
 import { EventRow } from '../../modules/event/entities/event.entity.js';
+import {
+  VenueBookingRow,
+  VenueThemeNoticeRow,
+} from '../../modules/restaurant/entities/venue-booking.entity.js';
 import { GroupMemberRow } from '../../modules/group/entities/group-member.entity.js';
 import { GroupQuestionRow } from '../../modules/group/entities/group-question.entity.js';
 import { GroupRow } from '../../modules/group/entities/group.entity.js';
@@ -209,6 +213,8 @@ export const ENTITIES = [
   EventParticipantRow,
   EventHostRow,
   EventTypeRuleRow,
+  VenueBookingRow,
+  VenueThemeNoticeRow,
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,

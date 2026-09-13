@@ -72,6 +72,7 @@ import { AiModule } from './modules/ai/ai.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
+import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
@@ -216,6 +217,14 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * header — so unlike its neighbours it takes no `forRoot()` flag.
      */
     TrustModule,
+    /*
+     * P44. `RestaurantDataRightsContributor` answers for `venue_bookings.
+     * decided_by`, and this list's rule is that a module absent from it is one
+     * whose rows survive an erasure, silently. The trigger listener comes along
+     * and shares the consumer group with `api-core`'s, as
+     * `GroupEnforcementListener` does.
+     */
+    RestaurantModule,
     /*
      * P26. Here for both reasons the rule in this file's header names: it holds
      * personal data (`billing_profiles`, `payment_methods`, the ledger's payer

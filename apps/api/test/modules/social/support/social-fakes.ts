@@ -408,6 +408,16 @@ export class FakeConversationStore {
     return this.conversations.get(id) ?? null;
   }
 
+  /** P44's `BUSINESS_THREADS` lookup: the thread about one subject. */
+  async findBySubject(subjectType: string, subjectId: string): Promise<ConversationRow | null> {
+    for (const conversation of this.conversations.values()) {
+      if (conversation.subjectType === subjectType && conversation.subjectId === subjectId) {
+        return conversation;
+      }
+    }
+    return null;
+  }
+
   async participantOf(
     conversationId: string,
     userId: string,

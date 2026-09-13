@@ -283,6 +283,15 @@ export class ConversationResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ enum: CONVERSATION_KINDS }) kind!: ConversationKind;
   @ApiProperty({ format: 'uuid', nullable: true, type: String }) businessId!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'What the thread is about. P44: `venue_booking` (render Accept / Decline / Propose time ' +
+      'against `subjectId`) or `theme_notice`.',
+  })
+  subjectType!: string | null;
+  @ApiProperty({ format: 'uuid', nullable: true, type: String }) subjectId!: string | null;
   @ApiProperty({ nullable: true, type: String }) title!: string | null;
   @ApiProperty({ enum: BUSINESS_THREAD_STATUSES, nullable: true, type: String })
   status!: BusinessThreadStatus | null;

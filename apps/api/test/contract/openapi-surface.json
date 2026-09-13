@@ -4319,6 +4319,107 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/venue-bookings": {
+    "get": {
+      "operationId": "VenueBookingsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:from?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:VenueBookingListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-bookings/{bookingId}": {
+    "get": {
+      "operationId": "VenueBookingsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:VenueBookingResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-bookings/{bookingId}/accept": {
+    "post": {
+      "operationId": "VenueBookingsController_accept_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenueBookingNoteDto!",
+      "responses": {
+        "200": "application/json:VenueBookingResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-bookings/{bookingId}/decline": {
+    "post": {
+      "operationId": "VenueBookingsController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenueBookingNoteDto!",
+      "responses": {
+        "200": "application/json:VenueBookingResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-bookings/{bookingId}/propose-time": {
+    "post": {
+      "operationId": "VenueBookingsController_proposeTime_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VenueBookingProposeTimeDto!",
+      "responses": {
+        "200": "application/json:VenueBookingResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/verifications": {
     "get": {
       "operationId": "BusinessReportsController_listVerifications_v1",
@@ -4468,12 +4569,15 @@
       "security": [],
       "parameters": [
         "query:categoryId?:string",
+        "query:durationMin?:number",
         "query:lat?:number",
         "query:limit?:number",
         "query:lon?:number",
         "query:minCapacity?:number",
+        "query:partySize?:number",
         "query:q?:string",
-        "query:radiusKm?:number"
+        "query:radiusKm?:number",
+        "query:startsAt?:string"
       ],
       "requestBody": null,
       "responses": {
@@ -5188,6 +5292,23 @@
       "responses": {
         "200": "application/json:OrganizerEventResponse",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/venue-booking": {
+    "get": {
+      "operationId": "EventVenueBookingController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:VenueBookingResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

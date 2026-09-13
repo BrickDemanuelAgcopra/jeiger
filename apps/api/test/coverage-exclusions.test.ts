@@ -159,6 +159,8 @@ describe('the coverage exclude list', () => {
       'monetization',
       'notification',
       'profile',
+      // P44 · `RST-4` venue bookings, opened ahead of P81's Restaurant Suite.
+      'restaurant',
       'search',
       'social',
       'taxonomy',

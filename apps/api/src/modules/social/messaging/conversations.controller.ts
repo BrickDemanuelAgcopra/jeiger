@@ -456,6 +456,8 @@ function conversationFields(
     id: row.id,
     kind: row.kind,
     businessId: row.businessId,
+    subjectType: row.subjectType,
+    subjectId: row.subjectId,
     title: row.title,
     status: row.status,
     aiSummary: row.aiSummary,

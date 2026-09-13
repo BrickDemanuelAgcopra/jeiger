@@ -1,6 +1,6 @@
 /**
  * `BUSINESS_THREADS`, answered from the inbox's own store and services. See the
- * port for why these two operations and no others leave the module.
+ * port for why these operations and no others leave the module.
  *
  * ## Opening is idempotent, and the index is what makes it so
  *
@@ -90,6 +90,10 @@ export class BusinessThreadsService implements BusinessThreadsPort {
 
     await this.postSystemLine(conversationId, input.body);
     return { conversationId, created: true };
+  }
+
+  async businessTeam(businessId: string): Promise<readonly string[]> {
+    return this.inbox.teamOf(businessId);
   }
 
   /**

@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNT_COPY } from '../../../src/modules/notification/seed/account-copy.js';
 import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-copy.js';
 import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-copy.js';
+import { VENUE_COPY } from '../../../src/modules/notification/seed/venue-copy.js';
 import { EVENT_COPY } from '../../../src/modules/notification/seed/event-copy.js';
 import { GROUP_COPY } from '../../../src/modules/notification/seed/group-copy.js';
 import {
@@ -120,6 +121,7 @@ describe('the Account copy', () => {
       ...CONTENT_COPY,
       ...GROUP_COPY,
       ...EVENT_COPY,
+      ...VENUE_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
@@ -277,6 +279,39 @@ describe('the Account copy', () => {
    * same properties as P42's: MJML on email only, every variable substituted,
    * a site-relative deep link.
    */
+  /*
+   * P44 · `EVT-4`, `RST-4`. The venue request, the theme-product notice and the
+   * venue's decision, held to the same properties.
+   */
+  it('renders the three P44 venue templates with nothing left unsubstituted', async () => {
+    const values = {
+      siteName: 'JEIGER',
+      subject: 'Subject',
+      deepLink: 'https://jeiger.app/x',
+      deepLinkApp: 'jeiger://x',
+      unsubscribeUrl: '',
+      businessName: 'The Old Hall',
+      venueName: 'The Old Hall',
+      eventTitle: 'Bake-off',
+      slotStart: '2030-06-01T17:30:00.000Z',
+      partySize: '12',
+      productNames: 'Sourdough loaf',
+      decision: 'accepted your venue request',
+      detail: 'See you then.',
+      inboxUrl: '/businesses/b1/inbox/c1',
+      eventUrl: '/events/e1',
+    };
+    for (const [key, channels] of Object.entries(VENUE_COPY)) {
+      for (const [channel, copy] of Object.entries(channels)) {
+        expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+        expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
+        // oxlint-disable-next-line no-await-in-loop -- eight renders, order irrelevant
+        const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
+        expect(result.body, `${key}/${channel}`).not.toContain('{{');
+      }
+    }
+  });
+
   it('renders the P43 event announcement with nothing left unsubstituted', async () => {
     const values = {
       siteName: 'JEIGER',

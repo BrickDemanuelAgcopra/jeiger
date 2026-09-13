@@ -134,6 +134,7 @@ import { AiModule } from './modules/ai/ai.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
+import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
@@ -258,6 +259,15 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * read query and an appeal window is measured against `resolved_at`.
      */
     TrustModule,
+    /*
+     * P44 · `EVT-4`, `RST-4`, `INB-1`. After the three modules whose `@Global()`
+     * ports it injects — `EVENT_BOOKINGS` (`EventModule`), `BUSINESS_THREADS`
+     * (`SocialModule`) and `VenueService` (`BusinessModule`) — which is for a
+     * reader rather than the container, as `TrustModule`'s note says. Here for
+     * its routes and for `VenueBookingTriggerListener`, the `event.sent` /
+     * `event.confirmed` consumer PDD §8.5 hangs the venue request on.
+     */
+    RestaurantModule,
     /*
      * P26 · `PAY-1`, `PLAN-3`, `MON-1`. Two modules, and the order is the
      * dependency: `MonetizationModule` provides `FEE_ENGINE`, which every

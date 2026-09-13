@@ -41,6 +41,7 @@ import { BUSINESS_COPY } from './business-copy.js';
 import { CONTENT_COPY } from './content-copy.js';
 import { EVENT_COPY } from './event-copy.js';
 import { GROUP_COPY } from './group-copy.js';
+import { VENUE_COPY } from './venue-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -59,6 +60,8 @@ const SEEDED_COPY = {
   ...GROUP_COPY,
   // P43 · `events.new_event`.
   ...EVENT_COPY,
+  // P44 · the venue request, the theme-product notice and the venue's decision.
+  ...VENUE_COPY,
 };
 
 /**

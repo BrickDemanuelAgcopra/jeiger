@@ -44,6 +44,13 @@ export interface OpenedThread {
 export interface BusinessThreadsPort {
   openSystemThread(input: OpenSystemThreadInput): Promise<OpenedThread>;
   postSystemLine(conversationId: string, body: string): Promise<void>;
+  /**
+   * The accounts that work this business's inbox right now — the recipients of
+   * the notification that tells them a request arrived. The same set a new
+   * thread's business side is built from, so nobody is told about a thread
+   * they cannot open.
+   */
+  businessTeam(businessId: string): Promise<readonly string[]>;
 }
 
 export const BUSINESS_THREADS = Symbol.for('jeiger:social:business-threads');
