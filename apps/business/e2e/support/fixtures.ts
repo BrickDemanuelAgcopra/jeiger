@@ -417,15 +417,35 @@ export async function bustMasonryOrder(): Promise<void> {
  *
  * `FlagsService` caches per key, and its own `del` is the invalidation.
  */
-export async function setFlagState(key: string, state: 'enabled' | 'disabled'): Promise<void> {
+export async function setFlagState(key: string, state: 'enabled' | 'disabled'): Promise<string> {
   const client = await connect();
+  let previous = 'disabled';
   try {
-    await client.query(`UPDATE feature_flags SET state = $2 WHERE key = $1`, [key, state]);
+    // The state this spec found, returned so `afterAll` can restore THAT rather
+    // than the shipped default.
+    //
+    // The difference is invisible on a developer's database, where every flag is
+    // `disabled` anyway. It is not invisible on an environment where a rollout
+    // has been completed: P41b drove `masonry_home_v2` to `enabled` and then ran
+    // this suite, which put it back to `disabled` — silently un-rolling-out the
+    // home feed, with the release's own evidence still saying it was live.
+    // A CTE, because a bare `RETURNING (SELECT … FROM feature_flags …)` re-reads
+    // the row the UPDATE just wrote and hands back the NEW state — which would
+    // make the restore a no-op that looks correct. The CTE is evaluated against
+    // the statement's snapshot, so `prev` holds what was there before.
+    const rows = await client.query<{ state: string | null }>(
+      `WITH prev AS (SELECT state FROM feature_flags WHERE key = $1)
+       UPDATE feature_flags SET state = $2 WHERE key = $1
+       RETURNING (SELECT state FROM prev) AS state`,
+      [key, state],
+    );
+    previous = rows.rows[0]?.state ?? 'disabled';
   } finally {
     await client.end();
   }
 
   await redisDel([`flags:v1:${key}`]);
+  return previous;
 }
 
 /**

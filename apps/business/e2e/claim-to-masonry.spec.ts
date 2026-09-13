@@ -74,6 +74,7 @@ interface Fixtures {
 }
 
 let fixtures: Fixtures | undefined;
+let previousFlagState = 'disabled';
 
 test.beforeAll(async () => {
   if (!(await databaseIsLocal()) || !(await apiIsUp())) return;
@@ -108,7 +109,10 @@ test.beforeAll(async () => {
    * working; the criterion needs the feed reachable, so the fixture does what
    * the Super Admin console's toggle does, and `afterAll` puts it back.
    */
-  await setFlagState('masonry_home_v2', 'enabled');
+  // The state this suite found, so `afterAll` restores THAT and not the shipped
+  // default — running against an environment where the rollout is complete must
+  // not silently un-roll it out.
+  previousFlagState = await setFlagState('masonry_home_v2', 'enabled');
 
   await claimAndApprove({ claimant: owner, operator, businessId: business.id });
 
@@ -117,8 +121,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (!(await databaseIsLocal())) return;
-  // Back to the state it shipped in, so a later run starts where this one did.
-  await setFlagState('masonry_home_v2', 'disabled');
+  // Back to what it was, so a later run starts where this one did.
+  await setFlagState('masonry_home_v2', previousFlagState === 'enabled' ? 'enabled' : 'disabled');
   await cleanUp(PREFIX);
 });
 
