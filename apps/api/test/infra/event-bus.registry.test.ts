@@ -161,6 +161,47 @@ describe('EventBusRegistry lifecycle', () => {
     await expect(registry.onApplicationShutdown()).resolves.toBeUndefined();
   });
 
+  it('creates every consumer group before any read loop parks the shared connection', async () => {
+    // P44. The consumers share one `streams` connection and each loop blocks it
+    // on XREADGROUP for up to five seconds, so a group created after the first
+    // loop started queued behind every running loop. Adding a four-stream
+    // consumer pushed `api-core`'s boot past two minutes.
+    const redis = new FakeRedisStreams();
+    const calls: string[] = [];
+    const xgroup = redis.xgroup.bind(redis);
+    const xreadgroup = redis.xreadgroup.bind(redis);
+    vi.spyOn(redis, 'xgroup').mockImplementation(((...args: Parameters<typeof redis.xgroup>) => {
+      calls.push('xgroup');
+      return xgroup(...args);
+    }) as typeof redis.xgroup);
+    vi.spyOn(redis, 'xreadgroup').mockImplementation(((
+      ...args: Parameters<typeof redis.xreadgroup>
+    ) => {
+      calls.push('xreadgroup');
+      return xreadgroup(...args);
+    }) as typeof redis.xreadgroup);
+
+    const real = new DiscoveryService({ values: () => [] } as never);
+    const discovery = {
+      getProviders: () =>
+        [new SettlementService(), new NotificationService()].map((instance) => ({
+          instance,
+          name: instance.constructor.name,
+        })),
+      getMetadataByDecorator: real.getMetadataByDecorator.bind(real),
+    } as unknown as DiscoveryService;
+    const registry = new EventBusRegistry(redis, discovery, new MetadataScanner());
+
+    await registry.onApplicationBootstrap();
+    await registry.onApplicationShutdown();
+
+    // Three groups: the settlement class's two streams and the notifier's one.
+    expect(calls.filter((call) => call === 'xgroup')).toHaveLength(3);
+    const firstRead = calls.indexOf('xreadgroup');
+    expect(firstRead === -1 ? calls.length : firstRead).toBeGreaterThanOrEqual(3);
+    expect(calls.slice(0, 3)).toEqual(['xgroup', 'xgroup', 'xgroup']);
+  });
+
   it('sweeps every consumer, and one failure does not stop the rest', async () => {
     const registry = registryOver([new SettlementService(), new NotificationService()]);
     await registry.onApplicationBootstrap();

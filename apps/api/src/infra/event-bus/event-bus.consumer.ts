@@ -148,7 +148,21 @@ export class EventBusConsumer {
     if (this.running || this.bindings.size === 0) return;
 
     await this.ensureGroups();
+    this.startReading();
+  }
 
+  /**
+   * Starts the read loop, assuming {@link ensureGroups} has already run.
+   *
+   * Split out of `start` for `EventBusRegistry`: every consumer in a process
+   * shares one `streams` connection, and a running loop parks that connection
+   * on `XREADGROUP … BLOCK` for up to `READ_BLOCK_MS`. A later consumer's
+   * `XGROUP CREATE` queues behind every loop already started, so starting
+   * consumers one at a time made boot time grow with the product of consumers
+   * and streams — past two minutes once P44 added a fourth-stream consumer.
+   */
+  startReading(): void {
+    if (this.running || this.bindings.size === 0) return;
     this.running = true;
     this.loop = this.run();
   }

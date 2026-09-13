@@ -135,8 +135,14 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
 
     this.consumers.push(...this.buildConsumers(handlers));
 
+    // Every group first, then every loop. The loops share one connection and
+    // park it on a blocking read, so a group created after the first loop starts
+    // waits behind all of them — see `EventBusConsumer.startReading`.
     for (const consumer of this.consumers) {
-      await consumer.start();
+      await consumer.ensureGroups();
+    }
+    for (const consumer of this.consumers) {
+      consumer.startReading();
     }
 
     this.reclaimTimer = setInterval(() => {
