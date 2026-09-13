@@ -70,12 +70,21 @@ sudo ./03-apply-cluster-config.sh            # namespaces, PSS, quotas, netpols
 sudo ./04-install-addons.sh                  # helm, ingress, cert-manager, sealed-secrets, KEDA
 sudo ACME_EMAIL=ops@jeiger.app ./05-apply-issuers.sh
 sudo ./06-verify.sh | tee evidence/acceptance.txt
+
+# --- once more, when the release pipeline needs to reach this cluster --------
+CI_GITHUB_REPOSITORY=<owner>/<repo> sudo -E ./07-ci-access.sh
+./07-ci-access.sh --verify
 ```
 
 `03` before `04` is load-bearing: a namespace Helm creates with
 `--create-namespace` arrives with **no** Pod Security labels, and labelling it
 afterwards does not re-admit the pods already running in it. `05` after `04` because
-a `ClusterIssuer` is a cert-manager CRD.
+a `ClusterIssuer` is a cert-manager CRD. `07` last, because its ClusterRole names
+KEDA's `clustertriggerauthentications` and the two environment namespaces have to
+exist — and because a cluster nobody can deploy to is still a working cluster,
+while the reverse is not. It restarts k3s (the API server reads its
+authentication config only at startup), so it is a deliberate step rather than
+part of the first pass. `docs/RELEASE.md` — One-time setup — is the rest of it.
 
 ### Inventory variables
 
@@ -128,46 +137,69 @@ PRD §12 carries the wording question.
 
 The resulting rule set, and why each line is scoped the way it is:
 
-| Port       | Proto | From             | Why                                                                         |
-| ---------- | ----- | ---------------- | --------------------------------------------------------------------------- |
-| 80         | tcp   | anywhere         | The ingress controller. ACME HTTP-01 needs it too.                          |
-| 443        | tcp   | anywhere         | The ingress controller.                                                     |
-| `SSH_PORT` | tcp   | `ADMIN_SSH_CIDR` | Operators. Not the internet.                                                |
-| 6443       | tcp   | `PRIVATE_CIDR`   | The Kubernetes API. Public would mean the control plane is on the internet. |
-| 10250      | tcp   | `PRIVATE_CIDR`   | The kubelet, which can exec into any pod on the node.                       |
-| 8472       | udp   | `PRIVATE_CIDR`   | Flannel VXLAN — all pod-to-pod traffic between nodes.                       |
-| 2379–2380  | tcp   | `PRIVATE_CIDR`   | Embedded etcd, which holds every Secret in the cluster.                     |
-| any        | any   | `10.42.0.0/16`   | Pod CIDR.                                                                   |
-| any        | any   | `10.43.0.0/16`   | Service CIDR.                                                               |
+| Port       | Proto | From             | Why                                                     |
+| ---------- | ----- | ---------------- | ------------------------------------------------------- |
+| 80         | tcp   | anywhere         | The ingress controller. ACME HTTP-01 needs it too.      |
+| 443        | tcp   | anywhere         | The ingress controller.                                 |
+| `SSH_PORT` | tcp   | `ADMIN_SSH_CIDR` | Operators. Not the internet.                            |
+| 6443       | tcp   | `PRIVATE_CIDR`   | The Kubernetes API, between nodes.                      |
+| 6443       | tcp   | anywhere         | **Added by `07-ci-access.sh`** — see below.             |
+| 10250      | tcp   | `PRIVATE_CIDR`   | The kubelet, which can exec into any pod on the node.   |
+| 8472       | udp   | `PRIVATE_CIDR`   | Flannel VXLAN — all pod-to-pod traffic between nodes.   |
+| 2379–2380  | tcp   | `PRIVATE_CIDR`   | Embedded etcd, which holds every Secret in the cluster. |
+| any        | any   | `10.42.0.0/16`   | Pod CIDR.                                               |
+| any        | any   | `10.43.0.0/16`   | Service CIDR.                                           |
 
 Default `deny incoming`, `deny routed`, `allow outgoing`. The captured output is
-[`evidence/ufw-status.redacted.txt`](evidence/ufw-status.redacted.txt).
+[`evidence/ufw-status.redacted.txt`](evidence/ufw-status.redacted.txt) — taken
+before `07-ci-access.sh` existed, so it shows 6443 on the private CIDR only.
+
+**The second 6443 rule is P39's, and it is a real amendment rather than a
+clarification.** The release pipeline runs on GitHub-hosted runners, which have
+no stable egress addresses: `api.github.com/meta` lists 6 980 CIDRs under
+`actions` and rewrites them regularly. That is not an allow-list, it is a
+nightly job maintaining seven thousand firewall rules — and the day it lags,
+releases fail with a timeout that reads exactly like a broken cluster.
+
+So the control plane **is** on the internet, defended by what defends every
+managed Kubernetes public endpoint: anonymous authentication off, an OIDC
+authenticator that admits one repository's `deploy.yml` and nothing else,
+RBAC that reaches one namespace's workloads, and a pinned k3s. ADR-046 §3 has
+the alternative that was considered and rejected (TLS passthrough on 443, which
+would have kept the sentence literally true and silently changed the client IP
+every rate limit keys on). PRD §12 question 201 keeps the better answer open: a
+self-hosted runner inside the cluster, or a WireGuard path, removes the exposure
+entirely.
 
 ## Files
 
-| Path                                          | What it is                                                                                         |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `versions.env`                                | Every pin and checksum. The only place a version appears.                                          |
-| `lib/common.sh`                               | Logging, `require_*`, checksum verification, `retry`, server-side apply, `helm upgrade --install`. |
-| `01-harden-vps.sh`                            | User, SSH, fail2ban, unattended-upgrades, UFW.                                                     |
-| `02-install-k3s.sh`                           | k3s as `server-init` / `server-join` / `agent`.                                                    |
-| `03-apply-cluster-config.sh`                  | `manifests/00`–`20`: namespaces, PSS, quotas, NetworkPolicies.                                     |
-| `04-install-addons.sh`                        | Helm, the three charts, `kubeseal`, the metrics-server assertion.                                  |
-| `05-apply-issuers.sh`                         | `ClusterIssuer`s. `--local` for the local CA instead.                                              |
-| `06-verify.sh`                                | The acceptance checks. `--cleanup` removes what they created.                                      |
-| `seal.sh`                                     | `kubeseal`, wrapped so the three easy mistakes are not available.                                  |
-| `manifests/00-namespaces.yaml`                | Nine namespaces, the `jeiger.app/*` selectors, the PSS labels.                                     |
-| `manifests/10-quotas.yaml`                    | `LimitRange` then `ResourceQuota` per namespace. Order matters.                                    |
-| `manifests/20-network-policies.yaml`          | Default-deny plus named allows. The core of the task.                                              |
-| `manifests/30-cluster-issuers.yaml.tmpl`      | Let's Encrypt staging and production, HTTP-01.                                                     |
-| `manifests/31-cluster-issuer-dns01.yaml.tmpl` | The wildcard DNS-01 issuer. Optional.                                                              |
-| `manifests/90-local-ca-issuer.yaml`           | A local CA. Verification cluster only.                                                             |
-| `manifests/91-test-ingress.yaml`              | The acceptance Ingress, carrying the real Colyseus annotations.                                    |
-| `values/*.values.yaml`                        | Helm values for the three charts.                                                                  |
-| `local/k3s-up.sh`, `local/k3s-down.sh`        | A k3s cluster in Docker, for verifying without a VPS.                                              |
-| `docs/DNS.md`                                 | Every record, and why staging is a wildcard.                                                       |
-| `docs/SEALED-SECRETS.md`                      | The `kubeseal` workflow, rotation, and the key backup.                                             |
-| `evidence/`                                   | Captured output. See below.                                                                        |
+| Path                                           | What it is                                                                                                                                                                                      |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `versions.env`                                 | Every pin and checksum. The only place a version appears.                                                                                                                                       |
+| `lib/common.sh`                                | Logging, `require_*`, checksum verification, `retry`, server-side apply, `helm upgrade --install`.                                                                                              |
+| `01-harden-vps.sh`                             | User, SSH, fail2ban, unattended-upgrades, UFW.                                                                                                                                                  |
+| `02-install-k3s.sh`                            | k3s as `server-init` / `server-join` / `agent`.                                                                                                                                                 |
+| `03-apply-cluster-config.sh`                   | `manifests/00`–`20`: namespaces, PSS, quotas, NetworkPolicies.                                                                                                                                  |
+| `04-install-addons.sh`                         | Helm, the three charts, `kubeseal`, the metrics-server assertion.                                                                                                                               |
+| `05-apply-issuers.sh`                          | `ClusterIssuer`s. `--local` for the local CA instead.                                                                                                                                           |
+| `06-verify.sh`                                 | The acceptance checks. `--cleanup` removes what they created.                                                                                                                                   |
+| `07-ci-access.sh`                              | The release pipeline's identity: the API server's GitHub JWT authenticator and one Role per environment. `--verify` runs the authorisation matrix; `--local` targets the k3s-in-Docker cluster. |
+| `seal.sh`                                      | `kubeseal`, wrapped so the three easy mistakes are not available.                                                                                                                               |
+| `manifests/00-namespaces.yaml`                 | Nine namespaces, the `jeiger.app/*` selectors, the PSS labels.                                                                                                                                  |
+| `manifests/40-ci-access-cluster.yaml.tmpl`     | What the deployer may do cluster-wide: read a namespace, own KEDA's `ClusterTriggerAuthentication`. Nothing else.                                                                               |
+| `manifests/40-ci-access-namespace.yaml.tmpl`   | Rendered once per environment: one namespace's workloads, plus `get` on exactly two CA Secrets in `<env>-data`.                                                                                 |
+| `manifests/41-authentication-config.yaml.tmpl` | The API server's JWT authenticator. Pins repository, owner id, `deploy.yml` and a job that named an Environment.                                                                                |
+| `manifests/10-quotas.yaml`                     | `LimitRange` then `ResourceQuota` per namespace. Order matters.                                                                                                                                 |
+| `manifests/20-network-policies.yaml`           | Default-deny plus named allows. The core of the task.                                                                                                                                           |
+| `manifests/30-cluster-issuers.yaml.tmpl`       | Let's Encrypt staging and production, HTTP-01.                                                                                                                                                  |
+| `manifests/31-cluster-issuer-dns01.yaml.tmpl`  | The wildcard DNS-01 issuer. Optional.                                                                                                                                                           |
+| `manifests/90-local-ca-issuer.yaml`            | A local CA. Verification cluster only.                                                                                                                                                          |
+| `manifests/91-test-ingress.yaml`               | The acceptance Ingress, carrying the real Colyseus annotations.                                                                                                                                 |
+| `values/*.values.yaml`                         | Helm values for the three charts.                                                                                                                                                               |
+| `local/k3s-up.sh`, `local/k3s-down.sh`         | A k3s cluster in Docker, for verifying without a VPS.                                                                                                                                           |
+| `docs/DNS.md`                                  | Every record, and why staging is a wildcard.                                                                                                                                                    |
+| `docs/SEALED-SECRETS.md`                       | The `kubeseal` workflow, rotation, and the key backup.                                                                                                                                          |
+| `evidence/`                                    | Captured output. See below.                                                                                                                                                                     |
 
 ## How traffic is allowed to move
 

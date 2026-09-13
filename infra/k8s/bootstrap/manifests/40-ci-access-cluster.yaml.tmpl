@@ -1,0 +1,85 @@
+# What the release pipeline may do once the API server has believed it
+# (P39 · TASK-039; ADR-046).
+#
+# Rendered and applied by `07-ci-access.sh`. Placeholders:
+#   ${CI_GITHUB_REPOSITORY}   owner/repo
+#
+# The subjects are the usernames `41-authentication-config.yaml` maps GitHub's
+# `sub` claim to:
+#
+#   github:repo:<owner>/<repo>:environment:staging
+#   github:repo:<owner>/<repo>:environment:prod
+#
+# GitHub issues the second ONLY to a job that named the `prod` environment, and
+# that job cannot start until a required reviewer approves it. So the approval
+# is not merely a button: it is what decides which identity exists at all. A
+# workflow that tried to deploy production without the environment would get a
+# token whose `sub` says `staging`, and the staging binding does not reach the
+# `prod` namespace.
+#
+# ---------------------------------------------------------------------------
+# On Secrets, and why the grant is not as broad as it looks
+# ---------------------------------------------------------------------------
+#
+# The namespace Role below includes `secrets`. That is not a convenience: Helm
+# stores each release's state as a Secret in the release namespace, so a
+# deployer that cannot write Secrets cannot deploy at all.
+#
+# It is worth being explicit that this gives away nothing extra. **Anybody who
+# can create a Deployment in a namespace can already read every Secret in it**
+# — by mounting one into a pod that prints it. Withholding `get` on secrets
+# would produce a grant that looks tighter, does not deploy, and protects
+# nothing. The boundary that does work is the NAMESPACE: this identity has no
+# cluster-wide read of any kind, and the staging identity cannot touch `prod`.
+#
+# ---------------------------------------------------------------------------
+# The data namespace
+# ---------------------------------------------------------------------------
+#
+# The chart's store-CA hook creates a Role and RoleBinding in `<env>-data`
+# granting its ServiceAccount `get` on two CA Secrets. Kubernetes refuses to
+# let anybody create a Role carrying permissions they do not themselves hold
+# (privilege-escalation prevention), so the deployer needs exactly that `get`
+# on exactly those two names — and nothing else in the namespace where the
+# databases live.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: jeiger-deployer
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-bootstrap
+rules:
+  # `kubeconfig.sh` reads the namespace it is about to deploy into, as a
+  # first-request check that authentication and authorisation both work before
+  # a fifteen-minute `helm upgrade` starts.
+  - apiGroups: ['']
+    resources: [namespaces]
+    verbs: [get]
+  # The one cluster-scoped object the chart owns: KEDA's authentication for the
+  # workers' queue-depth triggers. It is cluster-scoped because KEDA's operator
+  # may only read Secrets in its own namespace (ADR-045 §4), so the Secret it
+  # reads cannot live beside the ScaledObject.
+  - apiGroups: [keda.sh]
+    resources: [clustertriggerauthentications]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: jeiger-deployer
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-bootstrap
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: jeiger-deployer
+subjects:
+  - kind: User
+    name: 'github:repo:${CI_GITHUB_REPOSITORY}:environment:staging'
+    apiGroup: rbac.authorization.k8s.io
+  - kind: User
+    name: 'github:repo:${CI_GITHUB_REPOSITORY}:environment:prod'
+    apiGroup: rbac.authorization.k8s.io

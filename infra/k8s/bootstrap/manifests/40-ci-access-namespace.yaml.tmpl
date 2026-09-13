@@ -1,0 +1,108 @@
+# The per-environment half of the release pipeline's access (P39 · TASK-039).
+#
+# Rendered ONCE PER ENVIRONMENT by `07-ci-access.sh`, which substitutes
+# ${ENVIRONMENT} with `staging` and then with `prod`. The cluster-scoped half,
+# and the reasoning for the whole arrangement, is in
+# `40-ci-access-cluster.yaml.tmpl`.
+#
+# Placeholders:
+#   ${CI_GITHUB_REPOSITORY}   owner/repo
+#   ${ENVIRONMENT}            staging | prod
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-deployer
+  namespace: ${ENVIRONMENT}
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-bootstrap
+rules:
+  - apiGroups: ['']
+    resources: [configmaps, services, serviceaccounts, secrets, pods, events]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # `smoke.sh` reaches the application through a port-forward rather than
+  # public DNS, so that a release can be verified before a hostname exists and
+  # from a runner that has no route to the ingress.
+  - apiGroups: ['']
+    resources: [pods/portforward]
+    verbs: [create]
+  - apiGroups: ['']
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [keda.sh]
+    resources: [scaledobjects, triggerauthentications]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # The two hooks each create a ServiceAccount, a Role and a RoleBinding.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-deployer
+  namespace: ${ENVIRONMENT}
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-bootstrap
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-deployer
+subjects:
+  - kind: User
+    name: 'github:repo:${CI_GITHUB_REPOSITORY}:environment:${ENVIRONMENT}'
+    apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jeiger-deployer-store-ca
+  namespace: ${ENVIRONMENT}-data
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-bootstrap
+rules:
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Exactly the two the chart's hook is allowed to read, and no other secret in
+  # the namespace where the databases keep their passwords. This grant exists
+  # only so that creating that hook's Role is not a privilege escalation.
+  - apiGroups: ['']
+    resources: [secrets]
+    resourceNames: [pg-jeiger-ca, opensearch-ca]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jeiger-deployer-store-ca
+  namespace: ${ENVIRONMENT}-data
+  labels:
+    app.kubernetes.io/part-of: jeiger
+    app.kubernetes.io/managed-by: jeiger-bootstrap
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jeiger-deployer-store-ca
+subjects:
+  - kind: User
+    name: 'github:repo:${CI_GITHUB_REPOSITORY}:environment:${ENVIRONMENT}'
+    apiGroup: rbac.authorization.k8s.io

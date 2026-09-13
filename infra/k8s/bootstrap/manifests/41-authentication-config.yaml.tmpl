@@ -1,0 +1,84 @@
+# The API server's JWT authenticator for GitHub Actions (P39 · TASK-039).
+#
+# Rendered by `07-ci-access.sh` and installed at
+# /var/lib/rancher/k3s/server/authentication-config.yaml on every server node;
+# k3s is then started with
+#   --kube-apiserver-arg=authentication-config=<that path>
+# which `02-install-k3s.sh` adds when CI_GITHUB_REPOSITORY is set.
+#
+# Placeholders, all substituted by 07-ci-access.sh:
+#   ${CI_GITHUB_REPOSITORY}        owner/repo
+#   ${CI_GITHUB_OWNER_ID}          the owner's numeric id — see below
+#   ${KUBE_OIDC_AUDIENCE}          what `aud` must be
+#
+# ---------------------------------------------------------------------------
+# Why a numeric owner id and not just the name
+# ---------------------------------------------------------------------------
+#
+# GitHub account names are reusable. If the owner of this repository ever
+# deletes the account, somebody else can register the same name, create a
+# repository with the same name, and mint a token whose `sub` is identical to
+# ours. `repository_owner_id` is permanent and unforgeable, which is why
+# GitHub's own guidance says to pin it. It costs one `gh api users/<owner> -q
+# .id` at setup and closes an account-takeover path that would otherwise be
+# invisible.
+#
+# ---------------------------------------------------------------------------
+# Why `job_workflow_ref` is pinned too
+# ---------------------------------------------------------------------------
+#
+# Without it, ANY workflow in this repository that declares
+# `permissions: { id-token: write }` and names the `prod` environment gets a
+# token the cluster accepts. That is a large surface: every future workflow,
+# and every pull request that adds one. Pinning the claim to `deploy.yml` means
+# the cluster trusts one file, and changing that file is a change to a
+# protected branch rather than a new file somebody adds.
+#
+# ---------------------------------------------------------------------------
+# What this does NOT do
+# ---------------------------------------------------------------------------
+#
+# It authenticates. It authorises nothing: a token accepted here can do exactly
+# what `40-ci-access.yaml` binds to its username, which is one namespace's
+# workloads. The two files are deliberately separate — "who are you" and "what
+# may you do" fail differently and are read by different people.
+apiVersion: apiserver.config.k8s.io/v1
+kind: AuthenticationConfiguration
+jwt:
+  - issuer:
+      url: https://token.actions.githubusercontent.com
+      # A token minted for this cluster must not be replayable at another, so
+      # the audience is specific rather than one of the popular defaults.
+      audiences:
+        - ${KUBE_OIDC_AUDIENCE}
+      audienceMatchPolicy: MatchAny
+    claimValidationRules:
+      # `message` is deliberately absent from these two: the API server
+      # REFUSES TO START with "may not be specified when claim is set" — a
+      # message belongs to an `expression` rule, because a `claim` rule already
+      # names the claim in its own error. Found by an API server that would not
+      # come back up, which is the right way for this file to be wrong.
+      - claim: repository
+        requiredValue: '${CI_GITHUB_REPOSITORY}'
+      - claim: repository_owner_id
+        requiredValue: '${CI_GITHUB_OWNER_ID}'
+      - expression: claims.job_workflow_ref.startsWith('${CI_GITHUB_REPOSITORY}/.github/workflows/deploy.yml@')
+        message: only .github/workflows/deploy.yml may reach this cluster
+      # A job that names no GitHub Environment has had no approval attached to
+      # it, and its `sub` would not carry `:environment:` at all. Requiring the
+      # shape here means the environment gate is enforced by the CLUSTER and
+      # not only by the workflow file.
+      - expression: claims.sub.startsWith('repo:${CI_GITHUB_REPOSITORY}:environment:')
+        message: the token must come from a job that names a GitHub Environment
+    claimMappings:
+      username:
+        # `repo:<owner>/<repo>:environment:<name>` — which is exactly what
+        # 40-ci-access.yaml binds, one RoleBinding per environment. The prefix
+        # keeps these identities in their own space so they can never collide
+        # with a ServiceAccount or a certificate user.
+        claim: sub
+        prefix: 'github:'
+      groups:
+        # No groups. Group membership from a token is a second, invisible way
+        # to hold permissions; here every grant is a RoleBinding naming a user.
+        expression: '[]'

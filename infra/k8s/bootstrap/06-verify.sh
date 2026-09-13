@@ -473,6 +473,64 @@ fi
 printf '\n'
 
 # ---------------------------------------------------------------------------
+# The release pipeline's way in (P39 · TASK-039; ADR-046)
+#
+# Only what can be checked WITHOUT a GitHub token. The authorisation matrix
+# proper is `07-ci-access.sh --verify`, which needs to know the repository name;
+# what belongs here is that the door is shut to everyone else.
+# ---------------------------------------------------------------------------
+printf 'Release pipeline access\n'
+
+if kube get clusterrole jeiger-deployer >/dev/null 2>&1; then
+  pass 'the jeiger-deployer ClusterRole exists (07-ci-access.sh has run)'
+
+  # It exists to read one namespace and own one KEDA object. A `secrets` rule
+  # here would be a cluster-wide read of every credential in the fleet wearing
+  # a least-privilege name.
+  if kube get clusterrole jeiger-deployer -o jsonpath='{.rules[*].resources}' 2>/dev/null |
+    tr -d '\r' | grep -q 'secrets'; then
+    fail 'the jeiger-deployer ClusterRole grants secrets CLUSTER-WIDE'
+  else
+    pass 'it grants no cluster-wide access to secrets'
+  fi
+else
+  warn 'jeiger-deployer is absent; run 07-ci-access.sh (CI cannot deploy until it has)'
+fi
+
+# Anonymous requests. `anonymous-auth=false` is in the same k3s drop-in as the
+# authenticator, and a cluster that answers an unauthenticated request has
+# neither.
+api_url="$(kube config view --minify -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null | tr -d '\r')"
+if [[ -n $api_url ]] && command -v curl >/dev/null 2>&1; then
+  anon="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 15 "${api_url}/api/v1/namespaces" || printf '000')"
+  if [[ $anon == '401' ]]; then
+    pass 'an anonymous request to the API server is refused 401'
+  elif [[ $anon == '403' ]]; then
+    # 403 means anonymous auth is ON and RBAC happened to refuse. That is one
+    # policy change away from being a read.
+    fail 'anonymous authentication is enabled (403, not 401) — set anonymous-auth=false'
+  else
+    fail "an anonymous request answered ${anon}, which is neither 401 nor 403"
+  fi
+
+  # A token with GitHub's issuer and every claim the authenticator wants, and
+  # no valid signature. If this is ever accepted, the signature is not being
+  # checked and the whole arrangement is decorative.
+  forged="$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | base64 | tr '+/' '-_' | tr -d '=\n')"
+  forged="${forged}.$(printf '%s' '{"iss":"https://token.actions.githubusercontent.com","sub":"repo:x/y:environment:prod"}' | base64 | tr '+/' '-_' | tr -d '=\n').bm90LWEtc2lnbmF0dXJl"
+  bogus="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 15 \
+    -H "Authorization: Bearer ${forged}" "${api_url}/api/v1/namespaces" || printf '000')"
+  if [[ $bogus == '401' ]]; then
+    pass 'an unsigned GitHub-shaped token is refused 401'
+  else
+    fail "an unsigned GitHub-shaped token answered ${bogus} — expected 401"
+  fi
+else
+  warn 'no API server URL or no curl; skipping the anonymous-access checks'
+fi
+printf '\n'
+
+# ---------------------------------------------------------------------------
 printf -- '-----------------------------------------------------------------\n'
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 if ((LOCAL)); then
