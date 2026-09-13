@@ -132,16 +132,19 @@ log '3. add-ons'
 # ---------------------------------------------------------------------------
 # One --namespace per call: `-n a -n b` keeps only the last, which quietly
 # printed cert-manager's pods and none of the ingress controller's.
-for ns in nginx-ingress cert-manager kube-system; do
+for ns in nginx-ingress cert-manager kube-system keda; do
   kube get pods -n "$ns" -o wide --no-headers 2>/dev/null |
-    grep -E 'nginx-ingress|cert-manager|sealed-secrets' |
+    grep -E 'nginx-ingress|cert-manager|sealed-secrets|keda' |
     sed "s/^/${ns}  /" || true
 done
 for target in \
   "nginx-ingress daemonset/nginx-ingress-controller" \
   "cert-manager deployment/cert-manager" \
   "cert-manager deployment/cert-manager-webhook" \
-  "kube-system deployment/sealed-secrets-controller"; do
+  "kube-system deployment/sealed-secrets-controller" \
+  "keda deployment/keda-operator" \
+  "keda deployment/keda-operator-metrics-apiserver" \
+  "keda deployment/keda-admission-webhooks"; do
   read -r ns obj <<<"$target"
   if kube -n "$ns" rollout status "$obj" --timeout=120s >/dev/null 2>&1; then
     pass "${ns}/${obj} rolled out"
@@ -157,6 +160,37 @@ if kube top nodes --no-headers >/dev/null 2>&1; then
   kube top nodes
 else
   fail 'metrics.k8s.io is not serving'
+fi
+
+# KEDA (P38 . ADR-045). Two things, and the second is the one worth asserting.
+#
+# The CRDs, because `infra/helm/jeiger` renders a ScaledObject and a
+# ClusterTriggerAuthentication, and an install against a cluster without them
+# fails at apply time with "no matches for kind".
+for crd in scaledobjects.keda.sh clustertriggerauthentications.keda.sh; do
+  if kube get crd "$crd" >/dev/null 2>&1; then
+    pass "CRD ${crd} is installed"
+  else
+    fail "CRD ${crd} is missing - 04-install-addons.sh did not install KEDA"
+  fi
+done
+
+# And that the operator can NOT read Secrets outside its own namespace. This is
+# the whole point of `permissions.operator.restrict.secret` in
+# values/keda.values.yaml: the chart's DEFAULT grants list/watch on secrets
+# cluster-wide, which would hand the autoscaler every database password, every
+# Stripe key and the PII encryption key in order to read one Redis password. A
+# values edit that quietly restored the default would be invisible without this.
+keda_sa='system:serviceaccount:keda:keda-operator'
+if [[ "$(kube auth can-i list secrets --all-namespaces --as "$keda_sa" 2>/dev/null)" == 'no' ]]; then
+  pass 'the KEDA operator cannot list secrets cluster-wide'
+else
+  fail 'the KEDA operator CAN list secrets cluster-wide - check permissions.operator.restrict.secret'
+fi
+if [[ "$(kube auth can-i get secrets -n keda --as "$keda_sa" 2>/dev/null)" == 'yes' ]]; then
+  pass 'the KEDA operator can read secrets in its own namespace'
+else
+  fail 'the KEDA operator cannot read secrets in `keda`; ClusterTriggerAuthentication will not resolve'
 fi
 printf '\n'
 

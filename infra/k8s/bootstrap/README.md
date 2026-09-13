@@ -10,16 +10,17 @@ P38's Helm charts; the data stores are P37's.
 
 ## What it ends up with
 
-|            |                                                                                                                                |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Hosts      | non-root sudo user, SSH keys only, fail2ban, unattended security upgrades, UFW                                                 |
-| Cluster    | k3s `v1.36.4+k3s1`, Traefik and ServiceLB disabled, Secrets encrypted at rest, embedded etcd with ≥3 servers                   |
-| Ingress    | NGINX Ingress Controller `5.6.1` (NGINX Inc.), DaemonSet on every node's `:80`/`:443`, WebSocket + sticky cookies for Colyseus |
-| TLS        | cert-manager `v1.21.2`, Let's Encrypt HTTP-01, DNS-01 wildcard optional                                                        |
-| Secrets    | Sealed Secrets `v0.40.0` + `kubeseal`, and `seal.sh`                                                                           |
-| Namespaces | `prod`, `staging`, `prod-data`, `staging-data`, `nginx-ingress`, `cert-manager`                                                |
-| Guardrails | default-deny NetworkPolicies, ResourceQuotas, LimitRanges, Pod Security Standards `restricted`                                 |
-| Metrics    | k3s's bundled metrics-server, asserted rather than reinstalled                                                                 |
+|             |                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Hosts       | non-root sudo user, SSH keys only, fail2ban, unattended security upgrades, UFW                                                 |
+| Cluster     | k3s `v1.36.4+k3s1`, Traefik and ServiceLB disabled, Secrets encrypted at rest, embedded etcd with ≥3 servers                   |
+| Ingress     | NGINX Ingress Controller `5.6.1` (NGINX Inc.), DaemonSet on every node's `:80`/`:443`, WebSocket + sticky cookies for Colyseus |
+| TLS         | cert-manager `v1.21.2`, Let's Encrypt HTTP-01, DNS-01 wildcard optional                                                        |
+| Secrets     | Sealed Secrets `v0.40.0` + `kubeseal`, and `seal.sh`                                                                           |
+| Namespaces  | `prod`, `staging`, `prod-data`, `staging-data`, `prod-restore`, `staging-restore`, `nginx-ingress`, `cert-manager`, `keda`     |
+| Guardrails  | default-deny NetworkPolicies, ResourceQuotas, LimitRanges, Pod Security Standards `restricted`                                 |
+| Metrics     | k3s's bundled metrics-server, asserted rather than reinstalled                                                                 |
+| Autoscaling | KEDA `2.20.2`, with its operator restricted to Secrets in its own namespace (P38, ADR-045)                                     |
 
 Every version and checksum is in **`versions.env`** and nowhere else.
 
@@ -66,7 +67,7 @@ K3S_URL=https://10.0.0.11:6443 K3S_TOKEN=… \
 
 # --- once, on the first server ----------------------------------------------
 sudo ./03-apply-cluster-config.sh            # namespaces, PSS, quotas, netpols
-sudo ./04-install-addons.sh                  # helm, ingress, cert-manager, sealed-secrets
+sudo ./04-install-addons.sh                  # helm, ingress, cert-manager, sealed-secrets, KEDA
 sudo ACME_EMAIL=ops@jeiger.app ./05-apply-issuers.sh
 sudo ./06-verify.sh | tee evidence/acceptance.txt
 ```
@@ -155,7 +156,7 @@ Default `deny incoming`, `deny routed`, `allow outgoing`. The captured output is
 | `05-apply-issuers.sh`                         | `ClusterIssuer`s. `--local` for the local CA instead.                                              |
 | `06-verify.sh`                                | The acceptance checks. `--cleanup` removes what they created.                                      |
 | `seal.sh`                                     | `kubeseal`, wrapped so the three easy mistakes are not available.                                  |
-| `manifests/00-namespaces.yaml`                | Six namespaces, the `jeiger.app/*` selectors, the PSS labels.                                      |
+| `manifests/00-namespaces.yaml`                | Nine namespaces, the `jeiger.app/*` selectors, the PSS labels.                                     |
 | `manifests/10-quotas.yaml`                    | `LimitRange` then `ResourceQuota` per namespace. Order matters.                                    |
 | `manifests/20-network-policies.yaml`          | Default-deny plus named allows. The core of the task.                                              |
 | `manifests/30-cluster-issuers.yaml.tmpl`      | Let's Encrypt staging and production, HTTP-01.                                                     |

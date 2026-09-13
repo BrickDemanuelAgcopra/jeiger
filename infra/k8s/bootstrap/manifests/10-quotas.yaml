@@ -57,6 +57,35 @@ spec:
         cpu: 10m
         memory: 32Mi
 ---
+# P38 AMENDED `limits.cpu` HERE AND IN `staging`, 24 -> 32, and the reason is
+# the rollout rather than the steady state.
+#
+# `infra/helm/jeiger` rolls with `maxUnavailable: 0, maxSurge: 1` — never fewer
+# than the declared replicas while a deploy is in flight — and a `helm upgrade`
+# rolls all eight deployables at once. So the peak a quota has to hold is the
+# floor PLUS one extra pod per deployable, and the floor alone is 21.5:
+#
+#                       floor limits.cpu      + one surge pod
+#   api-core      ×3      6.0                   2.0
+#   api-worker    ×2      4.0                   2.0
+#   notification  ×2      2.0                   1.0
+#   indexer       ×1      1.0                   1.0
+#   colyseus      ×3      3.0                   1.0
+#   web-consumer  ×3      3.0                   1.0
+#   web-business  ×2      2.0                   1.0
+#   web-admin     ×1      0.5                   0.5
+#   ---------------------------------------------------------
+#   total                21.5                   9.5  ->  31.0
+#
+# At 24 the fifth or sixth surge pod would be refused with
+# `ReplicaFailure: FailedCreate` in the middle of a release — which reads like a
+# broken chart. 32 covers the roll with room for the two pre-install hooks and a
+# `helm test` pod.
+#
+# Raising a `limits.cpu` ceiling costs nothing real: limits are not
+# reservations, as the header of this file says. `requests.cpu` is the number
+# that reserves hardware and it is deliberately NOT raised — it is what bounds
+# the autoscalers' ceiling, which values-prod.yaml explains it is meant to do.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -66,7 +95,7 @@ spec:
   hard:
     requests.cpu: '12'
     requests.memory: 24Gi
-    limits.cpu: '24'
+    limits.cpu: '32'
     limits.memory: 48Gi
     pods: '60'
     persistentvolumeclaims: '10'
@@ -94,6 +123,23 @@ spec:
         cpu: 10m
         memory: 32Mi
 ---
+# The same arithmetic for `staging`, 8 -> 12. Its floor is 7.0 and a
+# simultaneous roll of all eight adds 3.0, so at 8 a `helm upgrade` of staging
+# would have been refused part-way through — and P38 met exactly that on the
+# verification cluster, as a test pod rejected with
+# `exceeded quota: limits.cpu=8, used: 8`.
+#
+#                       floor limits.cpu      + one surge pod
+#   api-core      ×2      2.0                   1.0
+#   api-worker    ×1      1.0                   1.0
+#   notification  ×1      0.5                   0.5
+#   indexer       ×1      0.5                   0.5
+#   colyseus      ×2      1.0                   0.5
+#   web-consumer  ×2      1.0                   0.5
+#   web-business  ×1      0.5                   0.5
+#   web-admin     ×1      0.5                   0.5
+#   ---------------------------------------------------------
+#   total                 7.0                   5.0  ->  12.0
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -103,7 +149,7 @@ spec:
   hard:
     requests.cpu: '4'
     requests.memory: 8Gi
-    limits.cpu: '8'
+    limits.cpu: '12'
     limits.memory: 16Gi
     pods: '40'
     persistentvolumeclaims: '10'
@@ -346,6 +392,57 @@ spec:
     requests.memory: 1Gi
     limits.cpu: '4'
     limits.memory: 4Gi
+    pods: '8'
+    services.loadbalancers: '0'
+    services.nodeports: '0'
+---
+# KEDA (P38 · ADR-045). Three small controllers — the operator, the metrics
+# apiserver and two admission webhook replicas — plus the ClusterTriggerAuth
+# Secrets, which cost nothing. Sized from `values/keda.values.yaml`:
+#
+#                    requests          limits
+#   operator   ×1     0.10 / 128 Mi     0.50 / 512 Mi
+#   metrics    ×1     0.10 / 128 Mi     0.50 / 512 Mi
+#   webhooks   ×2     0.10 / 192 Mi     0.60 / 512 Mi
+#   ---------------------------------------------------
+#   total             0.30 / 448 Mi     1.60 /  1.5 Gi
+#
+# With headroom for a rolling upgrade of each (maxSurge takes the pod count to
+# six briefly), and the same two count quotas as everywhere else: nothing in
+# this cluster needs a NodePort or a LoadBalancer, and the API server refusing
+# one is cheaper than remembering not to write it.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: keda
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        cpu: '1'
+        memory: 1Gi
+      min:
+        cpu: 10m
+        memory: 64Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute
+  namespace: keda
+spec:
+  hard:
+    requests.cpu: '1'
+    requests.memory: 1Gi
+    limits.cpu: '4'
+    limits.memory: 3Gi
     pods: '8'
     services.loadbalancers: '0'
     services.nodeports: '0'

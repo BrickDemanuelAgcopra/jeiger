@@ -1,0 +1,109 @@
+# KEDA — the "queue depth" half of PDD §16's "HPA on CPU + queue depth".
+#
+# P38 · ADR-045 chose it over `prometheus-adapter` + custom metrics: the
+# alternative needs a Prometheus that does not exist until P40 *and* an exporter
+# publishing BullMQ depth that does not exist at all, and a KEDA `ScaledObject`
+# creates and owns an HPA — so one object carries the CPU trigger and the queue
+# triggers together.
+#
+# Only the values that DIFFER from the chart's defaults are set here. KEDA's
+# defaults are already restricted-compliant (`runAsNonRoot`, `drop: [ALL]`,
+# `readOnlyRootFilesystem`, `RuntimeDefault`), and restating them would create
+# something to drift from — the lesson `cert-manager.values.yaml` records.
+
+# -------------------------------------------------------------------------
+# The one change that matters, and the reason this file is not empty
+# -------------------------------------------------------------------------
+# By default the KEDA operator's ClusterRole carries `list` and `watch` on
+# **secrets, cluster-wide**. `list` on secrets returns their contents, so the
+# default posture hands one component every database password, every Stripe
+# key, every CSRF secret and the PII encryption key in the cluster — in order to
+# read one Redis password.
+#
+# `restrict.secret: true` removes that rule and sets KEDA_RESTRICT_SECRET_ACCESS
+# on the operator, after which it may read Secrets only in its own namespace.
+# The consequence is deliberate and is the shape `infra/helm/jeiger` is built
+# for: authentication must be a **Cluster**TriggerAuthentication whose Secret
+# lives here in `keda`, rather than a namespaced TriggerAuthentication in `prod`
+# or `staging`. One Secret per environment, holding one key.
+#
+# The metrics apiserver gets the same treatment: it serves metric *values* and
+# never resolves a trigger's credentials, so it needs no secret access at all.
+permissions:
+  operator:
+    restrict:
+      secret: true
+  metricServer:
+    restrict:
+      secret: true
+
+# -------------------------------------------------------------------------
+# Watch scope
+# -------------------------------------------------------------------------
+# Empty means every namespace, which is what is wanted: `staging` and `prod` are
+# two releases of one chart and a single-namespace operator would need two
+# installs. The ClusterTriggerAuthentication above is what keeps that breadth
+# from implying broad secret access.
+watchNamespace: ''
+
+# -------------------------------------------------------------------------
+# CRDs
+# -------------------------------------------------------------------------
+# Installed by the chart, which also upgrades them — unlike `helm install`'s
+# `crds/` directory convention, which installs once and never updates. A
+# ScaledObject field added in a later KEDA version would otherwise be silently
+# dropped by an old CRD.
+crds:
+  install: true
+
+# -------------------------------------------------------------------------
+# Placement and availability
+# -------------------------------------------------------------------------
+# One operator replica is the documented shape: extra replicas do not share the
+# work, they only stand by for a leader-election failover. The admission
+# webhooks are different — they sit in the write path of every ScaledObject, so
+# two of them mean an upgrade or a drain does not reject a deploy.
+operator:
+  replicaCount: 1
+webhooks:
+  replicaCount: 2
+
+podDisruptionBudget:
+  webhooks:
+    minAvailable: 1
+
+# The `keda` namespace's LimitRange (10-quotas.yaml) has a 64 Mi floor and the
+# chart's defaults sit well above it; these are the same numbers written
+# explicitly so the namespace quota arithmetic in 10-quotas.yaml has something
+# to point at.
+resources:
+  operator:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  metricServer:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  webhooks:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+
+# F5-style telemetry has no equivalent here, but the ASCII art in the install
+# notes does: it makes `helm upgrade --install` output in a bootstrap log
+# harder to read, and it is the only thing this turns off for taste.
+asciiArt: false
+
+# Legacy Docker-link environment variables injected into every pod. Upstream
+# recommends disabling them and keeps the default only for compatibility.
+enableServiceLinks: false

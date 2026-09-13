@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Helm, then the three add-ons, then the assertion about metrics-server.
+# Helm, then the four add-ons, then the assertion about metrics-server.
 #
 # Every install is `helm upgrade --install` at a pinned chart version with
 # --rollback-on-failure, so running this twice is a no-op and a failed run leaves
@@ -151,6 +151,13 @@ helm_install \
   "$SEALED_SECRETS_RELEASE" sealed-secrets/sealed-secrets \
   "$SEALED_SECRETS_CHART_VERSION" "$SEALED_SECRETS_NAMESPACE" \
   --values "$(hostpath "${BOOTSTRAP_DIR}/values/sealed-secrets.values.yaml")"
+
+log "KEDA ${KEDA_VERSION} (chart ${KEDA_CHART_VERSION})"
+helm repo add kedacore "$KEDA_CHART_REPO" --force-update >/dev/null
+helm repo update kedacore >/dev/null
+helm_install \
+  "$KEDA_RELEASE" kedacore/keda "$KEDA_CHART_VERSION" "$KEDA_NAMESPACE" \
+  --values "$(hostpath "${BOOTSTRAP_DIR}/values/keda.values.yaml")"
 
 install_kubeseal
 assert_metrics_server

@@ -21,6 +21,12 @@
 #                                                 which is what keeps "no data
 #                                                 store is ever internet-exposed"
 #                                                 true in BOTH directions.
+#                jeiger.app/kube-api: "true"      a pod in an APP namespace that
+#                                                 must reach the Kubernetes API
+#                                                 server. Added by P38; in
+#                                                 practice exactly one, the
+#                                                 store-CA sync hook. No
+#                                                 application pod carries it.
 #
 # P37 ADDED THREE RULES PER DATA NAMESPACE, and each closes a gap that was not
 # visible until something was actually running in there. They are grouped at the
@@ -999,3 +1005,117 @@ spec:
       ports:
         - protocol: TCP
           port: 9000
+---
+# ---------------------------------------------------------------------------
+# P38's two additions
+# ---------------------------------------------------------------------------
+# Both are narrow on purpose, and both exist because a rule that was right when
+# it was written stopped being enough once something new needed to run.
+#
+#   allow-egress-apiserver (prod, staging)
+#       The app namespaces deny egress to every private range — the rule that
+#       stops a compromised pod sweeping the Contabo network — and the
+#       Kubernetes API server is inside one of them. `infra/helm/jeiger`'s
+#       store-CA sync hook is the only workload here that talks to it, so
+#       unlike the data namespaces' version of this rule (which is
+#       `podSelector: {}`) this one selects a LABEL. A pod that does not carry
+#       `jeiger.app/kube-api` cannot reach the control plane, which is every
+#       application pod in the platform.
+#
+#   allow-from-keda (prod-data, staging-data)
+#       The KEDA operator polls the BullMQ queue lengths that autoscale the
+#       three workers (PDD §16, ADR-045), and `allow-from-app-data-clients`
+#       admits the app namespace and nothing else. Scoped to the HAProxy pods
+#       that front Redis and to 6379: KEDA has no business reaching PostgreSQL,
+#       Cassandra, OpenSearch or the object store, and this is the difference
+#       between "the autoscaler can read a list length" and "the autoscaler is
+#       inside the data plane".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-apiserver
+  namespace: prod
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/kube-api: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-apiserver
+  namespace: staging
+spec:
+  podSelector:
+    matchLabels:
+      jeiger.app/kube-api: 'true'
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-keda
+  namespace: prod-data
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis-haproxy
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-keda
+  namespace: staging-data
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis-haproxy
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+      ports:
+        - protocol: TCP
+          port: 6379

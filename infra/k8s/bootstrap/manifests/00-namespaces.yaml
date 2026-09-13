@@ -189,3 +189,32 @@ metadata:
     pod-security.kubernetes.io/audit-version: v1.36
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/warn-version: v1.36
+---
+# KEDA, added by P38 (ADR-045): the queue-depth half of PDD §16's "HPA on CPU +
+# queue depth". Its operator evaluates every `ScaledObject` in the cluster, so
+# it serves both environments from one install and has its own namespace rather
+# than living in either.
+#
+# THIS NAMESPACE IS WHERE THE REDIS PASSWORD KEDA READS LIVES, and that is the
+# whole reason it matters where it is. `values/keda.values.yaml` sets
+# `permissions.operator.restrict.secret`, which removes the chart's default
+# cluster-wide `list`/`watch` on secrets — after which the operator can read
+# Secrets only here. So `infra/helm/jeiger` uses a ClusterTriggerAuthentication
+# whose one-key Secret is sealed into `keda`, and the operator's reach is one
+# password per environment instead of every credential on the cluster.
+#
+# `restricted` throughout: the chart's own defaults are already compliant
+# (non-root, all capabilities dropped, read-only root filesystem, RuntimeDefault
+# seccomp), which is why `values/keda.values.yaml` sets none of it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keda
+  labels:
+    jeiger.app/tier: platform
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
