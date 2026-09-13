@@ -47,6 +47,33 @@ hosts:
   # The name is set so that when one exists, nothing has to be re-sealed.
   cdn: cdn.staging.jeiger.app
 
+# The mobile app this origin is associated with — P41b · TASK-041b.
+#
+# Filled in for staging so the two `.well-known` documents carry a real
+# association and `smoke.sh`'s `check_app_links` exercises its PASS path rather
+# than the warning path on every release. Until P41a the chart declared none of
+# these, so every environment served an empty association — which is the correct
+# answer when no app exists and indistinguishable from a deployment that forgot.
+#
+# These are the STAGING values and they are placeholders in one specific sense:
+# no app has been submitted to either store yet (P34's EAS builds are dev
+# builds), so the Apple team id and the signing fingerprint below are this
+# repository's development ones. What they prove is the WIRING — that both
+# documents are shaped correctly and served from the consumer origin.
+# `values-prod.yaml` deliberately leaves all three blank until real store
+# listings exist, because a WRONG fingerprint in production is worse than none:
+# both platforms decline the association silently and every deep link opens the
+# browser with no error anywhere.
+#
+# The fingerprint is the SHA-256 of the PUBLIC signing certificate. It is
+# published by definition — that is the whole mechanism — so it belongs in a
+# ConfigMap and not in a Secret.
+platform:
+  mobile:
+    appleAppId: 6L8XT3VQ29.app.jeiger.staging
+    androidPackageName: app.jeiger.staging
+    androidCertFingerprints: 'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90'
+
 # The post-deploy seed hook — P41 · TASK-041a, PDD §19 step 1.
 #
 # On here and nowhere else. It writes the staging fixture PDD §19 step 1 needs —

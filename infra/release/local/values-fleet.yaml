@@ -1,0 +1,209 @@
+# The whole fleet, on the rehearsal cluster — P41b · TASK-041b.
+#
+# Layered ON TOP of `values-staging.yaml` and `values-local.yaml`:
+#
+#   helm upgrade --install jeiger infra/helm/jeiger -n staging \
+#     -f infra/helm/jeiger/values-staging.yaml \
+#     -f infra/release/local/values-local.yaml \
+#     -f infra/release/local/values-fleet.yaml \
+#     --set global.tag=v0.1.0
+#
+# `values-local.yaml` exists to run the release PIPELINE against one deployable:
+# it enables `api-core` and switches the other seven off, because P39 was about
+# `deploy.sh` noticing a bad release and putting the previous one back, and one
+# pod is enough to rehearse that. This file is the other half of P41 — the first
+# staging RELEASE — and a release of one ninth of the platform is not one.
+#
+# It changes only what "all eight are deployed" requires. Every deviation that
+# makes this cluster not a cluster stays in `values-local.yaml`, where each one
+# is explained next to the setting: the compose data plane, no store-CA hook, no
+# KEDA, unverified TLS. Restating them here would give a reader two places to
+# look and eventually two different answers.
+#
+# ## What is still off, and why it is not a choice made here
+#
+# **Ingress.** The `nginx-ingress` namespace is empty on this cluster — P36's
+# controller is not installed — so an Ingress would be an object with nothing
+# serving it. Every check reaches the cluster through `kubectl port-forward`,
+# which is what `smoke.sh` does anyway and what its header explains.
+#
+# **Autoscaling.** `keda` is empty too and its CRDs are absent, so the three
+# workers keep `mode: none` from `values-local.yaml`. `api-core` and the two
+# scalable web surfaces would take an HPA happily, and they are set to `none`
+# here as well: an autoscaler on a single-node cluster with a 4-CPU quota adds
+# pods that cannot be scheduled, which is a `FailedCreate` event that reads like
+# a broken release.
+#
+# **PodDisruptionBudgets.** A budget over a floor of one makes every node holding
+# the pod undrainable, and the chart refuses that combination outright. With one
+# replica each, every budget has to be off.
+#
+# ## One replica each, including `colyseus`
+#
+# `values-staging.yaml` gives `colyseus` two because "one is not a rehearsal of
+# anything" for a disruption budget. With the budget off, the second pod is a
+# second copy of the P06 placeholder that listens on nothing (P59 replaces it),
+# so it buys a quota entry and no coverage.
+#
+# ## The arithmetic against the `staging` ResourceQuota
+#
+# P36's quota is 4 CPU / 8 GiB requested, 8 / 16 limits, 40 pods.
+#
+#   api-core             1   0.10 cpu   0.50 Gi
+#   api-worker           1   0.10       0.50
+#   notification-worker  1   0.10       0.38
+#   indexer              1   0.10       0.38
+#   colyseus             1   0.10       0.25
+#   web-consumer         1   0.10       0.32
+#   web-business         1   0.10       0.32
+#   web-admin            1   0.10       0.32
+#   ------------------------------------------
+#   total                8   0.80 cpu   2.97 Gi
+#
+# Plus two transient hook pods (migrate, seed). Comfortably inside the quota,
+# and inside the ~8 GiB this Docker VM has left after the compose stores and the
+# observability stack.
+
+deployables:
+  api-core:
+    replicas: 1
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+
+  api-worker:
+    enabled: true
+    replicas: 1
+    ingress:
+      enabled: false
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+    # The transcode scratch space. One test video at a time here, not a stream.
+    tmpSizeLimit: 1Gi
+    storeCa: false
+    # The same two keys `values-local.yaml` drops from `api-core`, for the same
+    # reason: they name files the store-CA hook would have written, and pointing
+    # them at a file that is not there fails at boot in a way that reads like a
+    # broken image rather than a missing hook.
+    runtimeKeys: []
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: '1'
+        memory: 1Gi
+
+  notification-worker:
+    enabled: true
+    replicas: 1
+    ingress:
+      enabled: false
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+    storeCa: false
+    runtimeKeys: []
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        cpu: 500m
+        memory: 768Mi
+
+  indexer:
+    enabled: true
+    replicas: 1
+    ingress:
+      enabled: false
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+    storeCa: false
+    runtimeKeys: []
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        cpu: 500m
+        memory: 768Mi
+
+  colyseus:
+    enabled: true
+    replicas: 1
+    ingress:
+      enabled: false
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+    storeCa: false
+    runtimeKeys: []
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  # The three Next.js surfaces. They reach no store directly — a Server
+  # Component calls `api-core` over HTTP — so `storeCa` and the CA keys were
+  # never theirs, and `values-local.yaml`'s deviation 4 does not apply.
+  web-consumer:
+    enabled: true
+    replicas: 1
+    ingress:
+      enabled: false
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+    resources:
+      requests:
+        cpu: 100m
+        memory: 320Mi
+      limits:
+        cpu: 500m
+        memory: 640Mi
+
+  web-business:
+    enabled: true
+    replicas: 1
+    ingress:
+      enabled: false
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+    resources:
+      requests:
+        cpu: 100m
+        memory: 320Mi
+      limits:
+        cpu: 500m
+        memory: 640Mi
+
+  web-admin:
+    enabled: true
+    replicas: 1
+    ingress:
+      enabled: false
+    pdb:
+      enabled: false
+    autoscaling:
+      mode: none
+    resources:
+      requests:
+        cpu: 100m
+        memory: 320Mi
+      limits:
+        cpu: 500m
+        memory: 640Mi
