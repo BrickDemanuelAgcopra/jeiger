@@ -340,6 +340,17 @@ trigger event → template lookup → audience resolution → preference & suppr
   The controller is **`nginx/kubernetes-ingress`** (NGINX Inc.), not the archived community
   `kubernetes/ingress-nginx` — see ADR-043, which also carries the annotation names.
 - **CI/CD:** GitHub Actions → build, test, image push → Helm rolling deploy; database migrations run as pre-deploy jobs; feature flags default off for new capabilities.
+  The chart is **`infra/helm/jeiger`** — one chart whose templates range over a map of
+  deployables, not eight — and ADR-045 carries three shapes this line does not imply.
+  "HPA on CPU + queue depth" above is **two mechanisms**: a plain `autoscaling/v2` HPA
+  for the request-driven surfaces and a **KEDA** `ScaledObject` reading
+  `jeiger:bull:<queue>:wait` for the three workers, because a worker's CPU is not its
+  backlog; KEDA is a fourth cluster add-on and its operator is deliberately restricted to
+  Secrets in its own namespace. The migration job runs **three** steps in order —
+  PostgreSQL, Cassandra, and the OpenSearch index templates, which until P38 were applied
+  only at boot by whichever pod started first. And a second pre-deploy hook copies the
+  PostgreSQL and OpenSearch **CA certificates** out of `<env>-data`, because a Secret
+  cannot be read across namespaces and a copy made by hand is wrong the day a CA rotates.
 - **Backups:** nightly Postgres base backup + WAL; Cassandra snapshots; object-store versioning.
   The Postgres archive goes through the **CNPG-I Barman Cloud plugin** (the in-core
   `barmanObjectStore` stanza is deprecated from CloudNativePG 1.26), and `archive_timeout`
