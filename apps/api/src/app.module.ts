@@ -126,6 +126,7 @@ import { ProfileAgeGuard } from './modules/profile/age/profile-age.guard.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
+import { GroupModule } from './modules/group/group.module.js';
 import { FeedModule } from './modules/feed/feed.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
@@ -204,6 +205,15 @@ import { ThrottlingModule } from './security/throttling.module.js';
      */
     FeedModule,
     EventModule,
+    /*
+     * P42 · `GRP-1`..`GRP-3`. After `SearchModule` and `ContentModule`, whose
+     * registries it claims two entries in, and after `ProfileModule`, whose
+     * `PROFILE_NAMES` port it injects. Before `TrustModule`, which is where
+     * `POLICY_SCAN` and the moderation board come from — both injected
+     * `@Optional()`, so the order is a preference rather than a requirement and
+     * the `indexer` root can leave `TrustModule` out entirely.
+     */
+    GroupModule,
     /*
      * P24 · `SOC-1`, `INB-1`. Last among the domain modules, and the position
      * is load-bearing in one direction: it registers into three registries that

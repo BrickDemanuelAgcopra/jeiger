@@ -65,6 +65,7 @@ import { BusinessModule } from './modules/business/business.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventModule } from './modules/event/event.module.js';
+import { GroupModule } from './modules/group/group.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
@@ -170,6 +171,19 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * at — belongs to `modules/business` and is erased there.
      */
     EventModule,
+    /*
+     * Here for the reason `ProfileModule` and `EventModule` are, and it is
+     * CLAUDE.md's rule stated once more: "a module absent from
+     * `api-worker.module.ts` is a module whose rows survive an erasure,
+     * silently". `GroupDataRightsContributor` deletes a person's memberships
+     * and releases the groups they run, and it only exists in the process that
+     * instantiated it.
+     *
+     * `GroupEnforcementListener` needs to be here too: `trust.action` is a
+     * Redis Stream, and a consumer group that is not running in the process
+     * that reads the stream is a suspension nothing applies.
+     */
+    GroupModule,
     /*
      * P24, and here for both of this list's reasons at once.
      *

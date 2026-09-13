@@ -30,6 +30,9 @@ import {
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
+import { GroupMemberRow } from '../../modules/group/entities/group-member.entity.js';
+import { GroupQuestionRow } from '../../modules/group/entities/group-question.entity.js';
+import { GroupRow } from '../../modules/group/entities/group.entity.js';
 import {
   BillingProfileRow,
   BillingSubscriptionRow,
@@ -194,6 +197,9 @@ export const ENTITIES = [
   ProductStatsRow,
   ProductStatsDailyRow,
   EventDraftRow,
+  GroupRow,
+  GroupQuestionRow,
+  GroupMemberRow,
   SearchFeaturedSlotRow,
   SearchQueryStatRow,
   // P24 · `SOC-1`, `INB-1`.

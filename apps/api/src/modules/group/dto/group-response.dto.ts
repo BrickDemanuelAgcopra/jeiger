@@ -1,0 +1,244 @@
+/**
+ * What a group, a member and a question look like on the wire, and the three
+ * functions that build them (`GRP-1`..`GRP-3`).
+ *
+ * The presenters are here beside the classes rather than in the services,
+ * because **privacy is a presentation decision** and putting it anywhere else
+ * would mean each route re-deciding it. `toGroupResponse` takes the viewer's
+ * relation, asks `groupVisibilityFor` — the same pure function the search
+ * contributor and the media contributor ask — and blanks what §10 says to hide:
+ *
+ * | Hide option | What comes back |
+ * |---|---|
+ * | `descriptions` | `description: null` |
+ * | `locations` | `locationId: null` |
+ * | `member_list` | `memberCount: null` |
+ * | `discussions`, `albums` | reported in `hiddenForViewer`; P50/P17 own the sections |
+ *
+ * `memberCount` is nulled rather than zeroed on purpose: zero is a claim about
+ * the group, and an outsider being told a hidden community has no members is a
+ * lie rather than a withholding. `hiddenForViewer` is always populated, so a
+ * client renders "the organizers have hidden this" instead of an empty section
+ * that looks broken.
+ *
+ * **The reviewer's evidence never reaches this file.** `duplicate_of_id`,
+ * `duplicate_score`, `policy_findings_json` and `decision_note` are on the row
+ * and are read by `AdminGroupResponse` alone — a consumer being shown which
+ * group the platform thought theirs was a copy of, or which words a scan
+ * flagged, is a disclosure of a moderation posture.
+ */
+
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  groupVisibilityFor,
+  type GroupHiddenSection,
+  type GroupMemberStatus,
+  type GroupStatus,
+  type GroupSocialLink,
+  type GroupViewerRelation,
+  type GroupVisibility,
+  type PolicyFinding,
+  type Topic,
+} from '@jeiger/contracts';
+
+import type { GroupMemberRow } from '../entities/group-member.entity.js';
+import type { GroupQuestionRow } from '../entities/group-question.entity.js';
+import type { GroupRow } from '../entities/group.entity.js';
+
+export class GroupResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true }) description!: string | null;
+  @ApiProperty({ nullable: true }) coverMediaId!: string | null;
+  @ApiProperty({ nullable: true }) categoryId!: string | null;
+  @ApiProperty({ nullable: true }) locationId!: string | null;
+  @ApiProperty() currency!: string;
+  @ApiProperty({ type: [String] }) topicIds!: string[];
+  @ApiProperty({ type: 'array', items: { type: 'object' } }) socialLinks!: GroupSocialLink[];
+  @ApiProperty() status!: GroupStatus;
+  @ApiProperty() visibility!: GroupVisibility;
+  @ApiProperty({ description: '§10’s permanent privacy change, once made.' })
+  privacyLocked!: boolean;
+  @ApiProperty() membershipPolicy!: string;
+  @ApiProperty() photoRequired!: boolean;
+  @ApiProperty({ nullable: true }) primaryOrganizerId!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    description:
+      'Null — not zero — when the member list is hidden from this viewer. Zero would be a claim ' +
+      'about the group rather than a withholding.',
+  })
+  memberCount!: number | null;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'The sections this viewer must not be shown, so a client can say "the organizers have ' +
+      'hidden this" rather than render an empty one.',
+  })
+  hiddenForViewer!: GroupHiddenSection[];
+
+  @ApiProperty() createdAt!: string;
+  @ApiProperty() updatedAt!: string;
+}
+
+/** The reviewer's view. Everything above, plus what the queue decided on. */
+export class AdminGroupResponse extends GroupResponse {
+  @ApiProperty({ nullable: true }) decisionNote!: string | null;
+  @ApiProperty({ nullable: true }) decidedBy!: string | null;
+  @ApiProperty({ nullable: true }) decidedAt!: string | null;
+  @ApiProperty({ nullable: true }) duplicateOfId!: string | null;
+  @ApiProperty({ nullable: true }) duplicateScore!: number | null;
+  @ApiProperty({ type: 'array', items: { type: 'object' } }) policyFindings!: PolicyFinding[];
+  @ApiProperty({ nullable: true }) createdBy!: string | null;
+}
+
+export class GroupMemberResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) groupId!: string;
+  @ApiProperty({ format: 'uuid' }) userId!: string;
+  @ApiProperty() status!: GroupMemberStatus;
+  @ApiProperty({ nullable: true }) customTitle!: string | null;
+  @ApiProperty({ type: [String], description: 'Organizer roles held at this group.' })
+  roles!: string[];
+  @ApiProperty({ nullable: true }) joinedAt!: string | null;
+  @ApiProperty({ nullable: true }) lastActiveAt!: string | null;
+  @ApiProperty() createdAt!: string;
+
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description:
+      'Present only for a viewer holding `permission.membership.manage`. Keyed by question id, ' +
+      'and filtered to the questions currently on the form.',
+  })
+  answers?: Record<string, string>;
+}
+
+export class GroupQuestionResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() position!: number;
+  @ApiProperty() prompt!: string;
+  @ApiProperty() required!: boolean;
+}
+
+export class GroupListResponse {
+  @ApiProperty({ type: [GroupResponse] }) items!: GroupResponse[];
+  @ApiProperty() total!: number;
+}
+
+export class AdminGroupListResponse {
+  @ApiProperty({ type: [AdminGroupResponse] }) items!: AdminGroupResponse[];
+  @ApiProperty() total!: number;
+}
+
+export class GroupMemberListResponse {
+  @ApiProperty({ type: [GroupMemberResponse] }) items!: GroupMemberResponse[];
+  @ApiProperty() total!: number;
+}
+
+/**
+ * One group, as this viewer may see it.
+ *
+ * The relation is resolved by the controller (organizer > member > outsider)
+ * and the hiding is `groupVisibilityFor`'s — never a second opinion here.
+ */
+export function toGroupResponse(
+  row: GroupRow,
+  relation: GroupViewerRelation,
+  topics: readonly Topic[] = [],
+): GroupResponse {
+  const decision = groupVisibilityFor(
+    { status: row.status, visibility: row.visibility, hidden: row.hiddenSections },
+    relation,
+  );
+  const hides = (section: GroupHiddenSection): boolean => decision.hidden.includes(section);
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: hides('descriptions') ? null : row.description,
+    coverMediaId: row.coverMediaId,
+    categoryId: row.categoryId,
+    locationId: hides('locations') ? null : row.locationId,
+    currency: row.currency,
+    topicIds: topics.map((topic) => topic.id),
+    socialLinks: row.socialLinks,
+    status: row.status,
+    visibility: row.visibility,
+    privacyLocked: row.privacyLocked,
+    membershipPolicy: row.membershipPolicy,
+    photoRequired: row.photoRequired,
+    primaryOrganizerId: row.primaryOrganizerId,
+    memberCount: hides('member_list') ? null : row.memberCount,
+    hiddenForViewer: [...decision.hidden],
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** The reviewer's view. Always presented at `organizer`, so nothing is blanked. */
+export function toAdminGroupResponse(
+  row: GroupRow,
+  topics: readonly Topic[] = [],
+): AdminGroupResponse {
+  return {
+    ...toGroupResponse(row, 'organizer', topics),
+    decisionNote: row.decisionNote,
+    decidedBy: row.decidedBy,
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+    duplicateOfId: row.duplicateOfId,
+    duplicateScore: row.duplicateScore,
+    policyFindings: row.policyFindings,
+    createdBy: row.createdBy,
+  };
+}
+
+/**
+ * One member.
+ *
+ * `answers` is included only when the caller may manage membership — the join
+ * answers are what somebody wrote to persuade an organizer, and the directory
+ * is readable by every member.
+ *
+ * The answers are filtered to the questions **currently** on the form:
+ * `setQuestions` replaces the set with new ids, so a stored answer may be keyed
+ * by a question nobody can see any more, and rendering it would show a reviewer
+ * a reply with no prompt.
+ */
+export function toGroupMemberResponse(
+  row: GroupMemberRow,
+  roles: readonly string[],
+  options: { readonly includeAnswers: boolean; readonly questionIds?: readonly string[] } = {
+    includeAnswers: false,
+  },
+): GroupMemberResponse {
+  const base: GroupMemberResponse = {
+    id: row.id,
+    groupId: row.groupId,
+    userId: row.userId,
+    status: row.status,
+    customTitle: row.customTitle,
+    roles: [...roles],
+    joinedAt: row.joinedAt?.toISOString() ?? null,
+    lastActiveAt: row.lastActiveAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+
+  if (!options.includeAnswers) return base;
+
+  const live = new Set(options.questionIds ?? []);
+  return {
+    ...base,
+    answers: Object.fromEntries(
+      Object.entries(row.answers).filter(([questionId]) => live.has(questionId)),
+    ),
+  };
+}
+
+export function toGroupQuestionResponse(row: GroupQuestionRow): GroupQuestionResponse {
+  return { id: row.id, position: row.position, prompt: row.prompt, required: row.required };
+}

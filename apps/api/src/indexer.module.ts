@@ -69,6 +69,7 @@ import { ContentModule } from './modules/content/content.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
+import { GroupModule } from './modules/group/group.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
@@ -92,6 +93,18 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
     ContentModule.forRoot({ processors: false }),
     ProfileModule,
     BusinessModule.forRoot({ processors: false }),
+    /*
+     * P42. Here for one provider — `GroupSearchContributor` — and the failure
+     * it prevents is the same class as the erasure one: a module absent from
+     * this root is a module whose rows are **never indexed**, silently, because
+     * `SearchDocumentRegistry` is built from whatever the process instantiated.
+     *
+     * `TrustModule` is deliberately *not* in this root, which is why this
+     * module injects `POLICY_SCAN` and `ModerationQueueRegistry` `@Optional()`:
+     * an indexer that failed to boot for want of a policy scan it would never
+     * run would be a dependency expressing nothing.
+     */
+    GroupModule,
     // Last, because everything above registers into the registry it owns.
     SearchModule.forRoot({ indexer: true }),
   ],

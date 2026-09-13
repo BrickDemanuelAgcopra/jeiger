@@ -39,17 +39,19 @@ import type { ParameterisedQuery } from '../../config/seed/config-defaults.js';
 import { ACCOUNT_COPY } from './account-copy.js';
 import { BUSINESS_COPY } from './business-copy.js';
 import { CONTENT_COPY } from './content-copy.js';
+import { GROUP_COPY } from './group-copy.js';
 
 /**
  * The templates that ship with copy.
  *
- * P09's ten Account keys, plus `business.submission_verify` from P19 and the
- * three Reviews & content keys from P22 — each shipped by the prompt that fires
- * it. The rule is "copy ships with the prompt that fires the trigger", not
- * "only the Account family has copy", and this is where the two readings
- * diverge. Everything not in this map is seeded empty and disabled.
+ * P09's ten Account keys, plus `business.submission_verify` from P19, the three
+ * Reviews & content keys from P22 and the two `GRP-2` join keys from P42 — each
+ * shipped by the prompt that fires it. The rule is "copy ships with the prompt
+ * that fires the trigger", not "only the Account family has copy", and this is
+ * where the two readings diverge. Everything not in this map is seeded empty
+ * and disabled.
  */
-const SEEDED_COPY = { ...ACCOUNT_COPY, ...BUSINESS_COPY, ...CONTENT_COPY };
+const SEEDED_COPY = { ...ACCOUNT_COPY, ...BUSINESS_COPY, ...CONTENT_COPY, ...GROUP_COPY };
 
 /**
  * The locale every seeded row is written at.
