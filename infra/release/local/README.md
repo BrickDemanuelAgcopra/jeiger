@@ -84,6 +84,48 @@ set.
 - **the rollback**, end to end, with `helm history` showing `Rollback to 1` and
   the pods back on the previous image.
 
+## The whole fleet — P41b · TASK-041b
+
+`values-local.yaml` deploys `api-core` alone, because P39 was about `deploy.sh`
+noticing a bad release and putting the previous one back, and one pod rehearses
+that. P41's first staging RELEASE is the other half, and a release of one ninth
+of the platform is not one.
+
+```sh
+infra/release/local/build-fleet.sh v0.1.0        # eight images -> containerd
+infra/release/local/fleet-secrets.sh             # the eight Secrets the chart reads
+infra/release/deploy.sh --environment staging --tag v0.1.0 \
+  --values infra/release/local/values-local.yaml \
+  --values infra/release/local/values-fleet.yaml
+infra/release/local/e2e-against-staging.sh       # the three Playwright suites
+```
+
+`values-fleet.yaml` restates none of the four deviations above; it changes only
+what "all eight are deployed" requires, and keeps ingress and autoscaling off for
+a reason rather than by inheritance — the `nginx-ingress` and `keda` namespaces
+on this cluster are empty.
+
+**Three more deviations, all in this layer:**
+
+8. **The three web images are built for the REAL staging hosts** and are
+   therefore deployed to be _checked_, not browsed. `next build` inlines
+   `NEXT_PUBLIC_*`, so a browser on a port-forwarded pod sends
+   `Origin: http://127.0.0.1:PORT` while the bundle believes it is
+   `https://staging.jeiger.app`, and `assertSameOrigin` refuses every mutation.
+   `e2e-against-staging.sh` therefore serves the web tier locally from
+   `.next/standalone` — the same artefact `web.Dockerfile` runs — against the
+   deployed API.
+9. **`fleet-secrets.sh` overrides `OPENSEARCH_USERNAME` to `admin`.** The chart
+   derives `jeiger_api` / `jeiger_indexer` from `opensearchRole`, and the compose
+   OpenSearch ships a single `admin`. Without it `db:migrate:search` fails the
+   pre-upgrade hook with `Response Error`, which is what OpenSearch says for a
+   401 and which names nothing.
+10. **The Playwright suites can run at all only because the staging release is
+    backed by the compose PostgreSQL.** All three call `databaseIsLocal()` and
+    skip against a non-local `DATABASE_URL` — CLAUDE.md's rule, not defeated
+    here. `127.0.0.1:5432` happens to be both local and the database the deployed
+    API reads. On a real staging cluster they would skip, correctly.
+
 ## Cluster access, rehearsed in the same place
 
 ```sh

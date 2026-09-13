@@ -1,0 +1,295 @@
+P41b · TASK-041b — executed transcript
+======================================
+
+Machine: Windows 11, Docker Desktop 28.3.3 (16 CPU, 15.47 GiB VM), Node v22.20.0.
+Cluster: the single-node k3s v1.36.4+k3s1 in Docker that P39/P40/P41a left
+running, with the `infra/local` compose stack aliased into `staging-data` and
+the P40 observability stack in `observability`.
+
+Everything below was run. Nothing is inferred from reading.
+
+
+1. v0.1.0
+---------
+
+$ git tag -a v0.1.0 -m 'JEIGER v0.1.0 - Phase 1 to staging'
+
+An annotated tag, cut locally. This checkout has no remote, so `deploy.yml` does
+not run and `infra/release/deploy.sh` is driven by hand with the same arguments
+— which is what ADR-046 designed it for.
+
+$ infra/release/local/build-fleet.sh v0.1.0
+  eight images, built from `images.json`, with the `NEXT_PUBLIC_*` build
+  arguments derived by `web-build-args.sh` and the TAGS derived by
+  `image-refs.sh`, then `docker save | ctr import`.
+
+$ infra/release/local/fleet-secrets.sh
+  api-core              jeiger-api-core             14 key(s)  pg=jeiger_api
+  api-worker            jeiger-api-worker           14 key(s)  pg=jeiger_worker
+  notification-worker   jeiger-notification-worker  12 key(s)  pg=jeiger_worker
+  indexer               jeiger-indexer               7 key(s)  pg=jeiger_indexer
+  colyseus              jeiger-colyseus              3 key(s)  pg=jeiger_game
+  web-consumer/business/admin                        1 key each
+
+  Four PostgreSQL roles and four Cassandra roles, not one of each: PDD §5.1 wants
+  the separation and the compose stack creates all four, so the rehearsal honours
+  it rather than quietly testing a permission model nobody runs.
+
+
+2. Four defects before the release would install
+------------------------------------------------
+
+Each was found by running it, and none is visible on paper.
+
+  a. `fleet-secrets.sh` could not read `infra/local/.env`.
+     Compose's `.env` format is not shell: `OPENSEARCH_JAVA_OPTS=-Xms512m
+     -Xmx512m` makes `source` run a JVM flag as a command. It is parsed now.
+
+  b. Dropping `OPENSEARCH_USERNAME` from the Secret broke the migration hook.
+     The chart puts it in the ConfigMap derived from `opensearchRole`, so
+     api-core authenticated as `jeiger_api` — a user the compose OpenSearch does
+     not have. `db:migrate:search` failed the pre-upgrade hook with
+     `Response Error`, which is what OpenSearch says for a 401 and which names
+     nothing. The script overrides it for the three deployables that declare an
+     `opensearchRole` — read from the CHART, because `api-worker` is
+     `role: worker` and `opensearchRole: api` and guessing from `role` left it
+     authenticating as a user that does not exist.
+
+  c. The three web images were built at the wrong tag.
+     `jeiger.image` appends `-<env>` for a `kind: web` deployable (PRD §12 q196),
+     so the release pulls `web-consumer:v0.1.0-staging`. `build-fleet.sh` was
+     tagging `:v0.1.0`; with `imagePullPolicy: Never` the symptom is
+     `ErrImageNeverPull` on three pods and a tag nobody wrote down — exactly the
+     failure `image-refs.sh` says it exists to prevent, and it happened anyway
+     because the script was not asking it. It asks now.
+
+  d. THE CHART HANDS A POD THE PATH OF A FILE IT DELIBERATELY DID NOT MOUNT.
+     `indexer` and `notification-worker` crash-looped on
+
+         ENOENT ... open '/run/jeiger/certs/postgres-ca.crt'
+
+     `DATABASE_SSL_CA_PATH` and `NODE_EXTRA_CA_CERTS` are emitted from
+     `configKeys` regardless of whether the store-CA volume is mounted, and with
+     `storeCa.enabled: false` it is not. P39's overlay had been working around it
+     all along: `values-local.yaml` restates api-core's entire thirty-key
+     `configKeys` list for the sole purpose of leaving those two out.
+     `jeiger.configMapData` now drops them when there is no CA to point at, which
+     fixed both workers in one place instead of four more key lists.
+
+
+3. The release
+--------------
+
+$ infra/release/deploy.sh --environment staging --tag v0.1.0 \
+    --values infra/release/local/values-local.yaml \
+    --values infra/release/local/values-fleet.yaml
+
+  ==> rollout in staging at v0.1.0
+    PASS  api-core 1/1 at v0.1.0
+    PASS  api-worker 1/1 at v0.1.0
+    PASS  colyseus 1/1 at v0.1.0
+    PASS  indexer 1/1 at v0.1.0
+    PASS  notification-worker 1/1 at v0.1.0
+    PASS  web-admin 1/1 at v0.1.0-staging
+    PASS  web-business 1/1 at v0.1.0-staging
+    PASS  web-consumer 1/1 at v0.1.0-staging
+  ==> api-core
+    PASS  GET /health/live -> 200
+    PASS  GET /health/ready -> 200
+    PASS    readiness covers: cassandra, opensearch, postgres, redis
+    PASS  GET /feed/masonry -> 403 refused by can(), reason 'flag'
+    PASS  GET /flags/evaluate -> 200
+    PASS    /flags/evaluate returned 20 resolved booleans and nothing else
+    PASS  POST /auth/login -> 200
+    PASS    the response carried an access token
+    PASS  GET /me/can (authenticated) -> 200
+    PASS  POST /auth/login (admin) -> 200
+    PASS  GET /admin/flags -> 200
+  ==> web-admin / web-business / web-consumer
+    PASS  GET <each> /api/health -> 200
+    PASS  apple-app-site-association: 6L8XT3VQ29.app.jeiger.staging
+    PASS  assetlinks.json: app.jeiger.staging
+
+  24 passed, 0 failed
+  ==> released v0.1.0 to staging (revision 5)
+
+  EIGHT deployables, where every previous rehearsal deployed one.
+
+
+4. The `.well-known` documents were build-time constants
+--------------------------------------------------------
+
+The first release installed cleanly and `check_app_links` warned:
+
+    warn: apple-app-site-association: served, but applinks.details is empty.
+          APPLE_APP_ID is unset, so iOS will not associate this origin ...
+
+It was not unset. Every layer was correct:
+
+    values-staging.yaml   platform.mobile.appleAppId: 6L8XT3VQ29.app.jeiger.staging
+    ConfigMap             APPLE_APP_ID: "6L8XT3VQ29.app.jeiger.staging"
+    kubectl exec printenv 6L8XT3VQ29.app.jeiger.staging
+    the served document   {"applinks":{"details":[]},"webcredentials":{"apps":[]}}
+
+Both handlers take no request input, so `next build` PRERENDERED them into a
+static `.body` and baked in whatever `process.env` held in the builder, which is
+nothing:
+
+    $ ls apps/web/.next/server/app/.well-known/
+      apple-app-site-association.body    assetlinks.json.body
+
+P41a wired these three values through the chart and they could never have worked.
+The fix is `await connection()` — not `export const dynamic`, which Next 16
+refuses under `cacheComponents: true`. After rebuilding, `prerender-manifest.json`
+lists no `.well-known` route and the smoke check reaches its PASS path.
+
+A value that is read at runtime and discarded is worse than one that was never
+wired, because there is nothing left to suspect. The only thing that showed it
+was fetching the document — which is why `smoke.sh` checks the SHAPE and not the
+status.
+
+
+5. The rollout — PDD §19 step 1
+-------------------------------
+
+$ infra/release/flag-rollout.sh --environment staging --flag masonry_home_v2 \
+    --to 10 --samples 10000
+    PASS  PUT /admin/flags/masonry_home_v2 state=rollout rolloutPct=10
+    PASS  masonry_home_v2 reads back as rollout at 10%
+    PASS  1046/10000 in the rollout = 10.46% against a target of 10% (+/-2.00)
+    PASS  /flags/evaluate agrees with the shipped bucketing for the smoke user
+    PASS  GET /feed/masonry -> 200, which is what a true bucket means
+
+  The tolerance is exactly FLAG-1's +/-2% at FLAG-1's own sample size. An earlier
+  `300 / sqrt(n)` gave +/-3 at 10 000, which would have accepted a distribution
+  the requirement rejects.
+
+$ ... --to 100 --samples 10000
+    PASS  10000/10000 in the rollout = 100.00%
+    warn: masonry_home_v2 is at rollout 100%, which is NOT the same as enabled
+
+  AND THAT WARNING IS THE FINDING. `evaluateFlag` resolves a rollout as
+  `userId !== undefined && isInRollout(...)`, so an ANONYMOUS caller is refused
+  at every percentage including a hundred. The masonry feed is the landing page
+  for signed-out visitors — the stated reason `/flags/evaluate` is `@Public()`.
+  PDD §19 step 1 taken literally to "100%" leaves the home page a 403 for
+  everybody who is not logged in, while every signed-in check reports success.
+
+$ ... --enable
+    PASS  PUT /admin/flags/masonry_home_v2 state=enabled rolloutPct=100
+    PASS  masonry_home_v2 reads back as enabled - on for everyone, signed in or not
+
+  $ curl <anonymous> /feed/masonry?limit=50   ->  12 items
+
+  Before: `403 {"reason":"flag"}`. That is the step PDD §19 step 1 does not name
+  and a rollout is not finished without.
+
+
+6. The dashboards
+-----------------
+
+`docs/ops/evidence/dashboards-after-rollout.txt` — every panel of all seven
+dashboards read out of Grafana through its API and its expression run against
+Prometheus, with the Grafana variables interpolated.
+
+The interpolation is the point: the first version of that script queried the raw
+`expr`, every query 400'd, and it reported "0 series" for 40 of 44 panels — a
+check that could not observe success, which is P40's lesson in a new place.
+
+The rollout is visible on the API dashboard:
+
+    1 series   Denials by reason
+    2 series   Most-denied feature keys
+
+    sum by (feature_key, reason, decision) (increase(...[10m])):
+      deny/flag    event.create.date     47.2
+      allow/none   event.create.meetup   45.1
+      deny/flag    gift.send             45.1
+
+That is PDD §19 step 1 exactly: the Phase 1 capability allowed, the two
+flagged-off ones denied by FLAG rather than by an empty matrix.
+
+Two readings that needed explaining rather than reporting — the 30-day
+availability panel on a nine-hour-old cluster, and the Queues dashboard's `> 0`
+filter over genuinely empty queues — are written out in that file.
+
+NO GRAFANA SCREENSHOTS. The image-renderer plugin is not installed, so a capture
+needs a browser session, and signing in means typing a password into a form,
+which I do not do. The panel-by-panel reading above is the evidence instead, and
+it is more useful: a screenshot shows a chart, this shows whether the expression
+selects anything.
+
+
+7. Playwright against staging — the first time these have ever run
+-------------------------------------------------------------------
+
+$ infra/release/local/e2e-against-staging.sh
+
+The API is the deployed one, through a port-forward, at v0.1.0 with P41a's seed.
+The web tier is served locally from `.next/standalone` — the same artefact
+`web.Dockerfile` runs — because `next build` inlines `NEXT_PUBLIC_*` and a
+browser on a port-forwarded pod would have every mutation refused as
+cross-origin.
+
+FIRST RUN:   web 176 passed / 2 skipped · business 38 passed / 4 failed ·
+             admin 62 passed / 6 failed
+FINAL RUN:   web 176 passed / 2 skipped · business 42 passed · admin 68 passed
+
+Every one of the ten failures was real:
+
+  i.   `venue.book` gated a route no business account could ever pass.
+       `EntitlementMatrixService` resolves plans by `userType`, a plan carries one
+       audience, and the key was `['consumer', 'organizer']` while
+       `@Requires('venue.book')` gates `PUT /businesses/:businessId/venue` — a
+       BUSINESS marking its own listing. `can()` denied with reason `plan`
+       whatever an administrator put in the matrix. Live since P33; the dashboard
+       said only "You do not have access to this capability". A static sweep now
+       fails any business-scoped route gated by a key no business plan can carry.
+
+  ii.  P41a's single `category_feature_eligibility` row revoked venue capability
+       from every other category. `evaluateCategoryEligibility` returns ELIGIBLE
+       when a key has NO rules, and its third documented semantic is that any
+       `true` rule turns the key into an allow-list. The row granted nothing. The
+       seed writes no eligibility rows now, and a test pins the semantics.
+
+       This one also hid behind a cache: the rules are cached in Redis and
+       deleting the row in `psql` changed nothing until the key was dropped.
+
+  iii. The admin entitlements specs asserted an ambient precondition. They
+       assumed `entitlements` was empty — true of a migrated database, false of
+       an environment P41a seeded. `isolateFeatureKey`/`restoreFeatureKey` make
+       the spec own its precondition.
+
+  iv.  The claim-to-masonry spec busted the feed-order cache ONCE, before a poll
+       five times shorter than the cache's own TTL (`feed.order_cache_seconds`,
+       300). Anything that repopulated the key first won the race, and the poll
+       then spent sixty seconds reading a five-minute-old ordering — failing with
+       the seeded catalogue in the received array and nothing to say why, on
+       whichever browser project happened to run second. It busts on every
+       attempt now.
+
+       Found via a fifth defect, in this task's own runner: the fixtures' cache
+       busters `return` silently when `REDIS_URL` is unset, and
+       `e2e-against-staging.sh` exported only `DATABASE_URL`. It is a hard
+       failure now rather than a silent degradation.
+
+Also found, in the web server's own output during the passing run:
+`MISSING_MESSAGE: messages.thread.someone (en)` — `message-thread.tsx` scoped to
+`messages.thread` and asked for `someone`, which lives at `messages.someone`.
+next-intl renders the key rather than throwing, so an unknown sender appeared as
+a person called "messages.thread.someone" and no test failed.
+
+
+8. Gates
+--------
+
+$ pnpm outdated             unchanged since P41a: the React Native / Expo group
+$ pnpm lint                 Tasks: 10 successful, 10 total
+$ pnpm typecheck            Tasks: 13 successful, 13 total
+$ pnpm test                 api 264 files / 4957 passed, 1 skipped ·
+                            contracts 45 / 1039 · web 16 / 203 · admin 13 / 210 ·
+                            business 6 / 148 · ui 13 / 278 · config 3 / 67
+$ pnpm format:check         All matched files use Prettier code style!
+$ shellcheck (49 scripts)   exit 0
+$ infra/helm/jeiger/verify.sh
+                            lint OK - staging and prod snapshots match

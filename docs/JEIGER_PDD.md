@@ -465,6 +465,17 @@ Slack, `ticket` to Slack only.
    independent ways — `JEIGER_ENV` with no override, `STAGING_SEED_ALLOW`, and a Helm `fail` that will not
    render the hook for a `prod` release — because it creates thirty-four accounts whose passwords are
    derivable from one secret. ADR-048.*
+
+   *P41b cut `v0.1.0` and released all eight deployables to staging through
+   `infra/release/deploy.sh`, then drove the rollout with
+   `infra/release/flag-rollout.sh --to 10`, `--to 100` and — the step this
+   sentence does not name — `--enable`. **A rollout at 100% is not the same as
+   `enabled`:** `evaluateFlag` resolves a `rollout` as
+   `userId !== undefined && isInRollout(...)`, so an anonymous caller is refused
+   at every percentage, and the masonry feed is the landing page for signed-out
+   visitors. Taken literally, step 1 finishes with the home page returning 403 to
+   everybody not logged in while every signed-in check reports success. PRD §12
+   question 215.*
 2. Enable Meetup Events and cost sharing for a pilot region; monitor funnel dashboard.
 3. Enable Date Events and RPS for verified users in pilot cities; legal sign-off on virtual goods before coins go live.
 4. Expand streams in `fee_schedule` without deploys as partners and regions onboard.

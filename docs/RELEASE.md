@@ -16,6 +16,10 @@ different person.
 
 ---
 
+**Doing a release right now?** [`docs/ops/CHECKLIST-release.md`](ops/CHECKLIST-release.md)
+is the list to tick; this document is why it says what it says. If something is
+already on fire, [`docs/ops/RUNBOOK-incident.md`](ops/RUNBOOK-incident.md).
+
 ## The pipeline
 
 `.github/workflows/deploy.yml`, on any `v*` tag:
@@ -296,6 +300,27 @@ gh secret set DEPLOY_WEBHOOK_URL --body 'https://hooks.…'
 Any receiver that accepts a JSON `POST` with a `text` field. Without it the
 pipeline writes the same summary to the run and succeeds — a webhook that is
 down must not fail a release that worked.
+
+---
+
+## Finishing a rollout
+
+A release that ships a flagged capability is not finished when it deploys. PDD
+§19 step 1 walks `masonry_home_v2` "10% → 100%", and there is a third step that
+sentence does not name:
+
+```sh
+infra/release/flag-rollout.sh --environment staging --flag <key> --to 10
+infra/release/flag-rollout.sh --environment staging --flag <key> --to 100
+infra/release/flag-rollout.sh --environment staging --flag <key> --enable
+```
+
+**`rollout 100` is not `enabled`.** `evaluateFlag` resolves a rollout as
+`userId !== undefined && isInRollout(...)`, so an anonymous caller is refused at
+every percentage — and for a flag over a signed-out landing page that means the
+page is a 403 for every visitor who is not logged in, while every signed-in check
+reports the rollout complete. The script warns at `--to 100`; PRD §12 question
+215 has the detail.
 
 ---
 
