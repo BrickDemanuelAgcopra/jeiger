@@ -55,7 +55,7 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 
 ## Part C — Phase 2: Groups, Unified Event Engine & Cost Sharing
 
-- [ ] TASK-042 · PRD GRP-1..3 · Feature map §10 · PDD §4 group · `group` module — groups, approval, privacy, membership, roles (GRP-1, GRP-2, GRP-3) · tests: approval state machine; private group excluded from index; role permission matrix enforcement; question limit.
+- [x] TASK-042 · PRD GRP-1..3 · Feature map §10 · PDD §4 group · `group` module — groups, approval, privacy, membership, roles (GRP-1, GRP-2, GRP-3) · tests: approval state machine; private group excluded from index; role permission matrix enforcement; question limit.
 - [ ] TASK-043 · PRD EVT-1/2/3/5/6 · PDD §5.2 `events`, `event_themes`, `event_participants`, §7 step 5 · Feature map §11 · `event` module core — types, create/edit, themes, participants, drafts, calendar lists (EVT-1, EVT-2, EVT-3, EVT-5, EVT-6) · tests: type gating via flags/entitlements; theme max; participant cap and anti-spam; draft from product carries theme; index update.
 - [ ] TASK-044 · BIZ-5, BIZ-6, EVT-4, RST-4, INB-1 · Venue binding, venue bookings, business inbox routing (EVT-4, RST-4, INB-1 routing) · tests: booking created at correct trigger per config; capacity block prevents overlapping accept; inbox thread visible to business Manager, not Billing Only.
 - [ ] TASK-045 · EVT-7 · `costshare` — schemes, apportionment engine, estimated cost, event & participant state machines (CS-1, CS-2, CS-3, CS-7, EVT-7) · property tests pass; every state transition tested (allowed and forbidden); estimated-cost test with override.
