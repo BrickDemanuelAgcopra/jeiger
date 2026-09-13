@@ -25,6 +25,26 @@ export class CreateEventDraftDto {
   })
   @IsIn([...EVENT_DRAFT_TYPES])
   type!: EventDraftType;
+
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description:
+      'P43. A venue chosen instead of the product’s business (“Create Event here”). Must be a ' +
+      'bookable venue; refused with 400 otherwise.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  venueBusinessId?: string;
+
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description: 'Reserved for P69’s Suggest a Date. Refused with 400 until then.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  matchId?: string;
 }
 
 export class EventDraftParamDto {

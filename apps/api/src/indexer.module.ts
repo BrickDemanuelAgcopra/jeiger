@@ -68,6 +68,7 @@ import { ConfigModule } from './modules/config/config.module.js';
 import { ContentModule } from './modules/content/content.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
+import { EventModule } from './modules/event/event.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
@@ -105,6 +106,11 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * run would be a dependency expressing nothing.
      */
     GroupModule,
+    /*
+     * P43. Here for `EventSearchContributor`, for the reason `GroupModule` is:
+     * a module absent from this root is rows that are never indexed.
+     */
+    EventModule,
     // Last, because everything above registers into the registry it owns.
     SearchModule.forRoot({ indexer: true }),
   ],

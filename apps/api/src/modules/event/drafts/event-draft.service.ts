@@ -59,12 +59,18 @@ import type { EventDraftRow } from '../entities/event-draft.entity.js';
 /** A refusal the caller can act on. Mapped to a 404 by the controller. */
 export class EventDraftRejectedError extends Error {
   constructor(
-    readonly reason: 'not_found',
+    readonly reason: 'not_found' | 'not_supported' | 'venue_ineligible',
     message: string,
   ) {
     super(message);
     this.name = 'EventDraftRejectedError';
   }
+}
+
+/** What `POST /events/drafts` may add beside the product and the type (P43). */
+export interface DraftOptions {
+  readonly venueBusinessId?: string | undefined;
+  readonly matchId?: string | undefined;
 }
 
 /** PostgreSQL's unique-violation code. */
@@ -89,15 +95,49 @@ export class EventDraftService {
     userId: string,
     fromProductId: string,
     type: EventDraftType,
+    options: DraftOptions = {},
   ): Promise<EventDraft> {
+    /*
+     * P43. `matchId` is reserved for P69's *Suggest a Date* (`DATE-6`): the
+     * schema accepts it so the wire contract does not move when P69 lands, and
+     * the service refuses it until a match can actually be checked. Silently
+     * dropping it would let a client believe a date was tied to a match.
+     */
+    if (options.matchId !== undefined) {
+      throw new EventDraftRejectedError(
+        'not_supported',
+        'Suggesting a date from a match is not available yet.',
+      );
+    }
+
     const product = await this.readProduct(fromProductId);
 
-    const existing = await this.store.findOpen(userId, fromProductId, type);
-    if (existing !== undefined) return toEventDraft(existing);
+    /*
+     * P43. A preselected venue (*Create Event here* from a business page) is
+     * checked exactly as the derived one is. A caller may *choose* a venue; it
+     * may not assert that a listing is bookable, which is `VenueService`'s
+     * answer to give. Booking it is P44's.
+     */
+    const preselected = options.venueBusinessId;
+    if (preselected !== undefined && !(await this.venues.isEligibleVenue(preselected))) {
+      throw new EventDraftRejectedError(
+        'venue_ineligible',
+        'That business is not a bookable venue.',
+      );
+    }
 
-    const venueBusinessId = (await this.venues.isEligibleVenue(product.businessId))
-      ? product.businessId
-      : null;
+    const existing = await this.store.findOpen(userId, fromProductId, type);
+    if (existing !== undefined) {
+      if (preselected !== undefined && existing.venueBusinessId !== preselected) {
+        await this.store.setVenue(existing.id, preselected);
+        return toEventDraft({ ...existing, venueBusinessId: preselected } as EventDraftRow);
+      }
+      return toEventDraft(existing);
+    }
+
+    const venueBusinessId =
+      preselected ??
+      ((await this.venues.isEligibleVenue(product.businessId)) ? product.businessId : null);
 
     try {
       return toEventDraft(
@@ -149,6 +189,20 @@ export class EventDraftService {
       throw new EventDraftRejectedError('not_found', 'No such draft.');
     }
     await this.store.remove(draftId);
+  }
+
+  /**
+   * P43. A draft this person may convert into an event, as the row.
+   *
+   * Somebody else's draft and a converted one are both a 404: the first is a
+   * private scratchpad, and the second has already become the event it was for.
+   */
+  async openForConversion(userId: string, draftId: string): Promise<EventDraftRow> {
+    const row = await this.store.findById(draftId);
+    if (row === undefined || row.createdBy !== userId || row.convertedEventId !== null) {
+      throw new EventDraftRejectedError('not_found', 'No such draft.');
+    }
+    return row;
   }
 
   /** Every open draft of one account, newest first — `AUTH-6`'s export reads it too. */

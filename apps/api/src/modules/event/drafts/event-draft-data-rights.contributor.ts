@@ -1,35 +1,43 @@
 /**
- * What `event_drafts` erases and exports for one person (`AUTH-6`).
+ * What `modules/event` erases and exports for one person (`AUTH-6`).
  *
- * A draft is unambiguously personal: `created_by` is an account, and the row
- * says which product that account was thinking of running an event from, and
- * when. That is intent, recorded — closer to `product_action_log` than to a
- * business listing — so erasure **deletes** rather than releases, and there is
- * nothing to put under `retained`.
+ * Opened by P23 for `event_drafts` and widened by P43 to the whole aggregate. It
+ * keeps its file and class name because `api-worker.module.ts` and the tests
+ * reach it by them; it registers once, under `event`.
  *
- * ## Converted drafts go too
+ * ## Four tables, three honest answers
  *
- * `deleteForUser` does not spare a row whose `converted_event_id` is stamped.
- * The provenance a converted draft carries — which card an event came from —
- * is duplicated on the event itself (`events.created_from_product_id`, PDD
- * §5.2), so removing the draft loses nothing the platform needs and removes a
- * row that names a person. P43 erases the *event* side when it builds it; this
- * contributor has no opinion about events because this prompt creates none.
+ * - **`event_drafts` are deleted.** A draft is intent, recorded: which product a
+ *   named person was thinking of running an event from. Converted drafts too —
+ *   the provenance they carry is duplicated on `events.created_from_product_id`.
+ * - **`event_participants` and `event_hosts` naming the person are deleted.** A
+ *   participant row is somebody's name and contact on somebody else's list; a
+ *   host row is a person's name on a page. Neither is the event's to keep.
+ * - **Events the person organized are released, not deleted** — the P42 posture
+ *   for groups, for the same reason: other people are on the list. Each one's
+ *   `organizer_user_id` and `created_by` are nulled; a **draft** is deleted (it
+ *   was only ever the organizer's); a **published event that has not ended** is
+ *   cancelled with a fixed reason, because an event with no organizer nobody can
+ *   run is an event people would turn up to. Ended, cancelled and archived events
+ *   stay as the record they are. Released rows are reported under `retained`.
  *
  * ## Why this module has to be in `api-worker.module.ts`
  *
- * CLAUDE.md states the failure exactly: "a module absent from
- * `api-worker.module.ts` is a module whose rows survive an erasure, silently".
- * `DataRightsRegistry` is built from whatever the *process* instantiated, and
- * the erasure job runs in `api-worker` — so `EventModule` is imported there as
- * well as in `AppModule`, and `test/infra/data-rights.test.ts`'s coverage sweep
- * is what would notice if it stopped being.
+ * CLAUDE.md: "a module absent from `api-worker.module.ts` is a module whose rows
+ * survive an erasure, silently".
  */
 
+/* oxlint-disable no-await-in-loop -- the erasure loops run inside one transaction
+   manager, which is one connection; issuing its statements concurrently would
+   interleave them on it. They are also small: one person's own events. */
+
 import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 
 import { DataRightsRegistry } from '../../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../../infra/data-rights/data-rights.types.js';
+import { EventStore } from '../event.store.js';
 import { EventDraftStore } from './event-draft.store.js';
 
 /** One pre-filled draft, as an export renders it. */
@@ -43,15 +51,42 @@ export interface EventDraftExport {
   readonly convertedEventId: string | null;
 }
 
+/** One event the person organized, as an export renders it. */
+export interface OrganizedEventExport {
+  readonly id: string;
+  readonly type: string;
+  readonly status: string;
+  readonly title: string | null;
+  readonly startsAt: string | null;
+  readonly createdAt: string;
+}
+
+/** One place the person is on somebody's participant list. */
+export interface ParticipationExport {
+  readonly eventId: string;
+  readonly name: string;
+  readonly status: string;
+  readonly createdAt: string;
+}
+
 export interface EventExportSection {
   readonly eventDrafts: EventDraftExport[];
+  readonly organizedEvents: OrganizedEventExport[];
+  readonly participations: ParticipationExport[];
 }
+
+/** What an erased organizer's upcoming event is cancelled with. Shown to attendees. */
+export const ERASURE_CANCEL_REASON = 'The organizer’s account was closed.';
+
+const MS_PER_MINUTE = 60_000;
 
 @Injectable()
 export class EventDraftDataRightsContributor implements OnModuleInit {
   constructor(
     private readonly store: EventDraftStore,
     private readonly registry: DataRightsRegistry,
+    private readonly events: EventStore,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
   onModuleInit(): void {
@@ -62,16 +97,70 @@ export class EventDraftDataRightsContributor implements OnModuleInit {
     });
   }
 
-  /** Idempotent by construction: a second run deletes nothing and reports zero. */
+  /** Idempotent by construction: a second run finds nothing left and reports zero. */
   private async erase(userId: string): Promise<ErasureOutcome> {
-    return { removed: { event_drafts: await this.store.deleteForUser(userId) } };
+    return this.dataSource.transaction(async (manager) => {
+      const drafts = await this.store.deleteForUser(userId, manager);
+      const participations = await this.events.deleteParticipationsFor(userId, manager);
+      const hostings = await this.events.deleteHostingsFor(userId, manager);
+
+      const organized = await this.events.organizedBy(userId, manager);
+      const now = Date.now();
+      let deletedDrafts = 0;
+      let released = 0;
+
+      for (const event of organized) {
+        if (event.status === 'draft') {
+          await this.events.delete(event.id, manager);
+          deletedDrafts += 1;
+          continue;
+        }
+
+        const upcoming =
+          event.status === 'published' &&
+          event.startsAt !== null &&
+          event.startsAt.getTime() + (event.durationMin ?? 0) * MS_PER_MINUTE >= now;
+
+        await this.events.update(
+          event.id,
+          {
+            organizerUserId: null,
+            createdBy: null,
+            ...(upcoming
+              ? {
+                  status: 'cancelled',
+                  cancelledAt: new Date(now),
+                  cancelledBy: null,
+                  cancelReason: ERASURE_CANCEL_REASON,
+                }
+              : {}),
+          },
+          manager,
+        );
+        released += 1;
+      }
+
+      return {
+        removed: {
+          event_drafts: drafts,
+          event_participants: participations,
+          event_hosts: hostings,
+          events: deletedDrafts,
+        },
+        retained: { events: released },
+      };
+    });
   }
 
   private async exportFor(userId: string): Promise<EventExportSection> {
-    const rows = await this.store.allForUser(userId);
+    const [drafts, organized, participations] = await Promise.all([
+      this.store.allForUser(userId),
+      this.events.organizedBy(userId),
+      this.events.participationsOf(userId),
+    ]);
 
     return {
-      eventDrafts: rows.map((row) => ({
+      eventDrafts: drafts.map((row) => ({
         id: row.id,
         type: row.type,
         fromProductId: row.fromProductId,
@@ -79,6 +168,23 @@ export class EventDraftDataRightsContributor implements OnModuleInit {
         venueBusinessId: row.venueBusinessId,
         createdAt: row.createdAt.toISOString(),
         convertedEventId: row.convertedEventId,
+      })),
+      organizedEvents: organized.map((row) => ({
+        id: row.id,
+        type: row.type,
+        status: row.status,
+        title: row.title,
+        startsAt: row.startsAt?.toISOString() ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      // Name and status only. The person's own contact is not exported back from
+      // somebody else's list: they already have it, and the organizer's copy is
+      // the organizer's record.
+      participations: participations.map((row) => ({
+        eventId: row.eventId,
+        name: row.name,
+        status: row.status,
+        createdAt: row.createdAt.toISOString(),
       })),
     };
   }

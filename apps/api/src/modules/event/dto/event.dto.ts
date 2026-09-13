@@ -1,0 +1,345 @@
+/**
+ * The event aggregate at the boundary (`EVT-1`, `EVT-3`, `EVT-5`, `EVT-6`).
+ *
+ * `class-validator` here and `@jeiger/contracts` in the service, the split every
+ * module makes. **The lengths on these decorators are memory ceilings, not the
+ * limits**: `@Length(1, 500)` on a title stops an abuse, and
+ * `event.title_max_length` (120 by default, an administrator's to lower) is the
+ * policy the service applies — the arrangement `group.dto.ts` records.
+ *
+ * **Nothing here decides a capability.** `type` picks which key
+ * `@Requires` resolves; whether the caller holds it is the guard's answer.
+ */
+
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUrl,
+  IsUUID,
+  Length,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import {
+  EVENT_CALENDAR_LISTS,
+  EVENT_FORMATS,
+  EVENT_HOST_ROLES,
+  EVENT_TYPES,
+  type EventCalendarList,
+  type EventFormat,
+  type EventHostRole,
+  type EventType,
+} from '@jeiger/contracts';
+
+const TEXT_MAX = 500;
+const BODY_MAX = 100_000;
+const LIST_MAX = 100;
+
+export class EventHostDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Required for a host; optional for a speaker.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  userId?: string;
+
+  @ApiProperty()
+  @IsString()
+  @Length(1, 120)
+  name!: string;
+
+  @ApiProperty({ enum: EVENT_HOST_ROLES })
+  @IsIn(EVENT_HOST_ROLES)
+  role!: EventHostRole;
+}
+
+/** The fields create and edit share. */
+class EventFieldsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Length(1, TEXT_MAX)
+  title?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  startsAt?: string;
+
+  @ApiPropertyOptional({ minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(525_600)
+  durationMin?: number;
+
+  @ApiPropertyOptional({ description: 'IANA time zone, e.g. Europe/Berlin.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  timezone?: string;
+
+  @ApiPropertyOptional({
+    enum: EVENT_FORMATS,
+    description: 'online needs `event.online`, hybrid `event.hybrid` — checked in the service.',
+  })
+  @IsOptional()
+  @IsIn(EVENT_FORMATS)
+  format?: EventFormat;
+
+  @ApiPropertyOptional({ description: 'A paid event needs `event.ticketing`.' })
+  @IsOptional()
+  @IsBoolean()
+  isPaid?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'ISO-4217. Taken from the draft or the location when omitted.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(3, 3)
+  currency?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'EVT-5. At most `event.max_theme_products`, each a live product.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIST_MAX)
+  @IsUUID('4', { each: true })
+  themeProductIds?: string[];
+
+  @ApiPropertyOptional({ type: [String], description: 'At most `taxonomy.max_topics_per_event`.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIST_MAX)
+  @IsUUID('4', { each: true })
+  topicIds?: string[];
+
+  @ApiPropertyOptional({ type: [EventHostDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIST_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => EventHostDto)
+  hosts?: EventHostDto[];
+}
+
+export class CreateEventDto extends EventFieldsDto {
+  @ApiProperty({
+    enum: EVENT_TYPES,
+    description: 'The kind. Resolves `event.create.<type>` for the route’s `@Requires`.',
+  })
+  @IsIn(EVENT_TYPES)
+  type!: EventType;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Convert a product-card draft: themes, venue and currency come from it.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  draftId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'EVT-2. Omitted for a standalone event.' })
+  @IsOptional()
+  @IsUUID('4')
+  groupId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Length(0, BODY_MAX)
+  description?: string;
+
+  @ApiPropertyOptional({ description: 'Stored now; hidden until RSVP by P49.' })
+  @IsOptional()
+  @IsUrl({ require_protocol: true })
+  @Length(1, 2_000)
+  onlineUrl?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'EVT-4. Must be a bookable venue.' })
+  @IsOptional()
+  @IsUUID('4')
+  venueBusinessId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  locationId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Length(1, TEXT_MAX)
+  address?: string;
+
+  @ApiPropertyOptional({ description: 'Feature map §11’s “how to find us”.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 4_000)
+  directions?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  coverMediaId?: string;
+}
+
+/** An edit. Not the kind, the group or the status — each has its own reason. */
+export class UpdateEventDto extends EventFieldsDto {
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, BODY_MAX)
+  description?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsUrl({ require_protocol: true })
+  @Length(1, 2_000)
+  onlineUrl?: string | null;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  venueBusinessId?: string | null;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  locationId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(1, TEXT_MAX)
+  address?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(1, 4_000)
+  directions?: string | null;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string | null;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  coverMediaId?: string | null;
+}
+
+export class EventParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  eventId!: string;
+}
+
+export class ParticipantParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  eventId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  participantId!: string;
+}
+
+export class PublishEventDto {
+  @ApiPropertyOptional({
+    description:
+      'Feature map §11’s “publish announcement”: tell the group’s members. Ignored standalone.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  announce?: boolean;
+}
+
+export class CancelEventDto {
+  @ApiProperty({ description: 'Shown to everyone who held a place.' })
+  @IsString()
+  @Length(1, 2_000)
+  reason!: string;
+}
+
+export class CopyEventDto {
+  @ApiProperty({
+    enum: EVENT_TYPES,
+    description: 'Must equal the source’s kind; resolves `event.create.<type>` for the copier.',
+  })
+  @IsIn(EVENT_TYPES)
+  type!: EventType;
+}
+
+export class AddParticipantDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  userId?: string;
+
+  @ApiProperty()
+  @IsString()
+  @Length(1, 120)
+  name!: string;
+
+  @ApiPropertyOptional({ description: 'Encrypted at rest; never logged or audited.' })
+  @IsOptional()
+  @IsString()
+  @Length(3, 254)
+  email?: string;
+
+  @ApiPropertyOptional({ description: 'E.164. Encrypted at rest; never logged or audited.' })
+  @IsOptional()
+  @IsString()
+  @Length(4, 32)
+  phone?: string;
+}
+
+export class AiDraftEventDto {
+  @ApiProperty({ description: 'What the organizer wants. Structured by P84.' })
+  @IsString()
+  @Length(1, 2_000)
+  prompt!: string;
+}
+
+export class CalendarQueryDto {
+  @ApiProperty({ enum: EVENT_CALENDAR_LISTS })
+  @IsIn(EVENT_CALENDAR_LISTS)
+  list!: EventCalendarList;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 25 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0, default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}

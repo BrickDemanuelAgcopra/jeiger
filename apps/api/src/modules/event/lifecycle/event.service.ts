@@ -1,0 +1,984 @@
+/**
+ * The event aggregate: create, edit, publish, cancel, archive, restore, delete
+ * and copy (`EVT-1`, `EVT-2`, `EVT-3`, `EVT-5`; PDD §7 step 5).
+ *
+ * ## Seven rules, each here because more than one route depends on it
+ *
+ * **1. The kind is gated at the route, everything else here.** `POST /events`
+ * carries `@Requires({ anyOf, select })` on `event.create.<type>`. The format and
+ * the price are asked of `EventCapabilities` in the service, because a route
+ * gates on one key (ADR-051). An **official community event** also needs
+ * `permission.community.manage`: §11 calls it official, and `rbac.ts` forbids
+ * role-gating a key a non-business plan can carry, so the rule lives here as an
+ * ordinary permission check rather than as a `gates` entry.
+ *
+ * **2. A kind never changes.** It is what the event was created under, and an
+ * edit that turned a `standard` event into a `fundraising` one would be a
+ * capability acquired without the gate that sells it. Copy an event to change it.
+ *
+ * **3. A draft may be incomplete; a published event may not.** Title, start,
+ * duration and time zone are required at publish — here, and by
+ * `events_published_complete_check` in the database. Scheduling limits
+ * (`event.min_lead_minutes`, `event.max_advance_days`,
+ * `event.max_duration_minutes`) are checked wherever a start is written, and the
+ * lead time again at publish, because a draft saved last week for tomorrow may
+ * be for yesterday by the time it is published.
+ *
+ * **4. The monthly quota is spent on publish, not create.** The publish route
+ * carries `@Requires('events.per_month')`, so the guard consumes it and
+ * `EntitlementInterceptor` hands it back if anything here throws. A draft is
+ * somebody's unfinished form; a plan selling ten events a month is selling ten
+ * events people can see (PRD §12 q224).
+ *
+ * **5. A draft is deleted; everything else is cancelled.** PDD §8.1 writes
+ * "delete ▶ (removed)" from `Draft` only. A published event was announced to
+ * people, so it is cancelled with a reason, and cancelling is refused once the
+ * event is within `event.cancel_cutoff_minutes` of its start — or has started,
+ * which is not configurable.
+ *
+ * **6. Converting a draft is one transaction.** The event, its themes and the
+ * draft's `converted_event_id` commit together, and the draft stamp is
+ * conditional on the draft still being open, so a double submit makes one
+ * event (P23's handover).
+ *
+ * **7. Every live change publishes.** `event.published` on publish,
+ * `event.cancelled` on cancel, `event.updated` for everything after — including
+ * archive and restore, which the indexer has to see.
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
+import {
+  canTransitionEventStatus,
+  STANDALONE_ONLY_EVENT_TYPES,
+  type ConfigContext,
+  type EventFormat,
+  type EventHostWrite,
+  type EventStatus,
+  type EventType,
+} from '@jeiger/contracts';
+
+import { ProductRejectedError, ProductService } from '../../business/products/product.service.js';
+import { VenueService } from '../../business/venue/venue.service.js';
+import { AuditService } from '../../config/audit.service.js';
+import { ConfigStore } from '../../config/config-store.service.js';
+import { RbacService } from '../../config/rbac/rbac.service.js';
+import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
+import { LocationService } from '../../geo/locations/location.service.js';
+import { GROUP_EVENTS, type GroupEventsPort } from '../../group/group-events.port.js';
+import { NotificationsService } from '../../notification/notifications.service.js';
+import { TopicService } from '../../taxonomy/topics/topic.service.js';
+import { EventAccess } from '../access/event-access.service.js';
+import { EventDraftService } from '../drafts/event-draft.service.js';
+import { EventDraftStore } from '../drafts/event-draft.store.js';
+import type { EventRow } from '../entities/event.entity.js';
+import { EventRejectedError } from '../event-errors.js';
+import { EVENT_AUDIT_ACTIONS, EVENT_ENTITY_TYPES } from '../event.constants.js';
+import { EventEvents, type EventChangeKind } from '../event.events.js';
+import { EventStore } from '../event.store.js';
+import { EventCapabilities } from '../gating/event-capabilities.service.js';
+
+/** What the create form sends. Everything but the kind may be filled in later. */
+export interface CreateEventInput {
+  readonly type: EventType;
+  readonly draftId?: string | undefined;
+  readonly groupId?: string | undefined;
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
+  readonly startsAt?: string | undefined;
+  readonly durationMin?: number | undefined;
+  readonly timezone?: string | undefined;
+  readonly format?: EventFormat | undefined;
+  readonly isPaid?: boolean | undefined;
+  readonly onlineUrl?: string | undefined;
+  readonly venueBusinessId?: string | undefined;
+  readonly locationId?: string | undefined;
+  readonly address?: string | undefined;
+  readonly directions?: string | undefined;
+  readonly categoryId?: string | undefined;
+  readonly coverMediaId?: string | undefined;
+  readonly currency?: string | undefined;
+  readonly themeProductIds?: readonly string[] | undefined;
+  readonly topicIds?: readonly string[] | undefined;
+  readonly hosts?: readonly EventHostWrite[] | undefined;
+}
+
+/** What an edit may change. Not the kind (rule 2), not the group, not the status. */
+export type UpdateEventInput = Partial<
+  Omit<
+    CreateEventInput,
+    | 'type'
+    | 'draftId'
+    | 'groupId'
+    | 'description'
+    | 'onlineUrl'
+    | 'address'
+    | 'directions'
+    | 'venueBusinessId'
+    | 'locationId'
+    | 'categoryId'
+    | 'coverMediaId'
+  >
+> & {
+  readonly description?: string | null | undefined;
+  readonly onlineUrl?: string | null | undefined;
+  readonly address?: string | null | undefined;
+  readonly directions?: string | null | undefined;
+  readonly venueBusinessId?: string | null | undefined;
+  readonly locationId?: string | null | undefined;
+  readonly categoryId?: string | null | undefined;
+  readonly coverMediaId?: string | null | undefined;
+};
+
+/** The acting account, as the service needs it. */
+export interface EventActor {
+  readonly userId: string;
+  readonly entitlement: EntitlementContext;
+}
+
+/** The platform default when neither a draft, the form nor a location names a currency. */
+const FALLBACK_CURRENCY = 'USD';
+
+const MS_PER_MINUTE = 60_000;
+const MS_PER_DAY = 86_400_000;
+
+/** How many recipients one announcement trigger carries. The engine enqueues per trigger. */
+const ANNOUNCE_BATCH = 500;
+
+/** The permission that makes a community event official (rule 1). */
+const COMMUNITY_PERMISSION = 'permission.community.manage';
+
+/** The group permission to publish an event in a group (`EVT-2`). */
+const GROUP_CREATE_PERMISSION = 'permission.event.create';
+
+/** The group permission a host must hold at a group event. */
+const GROUP_HOST_PERMISSION = 'permission.event.host';
+
+@Injectable()
+export class EventService {
+  private readonly logger = new Logger(EventService.name);
+
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly store: EventStore,
+    private readonly access: EventAccess,
+    private readonly capabilities: EventCapabilities,
+    private readonly config: ConfigStore,
+    private readonly rbac: RbacService,
+    private readonly audit: AuditService,
+    private readonly events: EventEvents,
+    private readonly drafts: EventDraftService,
+    private readonly draftStore: EventDraftStore,
+    private readonly products: ProductService,
+    private readonly venues: VenueService,
+    private readonly topics: TopicService,
+    private readonly locations: LocationService,
+    private readonly notifications: NotificationsService,
+    @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
+  ) {}
+
+  /*
+   * ------------------------------------------------------------------- create
+   */
+
+  async create(actor: EventActor, input: CreateEventInput): Promise<EventRow> {
+    const draft =
+      input.draftId === undefined
+        ? undefined
+        : await this.drafts.openForConversion(actor.userId, input.draftId);
+
+    if (draft !== undefined) {
+      if (draft.type !== input.type) {
+        throw new EventRejectedError(
+          'invalid',
+          `This draft is for a ${draft.type} event, not a ${input.type} one.`,
+        );
+      }
+      // `EVT-2`: "standalone (required for Date Events and product-card events)".
+      if (input.groupId !== undefined) {
+        throw new EventRejectedError('invalid', 'An event made from a product card is standalone.');
+      }
+    }
+
+    if (STANDALONE_ONLY_EVENT_TYPES.includes(input.type) && input.groupId !== undefined) {
+      throw new EventRejectedError('invalid', `A ${input.type} event cannot belong to a group.`);
+    }
+
+    if (input.type === 'community' && !(await this.rbac.can(actor.userId, COMMUNITY_PERMISSION))) {
+      throw new EventRejectedError(
+        'not_permitted',
+        'An official community event is created by the community team.',
+      );
+    }
+
+    if (input.groupId !== undefined) await this.assertGroupPublishable(actor.userId, input.groupId);
+
+    const format = input.format ?? 'in_person';
+    const isPaid = input.isPaid ?? false;
+    await this.capabilities.assertAttributes(actor.entitlement, { format, isPaid });
+
+    const context = await this.configContext(input.locationId ?? null);
+    await this.assertText({ title: input.title, description: input.description }, context);
+    const startsAt = parseStart(input.startsAt);
+    await this.assertSchedule(startsAt, input.durationMin ?? null, input.timezone ?? null, context);
+
+    const venueBusinessId = input.venueBusinessId ?? draft?.venueBusinessId ?? null;
+    if (input.venueBusinessId !== undefined) await this.assertVenue(input.venueBusinessId);
+
+    const themeProductIds = input.themeProductIds ?? draft?.themeProductIds ?? [];
+    await this.assertThemes(themeProductIds, context);
+
+    const hosts = input.hosts ?? [];
+    await this.assertHosts(hosts, input.groupId ?? null, context);
+
+    const currency =
+      input.currency ?? draft?.currency ?? (await this.currencyFor(input.locationId ?? null));
+
+    const created = await this.dataSource.transaction(async (manager) => {
+      const row = await this.store.insert(
+        {
+          type: input.type,
+          status: 'draft',
+          state: 'Draft',
+          groupId: input.groupId ?? null,
+          organizerUserId: actor.userId,
+          title: input.title ?? null,
+          description: input.description ?? null,
+          startsAt,
+          durationMin: input.durationMin ?? null,
+          timezone: input.timezone ?? null,
+          format,
+          isPaid,
+          onlineUrl: input.onlineUrl ?? null,
+          venueBusinessId,
+          locationId: input.locationId ?? null,
+          address: input.address ?? null,
+          directions: input.directions ?? null,
+          categoryId: input.categoryId ?? draft?.categoryId ?? null,
+          coverMediaId: input.coverMediaId ?? null,
+          currency,
+          createdFromProductId: draft?.fromProductId ?? null,
+          createdFromDraftId: draft?.id ?? null,
+          createdBy: actor.userId,
+        },
+        manager,
+      );
+
+      await this.store.replaceThemes(row.id, themeProductIds, manager);
+      await this.store.replaceHosts(row.id, hosts.map(toNewHost), manager);
+
+      if (
+        draft !== undefined &&
+        !(await this.draftStore.markConverted(draft.id, row.id, manager))
+      ) {
+        // A second submit of the same form lost the race; its transaction rolls
+        // back, so the first submit's event is the only one.
+        throw new EventRejectedError('draft_converted', 'This draft has already become an event.');
+      }
+
+      await this.record(manager, actor.userId, EVENT_AUDIT_ACTIONS.create, row, null);
+      return row;
+    });
+
+    if (input.topicIds !== undefined && input.topicIds.length > 0) {
+      // Outside the transaction: `TopicService.assign` opens its own and enforces
+      // `taxonomy.max_topics_per_event`. A failure leaves an event with no topics.
+      await this.topics.assign('event', created.id, input.topicIds);
+    }
+    return created;
+  }
+
+  /*
+   * ------------------------------------------------------------------- update
+   */
+
+  async update(actor: EventActor, eventId: string, patch: UpdateEventInput): Promise<EventRow> {
+    const existing = await this.access.loadEditable(actor.userId, eventId);
+    if (existing.status !== 'draft' && existing.status !== 'published') {
+      throw new EventRejectedError(
+        'illegal_transition',
+        `A ${existing.status} event cannot be edited. Restore it first.`,
+      );
+    }
+
+    const format = patch.format ?? existing.format;
+    const isPaid = patch.isPaid ?? existing.isPaid;
+    if (format !== existing.format || isPaid !== existing.isPaid) {
+      await this.capabilities.assertAttributes(actor.entitlement, { format, isPaid });
+    }
+
+    const locationId = patch.locationId === undefined ? existing.locationId : patch.locationId;
+    const context = await this.configContext(locationId);
+    await this.assertText(
+      { title: patch.title, description: patch.description ?? undefined },
+      context,
+    );
+
+    const startsAt = patch.startsAt === undefined ? existing.startsAt : parseStart(patch.startsAt);
+    const durationMin = patch.durationMin ?? existing.durationMin;
+    const timezone = patch.timezone ?? existing.timezone;
+    if (
+      patch.startsAt !== undefined ||
+      patch.durationMin !== undefined ||
+      patch.timezone !== undefined
+    ) {
+      await this.assertSchedule(startsAt, durationMin, timezone, context);
+    }
+    if (patch.venueBusinessId != null) await this.assertVenue(patch.venueBusinessId);
+    if (patch.themeProductIds !== undefined)
+      await this.assertThemes(patch.themeProductIds, context);
+    if (patch.hosts !== undefined) await this.assertHosts(patch.hosts, existing.groupId, context);
+
+    const row: Partial<EventRow> = {};
+    if (patch.title !== undefined) row.title = patch.title;
+    if (patch.description !== undefined) row.description = patch.description;
+    if (patch.startsAt !== undefined) row.startsAt = startsAt;
+    if (patch.durationMin !== undefined) row.durationMin = patch.durationMin;
+    if (patch.timezone !== undefined) row.timezone = patch.timezone;
+    if (patch.format !== undefined) row.format = patch.format;
+    if (patch.isPaid !== undefined) row.isPaid = patch.isPaid;
+    if (patch.onlineUrl !== undefined) row.onlineUrl = patch.onlineUrl;
+    if (patch.venueBusinessId !== undefined) row.venueBusinessId = patch.venueBusinessId;
+    if (patch.locationId !== undefined) row.locationId = patch.locationId;
+    if (patch.address !== undefined) row.address = patch.address;
+    if (patch.directions !== undefined) row.directions = patch.directions;
+    if (patch.categoryId !== undefined) row.categoryId = patch.categoryId;
+    if (patch.coverMediaId !== undefined) row.coverMediaId = patch.coverMediaId;
+    if (patch.currency !== undefined) row.currency = patch.currency;
+
+    // A published event may not be edited back into incompleteness.
+    if (existing.status === 'published') {
+      assertComplete({ ...existing, ...row } as EventRow);
+    }
+
+    const updated = await this.dataSource.transaction(async (manager) => {
+      const saved = await this.store.update(eventId, row, manager);
+      if (saved === undefined) throw new EventRejectedError('not_found', 'No such event.');
+      if (patch.themeProductIds !== undefined) {
+        await this.store.replaceThemes(eventId, patch.themeProductIds, manager);
+      }
+      if (patch.hosts !== undefined) {
+        await this.store.replaceHosts(eventId, patch.hosts.map(toNewHost), manager);
+      }
+      await this.record(manager, actor.userId, EVENT_AUDIT_ACTIONS.update, saved, existing);
+      return saved;
+    });
+
+    if (patch.topicIds !== undefined) await this.topics.assign('event', eventId, patch.topicIds);
+
+    if (updated.status === 'published') {
+      await this.events.updated({
+        eventId,
+        actorId: actor.userId,
+        groupId: updated.groupId,
+        change: changeKindOf(patch),
+      });
+    }
+    return updated;
+  }
+
+  /*
+   * ------------------------------------------------------------------ publish
+   */
+
+  /**
+   * Publish a draft (`EVT-3`, feature map §11 "publish announcement").
+   *
+   * @param announce tell the group's active members, through `events.new_event`.
+   * Ignored for a standalone event, which has nobody to tell.
+   */
+  async publish(actor: EventActor, eventId: string, announce: boolean): Promise<EventRow> {
+    const existing = await this.access.loadEditable(actor.userId, eventId);
+    assertTransition(existing.status, 'published');
+    assertComplete(existing);
+
+    const context = await this.configContext(existing.locationId);
+    await this.assertSchedule(existing.startsAt, existing.durationMin, existing.timezone, context);
+    await this.assertLeadTime(existing.startsAt, context);
+    if (existing.groupId !== null)
+      await this.assertGroupPublishable(actor.userId, existing.groupId);
+
+    const published = await this.dataSource.transaction(async (manager) => {
+      const saved = await this.store.update(
+        eventId,
+        { status: 'published', publishedAt: new Date() },
+        manager,
+      );
+      if (saved === undefined) throw new EventRejectedError('not_found', 'No such event.');
+      await this.record(manager, actor.userId, EVENT_AUDIT_ACTIONS.publish, saved, existing);
+      return saved;
+    });
+
+    await this.events.published({ eventId, actorId: actor.userId, groupId: published.groupId });
+    if (announce && published.groupId !== null) await this.announce(published);
+    return published;
+  }
+
+  /*
+   * ------------------------------------------------------- cancel / archive
+   */
+
+  async cancel(userId: string, eventId: string, reason: string): Promise<EventRow> {
+    const existing = await this.access.loadEditable(userId, eventId);
+    assertTransition(existing.status, 'cancelled');
+
+    if (reason.trim().length === 0) {
+      throw new EventRejectedError('invalid', 'A cancellation needs a reason attendees can read.');
+    }
+
+    const context = await this.configContext(existing.locationId);
+    const cutoff = await this.config.get('event.cancel_cutoff_minutes', context);
+    if (
+      existing.startsAt !== null &&
+      Date.now() > existing.startsAt.getTime() - cutoff * MS_PER_MINUTE
+    ) {
+      throw new EventRejectedError(
+        'not_cancellable',
+        cutoff === 0
+          ? 'This event has already started.'
+          : `An event cannot be cancelled within ${cutoff} minutes of its start.`,
+        { cutoffMinutes: cutoff },
+      );
+    }
+
+    const cancelled = await this.dataSource.transaction(async (manager) => {
+      const saved = await this.store.update(
+        eventId,
+        {
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          cancelledBy: userId,
+          cancelReason: reason.trim(),
+        },
+        manager,
+      );
+      if (saved === undefined) throw new EventRejectedError('not_found', 'No such event.');
+      await this.record(manager, userId, EVENT_AUDIT_ACTIONS.cancel, saved, existing);
+      return saved;
+    });
+
+    await this.events.cancelled({ eventId, actorId: userId, groupId: cancelled.groupId });
+    return cancelled;
+  }
+
+  /**
+   * Archive a cancelled event, or a published one that has ended.
+   *
+   * Archiving an upcoming published event is refused: it would take an event
+   * off everybody's calendar without telling anybody, which is what cancel is.
+   */
+  async archive(userId: string, eventId: string): Promise<EventRow> {
+    const existing = await this.access.loadEditable(userId, eventId);
+    assertTransition(existing.status, 'archived');
+
+    if (existing.status === 'published' && !hasEnded(existing, new Date())) {
+      throw new EventRejectedError(
+        'illegal_transition',
+        'An upcoming event is cancelled, not archived.',
+      );
+    }
+
+    const from = existing.status as 'published' | 'cancelled';
+    return this.moveStatus(
+      userId,
+      existing,
+      { status: 'archived', archivedFromStatus: from },
+      EVENT_AUDIT_ACTIONS.archive,
+    );
+  }
+
+  /** Return an archived event to the status it was archived from. */
+  async restore(userId: string, eventId: string): Promise<EventRow> {
+    const existing = await this.access.loadEditable(userId, eventId);
+    const to = existing.archivedFromStatus;
+    if (existing.status !== 'archived' || to === null) {
+      throw new EventRejectedError('illegal_transition', 'Only an archived event can be restored.');
+    }
+    assertTransition(existing.status, to);
+    return this.moveStatus(
+      userId,
+      existing,
+      { status: to, archivedFromStatus: null },
+      EVENT_AUDIT_ACTIONS.restore,
+    );
+  }
+
+  /** Remove a draft for real (PDD §8.1, "delete ▶ removed"). A published event is cancelled instead. */
+  async delete(userId: string, eventId: string): Promise<void> {
+    const existing = await this.access.loadEditable(userId, eventId);
+    if (existing.status !== 'draft') {
+      throw new EventRejectedError(
+        'illegal_transition',
+        'Only a draft can be deleted. Cancel a published event instead.',
+      );
+    }
+    await this.dataSource.transaction(async (manager) => {
+      await this.record(manager, userId, EVENT_AUDIT_ACTIONS.delete, null, existing);
+      await this.store.delete(eventId, manager);
+    });
+  }
+
+  /*
+   * --------------------------------------------------------------------- copy
+   */
+
+  /**
+   * A new draft from an existing event (feature map §11, "copy").
+   *
+   * Kind, format, price, venue, place, category, currency, themes and hosts are
+   * copied. **Participants and the date are not**: a copy is a new occasion, and
+   * inviting last month's list to it again is a decision the organizer makes by
+   * adding them. The source must be visible to the copier; the kind's capability
+   * is the route's `@Requires`, and the format and price are re-checked here,
+   * because the copier's plan is not the source organizer's.
+   */
+  async copy(actor: EventActor, eventId: string, type: EventType): Promise<EventRow> {
+    const source = await this.access.loadVisible(actor.userId, eventId);
+    if (source.type !== type) {
+      throw new EventRejectedError('invalid', `This is a ${source.type} event, not a ${type} one.`);
+    }
+    const [themes, hosts, topics] = await Promise.all([
+      this.store.themesFor(eventId),
+      this.store.hostsFor(eventId),
+      this.topics.assignedTo('event', eventId),
+    ]);
+
+    const copied = await this.create(actor, {
+      type: source.type,
+      ...(source.groupId === null ? {} : { groupId: source.groupId }),
+      ...(source.title === null ? {} : { title: source.title }),
+      ...(source.description === null ? {} : { description: source.description }),
+      ...(source.durationMin === null ? {} : { durationMin: source.durationMin }),
+      ...(source.timezone === null ? {} : { timezone: source.timezone }),
+      format: source.format,
+      isPaid: source.isPaid,
+      ...(source.venueBusinessId === null ? {} : { venueBusinessId: source.venueBusinessId }),
+      ...(source.locationId === null ? {} : { locationId: source.locationId }),
+      ...(source.address === null ? {} : { address: source.address }),
+      ...(source.directions === null ? {} : { directions: source.directions }),
+      ...(source.categoryId === null ? {} : { categoryId: source.categoryId }),
+      currency: source.currency,
+      themeProductIds: themes,
+      topicIds: topics.map((topic) => topic.id),
+      hosts: hosts.map((host) =>
+        host.userId === null
+          ? { name: host.name, role: host.role }
+          : { userId: host.userId, name: host.name, role: host.role },
+      ),
+    });
+
+    await this.audit.record({
+      actorId: actor.userId,
+      action: EVENT_AUDIT_ACTIONS.copy,
+      entityType: EVENT_ENTITY_TYPES.event,
+      entityId: copied.id,
+      before: { copiedFrom: eventId },
+      after: { eventId: copied.id },
+    });
+    return copied;
+  }
+
+  /*
+   * -------------------------------------------------------------------- reads
+   */
+
+  async themesOf(eventId: string): Promise<string[]> {
+    return this.store.themesFor(eventId);
+  }
+
+  async hostsOf(eventId: string): Promise<Awaited<ReturnType<EventStore['hostsFor']>>> {
+    return this.store.hostsFor(eventId);
+  }
+
+  async topicIdsOf(eventId: string): Promise<string[]> {
+    return (await this.topics.assignedTo('event', eventId)).map((topic) => topic.id);
+  }
+
+  /*
+   * ----------------------------------------------------------------- internal
+   */
+
+  private async moveStatus(
+    userId: string,
+    existing: EventRow,
+    patch: Partial<EventRow>,
+    action: string,
+  ): Promise<EventRow> {
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const row = await this.store.update(existing.id, patch, manager);
+      if (row === undefined) throw new EventRejectedError('not_found', 'No such event.');
+      await this.record(manager, userId, action, row, existing);
+      return row;
+    });
+    await this.events.updated({
+      eventId: existing.id,
+      actorId: userId,
+      groupId: saved.groupId,
+      change: 'status',
+    });
+    return saved;
+  }
+
+  /** `EVT-2`: the group must be live, and the caller must be allowed to publish in it. */
+  private async assertGroupPublishable(userId: string, groupId: string): Promise<void> {
+    const group = await this.groups.contextFor(groupId);
+    if (group === undefined || group.status !== 'approved') {
+      throw new EventRejectedError('group_unavailable', 'That group is not accepting events.');
+    }
+    if (!(await this.rbac.can(userId, GROUP_CREATE_PERMISSION, groupId))) {
+      throw new EventRejectedError(
+        'not_permitted',
+        'Publishing an event in this group needs an organizer role there.',
+      );
+    }
+  }
+
+  private async assertText(
+    text: { readonly title?: string | undefined; readonly description?: string | undefined },
+    context: ConfigContext,
+  ): Promise<void> {
+    const [maxTitle, maxDescription] = await Promise.all([
+      this.config.get('event.title_max_length', context),
+      this.config.get('event.description_max_length', context),
+    ]);
+    if (
+      text.title !== undefined &&
+      (text.title.trim().length === 0 || text.title.length > maxTitle)
+    ) {
+      throw new EventRejectedError(
+        'invalid',
+        `A title must be between 1 and ${maxTitle} characters.`,
+        {
+          field: 'title',
+        },
+      );
+    }
+    if (text.description !== undefined && text.description.length > maxDescription) {
+      throw new EventRejectedError(
+        'invalid',
+        `A description may be at most ${maxDescription} characters.`,
+        { field: 'description' },
+      );
+    }
+  }
+
+  private async assertSchedule(
+    startsAt: Date | null,
+    durationMin: number | null,
+    timezone: string | null,
+    context: ConfigContext,
+  ): Promise<void> {
+    if (timezone !== null && !isTimeZone(timezone)) {
+      throw new EventRejectedError('invalid', `${timezone} is not a time zone.`, {
+        field: 'timezone',
+      });
+    }
+    const [maxDuration, maxAdvanceDays] = await Promise.all([
+      this.config.get('event.max_duration_minutes', context),
+      this.config.get('event.max_advance_days', context),
+    ]);
+    if (durationMin !== null && (durationMin <= 0 || durationMin > maxDuration)) {
+      throw new EventRejectedError(
+        'invalid',
+        `A duration must be between 1 and ${maxDuration} minutes.`,
+        { field: 'durationMin' },
+      );
+    }
+    if (startsAt !== null && startsAt.getTime() > Date.now() + maxAdvanceDays * MS_PER_DAY) {
+      throw new EventRejectedError(
+        'invalid',
+        `An event may be scheduled at most ${maxAdvanceDays} days ahead.`,
+        { field: 'startsAt' },
+      );
+    }
+  }
+
+  private async assertLeadTime(startsAt: Date | null, context: ConfigContext): Promise<void> {
+    if (startsAt === null) return;
+    const lead = await this.config.get('event.min_lead_minutes', context);
+    if (startsAt.getTime() < Date.now() + lead * MS_PER_MINUTE) {
+      throw new EventRejectedError(
+        'invalid',
+        lead === 0
+          ? 'An event cannot be published to start in the past.'
+          : `An event must start at least ${lead} minutes after it is published.`,
+        { field: 'startsAt' },
+      );
+    }
+  }
+
+  private async assertVenue(businessId: string): Promise<void> {
+    if (!(await this.venues.isEligibleVenue(businessId))) {
+      throw new EventRejectedError('invalid', 'That business is not a bookable venue.', {
+        field: 'venueBusinessId',
+      });
+    }
+  }
+
+  /**
+   * `EVT-5`: each theme is a live product, and there are at most
+   * `event.max_theme_products` of them.
+   *
+   * A product that is not public is refused rather than dropped: an organizer
+   * who picked it needs to know it is gone, and a Theme silently one shorter
+   * would be an invitation that omits the thing it was about.
+   */
+  private async assertThemes(productIds: readonly string[], context: ConfigContext): Promise<void> {
+    const max = await this.config.get('event.max_theme_products', context);
+    const distinct = new Set(productIds);
+    if (distinct.size !== productIds.length) {
+      throw new EventRejectedError('invalid', 'A product is in the Theme twice.', {
+        field: 'themeProductIds',
+      });
+    }
+    if (productIds.length > max) {
+      throw new EventRejectedError(
+        'too_many',
+        `An event may carry at most ${max} Theme products.`,
+        {
+          field: 'themeProductIds',
+          max,
+        },
+      );
+    }
+    await Promise.all(
+      productIds.map(async (productId) => {
+        try {
+          await this.products.getPublic(productId);
+        } catch (error) {
+          if (error instanceof ProductRejectedError) {
+            throw new EventRejectedError('invalid', 'A Theme product is no longer available.', {
+              field: 'themeProductIds',
+              productId,
+            });
+          }
+          throw error;
+        }
+      }),
+    );
+  }
+
+  /** Feature map §11: hosts and speakers within their limits, hosts with permission at a group. */
+  private async assertHosts(
+    hosts: readonly EventHostWrite[],
+    groupId: string | null,
+    context: ConfigContext,
+  ): Promise<void> {
+    const [maxHosts, maxSpeakers] = await Promise.all([
+      this.config.get('event.max_hosts', context),
+      this.config.get('event.max_speakers', context),
+    ]);
+    const hostRows = hosts.filter((host) => host.role === 'host');
+    const speakerRows = hosts.filter((host) => host.role === 'speaker');
+    if (hostRows.length > maxHosts) {
+      throw new EventRejectedError('too_many', `An event may name at most ${maxHosts} hosts.`, {
+        field: 'hosts',
+      });
+    }
+    if (speakerRows.length > maxSpeakers) {
+      throw new EventRejectedError(
+        'too_many',
+        `An event may name at most ${maxSpeakers} speakers.`,
+        {
+          field: 'hosts',
+        },
+      );
+    }
+    if (groupId === null) return;
+
+    for (const host of hostRows) {
+      // At most `event.max_hosts`, and the first refusal is the one reported.
+      const held =
+        host.userId === undefined ||
+        // oxlint-disable-next-line no-await-in-loop
+        (await this.rbac.can(host.userId, GROUP_HOST_PERMISSION, groupId));
+      if (!held) {
+        throw new EventRejectedError(
+          'not_permitted',
+          `${host.name} does not hold the Event Host role in this group.`,
+          { field: 'hosts', userId: host.userId },
+        );
+      }
+    }
+  }
+
+  /** `events.new_event` to the group's active members, in batches. Never fails a publish. */
+  private async announce(event: EventRow): Promise<void> {
+    if (event.groupId === null) return;
+    try {
+      const [group, memberIds] = await Promise.all([
+        this.groups.contextFor(event.groupId),
+        this.groups.activeMemberIds(event.groupId),
+      ]);
+      if (group === undefined) return;
+
+      const recipients = memberIds.filter((id) => id !== event.organizerUserId);
+      for (let start = 0; start < recipients.length; start += ANNOUNCE_BATCH) {
+        const batch = recipients.slice(start, start + ANNOUNCE_BATCH);
+        // oxlint-disable-next-line no-await-in-loop -- each call only enqueues; ordered batches keep the key stable
+        await this.notifications.trigger({
+          templateKey: 'events.new_event',
+          recipients: batch.map((userId) => ({ userId })),
+          variables: {
+            groupName: group.name,
+            eventTitle: event.title ?? '',
+            startsAt: event.startsAt?.toISOString() ?? '',
+            eventUrl: `/events/${event.id}`,
+          },
+          idempotencyKey: `event:${event.id}:announce:${start}`,
+        });
+      }
+    } catch (error) {
+      // The event is published; a lost announcement is found on the group page.
+      this.logger.warn(
+        `could not announce event ${event.id}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+
+  private async record(
+    manager: EntityManager,
+    actorId: string,
+    action: string,
+    after: EventRow | null,
+    before: EventRow | null,
+  ): Promise<void> {
+    await this.audit.record(
+      {
+        actorId,
+        action,
+        entityType: EVENT_ENTITY_TYPES.event,
+        entityId: (after ?? before)?.id ?? '',
+        before: before === null ? null : projectForAudit(before),
+        after: after === null ? null : projectForAudit(after),
+      },
+      manager,
+    );
+  }
+
+  /** The event's country, so a rule can differ by region. Fails soft to the global scope. */
+  private async configContext(locationId: string | null): Promise<ConfigContext> {
+    if (locationId === null) return {};
+    try {
+      const ancestors = await this.locations.ancestors(locationId);
+      const country = ancestors.find((node) => node.kind === 'country');
+      return country?.code == null ? {} : { region: country.code };
+    } catch {
+      return {};
+    }
+  }
+
+  /** The nearest place's currency, falling back to the platform default rather than failing. */
+  private async currencyFor(locationId: string | null): Promise<string> {
+    if (locationId === null) return FALLBACK_CURRENCY;
+    try {
+      const ancestors = await this.locations.ancestors(locationId);
+      const places = await Promise.all(
+        ancestors.toReversed().map(async (node) => this.locations.get(node.id)),
+      );
+      return places.find((place) => place.currency != null)?.currency ?? FALLBACK_CURRENCY;
+    } catch {
+      return FALLBACK_CURRENCY;
+    }
+  }
+}
+
+/*
+ * ---------------------------------------------------------------- pure helpers
+ */
+
+function parseStart(value: string | undefined): Date | null {
+  if (value === undefined) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new EventRejectedError('invalid', 'The start is not a date.', { field: 'startsAt' });
+  }
+  return parsed;
+}
+
+/** Whether `Intl` knows this zone. Parsed rather than matched, so an alias is accepted. */
+export function isTimeZone(value: string): boolean {
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function assertTransition(from: EventStatus, to: EventStatus): void {
+  if (!canTransitionEventStatus(from, to)) {
+    throw new EventRejectedError('illegal_transition', `A ${from} event cannot become ${to}.`, {
+      from,
+      to,
+    });
+  }
+}
+
+/** Rule 3: what a published event must have. The database checks the same four. */
+export function assertComplete(
+  event: Pick<EventRow, 'title' | 'startsAt' | 'durationMin' | 'timezone'>,
+): void {
+  const missing = [
+    event.title === null || event.title.trim().length === 0 ? 'title' : null,
+    event.startsAt === null ? 'startsAt' : null,
+    event.durationMin === null ? 'durationMin' : null,
+    event.timezone === null ? 'timezone' : null,
+  ].filter((field): field is string => field !== null);
+
+  if (missing.length > 0) {
+    throw new EventRejectedError(
+      'incomplete',
+      'An event needs a title, a start, a duration and a time zone.',
+      {
+        missing,
+      },
+    );
+  }
+}
+
+/** Whether an event has ended at `now`. An event with no start has not. */
+export function hasEnded(event: Pick<EventRow, 'startsAt' | 'durationMin'>, now: Date): boolean {
+  if (event.startsAt === null) return false;
+  return event.startsAt.getTime() + (event.durationMin ?? 0) * MS_PER_MINUTE < now.getTime();
+}
+
+function toNewHost(host: EventHostWrite): {
+  userId: string | null;
+  name: string;
+  role: EventHostWrite['role'];
+} {
+  return { userId: host.userId ?? null, name: host.name, role: host.role };
+}
+
+function changeKindOf(patch: UpdateEventInput): EventChangeKind {
+  if (
+    patch.startsAt !== undefined ||
+    patch.durationMin !== undefined ||
+    patch.timezone !== undefined
+  ) {
+    return 'schedule';
+  }
+  if (patch.themeProductIds !== undefined) return 'themes';
+  if (patch.hosts !== undefined) return 'hosts';
+  return 'details';
+}
+
+/** What an edit records: the fields an attendee would notice, not every column. */
+function projectForAudit(row: EventRow): Record<string, unknown> {
+  return {
+    type: row.type,
+    status: row.status,
+    groupId: row.groupId,
+    title: row.title,
+    startsAt: row.startsAt?.toISOString() ?? null,
+    durationMin: row.durationMin,
+    timezone: row.timezone,
+    format: row.format,
+    isPaid: row.isPaid,
+    venueBusinessId: row.venueBusinessId,
+    locationId: row.locationId,
+    cancelReason: row.cancelReason,
+  };
+}

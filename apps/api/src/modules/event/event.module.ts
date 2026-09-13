@@ -1,72 +1,116 @@
 /**
- * `modules/event` — the unified event engine (PDD §4, `EVT-*`).
+ * `modules/event` — the unified event engine's core (PDD §4 `event`; `EVT-1`,
+ * `EVT-2`, `EVT-3`, `EVT-5`, `EVT-6`; `HOME-4`).
  *
- * **P23 opens it with one slice: `HOME-4`'s pre-filled draft.** P43 builds the
- * rest — types, creation, themes, participants, recurrence, the PDD §8.1 state
- * machine and the calendar — and this module exists now because the slice
- * belongs here rather than in `modules/feed`. `event_drafts` is an event-domain
- * table, and a feed module owning it would be exactly the boundary CLAUDE.md
- * draws: *"never import another module's repository or read its tables"*.
+ * P23 opened the module with one slice, `event_drafts`. P43 builds the aggregate
+ * and fills the seams earlier prompts left for it:
  *
- * `IdentityModule`'s team slice at P13 and `BusinessModule`'s at the same
- * prompt are the same shape — a module opened by whichever prompt first needs a
- * corner of it, with the corner drawn so the owning prompt inherits rather than
- * unpicks.
+ * | Seam | Behaviour before P43 | Opened by |
+ * |---|---|---|
+ * | `SearchDocumentRegistry`'s `event` index | "No document source", nothing maintained | P21 |
+ * | `event.published` CDC subscription | a subscriber with no publisher | P21 |
+ * | `MEDIA_OWNER_TYPES`' `event` | 403 on every upload | P17 |
+ * | `ContentSubjectRegistry`'s `event` | every review and collection save a 404 | P22 |
+ * | `event_drafts.converted_event_id` | a column nothing stamped | P23 |
  *
- * ## What P43 inherits, and what it must not have to undo
+ * ## Not `forRoot`, and not `@Global()`
  *
- * The draft holds a *pre-fill* and nothing else: a theme, a candidate venue, a
- * category and a currency. It carries no state, no title, no start time and no
- * cost scheme, so PDD §8.1's machine begins where P43 writes it rather than
- * with a state this prompt invented. Converting a draft is P43's:
- * `EventDraftStore` already takes an `EntityManager` per call so the conversion
- * can write `events`, `event_themes` and the `converted_event_id` stamp in one
- * transaction.
+ * No background work — no queue, no processor — and nothing injects anything
+ * from here: every arrow points outward. P44's venue booking and P45's
+ * cost-share will need an event port; it goes on the export list when they ask.
  *
- * ## Not `@Global()`, and exporting nothing
+ * ## What it reaches for
  *
- * Nothing else in the graph injects anything from here. `modules/feed` does not
- * — a card's Create Event is a client navigating to `POST /events/drafts` over
- * HTTP, which is the direction CLAUDE.md asks for, and it is why the feed and
- * the draft never meet in the container.
+ * `ProductService`, `VenueService` (`@Global()` `BusinessModule`); `TopicService`,
+ * `CategoryService` (`TaxonomyModule`); `LocationService` (`GeoModule`);
+ * `RbacService`, `ConfigStore`, `AuditService` (`ConfigModule`);
+ * `EntitlementResolver` (`EntitlementModule`); `NotificationsService`;
+ * `GROUP_EVENTS` (`GroupModule`, P43's addition); `CONTACT_VAULT`
+ * (`IdentityModule`, P43's addition); the Redis cache; `SearchDocumentRegistry`,
+ * `MediaOwnerRegistry`, `ContentSubjectRegistry` and `DataRightsRegistry`.
+ * Every one an exported service, port or registry of a `@Global()` module.
  *
- * ## What it reaches for, and how
+ * ## Composition roots
  *
- * | Dependency | Why | Reached through |
- * | --- | --- | --- |
- * | `ProductService` | "does this product exist and is it live" | `@Global()` `BusinessModule` |
- * | `VenueService` | "is this listing actually bookable" (`TAX-4`) | `@Global()` `BusinessModule` |
- * | `EntitlementResolver` | `@Requires` on the create route | `@Global()` `EntitlementModule` |
- * | `DataRightsRegistry` | `AUTH-6` erasure and export | `@Global()` `infra` |
- *
- * ## Why it is in `api-worker.module.ts` as well as `AppModule`
- *
- * `EventDraftDataRightsContributor`. CLAUDE.md: *"a module absent from
- * `api-worker.module.ts` is a module whose rows survive an erasure, silently"*
- * — the registry is built from whatever the process instantiated, and the
- * erasure job runs in the worker. There are no processors here, so unlike
- * `BusinessModule` and `ContentModule` this needs no `forRoot({ processors })`
- * split: the same module is imported by both.
+ * `app.module.ts` for the routes; `api-worker.module.ts` because the data-rights
+ * contributor must exist where the erasure job runs; `indexer.module.ts` because
+ * `EventSearchContributor` must exist where the index is maintained. A module
+ * absent from either of the last two is rows that silently survive an erasure,
+ * or rows that are silently never indexed.
  */
 
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { EventAccess } from './access/event-access.service.js';
+import { EVENT_AI_DRAFTER, UnavailableEventAiDrafter } from './ai/event-ai-drafter.js';
+import { EventCalendarService } from './calendar/event-calendar.service.js';
 import { EventDraftDataRightsContributor } from './drafts/event-draft-data-rights.contributor.js';
 import { EventDraftService } from './drafts/event-draft.service.js';
 import { EventDraftStore } from './drafts/event-draft.store.js';
 import { EventDraftsController } from './drafts/event-drafts.controller.js';
+import {
+  EventHostRow,
+  EventParticipantRow,
+  EventThemeRow,
+  EventTypeRuleRow,
+} from './entities/event-children.entity.js';
 import { EventDraftRow } from './entities/event-draft.entity.js';
+import { EventRow } from './entities/event.entity.js';
+import { EventParticipantsController } from './event-participants.controller.js';
+import { EventEvents } from './event.events.js';
+import { EventStore } from './event.store.js';
+import { EventsController } from './events.controller.js';
+import { EventCapabilities } from './gating/event-capabilities.service.js';
+import { EventService } from './lifecycle/event.service.js';
+import { MeEventsController } from './me-events.controller.js';
+import { EventParticipantService } from './participants/event-participant.service.js';
+import { InviteThrottle } from './participants/invite-throttle.js';
+import {
+  EventMediaOwnerContributor,
+  EventSubjectContributor,
+} from './registrations/event-registrations.js';
+import { EventSearchContributor } from './search/event-search.contributor.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([EventDraftRow])],
-  controllers: [EventDraftsController],
+  imports: [
+    TypeOrmModule.forFeature([
+      EventDraftRow,
+      EventRow,
+      EventThemeRow,
+      EventParticipantRow,
+      EventHostRow,
+      EventTypeRuleRow,
+    ]),
+  ],
+  controllers: [
+    // `EventDraftsController` first. It declares `GET /events/drafts`, which
+    // `EventsController`'s `GET /events/:eventId` would otherwise swallow — Nest
+    // registers routes in the order controllers are listed.
+    EventDraftsController,
+    EventsController,
+    EventParticipantsController,
+    MeEventsController,
+  ],
   providers: [
     EventDraftStore,
     EventDraftService,
-    // Injected by nothing; registers into `DataRightsRegistry` in its own
-    // `onModuleInit`, the pattern every contributor in this codebase uses.
+    EventStore,
+    EventEvents,
+    EventAccess,
+    EventCapabilities,
+    EventService,
+    EventParticipantService,
+    InviteThrottle,
+    EventCalendarService,
+    // P84 replaces this binding; see `event-ai-drafter.ts`.
+    UnavailableEventAiDrafter,
+    { provide: EVENT_AI_DRAFTER, useExisting: UnavailableEventAiDrafter },
+    // Registrations into other modules' registries. Injected by nothing.
     EventDraftDataRightsContributor,
+    EventSearchContributor,
+    EventMediaOwnerContributor,
+    EventSubjectContributor,
   ],
 })
 export class EventModule {}

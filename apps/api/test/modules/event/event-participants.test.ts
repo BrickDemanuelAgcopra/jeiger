@@ -1,0 +1,280 @@
+/**
+ * P43's third acceptance criterion — **participant cap and anti-spam**
+ * (`EVT-6`; PDD §21 `event.max_participants`).
+ *
+ * - **The cap** comes from config and is counted inside the add's transaction.
+ * - **The anti-spam throttle** is per organizer, per UTC day, from config, and
+ *   **fails closed** on a Redis error.
+ * - **A duplicate contact** is a 409-shaped refusal, from the unique index.
+ * - **A contact is sealed before it is stored and never audited.**
+ * - **Only somebody who may change the event** may add, list or remove.
+ */
+
+import { describe, expect, it, vi } from 'vitest';
+
+import { EventAccess } from '../../../src/modules/event/access/event-access.service.js';
+import { EventRejectedError } from '../../../src/modules/event/event-errors.js';
+import { EventParticipantService } from '../../../src/modules/event/participants/event-participant.service.js';
+import { InviteThrottle } from '../../../src/modules/event/participants/invite-throttle.js';
+import {
+  EVENT,
+  eventRow,
+  fakeAudit,
+  fakeConfig,
+  fakeDataSource,
+  fakeEvents,
+  FakeEventStore,
+  fakeVault,
+  MEMBER,
+  ORGANIZER,
+  OUTSIDER,
+} from './support/event-fakes.js';
+
+/** An in-memory Redis counter, optionally broken. */
+class FakeRedis {
+  readonly counts = new Map<string, number>();
+  readonly expiries = new Map<string, number>();
+  broken = false;
+
+  async incr(key: string): Promise<number> {
+    if (this.broken) throw new Error('redis unavailable');
+    const next = (this.counts.get(key) ?? 0) + 1;
+    this.counts.set(key, next);
+    return next;
+  }
+
+  async expire(key: string, seconds: number): Promise<number> {
+    this.expiries.set(key, seconds);
+    return 1;
+  }
+
+  async pttl(): Promise<number> {
+    return 1_000;
+  }
+}
+
+function build(
+  store: FakeEventStore,
+  config: Record<string, unknown> = {},
+  redis = new FakeRedis(),
+) {
+  const audit = fakeAudit();
+  const events = fakeEvents();
+  const vault = fakeVault();
+  const rbac = { can: vi.fn(async () => false) };
+  const groups = {
+    contextFor: vi.fn(),
+    contextsFor: vi.fn(),
+    activeMemberIds: vi.fn(),
+    isActiveMember: vi.fn(),
+  };
+  const access = new EventAccess(store as never, rbac as never, groups as never);
+  const throttle = new InviteThrottle(redis as never);
+
+  const service = new EventParticipantService(
+    fakeDataSource(),
+    store as never,
+    access,
+    fakeConfig(config),
+    throttle,
+    audit as never,
+    events as never,
+    vault as never,
+  );
+  return { service, audit, events, vault, redis, throttle };
+}
+
+async function reasonOf(run: () => Promise<unknown>): Promise<string> {
+  try {
+    await run();
+  } catch (error) {
+    if (error instanceof EventRejectedError) return error.reason;
+    throw error;
+  }
+  throw new Error('expected a rejection');
+}
+
+const guest = (n: number) => ({ name: `Guest ${n}`, email: `guest${n}@example.test` });
+
+describe('the participant cap (EVT-6, event.max_participants)', () => {
+  it('accepts exactly the cap and refuses one more', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service } = build(store, { 'event.max_participants': 3 });
+
+    for (const n of [1, 2, 3]) {
+      // oxlint-disable-next-line no-await-in-loop -- sequential adds, as an organizer makes them
+      await service.add(ORGANIZER, EVENT, guest(n));
+    }
+    expect(await reasonOf(() => service.add(ORGANIZER, EVENT, guest(4)))).toBe('too_many');
+    expect(await store.participantsFor(EVENT)).toHaveLength(3);
+  });
+
+  it('reads the cap from config rather than a constant', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service } = build(store, { 'event.max_participants': 1 });
+
+    await service.add(ORGANIZER, EVENT, guest(1));
+    expect(await reasonOf(() => service.add(ORGANIZER, EVENT, guest(2)))).toBe('too_many');
+  });
+});
+
+describe('the anti-spam throttle (event.participant_invites_per_day)', () => {
+  it('refuses the organizer’s add past the daily ceiling, across events', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const second = 'eeeeeeee-0000-4000-8000-000000000002';
+    store.seed(eventRow({ id: second }));
+    const { service } = build(store, { 'event.participant_invites_per_day': 2 });
+
+    await service.add(ORGANIZER, EVENT, guest(1));
+    await service.add(ORGANIZER, second, guest(2));
+
+    try {
+      await service.add(ORGANIZER, EVENT, guest(3));
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toMatchObject({ reason: 'throttled', details: { limit: 2 } });
+      expect((error as EventRejectedError).details?.['retryAfterSeconds']).toBeGreaterThan(0);
+    }
+  });
+
+  it('counts per organizer, so one organizer’s volume does not refuse another', async () => {
+    const redis = new FakeRedis();
+    const throttle = new InviteThrottle(redis as never);
+
+    expect((await throttle.consume(ORGANIZER, 1)).allowed).toBe(true);
+    expect((await throttle.consume(ORGANIZER, 1)).allowed).toBe(false);
+    expect((await throttle.consume(MEMBER, 1)).allowed).toBe(true);
+  });
+
+  it('fails closed when Redis cannot be reached', async () => {
+    const redis = new FakeRedis();
+    redis.broken = true;
+    const decision = await new InviteThrottle(redis as never).consume(ORGANIZER, 200);
+    expect(decision.allowed).toBe(false);
+    expect(decision.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
+  it('keys the counter by the organizer and the UTC day, expiring with the day', async () => {
+    const redis = new FakeRedis();
+    const now = Date.UTC(2026, 8, 13, 15, 0, 0);
+    await new InviteThrottle(redis as never).consume(ORGANIZER, 5, now);
+
+    const [key] = [...redis.counts.keys()];
+    expect(key).toBe(`event:invites:${ORGANIZER}:${Date.UTC(2026, 8, 13)}`);
+    expect(redis.expiries.get(key as string)).toBe(86_400);
+    // No contact anywhere in the key — Redis holds no encrypted column.
+    expect(key).not.toContain('@');
+  });
+
+  it('is consulted before the cap, so a refused add still counts', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service, redis } = build(store, { 'event.max_participants': 0 });
+
+    expect(await reasonOf(() => service.add(ORGANIZER, EVENT, guest(1)))).toBe('too_many');
+    expect([...redis.counts.values()]).toEqual([1]);
+  });
+});
+
+describe('contacts', () => {
+  it('seals the address and the number and stores only envelopes and indexes', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service, vault } = build(store);
+
+    await service.add(ORGANIZER, EVENT, {
+      name: 'Ada',
+      email: 'ada@example.test',
+      phone: '+442079460958',
+    });
+
+    expect(vault.seal).toHaveBeenCalledWith('event_participants.email', 'ada@example.test');
+    expect(vault.seal).toHaveBeenCalledWith('event_participants.phone', '+442079460958');
+    const [row] = await store.participantsFor(EVENT);
+    expect(row?.emailEncrypted).toBeInstanceOf(Buffer);
+    expect(row?.emailIndex).toBe('e:ada@example.test');
+  });
+
+  it('opens the contacts for the organizer’s view', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service } = build(store);
+
+    await service.add(ORGANIZER, EVENT, { name: 'Ada', email: 'ada@example.test' });
+    const [view] = await service.list(ORGANIZER, EVENT);
+    expect(view).toMatchObject({
+      name: 'Ada',
+      email: 'ada@example.test',
+      phone: null,
+      status: 'Invited',
+    });
+  });
+
+  it('refuses the same address twice on one event', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service } = build(store);
+
+    await service.add(ORGANIZER, EVENT, { name: 'Ada', email: 'ada@example.test' });
+    expect(
+      await reasonOf(() =>
+        service.add(ORGANIZER, EVENT, { name: 'Ada again', email: 'ADA@example.test' }),
+      ),
+    ).toBe('duplicate_participant');
+  });
+
+  it('never puts the contact in the audit row', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service, audit } = build(store);
+
+    await service.add(ORGANIZER, EVENT, { name: 'Ada', email: 'ada@example.test' });
+    const recorded = JSON.stringify(audit.record.mock.calls);
+    expect(recorded).not.toContain('ada@example.test');
+    expect(recorded).toContain('"hasEmail":true');
+  });
+});
+
+describe('who may manage the list', () => {
+  it('answers a 404 to somebody who may not change the event', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow());
+    const { service } = build(store);
+
+    expect(await reasonOf(() => service.add(OUTSIDER, EVENT, guest(1)))).toBe('not_found');
+    expect(await reasonOf(() => service.list(OUTSIDER, EVENT))).toBe('not_found');
+  });
+
+  it('refuses additions to a cancelled event', async () => {
+    const store = new FakeEventStore();
+    store.seed(
+      eventRow({
+        status: 'cancelled',
+        cancelledAt: new Date(),
+        cancelReason: 'x',
+        publishedAt: new Date(),
+      }),
+    );
+    expect(await reasonOf(() => build(store).service.add(ORGANIZER, EVENT, guest(1)))).toBe(
+      'illegal_transition',
+    );
+  });
+
+  it('announces a change to a live event’s list, and removes a participant', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
+    const { service, events } = build(store);
+
+    const added = await service.add(ORGANIZER, EVENT, guest(1));
+    await service.remove(ORGANIZER, EVENT, added.id);
+
+    expect(events.updated).toHaveBeenCalledWith(
+      expect.objectContaining({ change: 'participants' }),
+    );
+    expect(await store.participantsFor(EVENT)).toEqual([]);
+    expect(await reasonOf(() => service.remove(ORGANIZER, EVENT, added.id))).toBe('not_found');
+  });
+});

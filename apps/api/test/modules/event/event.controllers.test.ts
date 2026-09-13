@@ -1,0 +1,303 @@
+/**
+ * The four event controllers, and what they decide that no service decides for
+ * them (`EVT-1`, `EVT-3`, `EVT-6`).
+ *
+ * - **The acting account carries its entitlement context**, built from the
+ *   request, because the service's secondary gates (format, price) run `can()`
+ *   with it. A controller that passed only an id would make every online event
+ *   look like an anonymous one.
+ * - **`GET /events/:id` gives the organizer view only to somebody who may edit**:
+ *   `onlineUrl` and `state` never reach an anonymous viewer.
+ * - **A participant is validated against the shared zod schema** before the
+ *   service sees it, so "at least one contact" is the same rule on web, mobile
+ *   and the API.
+ * - **Every service refusal leaves as its status** — through
+ *   `translateEventError` on each route.
+ * - **The saved list says it is pending** rather than looking empty by accident.
+ */
+
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  NotFoundException,
+} from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { describe, expect, it, vi } from 'vitest';
+
+import { UnavailableEventAiDrafter } from '../../../src/modules/event/ai/event-ai-drafter.js';
+import { EventDraftRejectedError } from '../../../src/modules/event/drafts/event-draft.service.js';
+import { EventDraftsController } from '../../../src/modules/event/drafts/event-drafts.controller.js';
+import {
+  AddParticipantDto,
+  CalendarQueryDto,
+  CreateEventDto,
+} from '../../../src/modules/event/dto/event.dto.js';
+import { EventRejectedError } from '../../../src/modules/event/event-errors.js';
+import { EventParticipantsController } from '../../../src/modules/event/event-participants.controller.js';
+import { EventsController } from '../../../src/modules/event/events.controller.js';
+import { MeEventsController } from '../../../src/modules/event/me-events.controller.js';
+import { BUSINESS, EVENT, eventRow, ORGANIZER, OUTSIDER, PRODUCT } from './support/event-fakes.js';
+
+const principal = (id: string) => ({ id }) as never;
+const PARTICIPANT = '99999999-0000-4000-8000-000000000001';
+
+const row = eventRow({ onlineUrl: 'https://meet.example.test/x', format: 'hybrid' });
+
+function fakeService() {
+  return {
+    create: vi.fn(async () => row),
+    update: vi.fn(async () => row),
+    publish: vi.fn(async () => row),
+    cancel: vi.fn(async () => row),
+    archive: vi.fn(async () => row),
+    restore: vi.fn(async () => row),
+    delete: vi.fn(async () => undefined),
+    copy: vi.fn(async () => row),
+    themesOf: vi.fn(async () => [PRODUCT]),
+    topicIdsOf: vi.fn(async () => ['t1']),
+    hostsOf: vi.fn(async () => [{ userId: ORGANIZER, name: 'Ada', role: 'host' }]),
+  };
+}
+
+function eventsController(options: { canEdit?: boolean; visible?: boolean } = {}) {
+  const service = fakeService();
+  const access = {
+    loadVisible: vi.fn(async () => {
+      if (options.visible === false) throw new EventRejectedError('not_found', 'No such event.');
+      return row;
+    }),
+    canEdit: vi.fn(async () => options.canEdit ?? false),
+  };
+  const controller = new EventsController(
+    service as never,
+    access as never,
+    new UnavailableEventAiDrafter(),
+  );
+  return { controller, service, access };
+}
+
+const request = {
+  user: { id: ORGANIZER, userType: 'organizer', roles: ['group.organizer'] },
+  geo: { country: 'DE' },
+} as never;
+
+describe('EventsController', () => {
+  it('creates with the entitlement context the secondary gates need, and answers the organizer view', async () => {
+    const { controller, service } = eventsController();
+
+    const response = await controller.create(principal(ORGANIZER), request, {
+      type: 'standard',
+    } as never);
+
+    expect(service.create).toHaveBeenCalledWith(
+      {
+        userId: ORGANIZER,
+        entitlement: {
+          userId: ORGANIZER,
+          audience: 'organizer',
+          roles: ['group.organizer'],
+          country: 'DE',
+        },
+      },
+      { type: 'standard' },
+    );
+    expect(response).toMatchObject({
+      id: EVENT,
+      onlineUrl: 'https://meet.example.test/x',
+      state: 'Draft',
+      themeProductIds: [PRODUCT],
+      topicIds: ['t1'],
+      hosts: [{ userId: ORGANIZER, name: 'Ada', role: 'host' }],
+    });
+  });
+
+  it('shows the online link only to somebody who may edit the event', async () => {
+    const editor = await eventsController({ canEdit: true }).controller.read(
+      { user: { id: ORGANIZER } } as never,
+      { eventId: EVENT },
+    );
+    expect(editor).toMatchObject({ onlineUrl: 'https://meet.example.test/x' });
+
+    const { controller, access } = eventsController();
+    const anonymous = await controller.read({} as never, { eventId: EVENT });
+    expect(anonymous).not.toHaveProperty('onlineUrl');
+    expect(anonymous).not.toHaveProperty('state');
+    expect(access.canEdit).not.toHaveBeenCalled();
+
+    const member = await eventsController({ canEdit: false }).controller.read(
+      { user: { id: OUTSIDER } } as never,
+      { eventId: EVENT },
+    );
+    expect(member).not.toHaveProperty('onlineUrl');
+  });
+
+  it('answers 404 for an event the viewer may not see', async () => {
+    await expect(
+      eventsController({ visible: false }).controller.read({} as never, { eventId: EVENT }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('passes each lifecycle call through with its arguments', async () => {
+    const { controller, service } = eventsController();
+    const me = principal(ORGANIZER);
+    const params = { eventId: EVENT };
+
+    await controller.update(me, request, params, { title: 'New' } as never);
+    await controller.publish(me, request, params, {});
+    await controller.publish(me, request, params, { announce: true });
+    await controller.cancel(me, params, { reason: 'Rain' } as never);
+    await controller.archive(me, params);
+    await controller.restore(me, params);
+    await controller.remove(me, params);
+    await controller.copy(me, request, params, { type: 'meetup' } as never);
+
+    expect(service.update).toHaveBeenCalledWith(expect.anything(), EVENT, { title: 'New' });
+    expect(service.publish.mock.calls.map((call) => (call as unknown[])[2])).toEqual([false, true]);
+    expect(service.cancel).toHaveBeenCalledWith(ORGANIZER, EVENT, 'Rain');
+    expect(service.archive).toHaveBeenCalledWith(ORGANIZER, EVENT);
+    expect(service.restore).toHaveBeenCalledWith(ORGANIZER, EVENT);
+    expect(service.delete).toHaveBeenCalledWith(ORGANIZER, EVENT);
+    expect(service.copy).toHaveBeenCalledWith(expect.anything(), EVENT, 'meetup');
+  });
+
+  it('turns a service refusal into its status', async () => {
+    const { controller, service } = eventsController();
+    service.cancel.mockRejectedValueOnce(new EventRejectedError('illegal_transition', 'No.'));
+    await expect(
+      controller.cancel(principal(ORGANIZER), { eventId: EVENT }, { reason: 'x' } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('answers 501 from the AI endpoint until P84', async () => {
+    const { controller } = eventsController();
+    try {
+      await controller.aiGenerate(principal(ORGANIZER), { prompt: 'A picnic' } as never);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as HttpException).getStatus()).toBe(501);
+      expect((error as HttpException).getResponse()).toMatchObject({ pending: 'P84' });
+    }
+  });
+});
+
+describe('EventParticipantsController', () => {
+  const view = {
+    id: PARTICIPANT,
+    userId: null,
+    name: 'Ada',
+    email: 'ada@example.test',
+    phone: null,
+    status: 'Invited' as const,
+    createdAt: new Date('2030-01-01T00:00:00.000Z'),
+  };
+
+  function build() {
+    const service = {
+      add: vi.fn(async () => view),
+      list: vi.fn(async () => [view]),
+      remove: vi.fn(async () => undefined),
+    };
+    return { controller: new EventParticipantsController(service as never), service };
+  }
+
+  it('refuses a participant with no way to reach them, before the service sees it', async () => {
+    const { controller, service } = build();
+    try {
+      await controller.add(principal(ORGANIZER), { eventId: EVENT }, { name: 'Nobody' } as never);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toMatchObject({ reason: 'invalid' });
+    }
+    expect(service.add).not.toHaveBeenCalled();
+  });
+
+  it('adds, lists and removes, answering ISO timestamps', async () => {
+    const { controller, service } = build();
+    const added = await controller.add(principal(ORGANIZER), { eventId: EVENT }, {
+      name: 'Ada',
+      email: 'ada@example.test',
+    } as never);
+    expect(added).toEqual({ ...view, createdAt: '2030-01-01T00:00:00.000Z' });
+    expect(await controller.list(principal(ORGANIZER), { eventId: EVENT })).toHaveLength(1);
+
+    await controller.remove(principal(ORGANIZER), { eventId: EVENT, participantId: PARTICIPANT });
+    expect(service.remove).toHaveBeenCalledWith(ORGANIZER, EVENT, PARTICIPANT);
+  });
+
+  it('answers 429 when the organizer is throttled', async () => {
+    const { controller, service } = build();
+    service.add.mockRejectedValueOnce(
+      new EventRejectedError('throttled', 'Slow down.', { retryAfterSeconds: 60 }),
+    );
+    try {
+      await controller.add(principal(ORGANIZER), { eventId: EVENT }, {
+        name: 'Ada',
+        email: 'ada@example.test',
+      } as never);
+      expect.unreachable();
+    } catch (error) {
+      expect((error as HttpException).getStatus()).toBe(429);
+    }
+  });
+});
+
+describe('MeEventsController', () => {
+  it('marks the saved list as pending P49, and pages the others with defaults', async () => {
+    const calendar = {
+      list: vi.fn(async (_user: string, list: string) =>
+        list === 'saved'
+          ? { items: [], total: 0, pending: 'P49' }
+          : { items: [eventRow()], total: 1 },
+      ),
+    };
+    const controller = new MeEventsController(calendar as never);
+
+    expect(await controller.list(principal(ORGANIZER), { list: 'saved' } as never)).toEqual({
+      items: [],
+      total: 0,
+      pending: 'P49',
+    });
+
+    const hosting = await controller.list(principal(ORGANIZER), { list: 'hosting' } as never);
+    expect(hosting.total).toBe(1);
+    expect(hosting).not.toHaveProperty('pending');
+    expect(calendar.list).toHaveBeenLastCalledWith(ORGANIZER, 'hosting', 25, 0);
+  });
+});
+
+describe('EventDraftsController — P43 options', () => {
+  it('passes the preselected venue and match through, and answers 400 for a refused option', async () => {
+    const drafts = {
+      createFromProduct: vi.fn(async () => {
+        throw new EventDraftRejectedError('venue_ineligible', 'Not bookable.');
+      }),
+    };
+    const controller = new EventDraftsController(drafts as never);
+
+    await expect(
+      controller.create(principal(ORGANIZER), {
+        fromProductId: PRODUCT,
+        type: 'meetup',
+        venueBusinessId: BUSINESS,
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(drafts.createFromProduct).toHaveBeenCalledWith(ORGANIZER, PRODUCT, 'meetup', {
+      venueBusinessId: BUSINESS,
+      matchId: undefined,
+    });
+  });
+});
+
+describe('the DTOs', () => {
+  it('refuses a kind outside the catalogue and a calendar list nobody renders', async () => {
+    expect(await validate(plainToInstance(CreateEventDto, { type: 'party' }))).not.toHaveLength(0);
+    expect(await validate(plainToInstance(CreateEventDto, { type: 'network' }))).toHaveLength(0);
+    expect(await validate(plainToInstance(CalendarQueryDto, { list: 'maybe' }))).not.toHaveLength(
+      0,
+    );
+    expect(await validate(plainToInstance(AddParticipantDto, { name: 'Ada' }))).toHaveLength(0);
+  });
+});

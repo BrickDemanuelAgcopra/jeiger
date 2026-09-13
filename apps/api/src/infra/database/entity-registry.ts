@@ -30,6 +30,13 @@ import {
 } from '../../modules/business/products/entities/product-stats.entity.js';
 import { ProductRow } from '../../modules/business/products/entities/product.entity.js';
 import { EventDraftRow } from '../../modules/event/entities/event-draft.entity.js';
+import {
+  EventHostRow,
+  EventParticipantRow,
+  EventThemeRow,
+  EventTypeRuleRow,
+} from '../../modules/event/entities/event-children.entity.js';
+import { EventRow } from '../../modules/event/entities/event.entity.js';
 import { GroupMemberRow } from '../../modules/group/entities/group-member.entity.js';
 import { GroupQuestionRow } from '../../modules/group/entities/group-question.entity.js';
 import { GroupRow } from '../../modules/group/entities/group.entity.js';
@@ -197,6 +204,11 @@ export const ENTITIES = [
   ProductStatsRow,
   ProductStatsDailyRow,
   EventDraftRow,
+  EventRow,
+  EventThemeRow,
+  EventParticipantRow,
+  EventHostRow,
+  EventTypeRuleRow,
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,

@@ -328,8 +328,10 @@ describe('EventDraftsController', () => {
 
     it('declares no field the server derives', () => {
       // `whitelist` strips them at the pipe; this asserts the DTO never offered
-      // them. `venueBusinessId` in particular is a capability question.
-      for (const derived of ['venueBusinessId', 'categoryId', 'currency', 'themeProductIds']) {
+      // them. `venueBusinessId` left this list in P43: a caller may now
+      // *preselect* a venue ("Create Event here"), which the service checks with
+      // `VenueService.isEligibleVenue` exactly as it checks the derived one.
+      for (const derived of ['categoryId', 'currency', 'themeProductIds']) {
         expect(CreateEventDraftDto.prototype).not.toHaveProperty(derived);
       }
     });
@@ -346,11 +348,26 @@ describe('EventDraftDataRightsContributor', () => {
   function contributor() {
     const store = new FakeStore();
     const registered: { name: string }[] = [];
+    // P43 widened the contributor to the whole aggregate. These cases pin the
+    // draft half, so the event store has nothing in it.
+    const events = {
+      deleteParticipationsFor: async () => 0,
+      deleteHostingsFor: async () => 0,
+      organizedBy: async () => [],
+      participationsOf: async () => [],
+      delete: async () => undefined,
+      update: async () => undefined,
+    };
+    const dataSource = {
+      transaction: async (run: (manager: unknown) => Promise<unknown>) => run({}),
+    };
     const subject = new EventDraftDataRightsContributor(
       store as never,
       {
         register: (entry: { name: string }) => registered.push(entry),
       } as never,
+      events as never,
+      dataSource as never,
     );
     subject.onModuleInit();
     return { subject, store, registered };
@@ -375,7 +392,10 @@ describe('EventDraftDataRightsContributor', () => {
 
     const erase = (registered[0] as unknown as { erase: (id: string) => Promise<unknown> }).erase;
 
-    expect(await erase(USER)).toEqual({ removed: { event_drafts: 2 } });
+    expect(await erase(USER)).toEqual({
+      removed: { event_drafts: 2, event_participants: 0, event_hosts: 0, events: 0 },
+      retained: { events: 0 },
+    });
     expect([...store.rows.keys()]).toEqual(['c']);
   });
 
@@ -385,7 +405,10 @@ describe('EventDraftDataRightsContributor', () => {
 
     await erase(USER);
 
-    expect(await erase(USER)).toEqual({ removed: { event_drafts: 0 } });
+    expect(await erase(USER)).toEqual({
+      removed: { event_drafts: 0, event_participants: 0, event_hosts: 0, events: 0 },
+      retained: { events: 0 },
+    });
   });
 
   it('exports what it holds, and nothing about anybody else', async () => {
@@ -408,6 +431,8 @@ describe('EventDraftDataRightsContributor', () => {
           convertedEventId: null,
         },
       ],
+      organizedEvents: [],
+      participations: [],
     });
   });
 });

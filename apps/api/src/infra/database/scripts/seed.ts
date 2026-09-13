@@ -44,6 +44,10 @@ import {
   insertTemplateDefaults,
   TEMPLATE_COUNT,
 } from '../../../modules/notification/seed/notification-template-defaults.js';
+import {
+  EVENT_TYPE_RULE_COUNT,
+  upsertEventTypeRules,
+} from '../../../modules/event/seed/event-type-rule-defaults.js';
 import { runDatabaseCli } from './run-cli.js';
 
 export interface Seeder {
@@ -66,6 +70,14 @@ export const SEEDERS: readonly Seeder[] = [
     name: `RBAC: ${RBAC_ROLE_COUNT} roles, ${RBAC_PERMISSION_COUNT} permissions (CFG-2)`,
     run: async (dataSource) => {
       await insertRbacDefaults(dataSource.manager);
+    },
+  },
+  {
+    // P43 · `EVT-1`. An upsert, for the reason RBAC's is: the catalogue is the
+    // rule and the table is its read model for an auditor and P55's console.
+    name: `event type rules, ${EVENT_TYPE_RULE_COUNT} kinds (EVT-1)`,
+    run: async (dataSource) => {
+      await upsertEventTypeRules(dataSource.manager);
     },
   },
   {

@@ -155,6 +155,21 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * 'groupId' })`; these two are the person acting on their own membership.
    */
   { controller: 'GroupMembersController', handlers: ['join', 'leave'], reason: 'universal' },
+  /*
+   * P43 · `EVT-3`, `EVT-6`. What a plan sells is *making* and *publishing* an
+   * event — `POST /events`, `/copy` and `/publish` carry `@Requires`. Changing,
+   * cancelling, archiving, restoring or deleting what you already made, and
+   * managing its guest list, are not sold separately: a lapsed plan must not
+   * leave an organizer unable to cancel. Each is still authorised by
+   * `EventAccess.loadEditable` (organizer, or `permission.event.edit` at the
+   * group), bounded by `event.max_participants` and a fail-closed daily throttle.
+   */
+  {
+    controller: 'EventsController',
+    handlers: ['update', 'cancel', 'archive', 'restore', 'remove'],
+    reason: 'universal',
+  },
+  { controller: 'EventParticipantsController', handlers: ['add', 'remove'], reason: 'universal' },
   { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
   { controller: 'MediaController', handlers: 'all', reason: 'universal' },
   { controller: 'ProductsController', handlers: 'all', reason: 'universal' },

@@ -1,0 +1,365 @@
+/**
+ * Every read and write of `events`, `event_themes`, `event_participants` and
+ * `event_hosts` (`EVT-1`, `EVT-3`, `EVT-5`, `EVT-6`).
+ *
+ * The store/service split every module makes. Three things about this one:
+ *
+ * - **Every write takes an `EntityManager`**, because nothing in the aggregate is
+ *   one row: a create writes the event, its themes and its hosts and stamps a
+ *   draft; a participant add counts the list inside the transaction that
+ *   inserts into it.
+ * - **Child sets are replaced, not diffed**, for the reason `TopicService.assign`
+ *   gives: the form edits a list, and two clients diffing at once produce an
+ *   order neither chose.
+ * - **The calendar reads are one query each**, joining the three ways a person
+ *   relates to an event (organizer, host, participant) in SQL rather than in
+ *   JavaScript, so a page is a page and not three pages merged and re-cut.
+ */
+
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
+
+import {
+  EventHostRow,
+  EventParticipantRow,
+  EventThemeRow,
+} from './entities/event-children.entity.js';
+import { EventRow } from './entities/event.entity.js';
+
+/** A participant as the service hands it to the store: contacts already sealed. */
+export interface NewParticipant {
+  readonly eventId: string;
+  readonly userId: string | null;
+  readonly name: string;
+  readonly emailEncrypted: Buffer | null;
+  readonly emailIndex: string | null;
+  readonly phoneEncrypted: Buffer | null;
+  readonly phoneIndex: string | null;
+  readonly createdBy: string;
+}
+
+export interface NewHost {
+  readonly userId: string | null;
+  readonly name: string;
+  readonly role: EventHostRow['role'];
+}
+
+/** Which calendar, and for whom. */
+export interface CalendarQuery {
+  readonly userId: string;
+  readonly now: Date;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+@Injectable()
+export class EventStore {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  private manager(manager?: EntityManager): EntityManager {
+    return manager ?? this.dataSource.manager;
+  }
+
+  /*
+   * ------------------------------------------------------------------- events
+   */
+
+  async findById(id: string, manager?: EntityManager): Promise<EventRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(EventRow).findOne({ where: { id } })) ?? undefined
+    );
+  }
+
+  /** Batched, for the indexer. An unknown id is absent. */
+  async findMany(ids: readonly string[], manager?: EntityManager): Promise<Map<string, EventRow>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.manager(manager)
+      .getRepository(EventRow)
+      .find({ where: { id: In([...ids]) } });
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  async insert(
+    row: Partial<EventRow> & { type: EventRow['type']; currency: string },
+    manager: EntityManager,
+  ): Promise<EventRow> {
+    const repository = manager.getRepository(EventRow);
+    return repository.save(repository.create(row));
+  }
+
+  async update(
+    id: string,
+    patch: Partial<EventRow>,
+    manager?: EntityManager,
+  ): Promise<EventRow | undefined> {
+    const repository = this.manager(manager).getRepository(EventRow);
+    await repository.update({ id }, patch);
+    return (await repository.findOne({ where: { id } })) ?? undefined;
+  }
+
+  /** Hard delete. Cascades to themes, participants and hosts. Drafts only — the service checks. */
+  async delete(id: string, manager?: EntityManager): Promise<void> {
+    await this.manager(manager).getRepository(EventRow).delete({ id });
+  }
+
+  /** The indexer's keyset walk. */
+  async scanIds(after: string | null, limit: number, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager)
+      .getRepository(EventRow)
+      .createQueryBuilder('e')
+      .select('e.id', 'id')
+      .where(after === null ? '1 = 1' : 'e.id > :after', { after })
+      .orderBy('e.id', 'ASC')
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+    return rows.map((row) => row.id);
+  }
+
+  /*
+   * ------------------------------------------------------------------- themes
+   */
+
+  async themesFor(eventId: string, manager?: EntityManager): Promise<string[]> {
+    const rows = await this.manager(manager)
+      .getRepository(EventThemeRow)
+      .find({ where: { eventId }, order: { position: 'ASC' } });
+    return rows.map((row) => row.productId);
+  }
+
+  async themesForMany(
+    eventIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, string[]>> {
+    if (eventIds.length === 0) return new Map();
+    const rows = await this.manager(manager)
+      .getRepository(EventThemeRow)
+      .find({ where: { eventId: In([...eventIds]) }, order: { position: 'ASC' } });
+    const result = new Map<string, string[]>();
+    for (const row of rows) {
+      const bucket = result.get(row.eventId);
+      if (bucket === undefined) result.set(row.eventId, [row.productId]);
+      else bucket.push(row.productId);
+    }
+    return result;
+  }
+
+  async replaceThemes(
+    eventId: string,
+    productIds: readonly string[],
+    manager: EntityManager,
+  ): Promise<void> {
+    const repository = manager.getRepository(EventThemeRow);
+    await repository.delete({ eventId });
+    if (productIds.length === 0) return;
+    await repository.insert(
+      productIds.map((productId, position) => ({ eventId, productId, position })),
+    );
+  }
+
+  /*
+   * -------------------------------------------------------------------- hosts
+   */
+
+  async hostsFor(eventId: string, manager?: EntityManager): Promise<EventHostRow[]> {
+    return this.manager(manager)
+      .getRepository(EventHostRow)
+      .find({ where: { eventId }, order: { position: 'ASC' } });
+  }
+
+  async replaceHosts(
+    eventId: string,
+    hosts: readonly NewHost[],
+    manager: EntityManager,
+  ): Promise<EventHostRow[]> {
+    const repository = manager.getRepository(EventHostRow);
+    await repository.delete({ eventId });
+    if (hosts.length === 0) return [];
+    await repository.insert(
+      hosts.map((host, position) => ({
+        eventId,
+        userId: host.userId,
+        name: host.name,
+        role: host.role,
+        position,
+      })),
+    );
+    return repository.find({ where: { eventId }, order: { position: 'ASC' } });
+  }
+
+  /** Whether this account hosts this event — the calendar's and the media owner's question. */
+  async isHost(eventId: string, userId: string, manager?: EntityManager): Promise<boolean> {
+    const count = await this.manager(manager)
+      .getRepository(EventHostRow)
+      .count({ where: { eventId, userId, role: 'host' } });
+    return count > 0;
+  }
+
+  /*
+   * ------------------------------------------------------------- participants
+   */
+
+  async participantsFor(eventId: string, manager?: EntityManager): Promise<EventParticipantRow[]> {
+    return this.manager(manager)
+      .getRepository(EventParticipantRow)
+      .find({ where: { eventId }, order: { createdAt: 'ASC' } });
+  }
+
+  /**
+   * How many participants an event has, **locking the event row** while counting.
+   *
+   * `FOR UPDATE` on the parent is what makes `event.max_participants` a ceiling
+   * rather than a suggestion: two concurrent adds each count forty-nine, each
+   * insert one, and the event ends at fifty-one. Locking the event serialises
+   * the adds for one event without locking anybody else's.
+   */
+  async countParticipantsForUpdate(eventId: string, manager: EntityManager): Promise<number> {
+    await manager.query(`SELECT id FROM events WHERE id = $1 FOR UPDATE`, [eventId]);
+    const rows = await manager.query<{ count: number }[]>(
+      `SELECT count(*)::int AS count FROM event_participants WHERE event_id = $1`,
+      [eventId],
+    );
+    return rows[0]?.count ?? 0;
+  }
+
+  async insertParticipant(
+    participant: NewParticipant,
+    manager: EntityManager,
+  ): Promise<EventParticipantRow> {
+    const repository = manager.getRepository(EventParticipantRow);
+    return repository.save(repository.create(participant));
+  }
+
+  async removeParticipant(
+    eventId: string,
+    participantId: string,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    const result = await this.manager(manager)
+      .getRepository(EventParticipantRow)
+      .delete({ id: participantId, eventId });
+    return (result.affected ?? 0) > 0;
+  }
+
+  /*
+   * ----------------------------------------------------------------- calendar
+   */
+
+  /**
+   * Events this account organizes or hosts, upcoming or ongoing, soonest first.
+   *
+   * Drafts included, because a person's own draft is on their own calendar;
+   * archived ones are not, because archiving is how an organizer tidies it.
+   */
+  async hosting(
+    query: CalendarQuery,
+    manager?: EntityManager,
+  ): Promise<{ items: EventRow[]; total: number }> {
+    return this.page(
+      manager,
+      `(e.organizer_user_id = $1 OR EXISTS (
+          SELECT 1 FROM event_hosts h WHERE h.event_id = e.id AND h.user_id = $1 AND h.role = 'host'))
+        AND e.status IN ('draft', 'published')
+        AND (e.starts_at IS NULL OR e.starts_at + make_interval(mins => COALESCE(e.duration_min, 0)) >= $2)`,
+      'e.starts_at ASC NULLS LAST, e.id ASC',
+      query,
+    );
+  }
+
+  /**
+   * Published events this account is a participant of, not yet ended.
+   *
+   * `Invited` counts as attending until P46 lets them answer and P48 adds RSVPs,
+   * because the organizer has put them on the list; `Rejected` does not.
+   */
+  async attending(
+    query: CalendarQuery,
+    manager?: EntityManager,
+  ): Promise<{ items: EventRow[]; total: number }> {
+    return this.page(
+      manager,
+      `EXISTS (SELECT 1 FROM event_participants p
+                WHERE p.event_id = e.id AND p.user_id = $1 AND p.status IN ('Invited', 'Accepted', 'CounterProposed'))
+        AND e.status = 'published'
+        AND e.starts_at + make_interval(mins => e.duration_min) >= $2`,
+      'e.starts_at ASC, e.id ASC',
+      query,
+    );
+  }
+
+  /** Events this account organized, hosted or took part in, ended, most recent first. */
+  async past(
+    query: CalendarQuery,
+    manager?: EntityManager,
+  ): Promise<{ items: EventRow[]; total: number }> {
+    return this.page(
+      manager,
+      `(e.organizer_user_id = $1
+         OR EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = e.id AND h.user_id = $1)
+         OR EXISTS (SELECT 1 FROM event_participants p WHERE p.event_id = e.id AND p.user_id = $1
+                      AND p.status <> 'Rejected'))
+        AND e.status IN ('published', 'archived')
+        AND e.starts_at IS NOT NULL
+        AND e.starts_at + make_interval(mins => COALESCE(e.duration_min, 0)) < $2`,
+      'e.starts_at DESC, e.id DESC',
+      query,
+    );
+  }
+
+  private async page(
+    manager: EntityManager | undefined,
+    where: string,
+    orderBy: string,
+    query: CalendarQuery,
+  ): Promise<{ items: EventRow[]; total: number }> {
+    const entityManager = this.manager(manager);
+    const ids = await entityManager.query<{ id: string; total: number }[]>(
+      `SELECT e.id, count(*) OVER ()::int AS total
+         FROM events e
+        WHERE ${where}
+        ORDER BY ${orderBy}
+        LIMIT $3 OFFSET $4`,
+      [query.userId, query.now, query.limit, query.offset],
+    );
+    if (ids.length === 0) return { items: [], total: 0 };
+
+    const rows = await this.findMany(
+      ids.map((row) => row.id),
+      entityManager,
+    );
+    return {
+      // The `IN` does not preserve the SQL order; the id list does.
+      items: ids.flatMap((row) => {
+        const found = rows.get(row.id);
+        return found === undefined ? [] : [found];
+      }),
+      total: ids[0]?.total ?? 0,
+    };
+  }
+
+  /*
+   * ------------------------------------------------------------------ erasure
+   */
+
+  async organizedBy(userId: string, manager?: EntityManager): Promise<EventRow[]> {
+    return this.manager(manager)
+      .getRepository(EventRow)
+      .find({ where: { organizerUserId: userId }, order: { createdAt: 'ASC' } });
+  }
+
+  async participationsOf(userId: string, manager?: EntityManager): Promise<EventParticipantRow[]> {
+    return this.manager(manager)
+      .getRepository(EventParticipantRow)
+      .find({ where: { userId }, order: { createdAt: 'ASC' } });
+  }
+
+  async deleteParticipationsFor(userId: string, manager: EntityManager): Promise<number> {
+    const result = await manager.getRepository(EventParticipantRow).delete({ userId });
+    return result.affected ?? 0;
+  }
+
+  async deleteHostingsFor(userId: string, manager: EntityManager): Promise<number> {
+    const result = await manager.getRepository(EventHostRow).delete({ userId });
+    return result.affected ?? 0;
+  }
+}

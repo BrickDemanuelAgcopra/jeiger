@@ -36,12 +36,13 @@
  *
  * ## What this controller is not
  *
- * There is no submit. Turning a draft into an event is `EVT-1`/`EVT-2`, its
- * validation is P43's, and the `events` state machine is PDD §8.1 — none of
- * which exists yet. P43 adds `POST /events` beside this and consumes the row.
+ * There is no submit here. P43 added it beside this, as `POST /events` with a
+ * `draftId`: `EventService.create` reads the draft, writes the event and its
+ * themes, and stamps `converted_event_id` in one transaction.
  */
 
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -130,7 +131,10 @@ export class EventDraftsController {
     @Body() body: CreateEventDraftDto,
   ): Promise<EventDraftResponse> {
     return translate(async () =>
-      this.drafts.createFromProduct(principal.id, body.fromProductId, body.type),
+      this.drafts.createFromProduct(principal.id, body.fromProductId, body.type, {
+        venueBusinessId: body.venueBusinessId,
+        matchId: body.matchId,
+      }),
     );
   }
 
@@ -194,7 +198,11 @@ async function translate<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof EventDraftRejectedError) throw new NotFoundException(error.message);
+    if (error instanceof EventDraftRejectedError) {
+      if (error.reason === 'not_found') throw new NotFoundException(error.message);
+      // P43: a preselected venue that is not bookable, and the reserved matchId.
+      throw new BadRequestException({ message: error.message, reason: error.reason });
+    }
     throw error;
   }
 }

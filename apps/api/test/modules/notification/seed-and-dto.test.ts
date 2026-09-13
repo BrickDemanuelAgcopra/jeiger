@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNT_COPY } from '../../../src/modules/notification/seed/account-copy.js';
 import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-copy.js';
 import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-copy.js';
+import { EVENT_COPY } from '../../../src/modules/notification/seed/event-copy.js';
 import { GROUP_COPY } from '../../../src/modules/notification/seed/group-copy.js';
 import {
   insertTemplateDefaults,
@@ -110,10 +111,16 @@ describe('templateDefaultRows', () => {
 
 describe('the Account copy', () => {
   it('has an entry for every enabled seeded row', () => {
-    // `BUSINESS_COPY`, `CONTENT_COPY` and `GROUP_COPY` are merged in beside it
+    // `BUSINESS_COPY`, `CONTENT_COPY`, `GROUP_COPY` and `EVENT_COPY` are merged in beside it
     // by the seeder: the invariant is "an enabled row has copy somewhere", not
     // "the Account file has all of it".
-    const copy = { ...ACCOUNT_COPY, ...BUSINESS_COPY, ...CONTENT_COPY, ...GROUP_COPY };
+    const copy = {
+      ...ACCOUNT_COPY,
+      ...BUSINESS_COPY,
+      ...CONTENT_COPY,
+      ...GROUP_COPY,
+      ...EVENT_COPY,
+    };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
     }
@@ -261,6 +268,34 @@ describe('the Account copy', () => {
     for (const channels of Object.values(GROUP_COPY)) {
       for (const copy of Object.values(channels)) {
         expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
+      }
+    }
+  });
+
+  /*
+   * P43 · `EVT-3`. The announcement a published group event sends, held to the
+   * same properties as P42's: MJML on email only, every variable substituted,
+   * a site-relative deep link.
+   */
+  it('renders the P43 event announcement with nothing left unsubstituted', async () => {
+    const values = {
+      siteName: 'JEIGER',
+      subject: 'Subject',
+      deepLink: 'https://jeiger.app/x',
+      deepLinkApp: 'jeiger://x',
+      unsubscribeUrl: '',
+      groupName: 'Tuesday Bakers',
+      eventTitle: 'Bake-off',
+      startsAt: '2030-06-01T17:30:00.000Z',
+      eventUrl: '/events/e1',
+    };
+    for (const [key, channels] of Object.entries(EVENT_COPY)) {
+      for (const [channel, copy] of Object.entries(channels)) {
+        expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+        expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
+        // oxlint-disable-next-line no-await-in-loop -- three renders, order irrelevant
+        const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
+        expect(result.body, `${key}/${channel}`).not.toContain('{{');
       }
     }
   });

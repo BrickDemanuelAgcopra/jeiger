@@ -105,6 +105,30 @@ export class EventDraftStore {
       .getMany();
   }
 
+  /** P43. Point an open draft at a different venue the caller preselected. */
+  async setVenue(id: string, venueBusinessId: string, manager?: EntityManager): Promise<void> {
+    await this.manager(manager).getRepository(EventDraftRow).update({ id }, { venueBusinessId });
+  }
+
+  /**
+   * P43. Stamp a draft as converted, in the transaction that wrote the event.
+   *
+   * Conditional on the draft still being open, and reports whether it was: two
+   * submits of one form race, and the loser must not produce a second event
+   * from a draft the winner already consumed.
+   */
+  async markConverted(id: string, eventId: string, manager: EntityManager): Promise<boolean> {
+    const result = await manager
+      .getRepository(EventDraftRow)
+      .createQueryBuilder()
+      .update()
+      .set({ convertedEventId: eventId })
+      .where('id = :id', { id })
+      .andWhere('converted_event_id IS NULL')
+      .execute();
+    return (result.affected ?? 0) === 1;
+  }
+
   async remove(id: string, manager?: EntityManager): Promise<void> {
     await this.manager(manager).getRepository(EventDraftRow).delete({ id });
   }

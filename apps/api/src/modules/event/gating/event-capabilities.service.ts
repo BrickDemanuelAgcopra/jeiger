@@ -1,0 +1,61 @@
+/**
+ * The capabilities an event needs beyond the one its route gates on (`EVT-1`,
+ * PDD §6, ADR-051).
+ *
+ * `POST /events` carries `@Requires({ anyOf, select })`, which resolves
+ * `event.create.<type>` from the body — the kind. The format and the price
+ * cannot be a second decorator, because `@Requires` gates one key per request:
+ * an online event needs `event.online`, a hybrid one `event.hybrid`, a paid one
+ * `event.ticketing` — the keys feature map §29's matrix already sells.
+ * `attributeFeatureKeysFor` says which; this asks `can()` about each as a peek
+ * (booleans have nothing to consume) and refuses with the pipeline's own reason.
+ *
+ * The monthly quota is *not* here: `events.per_month` is the publish route's own
+ * `@Requires`, so the guard consumes it and the interceptor releases it, with no
+ * second copy of that bookkeeping.
+ *
+ * **It refuses in `RequiresGuard`'s shape** — `reason`, `upgradePath`,
+ * `resetsAt` — so a client renders one upgrade prompt whichever door refused.
+ * **No plan name, region or role is read here**: the same `EntitlementResolver`
+ * the guard uses decides; this file only chooses which key to ask about.
+ */
+
+import { Injectable } from '@nestjs/common';
+import {
+  attributeFeatureKeysFor,
+  type Decision,
+  type EventFormat,
+  type FeatureKey,
+} from '@jeiger/contracts';
+
+import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
+import { EntitlementResolver } from '../../entitlement/can/entitlement-resolver.service.js';
+import { EventRejectedError } from '../event-errors.js';
+
+@Injectable()
+export class EventCapabilities {
+  constructor(private readonly resolver: EntitlementResolver) {}
+
+  /** Refuse unless every capability this format and pricing need is held. */
+  async assertAttributes(
+    context: EntitlementContext,
+    attributes: { readonly format: EventFormat; readonly isPaid: boolean },
+  ): Promise<void> {
+    for (const featureKey of attributeFeatureKeysFor(attributes)) {
+      // Sequential on purpose: the first refusal is the one reported.
+      // oxlint-disable-next-line no-await-in-loop
+      const decision = await this.resolver.can(context, featureKey, { consume: false });
+      if (!decision.allowed) throw refusal(featureKey, decision);
+    }
+  }
+}
+
+function refusal(featureKey: FeatureKey, decision: Decision): EventRejectedError {
+  const denied = decision.allowed ? undefined : decision;
+  return new EventRejectedError('capability', 'You do not have access to this capability.', {
+    featureKey,
+    reason: denied?.reason,
+    ...(denied?.upgradePath === undefined ? {} : { upgradePath: denied.upgradePath }),
+    ...(denied?.resetsAt === undefined ? {} : { resetsAt: denied.resetsAt }),
+  });
+}

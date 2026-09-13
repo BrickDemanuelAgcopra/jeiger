@@ -98,6 +98,22 @@ export class SearchCdcConsumer {
     await this.reindexSubject('event', envelope);
   }
 
+  /*
+   * P43. An edit to a live event, and its cancellation. Both only ever *reindex*:
+   * `EventSearchContributor.load` decides whether the document survives, so a
+   * cancellation arriving here deletes it without this consumer knowing what a
+   * cancellation is.
+   */
+  @OnDomainEvent('event.updated')
+  async onEventUpdated(envelope: DomainEventEnvelope): Promise<void> {
+    await this.reindexSubject('event', envelope);
+  }
+
+  @OnDomainEvent('event.cancelled')
+  async onEventCancelled(envelope: DomainEventEnvelope): Promise<void> {
+    await this.reindexSubject('event', envelope);
+  }
+
   @OnDomainEvent('profile.updated')
   async onProfileUpdated(envelope: DomainEventEnvelope): Promise<void> {
     await this.reindexSubject('people', envelope);

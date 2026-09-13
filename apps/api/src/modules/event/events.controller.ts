@@ -1,0 +1,335 @@
+/**
+ * `/api/v1/events` — the event aggregate as HTTP (`EVT-1`, `EVT-2`, `EVT-3`,
+ * `EVT-5`).
+ *
+ * ## Which routes carry `@Requires`, and why the rest do not
+ *
+ * | route | gate |
+ * |---|---|
+ * | `POST /events` | `@Requires({ anyOf, select })` → `event.create.<type>` from the body |
+ * | `POST /events/:id/copy` | the same selector, on the copy's `type` |
+ * | `POST /events/:id/publish` | `@Requires('events.per_month')` — the quota is spent on publish |
+ * | `POST /events/ai-generate` | `@Requires('event.ai_generate')` |
+ * | edit, cancel, archive, restore, delete | no `@Requires()` — waived as `universal` |
+ *
+ * The capability a plan sells is **making** an event and **publishing** one.
+ * Changing, cancelling, archiving or deleting what you already made is not sold
+ * separately, and a plan that could withhold it would leave a lapsed organizer
+ * unable to cancel the event they can no longer afford — the argument
+ * `EventDraftsController` makes for deleting a draft. Those routes are still
+ * authorised: `EventAccess.loadEditable` lets through the organizer, or a group
+ * organizer holding `permission.event.edit`, and answers everyone else a 404.
+ *
+ * The **format and price** of an event are gated too, in the service, because a
+ * route gates one key (`EventCapabilities`).
+ *
+ * ## Reading is public, and the viewer decides the view
+ *
+ * `GET /events/:eventId` is `@Public()`. `EventAccess.canView` decides whether
+ * the event exists for this viewer at all; somebody who may change it gets the
+ * organizer view, which adds the meeting link and the negotiation state.
+ */
+
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  EVENT_CREATE_FEATURE_KEYS,
+  EVENT_HOST_ROLES,
+  featureKeyForEventType,
+  isFeatureKey,
+  type EventType,
+  type FeatureKey,
+} from '@jeiger/contracts';
+
+import { Public } from '../../common/decorators/public.decorator.js';
+import {
+  buildEntitlementContext,
+  type EntitlementRequest,
+} from '../entitlement/can/entitlement-context.js';
+import { Requires } from '../entitlement/can/requires.decorator.js';
+import type { SelectableRequest } from '../entitlement/can/requires.guard.js';
+import { CurrentUser, type RequestWithPrincipal } from '../identity/current-user.decorator.js';
+import type { Principal } from '../identity/identity.types.js';
+import { EventAccess } from './access/event-access.service.js';
+import { EVENT_AI_DRAFTER, type EventAiDrafter } from './ai/event-ai-drafter.js';
+import {
+  AiDraftEventDto,
+  CancelEventDto,
+  CopyEventDto,
+  CreateEventDto,
+  EventParamDto,
+  PublishEventDto,
+  UpdateEventDto,
+} from './dto/event.dto.js';
+import {
+  EventResponse,
+  OrganizerEventResponse,
+  toEventResponse,
+  toOrganizerEventResponse,
+} from './dto/event-response.dto.js';
+import type { EventRow } from './entities/event.entity.js';
+import { translateEventError } from './event-errors.js';
+import { EventService, type EventActor } from './lifecycle/event.service.js';
+import { Inject } from '@nestjs/common';
+
+/**
+ * `event.create.<type>`, chosen from the body.
+ *
+ * A body that names no known kind falls through to the first key rather than
+ * throwing: the global `ValidationPipe` runs before the guard only for the
+ * handler's parameters, and an unknown `type` is then a 400 from the DTO. The
+ * guard must still pick *some* catalogued key, and refusing on the ordinary
+ * event's key is the harmless choice.
+ */
+export const EVENT_CREATE_GATE = {
+  anyOf: EVENT_CREATE_FEATURE_KEYS,
+  select: (request: SelectableRequest): FeatureKey => {
+    const type = (request.body as { type?: unknown } | undefined)?.type;
+    if (typeof type === 'string') {
+      try {
+        const key = featureKeyForEventType(type as EventType);
+        if (isFeatureKey(key)) return key;
+      } catch {
+        // Not a kind; see above.
+      }
+    }
+    return featureKeyForEventType('standard');
+  },
+} as const;
+
+/** The request shape the controller reads: principal plus the entitlement context inputs. */
+type ActorRequest = RequestWithPrincipal & EntitlementRequest;
+
+@ApiTags('events')
+@Controller({ path: 'events', version: '1' })
+export class EventsController {
+  constructor(
+    private readonly events: EventService,
+    private readonly access: EventAccess,
+    @Inject(EVENT_AI_DRAFTER) private readonly drafter: EventAiDrafter,
+  ) {}
+
+  @Post()
+  @ApiBearerAuth()
+  @Requires(EVENT_CREATE_GATE)
+  @ApiOperation({
+    summary: 'Create an event, as a draft (EVT-1, EVT-2, EVT-3).',
+    description:
+      'Gated on `event.create.<type>`. An online, hybrid or paid event also needs `event.online`, ' +
+      '`event.hybrid` or `event.ticketing`. Pass `draftId` to convert a product-card draft.',
+  })
+  @ApiCreatedResponse({ type: OrganizerEventResponse })
+  async create(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Body() body: CreateEventDto,
+  ): Promise<OrganizerEventResponse> {
+    return translateEventError(async () =>
+      this.organizerView(await this.events.create(actorOf(principal, request), body)),
+    );
+  }
+
+  /** P84 fills this in; see `event-ai-drafter.ts` for why it throws until then. */
+  @Post('ai-generate')
+  @ApiBearerAuth()
+  @Requires('event.ai_generate')
+  @ApiOperation({
+    summary: 'Draft an event from a prompt (EVT-3, "AI generation").',
+    description: 'Answers 501 until P84; the quota is handed back because the handler throws.',
+  })
+  @ApiCreatedResponse({ description: 'The drafted event fields (P84); nothing answers this yet.' })
+  @ApiResponse({
+    status: 501,
+    description: 'Not implemented until P84; the body carries pending P84.',
+  })
+  async aiGenerate(
+    @CurrentUser() principal: Principal,
+    @Body() body: AiDraftEventDto,
+  ): Promise<unknown> {
+    return translateEventError(async () =>
+      this.drafter.draft({ prompt: body.prompt, userId: principal.id }),
+    );
+  }
+
+  @Get(':eventId')
+  @Public()
+  @ApiOperation({ summary: 'One event, as this viewer may see it.' })
+  @ApiOkResponse({ type: EventResponse })
+  @ApiNotFoundResponse({ description: 'No such event, or not one this viewer may see.' })
+  async read(
+    @Req() request: RequestWithPrincipal,
+    @Param() params: EventParamDto,
+  ): Promise<EventResponse> {
+    return translateEventError(async () => {
+      const viewerId = request.user?.id ?? null;
+      const row = await this.access.loadVisible(viewerId, params.eventId);
+      if (viewerId !== null && (await this.access.canEdit(viewerId, row)))
+        return this.organizerView(row);
+      return toEventResponse(row, await this.parts(row));
+    });
+  }
+
+  @Patch(':eventId')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Edit an event.',
+    description:
+      'Not the kind, the group or the status. A published event may not be edited into incompleteness.',
+  })
+  @ApiOkResponse({ type: OrganizerEventResponse })
+  async update(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: EventParamDto,
+    @Body() body: UpdateEventDto,
+  ): Promise<OrganizerEventResponse> {
+    return translateEventError(async () =>
+      this.organizerView(
+        await this.events.update(actorOf(principal, request), params.eventId, body),
+      ),
+    );
+  }
+
+  @Post(':eventId/publish')
+  @ApiBearerAuth()
+  @Requires('events.per_month')
+  @ApiOperation({
+    summary: 'Publish a draft (feature map §11, “publish announcement”).',
+    description:
+      'Spends one of this month’s `events.per_month`. Needs a title, start, duration and time zone. ' +
+      '`announce: true` tells a group event’s members.',
+  })
+  @ApiOkResponse({ type: OrganizerEventResponse })
+  async publish(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: EventParamDto,
+    @Body() body: PublishEventDto,
+  ): Promise<OrganizerEventResponse> {
+    return translateEventError(async () =>
+      this.organizerView(
+        await this.events.publish(
+          actorOf(principal, request),
+          params.eventId,
+          body.announce ?? false,
+        ),
+      ),
+    );
+  }
+
+  @Post(':eventId/cancel')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cancel a published event, with a reason attendees read.' })
+  @ApiOkResponse({ type: OrganizerEventResponse })
+  async cancel(
+    @CurrentUser() principal: Principal,
+    @Param() params: EventParamDto,
+    @Body() body: CancelEventDto,
+  ): Promise<OrganizerEventResponse> {
+    return translateEventError(async () =>
+      this.organizerView(await this.events.cancel(principal.id, params.eventId, body.reason)),
+    );
+  }
+
+  @Post(':eventId/archive')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Archive a cancelled event, or a published one that has ended.' })
+  @ApiOkResponse({ type: OrganizerEventResponse })
+  async archive(
+    @CurrentUser() principal: Principal,
+    @Param() params: EventParamDto,
+  ): Promise<OrganizerEventResponse> {
+    return translateEventError(async () =>
+      this.organizerView(await this.events.archive(principal.id, params.eventId)),
+    );
+  }
+
+  @Post(':eventId/restore')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Return an archived event to the status it was archived from.' })
+  @ApiOkResponse({ type: OrganizerEventResponse })
+  async restore(
+    @CurrentUser() principal: Principal,
+    @Param() params: EventParamDto,
+  ): Promise<OrganizerEventResponse> {
+    return translateEventError(async () =>
+      this.organizerView(await this.events.restore(principal.id, params.eventId)),
+    );
+  }
+
+  @Delete(':eventId')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a draft (PDD §8.1). A published event is cancelled instead.' })
+  @ApiNoContentResponse()
+  async remove(@CurrentUser() principal: Principal, @Param() params: EventParamDto): Promise<void> {
+    await translateEventError(async () => this.events.delete(principal.id, params.eventId));
+  }
+
+  @Post(':eventId/copy')
+  @ApiBearerAuth()
+  @Requires(EVENT_CREATE_GATE)
+  @ApiOperation({
+    summary: 'Copy an event into a new draft (feature map §11, “copy”).',
+    description:
+      'Kind, format, place, themes and hosts are copied; participants and the date are not.',
+  })
+  @ApiCreatedResponse({ type: OrganizerEventResponse })
+  async copy(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: EventParamDto,
+    @Body() body: CopyEventDto,
+  ): Promise<OrganizerEventResponse> {
+    return translateEventError(async () =>
+      this.organizerView(
+        await this.events.copy(actorOf(principal, request), params.eventId, body.type),
+      ),
+    );
+  }
+
+  private async parts(row: EventRow): Promise<{
+    themeProductIds: string[];
+    topicIds: string[];
+    hosts: Awaited<ReturnType<EventService['hostsOf']>>;
+  }> {
+    const [themeProductIds, topicIds, hosts] = await Promise.all([
+      this.events.themesOf(row.id),
+      this.events.topicIdsOf(row.id),
+      this.events.hostsOf(row.id),
+    ]);
+    return { themeProductIds, topicIds, hosts };
+  }
+
+  private async organizerView(row: EventRow): Promise<OrganizerEventResponse> {
+    return toOrganizerEventResponse(row, await this.parts(row));
+  }
+}
+
+/** The acting account and the entitlement context the service's secondary gates need. */
+function actorOf(principal: Principal, request: ActorRequest): EventActor {
+  return { userId: principal.id, entitlement: buildEntitlementContext(request) };
+}
+
+/** Re-exported for the tests that assert the role list the DTO offers. */
+export { EVENT_HOST_ROLES };

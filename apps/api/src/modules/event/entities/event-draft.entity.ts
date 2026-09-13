@@ -61,6 +61,10 @@ export class EventDraftRow {
   @Column({ type: 'text' })
   currency!: string;
 
+  /** Reserved for P69's *Suggest a Date*. The service refuses a value until then. */
+  @Column({ name: 'match_id', type: 'uuid', nullable: true })
+  matchId!: string | null;
+
   /** Stamped by P43 when the draft becomes an event. Null while it is open. */
   @Column({ name: 'converted_event_id', type: 'uuid', nullable: true })
   convertedEventId!: string | null;

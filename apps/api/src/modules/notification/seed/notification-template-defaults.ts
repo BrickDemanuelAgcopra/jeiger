@@ -39,6 +39,7 @@ import type { ParameterisedQuery } from '../../config/seed/config-defaults.js';
 import { ACCOUNT_COPY } from './account-copy.js';
 import { BUSINESS_COPY } from './business-copy.js';
 import { CONTENT_COPY } from './content-copy.js';
+import { EVENT_COPY } from './event-copy.js';
 import { GROUP_COPY } from './group-copy.js';
 
 /**
@@ -51,7 +52,14 @@ import { GROUP_COPY } from './group-copy.js';
  * where the two readings diverge. Everything not in this map is seeded empty
  * and disabled.
  */
-const SEEDED_COPY = { ...ACCOUNT_COPY, ...BUSINESS_COPY, ...CONTENT_COPY, ...GROUP_COPY };
+const SEEDED_COPY = {
+  ...ACCOUNT_COPY,
+  ...BUSINESS_COPY,
+  ...CONTENT_COPY,
+  ...GROUP_COPY,
+  // P43 · `events.new_event`.
+  ...EVENT_COPY,
+};
 
 /**
  * The locale every seeded row is written at.
