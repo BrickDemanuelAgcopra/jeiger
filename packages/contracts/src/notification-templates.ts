@@ -509,13 +509,29 @@ const eventTemplates = [
     channels: ['email', 'push', 'inbox'],
     ...pending,
   }),
+  /*
+   * The two Events keys P42 fires, and therefore the two that ship with copy.
+   *
+   * The rule this file states in its header cuts both ways: a template is
+   * seeded empty and disabled *because the prompt that would send it does not
+   * exist yet*, and these two now do. `GroupMembershipService` requests and
+   * approves against them, so leaving them as placeholders would mean an
+   * organizer who never learns somebody is waiting and a member who never
+   * learns they were let in — a broken flow rather than a pending one.
+   *
+   * Neither is `transactional`. Only the Account family ignores a category
+   * preference (ADR-016), and being told that somebody wants to join a group
+   * you run is exactly the kind of message a person is entitled to mute.
+   */
   define({
     key: 'events.join_request',
     category: 'events',
     description: 'Someone asked to join your group or event.',
     source: 'Feature map §32 (Events: "join request"); PRD GRP-2',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: ['groupName', 'requesterName', 'groupUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.join_approved',
@@ -523,7 +539,9 @@ const eventTemplates = [
     description: 'Your request to join was approved.',
     source: 'Feature map §32 (Events: "join … approval"); PRD GRP-2',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: ['groupName', 'groupUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.organizer_broadcast',

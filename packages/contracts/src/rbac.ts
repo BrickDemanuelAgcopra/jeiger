@@ -792,6 +792,38 @@ const groupPermissions = [
     source: 'Feature map §10 ("Public vs private groups … permanent privacy change")',
   }),
   permission({
+    key: 'permission.group.roles',
+    label: 'Assign organizer roles',
+    /*
+     * P42 fills in the one cell of §10's matrix that had no key. The Roles row
+     * gives the Business/Organizer column the verb "Assign" and the Super Admin
+     * column "RBAC permission matrix (`permission.group.edit`,
+     * `permission.event.cancel`…)" — the two named keys are examples, and
+     * neither covers this: `permission.group.edit` is explicitly the group's
+     * *content* (name, description, cover, location, topics, category, links)
+     * and `permission.membership.manage` is explicitly its *members*. Handing
+     * somebody the power to cancel events is neither.
+     *
+     * Because `group.primary_organizer`'s permission list is *derived* from
+     * this array, adding the key here grants it to the Primary Organizer and to
+     * nobody else — Co-Organizer, Assistant Organizer and Network Admin all
+     * carry explicit lists. That is the intended reading of §10's own
+     * description of the ladder, and it closes the escalation a Co-Organizer
+     * would otherwise have: granting themselves a stronger role.
+     *
+     * Handing on the *primary* organizership is not this permission. It is
+     * `permission.group.transfer`, which is a different decision with a
+     * different audit entry — and a grant route that could mint a second owner
+     * would make the transfer route decorative.
+     */
+    description:
+      'Make somebody a Co-, Assistant or Event Organizer, or an Event Host — and take it back.',
+    mutating: true,
+    scopes: GROUPS,
+    gates: [],
+    source: 'Feature map §10 (Roles row, Business/Organizer column: "Assign")',
+  }),
+  permission({
     key: 'permission.membership.manage',
     label: 'Manage membership',
     description: 'Approve joins, remove, ban, reinstate, set custom titles.',

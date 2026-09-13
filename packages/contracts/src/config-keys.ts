@@ -44,6 +44,11 @@ import { MEDIA_OWNER_TYPES } from './media.js';
 import { CountryCodeSchema, CurrencyCodeSchema } from './primitives.js';
 import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
+import {
+  GroupAllowedDomainsSchema,
+  GroupDuplicateThresholdsSchema,
+  GroupSlugRulesSchema,
+} from './group.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
 import { CaseRoutingRulesSchema } from './trust.js';
 import { AiCapabilitySchema, AiModelPricingSchema, AiProviderNameSchema } from './ai.js';
@@ -1860,6 +1865,36 @@ const moderationAndWeightKeys = [
       'When true, every uploaded media item stays `pending` for the moderation queue whatever the automated pipeline concluded. The switch a deployment throws when it wants humans in front of everything.',
   }),
   define({
+    key: 'moderation.prohibited_terms',
+    schema: z.array(z.string().trim().toLowerCase().min(2).max(120)).max(10_000),
+    /*
+     * P42 · feature map §10 ("approval workflow … flagged keywords"), §31 row 5.
+     *
+     * **Empty, and empty is not a missing decision.** `PolicyScanService` has
+     * said since P25 that `prohibited_term` is the one finding kind it does not
+     * produce, because "a wordlist is a *policy* document that differs by
+     * jurisdiction, brand and language — seeding one would be shipping a
+     * product decision as code". That argument is about the *contents* of the
+     * list, not about whether the mechanism exists; so the mechanism ships and
+     * the list starts empty, exactly as `product.url_policy`'s `blockedHosts`
+     * and `business.highlight_keys` do. A key with no default would instead
+     * make `ConfigStore` refuse to serve it and take the whole policy scan down
+     * with it, which is the opposite of what an advisory feature should do.
+     *
+     * Scoped at `brand` rather than `global` because that is the finest level
+     * the difference is real at: one deployment's list is not another's.
+     *
+     * Matched case-insensitively on a word boundary by the scan, so a term is
+     * written here as a word rather than as a pattern.
+     */
+    default: [],
+    scope: 'brand',
+    source:
+      'Feature map §10 ("approval workflow … flagged keywords"), §31 row 5 ("queues with policy scan"); the list itself is an administrator’s — ADR-050',
+    description:
+      'Words that make the policy scan raise a `prohibited_term` finding on a group or business submission. Advisory: a finding annotates a queue item, it never refuses one.',
+  }),
+  define({
     key: 'ranking.weights',
     schema: z.record(z.string().min(1), z.number()),
     scope: 'global',
@@ -3524,6 +3559,169 @@ const productKeys = [
 
 /*
  * ---------------------------------------------------------------------------
+ * P42 · `GRP-1`, `GRP-2` — groups and communities (feature map §10)
+ *
+ * §10's Super Admin column is the shopping list: "Enable creation, validation,
+ * slug rules, approval queue, force transfer, close/restore/delete, allowed
+ * domains" and "Membership rules, question limits".
+ *
+ * **Exactly one number below comes from a requirement rather than from a
+ * judgement**: `group.membership_questions_max` is 5, because `GRP-2` says "up
+ * to 5 membership questions" in as many words. Every other default is an
+ * ADR-050 working value, and each says which way it errs. Two ship *empty* on
+ * purpose — the reserved-slug list and the allowed-domain list are editorial
+ * decisions, and the argument is the one `product.url_policy` records above.
+ * ---------------------------------------------------------------------------
+ */
+
+const groupKeys = [
+  define({
+    key: 'group.approval_required',
+    schema: z.boolean(),
+    /*
+     * True, and this is a *posture* rather than a threshold — the same kind of
+     * key as `moderation.media_review_required`. Feature map §10 states the
+     * workflow as "pending → approved/rejected" and gives the Super Admin a
+     * "Group approval queue", so a group that went live unreviewed would be a
+     * queue with nothing in it. An operator running an invite-only or
+     * single-tenant deployment turns it off with one config write, and
+     * `GroupApprovalService` then approves at creation and records who by.
+     */
+    default: true,
+    scope: 'brand',
+    source: 'Feature map §10 ("Group approval workflow (pending → approved/rejected)")',
+    description:
+      'When true a new group is created `pending` and waits for the §10 approval queue. When false it is approved as it is created.',
+  }),
+  define({
+    key: 'group.slug_rules',
+    schema: GroupSlugRulesSchema,
+    /*
+     * Three to eighty. Eighty matches `business.slug_max_length` because the
+     * two live in one address space and a reader should not have to know which
+     * kind of page they are looking at to guess how long its URL may be; three
+     * is the shortest thing that is a word rather than a squat.
+     *
+     * `reserved` is empty: which names the platform keeps for itself is an
+     * editorial decision no document has made. The gate is real and the list is
+     * an administrator's — `isGroupSlugValid` applies it, and so does the admin
+     * console previewing a change.
+     */
+    default: { minLength: 3, maxLength: 80, reserved: [] },
+    scope: 'brand',
+    source: 'Feature map §10 ("custom URL … slug rules"); `business.slug_max_length` for the shape',
+    description: 'Length bounds and the reserved list a group’s chosen URL must satisfy.',
+  }),
+  define({
+    key: 'group.name_max_length',
+    schema: z.int().min(8).max(500),
+    // A hundred and twenty, the length `TopicSchema` and `CategorySchema` give a
+    // name. A group name is a heading, not a description.
+    default: 120,
+    scope: 'brand',
+    source: 'Feature map §10 ("Create group: name … validation") — ADR-050 working default',
+    description: 'Longest name a group may carry.',
+  }),
+  define({
+    key: 'group.description_max_length',
+    schema: z.int().min(100).max(100_000),
+    // Five thousand, matching `business.description_max_length`: a group page is
+    // the same kind of long-form surface a business page is.
+    default: 5_000,
+    scope: 'brand',
+    source: 'Feature map §10 ("description") — ADR-050, `business.description_max_length`',
+    description: 'Longest description a group may carry.',
+  }),
+  define({
+    key: 'group.membership_questions_max',
+    schema: z.int().min(0).max(20),
+    /*
+     * **The one number here that is a requirement.** `GRP-2`: "up to 5
+     * membership questions". A key rather than a constant anyway, because §10
+     * puts "question limits" in the Super Admin column — but the shipped value
+     * is the document's, not a judgement.
+     */
+    default: 5,
+    scope: 'brand',
+    source: 'PRD GRP-2 ("up to 5 membership questions"); feature map §10 ("question limits")',
+    description: 'How many questions a group may ask somebody requesting to join.',
+  }),
+  define({
+    key: 'group.membership_answer_max_length',
+    schema: z.int().min(10).max(10_000),
+    // A thousand. Long enough for a paragraph an organizer will actually read,
+    // short enough that a directory of answers stays a directory.
+    default: 1_000,
+    scope: 'brand',
+    source: 'PRD GRP-2 ("questions with answers") — ADR-050 working default',
+    description: 'Longest answer a join request may give to one membership question.',
+  }),
+  define({
+    key: 'group.custom_title_max_length',
+    schema: z.int().min(4).max(200),
+    // Sixty, the length `GroupSocialLinkSchema` gives a label. A custom title is
+    // a badge beside a name — "Founder", "Walk leader" — not a biography.
+    default: 60,
+    scope: 'brand',
+    source: 'Feature map §10 ("custom titles") — ADR-050 working default',
+    description: 'Longest custom title an organizer may give a member.',
+  }),
+  define({
+    key: 'group.max_social_links',
+    schema: z.int().min(0).max(50),
+    // Ten, the ceiling `business.specialties_max` uses for the same reason: past
+    // ten a list of links stops being a list.
+    default: 10,
+    scope: 'brand',
+    source: 'Feature map §10 ("social links") — ADR-050 working default',
+    description: 'How many social links a group may publish.',
+  }),
+  define({
+    key: 'group.allowed_domains',
+    schema: GroupAllowedDomainsSchema,
+    /*
+     * `https` only, and **no host restriction**. The scheme is a security
+     * decision this repository is entitled to make, exactly as
+     * `product.url_policy` records. The host list is an *allow*-list, so
+     * defaulting it to anything non-empty would silently forbid every domain an
+     * operator had not thought of — and defaulting it to "nothing" would ship a
+     * group page unable to carry the links §10 asks it to carry. Empty
+     * therefore means unrestricted; see `isGroupLinkAllowed`.
+     */
+    default: { schemes: ['https'], hosts: [] },
+    scope: 'brand',
+    source: 'Feature map §10 (Super Admin: "allowed domains") — ADR-050',
+    description:
+      'Schemes and hosts a group’s social links may point at. An empty host list allows every host; a listed host allows its subdomains too.',
+  }),
+  define({
+    key: 'group.duplicate_thresholds',
+    schema: GroupDuplicateThresholdsSchema,
+    /*
+     * The same argument `business.duplicate_thresholds` makes for having a
+     * default at all: the consequence of getting these wrong is a queue item
+     * rather than a wrong charge, and refusing to detect duplicates until
+     * somebody picks a number would be worse than either error.
+     *
+     * 0.9 is tighter than the business list's 0.85 and 25 km wider than its
+     * 150 m, because the two entities are unalike: a business is a street
+     * address and its name is a trading name, while a group is a community with
+     * a catchment. "Berlin Bouldering" and "Berlin Bouldering Club" in one city
+     * is the case worth surfacing; the same name in another country is not.
+     *
+     * There is no `autoRejectScore`, and that is deliberate — see
+     * `GroupDuplicateThresholdsSchema`.
+     */
+    default: { nameSimilarity: 0.9, distanceM: 25_000, reviewScore: 0.9 },
+    scope: 'region',
+    source: 'Feature map §10 ("duplicate detection") — ADR-050 working default',
+    description:
+      'When a new group is similar enough to an existing one to be shown to the reviewer. Advisory only: nothing is refused on this score.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
  * P23 · `HOME-7` — the masonry home feed's rules
  *
  * > "Feed rules (featured weight, randomization seed, freshness, geo,
@@ -3739,6 +3937,7 @@ export const CONFIG_KEYS = [
   ...profileKeys,
   ...businessKeys,
   ...productKeys,
+  ...groupKeys,
   ...feedKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 

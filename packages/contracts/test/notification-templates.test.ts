@@ -107,14 +107,14 @@ describe('NOTIFICATION_TEMPLATES', () => {
 });
 
 describe('placeholder and transactional flags', () => {
-  it('marks the Account family and the keys P19 and P22 fire as implemented', () => {
+  it('marks the Account family and the keys P19, P22 and P42 fire as implemented', () => {
     // The rule is "copy ships with the prompt that fires the trigger", not
     // "only the Account family has copy". P09 shipped the ten Account keys;
     // P19 shipped `business.submission_verify`, because an add-a-business
     // submission whose verification link cannot be sent is a broken flow
-    // rather than a pending one; P22 shipped the three `REV-1`/`COL-1` fires.
-    // A key added here without copy in `apps/api`'s seeder fails the next
-    // assertion instead.
+    // rather than a pending one; P22 shipped the three `REV-1`/`COL-1` fires;
+    // P42 shipped the two `GRP-2` join fires. A key added here without copy in
+    // `apps/api`'s seeder fails the next assertion instead.
     const implemented = NOTIFICATION_TEMPLATES.filter((definition) => !definition.placeholder);
     expect(implemented.map((definition) => definition.key)).toEqual([
       ...ACCOUNT_KEYS,
@@ -122,6 +122,8 @@ describe('placeholder and transactional flags', () => {
       'reviews_content.reply',
       'reviews_content.collection_invite',
       'business.submission_verify',
+      'events.join_request',
+      'events.join_approved',
     ]);
   });
 
