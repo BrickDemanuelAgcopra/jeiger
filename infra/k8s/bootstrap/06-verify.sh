@@ -89,12 +89,17 @@ printf '\n'
 log '2. namespaces, Pod Security Standards and quotas'
 # ---------------------------------------------------------------------------
 kube get namespaces prod staging prod-data staging-data prod-restore staging-restore nginx-ingress \
-  -L jeiger.app/env,jeiger.app/tier,pod-security.kubernetes.io/enforce
+  observability observability-node -L jeiger.app/env,jeiger.app/tier,pod-security.kubernetes.io/enforce
 printf '\n'
-# The two `*-restore` namespaces arrived with P37. They enforce `restricted` like
-# the rest: the only namespace that cannot is nginx-ingress, and the reason is
-# hostPort rather than anything about the workload.
-for ns in prod staging prod-data staging-data prod-restore staging-restore; do
+# The two `*-restore` namespaces arrived with P37 and `observability` with P40.
+# They all enforce `restricted`: the only namespace that cannot is nginx-ingress,
+# and the reason is hostPort rather than anything about the workload.
+#
+# `observability` staying on this list is the check behind ADR-047 section 4. The
+# whole reason `prometheus-node-exporter` is disabled is that admitting it would
+# need a second `privileged` namespace — so if this line ever starts failing,
+# somebody has turned the exporter on and relaxed the namespace to make it fit.
+for ns in prod staging prod-data staging-data prod-restore staging-restore observability; do
   level="$(kube get namespace "$ns" -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')"
   if [[ $level == 'restricted' ]]; then
     pass "${ns} enforces restricted"
@@ -110,6 +115,18 @@ if [[ $level == 'privileged' ]]; then
   pass 'nginx-ingress enforces privileged (hostPort — see 00-namespaces.yaml)'
 else
   fail "nginx-ingress enforces '${level}'; hostPort needs privileged"
+fi
+
+# THE SECOND documented exception, added by P40. node-exporter needs hostPID,
+# hostNetwork and a hostPath mount of `/`, so `observability-node` cannot be
+# `restricted` either — and it holds that one DaemonSet and nothing else, which is
+# what keeps the exemption narrow. Asserted as `privileged` on purpose: "fixing" it
+# to restricted silently stops every node metric, and PDD 17s disk alert with it.
+level="$(kube get namespace observability-node -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}' 2>/dev/null || true)"
+if [[ $level == 'privileged' ]]; then
+  pass 'observability-node enforces privileged (node-exporter — see 00-namespaces.yaml)'
+else
+  fail "observability-node enforces '${level:-nothing}'; node-exporter needs privileged"
 fi
 printf '\n'
 kube get resourcequota --all-namespaces \

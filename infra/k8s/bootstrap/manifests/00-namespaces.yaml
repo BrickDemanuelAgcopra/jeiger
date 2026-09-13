@@ -1,5 +1,5 @@
-# The eight namespaces the platform runs in, and the labels every other manifest
-# selects on. (A ninth, `cnpg-system`, is created and labelled by
+# The ten namespaces the platform runs in, and the labels every other manifest
+# selects on. (An eleventh, `cnpg-system`, is created and labelled by
 # infra/k8s/data/01-install-operators.sh, because the CloudNativePG chart and
 # the Barman Cloud plugin manifest both name it themselves.)
 #
@@ -11,7 +11,10 @@
 # addition: CLAUDE.md requires that "only api/worker/game pods reach data
 # stores", and a NetworkPolicy can only express that cheaply if the stores are
 # somewhere with its own default-deny. The two `*-restore` namespaces are P37's,
-# and exist for the nightly restore-verify. PRD §12 carries both questions.
+# and exist for the nightly restore-verify. `observability` is P40's, and the
+# comment on it answers PRD §12 q186; `observability-node` is P40's too, and exists
+# because an assumption P40 made about the kubelet turned out to be false — its own
+# comment has the measurement. PRD §12 carries the questions.
 #
 # Labels, and what reads them:
 #   jeiger.app/env    prod | staging  — pairs an app namespace with its data
@@ -22,10 +25,11 @@
 #                     workload. `warn` and `audit` normally sit at the same level
 #                     as `enforce`, so a manifest that would be rejected says so
 #                     at apply time rather than at scheduling time. Every
-#                     namespace enforces `restricted` except `nginx-ingress`,
-#                     which cannot — the comment on it explains why, and sets
-#                     `audit`/`warn` below `enforce` so the deviation stays
-#                     visible rather than being forgotten.
+#                     namespace enforces `restricted` except TWO —
+#                     `nginx-ingress` and `observability-node` — and the comment
+#                     on each explains why and sets `audit`/`warn` below `enforce`
+#                     so the deviation stays visible rather than being forgotten.
+#                     Both exemptions buy exactly one DaemonSet.
 ---
 apiVersion: v1
 kind: Namespace
@@ -217,4 +221,94 @@ metadata:
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/audit-version: v1.36
     pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+# P40's addition (ADR-047): Prometheus, Alertmanager, Grafana, Tempo, Loki, Alloy
+# and the OpenTelemetry collector. Built by `infra/observability`.
+#
+# ONE NAMESPACE, NOT A prod/staging PAIR — and this is the answer to the question
+# PRD §12 q186 left open ("whether P40's observability stack wants a third pair
+# (`prod-obs`?) on the same pattern or a namespace of its own").
+#
+# It is a namespace of its own, for three reasons. Every metric and every span
+# already carries `k8s.namespace.name`, so one Prometheus separates the two
+# environments with a label and a query can compare them — which is the whole
+# point of the component. A second copy would double the cost of the one thing on
+# this cluster whose job is correlation. And `infra/helm/jeiger/values.yaml` has
+# named `otel-collector.observability.svc.cluster.local` since P38, so eight
+# ConfigMaps and two committed Helm snapshots already assume this name.
+#
+# `jeiger.app/tier: platform`, like `cert-manager` and `keda`, and deliberately NOT
+# `jeiger.app/env`: the `allow-from-app-data-clients` rule in
+# 20-network-policies.yaml pairs an app namespace with "the data namespace of my
+# own env", and this namespace belongs to neither environment. What reaches the
+# data stores from here is a scrape, granted by its own rule.
+#
+# `restricted` SURVIVED, which took one decision: `prometheus-node-exporter` is
+# NOT installed. It needs hostPID, hostNetwork and a hostPath mount of `/`, all
+# three rejected at `baseline` let alone `restricted`, so running it would mean a
+# second `privileged` namespace — the exemption `nginx-ingress` has because
+# hostPorts are how a real client IP reaches NGINX and the per-IP throttle buckets
+# are a security control. A node CPU graph has no comparable claim. What replaces
+# it: storage here is `local-path`, so a PersistentVolume IS a directory on the
+# node and `kubelet_volume_stats_available_bytes` — from the kubelet, no exporter —
+# reports the filesystem that actually fills up. PDD §17's "disk" alert is built on
+# that. PRD §12 carries what is genuinely lost (node load, per-device I/O).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    jeiger.app/tier: platform
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+---
+# `prometheus-node-exporter`, and nothing else, ever.
+#
+# THIS NAMESPACE EXISTS BECAUSE AN ASSUMPTION WAS TESTED AND FAILED. P40 first
+# shipped without node-exporter, on the argument that `local-path` storage makes a
+# PersistentVolume a directory on the node — so `kubelet_volume_stats_available_bytes`
+# would report the filesystem that actually fills up, and PDD §17's "disk" alert
+# could be built on the kubelet with no privileged pod anywhere.
+#
+# `02-verify.sh --disk` was written to check that claim rather than trust
+# it, and on the first run it failed: there are NO `kubelet_volume_stats_*` series
+# at all. The kubelet's summary API says why — of thirteen pods, twelve report
+# volume statistics and **not one volume carries a `pvcRef`**. local-path
+# provisions `hostPath` PersistentVolumes, and the kubelet's hostPath plugin
+# implements no metrics provider, so PVC-level statistics do not exist on this
+# cluster and cannot be made to.
+#
+# So the disk alert had nothing to alert on — an alert that can never fire, which
+# is the exact failure the whole of P40 is built to prevent. node-exporter is the
+# only source of a node filesystem metric, and it needs `hostPID`, `hostNetwork`
+# and a hostPath mount of `/`: all three rejected at `baseline`, let alone
+# `restricted`.
+#
+# The same shape as `nginx-ingress`, then, and the same containment:
+#
+#   · ONE workload lives here. `observability` itself stays `restricted`, so
+#     Prometheus, Grafana, Alertmanager, Tempo, Loki and the collector are
+#     unaffected — the exemption buys one DaemonSet, not a stack.
+#   · `audit` and `warn` stay at `baseline`, BELOW `enforce`, so the deviation
+#     keeps reporting itself at apply time instead of being forgotten. The expected
+#     output is exactly one warning, naming hostPath, hostNetwork and hostPID.
+#   · node-exporter reads. It mounts `/` read-only, has no service account token,
+#     and `02-verify.sh` asserts that nothing else is ever scheduled here.
+#
+# ADR-047 §4 records the reversal and PRD §12 q206 the residual question.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability-node
+  labels:
+    jeiger.app/tier: platform
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/audit-version: v1.36
+    pod-security.kubernetes.io/warn: baseline
     pod-security.kubernetes.io/warn-version: v1.36

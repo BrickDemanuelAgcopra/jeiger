@@ -27,6 +27,13 @@
 #                                                 practice exactly one, the
 #                                                 store-CA sync hook. No
 #                                                 application pod carries it.
+#   namespaces   jeiger.app/tier: platform        cert-manager, keda and — from
+#                                                 P40 — observability. Deliberately
+#                                                 NOT `jeiger.app/env`: the stack
+#                                                 belongs to neither environment,
+#                                                 which is why the env-pairing
+#                                                 rules cannot match it and it
+#                                                 needs its own.
 #
 # P37 ADDED THREE RULES PER DATA NAMESPACE, and each closes a gap that was not
 # visible until something was actually running in there. They are grouped at the
@@ -52,6 +59,31 @@
 #                              names all three private ranges rather than one.
 #   allow-from-restore         the `*-restore` namespace's verifier reads the
 #                              backup archive out of MinIO next door.
+#
+# P40 ADDED THREE MORE, and together they are the whole reachability story of the
+# observability stack. Until they existed, every deployable's OTLP export was
+# silently dropped by its own namespace's default-deny egress — which is what
+# `infra/helm/jeiger/values.yaml` meant by "until then exports fail and are
+# logged by the SDK".
+#
+#   allow-egress-to-observability   in each APP namespace, for every pod: the
+#                                   OTLP ports on the collector. Every pod rather
+#                                   than a labelled subset, because every
+#                                   deployable carries OTEL_EXPORTER_OTLP_ENDPOINT
+#                                   — a label here would be a label that has to be
+#                                   on all eight, which is a list to forget.
+#   observability's own four        default-deny, DNS, intra-namespace and the
+#                                   egress it needs to SCRAPE: into both app
+#                                   namespaces, into both data namespaces, and to
+#                                   the API server for Alloy's log reads.
+#   allow-from-observability        in each DATA namespace, on the exporter ports
+#                                   ONLY. This is the one rule that widens
+#                                   CLAUDE.md's "only api/worker/game pods reach
+#                                   data stores", and it is narrowed twice over:
+#                                   the ports are the four exporters' and nothing
+#                                   else, so a Prometheus that was compromised
+#                                   could read metrics and could not open a CQL
+#                                   session or a psql connection.
 #
 # Pairing by label rather than by name is what stops a prod pod reaching
 # staging-data: the selector is "the data namespace with *my* env", so there is
@@ -1119,3 +1151,344 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+---
+# ===========================================================================
+# P40 · the observability stack (ADR-047)
+# ===========================================================================
+# Three shapes, repeated for each namespace they apply to. The header has the
+# summary; each rule below carries the part that is not obvious from its name.
+
+# ---------------------------------------------------------------------------
+# Every app pod may export telemetry
+# ---------------------------------------------------------------------------
+# Without this, `OTEL_EXPORTER_OTLP_ENDPOINT` points at an address the pod cannot
+# reach: `allow-egress-internet` deliberately EXCLUDES the private ranges, and the
+# service CIDR (10.43/16) is inside 10/8. So every span and every metric was
+# dropped at the pod's own egress, which is exactly the state
+# `infra/helm/jeiger/values.yaml:80` described.
+#
+# `podSelector: {}` — every pod, not a labelled subset. All eight deployables
+# carry the endpoint, so a label would be a label that has to be on all eight and
+# a ninth added later would silently stop being observable. The blast radius is
+# two ports on one namespace's collector.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-observability
+  namespace: prod
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        # 4318 is what `apps/api` uses (OTLP/HTTP); 4317 is OTLP/gRPC, for
+        # `apps/game` in P59 and for anything that prefers it.
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 4317
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-to-observability
+  namespace: staging
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 4317
+---
+# ---------------------------------------------------------------------------
+# The observability namespace's own rules
+# ---------------------------------------------------------------------------
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: observability
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: observability
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+        # CoreDNS's own metrics, which is a SCRAPE rather than a lookup and is here
+        # because it is the same destination. Without it the chart's `coreDns`
+        # ServiceMonitor is a target that is permanently down — measured: the first
+        # verification run reported `11 up and 1 DOWN`, and the one was this.
+        #
+        # DNS failures inside a cluster present as unrelated application errors, so
+        # the signal is worth the line.
+        - protocol: TCP
+          port: 9153
+---
+# Prometheus scrapes Grafana, Tempo, Loki, Alloy and the collector; Grafana
+# queries Prometheus, Tempo and Loki; Alloy writes to Loki; the collector writes
+# to Tempo. Every one of those is inside this namespace, so one intra-namespace
+# rule covers the whole internal graph — which is why nothing below has to
+# enumerate ports between components.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: observability
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# Telemetry arriving: the two OTLP ports, from either application namespace. The
+# direction is the mirror of `allow-egress-to-observability` above, and both are
+# needed — a NetworkPolicy on the sender does not grant ingress on the receiver.
+#
+# `jeiger.app/tier: app` rather than naming `prod` and `staging`, so a third
+# environment would be admitted by having the label rather than by editing this.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-otlp-from-apps
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/tier: app
+      ports:
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 4317
+---
+# Scraping, outbound. Prometheus pulls, so the egress is the observability
+# namespace's and the ingress is the target's.
+#
+# THE PORT LIST IS THE SECURITY CONTROL, and it is why this is not simply "egress
+# to the data namespaces". CLAUDE.md says only api/worker/game pods reach the data
+# stores; P40 widens that by exactly four metrics endpoints. A Prometheus that was
+# compromised can read those and cannot open a CQL session, a psql connection or a
+# Redis socket, because 9042, 5432 and 6379 are not here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-scrape-stores
+  namespace: observability
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              jeiger.app/tier: data
+      ports:
+        # CloudNativePG's instance exporter.
+        - protocol: TCP
+          port: 9187
+        # redis_exporter sidecar.
+        - protocol: TCP
+          port: 9121
+        # jmx_exporter sidecar, reading Cassandra's local JMX.
+        - protocol: TCP
+          port: 9404
+        # elasticsearch_exporter Deployment.
+        - protocol: TCP
+          port: 9114
+---
+# The Kubernetes API server and the kubelet, for two readers with different
+# reasons.
+#
+# ALLOY reads container logs through the API (`loki.source.kubernetes`) rather
+# than tailing /var/log/pods, which is what lets it run as a `restricted` pod at
+# all — a hostPath mount is rejected in every namespace on this cluster
+# (ADR-047 §3). So the API server is its log source, not an optional extra.
+#
+# PROMETHEUS AND ITS OPERATOR need the API server to watch ServiceMonitors and to
+# resolve every target's endpoints, and they need the KUBELET on 10250 for
+# `kubelet_volume_stats_*` — the numbers behind PDD §17's disk alert, and the
+# reason no node-exporter is required.
+#
+# `podSelector: {}` because four of the components need one or the other. It names
+# all three private ranges for the reason `allow-egress-apiserver` in the data
+# namespaces does: the API server's address depends on how the cluster was
+# installed, and a rule that guessed one range would work on k3s and fail on the
+# VPS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-apiserver
+  namespace: observability
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 6443
+        # k3s also serves the API on 443 through its own load balancer on some
+        # install paths.
+        - protocol: TCP
+          port: 443
+        # The kubelet's own /metrics and /metrics/cadvisor, which is where every
+        # `kubelet_*` and `container_*` series comes from.
+        - protocol: TCP
+          port: 10250
+        # node-exporter, in `observability-node`. It runs with `hostNetwork: true`,
+        # so its address is the NODE's — inside these private ranges rather than in
+        # the pod CIDR, and reached by a rule about addresses rather than one about
+        # namespaces. Without this line Prometheus cannot scrape it and PDD §17's
+        # disk alert has nothing to alert on, which is the state P40 shipped in for
+        # about an hour before `02-verify.sh --disk` caught it.
+        - protocol: TCP
+          port: 9100
+---
+# Outbound to the internet, for Alertmanager and nothing else.
+#
+# An alert that cannot be delivered is not an alert. Alertmanager has to reach an
+# SMTP relay and Slack's webhook host, both outside the cluster — so this is the
+# same shape as the app namespaces' `allow-egress-internet`, minus every private
+# range, which keeps a compromised pod in here from sweeping the Contabo network
+# it shares with the data stores.
+#
+# Scoped to Alertmanager by label rather than granted namespace-wide: Prometheus
+# and Grafana have no business calling out, and Grafana in particular would
+# happily fetch a plugin from the internet if it could.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-internet-alertmanager
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: alertmanager
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+      ports:
+        - protocol: TCP
+          port: 443
+        # SMTP submission, for the same reason the app namespaces allow it: the
+        # relay may be on either port.
+        - protocol: TCP
+          port: 587
+        - protocol: TCP
+          port: 465
+---
+# ---------------------------------------------------------------------------
+# The data namespaces admit a scrape, and only a scrape
+# ---------------------------------------------------------------------------
+# The mirror of `allow-egress-scrape-stores`. Same four ports, same argument: this
+# is the narrowest possible widening of "only api/worker/game pods reach data
+# stores", and the ports are what make it narrow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-observability
+  namespace: prod-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 9187
+        - protocol: TCP
+          port: 9121
+        - protocol: TCP
+          port: 9404
+        - protocol: TCP
+          port: 9114
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-observability
+  namespace: staging-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 9187
+        - protocol: TCP
+          port: 9121
+        - protocol: TCP
+          port: 9404
+        - protocol: TCP
+          port: 9114

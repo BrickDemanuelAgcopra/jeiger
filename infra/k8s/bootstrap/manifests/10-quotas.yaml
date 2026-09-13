@@ -200,6 +200,23 @@ spec:
 # headroom for the provisioning Jobs and one restore's worth of slack. Memory
 # requests equal memory limits on every store (see the note in
 # base/postgres/cluster.yaml), which is why the two memory columns match.
+#
+# P40 ADDED THE METRICS EXPORTERS AND THE NUMBERS ABOVE STILL HOLD, which is worth
+# writing down so the next person does not have to redo the arithmetic:
+#
+#                        requests            limits
+#   jmx-exporter   x3     0.075 / 576 Mi      0.60 / 768 Mi   (Cassandra sidecar)
+#   redis-exporter x3     0.030 /  192 Mi     0.30 / 288 Mi   (Redis sidecar)
+#   opensearch-exp x1     0.020 /   64 Mi     0.20 / 192 Mi   (its own Deployment)
+#   ------------------------------------------------------------------------
+#   added                 0.125 / ~0.8 Gi     1.10 / ~1.2 Gi  and one pod
+#
+# One thing did NOT hold, and it is the kind of limit nobody checks: the
+# LimitRange above sets `min.memory: 64Mi` PER CONTAINER, and the redis_exporter's
+# natural footprint is under half that. A 32Mi request is rejected at admission
+# with a message about a limit range, and the StatefulSet reports `FailedCreate`
+# about something unrelated to Redis — so its request is 64Mi rather than what it
+# uses (`base/redis/statefulset.yaml` says so where it is set).
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -255,6 +272,11 @@ spec:
 #
 # `requests.memory` 12 → 16 Gi (11.5 left no room for the two provisioning Jobs)
 # and `limits.cpu` 6 → 16.
+#
+# P40's exporters add the same 0.125 / 0.8 Gi requested and 1.10 / 1.2 Gi limited
+# here as in prod-data — the sidecars are sized identically in both, because an
+# exporter's working set is a function of the MBean tree and the INFO output rather
+# than of how much data the store holds. Both ceilings absorb it.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -444,5 +466,137 @@ spec:
     limits.cpu: '4'
     limits.memory: 3Gi
     pods: '8'
+    services.loadbalancers: '0'
+    services.nodeports: '0'
+---
+# The observability stack (P40 · ADR-047). One namespace serving both
+# environments, so the quota has to hold the LARGER sizing —
+# `infra/observability/values/kube-prometheus-stack.prod.values.yaml` — with room
+# for the staging one to be installed on a developer's cluster instead.
+#
+# What is in here, at the prod sizing:
+#
+#                        requests            limits
+#   Prometheus     ×1     0.25 / 2 Gi         2.00 / 4 Gi
+#   Alertmanager   ×1     0.05 / 128 Mi       0.30 / 384 Mi
+#   Grafana        ×1     0.10 / 384 Mi       1.00 / 1 Gi
+#   + sidecars     ×2     0.10 / 128 Mi       0.40 / 256 Mi   (dashboards, datasources)
+#   kube-state-m.  ×1     0.02 / 64 Mi        0.20 / 256 Mi
+#   Operator       ×1     0.05 / 128 Mi       0.40 / 512 Mi
+#   Tempo          ×1     0.05 / 256 Mi       0.50 / 768 Mi
+#   Loki           ×1     0.10 / 384 Mi       1.00 / 1 Gi
+#   Alloy          ×1     0.05 / 128 Mi       0.50 / 512 Mi
+#   + reloader     ×1     0.01 /  50 Mi       (none declared)
+#   otel-collector ×1     0.10 / 192 Mi       1.00 / 512 Mi
+#   ----------------------------------------------------------------
+#   total                 0.88 / ~3.8 Gi      7.30 / ~9.2 Gi
+#
+# `requests.cpu: 2` and `requests.memory: 6Gi` give that headroom without letting
+# the namespace reserve hardware it does not use — the same reasoning the app
+# namespaces' entries carry. `limits.cpu: 12` covers the table plus a rolling
+# upgrade of every component: each of these is a Deployment or a StatefulSet with
+# one replica, so `helm upgrade` briefly doubles whichever it is replacing, and
+# `helm upgrade` of this chart replaces several at once.
+#
+# PVCs: Prometheus, Alertmanager, Grafana, Tempo and Loki each take one, so five
+# at the prod sizing. 10 allows a resize (which on `local-path` means a new claim,
+# because `allowVolumeExpansion` is false) without the next `helm upgrade` being
+# refused.
+#
+# `services.loadbalancers: "0"` and `services.nodeports: "0"`, as everywhere. It
+# matters more here than it looks: Prometheus's UI has no authentication and its
+# `/api/v1` answers every query about the platform, and Grafana deliberately has
+# no Ingress (ADR-047 §6). With these at zero, "observability is not on the public
+# internet" stops depending on nobody writing `type: LoadBalancer` — the API server
+# refuses the Service.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: observability
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+      max:
+        cpu: '2'
+        memory: 4Gi
+      min:
+        cpu: 10m
+        memory: 32Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute
+  namespace: observability
+spec:
+  hard:
+    requests.cpu: '2'
+    requests.memory: 6Gi
+    limits.cpu: '12'
+    limits.memory: 16Gi
+    pods: '20'
+    persistentvolumeclaims: '10'
+    services.loadbalancers: '0'
+    services.nodeports: '0'
+---
+# `observability-node` — one DaemonSet, one container per node.
+#
+# node-exporter reads /proc, /sys and the root filesystem and serves a text page.
+# Its own defaults are modest and the upstream chart sets none; these are the
+# chart's documented figures with headroom for a rolling update (a DaemonSet
+# replaces one pod at a time, so the peak is `nodes + 1`).
+#
+#                    requests          limits
+#   node-exporter     0.02 / 32 Mi      0.20 / 64 Mi   per node
+#
+# `pods: 8` is the fleet size with room to grow, matching what `nginx-ingress`
+# allows for the same reason — both are DaemonSets on the same hosts.
+#
+# THE TWO COUNT QUOTAS MATTER MORE HERE THAN ANYWHERE. This is a `privileged`
+# namespace: a pod here may use hostPath, hostNetwork and hostPID. A LoadBalancer
+# or a NodePort Service next to that would be an internet-reachable door into a
+# pod that can read the node's root filesystem, so the API server refuses both.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: observability-node
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 200m
+        memory: 64Mi
+      defaultRequest:
+        cpu: 20m
+        memory: 32Mi
+      max:
+        cpu: 500m
+        memory: 256Mi
+      min:
+        cpu: 10m
+        memory: 16Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: compute
+  namespace: observability-node
+spec:
+  hard:
+    requests.cpu: '1'
+    requests.memory: 512Mi
+    limits.cpu: '2'
+    limits.memory: 1Gi
+    pods: '8'
+    # A privileged namespace has no business owning storage either.
+    persistentvolumeclaims: '0'
     services.loadbalancers: '0'
     services.nodeports: '0'

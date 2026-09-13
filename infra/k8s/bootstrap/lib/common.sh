@@ -55,6 +55,20 @@ require_env() {
 # Bash but `kubectl`, `helm` and `docker` are Windows binaries, so a `/c/dev/...`
 # path reaches them unresolvable. Without this, `KUBECONFIG` silently points at
 # nothing and every command reports an unreachable cluster.
+#
+# ## Do NOT reach for `MSYS2_ARG_CONV_EXCL='*'` instead
+#
+# It is the usual advice for the opposite problem — Git Bash mangling an argument
+# that is not a path, such as `docker run -w /mnt` or a `jsonpath=` expression — and
+# exporting it looks like a tidy blanket fix. It is not: it switches path conversion
+# off for **every** argument of **every** command, so `jq -f /c/dev/.../images.json`
+# stops resolving and fails with "No such file or directory" on a file that is
+# plainly there. That is exactly how a healthy release got rolled back during P40's
+# verification: `smoke.sh` could not read `infra/docker/images.json`, reported the
+# image unknown, and `deploy.sh` correctly rolled back a release that was fine.
+#
+# So scope it to the single command that needs it — `MSYS2_ARG_CONV_EXCL='*' docker
+# run …` — and use this helper everywhere else.
 hostpath() {
   if command -v cygpath >/dev/null 2>&1; then
     cygpath --mixed "$1"
