@@ -38,6 +38,12 @@ spec:
       port: 7199
     - name: cql
       port: 9042
+    # The jmx-exporter sidecar. On the HEADLESS Service rather than the ClusterIP
+    # one, because a PodMonitor resolves pods through the headless Service and a
+    # compaction backlog is a property of ONE node: round-robining a scrape across
+    # three would produce a series that alternates between three machines.
+    - name: metrics
+      port: 9404
 ---
 # What CASSANDRA_CONTACT_POINTS points at. A ClusterIP in front of three nodes
 # is enough because the driver discovers the rest of the ring from whichever it
@@ -283,6 +289,96 @@ spec:
             limits:
               cpu: '1'
               memory: 1536Mi
+        # -------------------------------------------------------------------
+        # jmx-exporter — PDD §17's "Cassandra compaction/latency" (P40)
+        # -------------------------------------------------------------------
+        # A SIDECAR, and that is what makes reading JMX possible at all without
+        # weakening the database. Cassandra's JMX is `LOCAL_JMX=yes` — bound to
+        # 127.0.0.1 with no authentication, which
+        # `base/cassandra/maintenance.yaml` already relies on for `nodetool` — and
+        # a sidecar shares the pod's network namespace, so it reaches loopback and
+        # nothing outside the pod does. Exposing JMX over the network to scrape it
+        # from a Deployment elsewhere would be an unauthenticated
+        # remote-code-execution surface on the store that holds every message and
+        # every swipe.
+        #
+        # The `standalone` jar rather than the `javaagent` form, for the same
+        # isolation reason: an agent runs inside Cassandra's JVM and shares its
+        # heap, so an exporter bug becomes a database GC pause. A separate process
+        # that OOMs takes only itself down — and `cassandra_jvm_heap_used_bytes`
+        # keeps being reported by the node's own MBeans either way.
+        #
+        # The image is JEIGER's (`images/jmx-exporter.Dockerfile`); the rules are
+        # in `jmx-exporter-config.yaml`, and the metric names there have to agree
+        # with `infra/observability`'s dashboards and alerts —
+        # `JeigerCassandraMetricsAbsent` is what fires if they stop agreeing.
+        - name: jmx-exporter
+          image: jeiger/jmx-exporter:1.6.0
+          # `IfNotPresent`, because this image is not on a public registry: it is
+          # built by `images/build-jmx-exporter.sh` and either imported into the
+          # local cluster or pushed to GHCR. `Always` would make every pod restart
+          # depend on a registry that may not have it.
+          imagePullPolicy: IfNotPresent
+          args:
+            - '9404'
+            - /etc/jmx-exporter/config.yaml
+          ports:
+            - name: metrics
+              containerPort: 9404
+          # 128 MiB of heap, and the reason it is set rather than left to the JVM's
+          # default: the default is a quarter of the CONTAINER's memory limit,
+          # which here would be 64 MiB and too small for the MBean walk — and if
+          # the limit is later raised for Cassandra's sake, the exporter would
+          # silently claim a quarter of that too.
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: '-Xmx128m -XX:MaxRAMPercentage=50'
+          securityContext:
+            allowPrivilegeEscalation: false
+            # The exporter reads a config file and writes nothing. Unlike
+            # Cassandra beside it, it can honour CLAUDE.md's "read-only FS where
+            # possible".
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: jmx-exporter-config
+              mountPath: /etc/jmx-exporter
+              readOnly: true
+            # The JVM wants a writable java.io.tmpdir even when it writes nothing
+            # of its own; with a read-only root filesystem it fails in a way that
+            # reads like a JMX problem. Shared with Cassandra's `tmp` emptyDir
+            # rather than a second one, because both are scratch in the same pod.
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            # The exporter's own endpoint. This is the check that distinguishes
+            # "the sidecar is running" from "the sidecar can read JMX": a failed
+            # JMX connection still serves /metrics, but serves `jmx_scrape_error 1`
+            # and none of the `cassandra_*` families — so the probe asks for a
+            # metric that only a successful scrape produces.
+            #
+            # `wget` rather than curl: the image is a JRE on Alpine, and busybox
+            # wget is what it has.
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - 'wget -qO- http://127.0.0.1:9404/metrics | grep -q "^cassandra_"'
+            # Cassandra takes minutes to open its native transport, and the MBeans
+            # this scrapes do not all exist until it has. A tight probe here would
+            # restart the sidecar repeatedly during a legitimate bootstrap.
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 15
+            failureThreshold: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 192Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
       volumes:
         - name: conf
           emptyDir: {}
@@ -293,6 +389,11 @@ spec:
         - name: scripts
           configMap:
             name: cassandra-scripts
+        # The jmx-exporter rules (`jmx-exporter-config.yaml`). Read-only, like
+        # every other config mount in this directory.
+        - name: jmx-exporter-config
+          configMap:
+            name: cassandra-jmx-exporter
   volumeClaimTemplates:
     - metadata:
         name: data

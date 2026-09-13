@@ -81,14 +81,14 @@ require_env_arg() {
 # too, so they are here to be *read* by the scripts, not to parameterise
 # anything: a script that greps for `pg-jeiger` should not have the string in
 # three places.
-readonly PG_CLUSTER_NAME='pg-jeiger'
-readonly PG_DATABASE='jeiger'
-readonly PG_OBJECT_STORE='pg-backups'
-readonly PG_RESTORE_CLUSTER='pg-restore-verify'
-readonly MINIO_BUCKET_BACKUPS='pg-backups'
-readonly CASSANDRA_STS='cassandra'
-readonly REDIS_STS='redis'
-readonly OPENSEARCH_STS='opensearch-cluster-master'
+#
+# P40 added a repo-wide `shellcheck` gate to CI and these are the only warnings it
+# found here: SC2034, "appears unused". They are used — by 02-deploy.sh,
+# 03-verify.sh and 04-backup-now.sh, which source this file — and shellcheck
+# analyses one file at a time so it cannot see that. One directive, one statement.
+#
+# shellcheck disable=SC2034
+readonly PG_CLUSTER_NAME='pg-jeiger' PG_DATABASE='jeiger'   PG_OBJECT_STORE='pg-backups' PG_RESTORE_CLUSTER='pg-restore-verify'   MINIO_BUCKET_BACKUPS='pg-backups' CASSANDRA_STS='cassandra'   REDIS_STS='redis' OPENSEARCH_STS='opensearch-cluster-master'
 
 # wait_for <namespace> <condition> <resource> [timeout]
 #

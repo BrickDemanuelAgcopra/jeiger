@@ -12,7 +12,15 @@
 #
 # OpenSearch is NOT here: it is a Helm chart, installed by `02-deploy.sh` with a
 # values file per environment, which is the same shape P36 used for the ingress
-# controller, cert-manager and Sealed Secrets.
+# controller, cert-manager and Sealed Secrets Its metrics EXPORTER is here,
+# though - it is a Deployment JEIGER writes rather than anything the chart offers.
+#
+# P40 added the metrics exporters (ADR-047). Two of the four are sidecars inside
+# the StatefulSets above, and that is forced rather than chosen: Cassandra's JMX is
+# bound to loopback and Redis's password is a Secret in this namespace. The
+# ServiceMonitors and PodMonitors that scrape them are in `infra/observability`,
+# because those are CRD-typed objects and this directory has to apply cleanly on a
+# cluster with no observability stack.
 ---
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -29,6 +37,10 @@ resources:
   - cassandra/maintenance.yaml
   - redis/statefulset.yaml
   - redis/haproxy.yaml
+  # P40 (ADR-047). The Cassandra and Redis exporters are sidecars inside the two
+  # StatefulSets above; these are the two objects that could not be.
+  - cassandra/jmx-exporter-config.yaml
+  - opensearch-exporter/deployment.yaml
 
 labels:
   - pairs:

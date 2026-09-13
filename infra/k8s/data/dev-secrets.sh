@@ -140,10 +140,19 @@ ensure_secret "$DATA_NS" redis-credentials Opaque \
 # produces base64url, which has no symbol, so one is appended — and it is
 # appended rather than substituted so the entropy is unchanged.
 os_password() { printf '%sA1!' "$(generate)"; }
+# METRICS_PASSWORD is P40's: the elasticsearch_exporter Deployment, whose account
+# can read counters and cannot read a document (`jeiger_metrics` in
+# values/opensearch.values.yaml).
+#
+# The comment is HERE and not among the arguments below, because a `#` after a
+# line continuation is not a comment — it becomes an argument, and every
+# continued line after it goes with it. `local/k3s-up.sh` carries the same
+# warning about the same mistake.
 ensure_secret "$DATA_NS" opensearch-credentials Opaque \
   "ADMIN_PASSWORD=$(os_password)" \
   "API_PASSWORD=$(os_password)" \
-  "INDEXER_PASSWORD=$(os_password)"
+  "INDEXER_PASSWORD=$(os_password)" \
+  "METRICS_PASSWORD=$(os_password)"
 
 printf '\n'
 log 'secrets present. What reads each one:'

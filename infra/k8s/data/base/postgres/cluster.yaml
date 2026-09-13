@@ -271,11 +271,20 @@ spec:
         barmanObjectName: pg-backups
 
   monitoring:
-    # OFF, and deliberately: a PodMonitor needs the Prometheus Operator CRD,
-    # which arrives with the observability stack in P40, and CNPG cannot create
-    # one before then. The metrics themselves are always served on :9187 —
-    # 03-verify.sh scrapes them directly and prints the replication lag, so the
-    # acceptance criterion does not wait on P40. P40 flips this to true.
+    # OFF, and it STAYS off now that P40 exists. The metrics are always served on
+    # :9187 — 03-verify.sh scrapes them directly and prints the replication lag —
+    # and what was missing was something to scrape them continuously. P40 supplies
+    # that as a PodMonitor OF ITS OWN, in
+    # `infra/observability/manifests/10-scrape-stores.yaml.tmpl`, selecting the same
+    # `cnpg.io/cluster: pg-jeiger` pods this flag would have selected.
+    #
+    # WHY NOT SIMPLY FLIP IT. Because it would make this directory's `kubectl
+    # apply` depend on a CRD installed from another directory: with
+    # `enablePodMonitor: true` the operator creates a `monitoring.coreos.com`
+    # object, so `02-deploy.sh` would fail on a cluster that has no observability
+    # stack — and the two layers are deliberately independent in both directions.
+    # Deploy the stores first or the observability stack first; the second to
+    # arrive starts working.
     enablePodMonitor: false
 
   # requests.memory == limits.memory, on every store in this directory. A

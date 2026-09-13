@@ -729,6 +729,123 @@ else
 fi
 
 # ===========================================================================
+log '12. the metrics exporters (P40 · PDD §17)'
+# ===========================================================================
+# Each exporter is scraped ONCE, here, from inside the cluster — and the check is
+# not "the pod is Ready" but "the endpoint serves the metric family the dashboards
+# name". Those are different questions, and the gap between them is the failure
+# this whole section exists to catch: a jmx-exporter that cannot reach JMX still
+# serves /metrics, an elasticsearch_exporter with a wrong password still returns
+# 200, and a Grafana panel drawing nothing looks exactly like a quiet platform.
+#
+# `infra/observability` owns the ServiceMonitors that scrape these continuously.
+# This is the data layer's own assertion that there is something there to scrape,
+# so a store deployed without an observability stack still fails loudly rather
+# than silently.
+#
+# Read through THE API SERVER'S POD PROXY, for the reason section 5 gives about
+# CloudNativePG: the exporter images carry no curl and no wget, so an exec fails
+# with `executable file not found`, and a port-forward needs a background process
+# in a script that should be deterministic.
+
+# scrape_exporter <pod> <port> <expected-metric-prefix> <label>
+scrape_exporter() {
+  local pod="$1" port="$2" prefix="$3" label="$4" body families
+  body="$(kube get --raw \
+    "/api/v1/namespaces/${DATA_NS}/pods/${pod}:${port}/proxy/metrics" 2>/dev/null || true)"
+
+  if [[ -z $body ]]; then
+    fail "${label}: nothing answered on ${pod}:${port}/metrics"
+    return 1
+  fi
+
+  families="$(grep -c "^${prefix}" <<<"$body" || true)"
+  if ((families > 0)); then
+    pass "${label}: ${families} ${prefix}* series on ${pod}:${port}"
+    grep -E "^${prefix}" <<<"$body" | head -3 | sed 's/^/          /'
+  else
+    fail "${label}: ${pod}:${port} answered but published no ${prefix}* series"
+    # What DID it publish? An exporter that reached its store and failed to read
+    # it says so in its own metrics, and that is the useful half of the message.
+    grep -E '^(jmx_scrape_error|redis_up|elasticsearch_clusterinfo_up|elasticsearch_exporter_build_info)' \
+      <<<"$body" | head -5 | sed 's/^/          /' >&2 || true
+    return 1
+  fi
+}
+
+# --- Cassandra: the jmx-exporter sidecar -----------------------------------
+# `cassandra_` and not `jmx_`: the exporter always publishes its own
+# `jmx_scrape_error` and `jmx_scrape_duration_seconds`, even when the JMX
+# connection failed. Asking for a `cassandra_*` family is asking whether it read
+# the database.
+cassandra_pod="$(kube -n "$DATA_NS" get pods -l app.kubernetes.io/name=cassandra \
+  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+if [[ -n $cassandra_pod ]]; then
+  scrape_exporter "$cassandra_pod" "$JMX_EXPORTER_PORT" 'cassandra_compaction' \
+    'Cassandra JMX exporter' || true
+else
+  fail 'no Cassandra pod to scrape'
+fi
+printf '\n'
+
+# --- Redis: the redis_exporter sidecar -------------------------------------
+# `redis_up` specifically. The exporter publishes the whole `redis_*` family with
+# zeroes when it cannot authenticate, and `redis_up 0` is the one series that says
+# so — so this prints the value rather than only counting the family.
+redis_pod="$(kube -n "$DATA_NS" get pods -l app.kubernetes.io/name=redis \
+  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+if [[ -n $redis_pod ]]; then
+  redis_metrics="$(kube get --raw \
+    "/api/v1/namespaces/${DATA_NS}/pods/${redis_pod}:${REDIS_EXPORTER_PORT}/proxy/metrics" 2>/dev/null || true)"
+  if [[ "$(grep -E '^redis_up ' <<<"$redis_metrics" | awk '{print $2}')" == '1' ]]; then
+    pass "Redis exporter: authenticated (redis_up 1) on ${redis_pod}:${REDIS_EXPORTER_PORT}"
+    grep -E '^redis_memory_(used|max)_bytes' <<<"$redis_metrics" | sed 's/^/          /'
+  else
+    fail "Redis exporter: redis_up is not 1 — it is listening and cannot read Redis"
+    grep -E '^redis_up ' <<<"$redis_metrics" | sed 's/^/          /' >&2 || true
+  fi
+else
+  fail 'no Redis pod to scrape'
+fi
+printf '\n'
+
+# --- OpenSearch: the elasticsearch_exporter Deployment ---------------------
+# `elasticsearch_cluster_health_status`, which needs `cluster:monitor/*` — so this
+# also verifies that the least-privilege `jeiger_metrics` account and its role
+# mapping were actually loaded by `securityadmin.sh`.
+os_exporter_pod="$(kube -n "$DATA_NS" get pods -l app.kubernetes.io/name=opensearch-exporter \
+  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+if [[ -n $os_exporter_pod ]]; then
+  scrape_exporter "$os_exporter_pod" "$OPENSEARCH_EXPORTER_PORT" \
+    'elasticsearch_cluster_health_status' 'OpenSearch exporter' || true
+else
+  fail 'no OpenSearch exporter pod to scrape'
+fi
+printf '\n'
+
+# --- PostgreSQL has no exporter -------------------------------------------
+# Section 5 already scrapes :9187 and prints the replication lag. What is asserted
+# here is the one thing P40 depends on and section 5 does not check: that the
+# instance pod DECLARES a container port named `metrics`. The PodMonitor selects
+# by port NAME, so a CloudNativePG release that renamed it would leave a target
+# that is never scraped, with no error anywhere.
+pg_pod="$(kube -n "$DATA_NS" get pods -l "cnpg.io/cluster=${PG_CLUSTER_NAME}" \
+  -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+if [[ -n $pg_pod ]]; then
+  pg_ports="$(kube -n "$DATA_NS" get pod "$pg_pod" \
+    -o jsonpath='{range .spec.containers[*].ports[*]}{.name}={.containerPort} {end}' 2>/dev/null || true)"
+  if grep -q "metrics=${POSTGRES_METRICS_PORT}" <<<"$pg_ports"; then
+    pass "PostgreSQL declares the port the PodMonitor selects (${pg_ports})"
+  else
+    fail "PostgreSQL has no container port named 'metrics' on ${POSTGRES_METRICS_PORT}: ${pg_ports}"
+    printf '          infra/observability/manifests/10-scrape-stores.yaml.tmpl selects by\n' >&2
+    printf '          port NAME, so this would be a target that is never scraped.\n' >&2
+  fi
+else
+  fail 'no PostgreSQL pod to inspect'
+fi
+printf '\n'
+# ===========================================================================
 printf '%s\n' '--------------------------------------------------------------'
 printf 'PASS %d   FAIL %d\n' "$PASS" "$FAIL"
 printf '%s\n\n' '--------------------------------------------------------------'

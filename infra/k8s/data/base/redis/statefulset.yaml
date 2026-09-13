@@ -31,6 +31,11 @@ spec:
       port: 6379
     - name: sentinel
       port: 26379
+    # The redis_exporter sidecar. On the headless Service, because a PodMonitor
+    # resolves pods through it and the three pods are one master and two replicas
+    # whose roles move.
+    - name: metrics
+      port: 9121
 ---
 # Sentinel's own address, for operators and for 03-verify.sh. Not for
 # applications: asking Sentinel for the master and then connecting is exactly
@@ -237,6 +242,97 @@ spec:
             requests:
               cpu: 20m
               memory: 96Mi
+            limits:
+              cpu: 100m
+              memory: 96Mi
+        # -------------------------------------------------------------------
+        # redis_exporter — PDD §17's "Redis memory" (P40)
+        # -------------------------------------------------------------------
+        # A SIDECAR, and for a different reason from Cassandra's: this one is about
+        # the PASSWORD. Redis runs with `requirepass`, the password is the
+        # `redis-credentials` Secret in this namespace, and a Secret cannot be read
+        # across namespaces — so an exporter in `observability` could not
+        # authenticate. Beside the server it reads the same projected file the
+        # server does.
+        #
+        # Per pod rather than one behind the Service, and that is the point of the
+        # PodMonitor over there: this StatefulSet is a Sentinel set, so the three
+        # pods are one master and two replicas and the roles MOVE.
+        # `redis_instance_info{role=...}` is how a panel knows which is which, and
+        # a Service-based scrape would round-robin and produce a series whose
+        # meaning changes between samples.
+        #
+        # What it is watching for: PDD §5.1 puts sessions, OTP challenges, quota
+        # counters, rate-limit buckets, the masonry seed, the entitlement cache and
+        # every BullMQ job in here. Reaching `maxmemory` is not an outage — it is an
+        # eviction policy taking effect, which silently logs people out and resets
+        # allowances with no error anywhere. That is what
+        # `JeigerRedisMemoryHigh` exists for.
+        - name: redis-exporter
+          image: oliver006/redis_exporter:v1.91.1@sha256:c67a432dba6b4ae30f471e3c77cf14a289133bbeeb89abb0bb03e6092efb2836
+          args:
+            # 127.0.0.1 rather than the Service: the sidecar shares the pod's
+            # network namespace, so this is THIS pod's Redis and cannot drift to
+            # another one.
+            - --redis.addr=redis://127.0.0.1:6379
+            - --web.listen-address=:9121
+          # The password through `secretKeyRef`, which is the same shape
+          # `values/opensearch.values.yaml` uses for its three. So the VALUE is not
+          # in the pod spec — `kubectl describe pod` shows the reference — and it is
+          # the same Secret the server and Sentinel read as a file.
+          #
+          # NOT `--redis.password-file`, although the flag exists and reads like the
+          # right answer. It expects a JSON MAP of address to password, for
+          # multi-target scraping, so a file containing the password itself is
+          # rejected at boot:
+          #
+          #   fatal  Error loading redis passwords from file /secrets/REDIS_PASSWORD,
+          #          err: invalid character 'l' looking for beginning of value
+          #
+          # Measured against the `infra/local` Redis rather than inferred from the
+          # flag's name.
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: REDIS_PASSWORD
+          ports:
+            - name: metrics
+              containerPort: 9121
+          securityContext:
+            allowPrivilegeEscalation: false
+            # Reads a socket and a file, writes nothing.
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            # `redis_up` is 1 only when the exporter authenticated and ran INFO, so
+            # this distinguishes "the sidecar is listening" from "the sidecar can
+            # read Redis" — a wrong password produces a healthy HTTP endpoint
+            # serving `redis_up 0`, which would otherwise look like a working
+            # exporter and an empty dashboard.
+            #
+            # The image is distroless-ish and has no shell, so this is an httpGet
+            # rather than an exec — which cannot inspect the body. `redis_up 0`
+            # therefore still reads Ready here; the alert
+            # `JeigerRedisDown` is what catches it, and it is a `page`.
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 10m
+              # 64Mi, not the ~24Mi this actually uses: the `*-data` LimitRange in
+              # infra/k8s/bootstrap/manifests/10-quotas.yaml sets `min.memory: 64Mi`
+              # per container, so a smaller request is REJECTED AT ADMISSION and the
+              # StatefulSet reports `FailedCreate` about a limit range rather than
+              # anything to do with Redis.
+              memory: 64Mi
             limits:
               cpu: 100m
               memory: 96Mi

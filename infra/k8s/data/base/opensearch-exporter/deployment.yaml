@@ -1,0 +1,174 @@
+# elasticsearch_exporter — PDD §17's "OpenSearch query latency" (P40 · ADR-047).
+#
+# ## Why the Elasticsearch exporter against OpenSearch
+#
+# There is no OpenSearch exporter to install. OpenSearch is a fork, and the two
+# endpoints this needs — `_cluster/health` and `_nodes/stats` — are among the ones
+# it did not change. Verified rather than assumed: run against the `infra/local`
+# OpenSearch 3.8, `prometheuscommunity/elasticsearch-exporter:v1.11.0` produced
+# `elasticsearch_cluster_health_status`, `elasticsearch_indices_search_query_total`
+# and the rest of the families the dashboards use. The transcript is in
+# `infra/observability/evidence/acceptance.txt`.
+#
+# The alternative is OpenSearch's own `prometheus-exporter` plugin, which would
+# mean installing a plugin into the StatefulSet at boot — a download the data
+# namespace's NetworkPolicy deliberately forbids, and a version to keep in step
+# with the server. PRD §12 records it as the thing to revisit if the exporter ever
+# falls behind.
+#
+# ## A Deployment, not a sidecar
+#
+# The three other exporters are sidecars because they read something only visible
+# from inside the pod: Cassandra's loopback JMX, Redis's password. This one asks
+# the CLUSTER over HTTP, so there is exactly one of it — and the OpenSearch
+# StatefulSet comes from an upstream chart whose `extraContainers` would put a copy
+# on all three nodes, each reporting the same cluster-wide numbers.
+#
+# `elasticsearch_*` series carry the node name as a label from the API response
+# itself, so per-node detail is not lost by having one scraper.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opensearch-exporter
+  labels:
+    app.kubernetes.io/name: opensearch-exporter
+    app.kubernetes.io/component: metrics
+# It needs nothing from the Kubernetes API — it talks to OpenSearch over HTTP.
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opensearch-exporter
+  labels:
+    # What `infra/observability/manifests/10-scrape-stores.yaml.tmpl` selects on.
+    # A ServiceMonitor rather than a PodMonitor here, because there is one pod and
+    # its own identity is uninteresting.
+    app.kubernetes.io/name: opensearch-exporter
+    app.kubernetes.io/component: metrics
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: opensearch-exporter
+  ports:
+    - name: metrics
+      port: 9114
+      targetPort: metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opensearch-exporter
+  labels:
+    app.kubernetes.io/name: opensearch-exporter
+    app.kubernetes.io/component: metrics
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opensearch-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opensearch-exporter
+        app.kubernetes.io/component: metrics
+    spec:
+      serviceAccountName: opensearch-exporter
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: quay.io/prometheuscommunity/elasticsearch-exporter:v1.11.0@sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
+          args:
+            # The credential is in the URL because that is the only form this
+            # exporter accepts — there is no separate `--es.username`. It comes from
+            # the environment (below) rather than being written here, so the
+            # password is never in the pod spec, and `$(...)` is expanded by the
+            # KUBELET from the other `env` entries rather than by a shell.
+            - --es.uri=https://$(ES_USERNAME):$(ES_PASSWORD)@opensearch-cluster-master:9200
+            # The CA cert-manager issued, mounted below. NOT `--es.ssl-skip-verify`:
+            # the transport carries a credential that can read every counter in the
+            # cluster, and `infra/local`'s use of skip-verify is a local-certificate
+            # workaround that has no place here.
+            - --es.ca=/certs/ca.crt
+            # `_nodes/stats` for every node, not just the one that answered. This is
+            # where `elasticsearch_indices_search_query_time_seconds` comes from —
+            # PDD §17's latency signal — and without it the exporter reports only
+            # `_local`, which on a three-node cluster is one third of the picture.
+            - --es.all
+            # Per-index statistics, which is what makes "which index is slow"
+            # answerable. Bounded: JEIGER has five indexes plus OpenSearch's own
+            # handful, so this is a small number of series rather than the
+            # per-shard explosion `--es.shards` would add.
+            - --es.indices
+            - --es.timeout=20s
+            - --web.listen-address=:9114
+          env:
+            - name: ES_USERNAME
+              value: jeiger_metrics
+            # The least-privilege account added in
+            # `values/opensearch.values.yaml`: `cluster:monitor/*` and
+            # `indices:monitor/*`, and NOT `indices:data/read/*` — so this
+            # credential cannot run a search or fetch a document.
+            - name: ES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opensearch-credentials
+                  key: METRICS_PASSWORD
+          ports:
+            - name: metrics
+              containerPort: 9114
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: opensearch-ca
+              mountPath: /certs
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            # `/metrics`, not `/healthz`: the exporter is healthy the moment it
+            # binds, and what matters is whether it can reach OpenSearch. That
+            # distinction is still incomplete — a failed connection serves
+            # `elasticsearch_clusterinfo_up 0` with a 200 — so
+            # `JeigerOpenSearchClusterRed` and the `absent()` guards in
+            # `infra/observability/alerts/datastores.rules.yaml` are what actually
+            # catch it.
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 20
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 192Mi
+      volumes:
+        - name: opensearch-ca
+          secret:
+            # Issued by `base/opensearch/certificates.yaml`. The same CA the nodes
+            # present, so verification succeeds against the Service name in the
+            # certificate's SANs (`opensearch-cluster-master`).
+            secretName: opensearch-node-tls
+            items:
+              - key: ca.crt
+                path: ca.crt

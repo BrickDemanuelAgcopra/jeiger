@@ -155,6 +155,13 @@ extraEnvs:
       secretKeyRef:
         name: opensearch-credentials
         key: INDEXER_PASSWORD
+  # P40. The metrics reader — see `jeiger_metrics` below for why it is its own
+  # account rather than a permission added to `jeiger_api`.
+  - name: OPENSEARCH_METRICS_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: opensearch-credentials
+        key: METRICS_PASSWORD
 
 config:
   opensearch.yml: |
@@ -288,6 +295,24 @@ securityConfig:
             - "jeiger_indexer"
           description: "indexer worker — change data capture into the indexes (PDD §11)"
 
+        # P40. The elasticsearch_exporter Deployment, which reads
+        # `_cluster/health` and `_nodes/stats` for PDD 17's "OpenSearch query
+        # latency".
+        #
+        # ITS OWN ACCOUNT, not a permission added to `jeiger_api`, and the reason
+        # is the direction of least privilege in each: `jeiger_api` can read and
+        # write every document in every index, and a metrics scraper has no
+        # business being able to; `jeiger_metrics` can see counters and cannot
+        # read a single document. Adding `cluster:monitor/nodes/stats` to
+        # `jeiger_api` would have been one line and would have left the exporter
+        # holding a credential that can read every profile.
+        jeiger_metrics:
+          hash: "${envbc.OPENSEARCH_METRICS_PASSWORD}"
+          reserved: false
+          backend_roles:
+            - "jeiger_metrics"
+          description: "elasticsearch_exporter - cluster and node statistics only (P40)"
+
       roles.yml: |
         _meta:
           type: "roles"
@@ -332,6 +357,28 @@ securityConfig:
                 - "indices:admin/refresh*"
                 - "indices:admin/aliases*"
 
+        # P40. Monitoring only: counters, never documents.
+        #
+        # `cluster:monitor/*` covers `_cluster/health` and `_nodes/stats`;
+        # `indices:monitor/*` covers per-index statistics. NEITHER INCLUDES
+        # `indices:data/read/*`, so this credential cannot run a search or fetch a
+        # document — which is the whole reason it exists separately from
+        # `jeiger_api`.
+        #
+        # The index pattern is `*` rather than `jeiger-*`, deliberately: a cluster
+        # is yellow because of SOME index, and a metrics reader that could only see
+        # JEIGER's own would report a healthy cluster while `.opendistro_security`
+        # had an unassigned shard.
+        jeiger_metrics:
+          reserved: false
+          cluster_permissions:
+            - "cluster:monitor/*"
+          index_permissions:
+            - index_patterns:
+                - "*"
+              allowed_actions:
+                - "indices:monitor/*"
+
       roles_mapping.yml: |
         _meta:
           type: "rolesmapping"
@@ -351,6 +398,11 @@ securityConfig:
           reserved: false
           backend_roles:
             - "jeiger_indexer"
+
+        jeiger_metrics:
+          reserved: false
+          backend_roles:
+            - "jeiger_metrics"
 
 # 120 s is the chart default and it is right: a node that is shutting down
 # hands its shards off first, and killing it early makes the cluster yellow for

@@ -1,0 +1,223 @@
+# The JMX exporter's rules — what Cassandra MBeans become Prometheus metrics
+# (P40 · PDD §17 "Cassandra compaction/latency").
+#
+# ## The allow-list is the design
+#
+# Cassandra publishes tens of thousands of MBeans. `org.apache.cassandra.metrics`
+# alone carries a set PER TABLE — and JEIGER has four keyspaces — so a config that
+# scraped everything would produce a scrape measured in megabytes, a Prometheus
+# whose cardinality is dominated by one store, and a JMX walk slow enough to affect
+# the database it is measuring.
+#
+# So `whitelistObjectNames` bounds what the exporter asks the MBean server for
+# (which is the expensive half), and the `rules` below bound what is emitted, with
+# `lowercaseOutputName: false` and an explicit `name:` on every rule. Explicit
+# names rather than derived ones for the reason
+# `apps/api/src/telemetry/metrics.constants.ts` gives: a dashboard references a
+# metric as text, and a name that changes because an upstream MBean was renamed is
+# a panel that silently draws nothing.
+#
+# **Per-table metrics are deliberately absent.** "Which table is slow" is a
+# `nodetool tablestats` question, asked during an investigation; putting it in
+# Prometheus would be one series per table per node per metric.
+#
+# ## Units
+#
+# Cassandra's JMX timers report MICROSECONDS. Every latency rule therefore carries
+# `valueFactor: 0.000001`, so `cassandra_client_request_latency_seconds` is
+# genuinely seconds and the dashboards can use Grafana's `s` unit. Getting this
+# wrong produces a graph that is correct to within a factor of a million, which is
+# the kind of wrong that looks fine until somebody sets a threshold.
+#
+# ## What reads this
+#
+# `base/cassandra/statefulset.yaml`'s `jmx-exporter` sidecar, mounted at
+# /etc/jmx-exporter/config.yaml. The metric names here must agree with
+# `infra/observability/alerts/datastores.rules.yaml` and
+# `dashboards/jeiger-data-stores.json`; `JeigerCassandraMetricsAbsent` is the alert
+# that fires if they ever stop agreeing, because nothing else would notice.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cassandra-jmx-exporter
+  labels:
+    app.kubernetes.io/name: cassandra
+    app.kubernetes.io/component: metrics
+data:
+  config.yaml: |
+    # The MBean server inside this pod. `LOCAL_JMX=yes` is Cassandra's default:
+    # bound to loopback, no authentication, which is why there are no credentials
+    # here and why only a sidecar sharing the pod's network namespace can reach it.
+    hostPort: 127.0.0.1:7199
+
+    # Do not ask the MBean server for anything outside these. This is the setting
+    # that keeps the scrape cheap — the `rules` below filter what was already
+    # fetched, which is too late to save the JMX round trips.
+    whitelistObjectNames:
+      - "org.apache.cassandra.metrics:type=Compaction,name=*"
+      - "org.apache.cassandra.metrics:type=ClientRequest,scope=*,name=*"
+      - "org.apache.cassandra.metrics:type=Storage,name=*"
+      - "org.apache.cassandra.metrics:type=ThreadPools,path=*,scope=*,name=*"
+      - "org.apache.cassandra.metrics:type=DroppedMessage,scope=*,name=*"
+      - "org.apache.cassandra.metrics:type=Cache,scope=*,name=*"
+      - "java.lang:type=Memory"
+      - "java.lang:type=GarbageCollector,name=*"
+
+    # Names are set explicitly by every rule below, so neither of these
+    # lower-casing switches is doing any work. Stated rather than omitted: the
+    # exporter's defaults would otherwise derive names from MBean attributes, and a
+    # reader needs to know that is not what is happening.
+    lowercaseOutputName: false
+    lowercaseOutputLabelNames: false
+
+    rules:
+      # ---------------------------------------------------------------------
+      # Compaction — PDD §17, and PDD §20's named Cassandra risk
+      # ---------------------------------------------------------------------
+      # The one metric that matters most on this store. A backlog is
+      # self-reinforcing: pending compactions mean more SSTables, more SSTables
+      # mean slower reads and more disk, and compaction needs the disk it does not
+      # have. `JeigerCassandraCompactionBacklog` alerts on exactly this series.
+      - pattern: 'org\.apache\.cassandra\.metrics<type=Compaction, name=PendingTasks><>Value'
+        name: cassandra_compaction_pending_tasks
+        type: GAUGE
+        help: 'Compactions queued on this node. Self-reinforcing when it grows; see PDD 20.'
+
+      - pattern: 'org\.apache\.cassandra\.metrics<type=Compaction, name=CompletedTasks><>Value'
+        name: cassandra_compaction_completed_tasks
+        type: GAUGE
+        help: 'Compactions this node has finished since start. Flat while pending grows is the bad case.'
+
+      - pattern: 'org\.apache\.cassandra\.metrics<type=Compaction, name=BytesCompacted><>Count'
+        name: cassandra_compaction_bytes_total
+        type: COUNTER
+        help: 'Bytes compacted. The rate of this is compaction throughput.'
+
+      # ---------------------------------------------------------------------
+      # Client request latency — PDD §17
+      # ---------------------------------------------------------------------
+      # `scope` is the operation: Read, Write, CASRead, CASWrite, RangeSlice. It
+      # becomes the `operation` label, which is a closed set of five.
+      #
+      # MICROSECONDS in JMX, so `valueFactor` converts to seconds. See the header.
+      - pattern: 'org\.apache\.cassandra\.metrics<type=ClientRequest, scope=(\w+), name=Latency><>(\d+)thPercentile'
+        name: cassandra_client_request_latency_seconds
+        type: GAUGE
+        valueFactor: 0.000001
+        labels:
+          operation: '$1'
+          # `0.99` rather than `99`, so the dashboards and alerts can use the
+          # conventional quantile form.
+          quantile: '0.$2'
+        help: 'Client request latency by operation, in seconds (JMX reports microseconds).'
+
+      - pattern: 'org\.apache\.cassandra\.metrics<type=ClientRequest, scope=(\w+), name=Latency><>Count'
+        name: cassandra_client_request_total
+        type: COUNTER
+        labels:
+          operation: '$1'
+        help: 'Client requests by operation.'
+
+      # Timeouts and unavailables are the two failures a driver sees. They are
+      # separate MBeans from Latency, and both matter: a timeout means the
+      # coordinator waited, an unavailable means it did not have enough replicas
+      # to try — which for `LOCAL_QUORUM` (what JEIGER uses) means a node is down.
+      - pattern: 'org\.apache\.cassandra\.metrics<type=ClientRequest, scope=(\w+), name=Timeouts><>Count'
+        name: cassandra_client_request_timeouts_total
+        type: COUNTER
+        labels:
+          operation: '$1'
+        help: 'Requests the coordinator gave up waiting for.'
+
+      - pattern: 'org\.apache\.cassandra\.metrics<type=ClientRequest, scope=(\w+), name=Unavailables><>Count'
+        name: cassandra_client_request_unavailables_total
+        type: COUNTER
+        labels:
+          operation: '$1'
+        help: 'Requests refused for lack of replicas — with LOCAL_QUORUM, a node is down.'
+
+      # ---------------------------------------------------------------------
+      # Storage
+      # ---------------------------------------------------------------------
+      - pattern: 'org\.apache\.cassandra\.metrics<type=Storage, name=Load><>Count'
+        name: cassandra_storage_load_bytes
+        type: GAUGE
+        help: 'Live data on this node. Read against the volume headroom panel.'
+
+      # Hints accumulate when a node cannot reach a peer and are replayed when it
+      # can. A growing count is a partition; a count that never drains is a node
+      # that is not coming back.
+      - pattern: 'org\.apache\.cassandra\.metrics<type=Storage, name=TotalHints><>Count'
+        name: cassandra_storage_hints_total
+        type: COUNTER
+        help: 'Hints stored for unreachable peers.'
+
+      # ---------------------------------------------------------------------
+      # Thread pools and dropped messages
+      # ---------------------------------------------------------------------
+      # A blocked thread pool is back-pressure made visible, and a dropped message
+      # is a write Cassandra ACCEPTED AND DISCARDED — which for `swipe_actions` or
+      # `feed_impressions` is data loss that nothing else reports.
+      - pattern: 'org\.apache\.cassandra\.metrics<type=ThreadPools, path=\w+, scope=(\w+), name=PendingTasks><>Value'
+        name: cassandra_threadpool_pending_tasks
+        type: GAUGE
+        labels:
+          pool: '$1'
+        help: 'Work queued in a thread pool. Sustained non-zero is back-pressure.'
+
+      - pattern: 'org\.apache\.cassandra\.metrics<type=ThreadPools, path=\w+, scope=(\w+), name=CurrentlyBlockedTasks><>Count'
+        name: cassandra_threadpool_blocked_tasks_total
+        type: COUNTER
+        labels:
+          pool: '$1'
+        help: 'Tasks that could not be queued at all.'
+
+      - pattern: 'org\.apache\.cassandra\.metrics<type=DroppedMessage, scope=(\w+), name=Dropped><>Count'
+        name: cassandra_dropped_messages_total
+        type: COUNTER
+        labels:
+          message_type: '$1'
+        help: 'Messages accepted and then discarded. For a MUTATION, this is lost data.'
+
+      # ---------------------------------------------------------------------
+      # Cache and JVM
+      # ---------------------------------------------------------------------
+      - pattern: 'org\.apache\.cassandra\.metrics<type=Cache, scope=(\w+), name=(Hits|Requests)><>Count'
+        name: cassandra_cache_$2_total
+        type: COUNTER
+        labels:
+          cache: '$1'
+        help: 'Key and row cache hits and requests. The ratio is the hit rate.'
+
+      # The heap. `MAX_HEAP_SIZE` is set explicitly on this StatefulSet because
+      # Cassandra's own guess reads the NODE's memory rather than the container
+      # limit — so a heap approaching its ceiling here is the number that explains
+      # an OOM kill during a compaction.
+      - pattern: 'java\.lang<type=Memory><HeapMemoryUsage>used'
+        name: cassandra_jvm_heap_used_bytes
+        type: GAUGE
+        help: 'Heap in use. MAX_HEAP_SIZE is set explicitly on this StatefulSet; see its comment.'
+
+      - pattern: 'java\.lang<type=Memory><HeapMemoryUsage>max'
+        name: cassandra_jvm_heap_max_bytes
+        type: GAUGE
+        help: 'Heap ceiling, from MAX_HEAP_SIZE.'
+
+      # Garbage-collection time, which is what a "Cassandra is slow" investigation
+      # reaches for after compaction. `name` is the collector (G1 Young, G1 Old).
+      - pattern: 'java\.lang<type=GarbageCollector, name=(.+)><>CollectionTime'
+        name: cassandra_jvm_gc_seconds_total
+        type: COUNTER
+        valueFactor: 0.001
+        labels:
+          gc: '$1'
+        help: 'Cumulative GC pause time by collector, in seconds (JMX reports milliseconds).'
+
+      # ---------------------------------------------------------------------
+      # Nothing else.
+      # ---------------------------------------------------------------------
+      # No catch-all rule. jmx_exporter emits a metric for every attribute that
+      # matches NO rule unless told otherwise, so this final entry drops the
+      # remainder — which is what keeps the output to the list above rather than to
+      # whatever `whitelistObjectNames` happened to return.
+      - pattern: '.*'
