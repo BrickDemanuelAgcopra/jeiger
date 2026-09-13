@@ -106,7 +106,7 @@ readonly RELEASE_NAME ENVIRONMENT TAG NAMESPACE TIMEOUT ROLLBACK FAIL_SMOKE
 # to the shared arguments would make the post-rollback check fail too, and the
 # rehearsal would then prove that a rollback cannot recover — the opposite of
 # what it is for.
-GATE_ARGS=(${SMOKE_ARGS[@]+"${SMOKE_ARGS[@]}"})
+GATE_ARGS=("${SMOKE_ARGS[@]}")
 ((FAIL_SMOKE)) && GATE_ARGS+=(--fail-deliberately)
 
 # ---------------------------------------------------------------------------
@@ -144,7 +144,7 @@ helm_args=(
   # the rollbacks they caused, which is exactly the history an incident reads.
   --history-max 30
 )
-for extra in ${EXTRA_VALUES[@]+"${EXTRA_VALUES[@]}"}; do
+for extra in "${EXTRA_VALUES[@]}"; do
   helm_args+=(--values "$(hostpath "$extra")")
 done
 
@@ -168,7 +168,7 @@ log "revision ${NEW_REVISION} is deployed"
 log 'smoke'
 if "${REPO_ROOT}/infra/release/smoke.sh" \
   --environment "$ENVIRONMENT" --tag "$TAG" --namespace "$NAMESPACE" \
-  ${GATE_ARGS[@]+"${GATE_ARGS[@]}"}; then
+  "${GATE_ARGS[@]}"; then
   log "released ${TAG} to ${ENVIRONMENT} (revision ${NEW_REVISION})"
   exit 0
 fi
@@ -212,10 +212,16 @@ fi
 # The rollback is not finished because Helm says so. It is finished when the
 # environment passes the same gate the release failed — otherwise "we rolled
 # back" is a claim rather than a fact.
+#
+# `--no-ingress`, last, so it wins over an `--ingress` this run was given. The
+# question here is whether the APPLICATION recovered; a certificate or a DNS
+# record that was already broken would answer "no" and escalate a successful
+# rollback to "needs a human", which is the one conclusion that must stay
+# meaningful. The release's own gate a moment ago ran with the edge included.
 log "smoke, against the restored ${PREVIOUS_TAG}"
 if "${REPO_ROOT}/infra/release/smoke.sh" \
   --environment "$ENVIRONMENT" --tag "$PREVIOUS_TAG" --namespace "$NAMESPACE" \
-  ${SMOKE_ARGS[@]+"${SMOKE_ARGS[@]}"} --no-ingress; then
+  "${SMOKE_ARGS[@]}" --no-ingress; then
   printf '\n%s==>%s %s was NOT released. %s is healthy on %s again.\n' \
     "$C_YELLOW" "$C_OFF" "$TAG" "$ENVIRONMENT" "$PREVIOUS_TAG" >&2
   exit 1
