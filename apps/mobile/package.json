@@ -58,7 +58,7 @@
     "@expo/config-plugins": "57.0.9",
     "@testing-library/react-native": "14.0.1",
     "@types/jest": "30.0.0",
-    "@types/node": "26.5.0",
+    "@types/node": "26.5.1",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "babel-preset-expo": "57.0.11",
