@@ -5,6 +5,7 @@
     "dockerfile": "infra/docker/api.Dockerfile",
     "target": "api-core",
     "buildArgs": {},
+    "perEnvironment": false,
     "port": 3001,
     "buildable": true,
     "unblockedBy": null
@@ -15,6 +16,7 @@
     "dockerfile": "infra/docker/api.Dockerfile",
     "target": "api-worker",
     "buildArgs": {},
+    "perEnvironment": false,
     "port": null,
     "buildable": true,
     "unblockedBy": null
@@ -25,6 +27,7 @@
     "dockerfile": "infra/docker/api.Dockerfile",
     "target": "notification-worker",
     "buildArgs": {},
+    "perEnvironment": false,
     "port": null,
     "buildable": true,
     "unblockedBy": null
@@ -35,6 +38,7 @@
     "dockerfile": "infra/docker/api.Dockerfile",
     "target": "indexer",
     "buildArgs": {},
+    "perEnvironment": false,
     "port": null,
     "buildable": true,
     "unblockedBy": null
@@ -45,6 +49,7 @@
     "dockerfile": "infra/docker/colyseus.Dockerfile",
     "target": "colyseus",
     "buildArgs": {},
+    "perEnvironment": false,
     "port": 2567,
     "buildable": true,
     "unblockedBy": null
@@ -54,7 +59,11 @@
     "description": "Consumer web app (Next.js standalone).",
     "dockerfile": "infra/docker/web.Dockerfile",
     "target": "runtime",
-    "buildArgs": { "APP": "web", "PORT": "3000" },
+    "buildArgs": {
+      "APP": "web",
+      "PORT": "3000"
+    },
+    "perEnvironment": true,
     "port": 3000,
     "buildable": true,
     "unblockedBy": null
@@ -64,7 +73,11 @@
     "description": "Business / Organizer dashboard (Next.js standalone).",
     "dockerfile": "infra/docker/web.Dockerfile",
     "target": "runtime",
-    "buildArgs": { "APP": "business", "PORT": "3002" },
+    "buildArgs": {
+      "APP": "business",
+      "PORT": "3002"
+    },
+    "perEnvironment": true,
     "port": 3002,
     "buildable": true,
     "unblockedBy": null
@@ -74,7 +87,11 @@
     "description": "Super Admin console (Next.js standalone).",
     "dockerfile": "infra/docker/web.Dockerfile",
     "target": "runtime",
-    "buildArgs": { "APP": "admin", "PORT": "3003" },
+    "buildArgs": {
+      "APP": "admin",
+      "PORT": "3003"
+    },
+    "perEnvironment": true,
     "port": 3003,
     "buildable": true,
     "unblockedBy": null

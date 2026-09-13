@@ -47,6 +47,14 @@ interface ImageEntry {
   readonly dockerfile: string;
   readonly target: string;
   readonly buildArgs: Record<string, string>;
+  /**
+   * Whether one tag of this image can serve both environments (P39 · TASK-039).
+   *
+   * False for everything that reads its configuration at runtime, which is the
+   * artefact a release should promote unchanged from staging to production.
+   * True only where the build bakes an environment in — see the test below.
+   */
+  readonly perEnvironment: boolean;
   readonly port: number | null;
   readonly buildable: boolean;
   readonly unblockedBy: string | null;
@@ -107,6 +115,37 @@ describe('infra/docker manifest', () => {
     const dockerfile = dockerfiles.get(image.dockerfile.replace('infra/docker/', ''));
     expect(dockerfile, `${image.dockerfile} is missing`).toBeDefined();
     expect(stagesOf(dockerfile ?? '')).toContain(image.target);
+  });
+
+  it('marks an image per-environment exactly when its build bakes one in', () => {
+    /*
+     * PRD §12 question 196. `next build` inlines every `NEXT_PUBLIC_*` value
+     * into the client bundle, so a Dockerfile that takes one as a build
+     * argument produces an image that can only ever serve the environment it
+     * was built for — promoting that tag from staging to production ships a
+     * browser bundle pointing at staging.
+     *
+     * Derived from the Dockerfile rather than trusted from the manifest, in
+     * BOTH directions: adding a `NEXT_PUBLIC_*` build argument to an image
+     * nobody marked fails here, and so does a `perEnvironment: true` on an
+     * image that bakes nothing in and should be promoted rather than rebuilt.
+     * `deploy.yml` builds this flag's images once per environment and tags them
+     * `<version>-<env>`; `infra/helm/jeiger`'s `jeiger.image` helper appends
+     * the same suffix, which is the other half of the pair.
+     */
+    for (const image of images) {
+      const dockerfile = dockerfiles.get(image.dockerfile.replace('infra/docker/', '')) ?? '';
+      const bakesInEnvironment = /^ARG NEXT_PUBLIC_/mu.test(dockerfile);
+
+      expect(
+        image.perEnvironment,
+        bakesInEnvironment
+          ? `${image.name} takes a NEXT_PUBLIC_* build argument, so one tag cannot serve both ` +
+              'environments: set "perEnvironment": true in infra/docker/images.json'
+          : `${image.name} bakes no environment into its build, so it should be promoted ` +
+              'unchanged rather than rebuilt per environment: set "perEnvironment": false',
+      ).toBe(bakesInEnvironment);
+    }
   });
 
   it('gives every image that cannot be built yet the prompt that unblocks it', () => {

@@ -410,7 +410,11 @@ jobs:
         # `apps/api/test/infra/dockerfiles.test.ts` requires each of those to
         # name the prompt that unblocks it, so nothing sits here unexplained.
         run: |
-          images=$(jq -c '[.[] | select(.buildable)]' infra/docker/images.json)
+          images=$(jq -c '[
+            .[]
+            | select(.buildable)
+            | .buildArgs = ([.buildArgs | to_entries[] | "\(.key)=\(.value)"] | join("\n"))
+          ]' infra/docker/images.json)
           echo "images=$images" >> "$GITHUB_OUTPUT"
           jq -r '.[] | select(.buildable | not) | "skipping \(.name) — unblocked by \(.unblockedBy)"' \
             infra/docker/images.json
@@ -442,8 +446,17 @@ jobs:
           context: .
           file: ${{ matrix.image.dockerfile }}
           target: ${{ matrix.image.target }}
-          # CI proves the image builds. Publishing is `deploy.yml`'s job (P41),
-          # which runs on a tag and pushes to GHCR.
+          # `APP` and `PORT` for the three Next.js images; empty for the rest.
+          #
+          # **This was missing until P39 and the three web images were all
+          # building `apps/web`** — `web.Dockerfile` defaults `APP=web`, so
+          # `web-business` and `web-admin` produced a consumer app under
+          # another name and CI reported three green builds of the same thing.
+          # `jq` renders the manifest's object as the `KEY=value` lines this
+          # input takes, so the manifest stays the only list.
+          build-args: ${{ matrix.image.buildArgs }}
+          # CI proves the image builds. Publishing is `deploy.yml`'s job
+          # (P39 · TASK-039), which runs on a tag and pushes to GHCR.
           push: false
           load: false
           tags: jeiger/${{ matrix.image.name }}:${{ github.sha }}

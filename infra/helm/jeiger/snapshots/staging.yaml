@@ -82,6 +82,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/serviceaccount.yaml
@@ -99,6 +101,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/serviceaccount.yaml
@@ -116,6 +120,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/serviceaccount.yaml
@@ -133,6 +139,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/serviceaccount.yaml
@@ -150,6 +158,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/serviceaccount.yaml
@@ -167,6 +177,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/serviceaccount.yaml
@@ -184,6 +196,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/serviceaccount.yaml
@@ -201,6 +215,8 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/configmap.yaml
@@ -718,6 +734,8 @@ spec:
     spec:
       serviceAccountName: api-core
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -870,6 +888,8 @@ spec:
     spec:
       serviceAccountName: api-worker
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -989,6 +1009,8 @@ spec:
     spec:
       serviceAccountName: colyseus
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -1115,6 +1137,8 @@ spec:
     spec:
       serviceAccountName: indexer
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -1232,6 +1256,8 @@ spec:
     spec:
       serviceAccountName: notification-worker
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -1340,6 +1366,8 @@ spec:
     spec:
       serviceAccountName: web-admin
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -1362,7 +1390,7 @@ spec:
             sizeLimit: 256Mi
       containers:
         - name: web-admin
-          image: ghcr.io/jeiger/web-admin:v0.0.0-snapshot
+          image: ghcr.io/jeiger/web-admin:v0.0.0-snapshot-staging
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -1465,6 +1493,8 @@ spec:
     spec:
       serviceAccountName: web-business
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -1487,7 +1517,7 @@ spec:
             sizeLimit: 256Mi
       containers:
         - name: web-business
-          image: ghcr.io/jeiger/web-business:v0.0.0-snapshot
+          image: ghcr.io/jeiger/web-business:v0.0.0-snapshot-staging
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -1590,6 +1620,8 @@ spec:
     spec:
       serviceAccountName: web-consumer
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -1612,7 +1644,7 @@ spec:
             sizeLimit: 256Mi
       containers:
         - name: web-consumer
-          image: ghcr.io/jeiger/web-consumer:v0.0.0-snapshot
+          image: ghcr.io/jeiger/web-consumer:v0.0.0-snapshot-staging
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -2498,6 +2530,8 @@ metadata:
     helm.sh/hook-weight: "-5"
     helm.sh/hook-delete-policy: before-hook-creation
 automountServiceAccountToken: false
+imagePullSecrets:
+  - name: ghcr-pull
 
 ---
 # Source: jeiger/templates/store-ca-job.yaml
@@ -2806,6 +2840,8 @@ spec:
       serviceAccountName: jeiger-migrate
       automountServiceAccountToken: false
       restartPolicy: Never
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000

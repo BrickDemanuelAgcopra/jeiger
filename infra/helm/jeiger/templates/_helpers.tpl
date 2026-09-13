@@ -106,8 +106,30 @@ jeiger.app/data-client: "true"
 {{- end }}
 {{- end -}}
 
+{{/*
+`<registry>/<image>:<tag>` — except for a `kind: web` deployable, whose tag
+carries the environment as well.
+
+THAT SUFFIX IS NOT A NAMING CONVENTION, it is Next.js. `next build` inlines
+every `NEXT_PUBLIC_*` value into the client bundle, so the three web images are
+built per environment by `deploy.yml` (PRD §12 question 196) and
+`ghcr.io/jeiger/web-consumer:v0.1.0` does not exist — `:v0.1.0-staging` and
+`:v0.1.0-prod` do. Deriving it here rather than asking a values file to set it
+is what makes a web image reference unable to be environment-agnostic by
+accident: the mistake it prevents is promoting one artefact from staging to
+production and shipping a browser bundle that talks to staging.
+
+Nothing else is suffixed. `api-core` and the three workers read their whole
+configuration at runtime, so one image per release is the correct artefact for
+them and re-tagging it per environment would only hide that fact.
+*/}}
 {{- define "jeiger.image" -}}
-{{- printf "%s/%s:%s" (trimSuffix "/" .root.Values.global.registry) .name (include "jeiger.tag" .root) -}}
+{{- $d := index .root.Values.deployables .name -}}
+{{- $tag := include "jeiger.tag" .root -}}
+{{- if eq ($d.kind | default "") "web" -}}
+{{- $tag = printf "%s-%s" $tag (include "jeiger.env" .root) -}}
+{{- end -}}
+{{- printf "%s/%s:%s" (trimSuffix "/" .root.Values.global.registry) .name $tag -}}
 {{- end -}}
 
 {{/* The deployables that are switched on, as a sorted list of names. */}}
