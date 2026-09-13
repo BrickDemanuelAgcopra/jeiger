@@ -112,6 +112,32 @@ jobs:
       - name: Formatting
         run: pnpm format:check
 
+      # P40's addition. Nothing linted shell before, and by this prompt `infra/`
+      # carries about forty scripts that bootstrap a cluster, deploy the data
+      # stores, drive a release and roll it back — all run by hand, none covered by
+      # `pnpm test`.
+      #
+      # It earned its place immediately: P40's first installer run died with
+      # `PrometheusRule,: command not found`, a comment that had lost its `#` on a
+      # continued line, and `bash -n` cannot see that because it is syntactically
+      # valid. `infra/k8s/data/dev-secrets.sh` had the sibling defect — a comment
+      # placed BETWEEN two `\`-continued arguments, which the shell passes to the
+      # command — which is the same mistake `local/k3s-up.sh` already carried a
+      # warning about.
+      #
+      # `--severity=warning`, not `style`: SC2086 (unquoted expansion) and friends
+      # are real, and the pedantic tier would flag several hundred deliberate
+      # choices in scripts that predate this step.
+      #
+      # `shellcheck` is preinstalled on ubuntu-24.04 runners, so this needs no
+      # setup step and adds a couple of seconds.
+      - name: Shell scripts
+        run: |
+          set -euo pipefail
+          mapfile -t scripts < <(git ls-files '*.sh')
+          echo "checking ${#scripts[@]} shell scripts"
+          shellcheck --severity=warning --external-sources "${scripts[@]}"
+
       - name: Build
         run: pnpm build
 

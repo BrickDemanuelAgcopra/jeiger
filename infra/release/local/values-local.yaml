@@ -20,9 +20,13 @@ global:
   # a pod naming a Secret that is absent stays in `CreateContainerConfigError`
   # — a failure that looks like a broken image rather than a missing overlay.
   imagePullSecrets: []
-  # No collector is running for this; the SDK logs the failed export and the
-  # process carries on, which is the behaviour worth knowing about anyway.
-  otlpEndpoint: http://otel-collector.staging-data.svc.cluster.local:4318
+  # The real collector, in `observability` — the same address `values.yaml` uses
+  # for a real cluster. Until P40 nothing was listening there and this pointed into
+  # the data namespace on purpose, to exercise the SDK's "log the failed export and
+  # carry on" path. P40 installed the stack, so the rehearsal now feeds the
+  # dashboards it is verified against: `staging` has `allow-egress-to-observability`
+  # and `observability` has `allow-otlp-from-apps`, which is what makes 4318 reach.
+  otlpEndpoint: http://otel-collector.observability.svc.cluster.local:4318
 
 # DEVIATION 1 — no store-CA sync hook.
 #
