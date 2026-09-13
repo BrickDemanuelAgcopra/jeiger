@@ -95,6 +95,29 @@ fi
   exit 1
 }
 
+# REDIS_URL matters as much, and fails far more quietly.
+#
+# `bustMasonryOrder`, `bustEntitlements` and the flag and RBAC busters all
+# `return` silently when it is unset — a deliberate posture, because a cache that
+# cannot be busted means a spec waits out a TTL rather than failing. What that
+# turns into here is a spec reading a **cached masonry ordering** for up to
+# `feed.order_cache_seconds` (300 by default) while polling for sixty seconds,
+# and then failing with the previous ordering in the received array and nothing
+# at all to say why.
+#
+# That cost an hour of P41b. It is a hard failure now rather than a silent
+# degradation.
+if [[ -z ${REDIS_URL-} ]]; then
+  REDIS_URL="$(sed -n 's/^REDIS_URL=//p' apps/api/.env | head -1)"
+  export REDIS_URL
+fi
+[[ -n ${REDIS_URL-} ]] || {
+  printf 'REDIS_URL is unset and apps/api/.env does not define one. Every cache\n' >&2
+  printf 'buster in the fixtures is then a silent no-op, and specs that read a\n' >&2
+  printf 'cached masonry ordering fail with no indication of the cause.\n' >&2
+  exit 1
+}
+
 # A readiness check before three ten-minute suites, because `apiIsUp()` answers
 # false for an unreachable API and every spec then SKIPS — a run that looks like
 # a pass and asserted nothing.

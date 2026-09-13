@@ -176,6 +176,10 @@ describe('infra/release', () => {
       'build-matrix.sh',
       'deploy.sh',
       'environments.sh',
+      // P41b · TASK-041b. PDD §19 step 1's "10% -> 100%" as a command, for the
+      // reason the others are commands: a rollout is driven by a person, at
+      // three in the morning as often as not.
+      'flag-rollout.sh',
       'image-refs.sh',
       'kubeconfig.sh',
       'lib.sh',

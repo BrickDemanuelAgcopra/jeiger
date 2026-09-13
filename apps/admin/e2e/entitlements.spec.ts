@@ -53,6 +53,8 @@ import {
   restoreInternalMfa,
   seedConsumer,
   seedPlanWithSubscriber,
+  isolateFeatureKey,
+  restoreFeatureKey,
   seedStaff,
   STACK_REQUIRED,
   writeConfig,
@@ -86,6 +88,7 @@ const KEY = 'badges';
 let admin: StaffAccount | undefined;
 let subscriber: StaffAccount | undefined;
 let planId: string | undefined;
+let isolated: readonly { planId: string; valueJson: unknown }[] = [];
 let session: readonly Cookie[] = [];
 
 test.beforeAll(async ({ browser }) => {
@@ -99,11 +102,24 @@ test.beforeAll(async ({ browser }) => {
   subscriber = await seedConsumer(PREFIX);
   planId = (await seedPlanWithSubscriber({ slug: SLUG, userId: subscriber.userId })).planId;
 
+  /*
+   * `activePlanIds` resolves the subscriber's own plan PLUS the audience
+   * default, so an empty matrix on the seeded plan is not enough to make the
+   * first assertion below true: whatever `free` grants is also in play. On a
+   * migrated database `free` grants nothing; on a staging environment P41a
+   * seeded it grants everything, and these three specs failed at their first
+   * line with a message about the wrong thing.
+   *
+   * So the precondition is established rather than assumed, and put back after.
+   */
+  isolated = await isolateFeatureKey(KEY, planId);
+
   session = await sessionCookies(browser, admin);
 });
 
 test.afterAll(async () => {
   if (admin === undefined) return;
+  await restoreFeatureKey(KEY, isolated);
   await cleanUpPlans(PREFIX);
   await removeConfig(CACHE_TTL_KEY);
   await restoreInternalMfa();

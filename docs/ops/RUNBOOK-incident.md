@@ -190,15 +190,15 @@ cause is fixed is safe.
 The `can()` pipeline refusing nearly every request. Usually a **configuration**
 failure rather than a code one, and the deny **reason** tells you which step:
 
-| reason        | look at                                                          |
-| ------------- | ---------------------------------------------------------------- |
-| `flag`        | a flag was turned off, or left `disabled` at a percentage         |
-| `geo`         | an `eligibility_rules` row — a `deny` wins over every `allow`     |
-| `mode`        | a mode hook that cannot answer; every hook that cannot, denies    |
-| `entitlement` | the `entitlements` matrix — empty grants nothing, by design       |
-| `plan`        | as above, or a subscription that lapsed                           |
-| `role`        | `Principal.roles`, read per request and failing **closed**        |
-| `quota`       | a reset that did not run                                          |
+| reason        | look at                                                        |
+| ------------- | -------------------------------------------------------------- |
+| `flag`        | a flag was turned off, or left `disabled` at a percentage      |
+| `geo`         | an `eligibility_rules` row — a `deny` wins over every `allow`  |
+| `mode`        | a mode hook that cannot answer; every hook that cannot, denies |
+| `entitlement` | the `entitlements` matrix — empty grants nothing, by design    |
+| `plan`        | as above, or a subscription that lapsed                        |
+| `role`        | `Principal.roles`, read per request and failing **closed**     |
+| `quota`       | a reset that did not run                                       |
 
 Grafana → JEIGER / API → **Denials by reason** splits it in one panel. Every one
 of those steps fails closed on purpose, so "denying everything" is what a broken

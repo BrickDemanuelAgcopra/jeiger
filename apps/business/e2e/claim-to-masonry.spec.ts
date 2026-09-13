@@ -219,11 +219,29 @@ test('claim → add product → mark venue-capable → both are publicly visible
 
   /* ------------------------------------------- the two public reads that count */
 
-  await bustMasonryOrder();
-
   await expect
     .poll(
       async () => {
+        /*
+         * Busted on EVERY attempt, not once before the poll.
+         *
+         * PDD §7: a masonry page is "a slice of a cached sequence", and the
+         * slice lives for `feed.order_cache_seconds` — 300 by default, five
+         * times this poll's own timeout. A single bust before the loop only
+         * works if the very next request is the one that rebuilds it; anything
+         * that repopulates the key first — the other browser project, a health
+         * probe, a person with the page open — wins the race, and the poll then
+         * spends sixty seconds reading a five-minute-old ordering and fails with
+         * the previous catalogue in the received array and no indication why.
+         *
+         * That was invisible while the catalogue was empty, because there was
+         * nothing for a stale ordering to contain. P41a's staging fixture gives
+         * the region twelve published products, and the failure became "the feed
+         * returns exactly the twelve seeded cards" on whichever browser project
+         * happened to run second.
+         */
+        await bustMasonryOrder();
+
         const response = await apiPublic('/feed/masonry?limit=50');
         // The status on a refusal, so a failure says *why* rather than showing
         // an empty array — `403 { reason: 'flag' }` looks identical otherwise.

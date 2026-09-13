@@ -77,7 +77,9 @@ export function MessageThread({
         if (message.conversationId !== conversationId) return;
         setMessages((current) => merge(current, message));
         if (message.senderId !== viewerId) {
-          setAnnouncement(t('announce', { name: nameOf(message.senderId, people, shared('someone')) }));
+          setAnnouncement(
+            t('announce', { name: nameOf(message.senderId, people, shared('someone')) }),
+          );
         }
       },
       onMessageUpdated: (message) => {

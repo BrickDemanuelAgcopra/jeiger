@@ -25,13 +25,25 @@
  * open question so a real launch taxonomy replaces them rather than inherits
  * them.
  *
- * ## The one row here that is not decoration
+ * ## The `category_feature_eligibility` row this used to write, and why it is gone
  *
- * `category_feature_eligibility` for `venue.book` on **Venues**. PDD §6 step 3
- * asks `TAX-4` whether a category is venue-capable, and the registry's rule is
- * that "a hook that cannot answer denies". So without this row the Date Event
- * venue flow denies with reason `mode` in staging — for a correct reason that
- * looks exactly like a bug.
+ * P41a seeded one row — `venue.book` enabled on **Venues** — on the stated
+ * reasoning that "without this row the Date Event venue flow denies with reason
+ * `mode`". That reasoning was exactly backwards, and the P41b business e2e run
+ * found it: claiming a listing and marking it venue-capable answered *"You do
+ * not have access to this capability."*
+ *
+ * `evaluateCategoryEligibility` has three semantics and the third is the one
+ * that matters: **where a key has any `true` rule it is an allow-list**, and a
+ * category outside all of them is refused. With the table empty the first line
+ * of the function returns `ELIGIBLE` for every category, so `venue.book` was
+ * already allowed everywhere. Adding one permissive row did not grant anything —
+ * it revoked the capability from every category except Venues, including every
+ * business a test or a person creates.
+ *
+ * So the seed writes no eligibility rows at all. Restricting a capability to a
+ * set of categories is an administrator decision with a console for it (`TAX-4`),
+ * and a fixture that quietly narrows one is the worst kind of default.
  */
 
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
@@ -47,7 +59,6 @@ import type {
 } from '../../infra/staging-seed/staging-seed.types.js';
 import { CategoryStore } from './categories/category.store.js';
 import { AttributeGroupRow } from './entities/attribute-group.entity.js';
-import { CategoryFeatureEligibilityRow } from './entities/category-feature-eligibility.entity.js';
 import { TopicRow } from './entities/topic.entity.js';
 
 /** Ledger kinds this publishes. */
@@ -173,7 +184,7 @@ export class TaxonomyStagingSeedContributor implements OnModuleInit, StagingSeed
   }
 
   async seed(ledger: StagingSeedLedger): Promise<StagingSeedOutcome> {
-    const written = { categories: 0, topics: 0, category_feature_eligibility: 0 };
+    const written = { categories: 0, topics: 0 };
 
     await this.dataSource.transaction(async (manager) => {
       const groupIds = await this.attributeGroupIds(manager);
@@ -216,10 +227,6 @@ export class TaxonomyStagingSeedContributor implements OnModuleInit, StagingSeed
       }
 
       written.topics = await this.seedTopics(manager);
-      written.category_feature_eligibility = await this.seedVenueEligibility(
-        manager,
-        ledger.get(SEED_CATEGORY_KIND, SEED_VENUE_CATEGORY),
-      );
 
       for (const topic of TOPICS) {
         const row = await manager.getRepository(TopicRow).findOne({ where: { slug: topic.slug } });
@@ -247,27 +254,5 @@ export class TaxonomyStagingSeedContributor implements OnModuleInit, StagingSeed
       written += 1;
     }
     return written;
-  }
-
-  /**
-   * Make the Venues category venue-capable.
-   *
-   * `enabled: true` explicitly rather than relying on an absent row, because PDD
-   * §6 step 3's registry denies when a hook cannot answer — so "no row" and
-   * "not eligible" are the same thing, which is the safe default everywhere
-   * except in the environment that has to demonstrate the feature.
-   */
-  private async seedVenueEligibility(manager: EntityManager, categoryId: string): Promise<number> {
-    const repository = manager.getRepository(CategoryFeatureEligibilityRow);
-    const existing = await repository.findOne({ where: { categoryId, featureKey: 'venue.book' } });
-    if (existing !== null) return 0;
-    await repository.insert({
-      categoryId,
-      featureKey: 'venue.book',
-      enabled: true,
-      note: 'Staging fixture (P41 · TASK-041a): makes the Date Event venue flow reachable.',
-      updatedBy: null,
-    });
-    return 1;
   }
 }

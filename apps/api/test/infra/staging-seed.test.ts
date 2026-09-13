@@ -8,10 +8,12 @@
  * each of those failures is silent.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+
+import { evaluateCategoryEligibility, FEATURE_KEY_META, type FeatureKey } from '@jeiger/contracts';
 
 import {
   StagingSeedSecretError,
@@ -294,6 +296,100 @@ describe('seedId', () => {
   it('refuses an index that would not fit the last group', () => {
     expect(() => seedId('media', -1)).toThrow(RangeError);
     expect(() => seedId('media', 1.5)).toThrow(RangeError);
+  });
+});
+
+describe('the staging seed writes no category eligibility rows', () => {
+  it('because one permissive row turns the key into an allow-list', () => {
+    // P41a seeded `venue.book` enabled on Venues, reasoning that without it the
+    // Date Event venue flow would deny with reason `mode`. That was backwards.
+    //
+    // `evaluateCategoryEligibility` returns ELIGIBLE when a key has NO rules, and
+    // its third documented semantic is that "where a key has any `true` rule it
+    // is an allow-list" — so the single row granted nothing and instead revoked
+    // venue capability from every other category, including every business a
+    // person or a test creates. The P41b business e2e run found it as
+    // "You do not have access to this capability."
+    const empty = evaluateCategoryEligibility([], 'venue.book', [{ id: 'any-category' }]);
+    expect(empty.eligible, 'an empty table must be permissive').toBe(true);
+
+    const oneAllow = evaluateCategoryEligibility(
+      [
+        {
+          id: 'rule-1',
+          categoryId: 'venues',
+          featureKey: 'venue.book',
+          enabled: true,
+          note: null,
+          updatedBy: null,
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      'venue.book',
+      [{ id: 'restaurants' }],
+    );
+    expect(oneAllow.eligible, 'one allow row must exclude every other category').toBe(false);
+
+    // …and therefore the contributor must not write any.
+    const source = readFileSync(
+      resolve(repoRoot, 'apps/api/src/modules/taxonomy/staging-seed.contributor.ts'),
+      'utf8',
+    );
+    expect(source.length).toBeGreaterThan(0);
+    const code = source.slice(source.indexOf('@Injectable()'));
+    expect(code, 'the staging seed writes a category_feature_eligibility row again').not.toContain(
+      'CategoryFeatureEligibilityRow',
+    );
+  });
+});
+
+describe('a business-scoped route is gated by a key a business plan can carry', () => {
+  /**
+   * The gap this closes, found by P41b running the business Playwright suite.
+   *
+   * `EntitlementMatrixService` resolves a principal's plans by their `userType`,
+   * and `PLAN_CATALOGUE` gives each plan one audience — so a business account can
+   * only ever be granted keys whose `FEATURE_KEY_META.audience` includes
+   * `business`. `@Requires('venue.book')` gated `PUT /businesses/:businessId/venue`
+   * while `venue.book` was `['consumer', 'organizer']`, which made that route
+   * unreachable **by construction**: `can()` denied with reason `plan` whatever an
+   * administrator put in the matrix, and the dashboard said only "You do not have
+   * access to this capability".
+   *
+   * Static, and deliberately so: the alternative is noticing it in staging a
+   * second time.
+   */
+  it('every @Requires on a businessId-scoped route names a business-audience key', () => {
+    const controllers: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.controller.ts')) controllers.push(full);
+      }
+    };
+    walk(resolve(repoRoot, 'apps/api/src/modules'));
+    expect(controllers.length, 'no controllers found — the sweep would be vacuous').toBeGreaterThan(
+      10,
+    );
+
+    const offenders: string[] = [];
+    for (const file of controllers) {
+      const source = readFileSync(file, 'utf8');
+      const pattern =
+        /@RequiresPermission\([\s\S]{0,200}?scopeParam: 'businessId'[\s\S]{0,60}?\)\s*@Requires\('([^']+)'\)/gu;
+      let match = pattern.exec(source);
+      while (match !== null) {
+        const key = match[1] ?? '';
+        const meta = FEATURE_KEY_META[key as FeatureKey] as { audience?: readonly string[] };
+        if (!meta?.audience?.includes('business')) {
+          offenders.push(`${basename(file)}: ${key}`);
+        }
+        match = pattern.exec(source);
+      }
+    }
+
+    expect(offenders, 'a business route gated by a key no business plan can carry').toEqual([]);
   });
 });
 

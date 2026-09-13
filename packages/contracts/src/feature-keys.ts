@@ -133,7 +133,25 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'event.create.date': { kind: 'boolean', audience: ['consumer'] },
   'rps.challenge': { kind: 'boolean', audience: ['consumer'] },
   'gift.send': { kind: 'boolean', audience: ['consumer'] },
-  'venue.book': { kind: 'boolean', audience: ['consumer', 'organizer'] },
+  /*
+   * All three audiences, and `business` is the one that was missing.
+   *
+   * `@Requires('venue.book')` gates `PUT /businesses/:businessId/venue` — a
+   * BUSINESS marking its own listing available as a venue (`BIZ-4`, feature map
+   * §7). `EntitlementMatrixService` resolves a principal's plans by their
+   * `userType`, and a business plan can only carry business-audience keys, so
+   * with `business` absent **no business account could ever be granted this and
+   * the route was unreachable by construction** — `can()` denied with reason
+   * `plan`, for ever, whatever an administrator put in the matrix.
+   *
+   * Live since P33 wired the route and invisible until P41b ran the business
+   * Playwright suite against a deployed staging: the dashboard showed "You do
+   * not have access to this capability" and nothing else said why.
+   *
+   * `consumer` and `organizer` stay: P44's venue *booking* is the other side of
+   * the same capability, requested by the person holding the event.
+   */
+  'venue.book': { kind: 'boolean', audience: ['consumer', 'organizer', 'business'] },
   /*
    * A `limit`, not a `boolean`, and the distinction is the whole feature.
    *

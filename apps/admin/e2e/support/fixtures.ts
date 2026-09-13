@@ -630,6 +630,67 @@ export async function cleanUpPlans(prefix: string): Promise<void> {
   }
 }
 
+/**
+ * Take one feature key out of every plan except the one a spec is testing, and
+ * give back what was removed so `afterAll` can put it back.
+ *
+ * ## Why a spec needs this
+ *
+ * `activePlanIds` resolves a subscriber's plans as *what they are subscribed to*
+ * **plus the audience default**. A spec that seeds its own plan with an empty
+ * matrix and then asserts "denied with reason `plan`" is therefore asserting
+ * something about the default plan as well — and it has no control over that.
+ *
+ * On a freshly migrated database it is fine, because `entitlements` ships empty
+ * (ADR-021, PRD §12 q33). On the staging environment P41a seeds it is not: the
+ * seed grants every catalogued capability on `free` and `free_page`, so
+ * `badges` is already allowed and the spec fails at its first assertion with a
+ * message about the wrong thing entirely. That is how these three specs failed
+ * on their first real run.
+ *
+ * The fix belongs here rather than in the seed. A test that reads ambient state
+ * as its precondition is a test that passes because of where it ran, and the
+ * seed's grant is deliberate — staging is not a paywall.
+ */
+export async function isolateFeatureKey(
+  featureKey: string,
+  keepPlanId: string,
+): Promise<readonly { planId: string; valueJson: unknown }[]> {
+  const client = await connect();
+  try {
+    const removed = await client.query<{ plan_id: string; value_json: unknown }>(
+      `DELETE FROM entitlements WHERE feature_key = $1 AND plan_id <> $2
+       RETURNING plan_id, value_json`,
+      [featureKey, keepPlanId],
+    );
+    return removed.rows.map((row) => ({ planId: row.plan_id, valueJson: row.value_json }));
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put back exactly what {@link isolateFeatureKey} removed. */
+export async function restoreFeatureKey(
+  featureKey: string,
+  cells: readonly { planId: string; valueJson: unknown }[],
+): Promise<void> {
+  if (cells.length === 0) return;
+  const client = await connect();
+  try {
+    for (const cell of cells) {
+      // eslint-disable-next-line no-await-in-loop -- a handful of rows, in order
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         VALUES ($1, $2, $3::jsonb)
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [cell.planId, featureKey, JSON.stringify(cell.valueJson)],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 /* ----------------------------------------------------------------- Redis */
 
 /** Where the local stack's Redis is. The same default `apps/api/.env` carries. */

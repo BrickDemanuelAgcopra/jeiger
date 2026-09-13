@@ -525,10 +525,10 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: staging
 data:
-  ANDROID_CERT_FINGERPRINTS: ""
-  ANDROID_PACKAGE_NAME: ""
+  ANDROID_CERT_FINGERPRINTS: "A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90"
+  ANDROID_PACKAGE_NAME: "app.jeiger.staging"
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
-  APPLE_APP_ID: ""
+  APPLE_APP_ID: "6L8XT3VQ29.app.jeiger.staging"
   NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.app"
   NEXT_PUBLIC_CDN_URL: "https://cdn.staging.jeiger.app"
   NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.app"
@@ -1696,7 +1696,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 662b6f1df8a006d707f361f70f868c5fc3f3a38844ea0e3caf334d5f6f9ad5c3
+        checksum/config: 556b6273d743b79d0e93a4703a5742085db608cec71dcb40438c3938cd0d4013
     spec:
       serviceAccountName: web-consumer
       automountServiceAccountToken: false

@@ -3,7 +3,24 @@
 #
 #   infra/release/flag-rollout.sh --environment staging --flag masonry_home_v2 --to 10
 #   infra/release/flag-rollout.sh --environment staging --flag masonry_home_v2 --to 100
+#   infra/release/flag-rollout.sh --environment staging --flag masonry_home_v2 --enable
 #   infra/release/flag-rollout.sh --environment staging --flag masonry_home_v2 --show
+#
+# ## `--to 100` is NOT the end of a rollout. `--enable` is.
+#
+# `evaluateFlag` resolves a `rollout` flag as
+# `context.userId !== undefined && isInRollout(...)`, so an ANONYMOUS caller
+# gets `false` at every percentage including a hundred — there is no identity to
+# bucket, and `flags.controller.ts` says so.
+#
+# For most flags that is irrelevant. For `masonry_home_v2` it is the whole
+# product: the masonry feed is the landing page for signed-out visitors, which is
+# the stated reason `/flags/evaluate` is `@Public()` at all. Left at
+# `rollout 100` the home page is a 403 for everybody who is not logged in, and
+# every signed-in check says the rollout is complete.
+#
+# So PDD §19 step 1's "10% -> 100%" finishes with a third step this script makes
+# explicit, and `--to 100` warns when it is skipped.
 #
 # P41b · TASK-041b. PDD §19 step 1: "masonry behind `masonry_home_v2` at 10% →
 # 100%". This is that sentence as a command.
@@ -60,6 +77,7 @@ FLAG=''
 TO=''
 SAMPLES=2000
 SHOW_ONLY=0
+ENABLE=0
 NAMESPACE=''
 
 while (($#)); do
@@ -84,6 +102,10 @@ while (($#)); do
       SAMPLES="${2-}"
       shift 2
       ;;
+    --enable)
+      ENABLE=1
+      shift
+      ;;
     --show)
       SHOW_ONLY=1
       shift
@@ -94,12 +116,12 @@ done
 
 require_environment "$ENVIRONMENT"
 [[ -n $FLAG ]] || die 'usage: flag-rollout.sh --environment <env> --flag <key> [--to <0-100> | --show]'
-((SHOW_ONLY)) || [[ $TO =~ ^([0-9]|[1-9][0-9]|100)$ ]] ||
+((SHOW_ONLY || ENABLE)) || [[ $TO =~ ^([0-9]|[1-9][0-9]|100)$ ]] ||
   die "--to must be a whole percent from 0 to 100; got '${TO}'"
 require_cmd kubectl curl node
 
 NAMESPACE="${NAMESPACE:-$ENVIRONMENT}"
-readonly ENVIRONMENT FLAG TO SAMPLES SHOW_ONLY NAMESPACE
+readonly ENVIRONMENT FLAG TO SAMPLES SHOW_ONLY ENABLE NAMESPACE
 
 # The same two counters and the same two words `smoke.sh` prints, defined here
 # rather than moved into `lib.sh`: `smoke.sh` also carries a `LAST_OK` its
@@ -187,17 +209,25 @@ pass "signed in as ${SMOKE_ADMIN_EMAIL}"
 # ---------------------------------------------------------------------------
 
 if ((SHOW_ONLY == 0)); then
-  # `state: rollout` explicitly, every time. The commonest way to get this wrong
-  # is to change only the percentage and leave `disabled` in place, which is a
-  # rollout that is off for everybody and looks configured.
+  # `state` explicitly, every time. The commonest way to get a rollout wrong is
+  # to change only the percentage and leave `disabled` in place, which is a
+  # rollout that is off for everybody and looks perfectly configured.
+  if ((ENABLE)); then
+    WANT_STATE='enabled'
+    WANT_PCT=100
+  else
+    WANT_STATE='rollout'
+    WANT_PCT="$TO"
+  fi
+
   status="$(curl -sS --max-time 25 -o "${TMP}/put" -w '%{http_code}' \
     -X PUT "${API}/admin/flags/${FLAG}" \
     -H "Authorization: Bearer ${ADMIN_TOKEN}" \
     -H 'Content-Type: application/json' \
-    -d "{\"state\":\"rollout\",\"rolloutPct\":${TO},\"targeting\":{}}")"
+    -d "{\"state\":\"${WANT_STATE}\",\"rolloutPct\":${WANT_PCT},\"targeting\":{}}")"
   [[ $status == '200' ]] ||
     die "PUT /admin/flags/${FLAG} -> ${status}: $(head -c 200 "${TMP}/put")"
-  pass "PUT /admin/flags/${FLAG} state=rollout rolloutPct=${TO}"
+  pass "PUT /admin/flags/${FLAG} state=${WANT_STATE} rolloutPct=${WANT_PCT}"
 fi
 
 curl -sS --max-time 25 -o "${TMP}/flag" -w '' \
@@ -211,11 +241,25 @@ read -r LIVE_STATE LIVE_PCT <<<"$(
   ' "${TMP}/flag"
 )" || die "GET /admin/flags/${FLAG} did not return a flag"
 
-if [[ $LIVE_STATE != 'rollout' ]]; then
-  fail "${FLAG} is '${LIVE_STATE}', not 'rollout' — a disabled flag is off for everyone whatever its percentage"
-else
-  pass "${FLAG} reads back as ${LIVE_STATE} at ${LIVE_PCT}%"
-fi
+case "$LIVE_STATE" in
+  enabled)
+    # The end state. `evaluateFlag` returns true before it ever looks at a user,
+    # so this is the only state an ANONYMOUS visitor resolves to true — and the
+    # only one under which a signed-out landing page works.
+    pass "${FLAG} reads back as enabled — on for everyone, signed in or not"
+    ;;
+  rollout)
+    pass "${FLAG} reads back as ${LIVE_STATE} at ${LIVE_PCT}%"
+    if ((LIVE_PCT == 100)); then
+      warn "${FLAG} is at rollout 100%, which is NOT the same as enabled: an anonymous
+caller has no id to bucket, so evaluateFlag answers false for every signed-out
+visitor at any percentage. Finish with --enable."
+    fi
+    ;;
+  *)
+    fail "${FLAG} is '${LIVE_STATE}' — a disabled flag is off for everyone whatever its percentage"
+    ;;
+esac
 
 # ---------------------------------------------------------------------------
 # The realised share, from the shipped bucketing
@@ -224,6 +268,17 @@ fi
 ROLLOUT_MODULE="${REPO_ROOT}/apps/api/dist/modules/flags/rollout.js"
 [[ -f $ROLLOUT_MODULE ]] ||
   die "apps/api is not built: ${ROLLOUT_MODULE} is missing. Run \`pnpm --filter api build\`."
+
+# `enabled` has no share to realise — `evaluateFlag` returns true before it looks
+# at a user at all — so computing one would be a check that always passes and
+# therefore asserts nothing.
+if [[ $LIVE_STATE == 'enabled' ]]; then
+  detail 'state is `enabled`: no bucketing to verify, it is on for everyone'
+  printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
+  ((FAILED)) && exit 1
+  log "${FLAG} is enabled in ${NAMESPACE}"
+  exit 0
+fi
 
 log "realised share over ${SAMPLES} synthetic ids"
 node --input-type=module -e '

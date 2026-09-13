@@ -35,9 +35,6 @@
 
 import { connection, NextResponse } from 'next/server';
 
-
-
-
 /**
  * The paths the iOS app claims.
  *

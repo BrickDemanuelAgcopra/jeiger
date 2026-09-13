@@ -28,9 +28,6 @@
 
 import { connection, NextResponse } from 'next/server';
 
-
-
-
 /**
  * `async` and `await connection()`, so this is rendered PER REQUEST.
  *

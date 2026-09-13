@@ -17,7 +17,23 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+/*
+ * `connection()` throws "called outside a request scope" anywhere but inside a
+ * real Next render, so a unit test that invokes the handler has to stand in for
+ * the request store. Only that one export is replaced; `NextResponse` is the
+ * real thing, because the assertions below read its status, headers and body.
+ *
+ * Mocking it is not mocking away the behaviour under test: what `connection()`
+ * buys is that the route is NOT prerendered, and that is asserted separately
+ * against the source — and, on every release, against a deployed pod by
+ * `smoke.sh`.
+ */
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  connection: async () => {},
+}));
 
 import { GET as assetlinks } from '@/app/.well-known/assetlinks.json/route';
 import { GET as aasa } from '@/app/.well-known/apple-app-site-association/route';
@@ -48,9 +64,14 @@ describe('both routes render per request', () => {
       'src/app/.well-known/apple-app-site-association/route.ts',
       'src/app/.well-known/assetlinks.json/route.ts',
     ]) {
-      const source = readFileSync(resolve(import.meta.dirname, '../..', file), 'utf8');
-      expect(source, `${file} does not import connection()`).toMatch(
-        /import \{[^}]*connection[^}]*\} from 'next\/server'/u,
+      // `process.cwd()` is `apps/web` under vitest. Resolved and then CHECKED:
+      // an unreadable path previously surfaced as "does not import connection()",
+      // which sends the reader to look at the wrong thing entirely.
+      const path = resolve(process.cwd(), file);
+      const source = readFileSync(path, 'utf8');
+      expect(source.length, `${path} is empty or unreadable`).toBeGreaterThan(0);
+      expect(source, `${file} does not import connection()`).toContain(
+        "import { connection, NextResponse } from 'next/server';",
       );
       expect(source, `${file} does not await connection()`).toContain('await connection();');
     }
