@@ -32,6 +32,7 @@ export * from './taxonomy.js';
 export * from './business-hours.js';
 export * from './business.js';
 export * from './business-actions.js';
+export * from './venue-booking.js';
 export * from './group.js';
 export * from './product.js';
 export * from './feed.js';

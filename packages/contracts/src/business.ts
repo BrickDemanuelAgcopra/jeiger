@@ -40,6 +40,7 @@ import {
 } from './primitives.js';
 import { CalendarDateSchema, WeeklyHoursSchema } from './business-hours.js';
 import type { AttributeType, AttributeWithOptions } from './taxonomy.js';
+import { VenueAvailabilityHintSchema } from './venue-booking.js';
 
 /*
  * ---------------------------------------------------------------------------
@@ -1080,8 +1081,10 @@ export type VerificationDecision = z.infer<typeof VerificationDecisionSchema>;
 /**
  * `GET /businesses/venues?q=&near=` — the search an event form runs (`EVT-4`).
  *
- * Postgres today; P21 moves it to `business_index` and P44 binds a result to a
- * booking. The query shape is fixed here so neither move changes the caller.
+ * Answered from `business_index` since P44, with PostgreSQL as the fallback
+ * when the index is unreachable, and each result carries an availability hint
+ * for the slot the organizer named. The query shape only grew, so neither move
+ * changed an existing caller.
  */
 export const VenueSearchQuerySchema = z
   .object({
@@ -1094,6 +1097,14 @@ export const VenueSearchQuerySchema = z
     categoryId: IdSchema.optional(),
     limit: z.int().min(1).max(100).optional(),
     cursor: z.string().max(500).optional(),
+    /**
+     * P44 · `EVT-4`. The slot the organizer has in mind. With it, every result
+     * carries an availability *hint* (`evaluateVenueAvailability`); without it,
+     * `availability` is null. Never a filter: the venue decides each request.
+     */
+    startsAt: IsoDateTimeSchema.optional(),
+    durationMin: z.int().min(1).max(10_080).optional(),
+    partySize: z.int().min(1).max(1_000_000).optional(),
   })
   .strict();
 export type VenueSearchQuery = z.infer<typeof VenueSearchQuerySchema>;
@@ -1110,6 +1121,8 @@ export const VenueResultSchema = z
     priceLevel: PriceLevelSchema.nullable(),
     categoryIds: z.array(IdSchema),
     badges: z.array(BusinessBadgeSchema),
+    /** P44. Present exactly when the query named a `startsAt`. */
+    availability: VenueAvailabilityHintSchema.nullable(),
   })
   .strict();
 export type VenueResult = z.infer<typeof VenueResultSchema>;

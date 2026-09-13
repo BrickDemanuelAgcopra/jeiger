@@ -39,6 +39,7 @@
  * | `message.sent`                 | Feature map §24 ("CRM sync", "AI lead summary") |
  * | `conversation.updated`         | Feature map §24 ("lead status"); `docs/IMPLEMENTATION_PLAN.md` P24 |
  * | `trust.action`                 | `docs/IMPLEMENTATION_PLAN.md` P25 ("each emits `trust.action`"); feature map §31 |
+ * | `venue.booking.updated`        | `docs/IMPLEMENTATION_PLAN.md` P44 ("Emit `venue.booking.updated`"); PDD §8.5 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -243,6 +244,19 @@ export const DOMAIN_EVENT_NAMES = [
    * account of what happened belongs.
    */
   'trust.action',
+
+  /*
+   * A venue booking was requested, decided or withdrawn (`EVT-4`, `RST-4`,
+   * PDD §8.5).
+   *
+   * One name for every status change, for the reason `collection.updated` is
+   * one name: its consumers — P45's estimated cost, which reads the venue's
+   * price once it has agreed; P54's bookings calendar; P92's commission
+   * attribution — react to `payload.status` and ignore the rest. The payload is
+   * ids, the status and the slot; never the business's note, which is
+   * correspondence addressed to one organizer.
+   */
+  'venue.booking.updated',
 
   // Commerce, entitlement and flags
   'gift.redeemed',

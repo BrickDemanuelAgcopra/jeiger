@@ -122,11 +122,15 @@ describe('placeholder and transactional flags', () => {
       'reviews_content.reply',
       'reviews_content.collection_invite',
       'business.submission_verify',
+      // P44's venue request and theme notice fire from `modules/restaurant`.
+      'business.venue_request',
+      'business.theme_product_used',
       // Catalogue order, not prompt order: P43's `events.new_event` is declared
       // before P42's two join templates.
       'events.new_event',
       'events.join_request',
       'events.join_approved',
+      'events.venue_booking_decision',
     ]);
   });
 

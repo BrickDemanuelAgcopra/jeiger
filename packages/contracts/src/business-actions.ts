@@ -24,8 +24,17 @@
  * | `listing` | a column on the listing is non-null | `phone` → Call |
  * | `attribute` | the listing declares a taxonomy attribute | `reservation` → Reserve |
  * | `flag` | a `FLAG-1` feature flag is on | `qr_checkin` → Check-in |
- * | `feature` | a `can()` decision allows it | `event.create.date` → Create Event here |
+ * | `feature` | a `can()` decision allows it | — |
+ * | `venue` | the listing is a bookable venue **and** a `can()` decision allows it | `event.create.date` → Create Event here |
  * | `always` | nothing gates it | Share |
+ *
+ * `venue` is one precondition rather than `listing` plus `feature`: "somebody
+ * may hold an event *here*" is one question with two halves that are never
+ * asked apart, and the listing half is not a column — it is
+ * `VenueService.isEligibleVenue`, the capability flag and the category rule
+ * together, which the API answers as `venueBookable` (P44). A Create Event here
+ * button on a dentist's page would start a flow that ends in "That business is
+ * not a bookable venue".
  *
  * One kind each rather than a list, deliberately. An action that needed two
  * would be an action whose availability is a rule, and a rule belongs in
@@ -85,7 +94,7 @@ export const BUSINESS_ACTIONS = [
 export type BusinessAction = (typeof BUSINESS_ACTIONS)[number];
 
 /** Which listing columns an action can depend on. */
-export const BUSINESS_ACTION_LISTING_FIELDS = ['phone', 'website', 'location'] as const;
+export const BUSINESS_ACTION_LISTING_FIELDS = ['phone', 'website', 'location', 'venue'] as const;
 export type BusinessActionListingField = (typeof BUSINESS_ACTION_LISTING_FIELDS)[number];
 
 /**
@@ -100,7 +109,8 @@ export type BusinessActionRequirement =
   | { readonly kind: 'listing'; readonly field: BusinessActionListingField }
   | { readonly kind: 'attribute'; readonly attributeKey: string }
   | { readonly kind: 'flag'; readonly flag: FlagKey }
-  | { readonly kind: 'feature'; readonly anyOf: readonly FeatureKey[] };
+  | { readonly kind: 'feature'; readonly anyOf: readonly FeatureKey[] }
+  | { readonly kind: 'venue'; readonly anyOf: readonly FeatureKey[] };
 
 export interface BusinessActionDefinition {
   readonly action: BusinessAction;
@@ -186,7 +196,7 @@ export const BUSINESS_ACTION_DEFINITIONS = {
   // the form offers only what they may create.
   create_event: {
     action: 'create_event',
-    requires: { kind: 'feature', anyOf: ['event.create.meetup', 'event.create.date'] },
+    requires: { kind: 'venue', anyOf: ['event.create.meetup', 'event.create.date'] },
     needsAccount: true,
   },
 
@@ -287,7 +297,10 @@ function resolveOne(
       // Absent is off — every failure resolves a flag off, `modules/flags`' rule.
       if (context.flags[requires.flag] !== true) return 'hide';
       break;
+    case 'venue':
     case 'feature': {
+      // `venue` is `feature` on a listing that is a bookable venue. See the header.
+      if (requires.kind === 'venue' && context.listing.venue !== true) return 'hide';
       /*
        * `anyOf`, resolved to the *best* outcome across the keys: a viewer who
        * may create a Meetup Event but not a Date Event sees the button, and a

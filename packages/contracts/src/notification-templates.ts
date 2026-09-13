@@ -452,6 +452,37 @@ const businessTemplates = [
      */
     placeholder: false,
   }),
+  /*
+   * P44 · `EVT-4`, `RST-4`, `INB-1`. Feature map §24: "Event venue requests &
+   * theme-product requests land in same inbox". §32's Business row does not
+   * list them by name; they are its "lead"/"message" examples specialised to
+   * the two request kinds §24 routes, and they are separate keys because an
+   * administrator writing "you have a new message" copy should not have to
+   * make it also say "an organizer wants to hold an event with you". Copy ships
+   * with the trigger (P44).
+   */
+  define({
+    key: 'business.venue_request',
+    category: 'business',
+    description: 'An organizer asked to hold an event at the venue (a Venue request thread).',
+    source:
+      'PDD §8.5; feature map §24 ("Event venue requests … land in same inbox"); PRD EVT-4, RST-4',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'eventTitle', 'slotStart', 'partySize', 'inboxUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.theme_product_used',
+    category: 'business',
+    description: 'An event uses one of the business’s products as its theme.',
+    source:
+      'Feature map §11 ("Business sees product used as theme"), §24 ("theme-product requests"); PRD EVT-5, INB-1',
+    channels: ['email', 'inbox'],
+    variables: ['businessName', 'eventTitle', 'productNames', 'inboxUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
 ] as const;
 
 /*
@@ -565,6 +596,22 @@ const eventTemplates = [
     source: 'Feature map §32 (Events: "saved-event update"); PRD EVT-9',
     channels: ['push', 'inbox'],
     ...pending,
+  }),
+  /*
+   * P44 · PDD §8.5, "organizer notified on decision". Feature map §32's Events
+   * row has "update"; this is the update whose author is the venue, and it is
+   * its own key because the copy has to say *who* answered and what they
+   * answered — accepted, declined, or a different time.
+   */
+  define({
+    key: 'events.venue_booking_decision',
+    category: 'events',
+    description: 'The venue accepted, declined or proposed another time for your event.',
+    source: 'PDD §8.5; PRD EVT-4 ("business … confirms availability"), RST-4 ("accepts/declines")',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['venueName', 'eventTitle', 'decision', 'detail', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
   }),
 ] as const;
 

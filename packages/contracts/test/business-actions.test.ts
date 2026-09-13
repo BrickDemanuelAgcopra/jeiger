@@ -48,7 +48,7 @@ describe('the catalogue', () => {
 
   it('names only real feature keys', () => {
     const keys = Object.values(BUSINESS_ACTION_DEFINITIONS).flatMap((definition) =>
-      definition.requires.kind === 'feature' ? definition.requires.anyOf : [],
+      'anyOf' in definition.requires ? definition.requires.anyOf : [],
     );
 
     expect(keys.length).toBeGreaterThan(0);
@@ -147,17 +147,40 @@ describe('flag preconditions', () => {
   });
 });
 
-describe('feature preconditions', () => {
+describe('venue preconditions', () => {
+  /** A bookable venue — the listing half of Create Event here. */
+  const venue = { venue: true } as const;
+
   it('hides Create Event here when neither kind is allowed', () => {
-    expect(resolveBusinessActions(context()).create_event).toBe('hide');
+    expect(resolveBusinessActions(context({ listing: venue })).create_event).toBe('hide');
+  });
+
+  it('hides it on a listing that is not a bookable venue, whatever the viewer may create', () => {
+    // P44. The button used to render on every listing, so a dentist's page
+    // offered a flow that ended in "That business is not a bookable venue".
+    const outcomes = resolveBusinessActions(
+      context({ features: { 'event.create.meetup': 'allow', 'event.create.date': 'allow' } }),
+    );
+    expect(outcomes.create_event).toBe('hide');
+
+    const upgrade = resolveBusinessActions(
+      context({ signedIn: false, features: { 'event.create.meetup': 'upgrade' } }),
+    );
+    expect(upgrade.create_event).toBe('hide');
   });
 
   it('shows it when either kind is allowed', () => {
     const meetupOnly = resolveBusinessActions(
-      context({ features: { 'event.create.meetup': 'allow', 'event.create.date': 'hide' } }),
+      context({
+        listing: venue,
+        features: { 'event.create.meetup': 'allow', 'event.create.date': 'hide' },
+      }),
     );
     const dateOnly = resolveBusinessActions(
-      context({ features: { 'event.create.meetup': 'hide', 'event.create.date': 'allow' } }),
+      context({
+        listing: venue,
+        features: { 'event.create.meetup': 'hide', 'event.create.date': 'allow' },
+      }),
     );
 
     expect(meetupOnly.create_event).toBe('allow');
@@ -166,7 +189,10 @@ describe('feature preconditions', () => {
 
   it('prompts an upgrade when a plan is the only thing in the way', () => {
     const outcomes = resolveBusinessActions(
-      context({ features: { 'event.create.meetup': 'upgrade', 'event.create.date': 'hide' } }),
+      context({
+        listing: venue,
+        features: { 'event.create.meetup': 'upgrade', 'event.create.date': 'hide' },
+      }),
     );
 
     expect(outcomes.create_event).toBe('upgrade');
@@ -174,7 +200,10 @@ describe('feature preconditions', () => {
 
   it('prefers allow over upgrade when the two keys disagree', () => {
     const outcomes = resolveBusinessActions(
-      context({ features: { 'event.create.meetup': 'upgrade', 'event.create.date': 'allow' } }),
+      context({
+        listing: venue,
+        features: { 'event.create.meetup': 'upgrade', 'event.create.date': 'allow' },
+      }),
     );
 
     expect(outcomes.create_event).toBe('allow');
@@ -215,7 +244,7 @@ describe('visibleBusinessActions', () => {
 
   it('keeps an upgrade and a sign-in prompt visible — they are not denials to hide', () => {
     const outcomes = resolveBusinessActions(
-      context({ features: { 'event.create.date': 'upgrade' } }),
+      context({ listing: { venue: true }, features: { 'event.create.date': 'upgrade' } }),
     );
 
     expect(visibleBusinessActions(outcomes)).toContain('create_event');
