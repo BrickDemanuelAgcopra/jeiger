@@ -1,0 +1,296 @@
+# Releasing JEIGER
+
+P39 · TASK-039 · PDD §16 CI/CD · ADR-046
+
+A release is a signed git tag. Everything else — building images, publishing
+them, installing the chart, proving the environment works, and taking it back
+out when it does not — happens without anybody typing a `helm` command.
+
+```sh
+git tag -s v0.1.0-rc.1 -m 'Phase 1 release candidate'
+git push origin v0.1.0-rc.1
+```
+
+That is the whole procedure for staging. Production adds one click, by a
+different person.
+
+---
+
+## The pipeline
+
+`.github/workflows/deploy.yml`, on any `v*` tag:
+
+| Job              | What it does                                                                           | Gate                                                           |
+| ---------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `release`        | Validates the tag, decides whether it is a prerelease, and computes the image matrix   | A tag that is not `vMAJOR.MINOR.PATCH[-prerelease]` fails here |
+| `images`         | Builds and pushes every image to GHCR with an SBOM and a signed provenance attestation | —                                                              |
+| `deploy-staging` | `infra/release/deploy.sh --environment staging`                                        | Automatic                                                      |
+| `deploy-prod`    | The same script against `prod`                                                         | **Required reviewer**, and only for a full release             |
+| `notify`         | One message per release, whatever happened                                             | —                                                              |
+
+### Prereleases are staging-only
+
+`v0.1.0-rc.1` deploys to staging and **no production job is created for it**.
+Only a clean `v0.1.0` creates the production job.
+
+A release candidate is by definition not production, and a pending approval
+that nobody should ever click is an approval that somebody eventually clicks.
+The rule is enforced twice: in the workflow, and by the cluster — GitHub issues
+the `…:environment:prod` identity only to a job that named the `prod`
+environment, and that job cannot start until it is approved.
+
+### The images, and why three of them are built twice
+
+Five images — `api-core`, `api-worker`, `notification-worker`, `indexer`,
+`colyseus` — read their whole configuration from the cluster at boot. One
+artefact is built and the **same** artefact is promoted from staging to
+production, which is what makes "we tested exactly this" a true sentence.
+
+The three Next.js images are not like that. `next build` inlines every
+`NEXT_PUBLIC_*` value into the client bundle, so an image built for staging
+serves a browser bundle that talks to staging **wherever it runs**. They are
+therefore built once per environment and their tags say so:
+
+```
+ghcr.io/jeiger/api-core:v0.1.0              # one artefact, both environments
+ghcr.io/jeiger/web-consumer:v0.1.0-staging  # two artefacts, and they differ
+ghcr.io/jeiger/web-consumer:v0.1.0-prod
+```
+
+Nothing hard-codes that suffix twice: `infra/helm/jeiger`'s `jeiger.image`
+helper appends it for a `kind: web` deployable, `infra/release/image-refs.sh`
+asks the chart what the reference will be, and the build pushes exactly that.
+PRD §12 question 196 is the record of the trade-off, and the way to remove it
+is to move those four values to runtime in `apps/web` — a change for whoever
+owns the web app, not for the pipeline.
+
+Every image also gets a second, immutable tag naming the commit
+(`:sha-0123456789ab`), which is what an incident uses to ask "which commit is
+actually running" without trusting that a tag was never moved.
+
+### Re-running is safe
+
+A release tag is immutable. The `images` job checks whether each reference is
+already published and skips the build if it is, so re-running a failed release
+costs nothing — and a re-run can never replace an artefact that has already
+been through an approval.
+
+**A broken release is fixed with a new tag, never by moving one.** Moving a tag
+leaves the old image published under it, produces a provenance attestation that
+disagrees with the repository, and makes `:sha-…` the only honest record left.
+
+---
+
+## The gate
+
+`infra/release/smoke.sh` runs after every `helm upgrade`, in CI and by hand:
+
+```sh
+infra/release/smoke.sh --environment staging --tag v0.1.0-rc.1
+```
+
+1. **The rollout, at the expected tag.** Every Deployment the chart owns is
+   fully rolled out _and_ its containers run this release's image tag. A smoke
+   suite that quietly passes against the previous release's pods is worse than
+   none.
+2. `/health/live`, then `/health/ready` — the one that matters, because the API
+   deliberately boots with a store unreachable and readiness is the only thing
+   that notices.
+3. `POST /auth/login` (PostgreSQL, the blind index, the mounted PII key),
+   `GET /me/can` (the whole PDD §6 pipeline), `GET /feed/masonry`,
+   `GET /flags/evaluate` (booleans only — a leak of targeting rules fails the
+   release), `GET /admin/flags` with an internal role.
+4. `/api/health` on each web surface.
+5. With `--ingress`: every Ingress host answers over TLS **with a certificate
+   that verifies**. No `-k`.
+
+It reaches the application through `kubectl port-forward` rather than public
+DNS, so it works before a hostname exists and from a runner with no route to
+the ingress.
+
+**It does not skip anything quietly.** Missing smoke credentials are a failure,
+not a skip, unless `SMOKE_ALLOW_ANONYMOUS=true` is set on purpose.
+
+---
+
+## Rollback
+
+### Automatic
+
+Two different failures, two different answers, and `deploy.sh` handles both:
+
+- **The rollout never became healthy** — crash-loops, a probe that never
+  passes, a failed migration hook. Helm's own `--rollback-on-failure` puts the
+  previous revision back before it ever reports success.
+- **The rollout was healthy and the application is wrong** — every pod ready,
+  every probe green, and login returns 500. Helm is finished and content by
+  then. This is what the smoke suite is for: `deploy.sh` rolls back on its
+  verdict, then **runs the smoke suite again against the restored release**,
+  because "we rolled back" is a claim until something checks it.
+
+A first install is the one case with nowhere to go back to. The script says so
+and leaves the failed release in place rather than uninstalling a namespace's
+worth of objects on its own judgement.
+
+### By hand
+
+```sh
+helm history jeiger -n prod                       # what is there, and what was
+helm rollback jeiger <revision> -n prod --wait
+infra/release/smoke.sh --environment prod --tag <the restored tag>
+```
+
+or re-deploy a known-good tag through the pipeline, which is usually better
+because it leaves a record:
+
+```
+Actions → Deploy → Run workflow → tag: v0.1.0, environment: prod
+```
+
+(That still needs the production approval. It is a deployment.)
+
+### The rule that makes rollback possible
+
+**A migration must be backward-compatible with the release before it.**
+
+The chart's migration hook is `pre-install,pre-upgrade` only, so `helm rollback`
+runs **no** migration — deliberately: a down-migration executed automatically
+during an incident is how data is lost. The consequence is a discipline rather
+than a mechanism:
+
+- expand in release _N_ (add the column, write both, read either);
+- deploy;
+- contract in release _N+1_ or later (drop the old column) — and only once
+  _N−1_ can no longer be rolled back to.
+
+A change that cannot honour that cannot be rolled back. Ship it behind a
+feature flag instead, which is what CLAUDE.md means by "new capabilities ship
+behind flags defaulting off".
+
+---
+
+## Hotfixes
+
+A hotfix is a normal release with a shorter path to the tag, not a different
+pipeline. There is no "skip staging" switch, on purpose: the ten minutes it
+takes is the only evidence anybody will have.
+
+```sh
+git switch --detach v0.1.0            # the release that is live
+git cherry-pick <the fix>             # or commit it here
+git switch -c hotfix/0.1.1
+git tag -s v0.1.1-rc.1 && git push origin v0.1.1-rc.1   # staging proves it
+git tag -s v0.1.1     && git push origin v0.1.1         # then production
+```
+
+Then merge `hotfix/0.1.1` back into `main`. A fix that lives only on a tag is a
+fix the next release removes.
+
+If production is broken **right now**, roll back first and fix afterwards:
+re-deploying the previous tag takes minutes and needs no build.
+
+---
+
+## One-time setup
+
+None of this is automatic, and all of it is checked in.
+
+### 1. The cluster trusts the pipeline
+
+```sh
+# On a k3s server node, after 03-apply-cluster-config.sh and 04-install-addons.sh
+CI_GITHUB_REPOSITORY=<owner>/<repo> sudo -E infra/k8s/bootstrap/07-ci-access.sh
+infra/k8s/bootstrap/07-ci-access.sh --verify     # the can-i matrix
+```
+
+That installs the API server's JWT authenticator (GitHub as the issuer, pinned
+to this repository, this owner's numeric id, `deploy.yml`, and a job that named
+an Environment) and the two RoleBindings — one per environment, each reaching
+one namespace's workloads and nothing else.
+
+### 2. Three repository variables
+
+None is a secret. Making them secrets would only hide them from review.
+
+```sh
+gh variable set KUBE_API_SERVER    --body 'https://<the --tls-san name>:6443'
+gh variable set KUBE_OIDC_AUDIENCE --body 'jeiger-k8s'
+gh variable set KUBE_CA_CERT       --body "$(sudo base64 -w0 /var/lib/rancher/k3s/server/tls/server-ca.crt)"
+```
+
+### 3. The environments and the approval
+
+```sh
+infra/release/environments.sh --reviewers <user>            # or org/team
+infra/release/environments.sh --show                        # what is set now
+```
+
+`staging` gets no reviewers and no wait. `prod` gets required reviewers, a wait
+timer, self-review prevented, and a policy that admits **tags only** — without
+which a `workflow_dispatch` from a branch could produce a production deployment
+of code that never had a release.
+
+This is deliberately not run by CI: a workflow that could grant itself its own
+approvers is not an approval gate.
+
+### 4. Smoke credentials, per environment
+
+Two accounts that exist in that environment — one ordinary consumer, one
+holding an internal role — as **environment** secrets:
+
+```
+SMOKE_USER_EMAIL / SMOKE_USER_PASSWORD
+SMOKE_ADMIN_EMAIL / SMOKE_ADMIN_PASSWORD
+```
+
+Use an account without a second factor: `POST /auth/login` answers a challenge
+rather than a session for an account that has one, and the smoke suite reports
+that as a failure because it cannot tell it from a broken login.
+
+Without them the deploy fails. To run the negative variants instead — a 401
+from an unknown account still proves PostgreSQL, the blind index and the Argon2
+path — set the repository variable `SMOKE_ALLOW_ANONYMOUS=true`, deliberately
+and visibly.
+
+### 5. Pulling from GHCR
+
+The published packages are private, so each namespace needs an image-pull
+secret and `global.imagePullSecrets` must name it. The recipe is in
+`infra/helm/jeiger/docs/SECRETS.md`.
+
+### 6. Optional: where results are announced
+
+```sh
+gh secret set DEPLOY_WEBHOOK_URL --body 'https://hooks.…'
+```
+
+Any receiver that accepts a JSON `POST` with a `text` field. Without it the
+pipeline writes the same summary to the run and succeeds — a webhook that is
+down must not fail a release that worked.
+
+---
+
+## Rehearsing it without a VPS
+
+`infra/release/local/` brings up a single-node k3s in Docker, aliases the
+`infra/local` compose stack in as the data plane, and runs the real chart
+through a release, a failed release and a rollback:
+
+```sh
+infra/release/local/rehearse.sh          # the whole sequence
+infra/release/local/rehearse.sh --down   # and clean up after it
+```
+
+Its README lists the deviations from a real cluster, which are the reason it is
+a rehearsal and not a test of production.
+
+---
+
+## What this pipeline cannot do for you
+
+- **It cannot make a bad migration reversible.** See the rule above.
+- **It cannot approve a release.** The production reviewer is a person, and
+  `prevent_self_review` means it is not the person who pushed the tag.
+- **It cannot tell you the release is good** — only that the environment
+  answers. The smoke suite is four minutes of evidence, not a test suite. The
+  test suites ran in `ci.yml` before the tag existed.

@@ -351,6 +351,22 @@ trigger event → template lookup → audience resolution → preference & suppr
   only at boot by whichever pod started first. And a second pre-deploy hook copies the
   PostgreSQL and OpenSearch **CA certificates** out of `<env>-data`, because a Secret
   cannot be read across namespaces and a copy made by hand is wrong the day a CA rotates.
+  The pipeline itself is **`.github/workflows/deploy.yml`** on a `v*` tag, with its logic in
+  `infra/release/` so a rollback can be run by hand (`docs/RELEASE.md`, **ADR-046**). Four
+  shapes this line does not imply. **Five images are promoted and three are built twice**:
+  `next build` inlines `NEXT_PUBLIC_*`, so a web image is environment-specific and its tag
+  says which — the chart's `jeiger.image` appends the suffix and `image-refs.sh` asks the
+  chart what a release will pull, so what is pushed is what is pulled. **A prerelease never
+  reaches production**, and a full release reaches it only through a GitHub Environment with
+  required reviewers. **There is no cluster credential anywhere**: the deploy job mints a
+  GitHub OIDC token that the API server validates against an `AuthenticationConfiguration`
+  pinned to this repository, this owner's numeric id, `deploy.yml` and a job that named an
+  Environment — so the approval decides which identity exists, not merely which button was
+  pressed. And **the gate decides the rollback**: `--rollback-on-failure` covers a rollout
+  that never became healthy, while `infra/release/smoke.sh` covers the commoner failure
+  where every pod is ready and the application is wrong, after which the same suite runs
+  again against the restored release. Because `helm rollback` runs **no** migration, a
+  migration must be backward-compatible with the release before it.
 - **Backups:** nightly Postgres base backup + WAL; Cassandra snapshots; object-store versioning.
   The Postgres archive goes through the **CNPG-I Barman Cloud plugin** (the in-core
   `barmanObjectStore` stanza is deprecated from CloudNativePG 1.26), and `archive_timeout`

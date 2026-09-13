@@ -269,7 +269,10 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
 - Kubernetes (Contabo, namespaces `prod`/`staging`): Sealed Secrets or Vault, NetworkPolicies (only
   api/worker/game pods reach data stores), resource limits, non-root securityContext, PDBs for API and game,
   HPA on CPU + queue depth. Helm rolling deploys; migrations as pre-deploy jobs; new capabilities ship
-  behind flags defaulting off. VPS UFW: only 80/443 open.
+  behind flags defaulting off. VPS UFW: only 80/443 open to the world, **plus 6443 for the Kubernetes
+  API** — GitHub-hosted runners have no stable egress addresses, so the API is defended by anonymous
+  auth off, an OIDC authenticator admitting one repository's `deploy.yml`, and namespace-scoped RBAC
+  rather than by a firewall (ADR-046 §3, PRD §12 q201). No data store is ever internet-exposed.
 - `pnpm audit` in CI; no unresolved high/critical advisories.
 
 ## Testing & quality gates (PDD §18)
@@ -286,7 +289,13 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
 
 - `ci.yml` on push/PR: pnpm install (cached) → lint → typecheck → unit → integration (service containers) →
   build → `pnpm audit` → Docker build (no push). Turborepo remote cache.
-- `deploy.yml` on tag: build & push images to GHCR → Helm upgrade (staging, then prod on approval) → smoke test.
+- `deploy.yml` on a `v*` tag: build & push to GHCR (SBOM + signed provenance) → Helm upgrade into staging
+  → smoke → prod behind a required reviewer. **`docs/RELEASE.md` is the procedure and ADR-046 the reasoning.**
+  Its logic is `infra/release/*.sh` so a rollback can be run by hand; the three web images are built **per
+  environment** (`NEXT_PUBLIC_*` is baked in by `next build`) while the other five are promoted unchanged;
+  a prerelease (`v0.1.0-rc.1`) never reaches production; the cluster is reached with a GitHub OIDC token and
+  **no kubeconfig exists in any secret**; and the smoke suite — not Helm — decides the rollback, which is why
+  **a migration must be backward-compatible with the release before it** (`helm rollback` runs none).
 - Secrets via environment secrets / OIDC; actions pinned by SHA; least-permission `permissions:` per job;
   Dependabot weekly for actions and packages.
 
