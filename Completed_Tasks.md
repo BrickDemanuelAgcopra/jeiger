@@ -4719,7 +4719,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   - **The rest of `06-verify.sh` was not run to completion** on the rehearsal cluster: it needs cert-manager and the ingress controller, which the rehearsal does not install. The four new checks were executed against the running cluster through a harness that sources the same file, and the cluster-wide-secrets check was mutation-tested.
   - Carried over and still true: the CI `e2e` (Playwright) and `helm` jobs have never executed, `04-install-addons.sh` installs a Linux `kubeseal` a Windows workstation cannot run, and local Node is v22.20.0 against the pinned 24.20.0.
 
-- [x] TASK-040 · 2026-09-13 · PDD §17 · PRD §8 Observability · ADR-047 · 34 new files + 38 amended, listed below · 60/60 named cluster checks, 4925 unit tests, 45 shell scripts shellcheck-clean; three acceptance criteria — one met outright, one met and split, one met after the leak it found was fixed
+- [x] TASK-040 · 2026-09-13 · PDD §17 · PRD §8 Observability · ADR-047 · 34 new files + 38 amended, listed below · 69/69 named cluster checks, 4926 unit tests, 45 shell scripts shellcheck-clean; all three acceptance criteria met
 
   **Prompt:** P40 · TASK-040 — Prometheus, Grafana, Loki, Tempo, dashboards-as-code, alerts.
 
@@ -4740,6 +4740,14 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   - **node-exporter could not start** in k3s-in-Docker: the chart mounts `/` with `HostToContainer`, which the runtime refuses unless the host root is a shared or slave mount. `mountPropagation: None` is the chart's own documented alternative; what it costs is written next to the setting.
   - **`02-verify.sh` asserted a `/` filesystem** where the real claim is "some reported filesystem contains the directory local-path writes into" — which on this cluster is `/var/lib/rancher/k3s`. The narrow assertion failed a configuration that was correct.
   - **Two checks were vacuous and passed anyway.** `--redaction` reported "the API did not answer" and then passed, because an absent secret and an unreachable API look identical to it; it had also been probing `:3000` while the chart has said `3001` since P38. Both now discover the port from the Service and fail rather than note when the result would prove nothing.
+
+  ### Three defects in the verification script itself
+
+  Found by running it, and the third is the instructive one.
+
+  - **The injected counter did not increase.** Stage two pushed the same `count` every time, and `rate()` of a constant is zero — so the SLI stayed `NaN` (0/0) and the alert correctly never fired.
+  - **The poll window was too short.** Four things happen in series before that alert can fire: the collector exports, Prometheus scrapes twice so `rate()` has a slope, the SLI _recording_ rule evaluates, and only then does the alert begin its `for: 2m`. Six minutes caught it mid-ramp.
+  - **The check could not see a firing alert.** It grepped `/api/v1/alerts` for `"alertname":"…"[^}]*` and looked for `firing` in the match. `"state"` lives _outside_ the `labels` object, so `[^}]*` stops at the end of the labels and the state is never in the slice — the expression could never match, whatever the alert was doing. It now queries the `ALERTS` series with `alertstate="firing"`. **A check that cannot observe success reports a failure for ever, and sends the reader off to audit five things that were all correct — worse than having no check.**
 
   ### The 5xx burst is two claims
 
@@ -4764,10 +4772,22 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   $ shellcheck (45 scripts)  exit 0
   $ infra/helm/jeiger/verify.sh
                              snapshot matches (3195 / 3229 lines) · OK
-  $ infra/observability/02-verify.sh staging --pins --disk
-                             PASS 60   FAIL 0
-  $ infra/observability/02-verify.sh staging --trace
-                             PASS  Tempo answers a TraceQL search on .jeiger.event_id
+  $ infra/observability/02-verify.sh staging --all
+                             13 sections, PASS 69   FAIL 0
+  ```
+
+  All three acceptance criteria, from that run:
+
+  ```
+  1. dashboards render with live staging data
+       PASS  API: requests per module: 4 series (jeiger_http_server_requests_total)
+       PASS  API: the SLO denominator: 8 series (http_server_request_duration_seconds_count)
+       PASS  Data stores: free space per filesystem: 9 series
+  2. synthetic 5xx burst triggers the burn-rate alert
+       PASS  JeigerApiErrorBudgetBurnFast is FIRING
+       PASS  Alertmanager received it (group_wait is 30s, so this is the real path)
+  3. trace search by eventId works
+       PASS  Tempo answers a TraceQL search on .jeiger.event_id
   ```
 
   Full transcript, including the log line that exposed the redaction leak, in `infra/observability/evidence/acceptance.txt`.

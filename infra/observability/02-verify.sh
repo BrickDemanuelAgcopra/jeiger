@@ -344,12 +344,34 @@ done
 
 # A rule group Prometheus accepted and cannot evaluate is the quiet failure: it
 # appears in /api/v1/rules with an error and never fires.
-if grep -q '"lastError":"[^"]' <<<"$rules"; then
-  fail 'at least one rule group has an evaluation error:'
-  grep -o '"name":"[^"]*","file":"[^"]*"[^}]*"lastError":"[^"]\+"' <<<"$rules" |
-    head -5 | sed 's/^/          /' >&2 || true
+# It matters WHOSE rule it is, and the first version of this check did not say. A
+# broken rule is a broken rule either way, but "JeigerApiErrorBudgetBurnFast cannot
+# evaluate" and "the chart's kube-apiserver-availability rules cannot evaluate" lead
+# to completely different places at 3am, and the difference is one grep.
+#
+# The failing rule's own name is between the previous `"name":` and the error, so it
+# is pulled out rather than printing the whole object.
+broken="$(tr '}' '
+' <<<"$rules" | grep -B4 '"health":"err"' |
+  grep -oE '"name":"[^"]*"' | sed 's/"name":"//;s/"//' | sort -u || true)"
+if [[ -n $broken ]]; then
+  fail 'at least one rule cannot be evaluated:'
+  while IFS= read -r name; do
+    [[ -n $name ]] || continue
+    if [[ $name == jeiger* || $name == Jeiger* ]]; then
+      printf '          %s   <- JEIGER'"'"'s own (alerts/ or the SLI)
+' "$name" >&2
+    else
+      printf '          %s   (kube-prometheus-stack)
+' "$name" >&2
+    fi
+  done <<<"$broken"
+  grep -oE '"lastError":"[^"]+"' <<<"$rules" | sort -u | head -3 |
+    sed 's/^/          /' >&2 || true
+  note 'A "duplicate sample for timestamp" on a chart rule after the host clock'
+  note 'jumped (a VM suspend, a laptop sleep) clears itself once the window moves.'
 else
-  pass 'every rule group evaluates without error'
+  pass 'every rule evaluates without error'
 fi
 
 # The recording rules the burn-rate alerts are built on. If these are absent the
@@ -825,7 +847,8 @@ if ((BURST)); then
   # recording rules use — so a zero here and a zero afterwards distinguishes "the
   # burst did nothing" from "the metric is not being collected at all".
   before="$(probe --get --data-urlencode     "query=sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",http_response_status_code=~\"5..\"}[5m]))"     "${PROM}/api/v1/query" || true)"
-  note "5xx in the last 5m before the burst: $(sed -n 's/.*"value":\[[^,]*,"\([0-9.e+]*\)".*//p' <<<"$before" || echo 0)"
+  before_n="$(printf '%s' "$before" | grep -oE '"value":\[[^]]*\]' | grep -oE '"[0-9.e+-]+"$' | tr -d '"' || true)"
+  note "5xx in the last 5m before the burst: ${before_n:-0 (no series yet)}"
 
   server_errors=0
   if [[ -n $api_base ]]; then
@@ -854,18 +877,26 @@ if ((BURST)); then
   # attribute the rules select on, so what Prometheus stores is the same series the
   # recording rules read. Pushed repeatedly, because the collector's
   # `metric_expiration` is 5m and the alert's `for:` is 2m.
+  # A CUMULATIVE COUNTER HAS TO GO UP. The first version of this pushed the same
+  # `count` every time, and `rate()` of a constant is zero — so the SLI stayed NaN
+  # (0/0) and the alert correctly never fired. The total grows by BURST_COUNT on
+  # every push, and `startTimeUnixNano` is pinned to the first one, because a start
+  # time that moves with the sample reads as a counter reset on every scrape.
+  burst_total=0
+  burst_start_ns="$(date +%s)000000000"
   push_5xx() {
-    local now_ms
-    now_ms="$(date +%s)000000000"
+    local now_ns
+    now_ns="$(date +%s)000000000"
+    burst_total=$((burst_total + BURST_COUNT))
     probe -o /dev/null -X POST -H 'Content-Type: application/json'       --data '{"resourceMetrics":[{"resource":{"attributes":[
         {"key":"service.name","value":{"stringValue":"jeiger-api-core"}},
         {"key":"k8s.namespace.name","value":{"stringValue":"'"${APP_NS}"'"}}]},
         "scopeMetrics":[{"scope":{"name":"obs-verify"},"metrics":[{
           "name":"http.server.request.duration","unit":"s",
           "histogram":{"aggregationTemporality":2,"dataPoints":[{
-            "startTimeUnixNano":"'"${now_ms}"'","timeUnixNano":"'"${now_ms}"'",
-            "count":"'"${BURST_COUNT}"'","sum":1,
-            "bucketCounts":["'"${BURST_COUNT}"'","0"],"explicitBounds":[1],
+            "startTimeUnixNano":"'"${burst_start_ns}"'","timeUnixNano":"'"${now_ns}"'",
+            "count":"'"${burst_total}"'","sum":'"${burst_total}"',
+            "bucketCounts":["'"${burst_total}"'","0"],"explicitBounds":[1],
             "attributes":[
               {"key":"http.response.status_code","value":{"intValue":500}},
               {"key":"http.request.method","value":{"stringValue":"GET"}}]
@@ -885,12 +916,26 @@ if ((BURST)); then
   # Two scrape intervals for the collector to export and Prometheus to scrape, then
   # `for: 2m` on the alert. Polled rather than slept, and re-pushed each time so the
   # series does not expire out from under the rule.
-  log 'waiting for JeigerApiErrorBudgetBurnFast (up to 6 minutes)'
+  # TEN MINUTES, NOT SIX, AND THE ARITHMETIC IS WHY. Four things happen in series
+  # before this alert can fire, and the first version of this check budgeted for two
+  # of them: the collector has to export the new value (30s scrape), Prometheus has
+  # to scrape it twice before `rate()` has a slope, the SLI RECORDING rule has to
+  # evaluate (its own interval) and only then does the alert read that recorded
+  # series and start its `for: 2m`. Six minutes caught it mid-ramp — the alert was
+  # `pending`, the run reported a failure, and the alert fired a minute later.
+  log 'waiting for JeigerApiErrorBudgetBurnFast (up to 10 minutes)'
   fired=0
-  for _ in $(seq 1 36); do
-    state="$(probe "${PROM}/api/v1/alerts" || true)"
-    if grep -o '"alertname":"JeigerApiErrorBudgetBurnFast"[^}]*' <<<"$state" |
-      grep -q 'firing'; then
+  for _ in $(seq 1 60); do
+    # THE `ALERTS` SERIES, NOT `/api/v1/alerts`. Prometheus publishes a time series
+    # for every alert in every state, so `alertstate="firing"` is an exact match
+    # made by the query engine. The obvious alternative — grepping the JSON — is
+    # what this did first, and it reported a FAILURE on an alert that was firing:
+    # `"state"` lives outside the `labels` object, so an expression anchored on
+    # `"alertname"` and bounded by `[^}]*` stops at the end of the labels and never
+    # sees it. A check for an alert that cannot see the alert is the worst kind.
+    state="$(probe --get --data-urlencode       'query=ALERTS{alertname="JeigerApiErrorBudgetBurnFast",alertstate="firing"}'       "${PROM}/api/v1/query" || true)"
+    if grep -q '"status":"success"' <<<"$state" &&
+      ! grep -q '"result":\[\]' <<<"$state"; then
       fired=1
       break
     fi

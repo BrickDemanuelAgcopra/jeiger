@@ -495,17 +495,15 @@ describe('alert rules', () => {
    */
   it('every runbook_url points at a section that exists in ALERTS.md', () => {
     const runbook = readFileSync(join(OBS_DIR, 'docs/ALERTS.md'), 'utf8');
-    const anchors = new Set(
-      [...runbook.matchAll(/^#{2,3} (.+)$/gmu)].flatMap(([, heading]) =>
-        // A heading may name two alerts — "### JeigerA · JeigerB" — and GitHub
-        // slugs the whole line, but each alert also has to be findable, so both
-        // the whole slug and each word are accepted.
-        [
-          heading.toLowerCase().replaceAll(/[^a-z0-9]/gu, ''),
-          ...heading.split(/[^A-Za-z0-9]+/u).map((word) => word.toLowerCase()),
-        ],
-      ),
-    );
+    const anchors = new Set<string>();
+    for (const match of runbook.matchAll(/^#{2,3} (.+)$/gmu)) {
+      const heading = match[1] ?? '';
+      // A heading may name two alerts — "### JeigerA · JeigerB" — and GitHub slugs
+      // the whole line, but each alert also has to be findable on its own, so both
+      // the whole slug and each word in it are accepted.
+      anchors.add(heading.toLowerCase().replaceAll(/[^a-z0-9]/gu, ''));
+      for (const word of heading.split(/[^A-Za-z0-9]+/u)) anchors.add(word.toLowerCase());
+    }
 
     const missing = alertRules
       .map((r) => ({
@@ -628,7 +626,8 @@ describe('the API SLO selects the service name the chart actually sets', () => {
   it(`every service_name selector names ${'`'}${expected}${'`'}`, () => {
     const wrong: string[] = [];
     for (const expr of promqlOf()) {
-      for (const [, value] of expr.matchAll(/service_name\s*=\s*"([^"]*)"/g)) {
+      for (const match of expr.matchAll(/service_name\s*=\s*"([^"]*)"/gu)) {
+        const value = match[1] ?? '';
         if (value !== expected) wrong.push(value);
       }
     }

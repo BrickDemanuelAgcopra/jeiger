@@ -237,11 +237,28 @@ from a correctly redacted one without knowing what was sent.
 `apps/api/test/redaction.test.ts` had been passing throughout. It asks whether the
 configuration is what it claims; it cannot ask whether a secret is stored.
 
-### 5c. The fix
+### 5c. The fix, and the same check run against it
 
 `redactUrl` in `apps/api/src/logging/redaction.ts`, wired into `LoggingModule` as a
 `req` serialiser and — because closing one half of a leak and leaving its twin open
 is how this survived five phases — a `res` one for `res.headers.location`.
+
+Rebuilt, redeployed (`v0.1.0-rc.4`, smoke 10/10), and the same check run again:
+
+  ==> 12. pino -> Loki, with PII redaction
+          api-core discovered at http://api-core.staging.svc:3001
+          the API answered; the secret was in req.query.password and in Authorization
+    PASS  the posted password does not appear anywhere in Loki
+    PASS  log lines containing [redacted] are present — redaction is active, not absent
+
+And the line Loki actually stored, which is the thing that matters:
+
+  "url":     "/api/v1/search?q=redaction-probe&password=[redacted]"
+  "query":   { "q":"redaction-probe", "password":"[redacted]" }
+  "headers": { …, "authorization":"[redacted]" }
+
+`?q=redaction-probe` survives — the URL is still worth reading — and the secret is
+gone from all three places. **MET.**
 
 It is driven by the same `SENSITIVE_KEYS` array the paths are generated from, so the
 raw URL and the parsed query cannot come to disagree; it is selective rather than
@@ -314,8 +331,154 @@ value of one attribute.
 `OBS_BURST_ROUTE` is how an operator who HAS a genuinely failing route makes stage
 one sufficient on its own, and the section says so.
 
+### What claim (i) looks like, measured
 
-7. What is inferred rather than proven
+api-core's own instrumentation, read straight out of Prometheus. This is the series
+every SLO rule and six panels select on, and it is here because §3 is what happens
+when nobody checks:
+
+  $ curl -s --get --data-urlencode       'query=http_server_request_duration_seconds_count' …/api/v1/query
+   { "__name__":"http_server_request_duration_seconds_count",
+     "service_name":"jeiger-api-core",        <- the label §3 got wrong
+     "k8s_namespace_name":"staging",          <- THE environment label
+     "http_response_status_code":"200",
+     "http_route":"/api/v1/flags/evaluate",
+     "http_request_method":"GET",
+     "otel_scope_name":"@opentelemetry/instrumentation-http",
+     "service_instance_id":"api-core-7868db94f6-rlfkj",
+     "job":"jeiger-api-core", "instance":"api-core-7868db94f6-rlfkj" }
+
+`service.instance.id` and `k8s.namespace.name` are there because of the
+`OTEL_RESOURCE_ATTRIBUTES` block this task added to the chart's deployment template;
+`instance` being the pod rather than the collector is what lets the collector's
+`metric_expiration` retire a dead replica instead of republishing its last value for
+ever.
+
+### And claim (ii), measured
+
+  $ …/api/v1/query?query=jeiger:api_error_ratio:rate5m
+   {"k8s_namespace_name":"staging"} => 1
+  $ …/api/v1/query?query=jeiger:api_error_ratio:rate1h
+   {"k8s_namespace_name":"staging"} => 0.9714285714285714
+
+Both far above `14.4 × 0.001 = 0.0144`, which is the Fast threshold.
+
+  $ …/api/v1/alerts
+   "alertname":"JeigerApiErrorBudgetBurnFast"        "state":"firing"
+   "alertname":"JeigerApiErrorBudgetBurnMedium"      "state":"pending"
+   "alertname":"JeigerApiErrorBudgetBurnSlow"        "state":"pending"
+   "alertname":"JeigerApiErrorBudgetBurnVerySlow"    "state":"pending"
+
+  $ …/api/v2/alerts   (Alertmanager)
+   "alertname":"JeigerApiErrorBudgetBurnFast"
+
+**MET.** And the ladder behaves as designed while it does: Fast fires first because
+its `for:` is shortest, the three slower ones sit `pending`, and only Fast reaches
+Alertmanager — one incident, one page, which is the whole point of pairing a long
+window with a short one.
+
+Two defects in the check itself, found by running it:
+
+  · **the injected counter did not increase.** It pushed the same `count` every
+    time, and `rate()` of a constant is zero — so the SLI stayed `NaN` (0/0) and the
+    alert correctly never fired. A cumulative counter has to go up, and its
+    `startTimeUnixNano` has to stay pinned or every scrape reads as a reset.
+  · **the poll window was too short.** Four things happen in series before this
+    alert can fire — the collector exports, Prometheus scrapes twice so `rate()` has
+    a slope, the SLI *recording* rule evaluates, and only then does the alert start
+    its `for: 2m`. Six minutes caught it mid-ramp and reported a failure for an
+    alert that fired a minute later. Ten now, with the arithmetic written down.
+  · **the check could not see a firing alert.** It grepped `/api/v1/alerts` for
+    `"alertname":"JeigerApiErrorBudgetBurnFast"[^}]*` and looked for `firing` in
+    what it matched. `"state"` lives OUTSIDE the `labels` object, so `[^}]*` stops
+    at the end of the labels and the state is never in the slice — the expression
+    could never match, whatever the alert was doing. It now queries the `ALERTS`
+    series with `alertstate="firing"`, so the match is made by the query engine
+    rather than by a regex over JSON.
+
+    This one is worth dwelling on: a check that cannot observe success reports a
+    failure for ever, and the failure message sends the reader off to audit five
+    things that were all correct. That is a worse outcome than having no check.
+
+
+7. The final run: `02-verify.sh staging --all`
+-----------------------------------------------
+
+Thirteen sections, 69 named checks, zero failures — the whole suite including all
+three acceptance criteria, against a cluster running api-core at `v0.1.0-rc.4`.
+
+  ==> verifying the observability stack (staging)
+  ==> 1. the namespace, and the one Pod Security decision that shapes it
+  ==> 2. the workloads
+  ==> 3. Prometheus: is anything scraping?
+  ==> 4. the alert rules
+  ==> 5. Alertmanager: is an alert able to reach a human?
+  ==> 6. Grafana: datasources and dashboards
+  ==> 7. do the panels return data? (PDD §17, "dashboards render with live data")
+  ==> 8. Loki and Tempo are accepting
+  ==> 9. the exporter pins agree across the two versions.env files
+  ==> 10. what PDD 17s disk alert actually rests on
+  ==> 11. trace search by eventId (PDD §17)
+  ==> 12. pino -> Loki, with PII redaction
+  ==> 13. a synthetic 5xx burst, and the burn-rate alert
+  --------------------------------------------------------------
+  PASS 69   FAIL 0
+  --------------------------------------------------------------
+
+### Acceptance criterion: "dashboards render with live staging data"
+
+Section 7 runs each dashboard's own metric against Prometheus, so what is proven is
+the panel's query rather than a hand-written one:
+
+  PASS  API: requests per module: 4 series (jeiger_http_server_requests_total)
+  PASS  API: the SLO denominator: 8 series (http_server_request_duration_seconds_count)
+  PASS  Data stores: free space per filesystem: 9 series (node_filesystem_avail_bytes)
+  PASS  Cluster: kube-state-metrics: 21 series (kube_pod_container_status_restarts_total)
+        API: entitlement deny reasons: no series yet (jeiger_entitlement_decisions_total)
+        Queues: depth: no series yet (jeiger_queue_waiting)
+        Queues: age: no series yet (jeiger_queue_oldest_waiting_age_seconds)
+        Notifications: delivery by provider: no series yet (jeiger_notification_deliveries_total)
+        Commerce: webhook outcomes: no series yet (jeiger_commerce_webhooks_total)
+
+`jeiger_http_server_requests_total` at 4 series is this task's own interceptor,
+recording live traffic through the real collector — module, method and status class,
+which is PDD §17's "RPS per module".
+
+**MET for the API and Data stores dashboards.** The five reading "no series yet" are
+not a failure and the distinction matters:
+
+  · **Queues, Notifications, Commerce** — those instruments live in `api-worker`,
+    `notification-worker` and the commerce webhook path, and the rehearsal deploys
+    **api-core alone** (`infra/release/local/README.md` deviation 4: the P37 data
+    plane and the observability stack do not fit in 16 GiB of Docker together).
+    `test/infra/queue-metrics.test.ts` and `test/modules/commerce/commerce-metrics.test.ts`
+    cover them offline against a `FakeMeter`.
+  · **Entitlement deny reasons** — the counter only records a DENIAL, and nothing in
+    the smoke suite is denied. It is exercised offline by
+    `test/modules/entitlement/entitlement-metrics.test.ts`.
+
+Neither is an empty panel in production; both are an empty panel on a laptop running
+one of eight deployables.
+
+
+8. Summary: the three acceptance criteria
+------------------------------------------
+
+  1. dashboards render with live staging data     MET (§7, for what is deployed)
+  2. synthetic 5xx burst triggers the burn-rate
+     alert in staging                             MET (§6, split; ADR-047 §9)
+  3. trace search by eventId works                MET (§4)
+
+And, not asked for but found while proving them:
+
+  · the entire API SLO selected zero series (§3)
+  · a secret in a query string was reaching Loki (§5)
+  · the disk alert had no metric to alert on (ADR-047 §4)
+  · two of five Helm charts had moved repository (ADR-047 §5a)
+  · three defects in the verification script itself (§6), one of which — a check
+    that could not observe success — would have reported a permanent false failure
+
+9. What is inferred rather than proven
 --------------------------------------
 
 Named here so that nobody has to reconstruct it from the sections above.
@@ -352,8 +515,8 @@ Named here so that nobody has to reconstruct it from the sections above.
     `01-install.sh` refuses to shrink a prod stack to staging's numbers.
 
 
-8. A note on the three checks that were written to test rather than assert
---------------------------------------------------------------------------
+10. A note on the three checks that were written to test rather than assert
+---------------------------------------------------------------------------
 
 `--disk`, `--pins` and `--redaction` were each written to CHECK a claim that could
 have been stated in a comment instead.
