@@ -349,6 +349,14 @@ export class VenueService {
   }
 
   /**
+   * The listing's categories, for PDD §6 step 3 when somebody books it (P44).
+   * Server-side, never a request field — `entitlement-context.ts`' first rule.
+   */
+  async categoryIdsOf(businessId: string): Promise<string[]> {
+    return this.store.categoryIdsOf(businessId);
+  }
+
+  /**
    * A venue as a booking sees it, or `undefined` for an id that names no
    * listing. P44's accept counts against `capacity`; the request, the thread
    * title and the organizer's notification use `name`.

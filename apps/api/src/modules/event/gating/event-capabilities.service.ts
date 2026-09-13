@@ -10,6 +10,13 @@
  * `attributeFeatureKeysFor` says which; this asks `can()` about each as a peek
  * (booleans have nothing to consume) and refuses with the pipeline's own reason.
  *
+ * **The venue (P44).** Binding a registered business as the venue is the
+ * organizer's half of `venue.book` (`EVT-4`): the booking that follows is
+ * created by the platform when the event is sent or confirmed, not by a request
+ * a route could gate, so the capability is asked when the venue is *chosen*.
+ * PDD §6 step 3 needs the venue's categories ("category venue-capable?"), and
+ * they are the server's — looked up from the listing, never taken from a body.
+ *
  * The monthly quota is *not* here: `events.per_month` is the publish route's own
  * `@Requires`, so the guard consumes it and the interceptor releases it, with no
  * second copy of that bookkeeping.
@@ -47,6 +54,20 @@ export class EventCapabilities {
       const decision = await this.resolver.can(context, featureKey, { consume: false });
       if (!decision.allowed) throw refusal(featureKey, decision);
     }
+  }
+
+  /** Refuse unless the organizer may book this venue (`venue.book`, P44). */
+  async assertVenueBooking(
+    context: EntitlementContext,
+    venueCategoryIds: readonly string[],
+  ): Promise<void> {
+    const featureKey = 'venue.book' satisfies FeatureKey;
+    const decision = await this.resolver.can(
+      { ...context, categoryIds: venueCategoryIds },
+      featureKey,
+      { consume: false },
+    );
+    if (!decision.allowed) throw refusal(featureKey, decision);
   }
 }
 

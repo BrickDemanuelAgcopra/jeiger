@@ -223,6 +223,37 @@ describe('the secondary capabilities (format and price)', () => {
   });
 });
 
+describe('the venue (P44 · EVT-4)', () => {
+  it('refuses to bind a venue without venue.book, with the pipeline’s own reason', async () => {
+    const capabilities = new EventCapabilities(resolverWith(new CatalogueFlags(), []));
+    await expect(capabilities.assertVenueBooking(CALLER, ['c-restaurant'])).rejects.toMatchObject({
+      reason: 'capability',
+      details: { featureKey: 'venue.book', reason: 'plan' },
+    });
+
+    const granted = new EventCapabilities(resolverWith(new CatalogueFlags(), ['venue.book']));
+    await expect(granted.assertVenueBooking(CALLER, ['c-restaurant'])).resolves.toBeUndefined();
+  });
+
+  it('refuses with `mode` when the venue’s category may not host events', async () => {
+    const log = new StepLog();
+    const modes = new FakeModes(log);
+    modes.eligibleResult = false;
+    const resolver = new EntitlementResolver(
+      new CatalogueFlags() as never,
+      new FakeGeo(log) as never,
+      modes as never,
+      matrixGranting(log, ['venue.book']) as never,
+      new FakeRbac(log) as never,
+      new FakeQuotas(log) as never,
+    );
+
+    await expect(
+      new EventCapabilities(resolver).assertVenueBooking(CALLER, ['c-dentist']),
+    ).rejects.toMatchObject({ details: { reason: 'mode' } });
+  });
+});
+
 describe('the other gated routes', () => {
   it('spends events.per_month on publish, and gates copy and AI on their own keys', () => {
     expect(Reflect.getMetadata(REQUIRES_KEY, EventsController.prototype.publish)).toBe(

@@ -225,6 +225,8 @@ export class EventService {
 
     const venueBusinessId = input.venueBusinessId ?? draft?.venueBusinessId ?? null;
     if (input.venueBusinessId !== undefined) await this.assertVenue(input.venueBusinessId);
+    // A draft's preselected venue is booked as surely as a chosen one (P44).
+    if (venueBusinessId !== null) await this.assertMayBookVenue(actor, venueBusinessId);
 
     const themeProductIds = input.themeProductIds ?? draft?.themeProductIds ?? [];
     await this.assertThemes(themeProductIds, context);
@@ -325,7 +327,10 @@ export class EventService {
     ) {
       await this.assertSchedule(startsAt, durationMin, timezone, context);
     }
-    if (patch.venueBusinessId != null) await this.assertVenue(patch.venueBusinessId);
+    if (patch.venueBusinessId != null && patch.venueBusinessId !== existing.venueBusinessId) {
+      await this.assertVenue(patch.venueBusinessId);
+      await this.assertMayBookVenue(actor, patch.venueBusinessId);
+    }
     if (patch.themeProductIds !== undefined)
       await this.assertThemes(patch.themeProductIds, context);
     if (patch.hosts !== undefined) await this.assertHosts(patch.hosts, existing.groupId, context);
@@ -706,6 +711,17 @@ export class EventService {
         { field: 'startsAt' },
       );
     }
+  }
+
+  /**
+   * P44 · `EVT-4`. Choosing a venue is what later books it, so the organizer's
+   * `venue.book` is asked here, against the venue's own categories.
+   */
+  private async assertMayBookVenue(actor: EventActor, businessId: string): Promise<void> {
+    await this.capabilities.assertVenueBooking(
+      actor.entitlement,
+      await this.venues.categoryIdsOf(businessId),
+    );
   }
 
   private async assertVenue(businessId: string): Promise<void> {

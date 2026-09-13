@@ -61,6 +61,8 @@ interface Options {
   readonly members?: readonly string[];
   readonly unavailableProducts?: readonly string[];
   readonly eligibleVenues?: readonly string[];
+  /** P44: when set, `venue.book` is refused with this pipeline reason. */
+  readonly venueBookDenied?: string;
   readonly draft?: Record<string, unknown>;
   readonly markConverted?: boolean;
   readonly locations?: { ancestors: unknown; get: unknown };
@@ -84,7 +86,17 @@ function build(store: FakeEventStore, options: Options = {}) {
     activeMemberIds: vi.fn(async () => options.members ?? []),
     isActiveMember: vi.fn(async () => false),
   };
-  const capabilities = { assertAttributes: vi.fn(async () => undefined) };
+  const capabilities = {
+    assertAttributes: vi.fn(async () => undefined),
+    assertVenueBooking: vi.fn(async () => {
+      if (options.venueBookDenied !== undefined) {
+        throw new EventRejectedError('capability', 'You do not have access to this capability.', {
+          featureKey: 'venue.book',
+          reason: options.venueBookDenied,
+        });
+      }
+    }),
+  };
   const drafts = {
     openForConversion: vi.fn(async () => {
       if (options.draft === undefined) throw new EventRejectedError('not_found', 'No such draft.');
@@ -104,6 +116,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     isEligibleVenue: vi.fn(async (id: string) =>
       (options.eligibleVenues ?? [BUSINESS]).includes(id),
     ),
+    categoryIdsOf: vi.fn(async () => ['c-venue']),
   };
   const topics = { assign: vi.fn(async () => []), assignedTo: vi.fn(async () => []) };
   const locations = options.locations ?? { ancestors: vi.fn(async () => []), get: vi.fn() };
@@ -187,6 +200,23 @@ describe('a draft from a product carries its theme (HOME-4, PDD §7 step 5)', ()
       state: 'Draft',
     });
     expect(draftStore.markConverted).toHaveBeenCalledWith(DRAFT, created.id, expect.anything());
+  });
+
+  it('asks venue.book against the venue’s own categories for a preselected venue (P44)', async () => {
+    const { service, capabilities } = build(store, { draft });
+
+    await service.create(ACTOR, { type: 'meetup', draftId: DRAFT });
+
+    expect(capabilities.assertVenueBooking).toHaveBeenCalledWith(ACTOR.entitlement, ['c-venue']);
+  });
+
+  it('refuses the event with the pipeline’s reason when the organizer may not book a venue', async () => {
+    const { service } = build(store, { draft, venueBookDenied: 'plan' });
+
+    await expect(service.create(ACTOR, { type: 'meetup', draftId: DRAFT })).rejects.toMatchObject({
+      reason: 'capability',
+      details: { featureKey: 'venue.book', reason: 'plan' },
+    });
   });
 
   it('lets the form add to the theme the draft seeded', async () => {
@@ -727,6 +757,21 @@ describe('edits, copies and the place an event is in', () => {
     expect(await store.themesFor(seeded.id)).toEqual([PRODUCT]);
     expect((await store.hostsFor(seeded.id)).map((host) => host.userId)).toEqual([MEMBER, null]);
     expect(topics.assign).toHaveBeenCalledWith('event', seeded.id, ['t1']);
+  });
+
+  it('asks venue.book when an edit chooses a new venue, and not when it keeps the old one (P44)', async () => {
+    const seeded = store.seed(eventRow({ venueBusinessId: BUSINESS }));
+    const { service, capabilities } = build(store);
+
+    await service.update(ACTOR, seeded.id, { venueBusinessId: BUSINESS, title: 'Same place' });
+    expect(capabilities.assertVenueBooking).not.toHaveBeenCalled();
+
+    const other = 'bbbbbbbb-0000-4000-8000-00000000b002';
+    const { service: second, capabilities: gate } = build(store, {
+      eligibleVenues: [BUSINESS, other],
+    });
+    await second.update(ACTOR, seeded.id, { venueBusinessId: other });
+    expect(gate.assertVenueBooking).toHaveBeenCalledWith(ACTOR.entitlement, ['c-venue']);
   });
 
   it('does not ask for format and price again when neither changed', async () => {
