@@ -208,6 +208,16 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   (`GeoEligibilityRegistry`, TASK-013) and carries **age** as well as country, because `DENY_REASONS` is
   closed by PDD §6 — an age denial is a `geo` denial. `eligibility_rules` ships empty, `deny` wins over
   `allow`, and a `deny` rule whose dimension the context cannot answer still denies.
+- **Events (`modules/event`, TASK-043).** An event is **one kind** (`events.type`, `EVENT_TYPE_RULES`:
+  each kind's `event.create.<type>` key and flag) **plus `format` and `is_paid` columns**; create and
+  copy use the `@Requires({ anyOf, select })` body selector, and a secondary capability a route cannot
+  gate (online, hybrid, paid) is a service-side `EntitlementResolver.can()` that refuses with the
+  pipeline's own reason (`EventCapabilities`). Publication is `status`; PDD §8.1's `state` is left
+  to cost-share. Two narrow cross-module ports were added and are the pattern to copy:
+  **`CONTACT_VAULT`** (identity) seals a non-account contact with `PiiCipher` plus the
+  `users.email_index` blind index, so no other module ever holds the cipher; **`GROUP_EVENTS`**
+  (group, `@Global()`) answers a group's status, visibility and active members. A cap is counted
+  under `SELECT … FOR UPDATE` on the parent row, and a per-actor anti-spam counter fails closed.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
