@@ -1,0 +1,210 @@
+{
+  "uid": "jeiger-commerce",
+  "title": "JEIGER / Commerce",
+  "description": "PDD §17 Commerce row. Two of its four signals exist today — PaymentIntent success/failure and webhook outcomes, both from jeiger_commerce_webhooks_total. Settlement lag and payout status are marked and empty: the code that would produce them is P77 (CS-8, PAY-3), and inventing counters for unwritten code would be inventing the code's shape.",
+  "tags": ["jeiger", "pdd-17", "commerce"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Payments",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "PaymentIntent success rate, 24h",
+      "description": "PDD §17: \"PaymentIntent success/failure\". Derived from the webhook counter, because a Stripe webhook IS how JEIGER learns a PaymentIntent succeeded — nothing in the codebase observes a charge any other way. Payments fail routinely (expired cards, 3-D Secure abandoned), so a few percent of failure is healthy; the alert fires at 50%.",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_commerce_webhooks_total{event_type=\"payment_intent.succeeded\"}[24h]))\n/\nsum(increase(jeiger_commerce_webhooks_total{event_type=~\"payment_intent.(succeeded|payment_failed)\"}[24h]))",
+          "instant": true,
+          "legendFormat": "success"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "noValue": "no payments in this window",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 0.5 },
+              { "color": "green", "value": 0.85 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" }
+    },
+    {
+      "type": "timeseries",
+      "title": "PaymentIntents: succeeded vs failed",
+      "description": "The two event types by name. A cliff in both at once is a webhook endpoint that stopped delivering, not a payment problem — check the webhook panels below before the Stripe dashboard.",
+      "gridPos": { "h": 5, "w": 18, "x": 6, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(jeiger_commerce_webhooks_total{event_type=\"payment_intent.succeeded\"}[$__rate_interval]))",
+          "legendFormat": "succeeded"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(jeiger_commerce_webhooks_total{event_type=\"payment_intent.payment_failed\"}[$__rate_interval]))",
+          "legendFormat": "failed"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 25, "lineWidth": 2 } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "failed" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "succeeded" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "row",
+      "title": "Webhooks",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Webhook outcomes",
+      "description": "`processed`, `duplicate`, `ignored`, `failed` — the four exits of WebhookDispatcherService. `failed` MATTERS MORE THAN IT LOOKS: the controller answers 200 to Stripe whatever happens once the signature verifies, deliberately, so a failing handler produces no error anywhere a client can see. Stripe is satisfied and renewals are being lost. `duplicate` is healthy — it is the replay protection working.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (rate(jeiger_commerce_webhooks_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 50, "stacking": { "mode": "normal" }, "lineWidth": 0 }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "failed" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "processed" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          }
+        ]
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean"] } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Webhooks by event family",
+      "description": "`event_type` is bounded on purpose: the types a dashboard plots keep their names and everything else collapses to its family (`invoice.*`). Stripe's vocabulary is open — HANDLED_STRIPE_EVENT_PREFIXES is prefix-based so a new type is not silently ignored — and an unbounded Prometheus label would let a payment provider decide how many time series this platform stores.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (event_type) (rate(jeiger_commerce_webhooks_total[$__rate_interval]))",
+          "legendFormat": "{{event_type}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 20, "lineWidth": 1 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean"] } }
+    },
+    {
+      "type": "stat",
+      "title": "Ignored vs processed, 1h",
+      "description": "Above 1 means the platform ignored more webhooks than it acted on, which `dispatch()` records `ignored` for precisely so somebody can notice: either the Stripe endpoint is subscribed to events this build does not handle — harmless, worth trimming — or to a family that SHOULD be handled and is not, in which case renewals are being discarded.",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_commerce_webhooks_total{outcome=\"ignored\"}[1h]))\n/\nclamp_min(sum(increase(jeiger_commerce_webhooks_total{outcome=\"processed\"}[1h])), 1)",
+          "instant": true,
+          "legendFormat": "ratio"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "noValue": "no webhooks in this window",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" }
+    },
+    {
+      "type": "logs",
+      "title": "Webhook failures",
+      "description": "The error on each failed delivery. `WebhookLogStore.settle` also writes it to `webhook_events.error`, truncated to 2,000 characters — query that table for the full history, which survives log retention.",
+      "gridPos": { "h": 5, "w": 18, "x": 6, "y": 15 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"api-core\"} |= \"stripe event\" |= \"failed\"",
+          "queryType": "range"
+        }
+      ],
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" }
+    },
+    {
+      "type": "row",
+      "title": "Settlement and payouts — filled by P77 (CS-8, PAY-3)",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 20 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "text",
+      "title": "Settlement lag, payout status, revenue by stream",
+      "description": "A deliberate placeholder.",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 21 },
+      "options": {
+        "mode": "markdown",
+        "content": "### Not yet instrumented, and deliberately empty\n\nPDD §17's Commerce row names four signals. Two are live above. These three are not, because **the code that would produce them does not exist yet**:\n\n| Signal | Arrives with |\n|---|---|\n| Settlement lag — confirmed event to money moved | **P77 · TASK-077** (`CS-8`, `PAY-3`) |\n| Payout status | **P77 · TASK-077** |\n| Revenue by stream | **P89 · TASK-089** (`MON-5`, `ANA-1`) |\n\nP40 could have added counters for them. It deliberately did not: an instrument invented ahead of the code it measures decides that code's shape, and CLAUDE.md is explicit that a behaviour absent from the PRD and PDD is not to be invented.\n\nWhat P40 *did* leave is the pattern to follow — `modules/commerce/webhooks/commerce-metrics.ts` — and the one rule that matters when adding to it: **the metric name goes in `apps/api/src/telemetry/metrics.constants.ts`**. That is what makes `test/infra/observability.test.ts` able to fail when a panel and an instrument disagree, and it is why this row is a note rather than four graphs drawing nothing."
+      }
+    }
+  ]
+}

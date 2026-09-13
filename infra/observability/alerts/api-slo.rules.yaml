@@ -1,0 +1,267 @@
+# PDD §17's first alert: "SLO burn-rate alerts (99.9% API)".
+#
+# PRD §8 sets the objective — "99.9% for consumer and business APIs" — and that
+# number is the whole design of this file. 99.9% availability is an error budget of
+# 0.1%: over thirty days, 43 minutes of total failure, or a 0.1% error rate
+# sustained for the whole month.
+#
+# ## Why burn rate and not "error rate > 1%"
+#
+# A threshold alert on the error rate has to choose between two failures. Set it
+# low and it fires on every transient blip, and within a month it is muted. Set it
+# high and a 0.5% error rate — which exhausts a month's budget in six days — never
+# alerts at all, because 0.5% is under any threshold anybody would pick.
+#
+# A burn-rate alert asks a different question: *at this rate, how long until the
+# budget is gone?* A burn rate of 1 spends the budget exactly over the SLO window.
+# 14.4 spends it in two days; 6 in five. So one rule catches both the outage and
+# the slow bleed, and the thresholds are derived from the objective rather than
+# guessed.
+#
+# ## Why each alert has two windows
+#
+# Every alert pairs a long window with a short one, and both must be over
+# threshold. The long window is the signal; the short window is the *recency*
+# check. Without it, a five-minute outage keeps the 1-hour rule over threshold for
+# an hour after everything has recovered — so the page stays up, somebody
+# investigates a healthy system, and the next one is trusted less. The short
+# window is conventionally 1/12th of the long one.
+#
+# ## The four rules, and which of them wakes somebody
+#
+#   burn  long / short   budget gone in   severity   detects
+#   ----  -------------  ---------------  ---------  --------------------------
+#   14.4  1h   / 5m      ~2 days          page       an outage
+#   6     6h   / 30m     ~5 days          page       a serious regression
+#   3     1d   / 2h      ~10 days         ticket     a bad deploy nobody noticed
+#   1     3d   / 6h      30 days          ticket     a slow bleed
+#
+# Two page and two do not, and that split is the point: `page` means look now and
+# goes to email and Slack; `ticket` means look this week and goes to Slack only
+# (`config/alertmanager.yaml.tmpl`). Four pages for one incident would be three
+# too many, which is what the inhibition rules over there are for.
+#
+# ## The SLI
+#
+# The fraction of HTTP responses from `api-core` that were 5xx, from
+# `http_server_request_duration_seconds_count` — the histogram
+# `@opentelemetry/instrumentation-http` emits at the HTTP layer.
+#
+# NOT `jeiger_http_server_requests_total`, JEIGER's own counter, and the reason is
+# in `apps/api/src/telemetry/metrics.constants.ts`: that one is recorded by a Nest
+# interceptor, which runs *after* the guards. A 401 from `JwtAuthGuard`, a 429 from
+# the throttler, a 403 from `RequiresGuard` and the terminal 404 in `bootstrap.ts`
+# never reach it. For "which module is busy" that is irrelevant; for "what
+# fraction of responses failed" it is the whole question, and only the HTTP-layer
+# histogram sees every response whatever produced it.
+#
+# Health probes are excluded at the source (`ignoreIncomingRequestHook` in
+# `telemetry/otel.ts`), which matters more than it looks: probes are the majority
+# of requests to an idle service, they never fail, and including them would divide
+# the error ratio by a large constant and make the SLO unbreakable.
+#
+# ## Per namespace, not per cluster
+#
+# Every rule is `by (k8s_namespace_name)`, so `staging` and `prod` have separate
+# error budgets on one Prometheus (ADR-047 §1). `deployment_environment_name` is
+# deliberately NOT used for this: `otel.ts` sets it from `NODE_ENV`, which is
+# `production` in both — a label that looks like the environment and is not.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jeiger-api-slo
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    # What ties this to JEIGER's Prometheus (`ruleSelector`). Without it the object
+    # is applied, accepted and never evaluated — no error anywhere.
+    jeiger.app/observability: 'true'
+spec:
+  groups:
+    # -----------------------------------------------------------------------
+    - name: jeiger-api-sli
+      # Every rule below is a ratio over a window, and the windows go up to three
+      # days. Recording them rather than putting the division inline in seven
+      # alerts means Prometheus evaluates each once, and — more importantly — that
+      # the SLI is DEFINED IN ONE PLACE. An alert that quietly used a different
+      # denominator from its siblings is the kind of bug nobody finds.
+      interval: 30s
+      rules:
+        - record: jeiger:api_error_ratio:rate5m
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[5m]))
+            /
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[5m]))
+        - record: jeiger:api_error_ratio:rate30m
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[30m]))
+            /
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[30m]))
+        - record: jeiger:api_error_ratio:rate1h
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[1h]))
+            /
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[1h]))
+        - record: jeiger:api_error_ratio:rate2h
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[2h]))
+            /
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[2h]))
+        - record: jeiger:api_error_ratio:rate6h
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[6h]))
+            /
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[6h]))
+        - record: jeiger:api_error_ratio:rate1d
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[1d]))
+            /
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[1d]))
+        - record: jeiger:api_error_ratio:rate3d
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core",http_response_status_code=~"5.."}[3d]))
+            /
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[3d]))
+
+        # The objective itself, as a series, so a dashboard and an alert cannot
+        # disagree about what 99.9% means and a change is one edit.
+        #
+        # PRD §8, "Availability: 99.9% for consumer and business APIs".
+        - record: jeiger:api_slo_error_budget
+          expr: vector(0.001)
+
+        # Requests per second, recorded because three panels use it and because a
+        # burn-rate alert on a service with no traffic is meaningless: `0/0` is
+        # NaN, every comparison against it is false, and nothing fires. That is
+        # correct behaviour — no requests cannot be a failed request — but it is
+        # worth being able to SEE that the denominator is zero rather than
+        # concluding the SLO is healthy.
+        - record: jeiger:api_requests:rate5m
+          expr: |
+            sum by (k8s_namespace_name) (rate(http_server_request_duration_seconds_count{service_name="jeiger-api-core"}[5m]))
+
+    # -----------------------------------------------------------------------
+    - name: jeiger-api-burn-rate
+      interval: 30s
+      rules:
+        # ---- page ---------------------------------------------------------
+        - alert: JeigerApiErrorBudgetBurnFast
+          # 14.4x. At this rate a thirty-day budget is gone in two days.
+          #
+          # `for: 2m` rather than firing on the first evaluation: a single scrape
+          # in which every request failed is a rolling restart, not an outage, and
+          # four minutes of latency on a page is cheaper than a page that cries
+          # wolf. Two minutes is four evaluation intervals.
+          expr: |
+            jeiger:api_error_ratio:rate1h > (14.4 * 0.001)
+            and
+            jeiger:api_error_ratio:rate5m > (14.4 * 0.001)
+          for: 2m
+          labels:
+            severity: page
+            service: api-core
+            slo: api-availability
+          annotations:
+            summary: 'API error budget burning fast in {{ $labels.k8s_namespace_name }} ({{ $value | humanizePercentage }} of requests failing)'
+            description: >-
+              api-core is returning 5xx at more than 14.4x the rate the 99.9% objective
+              allows, over the last hour and the last five minutes. At this rate the
+              thirty-day error budget is exhausted in about two days. This is an outage.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnfast
+
+        - alert: JeigerApiErrorBudgetBurnMedium
+          # 6x: the budget is gone in five days. Not an outage, but a regression
+          # that will become one.
+          expr: |
+            jeiger:api_error_ratio:rate6h > (6 * 0.001)
+            and
+            jeiger:api_error_ratio:rate30m > (6 * 0.001)
+          for: 15m
+          labels:
+            severity: page
+            service: api-core
+            slo: api-availability
+          annotations:
+            summary: 'API error budget burning at 6x in {{ $labels.k8s_namespace_name }} ({{ $value | humanizePercentage }} of requests failing)'
+            description: >-
+              api-core has been returning 5xx at more than six times the sustainable rate
+              for the last six hours. At this rate the thirty-day error budget is gone in
+              about five days. Something released recently is failing a fraction of
+              requests.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnmedium
+
+        # ---- ticket -------------------------------------------------------
+        - alert: JeigerApiErrorBudgetBurnSlow
+          # 3x: ten days. The classic "a deploy three days ago broke one endpoint
+          # for one plan tier and nobody noticed".
+          expr: |
+            jeiger:api_error_ratio:rate1d > (3 * 0.001)
+            and
+            jeiger:api_error_ratio:rate2h > (3 * 0.001)
+          for: 1h
+          labels:
+            severity: ticket
+            service: api-core
+            slo: api-availability
+          annotations:
+            summary: 'API error budget burning at 3x in {{ $labels.k8s_namespace_name }} ({{ $value | humanizePercentage }} of requests failing)'
+            description: >-
+              api-core's 5xx rate over the last day is three times what the 99.9%
+              objective sustains. Nothing is down, and the budget will be gone in about
+              ten days if this continues. Find which route is failing on the API
+              dashboard's per-module panel.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnslow
+
+        - alert: JeigerApiErrorBudgetBurnVerySlow
+          # 1x: exactly on budget. Not currently failing the objective — *just*
+          # meeting it, with nothing left for the next incident.
+          expr: |
+            jeiger:api_error_ratio:rate3d > (1 * 0.001)
+            and
+            jeiger:api_error_ratio:rate6h > (1 * 0.001)
+          for: 3h
+          labels:
+            severity: ticket
+            service: api-core
+            slo: api-availability
+          annotations:
+            summary: 'API is spending its entire error budget in {{ $labels.k8s_namespace_name }}'
+            description: >-
+              Over three days api-core's 5xx rate has been at or above the rate that
+              spends the whole thirty-day budget. The objective is being met with no
+              margin, so the next real incident breaks it. This is a backlog item, not
+              an incident.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapierrorbudgetburnveryslow
+
+    # -----------------------------------------------------------------------
+    - name: jeiger-api-availability
+      interval: 30s
+      rules:
+        - alert: JeigerApiNoTelemetry
+          # The alert that makes every alert above trustworthy.
+          #
+          # A burn-rate rule cannot fire when the denominator is absent, and the
+          # denominator is absent both when the API is idle AND when the telemetry
+          # path is broken — a crashed collector, a NetworkPolicy somebody
+          # tightened, an `OTEL_EXPORTER_OTLP_ENDPOINT` typo. The two look
+          # identical to Prometheus, and the second one silently disables the SLO.
+          #
+          # `absent()` over the recorded requests-per-second series, so it fires
+          # when the series stops existing rather than when it reaches zero.
+          # Thirty minutes, because staging genuinely does go idle overnight and
+          # this is a `ticket`, not a page.
+          expr: absent(jeiger:api_requests:rate5m)
+          for: 30m
+          labels:
+            severity: ticket
+            service: api-core
+            slo: api-availability
+          annotations:
+            summary: 'No API request metrics for 30 minutes — the SLO alerts cannot fire'
+            description: >-
+              `http_server_request_duration_seconds_count` for api-core has been absent
+              for thirty minutes. Either nothing is calling the API, or the telemetry
+              path is broken — check the otel-collector pod, its ServiceMonitor target,
+              and that api-core still has OTEL_EXPORTER_OTLP_ENDPOINT. Every burn-rate
+              alert above is inert until this resolves.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerapinotelemetry

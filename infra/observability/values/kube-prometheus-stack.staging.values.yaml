@@ -1,0 +1,52 @@
+# Staging sizing for kube-prometheus-stack.
+#
+# Staging exists to exercise the SHAPE of the platform, not its load — the same
+# argument `infra/k8s/data/values/opensearch.staging.values.yaml` makes — so every
+# component runs at the smallest size that is still a real one. It is NOT a
+# different topology: the same Prometheus, the same Alertmanager, the same
+# Grafana, so a burn-rate alert verified here is the same alert production runs.
+#
+# The numbers feed the `observability` ResourceQuota in
+# infra/k8s/bootstrap/manifests/10-quotas.yaml, which carries the arithmetic.
+
+prometheus:
+  prometheusSpec:
+    # Shorter than production's 30d. Staging history answers "did the release I
+    # just cut change anything", which is a question about hours.
+    retention: 7d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 768Mi
+      limits:
+        cpu: '1'
+        memory: 1536Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: jeiger-data
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 8Gi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 192Mi
+
+grafana:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  persistence:
+    size: 2Gi

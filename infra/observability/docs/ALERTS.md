@@ -1,0 +1,491 @@
+# Alert runbook
+
+Every alert's `runbook_url` points at a section here, and Alertmanager puts that
+link in the notification body — so this file is what somebody reads at 3am. Each
+section says **what fired**, **what it means**, and **the first thing to do**, in
+that order and nothing else. Background belongs in the PDD.
+
+P40 · TASK-040 · PDD §17 · ADR-047.
+
+---
+
+## Setting up notifications
+
+Alertmanager routes by `severity`: **`page`** goes to email _and_ Slack, **`ticket`**
+to Slack only. Nothing else routes — a rule with any other severity reaches the
+catch-all, which pages.
+
+`01-install.sh` renders `config/alertmanager.yaml.tmpl` into a Secret. **Without the
+seven variables below it installs a DEGRADED config whose every route goes
+nowhere**, says so loudly, and `02-verify.sh` fails the notification check until
+they are supplied. That is deliberate: a monitoring stack that silently notifies
+nobody is worse than one that says it is not configured.
+
+```sh
+export ALERT_EMAIL_TO='oncall@example.com'
+export ALERT_EMAIL_FROM='alerts@jeiger.app'
+export ALERT_SMTP_SMARTHOST='smtp.example.com:587'
+export ALERT_SMTP_USERNAME='alerts@jeiger.app'
+export ALERT_SMTP_PASSWORD='…'            # a credential
+export ALERT_SLACK_CHANNEL='#jeiger-alerts'
+export ALERT_SLACK_WEBHOOK_URL='https://hooks.slack.com/services/…'   # a credential
+
+infra/observability/01-install.sh staging
+infra/observability/02-verify.sh staging      # asserts both receivers exist
+```
+
+The two credentials become the Secret `alertmanager-credentials`, read by
+Alertmanager as **files** (`smtp_auth_password_file`, `slack_api_url_file`) rather
+than as config values. On a real cluster, seal that Secret rather than letting
+`01-install.sh` create it from your shell — `infra/k8s/bootstrap/docs/SEALED-SECRETS.md`
+is the procedure. **A Slack webhook URL is a credential**: anyone holding it can post
+to the channel.
+
+### Silencing
+
+```sh
+kubectl -n observability port-forward svc/kube-prometheus-stack-alertmanager 9093:9093
+# http://localhost:9093 -> Silences -> New
+```
+
+Silence the narrowest matcher that covers it, and always set an end time. A silence
+with no expiry is how an alert stops existing.
+
+---
+
+## The API SLO
+
+Four alerts, one objective: PRD §8's **99.9% availability**, which is an error
+budget of 0.1% — 43 minutes of total failure per thirty days.
+
+They differ only in how fast the budget is being spent. Each pairs a long window
+with a short one so that a recovered incident stops paging, and each threshold is
+`<burn rate> × 0.001` so the objective is the only number to change.
+
+### JeigerApiErrorBudgetBurnFast
+
+**What fired.** More than 14.4× the sustainable 5xx rate, over the last hour _and_
+the last five minutes. At this rate the month's budget is gone in two days.
+
+**What it means.** An outage. Not a regression — something is broken now.
+
+**First thing.** JEIGER / API dashboard → _failing modules_. That names the PDD §4
+module, and the logs panel below is already filtered to its errors. Then:
+
+- Did something just deploy? `helm history jeiger -n <env>`. If the timing matches,
+  `infra/release/deploy.sh` has a rollback and `docs/RELEASE.md` is the procedure.
+- Is a store unreachable? `/health/ready` on api-core reports per-store, and JEIGER
+  / Data stores says which.
+- Is it one route or all of them? One route is a bug; all of them is a dependency.
+
+### JeigerApiErrorBudgetBurnMedium
+
+**What fired.** 6× over six hours and thirty minutes. The budget is gone in five
+days.
+
+**What it means.** A fraction of requests has been failing for hours. Nobody has
+reported it, which usually means it affects one plan tier, one region or one
+endpoint.
+
+**First thing.** The same per-module panel, but widen the time range to a day and
+look for the step change — then match it against `helm history`. This is almost
+always a release.
+
+### JeigerApiErrorBudgetBurnSlow · JeigerApiErrorBudgetBurnVerySlow
+
+**What fired.** 3× over a day, or 1× over three days.
+
+**What it means.** `ticket`, not a page. `Slow` is "a deploy three days ago broke
+one endpoint for one plan tier and nobody noticed". `VerySlow` is worse in one
+specific way: the objective is being _met_ with no margin, so the next real incident
+breaks it.
+
+**First thing.** Nothing tonight. Put it in the backlog with the module name from
+the dashboard.
+
+### JeigerApiNoTelemetry
+
+**What fired.** No `http_server_request_duration_seconds_count` for api-core for
+thirty minutes.
+
+**What it means.** Either nothing is calling the API, or **the telemetry path is
+broken** — and the four alerts above are inert until it resolves. Prometheus cannot
+distinguish the two, which is why this alert exists at all.
+
+**First thing.** Decide which it is:
+
+```sh
+# Is the collector up, and is Prometheus scraping it?
+kubectl -n observability get pods -l app.kubernetes.io/name=opentelemetry-collector
+# Prometheus -> Status -> Targets -> otel-collector-bridge
+
+# Is api-core exporting? A pod that cannot reach the collector says so and carries on.
+kubectl -n <env> logs deploy/api-core | grep -i otlp
+```
+
+If the collector is healthy and the target is up, it is genuinely idle — expected in
+staging overnight.
+
+---
+
+## Queues
+
+### JeigerQueueBacklogAge
+
+**What fired.** The oldest _eligible_ job on a queue has been waiting more than five
+minutes (PDD §17's threshold).
+
+**What it means.** Something that should have happened has not: a settlement, a
+notification, an erasure with a legal deadline. Note that **age excludes intended
+delay** — a `billing` queue full of dunning retries due on Thursday reads zero — so
+this is real waiting.
+
+**First thing.** The queue name is in the notification. Then:
+
+```sh
+kubectl -n <env> get deploy api-worker notification-worker indexer
+kubectl -n <env> get scaledobject          # KEDA: is it scaling on depth?
+kubectl -n <env> logs deploy/<the worker that drains it> --tail=100
+```
+
+`queue.constants.ts` says which worker drains which queue. A queue climbing while
+replicas stay flat is a ScaledObject problem, not a worker problem.
+
+### JeigerQueueDeadLetterNotEmpty
+
+**What fired.** A job exhausted every retry.
+
+**What it means.** Evidence. Nothing retries it and nothing evicts it — that is the
+design (`queue.constants.ts`: "it has to survive until someone has looked at it").
+The alert stays up until a human acts, deliberately.
+
+**First thing.** Read the jobs, fix the cause, then re-enqueue _deliberately_:
+
+```sh
+# The payload carries the original data, the error and the attempt count.
+kubectl -n <env> exec deploy/api-worker -- node -e '…'   # or the ops console
+```
+
+Never bulk re-enqueue without reading one first. A dead letter usually means the
+job would fail again.
+
+### JeigerGameTimerJobsFailing
+
+**What fired.** `game-forfeit` has failed jobs, or work older than two minutes.
+
+**What it means.** RPS matches are not resolving. PDD §9.2 makes this queue the
+authoritative half of the game — "a BullMQ delayed job resolves forfeits with no
+client connected; the room is a view, not truth" — so a stuck queue means matches
+hang, **and a hanging match blocks the Date Event it decides**. PRD §8 says game
+degradation must never block event confirmation.
+
+**First thing.** The two-minute threshold is tighter than the platform's five for
+that reason. Check `api-worker`, and note that `rps.outage_grace_minutes` is the
+fallback of last resort (the match resolves `FIFTY_FIFTY`) — fix the worker before
+it elapses, because that fallback is visible to users.
+
+### JeigerQueueExporterAbsent
+
+**What fired.** No `jeiger_queue_waiting` for fifteen minutes.
+
+**What it means.** `api-worker` is the only deployable that reports queue depth
+(`queue-metrics.module.ts`), so either it is down — in which case no background work
+is happening at all — or its OTLP export has stopped. Every queue alert is inert
+until this resolves.
+
+**First thing.** `kubectl -n <env> get deploy api-worker`. If it is running, the
+problem is the export path, and `JeigerApiNoTelemetry`'s steps apply.
+
+---
+
+## Notifications
+
+### JeigerNotificationDeliveryFailing
+
+**What fired.** More than a fifth of deliveries through one provider on one channel
+have not reached `sent` for fifteen minutes.
+
+**What it means.** The notification engine records failures rather than throwing
+(`NOT-1`), so **nothing else will report this** — there are no errors, only a
+falling ratio.
+
+**First thing.** The provider and channel are in the notification. Every refusal is
+a `notification_log` row with a reason, so start there rather than with the
+provider's status page: `suppressed` and an opted-out preference are the engine
+working correctly, while a credential failure is not. To fail over, edit the
+`notification.email_provider_order` config row — it is a config change, not a
+deploy.
+
+### JeigerLogShippingStopped
+
+**What fired.** Alloy has pushed nothing to Loki for fifteen minutes.
+
+**What it means.** Grafana's log panels are empty for reasons that have nothing to
+do with the platform — and an empty log panel reads as a quiet system.
+
+**First thing.** Alloy reads through the Kubernetes API rather than a hostPath
+(ADR-047 §3), so the usual causes are RBAC and the API server:
+
+```sh
+kubectl -n observability logs deploy/alloy --tail=50
+kubectl auth can-i get pods/log --as=system:serviceaccount:observability:alloy
+```
+
+---
+
+## Commerce
+
+### JeigerWebhookHandlerFailing
+
+**What fired.** A provider webhook handler has been throwing for ten minutes.
+
+**What it means.** Revenue events are being lost, and **nothing else will report
+it**. `WebhookDispatcherService` answers 200 to Stripe whatever happens once the
+signature verifies — deliberately, because a non-2xx triggers a three-day retry
+schedule that cannot fix a broken handler. So Stripe is satisfied, the API's error
+rate is untouched, and renewals, disputes and payouts are piling up as `failed`
+rows.
+
+**First thing.** The table has the errors:
+
+```sql
+SELECT type, error, created_at FROM webhook_events
+WHERE status = 'failed' ORDER BY created_at DESC LIMIT 20;
+```
+
+Fix the handler, then replay from Stripe's dashboard — the claim is idempotent, so a
+replay of an event that later succeeded is a no-op.
+
+### JeigerPaymentIntentFailureRateHigh
+
+**What fired.** More than half of PaymentIntents failed over thirty minutes, at a
+volume high enough for the ratio to mean something.
+
+**What it means.** Not ordinary payment failure — expired cards and abandoned 3-D
+Secure are a few percent and healthy. Half is a misconfiguration.
+
+**First thing.** Stripe dashboard → Radar, for a rule rejecting everything, and →
+account status, for a restriction. Then the `fee_schedule` and the price book for a
+zero-amount or wrong-currency charge.
+
+### JeigerWebhookIgnoredSpike
+
+**What fired.** More webhooks were ignored than processed over an hour.
+
+**What it means.** `ticket`. Either the Stripe endpoint is subscribed to events this
+build does not handle — harmless, worth trimming — or to a family that _should_ be
+handled and is not, in which case renewals are being discarded silently.
+
+**First thing.** The `event_type` label on
+`jeiger_commerce_webhooks_total{outcome="ignored"}` names the families. Compare
+against `HANDLED_STRIPE_EVENT_PREFIXES`.
+
+---
+
+## Entitlement
+
+### JeigerEntitlementDenyingEverything
+
+**What fired.** More than nine in ten `can()` decisions are denials that are not
+`plan`.
+
+**What it means.** The PDD §6 pipeline is failing closed. `EntitlementResolver`
+denies on any error — deliberately, because "a capability that becomes reachable
+because a store was briefly unreachable is a security failure" — so an unreachable
+Redis, a flag store that is not answering or an eligibility registry throwing all
+look like this. **The API returns 200 throughout**, so no error-rate alert fires and
+the SLO stays green while nobody can do anything.
+
+`plan` is excluded because a high `plan` denial rate is the upgrade funnel working.
+
+**First thing.** JEIGER / API → _denials by reason_. The `reason` label names the
+step, and each maps to one dependency: `flag` → Redis and `feature_flags`; `geo` →
+`eligibility_rules` and the geo registry; `mode` → `profiles`; `plan` → the matrix
+cache; `role` → `user_roles`; `quota` → Redis.
+
+---
+
+## Data stores
+
+### JeigerPostgresReplicationLag
+
+**What fired.** Streaming lag above thirty seconds for five minutes.
+
+**What it means.** A failover now loses that much committed data — events, payments,
+RPS results. ADR-044 bounds the recovery _point_ at five minutes through
+`archive_timeout`; this is the other half of that promise.
+
+**First thing.**
+
+```sh
+kubectl -n <env>-data get cluster pg-jeiger          # CNPG's own view
+kubectl cnpg status pg-jeiger -n <env>-data          # if the plugin is installed
+```
+
+Check the replica's CPU and disk, and whether WAL archiving is keeping up — a
+stalled archiver holds WAL on the primary and eventually fills it, which is a worse
+failure than the lag.
+
+### JeigerPostgresMetricsAbsent · JeigerCassandraMetricsAbsent
+
+**What fired.** The metric an alert above depends on has been absent for thirty
+minutes.
+
+**What it means.** That alert is inert. These two families are the ones whose names
+JEIGER could not verify against a live upstream — CloudNativePG's, and Cassandra's
+because JEIGER's own JMX rules define them — so a rename would silently disable the
+alert. This is the guard.
+
+**First thing.** Find the real names and fix the rule:
+
+```sh
+# PostgreSQL
+kubectl get --raw /api/v1/namespaces/<env>-data/pods/pg-jeiger-1:9187/proxy/metrics | grep replication
+# Cassandra — `jmx_scrape_error 1` means the sidecar reached the pod and failed to read JMX
+kubectl get --raw /api/v1/namespaces/<env>-data/pods/cassandra-0:9404/proxy/metrics | grep -E 'jmx_scrape|^cassandra_'
+```
+
+### JeigerVolumeAlmostFull
+
+**What fired.** Less than 15% of a node filesystem is free.
+
+**What it means.** On `local-path` storage every PersistentVolume is a directory on
+that filesystem, so this is the headroom PostgreSQL, Cassandra, OpenSearch,
+Prometheus and Loki are _all_ sharing. **15% rather than 5% because Cassandra needs
+free space to compact** — a disk that fills cannot compact its way out.
+
+**First thing.** `allowVolumeExpansion` is false on the `jeiger-data` StorageClass
+(local-path cannot honour it), so the fix is deleting data or moving a StatefulSet,
+not resizing. Usual culprits, in order: Loki's retention
+(`limits_config.retention_period`, and check the compactor is actually enforcing
+it), Prometheus's retention, a Cassandra keyspace with no TTL.
+
+```sh
+kubectl -n observability-node exec ds/kube-prometheus-stack-prometheus-node-exporter -- df -h
+```
+
+### JeigerVolumeFillingUp
+
+**What fired.** At the last six hours' rate, the filesystem runs out within four
+days.
+
+**What it means.** `ticket`, and the more useful of the two — four days' warning
+beats deleting data under pressure at 2am.
+
+**First thing.** Decide whether the growth is expected. If it is, plan the capacity
+now.
+
+### JeigerDiskMetricsAbsent
+
+**What fired.** No `node_filesystem_avail_bytes` for thirty minutes.
+
+**What it means.** The two alerts above are inert. This guard exists because PDD
+§17's disk alert has already been built on a metric that did not exist:
+`kubelet_volume_stats_*`, which `local-path` never produces (ADR-047 §4). Having
+been wrong once, the metric gets a watchdog.
+
+**First thing.**
+
+```sh
+kubectl -n observability-node get ds,pods
+# It needs hostPID, hostNetwork and a hostPath mount, so the namespace must be privileged:
+kubectl get ns observability-node -o jsonpath='{.metadata.labels}' ; echo
+# And its ServiceMonitor needs the selector label:
+kubectl -n observability-node get servicemonitor -o jsonpath='{.items[*].metadata.labels}' ; echo
+```
+
+Prometheus also needs egress to `:9100` on the node addresses —
+`allow-egress-apiserver` in `20-network-policies.yaml`, which is where that port is
+allowed. node-exporter runs `hostNetwork`, so it is reached by an address rule
+rather than a namespace one.
+
+### JeigerRedisDown
+
+**What fired.** The exporter cannot reach a Redis node.
+
+**What it means.** Redis holds sessions, OTP challenges, quota counters, rate-limit
+buckets, the masonry seed, the entitlement cache and every BullMQ job. Its absence
+is **mostly invisible in the API's error rate**, because so much of the platform
+fails closed rather than failing: `can()` denies, the throttler refuses. The SLO
+would stay green while nobody could do anything.
+
+**First thing.** If it is the Sentinel master, HAProxy should already be presenting
+a promoted replica (ADR-044 §6) — confirm that it is, because `apps/api` reads a
+single `REDIS_URL` and has no Sentinel awareness of its own:
+
+```sh
+kubectl -n <env>-data get pods -l app.kubernetes.io/name=redis
+kubectl -n <env>-data exec redis-0 -c sentinel -- redis-cli -p 26379 sentinel master jeiger
+```
+
+### JeigerRedisMemoryHigh
+
+**What fired.** Redis is above 85% of `maxmemory`.
+
+**What it means.** What happens next depends on `maxmemory-policy`. With an eviction
+policy, **sessions and quota counters start disappearing with no error anywhere** —
+users are logged out and allowances reset. With `noeviction`, writes fail and BullMQ
+cannot enqueue.
+
+**First thing.** `redis_evicted_keys_total` on the Data stores dashboard says which
+it is. Then look for a key prefix growing without a TTL — every prefix in
+`apps/api` is versioned and documented where it is defined.
+
+### JeigerOpenSearchClusterRed
+
+**What fired.** A primary shard is unassigned.
+
+**What it means.** Part of an index is unreadable, so **search returns partial
+results without saying so**: a business that cannot be found, an event that does not
+appear. (`yellow` is normal during a rolling restart and is not alerted on.)
+
+**First thing.**
+
+```sh
+kubectl -n <env>-data exec opensearch-cluster-master-0 -- \
+  curl -sk -u admin:$PW 'https://localhost:9200/_cluster/allocation/explain?pretty'
+```
+
+PostgreSQL is the source of truth, so a reindex rebuilds:
+`pnpm --filter api search:reindex`.
+
+### JeigerOpenSearchQueryLatencyHigh
+
+**What fired.** Mean query time above 250ms for fifteen minutes.
+
+**What it means.** PRD §8's objective is a **p95** under 500ms. This is a _mean_ —
+the exporter publishes a cumulative total and a count, so a mean is the only latency
+derivable — and 250ms mean is roughly where a p95 of 500ms sits. Treat it as a proxy.
+
+**First thing.** JVM heap (`elasticsearch_jvm_memory_used_bytes`), thread-pool
+rejections, and whether a shard has moved to a node that is also compacting
+Cassandra.
+
+### JeigerCassandraCompactionBacklog
+
+**What fired.** More than a hundred pending compactions for half an hour.
+
+**What it means.** This gets worse on its own: more SSTables → slower reads and more
+disk → and compaction needs the disk it does not have. PDD §20 names Cassandra
+operations as a risk for exactly this.
+
+**First thing.** Check the volume's headroom first — `JeigerVolumeAlmostFull` is the
+other end of the same problem — then:
+
+```sh
+kubectl -n <env>-data exec cassandra-0 -- nodetool compactionstats
+kubectl -n <env>-data exec cassandra-0 -- nodetool tablestats <keyspace>
+```
+
+---
+
+## The two alerts that must never be silenced
+
+**`Watchdog`** always fires, by design. It is a dead-man's switch: its _absence_ is
+what says monitoring has stopped. It routes to a null receiver today; wiring it to
+an external dead-man's-switch service is P109's. `02-verify.sh` asserts it is
+present, because a Watchdog that stopped firing is the one failure this stack cannot
+report about itself.
+
+**`JeigerApiNoTelemetry`** is what makes the SLO alerts trustworthy. Silencing it
+means silencing the thing that would tell you the other four cannot fire.

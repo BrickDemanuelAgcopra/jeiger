@@ -1,0 +1,130 @@
+# Grafana Alloy — the "pino → Loki" half of P40.
+#
+# ## A Deployment that reads the API, not a DaemonSet that reads the disk
+#
+# The conventional log collector is a DaemonSet that tails `/var/log/pods` through
+# a hostPath mount. Every namespace on this cluster enforces the `restricted` Pod
+# Security Standard, which rejects hostPath outright — and the one exemption that
+# exists (`nginx-ingress`, at `privileged`) is there because hostPorts are how a
+# real client IP reaches NGINX, and the per-IP throttle buckets and
+# `auth.otp_max_per_ip_per_hour` are security controls that collapse without it.
+# A log collector has no comparable claim.
+#
+# `loki.source.kubernetes` reads container logs through the Kubernetes API
+# instead, so one ordinary Deployment with a read-only ServiceAccount does the
+# job. The cost is API-server load proportional to the number of containers, and
+# a small risk of gaps during an API-server restart — both acceptable on a fleet
+# this size, both recorded in ADR-047 §3 and PRD §12.
+#
+# Installed by 01-install.sh.
+
+global:
+  # `restricted` needs `runAsNonRoot` and an explicit seccomp profile, and the
+  # chart's pod-level default is `{}`. Set at the POD level so it covers the
+  # config-reloader sidecar as well (whose own container context the chart
+  # already fills in correctly).
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 473
+    runAsGroup: 473
+    fsGroup: 473
+    seccompProfile:
+      type: RuntimeDefault
+
+controller:
+  type: deployment
+  replicas: 1
+
+  volumes:
+    # THE ONE VOLUME THIS POD NEEDS, and without it the container starts and
+    # then cannot write.
+    #
+    # `readOnlyRootFilesystem: true` below plus `storagePath: /tmp/alloy` means
+    # the write-ahead log and the read cursor have nowhere to go — the chart
+    # mounts only the config. An emptyDir rather than a PVC because both are
+    # recoverable state: a lost cursor re-ships recent lines (which Loki
+    # deduplicates) and a lost WAL loses whatever had not been pushed yet, at
+    # most a few seconds.
+    extra:
+      - name: alloy-data
+        emptyDir:
+          sizeLimit: 1Gi
+
+rbac:
+  # The chart's default rules already cover `discovery.kubernetes` and
+  # `loki.source.kubernetes` (pods, nodes/proxy, pods/log). Cluster-scoped
+  # because `discovery.kubernetes` with `role = "pod"` lists across namespaces —
+  # `rbac.namespaces` would restrict it, and then adding an environment means
+  # editing RBAC.
+  create: true
+
+alloy:
+  # No clustering: one replica has nothing to distribute to, and the clustering
+  # port is a second thing to reason about in a default-deny namespace.
+  clustering:
+    enabled: false
+
+  # `loki.source.kubernetes` tracks its read position here, so a restart does not
+  # re-ship the last hour of every container. An emptyDir, deliberately: a PVC for
+  # a cursor would be a volume to manage, and the failure it prevents — duplicate
+  # lines after a restart — is cosmetic. Loki deduplicates identical
+  # (stream, timestamp, line) entries anyway.
+  storagePath: /tmp/alloy
+
+  enableReporting: false
+
+  # No hostPath. Stated rather than inherited: these are the chart's defaults and
+  # they are the whole reason this can be a `restricted` pod.
+  mounts:
+    varlog: false
+    dockercontainers: false
+    # The other half of `controller.volumes.extra` above.
+    extra:
+      - name: alloy-data
+        mountPath: /tmp/alloy
+
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    # Read-only, with the `alloy-data` emptyDir above carrying the WAL and the
+    # cursor. Alloy is one of the workloads in this namespace that can honour
+    # CLAUDE.md's "read-only FS where possible" — Grafana, Loki, Tempo and
+    # Prometheus all write to their own volumes and cannot.
+    readOnlyRootFilesystem: true
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  configMap:
+    # THE CONFIG IS NOT HERE. `01-install.sh` creates `alloy-jeiger` from
+    # `config/alloy.alloy` with `--from-file`, and this chart is told to use it.
+    #
+    # The reason is not tidiness: the chart renders `configMap.content` through
+    # Helm's `tpl`, and the config contains a *Go* template (turning pino's
+    # numeric level into a word). Helm parses it first and fails —
+    # `error calling tpl: unexpected "\\" in operand`. Escaping it into
+    # submission would leave a config nobody can read.
+    create: false
+    name: alloy-jeiger
+    # The chart's default key. Restated because `01-install.sh` has to name it on
+    # the `--from-file` side, and the two must agree or the pod mounts an empty
+    # directory and Alloy starts with no pipeline at all.
+    key: config.alloy
+
+# Alloy's own health, which is what makes "has log collection stopped?" a question
+# with an answer. Its HTTP server serves `/metrics` with the internal component
+# metrics — `loki_source_kubernetes_*`, `loki_write_*` — so no exporter component
+# is needed in the config above, only something to scrape it.
+#
+# `alerts/queues.rules.yaml` is where that becomes an alert: a shipper that has
+# stopped looks exactly like a platform that has gone quiet.
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    jeiger.app/observability: 'true'

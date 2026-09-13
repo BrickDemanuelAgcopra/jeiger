@@ -1,0 +1,201 @@
+# PDD §17's alerts "queue age > 5 min" and "game timer job failures", plus the two
+# things that make the Queues dashboard trustworthy: a dead-letter queue that is
+# not empty, and a log pipeline that has stopped.
+#
+# Every series here comes from the BullMQ exporter in
+# `apps/api/src/infra/queue/queue-metrics.ts`, which `api-worker` runs.
+#
+# ## `max by (queue)`, never `sum`
+#
+# `api-worker` runs two replicas in production and each reports the same queue
+# depth, so the gauge exists once per pod (`service_instance_id` distinguishes
+# them). `sum` would double every number and the 5-minute age threshold would fire
+# at 2.5 minutes; `max` is the right aggregation for a level that several
+# observers report identically. `avg` would be almost right and would go wrong
+# during a rollout, when one replica's reading is stale.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jeiger-queues
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.app/observability: 'true'
+spec:
+  groups:
+    - name: jeiger-queues
+      interval: 30s
+      rules:
+        # -------------------------------------------------------------------
+        - alert: JeigerQueueBacklogAge
+          # PDD §17: "queue age > 5 min".
+          #
+          # AGE, not depth, and the exporter's definition of age is what makes
+          # this alertable at all: it is the time since the head-of-FIFO job became
+          # ELIGIBLE, so a `billing` queue full of dunning retries due on Thursday
+          # reads zero. A depth alert would fire on that queue every night and
+          # would be silenced within a week.
+          #
+          # 300 seconds is PDD §17's number. `for: 5m` on top: a five-minute-old
+          # job that is five minutes old for five more minutes is a worker that is
+          # not draining, whereas a single sample over the line is a long job
+          # finishing.
+          expr: max by (queue) (jeiger_queue_oldest_waiting_age_seconds) > 300
+          for: 5m
+          labels:
+            severity: page
+            service: api-worker
+          annotations:
+            summary: 'Queue {{ $labels.queue }} has work waiting {{ $value | humanizeDuration }}'
+            description: >-
+              The oldest eligible job on {{ $labels.queue }} has been waiting more than
+              five minutes. Something that should have happened has not: a settlement,
+              a notification, an erasure with a legal deadline. Check whether the worker
+              that drains this queue is running and whether its KEDA ScaledObject is
+              scaling.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueuebacklogage
+
+        # -------------------------------------------------------------------
+        - alert: JeigerQueueDeadLetterNotEmpty
+          # A dead-lettered job is a settlement that never happened or a
+          # notification nobody received (`queue.constants.ts`: "it has to survive
+          # until someone has looked at it"). The expected value is zero, for ever,
+          # so the threshold is zero — and because nothing drains it
+          # automatically, the alert stays up until a human acts. That is the
+          # intent, not a flaw.
+          expr: max by (queue) (jeiger_queue_dead_letter) > 0
+          for: 10m
+          labels:
+            severity: ticket
+            service: api-worker
+          annotations:
+            summary: '{{ $value }} job(s) dead-lettered on {{ $labels.queue }}'
+            description: >-
+              One or more jobs on {{ $labels.queue }} exhausted every retry. Nothing
+              retries them and nothing evicts them. Read them with the ops console or
+              `QueueService.queueFor("{{ $labels.queue }}.dead-letter")`, fix the cause,
+              and re-enqueue deliberately.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueuedeadletternotempty
+
+        # -------------------------------------------------------------------
+        - alert: JeigerGameTimerJobsFailing
+          # PDD §17: "game timer job failures".
+          #
+          # Its own alert rather than a case of the two above, because of what this
+          # queue does. PDD §9.2: cycle deadlines live in Postgres and Redis and "a
+          # BullMQ delayed job resolves forfeits with no client connected" — so a
+          # `game-forfeit` job that does not run is an RPS match that never
+          # resolves, and PRD §8 says game degradation "must never block event
+          # confirmation". A stuck forfeit queue is exactly that block.
+          #
+          # Deliberately NOT scoped to failures alone: a rising `failed` count and
+          # a stalled `waiting` queue both mean cycles are not being resolved, so
+          # the alert is an `or` and fires on either.
+          expr: |
+            max(jeiger_queue_failed{queue="game-forfeit"}) > 0
+            or
+            max(jeiger_queue_oldest_waiting_age_seconds{queue="game-forfeit"}) > 120
+          for: 5m
+          labels:
+            severity: page
+            service: api-worker
+          annotations:
+            summary: 'RPS forfeit resolution is failing or stalled'
+            description: >-
+              The game-forfeit queue has failed jobs or work older than two minutes. An
+              RPS cycle whose deadline passes with no client connected is resolved by
+              this queue and by nothing else, so matches are hanging — and a hanging
+              match blocks the Date Event confirmation it decides.
+              `rps.outage_grace_minutes` is the fallback of last resort; check the
+              worker before it elapses.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigergametimerjobsfailing
+
+        # -------------------------------------------------------------------
+        - alert: JeigerQueueExporterAbsent
+          # The same argument as `JeigerApiNoTelemetry`: every alert above is inert
+          # if the series is missing, and a missing series looks like a healthy
+          # platform. `api-worker` is the only process that reports queue depth
+          # (`queue-metrics.module.ts`), so this fires when that deployable is gone
+          # — which is also when nothing is draining any queue.
+          expr: absent(jeiger_queue_waiting)
+          for: 15m
+          labels:
+            severity: ticket
+            service: api-worker
+          annotations:
+            summary: 'No BullMQ queue metrics for 15 minutes — the queue alerts cannot fire'
+            description: >-
+              `jeiger_queue_waiting` has been absent for fifteen minutes. api-worker is
+              the only deployable that reports it, so either that Deployment is down —
+              in which case no background work is happening at all — or its OTLP export
+              has stopped. Every queue alert above is inert until this resolves.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerqueueexporterabsent
+
+    # -----------------------------------------------------------------------
+    - name: jeiger-notifications
+      interval: 30s
+      rules:
+        - alert: JeigerNotificationDeliveryFailing
+          # PDD §17's Queues row pairs queue depth with "notification delivery
+          # success by provider", and this is the alert over it. `NOT-1`'s whole
+          # design is that a failure is recorded rather than thrown
+          # (`notification_log`), which means a provider that has stopped working
+          # produces no errors anywhere — only a falling success rate.
+          #
+          # A RATIO, not a count: a burst of a thousand notifications with ten
+          # failures is fine, and ten failures out of ten is an outage. 20% over
+          # fifteen minutes distinguishes them.
+          #
+          # `provider` is in the label set, so the notification names the provider
+          # — which is what makes "fail over to the secondary" an actionable next
+          # step rather than a guess.
+          expr: |
+            (
+              sum by (channel, provider) (rate(jeiger_notification_deliveries_total{outcome!="sent"}[15m]))
+              /
+              sum by (channel, provider) (rate(jeiger_notification_deliveries_total[15m]))
+            ) > 0.2
+          for: 15m
+          labels:
+            severity: ticket
+            service: notification-worker
+          annotations:
+            summary: '{{ $labels.provider }} is failing {{ $value | humanizePercentage }} of {{ $labels.channel }} deliveries'
+            description: >-
+              More than a fifth of deliveries through {{ $labels.provider }} on the
+              {{ $labels.channel }} channel have not reached `sent` for fifteen minutes.
+              Every refusal is a `notification_log` row with a reason, so start there:
+              a credential, a suppression sweep, or a provider outage. The provider order
+              is the `notification.email_provider_order` config row.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigernotificationdeliveryfailing
+
+    # -----------------------------------------------------------------------
+    - name: jeiger-log-pipeline
+      interval: 30s
+      rules:
+        - alert: JeigerLogShippingStopped
+          # Not in PDD §17's list, and it earns its place for the reason the two
+          # `absent()` alerts above do: when log collection stops, Grafana shows an
+          # empty Logs panel and an empty Logs panel reads as a quiet platform. The
+          # failure is invisible precisely when somebody is looking for a log line
+          # and cannot find one.
+          #
+          # Alloy's own `loki_write_sent_entries_total` — from the ServiceMonitor in
+          # `values/alloy.values.yaml`.
+          expr: |
+            absent(loki_write_sent_entries_total)
+            or
+            sum(rate(loki_write_sent_entries_total[15m])) == 0
+          for: 15m
+          labels:
+            severity: ticket
+            service: alloy
+          annotations:
+            summary: 'No log lines have reached Loki for 15 minutes'
+            description: >-
+              Alloy has shipped nothing to Loki for fifteen minutes. Since it reads
+              container logs through the Kubernetes API rather than a hostPath
+              (ADR-047 §3), the usual causes are its ServiceAccount losing `pods/log`
+              or the API server refusing the watch. Until this resolves, Grafana's log
+              panels are empty for reasons that have nothing to do with the platform.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerlogshippingstopped

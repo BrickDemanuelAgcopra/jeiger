@@ -1,0 +1,128 @@
+# Tempo — where PDD §17's traces go, and where its last sentence is answered:
+#
+#   > Traces propagate `eventId`, `gameId`, `userId` (hashed) as span attributes
+#   > for end-to-end debugging of invitation → game → settlement.
+#
+# The point of a trace backend here is not the flame graph. It is that
+# `{ .jeiger.event_id = "…" }` returns every span from five processes over three
+# days, which is TraceQL over the attribute index — so the storage has to be a
+# real Tempo with real blocks, not a Jaeger all-in-one keeping spans in memory
+# (which is what `infra/local` runs, deliberately, and could not answer that).
+#
+# Installed by 01-install.sh from **grafana-community**, not `grafana`: the chart in
+# the Grafana repository carries `deprecated: true` and moved house in January 2026.
+# versions.env has the notice, and the single-binary-versus-distributed argument.
+
+replicas: 1
+
+tempo:
+  retention: 72h
+
+  # `receivers` IS DELIBERATELY NOT SET, and that is worth a paragraph because the
+  # obvious edit does not work.
+  #
+  # A trace arrives here by OTLP from the collector and by nothing else. The chart
+  # also configures Jaeger's four protocols, so Tempo listens on 14250, 14268, 6831
+  # and 6832 that nothing in this platform speaks. Removing them is the natural
+  # thing to want, and the two ways to try both fail:
+  #
+  #   · listing only `otlp` leaves the Jaeger block in place, because Helm MERGES
+  #     maps rather than replacing them;
+  #   · `jaeger: null` deletes the key and then breaks the chart, whose Service
+  #     template dereferences it unconditionally —
+  #     `_ports.tpl: executing "tempo.udp" at
+  #     <.Values.tempo.receivers.jaeger.protocols.thrift_compact>: nil pointer`.
+  #
+  # So the chart's defaults stand, which are exactly the OTLP endpoints wanted
+  # (0.0.0.0:4317 and :4318) plus Jaeger's. The four extra ports are reachable only
+  # from inside `observability` — the namespace is default-deny and
+  # `allow-otlp-from-apps` opens 4317/4318 on the COLLECTOR, not on Tempo — so the
+  # exposure is one namespace wide. Not worth forking a chart over; recorded so the
+  # next person does not spend the same hour on it.
+  #
+  # (Chart 1.24.4 additionally defaulted OpenCensus and Zipkin on. 3.0.0 dropped
+  # both, which is two fewer than before.)
+
+  # The metrics generator turns spans into RED metrics and needs a Prometheus
+  # remote-write endpoint, which this Prometheus deliberately does not expose
+  # (`enableRemoteWriteReceiver: false`). Span metrics would also be a SECOND
+  # answer to "what is the API's error rate", and PDD §17's answer is the HTTP
+  # instrumentation's own histogram. One source per question.
+  metricsGenerator:
+    enabled: false
+
+  reportingEnabled: false
+
+  storage:
+    trace:
+      # Local disk, with a PVC under it. Not the in-cluster MinIO: a trace store
+      # sharing the object store that holds the PostgreSQL backups means a burst
+      # of traces can fill the bucket a restore depends on. PRD §12 records that
+      # neither is off-site yet.
+      backend: local
+      local:
+        path: /var/tempo/traces
+      wal:
+        path: /var/tempo/wal
+
+  server:
+    http_listen_port: 3200
+
+  # The container's half of `restricted`. The chart's default is `{}`.
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    # NOT read-only: Tempo writes its WAL and its blocks. Both are on the PVC
+    # below, but the process also writes /tmp, and the chart has no arrangement
+    # that separates them.
+    readOnlyRootFilesystem: false
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+
+# The chart's pod securityContext is already non-root (uid 10001); PSS requires
+# the seccomp profile to be set explicitly.
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+persistence:
+  enabled: true
+  storageClassName: jeiger-data
+  accessModes: [ReadWriteOnce]
+  size: 10Gi
+  # A deleted StatefulSet must not take the traces with it. Same reasoning as
+  # `reclaimPolicy: Retain` on the `jeiger-data` StorageClass (ADR-044).
+  enableStatefulSetAutoDeletePVC: false
+
+# Tempo's own metrics, into the same Prometheus. `jeiger.app/observability` is
+# what this Prometheus selects on — without the label the ServiceMonitor is
+# created, accepted and never scraped, which is the failure with no error message.
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    jeiger.app/observability: 'true'
+
+# The chart can write its own NetworkPolicy. Left off: every policy on this
+# cluster lives in `infra/k8s/bootstrap/manifests/20-network-policies.yaml`, where
+# a reviewer can see the whole reachability graph in one file. A chart-authored
+# policy in a namespace that already has a default-deny is a second, invisible
+# opinion about the same question.
+networkPolicy:
+  enabled: false
+
+# `tempo-query` is the Jaeger-UI-compatible frontend. Grafana queries Tempo
+# directly through the datasource, so this would be a second UI with no
+# authentication in front of it.
+tempoQuery:
+  enabled: false

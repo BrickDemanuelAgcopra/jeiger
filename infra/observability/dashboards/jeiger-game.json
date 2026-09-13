@@ -1,0 +1,103 @@
+{
+  "uid": "jeiger-game",
+  "title": "JEIGER / Game (RPS)",
+  "description": "PDD §17 Game row: active rooms, reconnects, forfeits, cycle resolution latency, outage fallbacks. The Colyseus server that produces four of those five is a placeholder until P59, so this dashboard ships with the one signal that IS live — the forfeit queue, which is what resolves a cycle when no client is connected — and a note naming the prompt that fills in the rest.",
+  "tags": ["jeiger", "pdd-17", "game", "placeholder"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "1m",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Live today",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Forfeit resolution queue",
+      "description": "PDD §9.2: cycle deadlines live in PostgreSQL and Redis, and \"a BullMQ delayed job resolves forfeits with no client connected — the room is a view, not truth\". So this queue is the authoritative half of the game and it already exists, which is why it is the one panel here with data.\n\nA `game-forfeit` job that does not run is an RPS match that never resolves, and PRD §8 requires that game degradation \"must never block event confirmation\" — a stuck forfeit queue is exactly that block. `JeigerGameTimerJobsFailing` pages on it.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(jeiger_queue_waiting{queue=\"game-forfeit\"})",
+          "legendFormat": "waiting"
+        },
+        {
+          "refId": "B",
+          "expr": "max(jeiger_queue_delayed{queue=\"game-forfeit\"})",
+          "legendFormat": "delayed (cycle deadlines pending)"
+        },
+        {
+          "refId": "C",
+          "expr": "max(jeiger_queue_failed{queue=\"game-forfeit\"})",
+          "legendFormat": "failed"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 15, "lineWidth": 2 } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "failed" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Forfeit job age",
+      "description": "How long the next due forfeit has been overdue. `delayed` above being large is normal — those are cycle deadlines that have not arrived yet — so this is the panel that distinguishes \"deadlines scheduled\" from \"deadlines missed\". The alert threshold is two minutes, tighter than the platform-wide five, because an unresolved cycle holds up a date.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(jeiger_queue_oldest_waiting_age_seconds{queue=\"game-forfeit\"})",
+          "legendFormat": "oldest overdue"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "fillOpacity": 10, "lineWidth": 2, "thresholdsStyle": { "mode": "dashed" } },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 120 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "row",
+      "title": "Filled by P58 and P59",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "text",
+      "title": "Active rooms, reconnects, cycle latency, outage fallbacks",
+      "description": "A deliberate placeholder.",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 10 },
+      "options": {
+        "mode": "markdown",
+        "content": "### Not yet instrumented, and deliberately empty\n\n`apps/game/src/main.ts` is a placeholder that starts, says what it is, and idles. Its own header explains why it does not guess: *\"Colyseus, its transport and the room JWT verification are P59's to choose; guessing at them here would put a design in the repository that no document sanctions.\"* The same reasoning applies to its metrics.\n\n| PDD §17 signal | Arrives with |\n|---|---|\n| Active rooms | **P59 · TASK-059** — `RpsRoom`, `maxClients = 2`, keyed by `gameId` |\n| Reconnects | **P59** — `allowReconnection(client, 300s)` |\n| Forfeits | **P58 · TASK-058** — the state machine; the *queue* is live above |\n| Cycle resolution latency | **P58** — `rps_cycles` deadlines |\n| Outage fallbacks | **P58** — the `FIFTY_FIFTY` path past `rps.outage_grace_minutes` |\n\n#### What P40 left ready, so P59 does not have to design this again\n\n**The trace attributes.** `apps/api/src/telemetry/span-attributes.ts` exports `setTraceGameId`, and `jeiger.game_id` is already searchable in Tempo — `{ .jeiger.game_id = \"…\" }` works today, it just returns nothing because nothing calls it. P58/P59 calling it is the whole of PDD §17's \"end-to-end debugging of invitation → game → settlement\" for the middle term.\n\n**The metric registry.** A new instrument goes in `apps/api/src/telemetry/metrics.constants.ts` (or the equivalent for `apps/game`), and `test/infra/observability.test.ts` then fails if a panel here names a metric the code does not emit. That is what stops this dashboard from quietly drawing nothing after P59 renames something.\n\n**The collector endpoint.** `apps/game`'s Helm deployable already carries `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME`, so a Colyseus process that adds `--import ./dist/telemetry/otel.js` is traced and measured with no infrastructure change at all."
+      }
+    }
+  ]
+}

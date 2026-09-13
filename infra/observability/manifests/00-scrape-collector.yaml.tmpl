@@ -1,0 +1,86 @@
+# The bridge: Prometheus scraping the collector's `prometheus` exporter.
+#
+# This is the single most important object in the directory. Everything
+# `apps/api` records through `@opentelemetry/api`'s meter — every panel on the
+# API, Queues, Commerce and Notification dashboards — arrives in Prometheus
+# through this one scrape. Without it the application is fully instrumented and
+# completely invisible.
+#
+# It is a hand-written ServiceMonitor rather than a second endpoint on the
+# collector chart's own (`values/otel-collector.values.yaml` says so) because the
+# two endpoints need opposite treatment, and that chart's `metricRelabelings`
+# apply to every endpoint at once.
+#
+# ## The relabelling is the whole point
+#
+# The Prometheus Operator stamps `pod`, `container`, `endpoint`, `service` and
+# `job` onto everything it scrapes, describing the TARGET. On :8888 — the
+# collector's own health — that is correct and useful. On :8889 the target is the
+# collector and the *subject* is `api-core`, so those labels would say that every
+# JEIGER metric came from a pod called `otel-collector-…`. A dashboard grouping by
+# `pod` would then show one series where there are three replicas, and an
+# operator chasing a slow module would be led to the wrong pod.
+#
+# What identifies the real subject is already on the series, promoted from OTel
+# resource attributes by `resource_to_telemetry_conversion`:
+#
+#   service_name                 api-core | api-worker | notification-worker | …
+#   service_instance_id          the pod, from OTEL_RESOURCE_ATTRIBUTES
+#   deployment_environment_name  production | development
+#   k8s_namespace_name           prod | staging
+#   host_name                    the node
+#
+# So the target-derived pod labels are dropped here, and `honorLabels: true`
+# ensures that if the exporter ever emits a label whose name collides with one
+# Prometheus would add, the exporter's value wins — because the exporter's value
+# is the one describing the application.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: otel-collector-bridge
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    # What ties this to JEIGER's Prometheus. `serviceMonitorSelector` matches on
+    # it, and `serviceMonitorSelectorNilUsesHelmValues: false` is what makes the
+    # selector be used as written — without that flag the operator narrows it to
+    # `release: kube-prometheus-stack` and this object is accepted and silently
+    # never scraped.
+    jeiger.app/observability: 'true'
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/component: metrics-bridge
+spec:
+  namespaceSelector:
+    matchNames: [${OBS_NAMESPACE}]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+      app.kubernetes.io/instance: otel-collector
+  endpoints:
+    - port: prometheus
+      # 30s, matching `prometheusSpec.scrapeInterval`. Faster would not help: the
+      # SDK pushes every 30s (`METRIC_EXPORT_INTERVAL_MS` in
+      # `apps/api/src/telemetry/otel.ts`), so a 15s scrape would return the same
+      # values twice and halve nothing but the storage.
+      interval: 30s
+      scrapeTimeout: 20s
+      honorLabels: true
+      # `honorTimestamps: false` — take the scrape time, not the timestamp the
+      # exporter carries. The OTel SDK's timestamps are when the *application*
+      # recorded a value, up to 30s before this scrape; with `true`, two
+      # consecutive scrapes of an idle service produce samples at the same
+      # timestamp and Prometheus rejects the second as a duplicate.
+      honorTimestamps: false
+      metricRelabelings:
+        # The three labels that name a *workload*, which on this endpoint is the
+        # wrong workload. See the header.
+        #
+        # `instance` and `job` are deliberately KEPT. They look equally
+        # misleading and they are load-bearing: `instance` is how Prometheus
+        # distinguishes one target's samples from another's, so dropping it would
+        # make two collector replicas write the same series and every scrape
+        # would be rejected as a duplicate. The collector runs one replica today,
+        # which is exactly why this is worth getting right now rather than
+        # discovering it during a scale-up.
+        - action: labeldrop
+          regex: (pod|container|endpoint)

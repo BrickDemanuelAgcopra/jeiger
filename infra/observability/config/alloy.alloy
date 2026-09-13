@@ -1,0 +1,182 @@
+// Grafana Alloy's pipeline: container logs -> Loki (PDD §17, P40 · TASK-040).
+//
+// ## Why this is a file and not a Helm value
+//
+// The chart renders `alloy.configMap.content` through Helm's `tpl`, so anything
+// in `{{ … }}` is interpreted as a Helm template. The `stage.template` below is a
+// *Go* template — it has to be, to turn pino's numeric log level into a word —
+// and Helm fails to parse it:
+//
+//   error calling tpl: ... unexpected "\" in operand
+//
+// Escaping it into submission would leave a config nobody can read. So
+// `01-install.sh` creates the ConfigMap from this file with `--from-file`, the
+// chart is told `configMap.create: false`, and the config never passes through a
+// templating engine. It is also then a file an editor can highlight and
+// `alloy fmt` can check.
+//
+// The ConfigMap is `alloy-jeiger`, key `config.alloy` (the chart's default key).
+
+// ---------------------------------------------------------------------------
+// What to collect
+// ---------------------------------------------------------------------------
+// Every pod in the cluster is discovered and then filtered down, rather than
+// discovered per namespace: `role = "pod"` is one watch on the API server
+// whatever the filter, and a namespace added later needs one regex edit instead
+// of a new component.
+discovery.kubernetes "pods" {
+  role = "pod"
+}
+
+discovery.relabel "jeiger" {
+  targets = discovery.kubernetes.pods.targets
+
+  // The namespaces whose logs are worth keeping. `kube-system` is deliberately
+  // absent: k3s's own components are noisy, their logs are on the node for an
+  // operator who needs them, and shipping them would be the largest single
+  // contributor to a filesystem-backed Loki.
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    regex         = "prod|staging|prod-data|staging-data|observability"
+    action        = "keep"
+  }
+
+  // A pod that has not started has no log to read, and a completed Job's
+  // container is already gone — both produce a stream of errors from
+  // `loki.source.kubernetes` rather than any logs.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_phase"]
+    regex         = "Pending|Succeeded|Failed"
+    action        = "drop"
+  }
+
+  // ---- The label set, which is the one thing to get right -----------------
+  // Loki indexes by label combination: every distinct set is a stream, and a
+  // label with many values is what makes a Loki install slow and expensive. So
+  // the labels are the dimensions somebody actually filters by, and nothing
+  // else. A `trace_id` label would be one stream per request; it is structured
+  // metadata instead, further down.
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+
+  // `pod` is a label rather than structured metadata, and that is a considered
+  // trade. It churns — a new name on every deploy — so it creates streams that
+  // go idle. But "which replica wrote this" is the first question of half the
+  // investigations that reach a log, and at this fleet size the stream count is
+  // in the hundreds. Revisit if it reaches thousands.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+
+  // The deployable name, from the label `infra/helm/jeiger` puts on every pod.
+  // This is what the dashboards filter on, because it is stable across deploys
+  // in a way `pod` is not.
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    target_label  = "app"
+  }
+
+  // `prod` or `staging`, derived from the namespace so that `prod` and
+  // `prod-data` are one environment. One Loki serves both (ADR-047 §1) and this
+  // is how a query separates them.
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    regex         = "(prod|staging)(?:-data|-restore)?"
+    target_label  = "env"
+    replacement   = "$1"
+  }
+}
+
+// Reads through the Kubernetes API, not a hostPath tail of /var/log/pods — which
+// is what lets this run as an ordinary `restricted` pod. See
+// `values/alloy.values.yaml` and ADR-047 §3.
+loki.source.kubernetes "jeiger" {
+  targets    = discovery.relabel.jeiger.output
+  forward_to = [loki.process.jeiger.receiver]
+}
+
+// ---------------------------------------------------------------------------
+// What to do with a line
+// ---------------------------------------------------------------------------
+loki.process "jeiger" {
+  // pino writes one JSON object per line (`logging.module.ts`). Three fields are
+  // pulled out and exactly one of them becomes a label.
+  //
+  // A line that is NOT JSON — a Next.js startup banner, a Java stack trace from
+  // the JMX sidecar — simply yields no extractions and passes through with its
+  // discovered labels. Nothing is dropped for failing to parse.
+  stage.json {
+    expressions = {
+      level_number = "level",
+      log_time     = "time",
+      trace_id     = "trace_id",
+    }
+  }
+
+  // pino's `level` is a NUMBER — 30 for info, 50 for error — so a naive
+  // `stage.labels` would produce `level="30"` and every dashboard and every
+  // ad-hoc query would have to know pino's numbering. Mapped here, in the
+  // shipper, because that is where a format concern belongs: changing the
+  // application's log format to suit a dashboard would be the tail wagging the
+  // dog, and `pino-pretty` in development expects the numbers.
+  //
+  // `printf "%v"` rather than a direct `eq`: the JSON stage yields a number, and
+  // comparing a float64 to a string is silently false — which would file every
+  // line under `unknown` and look like a broken pipeline.
+  stage.template {
+    source   = "level"
+    template = "{{ $n := printf \"%v\" .level_number }}{{ if eq $n \"10\" }}trace{{ else if eq $n \"20\" }}debug{{ else if eq $n \"30\" }}info{{ else if eq $n \"40\" }}warn{{ else if eq $n \"50\" }}error{{ else if eq $n \"60\" }}fatal{{ else }}unknown{{ end }}"
+  }
+
+  // Seven values, closed set. This is the label every "show me the errors" query
+  // starts with.
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  // pino's `time` is epoch milliseconds. Without this the entry is timestamped
+  // when Alloy read it, which during a backlog or a restart is minutes after the
+  // event — and a log line whose timestamp is the shipper's cannot be lined up
+  // with a span.
+  stage.timestamp {
+    source = "log_time"
+    format = "UnixMs"
+    // A malformed or absent timestamp must not drop the line: keeping it with a
+    // nudged time is recoverable, losing it is not.
+    action_on_failure = "fudge"
+  }
+
+  // `trace_id` as structured metadata, not a label: it is per-request, so a
+  // label would be one stream per request. As metadata it is still filterable,
+  // and it is what Grafana's `derivedFields` reads to turn a log line into a
+  // link to its trace in Tempo.
+  stage.structured_metadata {
+    values = {
+      trace_id = "",
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki.observability.svc.cluster.local:3100/loki/api/v1/push"
+  }
+
+  // A burst of 5xx produces the most log lines and is exactly when they must not
+  // be lost, so the write path buffers to disk. The directory is under
+  // `alloy.storagePath`, which is the emptyDir the read cursor also lives in.
+  wal {
+    enabled = true
+  }
+}

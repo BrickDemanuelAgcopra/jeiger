@@ -1,0 +1,329 @@
+{
+  "uid": "jeiger-api",
+  "title": "JEIGER / API",
+  "description": "PDD §17 API row: p50/p95 latency, error rate, RPS per module, entitlement deny reasons. The two stat panels at the top are the PRD §8 objective (99.9%) and what is left of its error budget; everything below explains a number that is moving.",
+  "tags": ["jeiger", "pdd-17", "slo"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "label": "Environment",
+        "description": "The application namespace. One Prometheus serves both (ADR-047 §1), and k8s_namespace_name is what separates them — NOT deployment_environment_name, which is NODE_ENV and reads `production` in both.",
+        "type": "custom",
+        "query": "staging,prod",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "prod|staging",
+        "current": { "text": "All", "value": "$__all" },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Objective",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Availability, trailing 30 days",
+      "description": "PRD §8: \"99.9% for consumer and business APIs\". The SLI is the fraction of api-core responses that were not 5xx, from http_server_request_duration_seconds_count — the HTTP-layer histogram, which sees guard rejections and the terminal 404 that JEIGER's own counter does not. Health probes are excluded at the source.",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - (\n  sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\",http_response_status_code=~\"5..\"}[30d]))\n  /\n  sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[30d]))\n)",
+          "legendFormat": "availability",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "min": 0.99,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.999 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" }
+    },
+    {
+      "type": "stat",
+      "title": "Error budget remaining",
+      "description": "How much of the 0.1% monthly allowance is left. Below zero means the objective is already missed for this window; at 100% nothing has failed. This is the number a release decision should be made against.",
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - (\n  (\n    sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\",http_response_status_code=~\"5..\"}[30d]))\n    /\n    sum(increase(http_server_request_duration_seconds_count{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[30d]))\n  ) / 0.001\n)",
+          "legendFormat": "budget left",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 0.25 },
+              { "color": "green", "value": 0.5 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" }
+    },
+    {
+      "type": "timeseries",
+      "title": "Error-budget burn rate",
+      "description": "Multiples of the sustainable rate. 1 spends the whole month's budget over the month; the alert thresholds are 14.4 (page), 6 (page), 3 (ticket) and 1 (ticket) — see alerts/api-slo.rules.yaml. Recorded series, so the panel and the alerts cannot disagree about the SLI.",
+      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "jeiger:api_error_ratio:rate1h{k8s_namespace_name=~\"$env\"} / 0.001",
+          "legendFormat": "{{k8s_namespace_name}} 1h"
+        },
+        {
+          "refId": "B",
+          "expr": "jeiger:api_error_ratio:rate6h{k8s_namespace_name=~\"$env\"} / 0.001",
+          "legendFormat": "{{k8s_namespace_name}} 6h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 5, "thresholdsStyle": { "mode": "dashed" } },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 6 },
+              { "color": "red", "value": 14.4 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "row",
+      "title": "Latency and errors",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Latency p50 / p95",
+      "description": "PDD §17. From the OTel HTTP instrumentation's own histogram, whose bucket boundaries are the semantic-convention defaults (5ms…10s). A p95 that sits exactly on a bucket edge is an artefact of those boundaries, not a coincidence.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le, k8s_namespace_name) (rate(http_server_request_duration_seconds_bucket{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[$__rate_interval])))",
+          "legendFormat": "{{k8s_namespace_name}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, k8s_namespace_name) (rate(http_server_request_duration_seconds_bucket{service_name=\"jeiger-api-core\",k8s_namespace_name=~\"$env\"}[$__rate_interval])))",
+          "legendFormat": "{{k8s_namespace_name}} p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "custom": { "fillOpacity": 0, "lineWidth": 2 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Responses by status class",
+      "description": "Stacked, so the total is the request rate and the coloured band is what failed. A 4xx band that grows without a 5xx band is usually a client or a guard, not an outage — the entitlement panel below often explains it.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status_class) (rate(jeiger_http_server_requests_total{k8s_namespace_name=~\"$env\"}[$__rate_interval]))",
+          "legendFormat": "{{status_class}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": { "fillOpacity": 60, "stacking": { "mode": "normal" }, "lineWidth": 0 }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "5xx" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "4xx" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "2xx" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "row",
+      "title": "Per module",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests per second, by module",
+      "description": "PDD §17's \"RPS per module\". `module` is the PDD §4 module that owns the controller, read from Nest's own container at boot — not derived from the path, because /api/v1/me/can belongs to `entitlement` and /api/v1/me/profile to `profile` and no regex over the URL knows that. A rising `unknown` means the resolution in http-metrics.ts has stopped working.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (module) (rate(jeiger_http_server_requests_total{k8s_namespace_name=~\"$env\"}[$__rate_interval]))",
+          "legendFormat": "{{module}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": { "fillOpacity": 40, "stacking": { "mode": "normal" }, "lineWidth": 0 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean", "max"] }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failing modules (5xx per second)",
+      "description": "The same counter filtered to 5xx. This is the panel that turns \"the API is erroring\" into a module name, which is the first useful sentence of an incident. Empty is the expected state.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (module) (rate(jeiger_http_server_requests_total{k8s_namespace_name=~\"$env\",status_class=\"5xx\"}[$__rate_interval])) > 0",
+          "legendFormat": "{{module}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "fillOpacity": 30, "lineWidth": 2 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["max"] } }
+    },
+    {
+      "type": "row",
+      "title": "Entitlement (PDD §6)",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 24 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Denials by reason",
+      "description": "PDD §17's \"entitlement deny reasons\". The six values are closed by PDD §6 and ordered: flag, geo, mode, plan, role, quota. A steady floor of `plan` is the upgrade funnel working. A spike in `flag` after a deploy is a rollout that went backwards. Everything BUT `plan` rising together is the pipeline failing closed because a store is unreachable — which returns 200 to every caller, so no error-rate panel will show it.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 25 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (rate(jeiger_entitlement_decisions_total{decision=\"deny\",k8s_namespace_name=~\"$env\"}[$__rate_interval]))",
+          "legendFormat": "{{reason}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 50, "stacking": { "mode": "normal" }, "lineWidth": 0 }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean"] } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Most-denied feature keys",
+      "description": "Which capability people are being refused, regardless of why. Useful in the other direction from the panel beside it: a key at the top of this list with `plan` as its reason is a product signal about pricing, not an operational one.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 25 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, sum by (feature_key) (rate(jeiger_entitlement_decisions_total{decision=\"deny\",k8s_namespace_name=~\"$env\"}[$__rate_interval])))",
+          "legendFormat": "{{feature_key}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 20, "lineWidth": 1 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean"] } }
+    },
+    {
+      "type": "row",
+      "title": "Logs",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 33 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "logs",
+      "title": "api-core errors",
+      "description": "pino's own lines, shipped by Alloy. `level` is a word here rather than pino's number because the mapping happens in the shipper (config/alloy.alloy). Each line carries trace_id as structured metadata, and Grafana's derived field turns it into a link to the trace in Tempo — which is the other half of PDD §17's end-to-end debugging.",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 34 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{namespace=~\"$env\", app=\"api-core\", level=~\"error|fatal\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

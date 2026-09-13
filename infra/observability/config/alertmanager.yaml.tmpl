@@ -1,0 +1,229 @@
+# Alertmanager routing — "Alertmanager → email/Slack" (PDD §17, P40).
+#
+# Rendered by `01-install.sh` into the Secret `alertmanager-jeiger`, which
+# `alertmanager.alertmanagerSpec.configSecret` points at. The operator then uses
+# this verbatim instead of rendering anything from the chart's values, so there is
+# exactly one place routing is defined.
+#
+# ## No credential is in this file, and none is in this repository
+#
+# The SMTP password and the Slack webhook URL are read from FILES, mounted from
+# the Secret `alertmanager-credentials` (`alertmanagerSpec.secrets`). That Secret
+# is sealed per `infra/k8s/bootstrap/docs/SEALED-SECRETS.md`; `docs/ALERTS.md` is
+# the procedure. A webhook URL is a credential — anyone holding it can post to the
+# channel — so it gets the same treatment as the database password.
+#
+# What IS substituted here is addressing: who to email, which channel, which
+# relay. Those are configuration, not secrets, and putting them in the Secret
+# alongside the routing keeps "where do alerts go" answerable by reading one
+# object.
+#
+# ## The shape of the routing, and why
+#
+# Two severities, and they mean different things to a human:
+#
+#   · `page`   — something is broken now and somebody has to look now. Email AND
+#                Slack, because an email survives a Slack outage and a Slack
+#                message is seen faster, and the one failure mode that matters is
+#                nobody noticing.
+#   · `ticket` — an error budget is being spent slowly, a disk will be full next
+#                week. Slack only. Emailing these is how a team learns to filter
+#                alert email into a folder nobody opens, and then the `page`
+#                emails go there too.
+#
+# `alerts/*.rules.yaml` sets `severity` on every rule and
+# `test/infra/observability.test.ts` asserts that every rule has one, so a rule
+# added later cannot fall through to a receiver nobody reads.
+
+global:
+  # How long a resolved alert waits before Alertmanager decides the firing has
+  # stopped. Longer than the longest rule's `for` plus one evaluation interval, so
+  # a flapping alert does not produce a resolve/fire pair every two minutes.
+  resolve_timeout: 10m
+
+  smtp_smarthost: '${ALERT_SMTP_SMARTHOST}'
+  smtp_from: '${ALERT_EMAIL_FROM}'
+  smtp_auth_username: '${ALERT_SMTP_USERNAME}'
+  # A file, not a value. See the header.
+  smtp_auth_password_file: /etc/alertmanager/secrets/alertmanager-credentials/smtp-password
+  smtp_require_tls: true
+
+  # Likewise. Alertmanager reads it at notification time, so rotating the webhook
+  # is a Secret update and a pod restart rather than a config change.
+  slack_api_url_file: /etc/alertmanager/secrets/alertmanager-credentials/slack-webhook-url
+
+# ---------------------------------------------------------------------------
+# Templates
+# ---------------------------------------------------------------------------
+# The operator mounts anything in `alertmanagerSpec.configMaps` under
+# /etc/alertmanager/configmaps/. Nothing is mounted today: the receivers below
+# format their own messages inline, which is easier to read than a template file
+# for the two shapes that exist. Stated so a reader does not go looking.
+
+# ---------------------------------------------------------------------------
+# Inhibition
+# ---------------------------------------------------------------------------
+# One rule, and it is the one that makes the burn-rate pair usable. The fast
+# burn-rate alert (14.4x over 1h) and the slow one (6x over 6h) both fire during a
+# real outage, because a 100% error rate burns at every rate at once. Without
+# this, one incident pages twice and the second page carries no information.
+inhibit_rules:
+  # The burn-rate ladder, and this is the rule that makes it usable. A 100% error
+  # rate burns the budget at every rate at once, so a real outage trips all four
+  # of `alerts/api-slo.rules.yaml`'s alerts within the hour. Each faster one
+  # silences the slower ones, so one incident produces one page.
+  #
+  # `equal: [slo, k8s_namespace_name]` — the slower alert is silenced only for the
+  # same objective in the same environment. Prod burning does not silence staging.
+  - source_matchers:
+      - 'alertname = JeigerApiErrorBudgetBurnFast'
+    target_matchers:
+      - 'alertname =~ "JeigerApiErrorBudgetBurn(Medium|Slow|VerySlow)"'
+    equal: ['slo', 'k8s_namespace_name']
+  - source_matchers:
+      - 'alertname = JeigerApiErrorBudgetBurnMedium'
+    target_matchers:
+      - 'alertname =~ "JeigerApiErrorBudgetBurn(Slow|VerySlow)"'
+    equal: ['slo', 'k8s_namespace_name']
+  - source_matchers:
+      - 'alertname = JeigerApiErrorBudgetBurnSlow'
+    target_matchers:
+      - 'alertname = JeigerApiErrorBudgetBurnVerySlow'
+    equal: ['slo', 'k8s_namespace_name']
+
+  # A volume that has crossed 15% free makes its own four-day prediction
+  # uninteresting: the ticket says "will be full in four days", the page says
+  # "is nearly full now", and only one of them needs reading.
+  - source_matchers:
+      - 'alertname = JeigerVolumeAlmostFull'
+    target_matchers:
+      - 'alertname = JeigerVolumeFillingUp'
+    equal: ['namespace', 'persistentvolumeclaim']
+
+  # kube-prometheus-stack's own `InfoInhibitor`, which exists to be used exactly
+  # like this: it fires alongside `info`-level alerts whose namespace already has
+  # a warning, so that the informational copy is suppressed. Included because the
+  # chart's default rules are kept (see `defaultRules` in the values) and they
+  # assume this rule exists.
+  - source_matchers:
+      - 'alertname = InfoInhibitor'
+    target_matchers:
+      - 'severity = info'
+    equal: ['namespace']
+
+# ---------------------------------------------------------------------------
+# Routing
+# ---------------------------------------------------------------------------
+route:
+  # A catch-all receiver at the root, so a rule with no matching child route
+  # still reaches somebody. The alternative — the root pointing at `null` — is how
+  # an alert family added later goes quietly nowhere.
+  receiver: jeiger-page
+
+  # Group by the alert and by what it is about, NOT by everything. Grouping too
+  # finely turns one incident into forty notifications; grouping too coarsely
+  # (`group_by: [...]` with nothing) batches unrelated problems into one message
+  # whose subject line describes only the first of them.
+  group_by: ['alertname', 'cluster', 'namespace', 'service']
+
+  # 30s before the first notification of a new group, so a rollout that trips
+  # three rules in the same second sends one message. 5m between updates to a
+  # group that is still firing. 4h before repeating an alert nobody has resolved
+  # or silenced — long enough not to be noise, short enough that a forgotten
+  # incident resurfaces within a working day.
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+  routes:
+    # `Watchdog` is kube-prometheus-stack's own always-firing alert. It exists so
+    # that a monitoring system which has stopped can be detected by its ABSENCE —
+    # a dead-man's switch. It must not page anybody, and it must not be dropped
+    # either, or there is nothing to watch for.
+    #
+    # Wiring it to an external dead-man's-switch service is P109's; until then it
+    # goes to a receiver that does nothing, and `02-verify.sh` asserts it is
+    # firing, which at least proves the rule pipeline is alive.
+    - receiver: jeiger-null
+      matchers:
+        - 'alertname = Watchdog'
+      continue: false
+
+    # `InfoInhibitor` is the other kube-prometheus-stack special: it exists only
+    # to be an inhibition source and notifying on it is meaningless.
+    - receiver: jeiger-null
+      matchers:
+        - 'alertname = InfoInhibitor'
+      continue: false
+
+    - receiver: jeiger-page
+      matchers:
+        - 'severity = page'
+      # `critical` is what the chart's own default rules use, and they are kept
+      # (see `defaultRules` in the values). A CrashLoopBackOff across a
+      # Deployment deserves the same treatment as a burn-rate alert.
+      continue: false
+
+    - receiver: jeiger-ticket
+      matchers:
+        - 'severity =~ "ticket|warning"'
+      continue: false
+
+    # Everything from the chart's rule set that is neither, which is `info`.
+    - receiver: jeiger-null
+      matchers:
+        - 'severity = info'
+
+receivers:
+  # -------------------------------------------------------------------------
+  - name: jeiger-page
+    email_configs:
+      - to: '${ALERT_EMAIL_TO}'
+        # `true` is the Alertmanager default and it is the wrong default for a
+        # page: without it a resolved alert sends nothing, and "is it over?" is
+        # the second question of every incident.
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.cluster }}/{{ .CommonLabels.namespace }})'
+        html: |
+          <h2>{{ .CommonLabels.alertname }} — {{ .Status | toUpper }}</h2>
+          <p><b>{{ .Alerts | len }}</b> alert(s) in this group.</p>
+          {{ range .Alerts }}
+          <hr>
+          <p><b>{{ .Annotations.summary }}</b></p>
+          <p>{{ .Annotations.description }}</p>
+          <p>Runbook: <a href="{{ .Annotations.runbook_url }}">{{ .Annotations.runbook_url }}</a></p>
+          <p>Started: {{ .StartsAt }}</p>
+          <pre>{{ range .Labels.SortedPairs }}{{ .Name }}={{ .Value }}
+          {{ end }}</pre>
+          {{ end }}
+    slack_configs:
+      - channel: '${ALERT_SLACK_CHANNEL}'
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        # The runbook link is in the message rather than left for somebody to
+        # look up. `test/infra/observability.test.ts` asserts every rule has a
+        # `runbook_url` annotation, so this is never empty.
+        text: |
+          {{ range .Alerts }}*{{ .Annotations.summary }}*
+          {{ .Annotations.description }}
+          Runbook: {{ .Annotations.runbook_url }}
+          {{ end }}
+
+  # -------------------------------------------------------------------------
+  - name: jeiger-ticket
+    slack_configs:
+      - channel: '${ALERT_SLACK_CHANNEL}'
+        send_resolved: true
+        title: '[{{ .Status }}] {{ .CommonLabels.alertname }}'
+        text: |
+          {{ range .Alerts }}{{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          Runbook: {{ .Annotations.runbook_url }}
+          {{ end }}
+
+  # -------------------------------------------------------------------------
+  # Deliberately empty. An Alertmanager receiver with no notifier configured
+  # accepts the alert and sends nothing, which is what `Watchdog`, `InfoInhibitor`
+  # and `info` want — visible in the Alertmanager UI, notifying nobody.
+  - name: jeiger-null

@@ -1,0 +1,312 @@
+# The OpenTelemetry collector — what every deployable has been exporting to since
+# P38, and what nothing was listening on until now.
+#
+# `infra/helm/jeiger/values.yaml:80` has said
+# `http://otel-collector.observability.svc.cluster.local:4318` since P38, with the
+# comment "P40 · TASK-040 deploys it; until then exports fail and are logged by
+# the SDK". `fullnameOverride` below is what makes that address correct rather
+# than making eight ConfigMaps and two committed Helm snapshots change.
+#
+# ## Why metrics come through here at all
+#
+# `apps/api` speaks OTLP and Prometheus scrapes. Something has to bridge them, and
+# the three candidates are: a `/metrics` route on the API (a second HTTP surface on
+# the pod that serves the platform, and one more thing to authorise), Prometheus's
+# remote-write receiver (a write endpoint open inside the cluster), or the
+# collector's `prometheus` exporter (a scrape target). The third is the one
+# `apps/api/src/telemetry/otel.ts` has always anticipated — "P40 adds the
+# Prometheus exporter behind the collector" — and it is also where sampling and
+# attribute redaction already live, so there is one place to change when the next
+# PII-shaped attribute appears.
+#
+# Installed by 01-install.sh.
+
+mode: deployment
+replicaCount: 1
+
+# The Service has to be named `otel-collector`; see above.
+fullnameOverride: otel-collector
+
+image:
+  # CONTRIB, not core. `prometheusexporter` — the entire bridge this pod exists to
+  # be — is a contrib component, and so is `transform`. A core image starts and
+  # then fails to load the config, which reads as a broken chart.
+  repository: otel/opentelemetry-collector-contrib
+
+# Nothing here needs to read the Kubernetes API. `k8sattributes` is the usual
+# reason to want it — it decorates telemetry with pod labels — and it is
+# deliberately not used: `infra/helm/jeiger`'s deployment template sets
+# `OTEL_RESOURCE_ATTRIBUTES` from a `fieldRef`, so the pod identifies itself and
+# the collector needs no cluster-wide `list pods`.
+clusterRole:
+  create: false
+
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  # The collector holds everything in memory and writes nothing. One of the three
+  # workloads in this namespace that can honour CLAUDE.md's "read-only FS where
+  # possible".
+  readOnlyRootFilesystem: true
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    # `memory_limiter` below is configured as a PERCENTAGE of this limit, so the
+    # two move together. A limit raised without raising the request is how a
+    # collector ends up `Burstable` and evicted under node pressure — which drops
+    # telemetry at exactly the moment it is wanted.
+    cpu: '1'
+    memory: 512Mi
+
+# ---------------------------------------------------------------------------
+# Ports
+# ---------------------------------------------------------------------------
+# The chart enables OTLP, three Jaeger protocols and Zipkin. Only OTLP is spoken
+# by anything JEIGER runs, and the rest are listening ports in a namespace the
+# application namespaces are allowed to reach.
+#
+# `metrics` (8888) is the collector's OWN telemetry and has to be enabled for the
+# ServiceMonitor to have something to scrape. `prometheus` (8889) is the new one:
+# the bridge, added through `ports` so the chart puts it on the Service and the
+# ServiceMonitor below can name it.
+ports:
+  otlp:
+    enabled: true
+  otlp-http:
+    enabled: true
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  metrics:
+    enabled: true
+  prometheus:
+    enabled: true
+    containerPort: 8889
+    servicePort: 8889
+    protocol: TCP
+
+# ---------------------------------------------------------------------------
+# The pipeline
+# ---------------------------------------------------------------------------
+config:
+  receivers:
+    # The chart's defaults keep the three protocols it enabled above; these two
+    # are restated so the file says what is listened on rather than leaving it to
+    # a reader to diff against the chart.
+    otlp:
+      protocols:
+        grpc:
+          endpoint: ${env:MY_POD_IP}:4317
+        http:
+          endpoint: ${env:MY_POD_IP}:4318
+    # The chart adds a `prometheus` receiver that scrapes the collector's own
+    # :8888. Removed from the metrics pipeline below instead of here — the chart
+    # merges `config` rather than replacing it, so a receiver cannot be deleted,
+    # only left unreferenced.
+
+  processors:
+    memory_limiter:
+      check_interval: 5s
+      limit_percentage: 80
+      spike_limit_percentage: 25
+    batch:
+      timeout: 5s
+      send_batch_size: 1024
+
+    # ---- PII: the backstop, not the design ------------------------------
+    # `apps/api` hashes a user id before it ever becomes a span attribute
+    # (`telemetry/span-attributes.ts`, whose `UserIdHash` branded type makes a raw
+    # id fail to type-check). This is the net under that: the same processor
+    # `infra/local/otel/collector.yaml` has carried since P04, so a developer's
+    # laptop and the cluster drop the same things.
+    #
+    # It is worth having twice over because the failure it catches is somebody
+    # ADDING an attribute — a library, a future prompt — rather than the code that
+    # exists being wrong.
+    attributes/redact:
+      actions:
+        - key: user.email
+          action: delete
+        - key: user.phone
+          action: delete
+        - key: enduser.id
+          action: delete
+        - key: http.request.header.authorization
+          action: delete
+        - key: http.request.header.cookie
+          action: delete
+        - key: http.request.header.x-api-key
+          action: delete
+        # `jeiger.user_id` does not exist and must never start existing: the
+        # attribute is `jeiger.user_hash`. Deleting a key nothing sets is free,
+        # and it means the day somebody adds the raw one it is dropped here.
+        - key: jeiger.user_id
+          action: delete
+
+    # NOTE: there is no `resource` processor here, and there deliberately is not.
+    # Pruning resource attributes so they do not become Prometheus labels is the
+    # `prometheus` exporter's own job now — see `resource_constant_labels` below.
+    # Doing it with a processor would also strip those attributes from SPANS,
+    # where `process.runtime.version` and `host.arch` are occasionally the answer
+    # to "why is only this pod slow".
+
+  exporters:
+    # ---- Traces ----------------------------------------------------------
+    # `otlp_grpc`, not `otlp`. The collector renamed the exporter; this chart
+    # still auto-rewrites the old name and prints a deprecation warning saying
+    # the rewrite "will be removed in a future release"
+    # (`_helpers.tpl: deprecatedComponentRenames`). Writing the current name means
+    # the next chart bump is a version number rather than a broken render.
+    otlp_grpc/tempo:
+      endpoint: tempo.observability.svc.cluster.local:4317
+      tls:
+        # In-cluster, east-west, inside a default-deny namespace whose only
+        # ingress is the two application namespaces. Nothing in this hop leaves
+        # the node network. TLS here would mean cert-manager issuing for a
+        # Service name and a CA bundle to rotate, for a path a NetworkPolicy
+        # already confines. PDD §15's "encrypted PII at rest" is about the
+        # stores, and a trace carries no PII by construction (see the redaction
+        # processor above).
+        insecure: true
+      sending_queue:
+        # A Tempo restart — a `helm upgrade` of it, for instance — must not throw
+        # away the spans in flight. The queue is what turns a thirty-second
+        # unavailability into a delay instead of a gap.
+        enabled: true
+        queue_size: 2000
+      retry_on_failure:
+        enabled: true
+        max_elapsed_time: 300s
+
+    # ---- Metrics ---------------------------------------------------------
+    # The bridge. Everything the application records through
+    # `@opentelemetry/api`'s meter appears here in Prometheus's text format, and
+    # `manifests/00-scrape-collector.yaml.tmpl` is what makes Prometheus read it.
+    # Declared so the logs pipeline can reference it; see that pipeline's note.
+    nop: {}
+
+    prometheus:
+      endpoint: 0.0.0.0:8889
+      # ---- Which resource attributes become Prometheus labels -----------
+      # An ALLOW-LIST, and it is load-bearing. Every resource attribute the SDK
+      # sets is a candidate label, and the default set includes
+      # `process.command_args` - the full argv, as a label, on every series this
+      # platform produces - and `telemetry.sdk.version`, which changes the label
+      # set on an SDK bump and so silently breaks every recorded query.
+      #
+      # Measured rather than assumed: pushing one OTLP metric through this
+      # exporter with the allow-list absent produces
+      # `process_command_args="node dist/main.js"` on the series. With the five
+      # below it does not, and the full resource is still available on
+      # `target_info`, which is where it belongs.
+      #
+      # `resource_constant_labels`, NOT `resource_to_telemetry_conversion`: the
+      # latter is deprecated in 0.160 and says so at boot -
+      # "resource_to_telemetry_conversion is deprecated; use
+      # resource_constant_labels instead".
+      #
+      # What each one buys:
+      #   service.name                 which deployable. Also becomes `job`.
+      #   service.instance.id          which pod. Also becomes `instance`, which
+      #                                is what lets `metric_expiration` retire a
+      #                                dead replica instead of reporting its last
+      #                                value for ever.
+      #   k8s.namespace.name           `prod` or `staging`. THE environment label:
+      #                                `deployment.environment.name` is NODE_ENV
+      #                                and reads `production` in both.
+      #   host.name                    the node, so "only the pods on node 3 are
+      #                                slow" is visible.
+      #   deployment.environment.name  kept anyway, because it separates a
+      #                                developer's `development` from a cluster.
+      resource_constant_labels:
+        included:
+          - service.name
+          - service.instance.id
+          - k8s.namespace.name
+          - host.name
+          - deployment.environment.name
+      # A pod that goes away stops being observed, but this exporter has no idea
+      # that happened: it would keep publishing the pod's last counter value for
+      # ever, so a dead replica's error count would sit on the dashboard
+      # indefinitely and the SLO's denominator would never fall. Five minutes is
+      # ten scrape intervals — long enough to survive a restart, short enough that
+      # a scaled-down replica disappears within a graph's width.
+      metric_expiration: 5m
+      # OTel's `_total` and unit suffixes, which is what
+      # `apps/api/src/telemetry/metrics.constants.ts`'s `prometheusName()`
+      # computes and what `test/infra/observability.test.ts` asserts the
+      # dashboards against. Left at the default `true` and said out loud: turning
+      # it off would rename every series the dashboards reference.
+      add_metric_suffixes: true
+
+  extensions:
+    health_check:
+      endpoint: ${env:MY_POD_IP}:13133
+
+  service:
+    extensions: [health_check]
+    pipelines:
+      traces:
+        receivers: [otlp]
+        # `attributes/redact` BEFORE `batch`: a batched span is a span already
+        # queued for export, and a processor after the batcher operates on
+        # whatever survived. Order in this list is execution order.
+        processors: [memory_limiter, attributes/redact, batch]
+        exporters: [otlp_grpc/tempo]
+      metrics:
+        # `prometheus` (the chart's self-scrape receiver) is deliberately NOT
+        # here: the collector's own metrics are scraped from :8888 by
+        # `serviceMonitor` below, and having it also feed its own pipeline would
+        # republish them on :8889 under a second set of labels.
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [prometheus]
+      logs:
+        # Receivers stay, because the SDK's log pipeline may be enabled later and
+        # a receiver that accepts and drops is better than one that refuses. The
+        # LOG path in production is pino → stdout → Alloy → Loki
+        # (`alloy.values.yaml`), which needs no application change and survives a
+        # collector outage — a log line written to stdout is on the node whatever
+        # happens here.
+        receivers: [otlp]
+        processors: [memory_limiter, attributes/redact, batch]
+        # `nop`, not `debug`: `debug` prints every record to the collector's own
+        # stdout, which Alloy then ships to Loki. That is a loop, and it is how a
+        # log store fills up overnight.
+        exporters: [nop]
+
+# The collector's OWN health on :8888 — queue length, refused spans, exporter
+# failures. Without it, "is telemetry arriving" has no answer — and a collector that has
+# stopped accepting looks exactly like a platform that has gone quiet.
+#
+# THE BRIDGE ON :8889 IS SCRAPED BY A DIFFERENT ServiceMonitor —
+# `manifests/00-scrape-collector.yaml.tmpl`. Not by adding a second endpoint here,
+# because the two need different handling: the operator stamps `pod` and
+# `container` on whatever it scrapes, and on the bridge those name the COLLECTOR's
+# pod rather than the application's. That has to be relabelled away, and this
+# chart's `metricRelabelings` apply to every endpoint at once.
+serviceMonitor:
+  enabled: true
+  metricsEndpoints:
+    - port: metrics
+  extraLabels:
+    jeiger.app/observability: 'true'

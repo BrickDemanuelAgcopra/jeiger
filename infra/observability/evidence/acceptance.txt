@@ -1,0 +1,372 @@
+P40 · TASK-040 — observability: what was executed, and what it proved
+====================================================================
+
+PDD §17 · PRD §8 Observability · ADR-047
+
+This file is the record, not a summary. Every block below is a command that ran and
+the output it produced, and every claim that is NOT backed by a command in this file
+is named as such in "What is inferred rather than proven" at the end.
+
+The cluster
+-----------
+A single-node k3s in Docker, v1.36.4+k3s1, brought up by
+`infra/k8s/bootstrap/local/k3s-up.sh`, configured by `03-apply-cluster-config.sh`
+(ten namespaces, thirteen quota objects, fifty-five NetworkPolicies) and
+`04-install-addons.sh`. Not a Contabo VPS — the deviations that follow from that are
+listed at the end.
+
+  $ kubectl get nodes
+  NAME         STATUS   ROLES           AGE   VERSION
+  jeiger-k3s   Ready    control-plane   49m   v1.36.4+k3s1
+
+1. Offline gates
+----------------
+
+  $ pnpm lint
+   Tasks:    10 successful, 10 total
+   @jeiger/api:lint: Found 0 warnings and 0 errors.
+   @jeiger/api:lint: Finished in 13.5s on 1107 files with 149 rules using 16 threads.
+
+  $ pnpm typecheck
+   Tasks:    13 successful, 13 total
+
+  $ pnpm test
+   @jeiger/api:test:  Test Files  263 passed (263)
+   @jeiger/api:test:       Tests  4925 passed | 1 skipped (4926)
+   Tasks:    13 successful, 13 total
+
+  $ pnpm format:check
+   Checking formatting...
+   All matched files use Prettier code style!
+
+  $ mapfile -t scripts < <(git ls-files '*.sh')
+  $ shellcheck --severity=warning --external-sources "${scripts[@]}"
+   checking 45 shell scripts
+   shellcheck exit=0
+   (The same command `ci.yml`'s `quality` job now runs. shellcheck 0.11.0.)
+
+  $ infra/helm/jeiger/verify.sh
+   ==> helm lint (staging)     1 chart(s) linted, 0 chart(s) failed
+   ==> helm template (staging) snapshot matches (3195 lines)
+   ==> helm lint (prod)        1 chart(s) linted, 0 chart(s) failed
+   ==> helm template (prod)    snapshot matches (3229 lines)
+   OK
+
+`apps/api/test/infra/observability.test.ts` is 185 of those 4925. It parses every
+dashboard and every rule file and fails in BOTH directions: a panel naming a metric
+nothing emits, and an instrument no panel plots. It caught three things during this
+task, each of which would otherwise have shipped looking correct:
+
+  · `http_server_request_duration_*` written without its `_seconds` unit suffix;
+  · `kubelet_volume_stats_*` left in the external-metric list after the disk alert
+    moved off it (§4 of ADR-047);
+  · `service_name="api-core"` — see section 3 below, which is the important one.
+
+  $ cd apps/api && pnpm vitest run test/infra/observability.test.ts
+   Test Files  1 passed (1)
+        Tests  185 passed (185)
+
+2. The stack, installed and verified
+------------------------------------
+
+  $ infra/observability/01-install.sh staging --skip-stores
+   ==> observability stack for staging (namespace observability)
+   ==> rendering the Alertmanager routing with email and Slack
+   ==> kube-prometheus-stack 90.2.0 (operator v0.93.1)
+   ==> waiting for the Prometheus Operator CRDs
+   ==> tempo 3.0.3 (chart 3.0.0, grafana-community)
+   ==> loki 3.7.7 (chart 18.13.0, grafana-community)
+   ==> the Alloy pipeline (config/alloy.alloy)
+   ==> alloy v1.19.2 (chart 1.12.1)
+   ==> opentelemetry-collector 0.160.0 (chart 0.173.1)
+   ==> the metrics bridge: Prometheus -> otel-collector:8889
+   ==> rules: api-slo.rules.yaml
+   ==> rules: commerce.rules.yaml
+   ==> rules: datastores.rules.yaml
+   ==> rules: queues.rules.yaml
+   ==> syncing dashboards into observability
+   ==> 7 dashboard(s) synced. The sidecar picks them up within a minute.
+   ===== 01-install.sh exit=0 =====
+
+  $ infra/observability/02-verify.sh staging --pins --disk
+   [full run: 59 named checks]
+   --------------------------------------------------------------
+   PASS 59   FAIL 0
+   --------------------------------------------------------------
+
+Of those 59, the ones that matter most:
+
+   PASS  every workload Ready under the `restricted` Pod Security Standard
+         (9 pods in `observability`; node-exporter alone in `observability-node`)
+   PASS  node-exporter runs in observability-node, and only there (ADR-047 §4)
+   PASS  observability-node enforces privileged — the one namespace that has to
+   PASS  nothing else is scheduled in observability-node
+   PASS  scrape target present: the otel-collector metrics bridge
+   PASS  scrape target present: the kubelet, kube-state-metrics, the API server,
+         node-exporter
+   PASS  9 alert rules loaded; every rule group evaluates without error
+   PASS  Watchdog has reached Alertmanager (the rule path works end to end)
+   PASS  page alerts route to BOTH email and Slack (PDD §17)
+   PASS  3 datasources healthy; all 7 dashboards loaded
+   PASS  node_filesystem_avail_bytes covers 7 filesystem(s)
+   PASS  the filesystem mounted at '/var/lib/rancher/k3s' contains
+         /var/lib/rancher/k3s/storage — the alert watches the disk the stores fill
+
+Three cluster-side defects were found and fixed during this, all of which present
+as "installed, healthy, silently wrong":
+
+  a. **CoreDNS was a DOWN target because of JEIGER's own NetworkPolicy.** `allow-dns`
+     opened 53 and not 9153, which is the metrics port. Fixed in
+     `20-network-policies.yaml`.
+
+  b. **The kubelet's resource-metrics target was permanently 404.** The chart still
+     defaults `kubelet.serviceMonitor.resourcePath` to `/metrics/resource/v1alpha1`,
+     a path the kubelet stopped serving in Kubernetes 1.18. Confirmed against the
+     live kubelet before changing it:
+
+       $ kubectl get --raw /api/v1/nodes/jeiger-k3s/proxy/metrics/resource
+       # HELP container_cpu_usage_seconds_total [STABLE] …            ← 200
+       $ kubectl get --raw /api/v1/nodes/jeiger-k3s/proxy/metrics/resource/v1alpha1
+       Error from server (NotFound): the server could not find …      ← 404
+
+  c. **node-exporter could not start in this cluster.** The chart mounts the node's
+     `/` with `HostToContainer` propagation, which the runtime refuses unless the
+     host's `/` is shared or slave. On a systemd host it is; inside k3s-in-Docker it
+     is not:
+
+       Error: failed to generate spec: path "/" is mounted on "/" but it is not
+       a shared or slave mount
+
+     `mountPropagation: None` — the chart's own documented alternative — is what it
+     runs with, and what that costs is written next to the setting.
+
+3. The whole API SLO was selecting zero series, and only deploying found it
+--------------------------------------------------------------------------
+
+Every SLO recording rule, all four burn-rate alerts, `JeigerApiNoTelemetry` and six
+panels on the API dashboard select `service_name="…"`. All twenty-two of them were
+written `"api-core"`.
+
+`infra/helm/jeiger/templates/_helpers.tpl` has set `OTEL_SERVICE_NAME` to
+`jeiger-<name>` since P38:
+
+  $ helm get manifest jeiger -n staging | grep OTEL_SERVICE_NAME
+    OTEL_SERVICE_NAME: "jeiger-api-core"
+
+So the objective matched **nothing**. Everything upstream was healthy — the rules
+loaded, the expressions parsed, the operator's validating webhook accepted them, the
+dashboards rendered, and `02-verify.sh` passed 59 checks — because an SLO over zero
+series is indistinguishable from a healthy API that nobody is calling. Nothing short
+of putting a real api-core in front of it would have shown this.
+
+Fixed in all twenty-two places, and then made unrepeatable: a new block in
+`apps/api/test/infra/observability.test.ts` reads the prefix out of `_helpers.tpl`
+itself and asserts every selector agrees. Mutation-tested — reverting one selector
+back to `api-core` fails it:
+
+  $ sed -i '0,/jeiger-api-core/s//api-core/' infra/observability/alerts/api-slo.rules.yaml
+  $ pnpm vitest run test/infra/observability.test.ts
+      × every service_name selector names `jeiger-api-core` 9ms
+        Tests  1 failed | 184 passed (185)
+
+4. Acceptance criterion: "trace search by eventId works"
+--------------------------------------------------------
+
+  $ infra/observability/02-verify.sh staging --trace
+   ==> 11. trace search by eventId (PDD §17)
+     PASS  pushed a span with jeiger.event_id=verify-1789281538-6792 through the collector
+     PASS  Tempo answers a TraceQL search on .jeiger.event_id
+           query: { .jeiger.event_id = "verify-1789281538-6792" }
+
+**MET.** A span carrying `jeiger.event_id` goes through the real collector, survives
+its processors, reaches Tempo, is indexed, and comes back out of a TraceQL attribute
+search on exactly the key PDD §17 names.
+
+What is NOT proven, and is recorded as PRD §12 q208: there is no application call
+site for `setTraceEventId` or `setTraceGameId` yet, because there are no `events`
+rows until P43 and no games until P58/P59. The one attribute of the three that DOES
+have a real call site as of this task is `jeiger.user_hash` —
+`RequestTelemetryInterceptor` sets it on every authenticated request, which closes a
+gap open since P04: `span-attributes.ts` had offered all three helpers and **nothing
+called any of them**, so no trace had ever carried a user.
+
+5. Acceptance criterion: "pino → Loki with PII redaction verified"
+------------------------------------------------------------------
+
+This one found a live PII leak, so it is written out in full.
+
+### 5a. The pipeline works
+
+Alloy is shipping, with the labels `config/alloy.alloy` sets:
+
+  $ curl -s 'http://loki:3100/loki/api/v1/label/namespace/values'
+   {"status":"success","data":["observability","staging"]}
+
+  $ curl -s --get --data-urlencode 'query={namespace="staging", app="api-core"}' …
+   {"stream":{"app":"api-core","container":"api-core","detected_level":"info",
+    "env":"staging","instance":"staging/api-core-…:api-core","job":
+    "loki.source.kubernetes.jeiger","level":"info","namespace":"staging",
+    "pod":"api-core-…","service_name":"api-core",
+    "trace_id":"74d0eb2779f07b04ac1b1d4292f5308e"}, …
+
+`trace_id` as structured metadata is what makes a log line jump to its span.
+
+### 5b. The leak
+
+`02-verify.sh --redaction` sends a known value through a real api-core and searches
+Loki for that literal. The log line it found:
+
+  "url":     "/api/v1/search?q=redaction-probe&password=verify-secret-1789281940-23826",
+  "query":   { "q": "redaction-probe", "password": "[redacted]" },
+  "headers": { …, "authorization": "[redacted]" }
+
+Two of the three are right and one is not. `REDACT_PATHS` masks
+`req.query.password` and `req.headers.authorization`, and it does. But pino-http also
+logs `req.url`, and **a URL is one string** — no pino path expression can reach half
+of a string. So the query string had been reaching the log aggregator in clear, next
+to a parsed copy reading `[redacted]`, since P04. There is no way to tell that line
+from a correctly redacted one without knowing what was sent.
+
+`apps/api/test/redaction.test.ts` had been passing throughout. It asks whether the
+configuration is what it claims; it cannot ask whether a secret is stored.
+
+### 5c. The fix
+
+`redactUrl` in `apps/api/src/logging/redaction.ts`, wired into `LoggingModule` as a
+`req` serialiser and — because closing one half of a leak and leaving its twin open
+is how this survived five phases — a `res` one for `res.headers.location`.
+
+It is driven by the same `SENSITIVE_KEYS` array the paths are generated from, so the
+raw URL and the parsed query cannot come to disagree; it is selective rather than
+dropping the query string, because `?q=` and `?cursor=` are most of why a URL is
+worth logging; and it compares the key decoded, so `?p%61ssword=` does not slip past.
+
+Seven new cases in `test/redaction.test.ts`, including one that sweeps every
+`req.query.*` path so a name added for one is required in both.
+
+ADR-047 §8. PRD §12 q210.
+
+6. Acceptance criterion: "synthetic 5xx burst triggers the burn-rate alert"
+---------------------------------------------------------------------------
+
+**This one is split, and the split is a finding rather than a convenience.**
+
+`--burst` stage one drives real traffic at api-core and measures what comes back. On
+this build nothing produces a server error. Every shape that was tried:
+
+  /api/v1/health/live                                     200
+  /api/v1/flags/evaluate                                  200
+  /api/v1/search?q=coffee                                 200
+  /api/v1/search/filters                                  200
+  /api/v1/taxonomy/categories                             200
+  /api/v1/geo/locations?q=a                               200
+  /api/v1/search?q=coffee&cursor=not-base64!!             200
+  /api/v1/search?q=coffee&cursor=eyJib2d1cyI6dHJ1ZX0      200
+  /api/v1/search?q=***&limit=1                            200
+  /api/v1/search?q=a AND OR NOT [                         200
+  /api/v1/search?q=%ZZ                                    200
+  /api/v1/collections/not-a-uuid                          400
+  /api/v1/collections/00000000-0000-0000-0000-000000000000 400
+  /api/v1/search?q=a&limit=99999999999999999999           400
+  /api/v1/search?q=coffee&nearMe=true&lat=999&lng=999     400
+  POST /api/v1/auth/login  '{nope'                        400
+  POST /api/v1/auth/login  '[1,2,3]'                      400
+  POST /api/v1/auth/login  'null'                         400
+  POST /api/v1/auth/register  'Idempotency-Key: '         400
+  POST /api/v1/search (a GET route)                       404
+  /api/v1/does-not-exist                                  404
+
+That is the right answer twenty-one times: the global `ValidationPipe`, the DTOs and
+the exception filter turn every malformed input into a 4xx, and a 4xx correctly does
+NOT burn an availability budget. **So a 5xx cannot simply be requested, and the two
+ways to manufacture one were both refused on principle:**
+
+  · adding a deliberately-failing route to production code — CLAUDE.md forbids
+    inventing behaviour that no document specifies (PRD §12);
+  · breaking a data store on the cluster to make handlers throw — a destructive act
+    against a running environment, and not something to do unattended.
+
+So the claim is split into two, and the second is what stage two proves:
+
+  (i)  **api-core emits the SLO metric, with the right service name and status
+       attribute.** Section 7 of `02-verify.sh` checks
+       `http_server_request_duration_seconds_count` against live traffic.
+  (ii) **A 5xx in that metric drives the alert to firing and reaches a human.**
+       Stage two pushes one OTLP histogram point — the metric's own name, the
+       resource attribute the rules select on, `http.response.status_code=500` —
+       through the REAL collector. Everything downstream is real: the real
+       `resource_constant_labels` mapping, the real scrape, the real recording rule,
+       the real burn-rate expression, the real `for: 2m`, the real Alertmanager
+       route. It is re-pushed while polling, because the collector's
+       `metric_expiration` is 5m.
+
+What remains **inferred**: that api-core labels a 500 `5xx` in the same metric it
+labels a 200 — the same instrumentation, the same code path, differing only in the
+value of one attribute.
+
+`OBS_BURST_ROUTE` is how an operator who HAS a genuinely failing route makes stage
+one sufficient on its own, and the section says so.
+
+
+7. What is inferred rather than proven
+--------------------------------------
+
+Named here so that nobody has to reconstruct it from the sections above.
+
+  · **api-core labels a 500 `5xx` in the SLO metric.** Section 6. The instrumentation
+    is the same code path for every status; what differs is one attribute value.
+
+  · **`setTraceEventId` and `setTraceGameId` work from an application call site.**
+    There is no call site: no `events` rows until P43, no games until P58/P59. The
+    attribute's whole journey — collector processors, Tempo's index, the TraceQL
+    query — IS proven (§4), from a span pushed by the verification script.
+    `jeiger.user_hash` has a real call site as of this task.
+
+  · **The four store exporters are scraped by the ServiceMonitors that select them.**
+    `--skip-stores` was used throughout: `infra/k8s/data` and the observability stack
+    do not fit in 16 GiB of Docker together. What IS proven is that each exporter
+    image publishes the metric names the Data stores dashboard uses — each was run
+    against its compose container and its `/metrics` scraped
+    (`infra/k8s/data/03-verify.sh`).
+
+  · **Everything about a Contabo VPS.** This ran on k3s-in-Docker. Two settings exist
+    solely because of that and are documented where they are set: node-exporter's
+    `mountPropagation: None`, and the disk check accepting `/var/lib/rancher/k3s`
+    where a real host would report `/`.
+
+  · **Alertmanager actually delivers to a mailbox or a Slack channel.** The
+    credentials used here are `*.invalid` placeholders. What IS proven is that both
+    receivers exist, that `page` routes to both, and that a real alert (Watchdog, and
+    the burn-rate alert in §6) travels from Prometheus to Alertmanager and is grouped
+    by its route.
+
+  · **The prod sizing file.** `kube-prometheus-stack.prod.values.yaml` is rendered by
+    `helm template` and never installed; this cluster is sized for staging, and
+    `01-install.sh` refuses to shrink a prod stack to staging's numbers.
+
+
+8. A note on the three checks that were written to test rather than assert
+--------------------------------------------------------------------------
+
+`--disk`, `--pins` and `--redaction` were each written to CHECK a claim that could
+have been stated in a comment instead.
+
+  --disk       "a local-path PersistentVolume is a node directory, so
+               kubelet_volume_stats_* is the disk" — FALSE. There are no such series
+               at all (ADR-047 §4).
+  --pins       "the chart at this version in this repository is the software we
+               think it is" — FALSE for two of five: grafana/tempo is deprecated and
+               grafana/loki 7.x is now the Enterprise chart (ADR-047 §5a).
+  --redaction  "REDACT_PATHS is configured, therefore secrets do not reach the
+               aggregator" — FALSE. req.url carried the query string in clear
+               (ADR-047 §8).
+
+Three for three. Two of the three had passing unit tests over the defect. The general
+form is worth stating plainly, because it is the reason this directory is shaped the
+way it is:
+
+  **A unit test proves a configuration is what it says it is. Only the live path
+  proves it does what it is for.**
+
+Where a control has both, both are worth having; where it has only the first, that is
+a gap rather than coverage.

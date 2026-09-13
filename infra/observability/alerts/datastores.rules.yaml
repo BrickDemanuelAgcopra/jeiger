@@ -1,0 +1,369 @@
+# PDD §17's remaining two alerts, "replication lag" and "disk", plus the per-store
+# signals that make the Data stores dashboard actionable.
+#
+# ## Every metric name here was read off a running exporter, not out of a document
+#
+# `redis_*` came from `oliver006/redis_exporter:v1.91.1` against the `infra/local`
+# Redis; `elasticsearch_*` from
+# `prometheuscommunity/elasticsearch-exporter:v1.11.0` against the `infra/local`
+# OpenSearch 3.8. Both transcripts are in `evidence/acceptance.txt`. That matters
+# because an alert on a metric name that does not exist never fires and never says
+# so — the single failure mode this whole directory is most exposed to.
+#
+# The two exceptions are named where they occur: `cnpg_*`, where JEIGER has no
+# CloudNativePG cluster to probe from a developer machine, and `cassandra_*`, whose
+# names JEIGER defines itself in
+# `infra/k8s/data/base/cassandra/jmx-exporter-config.yaml`. Both are covered by an
+# `absent()` sibling alert, so a name that turns out to be wrong is loud instead of
+# silent.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jeiger-datastores
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.app/observability: 'true'
+spec:
+  groups:
+    # =======================================================================
+    - name: jeiger-postgres
+      interval: 30s
+      rules:
+        - alert: JeigerPostgresReplicationLag
+          # PDD §17: "replication lag".
+          #
+          # PDD §16 runs PostgreSQL as a primary and a replica, and ADR-044 bounds
+          # the recovery point at five minutes through `archive_timeout`. Streaming
+          # lag is the other half of that promise: a replica thirty seconds behind
+          # is a failover that loses thirty seconds of committed writes — events,
+          # payments, RPS results.
+          #
+          # 30 seconds for five minutes. A replica falls seconds behind during a
+          # bulk import or a `VACUUM` and catches up, which is why the `for` is
+          # longer than the threshold is tight.
+          expr: max by (pod) (cnpg_pg_replication_lag) > 30
+          for: 5m
+          labels:
+            severity: page
+            service: postgres
+          annotations:
+            summary: 'PostgreSQL replica {{ $labels.pod }} is {{ $value | humanizeDuration }} behind'
+            description: >-
+              Streaming replication lag has been above thirty seconds for five minutes.
+              A failover now would lose that much committed data. Check the replica's
+              CPU and disk, and whether WAL archiving to the object store is keeping up
+              — a stalled archiver holds WAL on the primary and eventually fills it.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpostgresreplicationlag
+
+        - alert: JeigerPostgresMetricsAbsent
+          # `cnpg_pg_replication_lag` is the one metric name in this file that was
+          # not read off a live exporter — P37's `03-verify.sh` greps
+          # `cnpg_pg_(replication|stat_replication)` and prints whatever matches,
+          # and a developer machine has no CNPG cluster to be more specific
+          # against. So this is the guard: if CloudNativePG renames it, the alert
+          # above silently stops working and THIS one fires instead.
+          #
+          # It also covers the ordinary case of the PodMonitor not matching, which
+          # is the same symptom.
+          expr: absent(cnpg_pg_replication_lag)
+          for: 30m
+          labels:
+            severity: ticket
+            service: postgres
+          annotations:
+            summary: 'No PostgreSQL replication metric — the lag alert cannot fire'
+            description: >-
+              `cnpg_pg_replication_lag` has been absent for thirty minutes. Either the
+              PodMonitor is not matching the CloudNativePG instance pods, or this
+              operator version publishes the metric under a different name. Scrape a
+              pod directly to see the real names —
+              `kubectl get --raw /api/v1/namespaces/<env>-data/pods/pg-jeiger-1:9187/proxy/metrics`
+              — and fix `alerts/datastores.rules.yaml` to match. Until then there is no
+              replication alerting.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpostgresmetricsabsent
+
+    # =======================================================================
+    - name: jeiger-disk
+      interval: 30s
+      rules:
+        - alert: JeigerVolumeAlmostFull
+          # PDD §17: "disk".
+          #
+          # `node_filesystem_*`, FROM node-exporter — and P40 arrived here the long
+          # way round. It first built this on `kubelet_volume_stats_available_bytes`
+          # so that no privileged pod was needed, on the argument that a
+          # `local-path` PersistentVolume is a directory on the node and the two
+          # numbers are therefore the same. `02-verify.sh --disk` tested
+          # that and it is false: local-path provisions `hostPath` volumes, the
+          # kubelet's hostPath plugin implements no metrics provider, and there are
+          # no `kubelet_volume_stats_*` series on this cluster at all. The alert had
+          # nothing to alert on. ADR-047 §4 records the reversal.
+          #
+          # So this watches the NODE filesystem, which on local-path is the thing
+          # that actually fills up and takes every store with it — the PVCs are
+          # directories on it.
+          #
+          # 15% free, for fifteen minutes. Deliberately not tighter: PostgreSQL
+          # needs room for a checkpoint, and Cassandra needs room for a compaction
+          # to write a new SSTable before deleting the old ones — so a node at 90%
+          # can fail a compaction and then never recover, because recovering needs
+          # the space it does not have. 15% is the margin that keeps compaction
+          # possible.
+          #
+          # `fstype` excludes the pseudo-filesystems the exporter still reports,
+          # and `mountpoint` is deliberately NOT filtered: local-path puts its
+          # volumes under `/var/lib/rancher/k3s/storage`, which is on `/` unless a
+          # node has a separate data disk — in which case that mount appears here
+          # too and wants exactly the same alert. Filtering to `/` would have been
+          # the narrower rule and would have missed the disk that matters on a node
+          # provisioned properly.
+          expr: |
+            (
+              node_filesystem_avail_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|iso9660"}
+              /
+              node_filesystem_size_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|iso9660"}
+            ) < 0.15
+          for: 15m
+          labels:
+            severity: page
+            service: storage
+          annotations:
+            summary: '{{ $labels.instance }} {{ $labels.mountpoint }} is {{ $value | humanizePercentage }} free'
+            description: >-
+              Less than 15% of this filesystem is free. On `local-path` storage every
+              PersistentVolume is a directory here, so this is the headroom
+              PostgreSQL, Cassandra, OpenSearch, Prometheus and Loki are all sharing.
+              A Cassandra volume that fills cannot compact its way out, because
+              compaction needs free space. `allowVolumeExpansion` is false on the
+              `jeiger-data` class, so the fix is deleting data or moving a
+              StatefulSet, not resizing.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigervolumealmostfull
+
+        - alert: JeigerVolumeFillingUp
+          # The same filesystem, predicted rather than observed. `predict_linear`
+          # over six hours of history: if the current trend continues, will it be
+          # empty within four days?
+          #
+          # This is the alert that is actually useful. By the time 15% free fires,
+          # somebody is deleting data under pressure at an unhelpful hour; four
+          # days' warning is a ticket.
+          expr: |
+            predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|iso9660"}[6h], 4 * 24 * 3600) < 0
+            and
+            (
+              node_filesystem_avail_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|iso9660"}
+              /
+              node_filesystem_size_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|iso9660"}
+            ) < 0.4
+          for: 1h
+          labels:
+            severity: ticket
+            service: storage
+          annotations:
+            summary: '{{ $labels.instance }} {{ $labels.mountpoint }} will be full within four days'
+            description: >-
+              At the rate of the last six hours this filesystem runs out inside four
+              days. The second half of the expression keeps this quiet for disks that
+              are still mostly empty, where a small slope extrapolates alarmingly and
+              means nothing. Decide now whether the growth is expected — Loki's
+              retention, Prometheus's, a Cassandra keyspace without a TTL — rather
+              than at 2am when the page fires.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigervolumefillingup
+
+        - alert: JeigerDiskMetricsAbsent
+          # The third `absent()` guard, and the one with the most history behind it.
+          # PDD §17's disk alert has now been built on two different metrics; the
+          # first silently did not exist. If `node_filesystem_avail_bytes` ever goes
+          # the same way — node-exporter evicted from its privileged namespace, the
+          # namespace relabelled to `restricted`, the subchart's ServiceMonitor
+          # losing its selector label — the two alerts above become inert and
+          # nothing else would say so.
+          expr: absent(node_filesystem_avail_bytes)
+          for: 30m
+          labels:
+            severity: ticket
+            service: storage
+          annotations:
+            summary: 'No node filesystem metrics — the disk alerts cannot fire'
+            description: >-
+              `node_filesystem_avail_bytes` has been absent for thirty minutes, so
+              JeigerVolumeAlmostFull and JeigerVolumeFillingUp cannot fire. Check
+              that the node-exporter DaemonSet is running in `observability-node`,
+              that the namespace still enforces `privileged` (it needs hostPID,
+              hostNetwork and a hostPath mount), and that its ServiceMonitor carries
+              `jeiger.app/observability: "true"`.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerdiskmetricsabsent
+
+    # =======================================================================
+    - name: jeiger-redis
+      interval: 30s
+      rules:
+        - alert: JeigerRedisDown
+          # Redis holds sessions, OTP challenges, quota counters, rate-limit
+          # buckets, the masonry seed, the entitlement cache and every BullMQ job
+          # (PDD §5.1). It is also the store whose absence is mostly INVISIBLE in
+          # the API's error rate, because so much of the platform fails closed
+          # rather than failing: `can()` denies, the throttler refuses, revocation
+          # checks fail open. The SLO would stay green while nobody could do
+          # anything.
+          expr: max by (redis_node) (redis_up) == 0
+          for: 2m
+          labels:
+            severity: page
+            service: redis
+          annotations:
+            summary: 'Redis node {{ $labels.redis_node }} is not answering'
+            description: >-
+              The exporter cannot reach this Redis. If it is the Sentinel master, the
+              HAProxy router (ADR-044 §6) should already be presenting a promoted
+              replica — confirm that it is, because `apps/api` reads a single REDIS_URL
+              and has no Sentinel awareness of its own. Sessions, quotas, rate limits
+              and every queue are behind this.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerredisdown
+
+        - alert: JeigerRedisMemoryHigh
+          # PDD §17: "Redis memory".
+          #
+          # `maxmemory` reached is not an outage — it is an *eviction policy taking
+          # effect*, which for this platform means silently dropping sessions, OTP
+          # challenges and quota counters. Users are logged out and allowances reset,
+          # and nothing logs an error.
+          #
+          # The `> 0` guard on `redis_memory_max_bytes` matters: with `maxmemory`
+          # unset the exporter reports 0 and the ratio would be +Inf, firing
+          # permanently on a Redis that has no limit at all.
+          expr: |
+            (
+              redis_memory_used_bytes / redis_memory_max_bytes
+            ) > 0.85
+            and redis_memory_max_bytes > 0
+          for: 10m
+          labels:
+            severity: ticket
+            service: redis
+          annotations:
+            summary: 'Redis {{ $labels.redis_node }} is at {{ $value | humanizePercentage }} of maxmemory'
+            description: >-
+              Redis is close to `maxmemory`. What happens next depends on
+              `maxmemory-policy`: with an eviction policy, sessions and quota counters
+              start disappearing with no error anywhere; with `noeviction`, writes start
+              failing and BullMQ cannot enqueue. Check `redis_evicted_keys_total` for
+              which it is, and whether a key prefix is growing without a TTL.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerredismemoryhigh
+
+    # =======================================================================
+    - name: jeiger-opensearch
+      interval: 30s
+      rules:
+        - alert: JeigerOpenSearchClusterRed
+          # `red` means at least one PRIMARY shard is unassigned: part of an index
+          # is not merely un-replicated, it is unreadable. For JEIGER that is a
+          # search surface returning partial results silently — a business that
+          # cannot be found, an event that does not appear.
+          #
+          # `yellow` is deliberately NOT alerted here: a three-node cluster goes
+          # yellow every time one node restarts, which a rolling update does on
+          # purpose.
+          expr: elasticsearch_cluster_health_status{color="red"} == 1
+          for: 5m
+          labels:
+            severity: page
+            service: opensearch
+          annotations:
+            summary: 'OpenSearch cluster {{ $labels.cluster }} is RED'
+            description: >-
+              At least one primary shard is unassigned, so part of an index is
+              unreadable and search is returning partial results without saying so.
+              Check `elasticsearch_cluster_health_unassigned_shards` and the allocation
+              explain API. A reindex (`pnpm --filter api search:reindex`) rebuilds from
+              PostgreSQL, which is the source of truth.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeropensearchclusterred
+
+        - alert: JeigerOpenSearchQueryLatencyHigh
+          # PDD §17: "OpenSearch query latency". PRD §8 sets the number: "search
+          # p95 < 500 ms".
+          #
+          # This is a MEAN, not a p95, and that is a limitation of the exporter
+          # rather than a choice: `elasticsearch_indices_search_query_time_seconds`
+          # is a cumulative total and `_query_total` a count, so the only latency
+          # derivable is `rate(time)/rate(count)`. A mean of 500ms is much worse
+          # than a p95 of 500ms, so the threshold is set at 250ms — half the
+          # objective — which is roughly where a p95 of 500ms sits for a typical
+          # distribution. Stated plainly because it is an approximation, and PRD §12
+          # records that measuring the real p95 needs the search path to record its
+          # own histogram (a P83 question).
+          expr: |
+            (
+              rate(elasticsearch_indices_search_query_time_seconds[5m])
+              /
+              rate(elasticsearch_indices_search_query_total[5m])
+            ) > 0.25
+          for: 15m
+          labels:
+            severity: ticket
+            service: opensearch
+          annotations:
+            summary: 'OpenSearch mean query time is {{ $value | humanizeDuration }}'
+            description: >-
+              Mean search query time is above 250ms, which puts the p95 past PRD §8's
+              500ms objective. Check JVM heap pressure
+              (`elasticsearch_jvm_memory_used_bytes`), the thread-pool rejection count,
+              and whether a shard has moved to a node that is also running a compaction.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigeropensearchquerylatencyhigh
+
+    # =======================================================================
+    - name: jeiger-cassandra
+      interval: 30s
+      rules:
+        - alert: JeigerCassandraCompactionBacklog
+          # PDD §17: "Cassandra compaction/latency". PDD §20 lists Cassandra
+          # operations as a named risk, and this is the shape that risk takes: a
+          # compaction backlog is self-reinforcing. Pending compactions mean more
+          # SSTables, more SSTables mean slower reads and more disk, and the disk
+          # is what compaction needs to catch up.
+          #
+          # `cassandra_node`, so the alert names the node. A backlog is a property
+          # of one node, which is why `10-scrape-stores.yaml.tmpl` uses a PodMonitor.
+          expr: max by (cassandra_node) (cassandra_compaction_pending_tasks) > 100
+          for: 30m
+          labels:
+            severity: ticket
+            service: cassandra
+          annotations:
+            summary: 'Cassandra {{ $labels.cassandra_node }} has {{ $value }} pending compactions'
+            description: >-
+              More than a hundred compactions have been pending for half an hour. This
+              gets worse on its own: more SSTables means slower reads and more disk, and
+              compaction needs free disk to proceed. Check the volume's headroom
+              (JeigerVolumeAlmostFull is the other end of this) and
+              `nodetool compactionstats`. PDD §20 names Cassandra operations as a risk
+              for exactly this reason.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigercassandracompactionbacklog
+
+        - alert: JeigerCassandraMetricsAbsent
+          # `cassandra_*` names are defined by JEIGER's own
+          # `jmx-exporter-config.yaml`, so unlike `redis_*` there is no upstream to
+          # verify against — the mapping and the alert have to agree, and nothing
+          # else checks that they do. If the JMX rules change, the alert above
+          # silently stops working and this one fires.
+          #
+          # It also catches the likelier failure: the sidecar losing its JMX
+          # connection. Cassandra's JMX is `LOCAL_JMX=yes`, so the sidecar reaching
+          # it depends on sharing the pod's network namespace — which a
+          # StatefulSet edit could break without any other symptom.
+          expr: absent(cassandra_compaction_pending_tasks)
+          for: 30m
+          labels:
+            severity: ticket
+            service: cassandra
+          annotations:
+            summary: 'No Cassandra JMX metrics — the compaction alert cannot fire'
+            description: >-
+              `cassandra_compaction_pending_tasks` has been absent for thirty minutes.
+              Either the jmx-exporter sidecar cannot reach Cassandra's JMX on
+              127.0.0.1:7199, or the rules in
+              `infra/k8s/data/base/cassandra/jmx-exporter-config.yaml` no longer produce
+              that name. Check `jmx_scrape_error` on the same endpoint — it is 1 when
+              the sidecar reached the pod and failed to read the MBeans.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigercassandrametricsabsent

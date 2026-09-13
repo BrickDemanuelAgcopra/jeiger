@@ -1,0 +1,173 @@
+# PDD §17's alert "webhook failures".
+#
+# Every series here comes from
+# `apps/api/src/modules/commerce/webhooks/commerce-metrics.ts`, recorded from
+# `WebhookDispatcherService.dispatch()`.
+#
+# ## Why a webhook failure is worth waking somebody for
+#
+# `WebhookDispatcherService`'s header explains the design: the controller answers
+# 200 to Stripe whatever happens, once the signature verifies, because "a non-2xx
+# tells Stripe to retry, and Stripe's retry schedule runs for three days. An event
+# this code cannot handle will not become handleable by being sent again a thousand
+# times — what it needs is an operator".
+#
+# That is the right design and it has one consequence: **a failing webhook handler
+# produces no errors anywhere a client can see.** Stripe is satisfied, the API
+# returns 200, the SLO is untouched, and meanwhile a `failed` row accumulates for
+# every renewal, every dispute and every payout. This alert is the operator that
+# design assumes.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jeiger-commerce
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.app/observability: 'true'
+spec:
+  groups:
+    - name: jeiger-commerce
+      interval: 30s
+      rules:
+        # -------------------------------------------------------------------
+        - alert: JeigerWebhookHandlerFailing
+          # Any sustained failure at all, not a ratio. A webhook is not a request
+          # from a user — it is the only notification the platform will get that a
+          # subscription renewed or a payout landed. One percent of them failing is
+          # one percent of revenue events lost, and there is no retry behind it.
+          #
+          # `for: 10m` rather than instantly: one failure during a database
+          # failover is recoverable, because the claim itself fails in that case
+          # and Stripe *does* retry (the dispatcher's header explains the split).
+          # Ten minutes of failures is a handler that is broken.
+          expr: sum by (provider, event_type) (rate(jeiger_commerce_webhooks_total{outcome="failed"}[10m])) > 0
+          for: 10m
+          labels:
+            severity: page
+            service: api-core
+          annotations:
+            summary: '{{ $labels.provider }} webhook handler failing for {{ $labels.event_type }}'
+            description: >-
+              A {{ $labels.provider }} webhook handler has been throwing for ten minutes.
+              The API answers 200 regardless, so nothing else will report this: Stripe is
+              satisfied and the events are being recorded `failed` in `webhook_events`
+              with the error on them. Every one is a revenue event the platform has not
+              acted on. Query that table for `status = 'failed'`.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerwebhookhandlerfailing
+
+        # -------------------------------------------------------------------
+        - alert: JeigerPaymentIntentFailureRateHigh
+          # PDD §17's Commerce row asks for "PaymentIntent success/failure", and
+          # this is the line at which that stops being a graph and becomes a page.
+          #
+          # A ratio, unlike the alert above, because payments legitimately fail:
+          # expired cards, insufficient funds, 3-D Secure abandoned. A baseline of
+          # a few percent is normal and healthy. Half of them failing is a
+          # misconfigured Stripe account, a broken price, or a Radar rule rejecting
+          # everything — and each of those is a full stop on revenue.
+          #
+          # The `and` clause on the rate is what stops this firing on one failed
+          # payment at four in the morning: with two attempts, one failure is 50%.
+          # 0.01/s over 30m is about eighteen payments, which is enough for the
+          # ratio to mean something.
+          expr: |
+            (
+              sum(rate(jeiger_commerce_webhooks_total{event_type="payment_intent.payment_failed"}[30m]))
+              /
+              sum(rate(jeiger_commerce_webhooks_total{event_type=~"payment_intent.(succeeded|payment_failed)"}[30m]))
+            ) > 0.5
+            and
+            sum(rate(jeiger_commerce_webhooks_total{event_type=~"payment_intent.(succeeded|payment_failed)"}[30m])) > 0.01
+          for: 30m
+          labels:
+            severity: page
+            service: api-core
+          annotations:
+            summary: '{{ $value | humanizePercentage }} of PaymentIntents are failing'
+            description: >-
+              More than half of PaymentIntents have failed for thirty minutes, at a
+              volume high enough for that to be meaningful. Payments fail routinely —
+              this is not that. Check the Stripe dashboard for a Radar rule or an
+              account restriction, and the `fee_schedule` and price book for a
+              zero-amount or wrong-currency charge.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerpaymentintentfailureratehigh
+
+        # -------------------------------------------------------------------
+        - alert: JeigerWebhookIgnoredSpike
+          # Not in PDD §17's list. It is here because `dispatch()` records
+          # `ignored` for a reason its header states: "recording it as `ignored` is
+          # how somebody notices that the endpoint is subscribed to fifty events it
+          # does not use" — and nobody notices a counter nobody alerts on.
+          #
+          # It also catches the worse case, which is the same shape: a Stripe
+          # account subscribed to a family this build does not route, so renewals
+          # are arriving and being filed as uninteresting.
+          #
+          # `ticket`, not `page`: nothing is broken right now.
+          expr: |
+            sum(rate(jeiger_commerce_webhooks_total{outcome="ignored"}[1h]))
+            >
+            sum(rate(jeiger_commerce_webhooks_total{outcome="processed"}[1h]))
+          for: 1h
+          labels:
+            severity: ticket
+            service: api-core
+          annotations:
+            summary: 'More webhooks are being ignored than processed'
+            description: >-
+              Over the last hour the platform ignored more provider webhooks than it
+              acted on. Either the Stripe endpoint is subscribed to events this build
+              does not handle — harmless, but worth trimming — or it is subscribed to a
+              family that SHOULD be handled and is not, in which case renewals or
+              disputes are being silently discarded. The `event_type` label on
+              `jeiger_commerce_webhooks_total{outcome="ignored"}` names the families.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerwebhookignoredspike
+
+    # -----------------------------------------------------------------------
+    - name: jeiger-entitlement
+      interval: 30s
+      rules:
+        - alert: JeigerEntitlementDenyingEverything
+          # Not in PDD §17's alert list; PDD §17 asks for the deny-reason *panel*
+          # and this is the one shape of that panel nobody should have to be
+          # watching to notice.
+          #
+          # `EntitlementResolver`'s header states the rule: "A throw anywhere in
+          # the pipeline is a denial... a capability that becomes reachable because
+          # a store was briefly unreachable is a security failure, and a capability
+          # that becomes unreachable for the same reason is an outage. The two are
+          # not equally bad."
+          #
+          # Failing closed is right, and it means an unreachable Redis presents as
+          # every user losing every gated feature while the API returns 200 and the
+          # SLO stays green. Nothing else in this directory would catch that: not
+          # the burn-rate alerts (no 5xx), not the store alerts (a brief blip), not
+          # the queues.
+          #
+          # The threshold is about SHAPE, not volume: a platform where nearly every
+          # answer is `deny` for a reason that is not `plan` is a platform whose
+          # pipeline is broken. `plan` is excluded because a high `plan` denial rate
+          # is the upgrade funnel working exactly as designed.
+          expr: |
+            (
+              sum(rate(jeiger_entitlement_decisions_total{decision="deny",reason!="plan"}[10m]))
+              /
+              sum(rate(jeiger_entitlement_decisions_total[10m]))
+            ) > 0.9
+            and
+            sum(rate(jeiger_entitlement_decisions_total[10m])) > 0.05
+          for: 10m
+          labels:
+            severity: page
+            service: api-core
+          annotations:
+            summary: 'The can() pipeline is denying {{ $value | humanizePercentage }} of requests'
+            description: >-
+              More than nine in ten entitlement decisions are denials that are not
+              `plan`. Every step of the PDD §6 pipeline fails CLOSED, so an unreachable
+              Redis, a flag store that is not answering or an eligibility registry
+              throwing all look like this — and the API returns 200 throughout, so no
+              error-rate alert will fire. The `reason` label names which step: check the
+              API dashboard's deny-reason panel and then that step's store.
+            runbook_url: https://github.com/jeiger/jeiger/blob/main/infra/observability/docs/ALERTS.md#jeigerentitlementdenyingeverything

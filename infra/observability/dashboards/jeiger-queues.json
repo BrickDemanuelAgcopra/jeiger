@@ -1,0 +1,398 @@
+{
+  "uid": "jeiger-queues",
+  "title": "JEIGER / Queues",
+  "description": "PDD §17 Queues row: BullMQ depth and age per queue. Every series comes from the exporter in apps/api/src/infra/queue/queue-metrics.ts, which only api-worker runs — so the aggregation is `max by (queue)`, never `sum`: two replicas report the same level and summing would double it.",
+  "tags": ["jeiger", "pdd-17", "queues"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "queue",
+        "label": "Queue",
+        "description": "The BullMQ queues in QUEUE_NAMES. Discovered from the metric rather than listed, so a queue added by a later prompt appears here with no edit.",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(jeiger_queue_waiting, queue)",
+          "refId": "queues"
+        },
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Is anything stuck?",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Oldest eligible job, by queue",
+      "description": "PDD §17's alert threshold is 5 minutes, drawn as the dashed line. AGE, not depth, and the exporter's definition is what makes it alertable: time since the head-of-FIFO job became ELIGIBLE, so `billing` full of dunning retries due on Thursday reads zero. A thousand jobs draining in ten seconds is a healthy burst; one job sitting for an hour is a worker that is gone, and the depth panel shows `1` for it.",
+      "gridPos": {
+        "h": 9,
+        "w": 16,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue) (jeiger_queue_oldest_waiting_age_seconds{queue=~\"$queue\"}) > 0",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 300
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": ["max"]
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Dead-lettered jobs",
+      "description": "Expected to be zero, for ever. A dead-lettered job is a settlement that never happened or a notification nobody received — `queue.constants.ts`: \"it has to survive until someone has looked at it\". Nothing retries them and nothing evicts them, so a non-zero value stays until a human acts.",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue) (jeiger_queue_dead_letter{queue=~\"$queue\"}) > 0",
+          "legendFormat": "{{queue}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0 — nothing dead-lettered",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"]
+        },
+        "colorMode": "background",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Depth",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Waiting",
+      "description": "Work that has arrived and nobody has started. This is also the number KEDA scales on — it reads the same Redis list directly (`jeiger:bull:<queue>:wait`), so a queue whose depth is climbing here while replicas stay flat means the ScaledObject is not working.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue) (jeiger_queue_waiting{queue=~\"$queue\"}) > 0",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 40,
+            "stacking": {
+              "mode": "normal"
+            },
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Active",
+      "description": "Jobs a worker is running right now. Flat at the worker's concurrency with a growing `waiting` is saturation; zero with a growing `waiting` is a worker that is not picking anything up.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue) (jeiger_queue_active{queue=~\"$queue\"}) > 0",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 30,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Delayed",
+      "description": "Jobs scheduled for later. A LARGE NUMBER HERE IS NORMAL and is never on its own a backlog: `billing`'s dunning retries are delayed by days on purpose and `product-stats` is debounced. That is exactly why the alert is on age-since-eligible rather than on depth.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (queue) (jeiger_queue_delayed{queue=~\"$queue\"}) > 0",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 20,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Notification delivery (PDD §17 row) — detail on JEIGER / Notifications",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Delivery success rate by channel and provider",
+      "description": "`NOT-1`. The whole design of the notification engine is that a failure is RECORDED rather than thrown, so a provider that has stopped working produces no errors anywhere — only this line falling. The provider order is the `notification.email_provider_order` config row, and every refusal is a `notification_log` row with a reason.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (channel, provider) (rate(jeiger_notification_deliveries_total{outcome=\"sent\"}[$__rate_interval]))\n/\nsum by (channel, provider) (rate(jeiger_notification_deliveries_total[$__rate_interval]))",
+          "legendFormat": "{{channel}} / {{provider}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "fillOpacity": 5,
+            "lineWidth": 2
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": ["lastNotNull"]
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Logs",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "logs",
+      "title": "Worker errors",
+      "description": "api-worker, notification-worker and indexer. A dead-letter count that has just gone up has its reason here — `JeigerWorkerHost` logs the exhausted job with the error before it writes the record.",
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=~\"api-worker|notification-worker|indexer\", level=~\"error|fatal\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

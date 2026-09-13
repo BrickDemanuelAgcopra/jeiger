@@ -1,0 +1,62 @@
+# Production sizing for kube-prometheus-stack.
+#
+# One caveat worth stating plainly, because it is the shape of ADR-047 §1: THIS
+# INSTALL SERVES BOTH ENVIRONMENTS. There is one `observability` namespace, so
+# `01-install.sh prod` and `01-install.sh staging` install the *same* release with
+# a different sizing file, and the last one to run wins the resource requests.
+#
+# That is not an accident waiting to happen — it is why `01-install.sh` refuses to
+# downgrade: running it with `staging` on a cluster that already has the prod
+# sizing tells you so and stops. The pair of files exists so a
+# staging-only cluster (a developer's k3s, `infra/release/local`) is not asked to
+# find 4 GiB for a Prometheus.
+
+prometheus:
+  prometheusSpec:
+    retention: 30d
+    resources:
+      requests:
+        # Prometheus's working set is its head block plus the index of everything
+        # in retention. The series count here is modest — the platform's own
+        # metrics plus kube-state-metrics and cAdvisor — but thirty days of it is
+        # what needs the memory.
+        cpu: 250m
+        memory: 2Gi
+      limits:
+        cpu: '2'
+        memory: 4Gi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: jeiger-data
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 40Gi
+
+alertmanager:
+  alertmanagerSpec:
+    # One replica. A three-replica Alertmanager gossips to deduplicate
+    # notifications, which matters when three Prometheus instances feed it; there
+    # is one, so the second and third replica would only add a cluster to debug.
+    # PDD §16 gives PodDisruptionBudgets to the API and the game server, not to
+    # this — a minute of missed notification is not an outage.
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 300m
+        memory: 384Mi
+
+grafana:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+  persistence:
+    size: 8Gi

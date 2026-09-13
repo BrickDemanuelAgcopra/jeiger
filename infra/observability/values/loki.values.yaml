@@ -1,0 +1,170 @@
+# Loki — the other end of "pino → Loki with PII redaction verified".
+#
+# `apps/api` already writes one JSON object per line with `redact.paths` applied
+# at serialisation time (`src/logging/redaction.ts`), and
+# `@opentelemetry/instrumentation-pino` already stamps `trace_id` on every line.
+# What was missing is somewhere to put them and a way to search them, which is
+# this plus `alloy.values.yaml`.
+#
+# Installed by 01-install.sh from **grafana-community**, not `grafana`. That is not
+# a version choice: as of March 2026 `grafana/loki` is the GRAFANA ENTERPRISE LOGS
+# chart and the OSS one moved to the community repository (versions.env quotes the
+# notice). JEIGER is an OSS user, so `grafana/loki` would have been the wrong chart
+# rather than an old one — and nothing about installing it would have failed.
+#
+# Every value below was accepted unchanged by the community chart, which is a fork
+# of `grafana/loki` 6.55.0 and has kept the schema.
+
+# ---------------------------------------------------------------------------
+# Topology: SingleBinary
+# ---------------------------------------------------------------------------
+# The chart's default is `SimpleScalable`: three Deployments (read/write/backend)
+# plus two memcached StatefulSets whose own defaults ask for about 9 GiB. That is
+# more memory than the entire staging data plane. One process, one PVC, and the
+# read path and write path are the same binary — which is the right trade until
+# somebody is querying terabytes.
+deploymentMode: SingleBinary
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    storageClass: jeiger-data
+    accessModes: [ReadWriteOnce]
+    size: 20Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: '1'
+      memory: 1Gi
+
+# The three scalable targets have to be explicitly zeroed; the chart renders them
+# from their own blocks regardless of `deploymentMode` in some paths.
+write:
+  replicas: 0
+read:
+  replicas: 0
+backend:
+  replicas: 0
+
+loki:
+  # Single tenant. Multi-tenancy would mean every reader and every writer carrying
+  # an `X-Scope-OrgID`, and the thing that would separate tenants here is
+  # `staging` versus `prod` — which is a LABEL on the stream, queryable and
+  # joinable, rather than a partition that makes a cross-environment query
+  # impossible. ADR-047 §1 makes the same argument for one Prometheus.
+  auth_enabled: false
+
+  commonConfig:
+    # One replica means one copy. The chart's default of 3 is for the scalable
+    # topology and makes a single-binary Loki refuse to accept writes: it cannot
+    # satisfy a quorum of itself.
+    replication_factor: 1
+
+  storage:
+    # Filesystem, not the in-cluster MinIO — see versions.env. The volume is the
+    # PVC above.
+    type: filesystem
+    filesystem:
+      chunks_directory: /var/loki/chunks
+      rules_directory: /var/loki/rules
+
+  # The chart will supply a "test schema" if this is omitted, and a test schema is
+  # exactly the kind of thing that ends up in production. Written out: TSDB and
+  # v13, which are current for Loki 3.x.
+  schemaConfig:
+    configs:
+      - from: '2026-01-01'
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+
+  limits_config:
+    # Seven days. Long enough to answer "what did this user see last Tuesday",
+    # short enough that a filesystem-backed Loki on a VPS does not become the
+    # thing that fills the node — which is the failure the disk alert exists for,
+    # and it would be embarrassing for the log store to cause it.
+    retention_period: 168h
+    # A burst of 5xx is exactly when the most log lines are produced, and it is
+    # exactly when they must not be dropped. Raised from the chart's defaults for
+    # that one reason.
+    ingestion_rate_mb: 16
+    ingestion_burst_size_mb: 32
+    # Keep a very long line rather than truncating it: a stack trace is one line
+    # of JSON and it is the line somebody needs.
+    max_line_size: 512KB
+    # `volume_enabled` is what makes Grafana's log-volume histogram work, which is
+    # the difference between "search returned something" and "search returned
+    # 40,000 lines, mostly at 04:12".
+    volume_enabled: true
+
+  compactor:
+    # Retention is only ENFORCED if the compactor is told to enforce it. Without
+    # these two lines `retention_period` above is a query-time limit and the disk
+    # grows for ever — the single most common way a self-hosted Loki fills a node.
+    retention_enabled: true
+    delete_request_store: filesystem
+    working_directory: /var/loki/compactor
+
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    # NOT read-only: Loki writes chunks, the index and the compactor's working
+    # directory. All three are on the PVC; the process also wants a writable /tmp.
+    readOnlyRootFilesystem: false
+
+# ---------------------------------------------------------------------------
+# Everything the chart installs that this platform does not need
+# ---------------------------------------------------------------------------
+# The caches are the big ones: `chunksCache` alone defaults to 9830 MiB of
+# memcached. On a single-binary Loki serving a five-node fleet's logs they would
+# be the largest thing in the namespace by an order of magnitude.
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+
+# The NGINX gateway multiplexes the read and write paths across the scalable
+# topology's three Deployments. With one binary there is nothing to multiplex, and
+# Alloy and Grafana both address the `loki` Service directly.
+gateway:
+  enabled: false
+
+# The canary writes a log line every second and alerts if it does not come back.
+# A genuinely good idea; off because it is a second workload and a second alert
+# family, and PDD §17 does not ask for synthetic log monitoring. PRD §12 carries
+# it as a candidate for P109.
+lokiCanary:
+  enabled: false
+
+# `helm test` pods, and the bundled MinIO the chart offers as a convenience.
+test:
+  enabled: false
+minio:
+  enabled: false
+
+# Loki's own metrics. `monitoring.selfMonitoring` would install a second Alloy and
+# a whole `GrafanaAgent` CR to scrape Loki with Loki; the ServiceMonitor is the
+# part that is wanted.
+monitoring:
+  selfMonitoring:
+    enabled: false
+    grafanaAgent:
+      installOperator: false
+  serviceMonitor:
+    enabled: true
+    labels:
+      jeiger.app/observability: 'true'

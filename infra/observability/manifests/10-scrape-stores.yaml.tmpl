@@ -1,0 +1,190 @@
+# PDD §17's "Data stores" row: what scrapes PostgreSQL, Cassandra, Redis and
+# OpenSearch, for one environment.
+#
+# Rendered per environment by `01-install.sh <staging|prod>` — `${DATA_NS}` is
+# `staging-data` or `prod-data`. Two copies of these objects exist on a cluster
+# running both, distinguished by name and by the namespace they select.
+#
+# ## Why these live here and the exporters do not
+#
+# The exporters are in `infra/k8s/data`, beside the store they export, and they
+# have to be: an exporter needs the store's password, a password is a Secret in
+# `<env>-data`, and a Secret cannot be read across namespaces.
+#
+# These objects cannot be there, because `ServiceMonitor` and `PodMonitor` are
+# CRDs installed from *this* directory — putting them in the data layer's kustomize
+# build would make `infra/k8s/data/02-deploy.sh` fail on a cluster that has no
+# observability stack. Two independent layers, and this split is the only one with
+# no ordering constraint in either direction: deploy the stores first or the
+# observability stack first, and the second one to arrive starts working.
+#
+# ## Every object needs the selector label
+#
+# `jeiger.app/observability: "true"`. `serviceMonitorSelector` and
+# `podMonitorSelector` match on it (`values/kube-prometheus-stack.values.yaml`),
+# and an object without it is applied, accepted, and never scraped — with no error
+# anywhere. That is the failure mode this whole directory is most exposed to, so
+# the label is on every one of the four below and `02-verify.sh` counts the
+# resulting targets rather than trusting the apply.
+
+# ---------------------------------------------------------------------------
+# PostgreSQL — CloudNativePG's own metrics, no exporter
+# ---------------------------------------------------------------------------
+# CNPG serves Prometheus metrics on :9187 from every instance pod and has done
+# since P37, whose `03-verify.sh` scrapes it by hand to print the replication lag.
+# All that was missing was something to scrape it continuously.
+#
+# A PodMonitor, not a ServiceMonitor, and that is what makes the primary and the
+# replica distinguishable: CNPG's `-rw` and `-ro` Services point at *whichever*
+# instance currently holds the role, so a ServiceMonitor would scrape "the
+# primary" and follow a failover — producing one series whose meaning changes
+# under you. The PodMonitor scrapes both pods by name, and the
+# `cnpg_pg_replication_lag` alert needs exactly that.
+#
+# THIS IS OURS RATHER THAN `monitoring.enablePodMonitor: true` in the Cluster.
+# That flag would make the data layer's apply depend on this CRD; see above.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: postgres-${JEIGER_ENV}
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.app/observability: 'true'
+    jeiger.app/store: postgres
+spec:
+  namespaceSelector:
+    matchNames: [${DATA_NS}]
+  selector:
+    matchLabels:
+      # The labels CloudNativePG puts on every instance pod of a Cluster.
+      cnpg.io/cluster: pg-jeiger
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        # `pod` is genuinely meaningful here — it is the PostgreSQL instance —
+        # but `pg-jeiger-1` is not a role. CNPG labels the pod with its current
+        # role, and lifting that into a metric label is what lets a panel say
+        # "replica lag" instead of "lag on the pod that happens to be second".
+        - sourceLabels: [__meta_kubernetes_pod_label_cnpg_io_instanceRole]
+          targetLabel: pg_role
+        - sourceLabels: [__meta_kubernetes_namespace]
+          regex: '(prod|staging)-data'
+          targetLabel: env
+          replacement: '$1'
+
+# ---------------------------------------------------------------------------
+# Cassandra — the JMX exporter sidecar
+# ---------------------------------------------------------------------------
+# PDD §17 asks for "Cassandra compaction/latency", which are JMX MBeans. The
+# sidecar reads them over localhost (Cassandra's JMX is `LOCAL_JMX=yes`, bound to
+# 127.0.0.1 with no authentication) and republishes them on :9404.
+#
+# A PodMonitor again, and for a stronger reason than PostgreSQL's: a compaction
+# backlog is a property of ONE NODE. The whole point of the panel is to see that
+# `cassandra-2` is behind, and a Service-based scrape would round-robin between
+# three nodes and produce a series that alternates between three different
+# machines' values.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cassandra-${JEIGER_ENV}
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.app/observability: 'true'
+    jeiger.app/store: cassandra
+spec:
+  namespaceSelector:
+    matchNames: [${DATA_NS}]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cassandra
+  podMetricsEndpoints:
+    - port: metrics
+      # 60s, not 30s. A JMX scrape walks the MBean tree and Cassandra's is large;
+      # `jmx-exporter.yaml`'s allow-list keeps it bounded, but compaction and
+      # latency are slow-moving numbers and there is nothing to gain from asking
+      # twice as often.
+      interval: 60s
+      scrapeTimeout: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: cassandra_node
+        - sourceLabels: [__meta_kubernetes_namespace]
+          regex: '(prod|staging)-data'
+          targetLabel: env
+          replacement: '$1'
+
+# ---------------------------------------------------------------------------
+# Redis — the redis_exporter sidecar
+# ---------------------------------------------------------------------------
+# PDD §17 asks for "Redis memory", which is the number that decides whether the
+# sessions, the OTP challenges, the quota counters and every BullMQ job still fit.
+#
+# A PodMonitor, because the StatefulSet is a Sentinel set: the three pods are one
+# master and two replicas and the roles move. `redis_instance_info{role=...}` is
+# how a panel knows which is which, and that is a per-pod series.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: redis-${JEIGER_ENV}
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.app/observability: 'true'
+    jeiger.app/store: redis
+spec:
+  namespaceSelector:
+    matchNames: [${DATA_NS}]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: redis_node
+        - sourceLabels: [__meta_kubernetes_namespace]
+          regex: '(prod|staging)-data'
+          targetLabel: env
+          replacement: '$1'
+
+# ---------------------------------------------------------------------------
+# OpenSearch — the elasticsearch_exporter Deployment
+# ---------------------------------------------------------------------------
+# PDD §17 asks for "OpenSearch query latency". A ServiceMonitor this time, and the
+# difference from the three above is the reason: this exporter asks the CLUSTER
+# for its stats over HTTP (`_cluster/health`, `_nodes/stats`) rather than reading
+# one process's internals, so there is exactly one of it and its own pod identity
+# is uninteresting. `elasticsearch_*` series carry the node name as a label from
+# the API response itself.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: opensearch-${JEIGER_ENV}
+  namespace: ${OBS_NAMESPACE}
+  labels:
+    jeiger.app/observability: 'true'
+    jeiger.app/store: opensearch
+spec:
+  namespaceSelector:
+    matchNames: [${DATA_NS}]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opensearch-exporter
+  endpoints:
+    - port: metrics
+      # 60s: the exporter makes several API calls per scrape, and asking a search
+      # cluster for a full `_nodes/stats` every fifteen seconds is measurable load
+      # on the thing being measured.
+      interval: 60s
+      scrapeTimeout: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_namespace]
+          regex: '(prod|staging)-data'
+          targetLabel: env
+          replacement: '$1'

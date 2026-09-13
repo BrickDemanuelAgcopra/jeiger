@@ -1,0 +1,248 @@
+{
+  "uid": "jeiger-notifications",
+  "title": "JEIGER / Notifications",
+  "description": "Everything JEIGER tells anyone (NOT-1, PDD §12). PDD §17 files delivery success under the Queues row; this is the detail behind it, and it exists as its own dashboard for one reason: the notification engine's design is that a failure is RECORDED rather than thrown, so a provider that has stopped working produces no errors anywhere and no alert fires until a ratio moves. There is nowhere else to look.",
+  "tags": ["jeiger", "pdd-17", "notifications"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "1m",
+  "time": { "from": "now-12h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "channel",
+        "label": "Channel",
+        "description": "email, sms, push, inbox. One queue each, because the channels have incompatible failure profiles — an SMTP relay that is slow must not hold up a push (queue.constants.ts).",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": {
+          "query": "label_values(jeiger_notification_deliveries_total, channel)",
+          "refId": "ch"
+        },
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": { "text": "All", "value": "$__all" },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Delivery",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Success rate, 1h",
+      "description": "PDD §17: \"delivery success by provider\" — this counter filtered to outcome=sent. Below 100% is normal: a suppressed address and an opted-out preference are both recorded here as refusals, and both are the engine working correctly.",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_notification_deliveries_total{outcome=\"sent\",channel=~\"$channel\"}[1h]))\n/\nsum(increase(jeiger_notification_deliveries_total{channel=~\"$channel\"}[1h]))",
+          "instant": true,
+          "legendFormat": "sent"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "noValue": "nothing sent in this window",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 0.8 },
+              { "color": "green", "value": 0.95 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" }
+    },
+    {
+      "type": "timeseries",
+      "title": "Success rate by channel and provider",
+      "description": "The alert fires at 20% failure over fifteen minutes, per provider. The `provider` label is what makes \"fail over to the secondary\" an actionable next step rather than a guess — the order is the `notification.email_provider_order` config row, filtered at boot to the adapters whose credentials exist.",
+      "gridPos": { "h": 5, "w": 18, "x": 6, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (channel, provider) (rate(jeiger_notification_deliveries_total{outcome=\"sent\",channel=~\"$channel\"}[$__rate_interval]))\n/\nsum by (channel, provider) (rate(jeiger_notification_deliveries_total{channel=~\"$channel\"}[$__rate_interval]))",
+          "legendFormat": "{{channel}} / {{provider}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "custom": { "fillOpacity": 5, "lineWidth": 2, "thresholdsStyle": { "mode": "dashed" } },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.8 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull"] }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Why a notification was not sent",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Refusals by outcome",
+      "description": "Every refusal the engine records — suppressed, throttled, capped, opted out, no template, no address, out of audience. PDD §12's rule is that each of these is a `notification_log` row so that \"why did this user not get it?\" is answerable; this is the same question at a population level.\n\nTwo of these are NOT failures and should not be read as any: `suppressed` is a hard bounce or a complaint being honoured, and an opted-out preference is a user's choice. `no template` and `no address` are bugs.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (rate(jeiger_notification_deliveries_total{outcome!=\"sent\",channel=~\"$channel\"}[$__rate_interval])) > 0",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 50, "stacking": { "mode": "normal" }, "lineWidth": 0 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean", "max"] }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Provider call duration, p50 / p95",
+      "description": "How long the provider call itself took, successful or not. A rising p95 with a flat success rate is a provider degrading BEFORE it fails, which is the moment to fail over rather than after — and it is also the moment the channel queue's age starts climbing, so the Queues dashboard usually agrees.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le, provider) (rate(jeiger_notification_provider_duration_milliseconds_bucket{channel=~\"$channel\"}[$__rate_interval])))",
+          "legendFormat": "{{provider}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(jeiger_notification_provider_duration_milliseconds_bucket{channel=~\"$channel\"}[$__rate_interval])))",
+          "legendFormat": "{{provider}} p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "ms", "custom": { "fillOpacity": 0, "lineWidth": 2 } },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull"] }
+      }
+    },
+    {
+      "type": "row",
+      "title": "What the platform decided to say",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Triggers accepted, by template",
+      "description": "`NotificationsService.trigger()` — one method, which enqueues and returns. So this is the rate at which the platform DECIDED to tell somebody something, before preferences, suppression or throttles had any say. A template spiking here is usually a loop; a template spiking here with no corresponding deliveries is a preference or an audience rule doing its job.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(15, sum by (template) (rate(jeiger_notification_triggers_total[$__rate_interval])))",
+          "legendFormat": "{{template}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 20, "lineWidth": 1 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean"] } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Fan-out: channel jobs per trigger",
+      "description": "The `enqueued` label on the trigger counter — how many channel jobs one trigger produced. Zero means the trigger was accepted and reached nobody, which is the interesting case: no template row, no enabled channel, or an audience nobody matched. Every one of those is a `notification_log` row.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (enqueued) (rate(jeiger_notification_triggers_total[$__rate_interval]))",
+          "legendFormat": "{{enqueued}} job(s)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "fillOpacity": 40, "stacking": { "mode": "normal" }, "lineWidth": 0 }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "0 job(s)" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          }
+        ]
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean"] } }
+    },
+    {
+      "type": "row",
+      "title": "Logs",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 24 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "logs",
+      "title": "notification-worker",
+      "description": "The deployable that delivers. `api-core` triggers and this drains — NotificationModule.forRoot({processors}) is the split, and its BullModule.registerQueue is what makes a @Processor() an actual BullMQ worker. If this panel is empty while triggers are being accepted, that registration is the first thing to check: without it every job waits forever and nothing says so.",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 25 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"notification-worker\"} | level =~ \"warn|error|fatal\"",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

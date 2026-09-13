@@ -1,0 +1,591 @@
+# Prometheus, Alertmanager, kube-state-metrics and Grafana (PDD §17).
+#
+# Everything here is a correction to a chart default. The chart is enormous and
+# opinionated about a cloud-managed cluster; this is a single-node-to-five-node
+# k3s fleet on Contabo, so a good half of what it installs would be permanently
+# broken targets and permanently firing alerts. A dashboard nobody trusts and an
+# alert nobody reads are worse than neither, so the corrections are the work.
+#
+# Installed by 01-install.sh with this file plus
+# kube-prometheus-stack.<env>.values.yaml.
+
+# ---------------------------------------------------------------------------
+# The selector label, on everything the chart creates
+# ---------------------------------------------------------------------------
+# THE OTHER HALF OF THE `*NilUsesHelmValues: false` DECISION BELOW, and without it
+# that decision quietly breaks the chart's own monitoring.
+#
+# Narrowing `serviceMonitorSelector` to `jeiger.app/observability: "true"` means an
+# object WITHOUT the label is never scraped — and the chart's own ServiceMonitors
+# for the kubelet, the API server, CoreDNS, kube-state-metrics, Grafana,
+# Alertmanager and Prometheus itself do not have it unless it is put there. So the
+# first install came up with everything Running, `helm` reporting success, and
+# FIVE scrape targets instead of fourteen: no cAdvisor, no
+# `kubelet_volume_stats_*` (which is what PDD §17's disk alert is built on), no
+# kube-state-metrics. Nothing was down, because the targets did not exist.
+#
+# `commonLabels` puts it on every object the chart renders, which is exactly the
+# right scope: the label means "this belongs to JEIGER's Prometheus", and
+# everything this chart creates does.
+#
+# Measured, not anticipated — and `02-verify.sh` section 3 now asserts that the
+# kubelet, the API server and kube-state-metrics are each among the live targets,
+# rather than only that none is down. "None down" was true and useless.
+commonLabels:
+  jeiger.app/observability: 'true'
+
+# ---------------------------------------------------------------------------
+# CRDs
+# ---------------------------------------------------------------------------
+# Installed by the chart, and that is a deliberate difference from how P37 treats
+# CloudNativePG (whose CRDs the operator chart owns) and P36 KEDA's. Here the CRDs
+# and the operator move together in one release and nothing else on the cluster
+# defines a `ServiceMonitor`, so there is no second owner to fight with.
+crds:
+  enabled: true
+
+# ---------------------------------------------------------------------------
+# Targets this cluster does not have
+# ---------------------------------------------------------------------------
+# k3s runs the controller manager, the scheduler, the proxy and etcd INSIDE the
+# server process, and does not expose their metrics endpoints on the addresses
+# this chart's Services point at. Left enabled they are four targets that are
+# `down` for ever — and "are all Prometheus targets up?" stops being a question
+# with a useful answer, which is the question `02-verify.sh` asks.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+
+# The API server and the kubelet ARE scrapable on k3s, and the kubelet is where
+# the disk alert's numbers come from (`kubelet_volume_stats_*`), so both stay on.
+kubeApiServer:
+  enabled: true
+kubelet:
+  enabled: true
+  serviceMonitor:
+    # cAdvisor is what carries per-container CPU and memory, which is half of
+    # every "is this pod being throttled" question.
+    cAdvisor: true
+    probes: true
+    resource: true
+    # The chart still defaults this to `/metrics/resource/v1alpha1`, a path the
+    # kubelet stopped serving in Kubernetes 1.18. On 1.36 it is a 404 and the target
+    # is permanently DOWN — which is exactly how it presented: eleven targets up,
+    # one down, and nothing saying which or why. Confirmed against the live kubelet:
+    #
+    #   kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/resource            # 200
+    #   kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/resource/v1alpha1   # 404
+    resourcePath: /metrics/resource
+
+coreDns:
+  enabled: true
+kubeDns:
+  enabled: false
+
+windowsMonitoring:
+  enabled: false
+
+# ---------------------------------------------------------------------------
+# node-exporter: ON, in a namespace of its own (ADR-047 §4)
+# ---------------------------------------------------------------------------
+# P40 FIRST SHIPPED THIS DISABLED, AND WAS WRONG. The argument was good and the
+# premise was false.
+#
+# The argument: node-exporter needs `hostPID`, `hostNetwork` and a hostPath mount
+# of `/`, all three rejected at `baseline` let alone `restricted`, so it needs a
+# `privileged` namespace — an exemption only the ingress controller had earned. And
+# with `local-path` storage a PersistentVolume IS a directory on the node, so
+# `kubelet_volume_stats_available_bytes` should report the filesystem that actually
+# fills up, and PDD §17's "disk" alert could be built on the kubelet instead.
+#
+# The premise: `02-verify.sh --disk` was written to test that rather than
+# assert it, and on the first run there were NO `kubelet_volume_stats_*` series at
+# all. The kubelet's summary API says why — of thirteen pods, twelve report volume
+# statistics and NOT ONE VOLUME CARRIES A `pvcRef`. local-path provisions
+# `hostPath` PersistentVolumes and the kubelet's hostPath plugin implements no
+# metrics provider, so PVC-level statistics do not exist on this cluster and cannot
+# be made to.
+#
+# So the disk alert had nothing to alert on: an alert that can never fire, which is
+# the exact failure the rest of this directory exists to prevent. node-exporter is
+# the only source of a node filesystem metric, so it is back — contained rather
+# than accommodated:
+#
+#   · `namespaceOverride` puts it in `observability-node`, which is the ONLY
+#     namespace besides `nginx-ingress` that is not `restricted`. `observability`
+#     itself stays `restricted`, so the exemption buys one DaemonSet and not a
+#     stack. 00-namespaces.yaml carries the argument and keeps `audit`/`warn` at
+#     `baseline` so the deviation reports itself.
+#   · The chart's own `extraArgs` already exclude the pseudo-filesystems and the
+#     kubelet's own mount tree, so what is left is the real disks.
+#   · `20-network-policies.yaml` grants Prometheus egress to :9100 on the node
+#     addresses — node-exporter runs `hostNetwork`, so it is reached by a rule
+#     about addresses rather than namespaces.
+#
+# The residual question — whether four node signals are worth a privileged
+# namespace once a CSI driver arrives and PVC stats start working — is PRD §12 q206.
+nodeExporter:
+  enabled: true
+prometheus-node-exporter:
+  namespaceOverride: observability-node
+  # `commonLabels` does not reach a subchart's ServiceMonitor. Same selector label,
+  # through the key this subchart offers — the third spelling of one idea, which is
+  # why `02-verify.sh` names the targets it expects rather than counting them.
+  prometheus:
+    monitor:
+      additionalLabels:
+        jeiger.app/observability: 'true'
+  # The chart mounts the node's `/` at `/host/root` with `HostToContainer`
+  # propagation, which the runtime refuses unless the host's `/` is itself a shared
+  # or slave mount. On a systemd host — the Contabo VPS — it is. Inside the
+  # k3s-in-Docker cluster `01-install.sh` is verified against it is not, and every
+  # container creation fails with:
+  #
+  #     path "/" is mounted on "/" but it is not a shared or slave mount
+  #
+  # `None` is the chart's own documented alternative and is what the field defaults
+  # to when omitted. What it costs is precise and small: a filesystem mounted AFTER
+  # node-exporter starts stays invisible to it until the pod restarts. JEIGER's disk
+  # alert watches the root filesystem, which local-path writes into and which is
+  # mounted at boot, so nothing this alert depends on can appear later. The
+  # alternative — leaving `HostToContainer` — is a disk alert that is only ever
+  # verified by reading, which is the exact failure ADR-047 §4 exists to record.
+  hostRootFsMount:
+    enabled: true
+    mountPropagation: None
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 64Mi
+
+kubeStateMetrics:
+  enabled: true
+kube-state-metrics:
+  # `commonLabels` above does NOT reach a SUBCHART's ServiceMonitor. This is the
+  # same selector label, through the key this subchart offers — without it
+  # kube-state-metrics is deployed, healthy and never scraped, which is how the
+  # first install ended up with no pod-restart or rollout metrics at all.
+  prometheus:
+    monitor:
+      additionalLabels:
+        jeiger.app/observability: 'true'
+  # The chart's defaults are already `restricted`-compliant (non-root, all
+  # capabilities dropped, read-only root filesystem), which is why nothing else is
+  # set here — said out loud rather than left to a reader to verify.
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+# ---------------------------------------------------------------------------
+# Default rules
+# ---------------------------------------------------------------------------
+# Kept, minus the groups whose metrics this cluster does not produce. A rule group
+# over an absent metric is not harmless: `absent()`-style alerts fire, and
+# `KubeSchedulerDown` firing permanently is how a team learns to ignore
+# Alertmanager.
+defaultRules:
+  create: true
+  rules:
+    # Off because the target is off, above.
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    # ON, because node-exporter is on — see the section above for why it came back.
+    # These four groups are entirely `node_*` series, so with the exporter disabled
+    # they were rules over metrics that did not exist; with it enabled they are the
+    # upstream node alerting this platform would otherwise have had to write
+    # (filesystem fill prediction, memory pressure, clock skew).
+    node: true
+    nodeExporterAlerting: true
+    nodeExporterRecording: true
+    kubePrometheusNodeRecording: true
+    network: true
+    windows: false
+    # Everything else on. `kubernetesApps` is where CrashLoopBackOff and a
+    # Deployment stuck mid-rollout come from, which is the single most useful
+    # thing in the set for a platform that deploys with Helm.
+  # Every default rule gets the selector label too, so one `ruleSelector` covers
+  # the chart's rules and JEIGER's alike.
+  labels:
+    jeiger.app/observability: 'true'
+
+# ---------------------------------------------------------------------------
+# Prometheus
+# ---------------------------------------------------------------------------
+prometheus:
+  enabled: true
+
+  # No Ingress. Prometheus's UI has no authentication at all and its `/api/v1`
+  # will happily answer every query about the platform to anybody who can reach
+  # it. Access is `kubectl port-forward`, which means access is a kubeconfig.
+  ingress:
+    enabled: false
+
+  prometheusSpec:
+    # ---- What gets scraped ------------------------------------------------
+    # THE FOUR `*NilUsesHelmValues` FLAGS ARE THE MOST IMPORTANT LINES IN THIS
+    # FILE. Left at their default `true`, the operator narrows every selector to
+    # `release: kube-prometheus-stack` — so a ServiceMonitor written by hand, in
+    # any namespace, is applied, accepted and silently never scraped. That is the
+    # failure mode with no error message anywhere.
+    #
+    # Set to `false`, the selectors below are used as written: an explicit label,
+    # which is better than `{}` (match everything) because it means an object has
+    # to opt in and a stray ServiceMonitor from some future chart cannot start
+    # costing scrapes.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+
+    ruleSelector:
+      matchLabels:
+        jeiger.app/observability: 'true'
+    serviceMonitorSelector:
+      matchLabels:
+        jeiger.app/observability: 'true'
+    podMonitorSelector:
+      matchLabels:
+        jeiger.app/observability: 'true'
+
+    # Across namespaces: the exporters live in `prod-data` and `staging-data`, and
+    # the collector here. `nil` means "every namespace", which is what is wanted
+    # — the label selector above is the gate, not the namespace.
+    ruleNamespaceSelector: {}
+    serviceMonitorNamespaceSelector: {}
+    podMonitorNamespaceSelector: {}
+
+    # ---- Timing ----------------------------------------------------------
+    # 30s rather than the chart's 30s default restated: it is here because the
+    # burn-rate rules' shortest window is 5m, and a 5m window over a 60s scrape is
+    # five points. Five points is not a rate.
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+
+    # ---- Retention -------------------------------------------------------
+    # 30 days. A burn-rate window is six hours; a capacity question is "how did
+    # this grow over a month", and that is the longer of the two.
+    retention: 30d
+
+    # ---- External labels -------------------------------------------------
+    # One Prometheus serves both environments (ADR-047 §1), so every series and
+    # every alert has to say which cluster it came from — otherwise an
+    # Alertmanager notification is ambiguous the day a second cluster exists.
+    externalLabels:
+      cluster: jeiger
+
+    # ---- Remote write ----------------------------------------------------
+    # OFF. Metrics arrive by SCRAPE, from the collector's `prometheus` exporter —
+    # see ADR-047 §2. Enabling the receiver would open a write endpoint inside the
+    # cluster for no current reader, and Tempo's metrics-generator (the usual
+    # reason to want it) is off.
+    enableRemoteWriteReceiver: false
+
+    # ---- Pod security ----------------------------------------------------
+    # The operator's defaults are `restricted`-compliant except for the seccomp
+    # profile, which PSS requires to be set explicitly.
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 2000
+      fsGroup: 2000
+      seccompProfile:
+        type: RuntimeDefault
+
+    # ---- Storage ---------------------------------------------------------
+    # A PVC, not an emptyDir. Thirty days of retention on an emptyDir is thirty
+    # days of history that a pod restart deletes — and a pod restart is what a
+    # `helm upgrade` of this chart is.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: jeiger-data
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 20Gi
+
+# ---------------------------------------------------------------------------
+# Alertmanager
+# ---------------------------------------------------------------------------
+alertmanager:
+  enabled: true
+  ingress:
+    enabled: false
+
+  # THE ROUTING IS NOT HERE. It is a Secret the operator reads, created by
+  # `01-install.sh` from `manifests/20-alertmanager-config.yaml.tmpl` and sealed
+  # per infra/k8s/bootstrap/docs/SEALED-SECRETS.md — because it carries an SMTP
+  # password and a Slack webhook URL, and CLAUDE.md forbids either in this
+  # repository. `docs/ALERTS.md` is the procedure.
+  #
+  # `configSecret` makes the operator use that Secret verbatim instead of
+  # rendering `alertmanager.config`, so there is exactly one place routing is
+  # defined and it is not in git.
+  alertmanagerSpec:
+    configSecret: alertmanager-jeiger
+    # Mounted at /etc/alertmanager/secrets/alertmanager-credentials/, which is
+    # where `config/alertmanager.yaml.tmpl`'s `smtp_auth_password_file` and
+    # `slack_api_url_file` point. A webhook URL is a credential — anybody holding
+    # it can post to the channel — so it gets the same treatment as the database
+    # password: a Secret, sealed, never a value in this repository.
+    #
+    # The Secret must EXIST even when notifications are not configured, which is
+    # why `01-install.sh` creates an empty one in that case: a missing Secret named
+    # here leaves the pod in `ContainerCreating` for ever with nothing that says
+    # why.
+    secrets:
+      - alertmanager-credentials
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 2000
+      fsGroup: 2000
+      seccompProfile:
+        type: RuntimeDefault
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: jeiger-data
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              # Alertmanager stores the silences and the notification log. Small,
+              # but it must survive a restart: a silence lost during a `helm
+              # upgrade` means a maintenance window starts paging.
+              storage: 2Gi
+
+# ---------------------------------------------------------------------------
+# Grafana
+# ---------------------------------------------------------------------------
+grafana:
+  enabled: true
+
+  # NO INGRESS, and this is a decision rather than an omission (ADR-047 §6).
+  # Publishing Grafana needs an authentication decision — OIDC against JEIGER's
+  # own identity provider? a separate directory? — that no document in this
+  # repository makes, and CLAUDE.md forbids inventing one. Recorded as a PRD §12
+  # open question. Until then: `kubectl port-forward`, so a Grafana login is a
+  # kubeconfig.
+  ingress:
+    enabled: false
+
+  # The admin password is a sealed Secret, never a chart value. `01-install.sh`
+  # generates one on first install and says where it went.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+
+  # UTC everywhere. A cost-share deadline and an RPS cycle are both stored UTC
+  # (PDD §8, §9), and a dashboard in the viewer's timezone makes two people
+  # reading the same incident disagree about when it started.
+  defaultDashboardsTimezone: utc
+  # The chart's Kubernetes dashboards. Kept: they are the "is the cluster itself
+  # healthy" half of PDD §17's Data stores row, and they cost one ConfigMap each.
+  defaultDashboardsEnabled: true
+
+  # JEIGER's own dashboards arrive as ConfigMaps labelled `grafana_dashboard: "1"`
+  # (`03-dashboards.sh`), which this sidecar watches. Dashboards-as-code with no
+  # extra component: the files in `dashboards/` are the source of truth and
+  # `allowUiUpdates: false` means a change made in the browser is overwritten on
+  # the next sync rather than quietly becoming the real definition.
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: '1'
+      searchNamespace: ALL
+      # Group JEIGER's dashboards into their own folder, so `Kubernetes /
+      # Compute Resources` and `JEIGER / API` are not in one flat list.
+      folderAnnotation: grafana_folder
+      provider:
+        allowUiUpdates: false
+        foldersFromFilesStructure: true
+    datasources:
+      enabled: true
+
+  # Tempo and Loki. Prometheus and Alertmanager the chart provisions itself, with
+  # uids `prometheus` and `alertmanager`; every panel in `dashboards/` names one
+  # of these four uids and `test/infra/observability.test.ts` asserts it.
+  #
+  # The three cross-links are what make PDD §17's "end-to-end debugging" real: a
+  # slow span jumps to its logs, a log line jumps to its trace, and a trace jumps
+  # to the logs of the pod that emitted it.
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        # Span -> logs. Filtered by the pod, because the alternative (filter by
+        # trace id) needs the log line to carry one — which pino does emit via
+        # `PinoInstrumentation`, and `tracesToLogsV2` below prefers it when
+        # present.
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: -2m
+          spanEndTimeShift: 2m
+          filterByTraceID: true
+          filterBySpanID: false
+          tags:
+            - key: service.name
+              value: service_name
+        nodeGraph:
+          enabled: true
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        # Log -> trace. `trace_id` is the field
+        # `@opentelemetry/instrumentation-pino` stamps on every line
+        # (`logging.module.ts` records that), so this link works for any log the
+        # API wrote inside a request.
+        derivedFields:
+          - name: TraceID
+            matcherRegex: '"trace_id":"(\w+)"'
+            datasourceUid: tempo
+            url: '$${__value.raw}'
+
+  grafana.ini:
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+      # Grafana periodically fetches a list of Angular-plugin patterns from
+      # grafana.com. It cannot: `allow-egress-internet-alertmanager` grants
+      # outbound access to Alertmanager alone, deliberately, so this pod has no
+      # route off the cluster. The attempt then logs at ERROR:
+      #
+      #   plugin.angulardetectorsprovider.dynamic  Error while updating detectors
+      #   error="…dial tcp 34.120.177.193:443: connect: connection refused"
+      #
+      # Left on, that puts a recurring error-level line into Loki — noise in
+      # exactly the panel that should be quiet, and the kind that trains people to
+      # ignore the level. Turning it off is also honest: no plugin is installed,
+      # so there is nothing for the detector to check.
+      #
+      # Observed on the first install, not anticipated.
+      #
+      # Two settings, both read off Grafana's own `conf/defaults.ini` rather than
+      # guessed: this one stops the plugin-version check, and the feature toggle
+      # below is what the dynamic detector itself is gated on. If a later Grafana
+      # renames the toggle the worst case is the log line returning — nothing
+      # breaks.
+      check_for_plugin_updates: false
+    # One `feature_toggles` section, because two mappings with the same key in one
+    # YAML document is a duplicate key and only the last survives.
+    feature_toggles:
+      # TraceQL's editor and the trace-to-logs links need these on in 12.x.
+      enable: traceqlEditor traceToProfiles
+      # And this one OFF: it is what the dynamic Angular detector is gated on.
+      pluginsDynamicAngularDetectionPatterns: false
+    # Anonymous access OFF, explicitly. It is off by default; saying so here means
+    # a future edit that turns it on is a visible change to a security control
+    # rather than the removal of a default nobody recorded.
+    auth.anonymous:
+      enabled: false
+    users:
+      allow_sign_up: false
+    log:
+      mode: console
+
+  # The chart's Grafana runs non-root already; the seccomp profile has to be
+  # explicit for `restricted`.
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 472
+    runAsGroup: 472
+    fsGroup: 472
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    # NOT read-only: Grafana writes its SQLite database, the provisioning it
+    # assembles from the sidecar's files, and a plugin cache under /var/lib and
+    # /tmp. Stated rather than left at the chart's default, so it is a known
+    # exception to CLAUDE.md's "read-only FS where possible".
+    readOnlyRootFilesystem: false
+
+  persistence:
+    # Grafana's own state: users, API keys, starred dashboards, and — the one that
+    # matters — the silences and annotations somebody wrote during an incident.
+    # The dashboards themselves are NOT here; they come from the sidecar, so
+    # losing this volume loses preferences, not definitions.
+    enabled: true
+    type: pvc
+    storageClassName: jeiger-data
+    accessModes: [ReadWriteOnce]
+    size: 4Gi
+
+  # THE CHART'S DEFAULT IS `true`, AND IT MAKES GRAFANA UNDEPLOYABLE HERE.
+  # `initChownData` adds a `busybox` initContainer that runs `chown -R` as root
+  # with CHOWN and DAC_OVERRIDE, and the `restricted` Pod Security Standard rejects
+  # the whole pod for it:
+  #
+  #   Error creating: pods "…-grafana-…" is forbidden: violates PodSecurity
+  #   "restricted:v1.36": … container "init-chown-data" must not set runAsUser=0
+  #
+  # Measured, not anticipated: the first install of this stack left Grafana with
+  # zero pods and a ReplicaSet retrying for ever, while every other component came
+  # up fine. `helm` reported success, because a rejected pod is a ReplicaSet's
+  # problem rather than a release's.
+  #
+  # `fsGroup: 472` above does the same job through the kubelet, which is what
+  # fsGroup is for — the identical argument
+  # `infra/k8s/data/values/opensearch.values.yaml` makes about
+  # `persistence.enableInitChown`.
+  initChownData:
+    enabled: false
+
+  # And the same for Grafana's own ServiceMonitor, through the key ITS subchart
+  # offers. Three different spellings of one idea — `commonLabels`,
+  # `prometheus.monitor.additionalLabels`, `serviceMonitor.labels` — which is why
+  # `02-verify.sh` names the targets it expects rather than counting them.
+  serviceMonitor:
+    enabled: true
+    labels:
+      jeiger.app/observability: 'true'
+
+  # `helm test` installs a pod that curls Grafana. It uses `bats` from an
+  # unpinned image and adds nothing `02-verify.sh` does not check properly.
+  testFramework:
+    enabled: false
+
+# ---------------------------------------------------------------------------
+# The operator itself
+# ---------------------------------------------------------------------------
+prometheusOperator:
+  # The admission webhook validates a PrometheusRule before it is accepted, which
+  # is exactly what a directory full of hand-written rule files wants: a bad
+  # expression is rejected at `kubectl apply` rather than loaded and skipped.
+  admissionWebhooks:
+    enabled: true
+    patch:
+      enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 400m
+      memory: 512Mi

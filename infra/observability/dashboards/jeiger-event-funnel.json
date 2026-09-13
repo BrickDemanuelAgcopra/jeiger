@@ -1,0 +1,111 @@
+{
+  "uid": "jeiger-event-funnel",
+  "title": "JEIGER / Event funnel",
+  "description": "PDD §17 Event funnel row: created → sent → accepted → confirmed, counter-proposal rounds, expiry rate. None of it exists yet — `modules/event` holds one slice (event_drafts) and `modules/costshare` is not open — so this dashboard ships with the one thing that IS live, the drafts a product card produces, and a note naming the prompts that fill in the rest. PRD §9 measures this platform's success on these numbers, which is why the dashboard exists before the data does.",
+  "tags": ["jeiger", "pdd-17", "events", "placeholder"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "5m",
+  "time": { "from": "now-7d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "type": "custom",
+        "label": "Environment",
+        "query": "staging,prod",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "prod|staging",
+        "current": { "text": "All", "value": "$__all" },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Live today",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Event module request rate, by status class",
+      "description": "The `event` module's slice of the per-module counter. Today that is `/events/drafts` — PDD §7 step 5's pre-fill, which is an event-domain row rather than a feed one. It is the first step of the funnel, and it is the only step that has an endpoint.\n\nPRD §9's first success metric is \"events created from product cards / all events ≥ 30%\", and this panel is where the numerator's *traffic* becomes visible even before the funnel itself does.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status_class) (rate(jeiger_http_server_requests_total{module=\"event\",k8s_namespace_name=~\"$env\"}[$__rate_interval]))",
+          "legendFormat": "{{status_class}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": { "fillOpacity": 40, "stacking": { "mode": "normal" }, "lineWidth": 0 },
+          "noValue": "no traffic to the event module in this window"
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "5xx" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Reminder queue",
+      "description": "`reminder` carries event, RSVP and RPS-cycle reminders (NOT-2, RPS-4). It is the funnel's other live edge: a participant who is never reminded is a participant who never responds, so an invitation funnel that stalls at `sent` and a reminder queue that is not draining are the same incident.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 1 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(jeiger_queue_waiting{queue=\"reminder\"})",
+          "legendFormat": "waiting"
+        },
+        {
+          "refId": "B",
+          "expr": "max(jeiger_queue_delayed{queue=\"reminder\"})",
+          "legendFormat": "scheduled"
+        },
+        {
+          "refId": "C",
+          "expr": "max(jeiger_queue_oldest_waiting_age_seconds{queue=\"reminder\"})",
+          "legendFormat": "oldest overdue (s)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 10, "lineWidth": 2 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "row",
+      "title": "Filled by P43 through P47",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "text",
+      "title": "created → sent → accepted → confirmed, rounds, expiry",
+      "description": "A deliberate placeholder.",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 10 },
+      "options": {
+        "mode": "markdown",
+        "content": "### Not yet instrumented, and deliberately empty\n\nPDD §8 defines the state machines this funnel counts and **neither is implemented**. `modules/event` currently holds one table, `event_drafts`; `modules/costshare` has no code at all.\n\n| PDD §17 signal | PDD §8 source | Arrives with |\n|---|---|---|\n| created → sent → accepted → confirmed | §8.1 event state | **P43 · TASK-043** (`EVT-1/2/3/5/6`) and **P46 · TASK-046** (`CS-4`, `CS-5`) |\n| Counter-proposal rounds | §8.2 participant state | **P47 · TASK-047** (`CS-6`) — whose acceptance criterion is literally \"funnel dashboard live\" |\n| Expiry rate | §8.2, `event.counter_proposal_max_rounds` | **P47** |\n\nPRD §9 makes these the platform's success metrics — \"event funnel: sent → confirmed ≥ 45%\", \"counter-proposal acceptance ≥ 60% resolved without expiry\" — so this is a product dashboard as much as an operational one.\n\n#### What P40 left ready\n\n**A state machine wants a counter per TRANSITION, not a gauge per state.** A gauge (\"how many events are in `Sent`\") cannot answer \"what fraction of sent events reach confirmed\", because it does not know where a row came from. `jeiger.event.transitions{from,to}` — with both endpoints bounded by PDD §8.1's state list — gives the funnel, the rounds and the expiry rate from one instrument. Put its name in `apps/api/src/telemetry/metrics.constants.ts`.\n\n**`jeiger.event_id` is already searchable in Tempo.** `setTraceEventId` exists in `apps/api/src/telemetry/span-attributes.ts` and nothing calls it yet; `{ .jeiger.event_id = \"…\" }` works today and returns nothing. The first prompt to create an `events` row should call it, because PDD §17's \"end-to-end debugging of invitation → game → settlement\" is exactly a search across five processes for one event id.\n\n**The Cassandra side is separate.** `analytics_events` (P21) is where a funnel is *reported* over months; Prometheus is where it is *watched* over hours. P89 builds the first, and these panels are the second — they are not the same dashboard and should not be merged."
+      }
+    }
+  ]
+}

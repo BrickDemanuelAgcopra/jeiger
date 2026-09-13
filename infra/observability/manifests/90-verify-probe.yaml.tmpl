@@ -1,0 +1,86 @@
+# The pod `02-verify.sh` runs its HTTP checks from.
+#
+# ## Why a pod at all, rather than `kubectl port-forward`
+#
+# Two reasons, and the second is the interesting one. A port-forward is a
+# background process that has to be reaped, and on Windows a killed
+# `kubectl port-forward` regularly leaves the local socket bound — so a verify
+# script that opens six of them fails on its second run for reasons that have
+# nothing to do with the cluster.
+#
+# More importantly: a request from INSIDE the namespace proves the NetworkPolicies
+# allow the path. A port-forward tunnels through the API server and would report
+# a healthy Prometheus on a cluster where `allow-intra-namespace` had been deleted.
+#
+# ## Why one long-lived pod rather than `kubectl run --rm` per call
+#
+# `02-verify.sh` makes upwards of thirty HTTP calls. At three to five seconds of
+# scheduling each that is two minutes of waiting, and it makes `--burst` — which
+# has to poll — impractical. One pod, `exec`'d into, is immediate.
+#
+# It is also why this is a manifest rather than `kubectl run --overrides`: the
+# `restricted` Pod Security Standard needs four things set correctly, and they are
+# readable here and an unreviewable JSON string there.
+#
+# `02-verify.sh` creates it and deletes it in a trap, so an interrupted run leaves
+# nothing behind. It holds no credential: the Grafana password is passed on each
+# `exec` rather than mounted, so `kubectl describe` on this pod reveals nothing.
+#
+# ## Why the name and namespace are variables
+#
+# `02-verify.sh` renders this TWICE. Most checks query Prometheus, Grafana, Loki,
+# Tempo and Alertmanager, and run from `observability`. Two — `--redaction` and
+# `--burst` — have to talk to **api-core**, and `observability` has no egress to an
+# app namespace: nothing in the stack scrapes the API directly, because its metrics
+# arrive through the collector. Adding that egress to make a verification script
+# work would widen a production NetworkPolicy for a test, so instead the traffic
+# driver is a second copy of this pod, **in the app namespace**, where
+# `allow-intra-namespace` already permits the call. The same file, the same
+# `restricted` settings, twice.
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${PROBE_NAME}
+  namespace: ${PROBE_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ${PROBE_NAME}
+    app.kubernetes.io/component: verification
+spec:
+  # Never restarted. If it dies the run should fail, not silently continue
+  # against a pod that lost its place.
+  restartPolicy: Never
+  # A verification pod has no business holding a token that can read the API.
+  automountServiceAccountToken: false
+  # Long enough for the whole suite including `--burst`, which waits for a
+  # burn-rate alert to fire; short enough that a forgotten pod disappears on its
+  # own rather than sitting in the namespace for ever.
+  terminationGracePeriodSeconds: 1
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      # The same image and the same digest P36's NetworkPolicy probe uses.
+      image: alpine/curl:8.22.0@sha256:d7720f8cffb47e7a80d01fb2c1b38562fab0e436948537e9b77dc312d29d12d6
+      # The image's entrypoint IS curl, so it has to be overridden to idle.
+      command: [sleep]
+      args: ['2400']
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+        readOnlyRootFilesystem: true
+      resources:
+        requests:
+          cpu: 10m
+          # 64Mi rather than less: the `observability` LimitRange sets
+          # `min.memory: 32Mi` and the app namespaces' is higher, and staying clear
+          # of both floors means this pod is never the thing that fails admission.
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
