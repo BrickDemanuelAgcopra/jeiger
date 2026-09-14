@@ -218,6 +218,17 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   `users.email_index` blind index, so no other module ever holds the cipher; **`GROUP_EVENTS`**
   (group, `@Global()`) answers a group's status, visibility and active members. A cap is counted
   under `SELECT … FOR UPDATE` on the parent row, and a per-actor anti-spam counter fails closed.
+- **Venue bookings and inbox routing (`modules/restaurant`, TASK-044).** Something another module
+  must put **into the business inbox** goes through `BUSINESS_THREADS` (social): `openSystemThread`
+  keyed on `(subjectType, subjectId)` — idempotent by `conversations_subject_key` — then
+  `postSystemLine`; the business side is always `permission.inbox.manage` at the business, never
+  a list the caller supplies. A module that needs **facts about an event** asks a read port on the
+  event module (`EVENT_BOOKINGS`), never `events`. A **rule that sums across rows** (capacity)
+  takes `pg_advisory_xact_lock(hashtextextended(<scope id>, 0))` before counting — a row lock on
+  one booking cannot protect a sum. A capability the platform exercises later on the user's
+  behalf (the venue request) is asked with the service-side `can()` **when the user makes the
+  choice** (binding the venue), not when the platform acts. Consumers on the event bus share one
+  connection: `EventBusRegistry` creates every group before any loop starts (PRD §12 q233).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

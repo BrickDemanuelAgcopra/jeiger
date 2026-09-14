@@ -48,6 +48,13 @@ hosts and speakers, participants, personal calendar lists, the product-card draf
 - **The index holds published, unended, public events** and never `date` or `elite_only`.
   `event.published`, `event.updated` and `event.cancelled` wake the indexer.
 
+## What it exports (P44)
+
+`EVENT_BOOKINGS` — `@Global()`, one read port: an event's kind, status, state, organizer, venue,
+slot, party size and theme product ids for `modules/restaurant`'s venue bookings (ADR-052).
+Binding a venue now asks the organizer's `venue.book` against the venue's categories
+(`EventCapabilities.assertVenueBooking`).
+
 ## What it depends on
 
 Injected ports only, never another module's tables: `GROUP_EVENTS` (group), `CONTACT_VAULT`
@@ -64,7 +71,7 @@ Injected ports only, never another module's tables: `GROUP_EVENTS` (group), `CON
 
 ## Left to later prompts
 
-Venue booking (P44), cost-share and apportionment (P45), invitation tokens and forms (P46),
+Cost-share and apportionment (P45), invitation tokens and forms (P46),
 RSVPs (P48), recurrence, online-link hiding and saving an event (P49), photos, reviews and chat
 (P50), _Suggest a Date_ `matchId` (P69), AI generation (P84). The draft lifetime is still PRD §12
 q81; the open questions P43 raised are q223–q227.

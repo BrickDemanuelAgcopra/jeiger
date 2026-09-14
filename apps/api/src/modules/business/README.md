@@ -149,8 +149,9 @@ that do apply are the throttler, the idempotency key, `REPORTS_PER_USER_PER_HOUR
   a median reply time. Its thresholds exist; its inputs do not.
 - **`business_reports.case_id` is written by P25**, which opens the Trust & Safety case. The column
   carries no foreign key because `cases` does not exist yet.
-- **The venue search is Postgres.** P21 moves it to `business_index` and P44 binds a result to a
-  booking; `VenueSearchQuery` is fixed in `@jeiger/contracts` so neither move changes the caller.
+- **The venue search runs on `business_index`** (P44, `VENUE_INDEX`), hydrated from PostgreSQL and
+  falling back to the PostgreSQL query when the index cannot answer; with `startsAt` each result
+  carries an availability hint whose occupancy comes from `VENUE_OCCUPANCY` (restaurant). ADR-052.
 - **`business.api_fields` is the Places-style API placeholder** P91 fills.
 - **A card action is recorded, not performed.** A wishlist is a P22 collection, a rating is a P22
   review, `create_event` is P23's pre-filled draft, and `gift` is P76's payment flow — refused here

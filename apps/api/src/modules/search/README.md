@@ -30,8 +30,11 @@ the rows that already exist.
 same class of failure `DataRightsRegistry` has, and the one thing to check when adding a module that
 owns searchable rows. `test/composition-roots.test.ts` catches the wiring half.
 
-Nothing else is exported. There is no `SearchIndexService` for other modules, so none can write a
-document directly and bypass the source that is supposed to build it.
+One other export, since P44: **`VENUE_INDEX`**, an id-only venue query over `business_index`
+(venue-capable, capacity, category, radius, the shared typo-tolerant text clause) that
+`modules/business`' venue search hydrates from its own rows (ADR-052). Nothing else is exported.
+There is no `SearchIndexService` for other modules, so none can write a document directly and
+bypass the source that is supposed to build it.
 
 ## Two deployables
 
