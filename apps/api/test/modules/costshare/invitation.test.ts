@@ -993,6 +993,7 @@ describe('event.participant.responded → organizer notification (PDD §8.4)', (
       proposedPct: 40,
       proposedStartsAt: new Date('2026-10-03T18:00:00.000Z'),
       proposedVenueId: VENUE,
+      expiresAt: new Date('2026-10-01T18:00:00.000Z'),
     });
     await listener().onResponded(
       envelope({ participantId: PARTICIPANT_A, status: 'CounterProposed', state: 'Sent' }),

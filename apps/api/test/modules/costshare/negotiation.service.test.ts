@@ -719,7 +719,7 @@ describe('invitation expiry (PDD §8.1 invite_expiry_hours)', () => {
 
   it('is run by the processor for its own job name only', async () => {
     h.port.seed(snapshot({ state: 'Sent', inviteExpiresAt: expiresAt }));
-    const processor = new InviteExpiryProcessor({} as never, h.service);
+    const processor = new InviteExpiryProcessor({} as never, h.service, h.decisions);
     const handle = (
       processor as unknown as { handle: (job: unknown) => Promise<void> }
     ).handle.bind(processor);

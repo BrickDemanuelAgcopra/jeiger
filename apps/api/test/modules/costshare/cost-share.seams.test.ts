@@ -95,7 +95,12 @@ function negotiationProvider() {
   return {
     store,
     access,
-    port: new EventNegotiationProvider(store as never, access as never, FAKE_VAULT as never),
+    port: new EventNegotiationProvider(
+      store as never,
+      access as never,
+      FAKE_VAULT as never,
+      { updated: vi.fn(async () => undefined) } as never,
+    ),
   };
 }
 
@@ -416,6 +421,7 @@ describe('EVENT_NEGOTIATION (the event module stores what cost-share decides)', 
       store as never,
       { loadEditable: async () => Promise.reject(new Error('database down')) } as never,
       FAKE_VAULT as never,
+      { updated: vi.fn(async () => undefined) } as never,
     );
     await expect(port.editableBy(ORGANIZER, EVENT)).rejects.toThrow('database down');
   });

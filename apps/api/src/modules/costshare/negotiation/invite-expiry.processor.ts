@@ -1,6 +1,7 @@
 /**
  * The `costshare` queue's worker — PDD §8.1's `Sent ─ invite_expiry_hours ▶
- * Expired` (`CS-7`).
+ * Expired` (`CS-7`) and, from P47, a counter-proposal round's lapse (`CS-6`,
+ * `round-expiry`).
  *
  * Registered only in `api-worker` (`CostShareModule.forRoot({processors: true})`),
  * the `DunningProcessor` arrangement: `api-core` enqueues at send and returns.
@@ -23,23 +24,33 @@ import {
   COSTSHARE_QUEUE,
   INVITE_EXPIRY_JOB,
   NegotiationService,
+  ROUND_EXPIRY_JOB,
   type InviteExpiryJob,
+  type RoundExpiryJob,
 } from './negotiation.service.js';
+import { ProposalDecisionService } from './proposal-decision.service.js';
 
 @Injectable()
 @Processor(COSTSHARE_QUEUE)
-export class InviteExpiryProcessor extends JeigerWorkerHost<InviteExpiryJob> {
+export class InviteExpiryProcessor extends JeigerWorkerHost<InviteExpiryJob | RoundExpiryJob> {
   protected readonly queue = COSTSHARE_QUEUE;
 
   constructor(
     queues: QueueService,
     private readonly negotiation: NegotiationService,
+    private readonly decisions: ProposalDecisionService,
   ) {
     super(queues);
   }
 
-  protected async handle(job: Job<InviteExpiryJob>): Promise<void> {
-    if (job.name !== INVITE_EXPIRY_JOB) return;
-    await this.negotiation.expire(job.data);
+  protected async handle(job: Job<InviteExpiryJob | RoundExpiryJob>): Promise<void> {
+    if (job.name === INVITE_EXPIRY_JOB) {
+      await this.negotiation.expire(job.data);
+      return;
+    }
+    // P47: an undecided counter-proposal's window. Same re-check-before-acting rule.
+    if (job.name === ROUND_EXPIRY_JOB && 'roundId' in job.data) {
+      await this.decisions.expireRound(job.data);
+    }
   }
 }

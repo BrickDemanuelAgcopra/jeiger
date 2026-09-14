@@ -27,10 +27,17 @@
  * `AuditService`, `QueueService`, `EventBusPublisher`. Every one an exported
  * service or port of a `@Global()` module, so this module imports nothing.
  *
- * It holds no personal data — no contact, no account id (the transition log
- * records `actor_kind`, never who) — so it registers no `DataRightsRegistry`
- * contributor. It is still in `api-worker.module.ts`, for the processor and
- * the `event.cancelled` consumer.
+ * ## The renegotiation loop (P47)
+ *
+ * `ProposalDecisionService` approves and rejects counter-proposals and lapses
+ * undecided rounds (`round-expiry`, same queue); `EventResponsesService` is the
+ * organizer console; `ProposalNotifier` sends each step's notice.
+ * `EventFunnelRecorder` (analytics) joins the list of `@Global()` exports.
+ *
+ * Until P47 it held no personal data. `proposal_rounds.decided_by` is an
+ * account id, so `CostShareDataRightsContributor` registers its erasure and
+ * export — which reaches the sweep because this module is in
+ * `api-worker.module.ts` (for the processor and the `event.cancelled` consumer).
  */
 
 import { BullModule } from '@nestjs/bullmq';
@@ -39,6 +46,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdminCostShareSchemesController } from './admin-cost-share-schemes.controller.js';
 import { CostShareController } from './cost-share.controller.js';
+import { CostShareDataRightsContributor } from './costshare-data-rights.contributor.js';
 import { CostShareEvents } from './cost-share.events.js';
 import { CostShareStore } from './cost-share.store.js';
 import {
@@ -54,9 +62,13 @@ import { InvitationRespondedListener } from './invitations/invitation-responded.
 import { InvitationService } from './invitations/invitation.service.js';
 import { InvitationsController } from './invitations/invitations.controller.js';
 import { MyInvitationController } from './invitations/my-invitation.controller.js';
+import { ProposalNotifier } from './invitations/proposal-notifier.service.js';
 import { CostShareCancelListener } from './negotiation/cost-share-cancel.listener.js';
 import { InviteExpiryProcessor } from './negotiation/invite-expiry.processor.js';
 import { COSTSHARE_QUEUE, NegotiationService } from './negotiation/negotiation.service.js';
+import { ProposalDecisionService } from './negotiation/proposal-decision.service.js';
+import { ProposalsController } from './proposals.controller.js';
+import { EventResponsesService } from './responses/event-responses.service.js';
 import { SchemeCatalogService } from './schemes/scheme-catalog.service.js';
 
 export interface CostShareModuleOptions {
@@ -83,6 +95,7 @@ export class CostShareModule {
         AdminCostShareSchemesController,
         InvitationsController,
         MyInvitationController,
+        ProposalsController,
       ],
       providers: [
         CostShareStore,
@@ -95,6 +108,10 @@ export class CostShareModule {
         InvitationDispatcher,
         InvitationService,
         InvitationRespondedListener,
+        ProposalNotifier,
+        ProposalDecisionService,
+        EventResponsesService,
+        CostShareDataRightsContributor,
         ...(options.processors ? [InviteExpiryProcessor] : []),
       ],
     };

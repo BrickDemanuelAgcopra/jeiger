@@ -6,6 +6,10 @@
  * append-only rule, and P46's `proposal_rounds`. The real `NegotiationService`,
  * `SchemeCatalogService` and `EstimateService` run on top of them; the invitation
  * dispatcher is a spy here and runs for real in `invitation.service.test.ts`.
+ *
+ * P47 adds the round decisions (`decideRound`, `roundForUpdate`, …), the port's
+ * `announceScheduleChange`, and `ProposalDecisionService` on the same fakes, with
+ * the funnel recorder and the notifier as spies.
  */
 
 import { vi } from 'vitest';
@@ -25,11 +29,13 @@ import type {
 import type {
   NewProposalRound,
   NewTransition,
+  RoundDecision,
   SchemePatch,
 } from '../../../../src/modules/costshare/cost-share.store.js';
 import { CostShareEvents } from '../../../../src/modules/costshare/cost-share.events.js';
 import { EstimateService } from '../../../../src/modules/costshare/estimate/estimate.service.js';
 import { NegotiationService } from '../../../../src/modules/costshare/negotiation/negotiation.service.js';
+import { ProposalDecisionService } from '../../../../src/modules/costshare/negotiation/proposal-decision.service.js';
 import { SchemeCatalogService } from '../../../../src/modules/costshare/schemes/scheme-catalog.service.js';
 import type {
   EventNegotiationPort,
@@ -106,6 +112,17 @@ export class FakeNegotiationPort implements EventNegotiationPort {
   };
   /** Runs inside `lockForNegotiation`, after the lock — to simulate a concurrent commit. */
   onLock: ((event: NegotiationSnapshot) => void) | undefined;
+  /** P47: `event.updated` announcements, in order. */
+  readonly announcements: { eventId: string; actorId: string | null; reverifyVenue: boolean }[] =
+    [];
+
+  async announceScheduleChange(
+    eventId: string,
+    actorId: string | null,
+    options: { readonly reverifyVenue: boolean },
+  ): Promise<void> {
+    this.announcements.push({ eventId, actorId, reverifyVenue: options.reverifyVenue });
+  }
 
   seed(event: NegotiationSnapshot = snapshot()): NegotiationSnapshot {
     this.events.set(event.eventId, event);
@@ -324,6 +341,48 @@ export class FakeCostShareStore {
     return id;
   }
 
+  async roundForUpdate(eventId: string, roundId: string): Promise<ProposalRoundRow | undefined> {
+    return this.rounds.find((row) => row.id === roundId && row.eventId === eventId);
+  }
+
+  async roundById(roundId: string): Promise<ProposalRoundRow | undefined> {
+    return this.rounds.find((row) => row.id === roundId);
+  }
+
+  async decideRound(roundId: string, decision: RoundDecision): Promise<boolean> {
+    // `proposal_rounds_decided_by_check`, as the table holds it.
+    if (decision.decidedBy !== null && decision.status === 'expired') {
+      throw new Error('violates check constraint "proposal_rounds_decided_by_check"');
+    }
+    const index = this.rounds.findIndex((row) => row.id === roundId && row.status === 'pending');
+    if (index === -1) return false;
+    this.rounds[index] = { ...this.rounds[index]!, ...decision };
+    return true;
+  }
+
+  async roundsForEvent(eventId: string): Promise<ProposalRoundRow[]> {
+    return this.rounds.filter((row) => row.eventId === eventId);
+  }
+
+  async pendingRoundsFor(eventId: string): Promise<ProposalRoundRow[]> {
+    return this.rounds.filter((row) => row.eventId === eventId && row.status === 'pending');
+  }
+
+  async forgetDecider(userId: string): Promise<number> {
+    let count = 0;
+    for (const [index, row] of this.rounds.entries()) {
+      if (row.decidedBy === userId) {
+        this.rounds[index] = { ...row, decidedBy: null };
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  async roundsDecidedBy(userId: string): Promise<ProposalRoundRow[]> {
+    return this.rounds.filter((row) => row.decidedBy === userId);
+  }
+
   async latestRound(participantId: string): Promise<ProposalRoundRow | undefined> {
     return this.rounds
       .filter((row) => row.participantId === participantId)
@@ -344,6 +403,16 @@ export interface Harness {
   readonly denied: Map<FeatureKey, Decision>;
   readonly prices: Map<string, { priceMinor: string | null; currency: string }>;
   readonly dispatcher: { dispatch: ReturnType<typeof vi.fn> };
+  /** P47. */
+  readonly decisions: ProposalDecisionService;
+  readonly funnel: { record: ReturnType<typeof vi.fn> };
+  readonly notifier: {
+    decided: ReturnType<typeof vi.fn>;
+    roundExpired: ReturnType<typeof vi.fn>;
+    eventExpired: ReturnType<typeof vi.fn>;
+  };
+  /** Venues the decision service may bind: id → bookable, categories. */
+  readonly venues: Map<string, { bookable: boolean; categoryIds: string[] }>;
 }
 
 export function harness(): Harness {
@@ -353,6 +422,7 @@ export function harness(): Harness {
     'costshare.pct_steps': [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
     'event.invite_expiry_hours': 72,
     'event.counter_proposal_max_rounds': 3,
+    'event.counter.auto_reverify_venue': false,
   };
   const denied = new Map<FeatureKey, Decision>();
   const prices = new Map<string, { priceMinor: string | null; currency: string }>([
@@ -377,8 +447,27 @@ export function harness(): Harness {
       return { id, ...price };
     },
   };
-  const venues = { pricingOf: async () => null };
+  const venueRows = new Map<string, { bookable: boolean; categoryIds: string[] }>([
+    [VENUE, { bookable: true, categoryIds: ['c-venue'] }],
+  ]);
+  const venues = {
+    pricingOf: async () => null,
+    bookingProfile: async (id: string) => {
+      const row = venueRows.get(id);
+      return row === undefined
+        ? undefined
+        : { id, name: `Venue ${id.slice(-3)}`, bookable: row.bookable };
+    },
+    categoryIdsOf: async (id: string) => venueRows.get(id)?.categoryIds ?? [],
+  };
   const dispatcher = { dispatch: vi.fn(async () => 0) };
+  const funnel = { record: vi.fn(async () => undefined) };
+  const notifier = {
+    decided: vi.fn(async () => undefined),
+    roundExpired: vi.fn(async () => undefined),
+    eventExpired: vi.fn(async () => undefined),
+  };
+  const estimates = new EstimateService(products as never, venues as never);
 
   const schemes = new SchemeCatalogService(
     dataSource as never,
@@ -391,14 +480,46 @@ export function harness(): Harness {
     port,
     store as never,
     schemes,
-    new EstimateService(products as never, venues as never),
+    estimates,
     configStore as never,
     queues as never,
     new CostShareEvents(bus as never),
     dispatcher as never,
+    funnel as never,
+    notifier as never,
+  );
+  const decisions = new ProposalDecisionService(
+    dataSource as never,
+    port,
+    store as never,
+    service,
+    estimates,
+    configStore as never,
+    venues as never,
+    resolver as never,
+    new CostShareEvents(bus as never),
+    dispatcher as never,
+    notifier as never,
+    funnel as never,
   );
 
-  return { service, schemes, port, store, config, queues, bus, audit, denied, prices, dispatcher };
+  return {
+    service,
+    schemes,
+    port,
+    store,
+    config,
+    queues,
+    bus,
+    audit,
+    denied,
+    prices,
+    dispatcher,
+    decisions,
+    funnel,
+    notifier,
+    venues: venueRows,
+  };
 }
 
 export const ACTOR = { userId: ORGANIZER, entitlement: { userId: ORGANIZER, country: 'DE' } };

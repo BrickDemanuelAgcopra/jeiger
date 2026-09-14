@@ -63,6 +63,7 @@ import {
 } from '@jeiger/contracts';
 
 import { QueueService } from '../../../infra/queue/queue.service.js';
+import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
 import {
@@ -83,14 +84,24 @@ import {
   type IssuedInvitation,
 } from '../invitations/invitation-dispatcher.service.js';
 import { mintInvitationToken } from '../invitations/invitation-token.js';
+import { ProposalNotifier } from '../invitations/proposal-notifier.service.js';
 import { SchemeCatalogService, toSchemeOption } from '../schemes/scheme-catalog.service.js';
 
 export const COSTSHARE_QUEUE = 'costshare' as const;
 export const INVITE_EXPIRY_JOB = 'invite-expiry';
+/** P47: an undecided counter-proposal's window closed. */
+export const ROUND_EXPIRY_JOB = 'round-expiry';
 
 export interface InviteExpiryJob {
   readonly eventId: string;
   /** ISO. The expiry the job was scheduled for; a different one on the row makes it stale. */
+  readonly expiresAt: string;
+}
+
+export interface RoundExpiryJob {
+  readonly eventId: string;
+  readonly roundId: string;
+  /** ISO. The round's `expires_at` when scheduled; a decided or moved round makes it stale. */
   readonly expiresAt: string;
 }
 
@@ -148,6 +159,8 @@ export class NegotiationService {
     private readonly queues: QueueService,
     private readonly bus: CostShareEvents,
     private readonly invitations: InvitationDispatcher,
+    private readonly funnel: EventFunnelRecorder,
+    private readonly notifier: ProposalNotifier,
   ) {}
 
   /*
@@ -314,9 +327,14 @@ export class NegotiationService {
     });
 
     await this.bus.sent({ eventId, actorId: actor.userId, state: 'Sent' });
-    await this.scheduleExpiry(eventId, outcome.expiresAt);
+    await this.scheduleInviteExpiry(eventId, outcome.expiresAt);
     const view = await this.present(outcome.event, outcome.terms);
     await this.invitations.dispatch(outcome.event, view, outcome.issued);
+    await this.funnel.record('sent', {
+      eventId,
+      eventType: unlocked.type,
+      properties: { participants: String(outcome.issued.length), scheme: previous.schemeCode },
+    });
     return view;
   }
 
@@ -353,6 +371,9 @@ export class NegotiationService {
   ): Promise<RespondOutcome> {
     const eventId = await this.events.eventOfParticipant(participantId);
     if (eventId === undefined) throw notFound('No such invitation.');
+    // P47: a counter-proposal opens a window for the organizer's decision.
+    const windowHours =
+      answer.action === 'counter' ? await this.config.get('event.invite_expiry_hours', {}) : 0;
 
     const outcome = await this.dataSource.transaction(async (manager) => {
       const event = await this.lock(eventId, manager);
@@ -402,11 +423,15 @@ export class NegotiationService {
       const deferred = terms !== undefined && schemeDefersApportionment(terms.schemeCode);
       const trigger = triggerForAnswers(event.state, statuses, deferred);
       const next = trigger === null ? null : nextEventState(event.state, trigger);
+      const roundExpiresAt =
+        answer.action === 'counter' ? new Date(now.getTime() + windowHours * MS_PER_HOUR) : null;
+      const extendedExpiry = extendExpiry(event.inviteExpiresAt, roundExpiresAt);
 
       await this.events.applyNegotiation(
         eventId,
         {
           ...(next === null ? {} : { state: next }),
+          ...(extendedExpiry === null ? {} : { inviteExpiresAt: extendedExpiry }),
           participants: [
             {
               id: participantId,
@@ -428,6 +453,7 @@ export class NegotiationService {
                 proposedPct: answer.pct,
                 proposedStartsAt: answer.startsAt,
                 proposedVenueId: answer.venueId,
+                expiresAt: roundExpiresAt ?? now,
               },
               manager,
             )
@@ -452,12 +478,26 @@ export class NegotiationService {
         state: next ?? event.state,
         status: move.to,
         confirmed: next === 'Confirmed',
+        cancelled: next === 'Cancelled',
         actorId: participant.userId,
         roundId,
+        roundExpiresAt,
+        extendedExpiry,
+        eventType: event.type,
       };
     });
 
     const { actorId } = outcome;
+    if (outcome.extendedExpiry !== null) {
+      await this.scheduleInviteExpiry(eventId, outcome.extendedExpiry);
+    }
+    if (outcome.roundId !== null && outcome.roundExpiresAt !== null) {
+      await this.scheduleRoundExpiry({
+        eventId,
+        roundId: outcome.roundId,
+        expiresAt: outcome.roundExpiresAt.toISOString(),
+      });
+    }
     await this.bus.responded({
       eventId,
       actorId,
@@ -466,6 +506,11 @@ export class NegotiationService {
       status: outcome.status,
     });
     if (outcome.confirmed) await this.bus.confirmed({ eventId, actorId, state: 'Confirmed' });
+    const fact = { eventId, eventType: outcome.eventType };
+    if (outcome.status === 'Accepted') await this.funnel.record('accepted', fact);
+    if (outcome.status === 'CounterProposed') await this.funnel.record('counter_proposed', fact);
+    if (outcome.confirmed) await this.funnel.record('confirmed', fact);
+    if (outcome.cancelled) await this.funnel.record('cancelled', fact);
     return {
       eventId,
       participantId,
@@ -485,33 +530,86 @@ export class NegotiationService {
    * Answers whether the state moved.
    */
   async onEventCancelled(eventId: string): Promise<boolean> {
-    return this.systemMove(eventId, 'organizer_cancel', 'organizer', () => true);
+    const moved = await this.systemMove(eventId, 'organizer_cancel', 'organizer', () => true);
+    if (moved !== null) await this.funnel.record('cancelled', { eventId, eventType: moved });
+    return moved !== null;
   }
 
-  /** The delayed job fired (PDD §8.1 `invite_expiry_hours`). Answers whether the state moved. */
+  /**
+   * The delayed job fired (PDD §8.1 `invite_expiry_hours`). Answers whether the
+   * state moved. P47: rounds still waiting for the organizer close as `expired`
+   * in the same transaction (the participants keep their statuses, q235), and
+   * the organizer is told.
+   */
   async expire(job: InviteExpiryJob): Promise<boolean> {
-    return this.systemMove(job.eventId, 'invite_expired', 'system', (event) => {
-      if (event.inviteExpiresAt === null) return false;
-      if (event.inviteExpiresAt.toISOString() !== job.expiresAt) return false;
-      return event.inviteExpiresAt.getTime() <= Date.now();
-    });
+    const moved = await this.systemMove(
+      job.eventId,
+      'invite_expired',
+      'system',
+      (event) => {
+        if (event.inviteExpiresAt === null) return false;
+        if (event.inviteExpiresAt.toISOString() !== job.expiresAt) return false;
+        return event.inviteExpiresAt.getTime() <= Date.now();
+      },
+      async (manager, now) => {
+        for (const round of await this.store.pendingRoundsFor(job.eventId, manager)) {
+          // oxlint-disable-next-line no-await-in-loop
+          await this.store.decideRound(
+            round.id,
+            { status: 'expired', decidedBy: null, decidedAt: now },
+            manager,
+          );
+        }
+      },
+    );
+    if (moved === null) return false;
+    await this.funnel.record('expired', { eventId: job.eventId, eventType: moved });
+    await this.notifier.eventExpired(job.eventId, job.expiresAt);
+    return true;
+  }
+
+  /**
+   * Enqueue the event-level expiry. Keyed on the event and the instant, so a
+   * retry schedules once and a later extension schedules a second job — the
+   * first then finds a different `invite_expires_at` and does nothing.
+   */
+  async scheduleInviteExpiry(eventId: string, expiresAt: Date): Promise<void> {
+    const job: InviteExpiryJob = { eventId, expiresAt: expiresAt.toISOString() };
+    await this.enqueue(
+      INVITE_EXPIRY_JOB,
+      job,
+      `event:${eventId}:expiry:${job.expiresAt}`,
+      expiresAt,
+    );
+  }
+
+  /** Enqueue a round's lapse (P47). Keyed on the round and its window. */
+  async scheduleRoundExpiry(job: RoundExpiryJob): Promise<void> {
+    await this.enqueue(
+      ROUND_EXPIRY_JOB,
+      job,
+      `round:${job.roundId}:expiry:${job.expiresAt}`,
+      new Date(job.expiresAt),
+    );
   }
 
   /*
    * ----------------------------------------------------------------- internal
    */
 
+  /** Answers the event's kind when the state moved, `null` when it did not. */
   private async systemMove(
     eventId: string,
     trigger: EventStateTrigger,
     actorKind: TransitionActorKind,
     due: (event: NegotiationSnapshot) => boolean,
-  ): Promise<boolean> {
+    alongside?: (manager: EntityManager, now: Date) => Promise<void>,
+  ): Promise<CostShareEventType | null> {
     return this.dataSource.transaction(async (manager) => {
       const event = await this.events.lockForNegotiation(eventId, manager);
-      if (event === undefined || !isCostShareEventType(event.type)) return false;
+      if (event === undefined || !isCostShareEventType(event.type)) return null;
       const next = nextEventState(event.state, trigger);
-      if (next === null || !due(event)) return false;
+      if (next === null || !due(event)) return null;
 
       const now = new Date();
       await this.events.applyNegotiation(eventId, { state: next }, manager);
@@ -519,7 +617,8 @@ export class NegotiationService {
         [eventTransition(eventId, event.state, next, trigger, actorKind, now)],
         manager,
       );
-      return true;
+      await alongside?.(manager, now);
+      return event.type;
     });
   }
 
@@ -651,18 +750,23 @@ export class NegotiationService {
     };
   }
 
-  private async scheduleExpiry(eventId: string, expiresAt: Date): Promise<void> {
-    const job: InviteExpiryJob = { eventId, expiresAt: expiresAt.toISOString() };
+  private async enqueue(
+    name: typeof INVITE_EXPIRY_JOB | typeof ROUND_EXPIRY_JOB,
+    job: InviteExpiryJob | RoundExpiryJob,
+    idempotencyKey: string,
+    at: Date,
+  ): Promise<void> {
     try {
-      await this.queues.add(COSTSHARE_QUEUE, INVITE_EXPIRY_JOB, job, {
-        idempotencyKey: `event:${eventId}:expiry:${job.expiresAt}`,
-        delay: Math.max(0, expiresAt.getTime() - Date.now()),
+      await this.queues.add(COSTSHARE_QUEUE, name, job, {
+        idempotencyKey,
+        delay: Math.max(0, at.getTime() - Date.now()),
       });
     } catch (error) {
-      // The event is sent; an unscheduled expiry leaves it open, which the
-      // organizer can still cancel. Loud, because nothing else will notice.
+      // The move has committed; an unscheduled expiry leaves the event or round
+      // open, which the organizer can still decide or cancel. Loud, because
+      // nothing else will notice.
       this.logger.error(
-        `could not schedule invitation expiry for ${eventId}: ` +
+        `could not schedule ${name} for ${job.eventId}: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }
@@ -700,7 +804,7 @@ export class NegotiationService {
  * ---------------------------------------------------------------- pure helpers
  */
 
-function isNegotiable(
+export function isNegotiable(
   event: NegotiationSnapshot,
 ): event is NegotiationSnapshot & { readonly type: CostShareEventType } {
   return isCostShareEventType(event.type);
@@ -740,7 +844,7 @@ function sendableCost(
   ];
 }
 
-function eventTransition(
+export function eventTransition(
   eventId: string,
   from: EventState,
   to: EventState,
@@ -760,13 +864,25 @@ function eventTransition(
   };
 }
 
+/**
+ * The later of the event's expiry and a window that has just opened, or `null`
+ * when the event's expiry already covers it (P47, ADR-055 §5). A negotiation
+ * step that asks somebody to act gives them a whole window, so the event-level
+ * expiry moves out to meet it — bounded, because rounds are.
+ */
+export function extendExpiry(current: Date | null, window: Date | null): Date | null {
+  if (window === null) return null;
+  if (current !== null && current.getTime() >= window.getTime()) return null;
+  return window;
+}
+
 /** Past `invite_expires_at`, or already moved to `Expired` by the job. */
 export function invitationExpired(event: NegotiationSnapshot, now: Date): boolean {
   if (event.state === 'Expired') return true;
   return event.inviteExpiresAt !== null && event.inviteExpiresAt.getTime() <= now.getTime();
 }
 
-function assertKind(event: NegotiationSnapshot, eventType: CostShareEventType): void {
+export function assertKind(event: NegotiationSnapshot, eventType: CostShareEventType): void {
   if (event.type !== eventType) {
     throw new CostShareRejectedError(
       'invalid',
@@ -805,23 +921,23 @@ function assertPublished(event: NegotiationSnapshot): void {
   }
 }
 
-function configContext(context: EntitlementContext): ConfigContext {
+export function configContext(context: EntitlementContext): ConfigContext {
   return context.country === undefined ? {} : { region: context.country };
 }
 
-function toNumber(value: string | null): number | null {
+export function toNumber(value: string | null): number | null {
   return value === null ? null : Number(value);
 }
 
-function notFound(message = 'No such event.'): CostShareRejectedError {
+export function notFound(message = 'No such event.'): CostShareRejectedError {
   return new CostShareRejectedError('not_found', message);
 }
 
-function illegal(message: string, details: Record<string, unknown>): CostShareRejectedError {
+export function illegal(message: string, details: Record<string, unknown>): CostShareRejectedError {
   return new CostShareRejectedError('illegal_transition', message, details);
 }
 
-function invalid(errors: readonly CostShareFieldError[]): CostShareRejectedError {
+export function invalid(errors: readonly CostShareFieldError[]): CostShareRejectedError {
   return new CostShareRejectedError('invalid', errors[0]?.message ?? 'The cost share is invalid.', {
     errors,
   });

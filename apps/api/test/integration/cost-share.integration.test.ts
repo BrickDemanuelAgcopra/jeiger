@@ -135,6 +135,7 @@ describe('cost share', () => {
       eventStore,
       { loadEditable: async () => undefined } as never,
       { open: () => '', seal: () => ({ envelope: Buffer.alloc(0), index: '' }) } as never,
+      { updated: vi.fn(async () => undefined) } as never,
     );
     const store = new CostShareStore(dataSource);
     const config: Record<string, unknown> = {
@@ -162,6 +163,12 @@ describe('cost share', () => {
       { add: vi.fn(async () => ({})) } as never,
       new CostShareEvents({ publish: vi.fn(async () => ({})) } as never),
       { dispatch: vi.fn(async () => 0) } as never,
+      { record: vi.fn(async () => undefined) } as never,
+      {
+        decided: vi.fn(async () => undefined),
+        roundExpired: vi.fn(async () => undefined),
+        eventExpired: vi.fn(async () => undefined),
+      } as never,
     );
     return { service, store };
   }

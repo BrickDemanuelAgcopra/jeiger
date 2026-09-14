@@ -33,7 +33,8 @@ import { NotificationsService } from '../../notification/notifications.service.j
 import { CostShareStore } from '../cost-share.store.js';
 import { InvitationContentService } from './invitation-content.service.js';
 
-const STATE_TEXT: Readonly<Record<EventState, string>> = {
+/** Where the event stands, as a sentence. Shared with P47's `ProposalNotifier`. */
+export const STATE_TEXT: Readonly<Record<EventState, string>> = {
   Draft: 'The invitations have not been sent yet.',
   Sent: 'Waiting for the other answers.',
   PartiallyAccepted: 'Some people have accepted; waiting for the rest.',
