@@ -85,6 +85,14 @@ lookups by hash **on one event** and by account, the invitation facts, and each 
 contact **opened from `CONTACT_VAULT` for that one send**. The snapshot says `hasInviteToken`,
 never the hash.
 
+## Negotiated terms and the funnel (P47)
+
+An organizer's approval of a counter-proposal can move the event (ADR-055): the patch now carries
+`startsAt` and `venueBusinessId`, and `announceScheduleChange` publishes this module's own
+`event.updated` (`change: 'schedule'`, plus `reverifyVenue` when cost-share asks), so the indexer
+and the venue booking hear a negotiated change as they hear an edit. `EventService.create` records
+the Event funnel's first step (`created`, meetup and date only) through `EventFunnelRecorder`.
+
 ## Left to later prompts
 
 RSVPs (P48), recurrence, online-link hiding and saving an event (P49), photos, reviews and chat

@@ -1,11 +1,13 @@
 # `costshare` module
 
-**PRD areas:** `CS-1`, `CS-2`, `CS-3`, `CS-4`, `CS-5`, `CS-7`, `EVT-7`, `NOT-2` · **Built by:** P45 · TASK-045, P46 · TASK-046 ·
-**Source of truth:** PDD §4, §5.2, §8.1–8.4, §12, §15, §21 · **Decision records:** ADR-053, ADR-054
+**PRD areas:** `CS-1`, `CS-2`, `CS-3`, `CS-4`, `CS-5`, `CS-6`, `CS-7`, `EVT-7`, `NOT-2` · **Built by:** P45 · TASK-045, P46 · TASK-046, P47 · TASK-047 ·
+**Source of truth:** PDD §4, §5.2, §8.1–8.4, §12, §15, §17, §21 · **Decision records:** ADR-053, ADR-054, ADR-055
 
 Schemes, the apportionment engine, the estimated cost, the event and participant negotiation
-machines, and (P46) the invitations: single-use links, the public and in-app forms, and the
-notifications. The organizer's counter-proposal decisions (P47) and settlement (P77) build on it.
+machines, (P46) the invitations: single-use links, the public and in-app forms, and the
+notifications, and (P47) the renegotiation loop: the organizer's decisions, bounded rounds,
+round and event expiry, re-invitation, the response console and the funnel. Settlement (P77)
+builds on it.
 
 ## Layout
 
@@ -29,6 +31,12 @@ notifications. The organizer's counter-proposal decisions (P47) and settlement (
 | `invitations/my-invitation.controller.ts`      | `GET /events/:eventId/invitation`, `POST …/invitation/respond`                                                                 |
 | `invitations/invitation-responded.listener.ts` | `event.participant.responded` → `new.event_decision` / `new.event_counter_proposal` to the organizer                           |
 | `admin-cost-share-schemes.controller.ts`       | `GET /admin/cost-share/schemes`, `PATCH …/:schemeId`                                                                           |
+| `engine/reapportion.ts`                        | P47, pure: an approved percentage re-apportions the rest in proportion (`reapportionForCounter`)                              |
+| `negotiation/proposal-decision.service.ts`     | P47: approve/reject a round under the event lock; `expireRound` for the `round-expiry` job                                     |
+| `invitations/proposal-notifier.service.ts`     | P47: `new.event_decision` for each step of the loop; never throws                                                              |
+| `responses/event-responses.service.ts`         | P47: the organizer response console read model                                                                                 |
+| `proposals.controller.ts`                      | `POST /events/:eventId/proposals/:roundId/approve\|reject` (Idempotency-Key), `GET /events/:eventId/responses`                 |
+| `costshare-data-rights.contributor.ts`         | P47: forgets `proposal_rounds.decided_by`, keeps the decision; exports decisions                                               |
 | `cost-share.store.ts`, `entities/`, `dto/`     | The four tables (P46 adds `proposal_rounds`) and the wire shapes                                                               |
 | `cost-share.events.ts`                         | `event.sent`, `event.participant.responded`, `event.confirmed`                                                                 |
 
@@ -56,24 +64,37 @@ notifications. The organizer's counter-proposal decisions (P47) and settlement (
   `invitation_expired` → 409 `illegal_transition`, and the spent/expired checks are repeated
   under the event row lock. Any answer, link or in-app, spends the link.
 - **A counter-proposal opens a `pending` round** bounded by `max_rounds`; its fields are checked
-  as structured field errors first. Deciding it is P47's.
+  as structured field errors first.
+- **The organizer decides a round in one move under the event lock** (P47): event `FOR UPDATE`,
+  then the round; `pending` and the window re-read under both. Approve → `Accepted`; reject →
+  `Invited` with a new link while rounds remain, `Rejected` in the last.
+- **An approved percentage re-apportions the rest in proportion** and makes the terms `CUSTOM`;
+  everyone whose share moved gets a fresh link (`terms_changed` for an acceptance). A new time or
+  venue goes through `EVENT_NEGOTIATION` and the event module's own `event.updated`, with
+  `reverifyVenue` when `event.counter.auto_reverify_venue`; `venue.book` is asked at approval.
+- **Every step that asks somebody to act opens a whole `event.invite_expiry_hours` window** and
+  extends the event's `invite_expires_at`. An undecided round lapses (`round_expired` →
+  `Rejected`); the event's expiry lapses due rounds **before** it expires the event.
+- **The funnel is recorded at every step** through `EventFunnelRecorder` (analytics), after commit.
 
 ## What it depends on
 
 `EVENT_NEGOTIATION` (event), `ProductService`, `VenueService.pricingOf` and `.bookingProfile`
 (business), `MEDIA_CARDS` (content), `PROFILE_NAMES` (profile), `NotificationsService`,
-`EntitlementResolver`, `ConfigStore`, `AuditService`, `QueueService`, `EventBusPublisher`. All
-exported by `@Global()` modules; the module imports none of them.
+`EntitlementResolver`, `ConfigStore`, `AuditService`, `QueueService`, `EventBusPublisher`, and
+(P47) `EventFunnelRecorder` (analytics) and `VenueService.categoryIdsOf`. All exported by
+`@Global()` modules; the module imports none of them.
 
 ## Composition roots
 
 `CostShareModule.forRoot({ processors: false })` in `app.module.ts`; `{ processors: true }` in
-`api-worker.module.ts`, which drains the `costshare` queue. No `DataRightsRegistry`
-contributor: the module holds no personal data.
+`api-worker.module.ts`, which drains the `costshare` queue (`invite-expiry` and, from P47,
+`round-expiry`). Since P47 it holds one personal datum, `proposal_rounds.decided_by`, and
+registers `CostShareDataRightsContributor` — which reaches the erasure sweep because the module
+is in `api-worker.module.ts`.
 
 ## Left to later prompts
 
-The organizer's approve/reject of a counter-proposal, per-round expiry, re-invitation (a new
-link) and venue re-verification are P47 (`nextParticipantState` already bounds the rounds; the
-round statuses are catalogued); `rps_resolved` is fired by P58; settlement is P77; the web form
-at `/i/:eventId` is P53. Open questions: PRD §12 q234–248.
+`rps_resolved` is fired by P58; settlement is P77; the web form at `/i/:eventId` and the
+organizer console UI are P53; an organizer-initiated resend is still open (q242). Open questions:
+PRD §12 q234–257.

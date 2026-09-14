@@ -7,8 +7,11 @@ Event ingestion, aggregation jobs, dashboards for all audiences
 
 ## Status
 
-**One slice.** `AnalyticsEventsService.record()` and the Cassandra
-`analytics_events` table it writes, and nothing else.
+**Two slices.** `AnalyticsEventsService.record()` and the Cassandra
+`analytics_events` table it writes; and (P47 · TASK-047) `EventFunnelRecorder.record(step, fact)`,
+which writes PDD §17's Event funnel to the `jeiger.event.funnel{step, event_type}` counter and an
+`event_funnel.<step>` row in one call. It lives here because `event` (created) and `costshare`
+(every other step) both produce steps. Like every row here it carries no `user_id` (ADR-055 §7).
 
 P21 opened it rather than P89, for one reason: `SRCH-5` requires search analytics, PDD §5.1 already
 names `analytics_events` as where events go, and a `search` module that wrote this table directly
