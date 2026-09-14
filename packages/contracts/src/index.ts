@@ -19,6 +19,7 @@ export * from './entitlement-client.js';
 export * from './plans.js';
 export * from './event.js';
 export * from './cost-share.js';
+export * from './invitation.js';
 export * from './domain-events.js';
 export * from './config-scope.js';
 export * from './config-keys.js';

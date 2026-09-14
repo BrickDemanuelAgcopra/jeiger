@@ -280,7 +280,7 @@ export const CostShareWriteSchema = z
   .strict();
 export type CostShareWrite = z.infer<typeof CostShareWriteSchema>;
 
-/** `POST /events/:eventId/send`. */
+/** `POST /events/:eventId/participants/send` (P46 moved it under the list it sends to). */
 export const CostShareSendSchema = z.object({ eventType: CostShareEventTypeSchema }).strict();
 export type CostShareSend = z.infer<typeof CostShareSendSchema>;
 
@@ -294,6 +294,10 @@ export const COST_SHARE_ERROR_CODES = [
   'duplicate_share',
   'scheme_unavailable',
   'no_cost',
+  // P46 · a counter-proposal's fields (`CS-5`).
+  'empty_proposal',
+  'not_in_future',
+  'venue_unavailable',
 ] as const;
 export type CostShareErrorCode = (typeof COST_SHARE_ERROR_CODES)[number];
 

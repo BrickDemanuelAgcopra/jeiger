@@ -679,29 +679,64 @@ const datingTemplates = [
  */
 
 const newFamilyTemplates = [
+  /*
+   * P46 · `CS-4`, `CS-5`. The invitation goes to a participant who may have no
+   * account, so email and SMS carry `inviteUrl` — the single-use link, built by
+   * the API from the configured origin, a uuid and a base64url token, nothing a
+   * person typed — while push and inbox deep-link to the in-app form, which
+   * needs no token. `rows` is the apportionment table and `products` the Date
+   * Event's theme with public image URLs; both are arrays the email walks with
+   * `{{#each}}`.
+   */
   define({
     key: 'new.event_invitation',
     category: 'new',
     description: 'An invitation to a Meetup or Date Event, carrying the cost-share form link.',
-    source: 'PDD §12 (`event.invitation`); feature map §32 (New); PRD CS-4, CS-5, NOT-2',
+    source: 'PDD §8.4, §12 (`event.invitation`); feature map §32 (New); PRD CS-4, CS-5, NOT-2',
     channels: ['email', 'sms', 'push', 'inbox'],
-    ...pending,
+    variables: [
+      'eventId',
+      'eventTitle',
+      'organizerName',
+      'startsAt',
+      'venueName',
+      'estimateText',
+      'rows',
+      'products',
+      'inviteUrl',
+      'expiresAt',
+    ],
+    transactional: false,
+    placeholder: false,
   }),
+  /* To the organizer. P46 fires it on a counter-proposal; P47 adds the decision it asks for. */
   define({
     key: 'new.event_counter_proposal',
     category: 'new',
     description: 'A participant counter-proposed a share, time or venue.',
-    source: 'PDD §12 (`event.counter_proposal`); feature map §32 (New); PRD CS-6',
+    source: 'PDD §8.4, §12 (`event.counter_proposal`); feature map §32 (New); PRD CS-5, CS-6',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: ['eventId', 'eventTitle', 'participantName', 'proposal'],
+    transactional: false,
+    placeholder: false,
   }),
+  /*
+   * A decision on an invitation, in either direction: P46 tells the organizer a
+   * participant accepted or declined (PDD §8.4 "each response … → organizer
+   * notification"); P47 tells a participant the organizer decided a
+   * counter-proposal. `decision` is a sentence the trigger composes, so one
+   * template serves both without branching on a status (PRD §12 q245).
+   */
   define({
     key: 'new.event_decision',
     category: 'new',
-    description: 'The organizer approved or rejected a counter-proposal.',
-    source: 'PDD §12 (`event.decision`); feature map §32 (New); PRD CS-6',
+    description:
+      'A decision on an invitation: a participant accepted or declined, or the organizer decided a counter-proposal.',
+    source: 'PDD §8.4, §12 (`event.decision`); feature map §32 (New); PRD CS-5, CS-6',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: ['eventId', 'eventTitle', 'actorName', 'decision', 'stateText'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'new.rps_challenge',

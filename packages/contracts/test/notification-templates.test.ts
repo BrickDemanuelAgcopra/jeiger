@@ -131,6 +131,10 @@ describe('placeholder and transactional flags', () => {
       'events.join_request',
       'events.join_approved',
       'events.venue_booking_decision',
+      // P46's invitation, counter-proposal and decision fire from `modules/costshare`.
+      'new.event_invitation',
+      'new.event_counter_proposal',
+      'new.event_decision',
     ]);
   });
 
