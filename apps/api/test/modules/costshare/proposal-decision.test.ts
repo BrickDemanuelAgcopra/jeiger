@@ -541,6 +541,20 @@ describe('expiry, driven by a fake clock through the real processor (CS-6, CS-7)
     ).toBe(false);
   });
 
+  it('refuses to decide a round whose window has passed, before its job has run', async () => {
+    await sent([PARTICIPANT_A, PARTICIPANT_B], 'EQUAL');
+    await counter(PARTICIPANT_B, { pct: 20 });
+    const roundId = await counter(PARTICIPANT_A, { pct: 30 });
+    h.store.rounds[1] = { ...h.store.rounds[1]!, expiresAt: new Date(NOW.getTime() + HOUR) };
+    vi.setSystemTime(new Date(NOW.getTime() + HOUR));
+
+    const error = await refusal(() => decide(roundId, 'approve'));
+
+    expect(error.reason).toBe('invitation_expired');
+    expect(h.store.rounds[1]?.status).toBe('pending');
+    expect(statusOf(PARTICIPANT_A)).toBe('CounterProposed');
+  });
+
   it('ignores a round job whose window moved or has not passed', async () => {
     await sent([PARTICIPANT_A], 'EQUAL');
     const roundId = await counter(PARTICIPANT_A, { pct: 30 });

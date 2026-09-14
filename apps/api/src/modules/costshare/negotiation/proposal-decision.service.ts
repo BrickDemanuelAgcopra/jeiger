@@ -281,6 +281,13 @@ export class ProposalDecisionService {
     if (round.status !== 'pending') {
       throw illegal('This proposal has already been decided.', { status: round.status });
     }
+    // A window that has passed is a lapsed proposal even before its job runs —
+    // the P46 rule for an expired link, re-read under the lock.
+    if (round.expiresAt.getTime() <= now.getTime()) {
+      throw new CostShareRejectedError('invitation_expired', 'This proposal has lapsed.', {
+        expiresAt: round.expiresAt.toISOString(),
+      });
+    }
     const participant = event.participants.find((row) => row.id === round.participantId);
     if (participant === undefined) throw notFound('No such proposal.');
     const trigger = kind === 'approve' ? 'organizer_approve' : 'organizer_reject';
