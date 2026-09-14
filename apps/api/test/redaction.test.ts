@@ -8,7 +8,12 @@
 import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 
-import { REDACT_CENSOR, REDACT_PATHS, redactUrl } from '../src/logging/redaction.js';
+import {
+  REDACT_CENSOR,
+  REDACT_PATHS,
+  SENSITIVE_QUERY_PARAMS,
+  redactUrl,
+} from '../src/logging/redaction.js';
 
 /** Log `payload` through a pino configured like the app's, return the JSON line. */
 function serialise(payload: Record<string, unknown>): string {
@@ -163,6 +168,25 @@ describe('redactUrl', () => {
   it('does not touch a sensitive name in the PATH, which is not a value', () => {
     // `/auth/password/reset` is a route, not a secret. Redacting it would make the
     // logs unreadable for the endpoints that matter most.
-    expect(redactUrl('/api/v1/auth/password/reset?t=1')).toBe('/api/v1/auth/password/reset?t=1');
+    expect(redactUrl('/api/v1/auth/password/reset?q=1')).toBe('/api/v1/auth/password/reset?q=1');
+  });
+
+  it('masks the invitation link token, `?t=` (P46 · CS-5)', () => {
+    const token = 'Zr9vQ1m2Xk7bT0pL4wN8sH3cF6yJ5dA2eG1uR0iO9qK';
+    const url = `/api/v1/i/3f2504e0-4f89-41d3-9a0c-0305e82c3301?t=${token}`;
+    expect(redactUrl(url)).not.toContain(token);
+    expect(redactUrl(url)).toBe(
+      `/api/v1/i/3f2504e0-4f89-41d3-9a0c-0305e82c3301?t=${REDACT_CENSOR}`,
+    );
+    expect(serialise({ req: { query: { t: token } } })).not.toContain(token);
+  });
+});
+
+describe('span query redaction', () => {
+  it('names every log-redacted key, as written and lower-cased, for the OTel instrumentation', () => {
+    expect(SENSITIVE_QUERY_PARAMS).toEqual(
+      expect.arrayContaining(['t', 'token', 'inviteToken', 'invitetoken']),
+    );
+    expect(new Set(SENSITIVE_QUERY_PARAMS).size).toBe(SENSITIVE_QUERY_PARAMS.length);
   });
 });

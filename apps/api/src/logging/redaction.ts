@@ -37,6 +37,11 @@ const SENSITIVE_KEYS = [
   'idToken',
   'apiKey',
   'inviteToken',
+  // P46 · the invitation link is `/i/{eventId}?t={token}` (PDD §8.4). One
+  // letter is broad as a key name, and that is the right trade: a stray `t`
+  // redacted in a log costs nothing, a spent-able invitation token in Loki
+  // is a credential anybody with dashboard access can use.
+  't',
   // Card-ish. No card data should ever reach us (Stripe Elements only), so
   // anything shaped like it in a log is already a bug — redact, then fix.
   'card',
@@ -49,6 +54,16 @@ const SENSITIVE_KEYS = [
   'accountNumber',
   'routingNumber',
 ] as const;
+
+/**
+ * The same names for the one place outside pino that sees a query string: the
+ * OpenTelemetry HTTP instrumentation's `url.query` span attribute
+ * (`telemetry/otel.ts`, `redactedQueryParamsServer`). Its match is exact and
+ * case-sensitive, so each name is given as written and lower-cased.
+ */
+export const SENSITIVE_QUERY_PARAMS: readonly string[] = [
+  ...new Set(SENSITIVE_KEYS.flatMap((key) => [key, key.toLowerCase()])),
+];
 
 /** Containers a payload can arrive in. `*` covers a top-level object of any name. */
 const CONTAINERS = ['req.body', 'req.query', 'req.params', 'res.body', '*'] as const;

@@ -39,6 +39,8 @@ import {
 } from '@opentelemetry/semantic-conventions';
 import { z } from 'zod';
 
+import { SENSITIVE_QUERY_PARAMS } from '../logging/redaction.js';
+
 /**
  * Packages the ESM loader hook must not rewrite.
  *
@@ -127,6 +129,21 @@ function start(): void {
     instrumentations: [
       new HttpInstrumentation({
         ignoreIncomingRequestHook: (request) => isHealthProbe(request.url),
+        // `url.query` on every server span. The instrumentation's default list
+        // is cloud-storage signatures only, so `/i/:eventId?t=…` (P46) — and any
+        // other secret the log redaction already masks — reached Tempo in clear
+        // (PRD §12 q210's "wherever a URL is recorded"). Replaces the default,
+        // so the signature names are kept alongside.
+        redactedQueryParamsServer: [
+          ...SENSITIVE_QUERY_PARAMS,
+          'sig',
+          'Signature',
+          'X-Amz-Signature',
+          'X-Amz-Credential',
+          'X-Amz-Security-Token',
+          'X-Goog-Signature',
+          'AWSAccessKeyId',
+        ],
       }),
       new ExpressInstrumentation(),
       // Stamps trace_id/span_id onto every pino line, which is what makes a log
