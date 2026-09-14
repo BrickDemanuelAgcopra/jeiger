@@ -135,6 +135,8 @@ describe('placeholder and transactional flags', () => {
       'events.rsvp_confirmed',
       'events.join_request',
       'events.join_approved',
+      // P49's saved-event notice fires from `modules/event`.
+      'events.saved_event_updated',
       'events.venue_booking_decision',
       // P46's invitation, counter-proposal and decision fire from `modules/costshare`.
       'new.event_invitation',

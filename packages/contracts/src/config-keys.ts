@@ -42,6 +42,13 @@ import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES } from './media.js';
 import { CountryCodeSchema, CurrencyCodeSchema } from './primitives.js';
+import { RECURRENCE_COUNT_CEILING } from './event-recurrence.js';
+import {
+  ONLINE_PROVIDER_DEFAULTS,
+  OnlineLinkPolicySchema,
+  OnlineProvidersSchema,
+} from './event-online.js';
+import { INTEGRATION_OAUTH_DEFAULTS, IntegrationOauthProvidersSchema } from './event-calendar.js';
 import { DuplicateThresholdsSchema } from './business.js';
 import { ProductUrlPolicySchema } from './product.js';
 import {
@@ -342,6 +349,120 @@ const eventKeys = [
     source:
       'PRD EVT-6 ("anti-spam"); feature map §11 ("invite anti-spam") — ADR-051 working default',
     description: 'How many participants one organizer may add across all events in a day.',
+  }),
+  /*
+   * P49 · `EVT-8`, `EVT-9`. Feature map §11's Super Admin column: "Recurrence
+   * engine, limits", "Allowed providers, Zoom OAuth, privacy rule", "Calendar
+   * config, integration mgmt". No document gives a number; each default is an
+   * ADR-057 working value that says which way it errs (PRD §12 q280).
+   */
+  define({
+    key: 'event.recurrence_max_occurrences',
+    schema: z.int().min(2).max(RECURRENCE_COUNT_CEILING),
+    // Fifty-two: a weekly meet-up for a year. A series that runs longer is
+    // renewed by copying an occurrence, which is a moment an organizer notices.
+    default: 52,
+    scope: 'brand',
+    source: 'Feature map §11 ("max repeats") — ADR-057 working default',
+    description:
+      'Most occurrences one repeating event may have, and the end of a rule that names none.',
+  }),
+  define({
+    key: 'event.recurrence_horizon_days',
+    schema: z.int().min(7).max(730),
+    // Ninety days of occurrences exist as events at any time: far enough for a
+    // monthly series to show three dates, near enough that a cancelled series
+    // leaves a quarter of cancellations rather than a year of them.
+    default: 90,
+    scope: 'brand',
+    source: 'Feature map §11 ("Recurrence engine") — ADR-057 working default',
+    description: 'How far ahead the occurrences of a repeating event are created.',
+  }),
+  define({
+    key: 'event.recurrence_materialise_cron',
+    schema: z.string().min(9).max(100),
+    // Daily at 02:30 UTC, away from the quota reset and the erasure sweep.
+    default: '30 2 * * *',
+    scope: 'global',
+    source: 'Feature map §11 ("Recurrence engine") — ADR-057 working default',
+    description: 'When the job that creates upcoming occurrences of repeating events runs (UTC).',
+  }),
+  define({
+    key: 'event.online_providers',
+    schema: OnlineProvidersSchema,
+    default: ONLINE_PROVIDER_DEFAULTS,
+    scope: 'brand',
+    source: 'Feature map §11 ("provider whitelist", "Allowed providers") — ADR-057 working default',
+    description:
+      'Meeting providers an online or hybrid event may link to, and the hosts their links use.',
+  }),
+  define({
+    key: 'event.online_link_policy',
+    schema: OnlineLinkPolicySchema,
+    // The organizer decides, and the form's own default is hidden (q274). Errs
+    // towards the organizer: `always_hidden` is one write away for a region
+    // that wants it.
+    default: 'organizer_choice',
+    scope: 'region',
+    source: 'Feature map §11 ("hide link until RSVP", "privacy rule") — ADR-057 working default',
+    description:
+      'Whether each event decides if its meeting link waits for an RSVP, or every link does.',
+  }),
+  define({
+    key: 'event.online_instructions_max_length',
+    schema: z.int().min(50).max(10_000),
+    default: 2_000,
+    scope: 'brand',
+    source: 'Feature map §11 ("instructions") — ADR-057 working default',
+    description: 'Longest joining instructions an online or hybrid event may carry.',
+  }),
+  define({
+    key: 'calendar.feed_past_days',
+    schema: z.int().min(0).max(365),
+    // A month back: enough that last week's event is still in a subscribed
+    // calendar, few enough that a feed stays small.
+    default: 30,
+    scope: 'brand',
+    source: 'Feature map §11 (".ics", "Calendar config") — ADR-057 working default',
+    description: 'How many days of past events a personal calendar feed keeps.',
+  }),
+  define({
+    key: 'calendar.feed_max_events',
+    schema: z.int().min(10).max(5_000),
+    default: 500,
+    scope: 'global',
+    source: 'Feature map §11 (".ics", "Calendar config") — ADR-057 working default',
+    description: 'Most events one personal calendar feed or Google Calendar sync carries.',
+  }),
+  define({
+    key: 'calendar.sync_upcoming_days',
+    schema: z.int().min(7).max(730),
+    default: 365,
+    scope: 'brand',
+    source: 'Feature map §11 ("Google Calendar", "Calendar config") — ADR-057 working default',
+    description: 'How far ahead events are pushed to a connected Google Calendar.',
+  }),
+  define({
+    key: 'calendar.sync_cron',
+    schema: z.string().min(9).max(100),
+    // Nightly reconciliation at 03:45 UTC: the push on every change is the
+    // primary path, and this repairs whatever a provider outage lost.
+    default: '45 3 * * *',
+    scope: 'global',
+    source: 'Feature map §11 ("Google Calendar", "integration mgmt") — ADR-057 working default',
+    description: 'When every connected Google Calendar is reconciled (UTC).',
+  }),
+  define({
+    key: 'integrations.oauth',
+    schema: IntegrationOauthProvidersSchema,
+    default: INTEGRATION_OAUTH_DEFAULTS,
+    scope: 'brand',
+    source:
+      'Feature map §11 ("Zoom OAuth", "Google Calendar", "integration mgmt"); endpoints from Zoom’s ' +
+      'OAuth guide and Google’s OAuth 2.0 web-server and Calendar API v3 references',
+    description:
+      'Zoom and Google Calendar connections: enabled, client id, endpoints, scopes and redirect URI. ' +
+      'Client secrets are environment values, never rows.',
   }),
 ] as const;
 

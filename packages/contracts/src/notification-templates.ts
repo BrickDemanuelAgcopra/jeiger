@@ -607,7 +607,11 @@ const eventTemplates = [
     description: 'An event you saved changed.',
     source: 'Feature map §32 (Events: "saved-event update"); PRD EVT-9',
     channels: ['push', 'inbox'],
-    ...pending,
+    // P49 fires it to people who saved an event and are not attending it, when it
+    // is changed (`details`, `schedule`) or cancelled. `change` is `updated` or `cancelled`.
+    variables: ['eventTitle', 'startsAt', 'eventUrl', 'change'],
+    transactional: false,
+    placeholder: false,
   }),
   /*
    * P44 · PDD §8.5, "organizer notified on decision". Feature map §32's Events

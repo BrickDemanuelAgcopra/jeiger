@@ -221,6 +221,16 @@ export const authEnv = {
   SPOTIFY_CLIENT_SECRET: secret().optional(),
 
   /**
+   * The Google Calendar connection's client secret (`EVT-9`, P49).
+   *
+   * Not `GOOGLE_OAUTH_CLIENT_SECRET`: signing in with Google and letting JEIGER
+   * write to somebody's calendar are different consents, usually registered as
+   * different OAuth clients, and `integrations.oauth` carries this one's client id.
+   * Optional, and an absent secret resolves the connection disabled.
+   */
+  GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET: secret().optional(),
+
+  /**
    * The CAPTCHA provider's server-side verification secret (`AUTH-4`).
    *
    * One variable for all three providers because exactly one is selected at a
@@ -339,11 +349,17 @@ export const verificationEnv = {
   VERIFF_SHARED_SECRET: secret().optional(),
 } as const;
 
-/** Online and hybrid events (EVT-*). */
+/**
+ * Online and hybrid events (`EVT-8`, P49).
+ *
+ * TASK-002 reserved a Server-to-Server trio (account id, client id, secret) that
+ * nothing read. P49 creates each meeting in the *organizer's* Zoom account, through
+ * a user-level OAuth app, so the organizer is the meeting's host (PRD §12 q276):
+ * the client id is the `integrations.oauth` row's and only the secret is here.
+ * Replaced rather than kept, for the reason P11 replaced the unread `OIDC_*` trio.
+ */
 export const conferencingEnv = {
-  ZOOM_ACCOUNT_ID: z.string().min(1).optional(),
-  ZOOM_CLIENT_ID: z.string().min(1).optional(),
-  ZOOM_CLIENT_SECRET: secret().optional(),
+  ZOOM_OAUTH_CLIENT_SECRET: secret().optional(),
 } as const;
 
 /** How a service reaches the Colyseus RPS server (PDD §9). */
