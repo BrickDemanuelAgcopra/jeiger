@@ -27,6 +27,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { EventAccess } from '../../../src/modules/event/access/event-access.service.js';
 import { UnavailableEventAiDrafter } from '../../../src/modules/event/ai/event-ai-drafter.js';
+import { EventAttendanceRegistry } from '../../../src/modules/event/calendar/event-attendance.registry.js';
+import { EventRsvpsProvider } from '../../../src/modules/event/rsvps/event-rsvps.provider.js';
 import { EventCalendarService } from '../../../src/modules/event/calendar/event-calendar.service.js';
 import {
   ERASURE_CANCEL_REASON,
@@ -222,7 +224,8 @@ describe('EventCalendarService', () => {
       attending: vi.fn(async () => page),
       past: vi.fn(async () => page),
     };
-    const calendar = new EventCalendarService(store as never);
+    const attendance = new EventAttendanceRegistry();
+    const calendar = new EventCalendarService(store as never, attendance);
     const now = new Date();
 
     await calendar.list(ORGANIZER, 'hosting', 10, 0, now);
@@ -230,13 +233,88 @@ describe('EventCalendarService', () => {
     await calendar.list(ORGANIZER, 'past', 10, 0, now);
 
     expect(store.hosting).toHaveBeenCalledWith({ userId: ORGANIZER, now, limit: 10, offset: 0 });
-    expect(store.attending).toHaveBeenCalledWith({ userId: ORGANIZER, now, limit: 10, offset: 5 });
+    expect(store.attending).toHaveBeenCalledWith({
+      userId: ORGANIZER,
+      now,
+      limit: 10,
+      offset: 5,
+      attendedEventIds: [],
+    });
     expect(store.past).toHaveBeenCalled();
     expect(await calendar.list(ORGANIZER, 'saved', 10, 0)).toEqual({
       items: [],
       total: 0,
       pending: 'P49',
     });
+  });
+});
+
+describe('EventAttendanceRegistry (P48)', () => {
+  it('passes contributed event ids to attending and past, and survives a failing source', async () => {
+    const page = { items: [], total: 0 };
+    const store = {
+      hosting: vi.fn(async () => page),
+      attending: vi.fn(async () => page),
+      past: vi.fn(async () => page),
+    };
+    const attendance = new EventAttendanceRegistry();
+    attendance.register({ name: 'rsvp', eventIdsFor: async () => [EVENT, EVENT] });
+    attendance.register({
+      name: 'broken',
+      eventIdsFor: async () => {
+        throw new Error('down');
+      },
+    });
+    expect(() => attendance.register({ name: 'rsvp', eventIdsFor: async () => [] })).toThrow(
+      /already registered/u,
+    );
+
+    const calendar = new EventCalendarService(store as never, attendance);
+    const now = new Date();
+    await calendar.list(ORGANIZER, 'attending', 10, 0, now);
+    await calendar.list(ORGANIZER, 'past', 10, 0, now);
+
+    expect(store.attending).toHaveBeenCalledWith(
+      expect.objectContaining({ attendedEventIds: [EVENT] }),
+    );
+    expect(store.past).toHaveBeenCalledWith(expect.objectContaining({ attendedEventIds: [EVENT] }));
+  });
+});
+
+describe('EventRsvpsProvider (P48)', () => {
+  it('answers facts, visibility and role from the store and EventAccess', async () => {
+    const row = {
+      id: EVENT,
+      type: 'standard',
+      status: 'published',
+      groupId: null,
+      organizerUserId: ORGANIZER,
+      title: 'Bake-off',
+      startsAt: new Date('2026-10-01T18:00:00.000Z'),
+      durationMin: 90,
+      timezone: 'Europe/Berlin',
+      cancelReason: null,
+    };
+    const store = {
+      findById: vi.fn(async (id: string) => (id === EVENT ? row : undefined)),
+      isHost: vi.fn(async (_eventId: string, userId: string) => userId === MEMBER),
+    };
+    const access = {
+      canEdit: vi.fn(async (userId: string) => userId === ORGANIZER),
+      canView: vi.fn(async (userId: string | null) => userId !== OUTSIDER),
+    };
+    const provider = new EventRsvpsProvider(store as never, access as never);
+    const missing = 'eeeeeeee-0000-4000-8000-00000000ffff';
+
+    expect(await provider.factsFor(EVENT)).toMatchObject({ eventId: EVENT, type: 'standard' });
+    expect(await provider.factsFor(missing)).toBeUndefined();
+    expect(await provider.visibleTo(null, EVENT)).toMatchObject({ title: 'Bake-off' });
+    expect(await provider.visibleTo(OUTSIDER, EVENT)).toBeUndefined();
+    expect(await provider.visibleTo(null, missing)).toBeUndefined();
+    expect(await provider.roleOf(ORGANIZER, EVENT)).toBe('editor');
+    expect(await provider.roleOf(MEMBER, EVENT)).toBe('host');
+    expect(await provider.roleOf(OUTSIDER, EVENT)).toBe('none');
+    expect(await provider.roleOf(ORGANIZER, missing)).toBe('none');
   });
 });
 

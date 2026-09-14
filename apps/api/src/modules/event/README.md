@@ -93,8 +93,16 @@ An organizer's approval of a counter-proposal can move the event (ADR-055): the 
 and the venue booking hear a negotiated change as they hear an edit. `EventService.create` records
 the Event funnel's first step (`created`, meetup and date only) through `EventFunnelRecorder`.
 
+## RSVPs (P48)
+
+`modules/rsvp` owns RSVPs (ADR-056) and asks this module through `EVENT_RSVPS` — facts, visibility
+(`EventAccess.canView`) and the caller's role (`editor` / `host` / `none`). The calendar's
+_attending_ and _past_ lists also include every event a contributor to `EventAttendanceRegistry`
+names (the RSVP module's Yes and Maybe answers), matched as `e.id = ANY($5)` beside the
+participants; a process with no contributor (the indexer) lists participants only.
+
 ## Left to later prompts
 
-RSVPs (P48), recurrence, online-link hiding and saving an event (P49), photos, reviews and chat
+Recurrence, online-link hiding and saving an event (P49), photos, reviews and chat
 (P50), _Suggest a Date_ `matchId` (P69), AI generation (P84). The draft lifetime is still PRD §12
 q81; the open questions P43 raised are q223–q227.

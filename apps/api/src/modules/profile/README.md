@@ -125,3 +125,10 @@ id the answerer's own).
 - Product rules belong in the `config` table (PDD §21) — `profile.*` and `spotify.integration` —
   never as constants here. What _is_ a constant is the other kind of number: a cache TTL, an OAuth
   `state` lifetime, a request timeout.
+
+## `PROFILE_ATTRIBUTES` (P48)
+
+What may be said about a set of accounts in aggregate: age in years, gender and interests, **from
+answers whose visibility is `public` only** (filtered in SQL), plus one account's own interests.
+`modules/rsvp`'s attendee insights read it and apply `rsvp.insights_min_cohort`; this port does no
+aggregation of its own. P48 also registers `rsvp_count` into `ProfileStatRegistry` (ADR-056).

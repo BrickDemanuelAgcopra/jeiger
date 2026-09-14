@@ -15,8 +15,9 @@
  * "you have saved nothing" to a person who has not yet been able to save
  * anything. The marker lets a client hide the tab instead (PRD §12 q226).
  *
- * **Attending is participants only, today.** P48's RSVPs are the other way a
- * person attends, and they become a second source here when they exist.
+ * **Attending has two sources.** Participants are this module's; P48's RSVPs
+ * are `modules/rsvp`'s and arrive through `EventAttendanceRegistry` as a list of
+ * event ids, which `attending` and `past` match alongside the participants.
  */
 
 import { Injectable } from '@nestjs/common';
@@ -24,6 +25,7 @@ import type { EventCalendarList } from '@jeiger/contracts';
 
 import type { EventRow } from '../entities/event.entity.js';
 import { EventStore } from '../event.store.js';
+import { EventAttendanceRegistry } from './event-attendance.registry.js';
 
 export interface CalendarPage {
   readonly items: EventRow[];
@@ -34,7 +36,10 @@ export interface CalendarPage {
 
 @Injectable()
 export class EventCalendarService {
-  constructor(private readonly store: EventStore) {}
+  constructor(
+    private readonly store: EventStore,
+    private readonly attendance: EventAttendanceRegistry,
+  ) {}
 
   async list(
     userId: string,
@@ -49,10 +54,16 @@ export class EventCalendarService {
         return this.store.hosting(query);
       }
       case 'attending': {
-        return this.store.attending(query);
+        return this.store.attending({
+          ...query,
+          attendedEventIds: await this.attendance.eventIdsFor(userId),
+        });
       }
       case 'past': {
-        return this.store.past(query);
+        return this.store.past({
+          ...query,
+          attendedEventIds: await this.attendance.eventIdsFor(userId),
+        });
       }
       case 'saved': {
         return { items: [], total: 0, pending: 'P49' };

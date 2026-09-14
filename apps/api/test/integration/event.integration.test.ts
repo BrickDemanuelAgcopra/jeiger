@@ -346,6 +346,39 @@ describe('events', () => {
       expect(page.total).toBe(2);
     });
 
+    it('adds the events an RSVP source names to attending and past (P48)', async () => {
+      const rsvped = await published({ organizerUserId: HOST });
+      const endedRsvp = await published({
+        organizerUserId: HOST,
+        startsAt: new Date(Date.now() - 24 * HOUR),
+      });
+      const draft = await insert({ organizerUserId: HOST });
+      const ids = [rsvped.id, endedRsvp.id, draft.id];
+
+      const attending = await store.attending({
+        userId: GUEST,
+        now: new Date(),
+        limit: 10,
+        offset: 0,
+        attendedEventIds: ids,
+      });
+      expect(attending.items.map((row) => row.id)).toEqual([rsvped.id]);
+
+      const past = await store.past({
+        userId: GUEST,
+        now: new Date(),
+        limit: 10,
+        offset: 0,
+        attendedEventIds: ids,
+      });
+      expect(past.items.map((row) => row.id)).toEqual([endedRsvp.id]);
+
+      // Without the source, and with an empty one, nothing is listed.
+      expect(
+        (await store.attending({ userId: GUEST, now: new Date(), limit: 10, offset: 0 })).total,
+      ).toBe(0);
+    });
+
     it('answers an empty page with a zero total', async () => {
       expect(await store.past({ userId: GUEST, now: new Date(), limit: 10, offset: 0 })).toEqual({
         items: [],

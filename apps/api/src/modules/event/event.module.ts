@@ -23,6 +23,10 @@
  * cost-share decides the state, the scheme, the estimate and the shares, and
  * this module stores them.
  *
+ * P48's RSVPs added a third port, `EVENT_RSVPS` (facts, visibility, role), and
+ * `EventAttendanceRegistry`, where `modules/rsvp` says which events a person
+ * attends so the calendar can list them without reading `rsvps`.
+ *
  * ## What it reaches for
  *
  * `ProductService`, `VenueService` (`@Global()` `BusinessModule`); `TopicService`,
@@ -50,6 +54,7 @@ import { EventAccess } from './access/event-access.service.js';
 import { EVENT_AI_DRAFTER, UnavailableEventAiDrafter } from './ai/event-ai-drafter.js';
 import { EVENT_BOOKINGS } from './bookings/event-bookings.port.js';
 import { EventBookingsProvider } from './bookings/event-bookings.provider.js';
+import { EventAttendanceRegistry } from './calendar/event-attendance.registry.js';
 import { EventCalendarService } from './calendar/event-calendar.service.js';
 import { EventDraftDataRightsContributor } from './drafts/event-draft-data-rights.contributor.js';
 import { EventDraftService } from './drafts/event-draft.service.js';
@@ -78,6 +83,8 @@ import {
   EventMediaOwnerContributor,
   EventSubjectContributor,
 } from './registrations/event-registrations.js';
+import { EVENT_RSVPS } from './rsvps/event-rsvps.port.js';
+import { EventRsvpsProvider } from './rsvps/event-rsvps.provider.js';
 import { EventSearchContributor } from './search/event-search.contributor.js';
 
 @Global()
@@ -112,11 +119,16 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventParticipantService,
     InviteThrottle,
     EventCalendarService,
+    // P48. RSVPs attend events too; `modules/rsvp` registers here.
+    EventAttendanceRegistry,
     EventBookingsProvider,
     { provide: EVENT_BOOKINGS, useExisting: EventBookingsProvider },
     // P45. Cost-share decides the negotiation columns; this module stores them.
     EventNegotiationProvider,
     { provide: EVENT_NEGOTIATION, useExisting: EventNegotiationProvider },
+    // P48. What an RSVP needs to know about its event.
+    EventRsvpsProvider,
+    { provide: EVENT_RSVPS, useExisting: EventRsvpsProvider },
     // P84 replaces this binding; see `event-ai-drafter.ts`.
     UnavailableEventAiDrafter,
     { provide: EVENT_AI_DRAFTER, useExisting: UnavailableEventAiDrafter },
@@ -126,6 +138,6 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventMediaOwnerContributor,
     EventSubjectContributor,
   ],
-  exports: [EVENT_BOOKINGS, EVENT_NEGOTIATION],
+  exports: [EVENT_BOOKINGS, EVENT_NEGOTIATION, EVENT_RSVPS, EventAttendanceRegistry],
 })
 export class EventModule {}

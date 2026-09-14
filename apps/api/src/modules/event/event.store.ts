@@ -51,6 +51,12 @@ export interface CalendarQuery {
   readonly now: Date;
   readonly limit: number;
   readonly offset: number;
+  /**
+   * Events this account attends by some record this module does not own —
+   * P48's RSVPs, through `EventAttendanceRegistry`. Read by `attending` and
+   * `past` only.
+   */
+  readonly attendedEventIds?: readonly string[];
 }
 
 @Injectable()
@@ -335,8 +341,9 @@ export class EventStore {
   /**
    * Published events this account is a participant of, not yet ended.
    *
-   * `Invited` counts as attending until P46 lets them answer and P48 adds RSVPs,
-   * because the organizer has put them on the list; `Rejected` does not.
+   * `Invited` counts as attending, because the organizer has put them on the
+   * list; `Rejected` does not. P48: an event in `attendedEventIds` (a Yes or
+   * Maybe RSVP) is attending too.
    */
   async attending(
     query: CalendarQuery,
@@ -344,8 +351,9 @@ export class EventStore {
   ): Promise<{ items: EventRow[]; total: number }> {
     return this.page(
       manager,
-      `EXISTS (SELECT 1 FROM event_participants p
+      `(EXISTS (SELECT 1 FROM event_participants p
                 WHERE p.event_id = e.id AND p.user_id = $1 AND p.status IN ('Invited', 'Accepted', 'CounterProposed'))
+         OR e.id = ANY($5::uuid[]))
         AND e.status = 'published'
         AND e.starts_at + make_interval(mins => e.duration_min) >= $2`,
       'e.starts_at ASC, e.id ASC',
@@ -363,7 +371,8 @@ export class EventStore {
       `(e.organizer_user_id = $1
          OR EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = e.id AND h.user_id = $1)
          OR EXISTS (SELECT 1 FROM event_participants p WHERE p.event_id = e.id AND p.user_id = $1
-                      AND p.status <> 'Rejected'))
+                      AND p.status <> 'Rejected')
+         OR e.id = ANY($5::uuid[]))
         AND e.status IN ('published', 'archived')
         AND e.starts_at IS NOT NULL
         AND e.starts_at + make_interval(mins => COALESCE(e.duration_min, 0)) < $2`,
@@ -385,7 +394,10 @@ export class EventStore {
         WHERE ${where}
         ORDER BY ${orderBy}
         LIMIT $3 OFFSET $4`,
-      [query.userId, query.now, query.limit, query.offset],
+      // `$5` only where the clause names it: PostgreSQL cannot type a parameter nothing uses.
+      where.includes('$5')
+        ? [query.userId, query.now, query.limit, query.offset, [...(query.attendedEventIds ?? [])]]
+        : [query.userId, query.now, query.limit, query.offset],
     );
     if (ids.length === 0) return { items: [], total: 0 };
 

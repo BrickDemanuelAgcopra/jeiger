@@ -77,6 +77,8 @@ import { MESSAGING_POLICY } from './privacy/messaging-policy.port.js';
 import { MessagingPolicyService } from './privacy/messaging-policy.service.js';
 import { PEOPLE_DISCOVERY } from './discovery/people-discovery.port.js';
 import { PROFILE_NAMES } from './directory/profile-names.port.js';
+import { PROFILE_ATTRIBUTES } from './directory/profile-attributes.port.js';
+import { ProfileAttributesService } from './directory/profile-attributes.service.js';
 import { ProfileNamesService } from './directory/profile-names.service.js';
 import { PeopleDiscoveryService } from './discovery/people-discovery.service.js';
 import { ViewerRelationRegistry } from './privacy/viewer-relation.registry.js';
@@ -148,6 +150,9 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
      */
     ProfileNamesService,
     { provide: PROFILE_NAMES, useExisting: ProfileNamesService },
+    // P48. Public age, gender and interests for RSVP insights.
+    ProfileAttributesService,
+    { provide: PROFILE_ATTRIBUTES, useExisting: ProfileAttributesService },
     // The three registrations this module makes into other modules' registries.
     // Each is a provider that does its work in `onModuleInit` and is injected by
     // nothing, which is the point of the pattern.
@@ -167,6 +172,7 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     MESSAGING_POLICY,
     PEOPLE_DISCOVERY,
     PROFILE_NAMES,
+    PROFILE_ATTRIBUTES,
   ],
 })
 export class ProfileModule {}
