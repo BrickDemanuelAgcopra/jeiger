@@ -12,7 +12,10 @@
  * sent; each organizer rejection of a counter-proposal opens the next, and a
  * rejection in round `maxRounds` ends the negotiation with `Rejected`. So the
  * round number never exceeds `maxRounds` — the property the tests hold.
- * P47 persists rounds in `proposal_rounds`; this is the rule it will call.
+ * P47 persists rounds in `proposal_rounds` and adds two moves §8.2 does not
+ * draw: `terms_changed` (Accepted → Invited, when an approved counter-proposal
+ * moved this participant's share) and `round_expired` (CounterProposed →
+ * Rejected, when the organizer let the round lapse) — ADR-055, q250, q251.
  */
 
 import {
@@ -44,8 +47,13 @@ export function nextParticipantState(
     case 'organizer_approve': {
       return { to: 'Accepted', round: rounds.round };
     }
-    case 'reject': {
+    case 'reject':
+    case 'round_expired': {
       return { to: 'Rejected', round: rounds.round };
+    }
+    case 'terms_changed': {
+      // A re-invitation for a changed share is not a new round (ADR-055 §2).
+      return { to: 'Invited', round: rounds.round };
     }
     case 'counter': {
       return { to: 'CounterProposed', round: rounds.round };

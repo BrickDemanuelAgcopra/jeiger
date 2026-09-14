@@ -150,6 +150,9 @@ const PARTICIPANT_ALLOWED: Readonly<
   organizer_approve: { CounterProposed: 'Accepted' },
   // Before the last round; the last round is asserted separately below.
   organizer_reject: { CounterProposed: 'Invited' },
+  // P47 (ADR-055): not drawn in §8.2.
+  terms_changed: { Accepted: 'Invited' },
+  round_expired: { CounterProposed: 'Rejected' },
 };
 
 const participantPairs = EVENT_PARTICIPANT_STATUSES.flatMap((status) =>

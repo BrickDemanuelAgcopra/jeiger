@@ -108,6 +108,8 @@ describe('PARTICIPANT_STATUS_TRANSITIONS (PDD §8.2)', () => {
     ['CounterProposed', 'Accepted'],
     ['CounterProposed', 'Invited'],
     ['CounterProposed', 'Rejected'],
+    // P47: `terms_changed` re-invites an acceptance whose share moved.
+    ['Accepted', 'Invited'],
   ];
 
   it('permits exactly the drawn arrows over every pair', () => {

@@ -193,6 +193,9 @@ export const PARTICIPANT_TRIGGERS = [
   'counter',
   'organizer_approve',
   'organizer_reject',
+  // P47 · CS-6. Neither is drawn in PDD §8.2; ADR-055 and PRD §12 q250, q251.
+  'terms_changed',
+  'round_expired',
 ] as const;
 export const ParticipantTriggerSchema = z.enum(PARTICIPANT_TRIGGERS);
 export type ParticipantTrigger = z.infer<typeof ParticipantTriggerSchema>;
@@ -201,6 +204,14 @@ export type ParticipantTrigger = z.infer<typeof ParticipantTriggerSchema>;
  * Every participant trigger. `organizer_reject` has two landings: back to
  * `Invited` for a new round while rounds remain, `Rejected` once they do not
  * ("until max_rounds → Rejected"). The service picks with `nextParticipantState`.
+ *
+ * P47 adds the two moves the loop needs that §8.2 does not draw:
+ *
+ * - `terms_changed` — an organizer approved somebody else's counter-proposal and
+ *   this participant's share moved, so an acceptance of the old share is not an
+ *   acceptance of the new one: back to `Invited`, with a fresh link (q250).
+ * - `round_expired` — the organizer let a counter-proposal's window pass without
+ *   deciding it: the participant's conditional answer lapses to `Rejected` (q251).
  */
 export const PARTICIPANT_TRIGGER_RULES: Readonly<
   Record<
@@ -216,6 +227,8 @@ export const PARTICIPANT_TRIGGER_RULES: Readonly<
   counter: { from: ['Invited'], to: ['CounterProposed'] },
   organizer_approve: { from: ['CounterProposed'], to: ['Accepted'] },
   organizer_reject: { from: ['CounterProposed'], to: ['Invited', 'Rejected'] },
+  terms_changed: { from: ['Accepted'], to: ['Invited'] },
+  round_expired: { from: ['CounterProposed'], to: ['Rejected'] },
 };
 
 export const PARTICIPANT_STATUS_TRANSITIONS: Readonly<
@@ -298,6 +311,8 @@ export const COST_SHARE_ERROR_CODES = [
   'empty_proposal',
   'not_in_future',
   'venue_unavailable',
+  // P47 · an approved counter-proposal whose share cannot be balanced (`CS-6`).
+  'share_unbalanced',
 ] as const;
 export type CostShareErrorCode = (typeof COST_SHARE_ERROR_CODES)[number];
 
