@@ -74,7 +74,7 @@ export class EventRow {
   @Column({ type: 'text', default: 'in_person' })
   format!: EventFormat;
 
-  /** Stored now, hidden until RSVP by P49 (`EVT-8`). Never in a public response here. */
+  /** The meeting link. Shown only through `EventOnlineAccess` (P49, `EVT-8`). */
   @Column({ name: 'online_url', type: 'text', nullable: true })
   onlineUrl!: string | null;
 
@@ -137,6 +137,45 @@ export class EventRow {
   /** Set exactly while archived; what *restore* returns to. */
   @Column({ name: 'archived_from_status', type: 'text', nullable: true })
   archivedFromStatus!: Extract<EventStatus, 'published' | 'cancelled'> | null;
+
+  /*
+   * P49 · `EVT-8`. An occurrence of a repeating event (ADR-057): its series, the
+   * instant the rule generated it for (stable when the occurrence is moved), and
+   * whether it was edited on its own — a series-wide edit then leaves it alone.
+   */
+  @Column({ name: 'series_id', type: 'uuid', nullable: true })
+  seriesId!: string | null;
+
+  @Column({ name: 'occurrence_starts_at', type: 'timestamptz', nullable: true })
+  occurrenceStartsAt!: Date | null;
+
+  @Column({ name: 'series_detached', type: 'boolean', default: false })
+  seriesDetached!: boolean;
+
+  /*
+   * P49 · `EVT-8`. The rest of the online bundle beside `online_url`. Shown only
+   * through `EventOnlineAccess`; never in a list, an index document or a log.
+   */
+  @Column({ name: 'online_password', type: 'text', nullable: true })
+  onlinePassword!: string | null;
+
+  @Column({ name: 'online_instructions', type: 'text', nullable: true })
+  onlineInstructions!: string | null;
+
+  /** The `event.online_providers` entry the link matched. */
+  @Column({ name: 'online_provider', type: 'text', nullable: true })
+  onlineProvider!: string | null;
+
+  /** The organizer's "hide link until RSVP"; `event.online_link_policy` may hide it anyway. */
+  @Column({ name: 'online_link_hidden', type: 'boolean', default: true })
+  onlineLinkHidden!: boolean;
+
+  /** A meeting JEIGER created (Zoom), and the account whose connection owns it. */
+  @Column({ name: 'online_meeting_id', type: 'text', nullable: true })
+  onlineMeetingId!: string | null;
+
+  @Column({ name: 'online_meeting_owner_id', type: 'uuid', nullable: true })
+  onlineMeetingOwnerId!: string | null;
 
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy!: string | null;

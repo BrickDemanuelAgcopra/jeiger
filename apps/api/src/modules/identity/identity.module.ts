@@ -92,6 +92,8 @@ import { AuthResponseFactory } from './auth-response.factory.js';
 import { AuthenticationService } from './authentication.service.js';
 import { BlindIndex } from './crypto/blind-index.js';
 import { CONTACT_VAULT } from './crypto/contact-vault.port.js';
+import { CREDENTIAL_VAULT } from './crypto/credential-vault.port.js';
+import { CredentialVaultService } from './crypto/credential-vault.service.js';
 import { ContactVaultService } from './crypto/contact-vault.service.js';
 import { KeyMaterial } from './crypto/key-material.js';
 import { PasswordHasher } from './crypto/password-hasher.js';
@@ -213,6 +215,9 @@ export class IdentityModule {
         // module, closed over its columns. `PiiCipher` stays unexported.
         ContactVaultService,
         { provide: CONTACT_VAULT, useExisting: ContactVaultService },
+        // P49 · `EVT-8`, `EVT-9`. Zoom and Google Calendar OAuth tokens, closed over their columns.
+        CredentialVaultService,
+        { provide: CREDENTIAL_VAULT, useExisting: CredentialVaultService },
         RequestFingerprint,
         PasswordHasher,
         AccessTokenService,
@@ -297,7 +302,7 @@ export class IdentityModule {
 
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [IdentityService, CaptchaService, CONTACT_VAULT],
+      exports: [IdentityService, CaptchaService, CONTACT_VAULT, CREDENTIAL_VAULT],
     };
   }
 }

@@ -68,7 +68,14 @@ export type PiiField =
    * written into — `users.email`.
    */
   | 'event_participants.email'
-  | 'event_participants.phone';
+  | 'event_participants.phone'
+  /**
+   * P49, `EVT-8`/`EVT-9`. A Zoom or Google Calendar OAuth token a person
+   * connected, sealed through `CREDENTIAL_VAULT`. One AAD per token kind, so an
+   * access token can never be replayed as a refresh token by moving bytes.
+   */
+  | 'event_integration_connections.access_token'
+  | 'event_integration_connections.refresh_token';
 
 /** Raised when a ciphertext cannot be authenticated. */
 export class PiiDecryptionError extends Error {

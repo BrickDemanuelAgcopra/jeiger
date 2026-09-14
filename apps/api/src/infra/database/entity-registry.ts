@@ -38,6 +38,13 @@ import {
 } from '../../modules/event/entities/event-children.entity.js';
 import { EventRow } from '../../modules/event/entities/event.entity.js';
 import {
+  CalendarFeedTokenRow,
+  CalendarSyncItemRow,
+  EventSeriesRow,
+  IntegrationConnectionRow,
+  SavedEventRow,
+} from '../../modules/event/entities/event-calendar.entity.js';
+import {
   CostShareSchemeRow,
   EventCostShareRow,
   EventStateTransitionRow,
@@ -220,6 +227,11 @@ export const ENTITIES = [
   EventParticipantRow,
   EventHostRow,
   EventTypeRuleRow,
+  EventSeriesRow,
+  SavedEventRow,
+  CalendarFeedTokenRow,
+  IntegrationConnectionRow,
+  CalendarSyncItemRow,
   VenueBookingRow,
   VenueThemeNoticeRow,
   CostShareSchemeRow,
