@@ -518,9 +518,12 @@ describe('respond — answers move the participant and the event (PDD §8.1, §8
   it('confirms when the only invitee approves, and says so', async () => {
     await sent([participant(PARTICIPANT_A, { userId: GUEST_USER })]);
 
-    expect(await h.service.respond(PARTICIPANT_A, 'approve')).toEqual({
+    expect(await h.service.respond(PARTICIPANT_A, { action: 'approve' })).toEqual({
+      eventId: EVENT,
+      participantId: PARTICIPANT_A,
       state: 'Confirmed',
       status: 'Accepted',
+      roundId: null,
     });
     expect(h.port.get().participants[0]).toMatchObject({ status: 'Accepted', respondedAt: NOW });
     expect(
@@ -539,9 +542,11 @@ describe('respond — answers move the participant and the event (PDD §8.1, §8
   it('goes Sent → PartiallyAccepted → Confirmed as a group accepts', async () => {
     await sent([participant(PARTICIPANT_A), participant(PARTICIPANT_B)]);
 
-    expect((await h.service.respond(PARTICIPANT_A, 'approve')).state).toBe('PartiallyAccepted');
+    expect((await h.service.respond(PARTICIPANT_A, { action: 'approve' })).state).toBe(
+      'PartiallyAccepted',
+    );
     expect(published(h.bus)).toEqual(['event.participant.responded']);
-    expect((await h.service.respond(PARTICIPANT_B, 'approve')).state).toBe('Confirmed');
+    expect((await h.service.respond(PARTICIPANT_B, { action: 'approve' })).state).toBe('Confirmed');
     expect(
       h.store.transitions.filter((row) => row.subject === 'event').map((row) => row.trigger),
     ).toEqual(['first_accept', 'all_accepted']);
@@ -550,8 +555,8 @@ describe('respond — answers move the participant and the event (PDD §8.1, §8
   it('cancels when everyone rejects, and not before', async () => {
     await sent([participant(PARTICIPANT_A), participant(PARTICIPANT_B)]);
 
-    expect((await h.service.respond(PARTICIPANT_A, 'reject')).state).toBe('Sent');
-    expect((await h.service.respond(PARTICIPANT_B, 'reject')).state).toBe('Cancelled');
+    expect((await h.service.respond(PARTICIPANT_A, { action: 'reject' })).state).toBe('Sent');
+    expect((await h.service.respond(PARTICIPANT_B, { action: 'reject' })).state).toBe('Cancelled');
     expect(published(h.bus)).not.toContain('event.confirmed');
   });
 
@@ -561,37 +566,49 @@ describe('respond — answers move the participant and the event (PDD §8.1, §8
       participant(PARTICIPANT_B),
       participant(PARTICIPANT_C),
     ]);
-    await h.service.respond(PARTICIPANT_A, 'approve');
-    await h.service.respond(PARTICIPANT_B, 'reject');
-    expect((await h.service.respond(PARTICIPANT_C, 'approve')).state).toBe('PartiallyAccepted');
+    await h.service.respond(PARTICIPANT_A, { action: 'approve' });
+    await h.service.respond(PARTICIPANT_B, { action: 'reject' });
+    expect((await h.service.respond(PARTICIPANT_C, { action: 'approve' })).state).toBe(
+      'PartiallyAccepted',
+    );
   });
 
   it('holds an accepted RPS Challenge at PartiallyAccepted for the game (q236)', async () => {
     await sent([participant(PARTICIPANT_A)], 'RPS_CHALLENGE', 'date');
-    expect(await h.service.respond(PARTICIPANT_A, 'approve')).toEqual({
+    expect(await h.service.respond(PARTICIPANT_A, { action: 'approve' })).toEqual({
+      eventId: EVENT,
+      participantId: PARTICIPANT_A,
       state: 'PartiallyAccepted',
       status: 'Accepted',
+      roundId: null,
     });
     expect(published(h.bus)).toEqual(['event.participant.responded']);
   });
 
   it('refuses an answer to a Draft, a terminal event, a second answer and an unknown invitation', async () => {
     h.port.seed(snapshot());
-    expect((await refusal(() => h.service.respond(PARTICIPANT_A, 'approve'))).reason).toBe(
-      'illegal_transition',
-    );
+    expect(
+      (await refusal(() => h.service.respond(PARTICIPANT_A, { action: 'approve' }))).reason,
+    ).toBe('illegal_transition');
 
     await sent([participant(PARTICIPANT_A), participant(PARTICIPANT_B)]);
-    await h.service.respond(PARTICIPANT_A, 'approve');
-    expect((await refusal(() => h.service.respond(PARTICIPANT_A, 'reject'))).reason).toBe(
-      'illegal_transition',
-    );
+    await h.service.respond(PARTICIPANT_A, { action: 'approve' });
+    expect(
+      (await refusal(() => h.service.respond(PARTICIPANT_A, { action: 'reject' }))).reason,
+    ).toBe('illegal_transition');
 
+    // An expired invitation is its own refusal (P46: the link answers 410).
     h.port.seed({ ...h.port.get(), state: 'Expired' });
-    expect((await refusal(() => h.service.respond(PARTICIPANT_B, 'approve'))).reason).toBe(
-      'illegal_transition',
+    expect(
+      (await refusal(() => h.service.respond(PARTICIPANT_B, { action: 'approve' }))).reason,
+    ).toBe('invitation_expired');
+    h.port.seed({ ...h.port.get(), state: 'Cancelled' });
+    expect(
+      (await refusal(() => h.service.respond(PARTICIPANT_B, { action: 'approve' }))).reason,
+    ).toBe('illegal_transition');
+    expect((await refusal(() => h.service.respond(CAKE, { action: 'approve' }))).reason).toBe(
+      'not_found',
     );
-    expect((await refusal(() => h.service.respond(CAKE, 'approve'))).reason).toBe('not_found');
   });
 });
 
@@ -737,7 +754,7 @@ describe('view — who sees the table', () => {
 
   it('leaves out a participant who rejected', async () => {
     await sent([participant(PARTICIPANT_A), participant(PARTICIPANT_B)]);
-    await h.service.respond(PARTICIPANT_B, 'reject');
+    await h.service.respond(PARTICIPANT_B, { action: 'reject' });
     const view = await h.service.view(ACTOR.userId, EVENT);
     expect(view.rows.map((row) => row.party)).toEqual(['organizer', PARTICIPANT_A]);
   });

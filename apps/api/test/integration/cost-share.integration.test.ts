@@ -28,6 +28,8 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
+import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CostShareEvents } from '../../src/modules/costshare/cost-share.events.js';
 import { CostShareStore } from '../../src/modules/costshare/cost-share.store.js';
 import { EstimateService } from '../../src/modules/costshare/estimate/estimate.service.js';
@@ -111,6 +113,10 @@ describe('cost share', () => {
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
       await new CreateCostShareTables1789002700000().up(runner);
+      // P46's columns are on `event_participants`, which the entity now maps;
+      // its template fill needs `notification_templates` to exist.
+      await new CreateNotificationTables1789000200000().up(runner);
+      await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
     } finally {
       await runner.release();
     }
@@ -125,9 +131,11 @@ describe('cost share', () => {
   });
 
   function build(eventStore: EventStore = new EventStore(dataSource)) {
-    const port = new EventNegotiationProvider(eventStore, {
-      loadEditable: async () => undefined,
-    } as never);
+    const port = new EventNegotiationProvider(
+      eventStore,
+      { loadEditable: async () => undefined } as never,
+      { open: () => '', seal: () => ({ envelope: Buffer.alloc(0), index: '' }) } as never,
+    );
     const store = new CostShareStore(dataSource);
     const config: Record<string, unknown> = {
       'costshare.pct_steps': [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
@@ -153,6 +161,7 @@ describe('cost share', () => {
       { get: async (key: string) => config[key] } as never,
       { add: vi.fn(async () => ({})) } as never,
       new CostShareEvents({ publish: vi.fn(async () => ({})) } as never),
+      { dispatch: vi.fn(async () => 0) } as never,
     );
     return { service, store };
   }
@@ -266,9 +275,9 @@ describe('cost share', () => {
       await service.send(ACTOR, eventId, { eventType: 'meetup' });
 
       pausing.arm();
-      const first = service.respond(participantIds[0]!, 'approve');
+      const first = service.respond(participantIds[0]!, { action: 'approve' });
       await pausing.reached;
-      const second = service.respond(participantIds[1]!, 'approve');
+      const second = service.respond(participantIds[1]!, { action: 'approve' });
       // Give the second transaction time to reach the lock (or, without one, to finish).
       await new Promise((resolve) => setTimeout(resolve, 300));
       pausing.proceed();

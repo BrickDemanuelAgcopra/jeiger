@@ -3,8 +3,9 @@
  *
  * `FakeNegotiationPort` keeps the event, its participants and the lock count;
  * `FakeCostShareStore` keeps the three tables, including the transition log's
- * append-only rule. The real `NegotiationService`, `SchemeCatalogService` and
- * `EstimateService` run on top of them.
+ * append-only rule, and P46's `proposal_rounds`. The real `NegotiationService`,
+ * `SchemeCatalogService` and `EstimateService` run on top of them; the invitation
+ * dispatcher is a spy here and runs for real in `invitation.service.test.ts`.
  */
 
 import { vi } from 'vitest';
@@ -19,8 +20,10 @@ import {
 import type {
   CostShareSchemeRow,
   EventCostShareRow,
+  ProposalRoundRow,
 } from '../../../../src/modules/costshare/entities/cost-share.entity.js';
 import type {
+  NewProposalRound,
   NewTransition,
   SchemePatch,
 } from '../../../../src/modules/costshare/cost-share.store.js';
@@ -30,6 +33,8 @@ import { NegotiationService } from '../../../../src/modules/costshare/negotiatio
 import { SchemeCatalogService } from '../../../../src/modules/costshare/schemes/scheme-catalog.service.js';
 import type {
   EventNegotiationPort,
+  InvitationContact,
+  InvitationFacts,
   NegotiationParticipant,
   NegotiationPatch,
   NegotiationSnapshot,
@@ -57,6 +62,8 @@ export function participant(
     status: 'Invited',
     sharePct: null,
     respondedAt: null,
+    hasInviteToken: false,
+    inviteTokenUsedAt: null,
     ...overrides,
   };
 }
@@ -86,6 +93,17 @@ export class FakeNegotiationPort implements EventNegotiationPort {
   readonly events = new Map<string, NegotiationSnapshot>();
   readonly editors = new Set<string>([ORGANIZER]);
   locks = 0;
+  /** participant id → token hash, as `event_participants.invite_token_hash` holds it. */
+  readonly tokenHashes = new Map<string, string>();
+  /** participant id → opened contact. */
+  readonly contacts = new Map<string, InvitationContact>();
+  facts: InvitationFacts = {
+    title: 'Wine night',
+    description: 'Bring a friend.',
+    startsAt: new Date('2026-10-02T19:00:00.000Z'),
+    durationMin: 120,
+    timezone: 'Europe/Berlin',
+  };
   /** Runs inside `lockForNegotiation`, after the lock — to simulate a concurrent commit. */
   onLock: ((event: NegotiationSnapshot) => void) | undefined;
 
@@ -117,8 +135,16 @@ export class FakeNegotiationPort implements EventNegotiationPort {
     const participants = event.participants.map((row) => {
       const change = participantPatches?.find((candidate) => candidate.id === row.id);
       if (change === undefined) return row;
-      const { id: _id, ...fields } = change;
-      return { ...row, ...fields };
+      const { id: _id, inviteTokenHash, ...fields } = change;
+      if (inviteTokenHash !== undefined) {
+        if (inviteTokenHash === null) this.tokenHashes.delete(row.id);
+        else this.tokenHashes.set(row.id, inviteTokenHash);
+      }
+      return {
+        ...row,
+        ...fields,
+        hasInviteToken: this.tokenHashes.has(row.id),
+      };
     });
     this.events.set(eventId, { ...event, ...columns, participants });
   }
@@ -132,6 +158,38 @@ export class FakeNegotiationPort implements EventNegotiationPort {
 
   async editableBy(userId: string, eventId: string): Promise<boolean> {
     return this.events.has(eventId) && this.editors.has(userId);
+  }
+
+  async participantByInviteToken(eventId: string, tokenHash: string): Promise<string | undefined> {
+    const event = this.events.get(eventId);
+    return event?.participants.find((row) => this.tokenHashes.get(row.id) === tokenHash)?.id;
+  }
+
+  async participantOfUser(eventId: string, userId: string): Promise<string | undefined> {
+    return this.events.get(eventId)?.participants.find((row) => row.userId === userId)?.id;
+  }
+
+  async invitationFacts(eventId: string): Promise<InvitationFacts | undefined> {
+    return this.events.has(eventId) ? this.facts : undefined;
+  }
+
+  async invitationContacts(
+    eventId: string,
+    participantIds: readonly string[],
+  ): Promise<InvitationContact[]> {
+    const event = this.events.get(eventId);
+    return (event?.participants ?? [])
+      .filter((row) => participantIds.includes(row.id))
+      .map(
+        (row) =>
+          this.contacts.get(row.id) ?? {
+            participantId: row.id,
+            userId: row.userId,
+            name: row.name,
+            email: `${row.id.slice(-3)}@example.org`,
+            phone: null,
+          },
+      );
   }
 }
 
@@ -167,6 +225,7 @@ export class FakeCostShareStore {
   );
   readonly terms = new Map<string, EventCostShareRow>();
   readonly transitions: NewTransition[] = [];
+  readonly rounds: ProposalRoundRow[] = [];
 
   async schemesFor(eventType: CostShareEventType): Promise<CostShareSchemeRow[]> {
     return this.schemes
@@ -231,6 +290,45 @@ export class FakeCostShareStore {
   async transitionsFor(eventId: string): Promise<NewTransition[]> {
     return this.transitions.filter((row) => row.eventId === eventId);
   }
+
+  async roundCount(participantId: string): Promise<number> {
+    return this.rounds.filter((row) => row.participantId === participantId).length;
+  }
+
+  async openRound(round: NewProposalRound): Promise<string> {
+    // `proposal_rounds_proposes_check` and `_unique`, as the table holds them.
+    if (
+      round.proposedPct === null &&
+      round.proposedStartsAt === null &&
+      round.proposedVenueId === null
+    ) {
+      throw new Error('violates check constraint "proposal_rounds_proposes_check"');
+    }
+    if (
+      this.rounds.some(
+        (row) => row.participantId === round.participantId && row.roundNo === round.roundNo,
+      )
+    ) {
+      throw new Error('duplicate key value violates unique constraint "proposal_rounds_unique"');
+    }
+    const id = `7a7a7a7a-0000-4000-8000-${String(this.rounds.length + 1).padStart(12, '0')}`;
+    this.rounds.push({
+      ...round,
+      id,
+      kind: 'counter',
+      status: 'pending',
+      decidedBy: null,
+      decidedAt: null,
+      createdAt: new Date(),
+    });
+    return id;
+  }
+
+  async latestRound(participantId: string): Promise<ProposalRoundRow | undefined> {
+    return this.rounds
+      .filter((row) => row.participantId === participantId)
+      .toSorted((a, b) => b.roundNo - a.roundNo)[0];
+  }
 }
 
 export interface Harness {
@@ -245,6 +343,7 @@ export interface Harness {
   /** Feature keys the resolver refuses, with the reason. */
   readonly denied: Map<FeatureKey, Decision>;
   readonly prices: Map<string, { priceMinor: string | null; currency: string }>;
+  readonly dispatcher: { dispatch: ReturnType<typeof vi.fn> };
 }
 
 export function harness(): Harness {
@@ -279,6 +378,7 @@ export function harness(): Harness {
     },
   };
   const venues = { pricingOf: async () => null };
+  const dispatcher = { dispatch: vi.fn(async () => 0) };
 
   const schemes = new SchemeCatalogService(
     dataSource as never,
@@ -295,9 +395,10 @@ export function harness(): Harness {
     configStore as never,
     queues as never,
     new CostShareEvents(bus as never),
+    dispatcher as never,
   );
 
-  return { service, schemes, port, store, config, queues, bus, audit, denied, prices };
+  return { service, schemes, port, store, config, queues, bus, audit, denied, prices, dispatcher };
 }
 
 export const ACTOR = { userId: ORGANIZER, entitlement: { userId: ORGANIZER, country: 'DE' } };

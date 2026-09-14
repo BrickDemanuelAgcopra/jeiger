@@ -58,6 +58,15 @@ async function thrownBy(error: Error): Promise<unknown> {
   return undefined;
 }
 
+/** Seals as `sealed:<value>`, so an opened contact is visibly the one stored. */
+const FAKE_VAULT = {
+  seal: (_field: string, value: string) => ({
+    envelope: Buffer.from(`sealed:${value}`),
+    index: value,
+  }),
+  open: (_field: string, envelope: Buffer) => envelope.toString().replace(/^sealed:/u, ''),
+};
+
 function negotiationProvider() {
   const store = new FakeEventStore();
   store.seed(eventRow({ id: EVENT, organizerUserId: ORGANIZER, estimatedCostMinor: '1250' }));
@@ -71,6 +80,10 @@ function negotiationProvider() {
       status: 'Invited',
       sharePct: null,
       respondedAt: null,
+      emailEncrypted: Buffer.from('sealed:ana@example.org'),
+      phoneEncrypted: null,
+      inviteTokenHash: 'a'.repeat(64),
+      inviteTokenUsedAt: null,
     },
   ] as never);
   const access = {
@@ -79,7 +92,11 @@ function negotiationProvider() {
       return store.eventRows.get(EVENT);
     }),
   };
-  return { store, access, port: new EventNegotiationProvider(store as never, access as never) };
+  return {
+    store,
+    access,
+    port: new EventNegotiationProvider(store as never, access as never, FAKE_VAULT as never),
+  };
 }
 
 describe('the route gates (@Requires selectors)', () => {
@@ -342,11 +359,63 @@ describe('EVENT_NEGOTIATION (the event module stores what cost-share decides)', 
     expect(await port.editableBy(OUTSIDER, EVENT)).toBe(false);
   });
 
+  it('finds an invitation by token hash on this event only, and by account (P46)', async () => {
+    const { store, port } = provider();
+    expect(await port.participantByInviteToken(EVENT, 'a'.repeat(64))).toBe(PARTICIPANT_A);
+    expect(await port.participantByInviteToken(EVENT, 'b'.repeat(64))).toBeUndefined();
+    expect(
+      await port.participantByInviteToken('eeeeeeee-0000-4000-8000-0000000000ff', 'a'.repeat(64)),
+    ).toBeUndefined();
+
+    expect(await port.participantOfUser(EVENT, OUTSIDER)).toBeUndefined();
+    store.participantRows.get(EVENT)![0]!.userId = OUTSIDER;
+    expect(await port.participantOfUser(EVENT, OUTSIDER)).toBe(PARTICIPANT_A);
+  });
+
+  it('reports token state on the snapshot, never the hash, and writes hash and spent-at (P46)', async () => {
+    const { store, port } = provider();
+    const snap = await port.snapshot(EVENT);
+    expect(snap?.participants[0]).toMatchObject({ hasInviteToken: true, inviteTokenUsedAt: null });
+    expect(JSON.stringify(snap)).not.toContain('a'.repeat(64));
+
+    const spent = new Date('2026-10-01T00:00:00.000Z');
+    await port.applyNegotiation(
+      EVENT,
+      {
+        participants: [
+          { id: PARTICIPANT_A, inviteTokenHash: 'c'.repeat(64), inviteTokenUsedAt: spent },
+        ],
+      },
+      {} as never,
+    );
+    expect(store.participantRows.get(EVENT)?.[0]).toMatchObject({
+      inviteTokenHash: 'c'.repeat(64),
+      inviteTokenUsedAt: spent,
+    });
+  });
+
+  it('opens the requested contacts and hands over the invitation facts (P46)', async () => {
+    const { port } = provider();
+    expect(await port.invitationContacts(EVENT, [PARTICIPANT_A])).toEqual([
+      {
+        participantId: PARTICIPANT_A,
+        userId: null,
+        name: 'Ana',
+        email: 'ana@example.org',
+        phone: null,
+      },
+    ]);
+    expect(await port.invitationContacts(EVENT, [])).toEqual([]);
+    expect(await port.invitationFacts(EVENT)).toMatchObject({ durationMin: expect.any(Number) });
+    expect(await port.invitationFacts('eeeeeeee-0000-4000-8000-0000000000ff')).toBeUndefined();
+  });
+
   it('lets an unexpected access failure through', async () => {
     const { store } = provider();
     const port = new EventNegotiationProvider(
       store as never,
       { loadEditable: async () => Promise.reject(new Error('database down')) } as never,
+      FAKE_VAULT as never,
     );
     await expect(port.editableBy(ORGANIZER, EVENT)).rejects.toThrow('database down');
   });

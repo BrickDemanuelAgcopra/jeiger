@@ -27,6 +27,8 @@ import { EVENT_TYPES } from '@jeiger/contracts';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
+import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { EventDraftStore } from '../../src/modules/event/drafts/event-draft.store.js';
 import type { EventRow } from '../../src/modules/event/entities/event.entity.js';
 import { EventStore, type NewParticipant } from '../../src/modules/event/event.store.js';
@@ -88,6 +90,10 @@ describe('events', () => {
     try {
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      // P46 added `invite_token_used_at`, which `EventParticipantRow` maps; its
+      // template fill needs `notification_templates`.
+      await new CreateNotificationTables1789000200000().up(runner);
+      await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
     } finally {
       await runner.release();
     }
@@ -462,6 +468,7 @@ describe('events', () => {
     it('goes back down and up again', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new CreateInvitationsAndProposalRounds1789002800000().down(runner);
         await new CreateEventTables1789002500000().down(runner);
         expect(
           await dataSource.query(
@@ -469,6 +476,7 @@ describe('events', () => {
           ),
         ).toEqual([{ table_name: 'event_drafts' }]);
         await new CreateEventTables1789002500000().up(runner);
+        await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
       } finally {
         await runner.release();
       }
