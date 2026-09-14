@@ -27,7 +27,16 @@
  *
  * `GET /events/:eventId` is `@Public()`. `EventAccess.canView` decides whether
  * the event exists for this viewer at all; somebody who may change it gets the
- * organizer view, which adds the meeting link and the negotiation state.
+ * organizer view, which adds the stored online fields and the negotiation state.
+ * Everybody's view carries `online` as `EventOnlineAccess` decides it for them —
+ * the link only once they may have it (P49, `EVT-8`) — and, signed in, `saved`.
+ *
+ * ## P49: publishing a series
+ *
+ * Publishing the first occurrence of a repeating event publishes the series:
+ * `EventSeriesService.afterPublish` creates the dates within the horizon once the
+ * publish has committed. Editing or cancelling *one* occurrence is these routes;
+ * the series-wide versions are `EventSeriesController`'s.
  */
 
 import {
@@ -91,6 +100,9 @@ import type { EventRow } from './entities/event.entity.js';
 import { translateEventError } from './event-errors.js';
 import { EventService, type EventActor } from './lifecycle/event.service.js';
 import { Inject } from '@nestjs/common';
+import { EventOnlineAccess } from './online/event-online-access.service.js';
+import { EventSeriesService } from './recurrence/event-series.service.js';
+import { SavedEvents } from './saved/saved-events.service.js';
 
 /**
  * `event.create.<type>`, chosen from the body.
@@ -127,6 +139,9 @@ export class EventsController {
     private readonly events: EventService,
     private readonly access: EventAccess,
     @Inject(EVENT_AI_DRAFTER) private readonly drafter: EventAiDrafter,
+    private readonly online: EventOnlineAccess,
+    private readonly saved: SavedEvents,
+    private readonly series: EventSeriesService,
   ) {}
 
   @Post()
@@ -183,9 +198,14 @@ export class EventsController {
     return translateEventError(async () => {
       const viewerId = request.user?.id ?? null;
       const row = await this.access.loadVisible(viewerId, params.eventId);
+      const [online, saved] = await Promise.all([
+        this.online.accessFor(viewerId, row),
+        viewerId === null ? undefined : this.saved.isSaved(viewerId, row.id),
+      ]);
+      const extras = { online, ...(saved === undefined ? {} : { saved }) };
       if (viewerId !== null && (await this.access.canEdit(viewerId, row)))
-        return this.organizerView(row);
-      return toEventResponse(row, await this.parts(row));
+        return this.organizerView(row, extras);
+      return toEventResponse(row, await this.parts(row), extras);
     });
   }
 
@@ -226,15 +246,16 @@ export class EventsController {
     @Param() params: EventParamDto,
     @Body() body: PublishEventDto,
   ): Promise<OrganizerEventResponse> {
-    return translateEventError(async () =>
-      this.organizerView(
-        await this.events.publish(
-          actorOf(principal, request),
-          params.eventId,
-          body.announce ?? false,
-        ),
-      ),
-    );
+    return translateEventError(async () => {
+      const published = await this.events.publish(
+        actorOf(principal, request),
+        params.eventId,
+        body.announce ?? false,
+      );
+      // P49: a repeating event's first publish starts its series. Never fails the publish.
+      await this.series.afterPublish(published);
+      return this.organizerView(published);
+    });
   }
 
   @Post(':eventId/cancel')
@@ -321,8 +342,11 @@ export class EventsController {
     return { themeProductIds, topicIds, hosts };
   }
 
-  private async organizerView(row: EventRow): Promise<OrganizerEventResponse> {
-    return toOrganizerEventResponse(row, await this.parts(row));
+  private async organizerView(
+    row: EventRow,
+    extras: Parameters<typeof toOrganizerEventResponse>[2] = {},
+  ): Promise<OrganizerEventResponse> {
+    return toOrganizerEventResponse(row, await this.parts(row), extras);
   }
 }
 

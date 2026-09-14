@@ -542,9 +542,11 @@ deployables:
       queueLength: '50'
     queues:
       - billing
+      - calendar-sync
       - costshare
       - data-export
       - erasure
+      - event-series
       - geo-import
       - invoice
       - media

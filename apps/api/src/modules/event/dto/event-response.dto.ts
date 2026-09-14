@@ -1,21 +1,25 @@
 /**
  * What an event, a host and a participant look like on the wire.
  *
- * **Two views, and `onlineUrl` is the difference.** Anybody who may see an event
- * gets the public view; somebody who may change it gets the organizer view,
- * which adds the meeting link and the negotiation `state`. The link is stored
- * now and hidden until RSVP by P49 (`EVT-8`); until then only the organizer sees
- * it, which is the safe half of "hide link until RSVP".
+ * **Two views.** Anybody who may see an event gets the public view; somebody who
+ * may change it gets the organizer view, which adds the stored online fields and
+ * the negotiation `state`. Since P49 (`EVT-8`) the public view carries `online`:
+ * the provider and whether the link waits for an RSVP always, and the link,
+ * password and instructions only when `EventOnlineAccess` grants them to this
+ * viewer. A list (the calendar) never carries them: its `online.reason` is
+ * `null` and its link fields are `null`.
  *
  * Participants are never part of either event view. Their list is its own route,
  * for the organizer only, because it carries other people's addresses.
  */
 
 import { ApiProperty } from '@nestjs/swagger';
+import type { OnlineAccessView } from '@jeiger/contracts';
 
 import type { EventHostRow } from '../entities/event-children.entity.js';
 import type { EventRow } from '../entities/event.entity.js';
 import type { ParticipantView } from '../participants/event-participant.service.js';
+import { OnlineAccessResponse } from './event-calendar.dto.js';
 
 export class EventHostResponse {
   @ApiProperty({ format: 'uuid', nullable: true }) userId!: string | null;
@@ -50,6 +54,28 @@ export class EventResponse {
   @ApiProperty({ nullable: true }) publishedAt!: string | null;
   @ApiProperty({ nullable: true }) cancelledAt!: string | null;
   @ApiProperty({ nullable: true }) cancelReason!: string | null;
+  @ApiProperty({
+    type: OnlineAccessResponse,
+    nullable: true,
+    description: 'P49 · EVT-8. Null for an in-person event.',
+  })
+  online!: OnlineAccessResponse | null;
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description: 'P49 · EVT-8. The series this occurs in.',
+  })
+  seriesId!: string | null;
+  @ApiProperty({
+    nullable: true,
+    description: 'P49. The instant the rule generated this occurrence for.',
+  })
+  occurrenceStartsAt!: string | null;
+  @ApiProperty({
+    required: false,
+    description: 'P49 · EVT-9. Whether the viewer saved it; absent on lists.',
+  })
+  saved?: boolean;
   @ApiProperty() createdAt!: string;
   @ApiProperty() updatedAt!: string;
 }
@@ -57,6 +83,14 @@ export class EventResponse {
 /** Everything above, plus what only somebody running the event sees. */
 export class OrganizerEventResponse extends EventResponse {
   @ApiProperty({ nullable: true }) onlineUrl!: string | null;
+  @ApiProperty({ nullable: true }) onlinePassword!: string | null;
+  @ApiProperty({ nullable: true }) onlineInstructions!: string | null;
+  @ApiProperty({ description: 'The organizer’s “hide link until RSVP”.' })
+  onlineLinkHidden!: boolean;
+  @ApiProperty({ description: 'A Zoom meeting JEIGER created and keeps in step.' })
+  hasManagedMeeting!: boolean;
+  @ApiProperty({ description: 'Edited on its own; series-wide edits leave it alone.' })
+  seriesDetached!: boolean;
   @ApiProperty({ description: 'PDD §8.1’s negotiation state. `Draft` until P45/P46.' })
   state!: string;
 }
@@ -86,7 +120,30 @@ export interface EventParts {
 
 const NO_PARTS: EventParts = { themeProductIds: [], topicIds: [], hosts: [] };
 
-export function toEventResponse(row: EventRow, parts: EventParts = NO_PARTS): EventResponse {
+/** What a single-event read adds for its viewer (P49). A list passes neither. */
+export interface EventViewerExtras {
+  readonly online?: OnlineAccessView | null;
+  readonly saved?: boolean;
+}
+
+/** The online half a list shows: that it is online, and nothing to join with. */
+function listOnline(row: EventRow): OnlineAccessResponse | null {
+  if (row.format === 'in_person') return null;
+  return {
+    provider: row.onlineProvider,
+    linkHidden: row.onlineLinkHidden,
+    reason: null,
+    url: null,
+    password: null,
+    instructions: null,
+  };
+}
+
+export function toEventResponse(
+  row: EventRow,
+  parts: EventParts = NO_PARTS,
+  extras: EventViewerExtras = {},
+): EventResponse {
   return {
     id: row.id,
     type: row.type,
@@ -114,6 +171,10 @@ export function toEventResponse(row: EventRow, parts: EventParts = NO_PARTS): Ev
     publishedAt: row.publishedAt?.toISOString() ?? null,
     cancelledAt: row.cancelledAt?.toISOString() ?? null,
     cancelReason: row.cancelReason,
+    online: extras.online === undefined ? listOnline(row) : extras.online,
+    seriesId: row.seriesId,
+    occurrenceStartsAt: row.occurrenceStartsAt?.toISOString() ?? null,
+    ...(extras.saved === undefined ? {} : { saved: extras.saved }),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -122,8 +183,18 @@ export function toEventResponse(row: EventRow, parts: EventParts = NO_PARTS): Ev
 export function toOrganizerEventResponse(
   row: EventRow,
   parts: EventParts = NO_PARTS,
+  extras: EventViewerExtras = {},
 ): OrganizerEventResponse {
-  return { ...toEventResponse(row, parts), onlineUrl: row.onlineUrl, state: row.state };
+  return {
+    ...toEventResponse(row, parts, extras),
+    onlineUrl: row.onlineUrl,
+    onlinePassword: row.onlinePassword,
+    onlineInstructions: row.onlineInstructions,
+    onlineLinkHidden: row.onlineLinkHidden,
+    hasManagedMeeting: row.onlineMeetingId !== null,
+    seriesDetached: row.seriesDetached,
+    state: row.state,
+  };
 }
 
 export function toParticipantResponse(view: ParticipantView): ParticipantResponse {

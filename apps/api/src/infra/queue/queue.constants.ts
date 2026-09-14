@@ -119,6 +119,23 @@ export const QUEUE_NAMES = [
    * while a backlog of retries is revenue.
    */
   'invoice',
+  /**
+   * Creating the upcoming occurrences of repeating events (`EVT-8`), P49.
+   *
+   * Its own queue rather than a job name on `reminder`, because it *writes
+   * events* — a run inserts rows, publishes `event.published` and wakes the
+   * indexer — while a reminder only tells somebody something; a backlog of one
+   * must not delay the other.
+   */
+  'event-series',
+  /**
+   * Pushing events into connected Google Calendars (`EVT-9`), P49.
+   *
+   * Its own queue because every job calls a third party: a Google outage fills
+   * this queue with retries, and those must not sit in front of anything that
+   * JEIGER alone decides.
+   */
+  'calendar-sync',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

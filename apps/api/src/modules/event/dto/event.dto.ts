@@ -34,6 +34,7 @@ import {
   EVENT_FORMATS,
   EVENT_HOST_ROLES,
   EVENT_TYPES,
+  ONLINE_PASSWORD_MAX_LENGTH,
   type EventCalendarList,
   type EventFormat,
   type EventHostRole,
@@ -135,6 +136,15 @@ class EventFieldsDto {
   @ValidateNested({ each: true })
   @Type(() => EventHostDto)
   hosts?: EventHostDto[];
+
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'EVT-8 "hide link until RSVP". `event.online_link_policy = always_hidden` hides it regardless.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onlineLinkHidden?: boolean;
 }
 
 export class CreateEventDto extends EventFieldsDto {
@@ -164,11 +174,28 @@ export class CreateEventDto extends EventFieldsDto {
   @Length(0, BODY_MAX)
   description?: string;
 
-  @ApiPropertyOptional({ description: 'Stored now; hidden until RSVP by P49.' })
+  @ApiPropertyOptional({
+    description:
+      'EVT-8. https, on a provider in `event.online_providers`. Shown per `hideLinkUntilRsvp`.',
+  })
   @IsOptional()
   @IsUrl({ require_protocol: true })
   @Length(1, 2_000)
   onlineUrl?: string;
+
+  @ApiPropertyOptional({ description: 'EVT-8. The meeting password; shown with the link.' })
+  @IsOptional()
+  @IsString()
+  @Length(1, ONLINE_PASSWORD_MAX_LENGTH)
+  onlinePassword?: string;
+
+  @ApiPropertyOptional({
+    description: 'EVT-8. How to join; at most `event.online_instructions_max_length`.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 10_000)
+  onlineInstructions?: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'EVT-4. Must be a bookable venue.' })
   @IsOptional()
@@ -216,6 +243,18 @@ export class UpdateEventDto extends EventFieldsDto {
   @IsUrl({ require_protocol: true })
   @Length(1, 2_000)
   onlineUrl?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(1, ONLINE_PASSWORD_MAX_LENGTH)
+  onlinePassword?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(1, 10_000)
+  onlineInstructions?: string | null;
 
   @ApiPropertyOptional({ format: 'uuid', nullable: true })
   @IsOptional()

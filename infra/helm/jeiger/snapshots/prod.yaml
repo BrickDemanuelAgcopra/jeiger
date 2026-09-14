@@ -2268,6 +2268,40 @@ spec:
         name: jeiger-redis-prod
         kind: ClusterTriggerAuthentication
     - type: redis
+      name: queue-calendar-sync
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:calendar-sync:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-costshare
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:costshare:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
       name: queue-data-export
       metadata:
         address: "redis.prod-data.svc.cluster.local:6379"
@@ -2289,6 +2323,23 @@ spec:
       metadata:
         address: "redis.prod-data.svc.cluster.local:6379"
         listName: "jeiger:bull:erasure:wait"
+        listLength: "50"
+        enableTLS: "false"
+      # The HPA asks for every metric every 15 s. With nine queue triggers on
+      # `api-worker` that is thirty-six LLEN calls a minute against the Redis
+      # that also carries every session and every job; caching makes it two per
+      # `pollingInterval` instead, at the cost of a scale-up decision being up
+      # to that interval stale. Not available on the `cpu` trigger above —
+      # upstream: "not supported for cpu, memory or cron".
+      useCachedMetrics: true
+      authenticationRef:
+        name: jeiger-redis-prod
+        kind: ClusterTriggerAuthentication
+    - type: redis
+      name: queue-event-series
+      metadata:
+        address: "redis.prod-data.svc.cluster.local:6379"
+        listName: "jeiger:bull:event-series:wait"
         listLength: "50"
         enableTLS: "false"
       # The HPA asks for every metric every 15 s. With nine queue triggers on

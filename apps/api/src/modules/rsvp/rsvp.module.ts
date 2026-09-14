@@ -45,6 +45,7 @@ import { RsvpService } from './responding/rsvp.service.js';
 import { AttendeesController, RsvpController, RsvpSettingsController } from './rsvp.controller.js';
 import { RsvpEvents } from './rsvp.events.js';
 import { RsvpStore } from './rsvp.store.js';
+import { RsvpSeriesSettingsListener } from './settings/series-settings.listener.js';
 import { RsvpSettingsService } from './settings/rsvp-settings.service.js';
 
 export interface RsvpModuleOptions {
@@ -72,6 +73,8 @@ export class RsvpModule {
         AttendeeListService,
         AttendeeInsightsService,
         RsvpEventChangeListener,
+        // P49 · a repeating event's new occurrence opens for RSVPs as its source did.
+        RsvpSeriesSettingsListener,
         // Registrations into other modules' registries. Injected by nothing.
         RsvpDataRightsContributor,
         RsvpProfileStatContributor,

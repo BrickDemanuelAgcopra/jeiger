@@ -427,6 +427,17 @@ const eventKeys = [
     description: 'How many days of past events a personal calendar feed keeps.',
   }),
   define({
+    key: 'calendar.feed_base_url',
+    schema: z.url(),
+    // A calendar application fetches the feed itself, with no browser and no
+    // web app in between, so the URL is the API's public origin — the `api`
+    // host in `infra/helm/jeiger/values-prod.yaml` — not `notification.web_base_url`.
+    default: 'https://api.jeiger.app',
+    scope: 'brand',
+    source: 'Feature map §11 (".ics"); infra/helm/jeiger/values-prod.yaml (hosts.api)',
+    description: 'Public origin of the API that personal calendar feed URLs are built on.',
+  }),
+  define({
     key: 'calendar.feed_max_events',
     schema: z.int().min(10).max(5_000),
     default: 500,

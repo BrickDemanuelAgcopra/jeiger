@@ -15,6 +15,9 @@
  *   gives, so a client renders one upgrade prompt for both.
  * - **403** `not_permitted` — a group permission the caller lacks, named.
  * - **429** `throttled` — the per-organizer invite ceiling, with `retryAfter`.
+ * - **409** `integration_unavailable`, `integration_required` — P49: the Zoom or
+ *   Google Calendar connection an action needs is not configured or not made.
+ * - **502** `provider_failed` — P49: the provider refused or failed the call.
  * - **501** `not_implemented` — the AI drafter until P84.
  * - **400** everything else, with the service's `details` for field errors.
  */
@@ -43,7 +46,12 @@ export type EventRejection =
   | 'draft_converted'
   | 'group_unavailable'
   | 'not_cancellable'
-  | 'not_implemented';
+  | 'not_implemented'
+  // P49: a Zoom or Google Calendar connection is not configured, not made, or refused.
+  | 'integration_unavailable'
+  | 'integration_required'
+  // P49: the provider failed a call JEIGER made for the caller.
+  | 'provider_failed';
 
 export class EventRejectedError extends Error {
   constructor(
@@ -60,6 +68,8 @@ const CONFLICT: ReadonlySet<EventRejection> = new Set([
   'illegal_transition',
   'duplicate_participant',
   'draft_converted',
+  'integration_unavailable',
+  'integration_required',
 ]);
 
 /** Run a service call and turn its rejection into the right status. */
@@ -87,6 +97,9 @@ export async function translateEventError<T>(run: () => Promise<T>): Promise<T> 
       }
       case 'throttled': {
         throw new HttpException({ ...body, reason: 'throttled' }, HttpStatus.TOO_MANY_REQUESTS);
+      }
+      case 'provider_failed': {
+        throw new HttpException({ ...body, reason: 'provider_failed' }, HttpStatus.BAD_GATEWAY);
       }
       case 'not_implemented': {
         throw new HttpException({ ...body, reason: 'not_implemented' }, HttpStatus.NOT_IMPLEMENTED);

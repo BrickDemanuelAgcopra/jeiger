@@ -381,6 +381,68 @@ export class EventStore {
     );
   }
 
+  /**
+   * P49 · `EVT-9`. Events this account saved, not yet ended, soonest first.
+   *
+   * Cancelled ones stay on the list until they would have ended, so a saver sees
+   * the cancellation where they left the event rather than finding it gone.
+   */
+  async saved(
+    query: CalendarQuery,
+    manager?: EntityManager,
+  ): Promise<{ items: EventRow[]; total: number }> {
+    return this.page(
+      manager,
+      `EXISTS (SELECT 1 FROM saved_events s WHERE s.event_id = e.id AND s.user_id = $1)
+        AND e.status IN ('published', 'cancelled')
+        AND e.starts_at + make_interval(mins => e.duration_min) >= $2`,
+      'e.starts_at ASC, e.id ASC',
+      query,
+    );
+  }
+
+  /**
+   * P49 · `EVT-9`. The events a personal calendar feed or a Google Calendar
+   * sync carries: everything this account organizes, hosts, takes part in (not
+   * rejected) or attends by RSVP, published or cancelled, starting at or after
+   * `from`, soonest first, at most `limit`. Drafts never leave JEIGER.
+   */
+  async calendarEvents(
+    query: {
+      readonly userId: string;
+      readonly from: Date;
+      readonly until?: Date;
+      readonly attendedEventIds: readonly string[];
+      readonly limit: number;
+    },
+    manager?: EntityManager,
+  ): Promise<EventRow[]> {
+    const ids = await this.manager(manager).query<{ id: string }[]>(
+      `SELECT e.id
+         FROM events e
+        WHERE (e.organizer_user_id = $1
+               OR EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = e.id AND h.user_id = $1)
+               OR EXISTS (SELECT 1 FROM event_participants p WHERE p.event_id = e.id AND p.user_id = $1
+                            AND p.status <> 'Rejected')
+               OR e.id = ANY($2::uuid[]))
+          AND e.status IN ('published', 'cancelled')
+          AND e.starts_at IS NOT NULL AND e.duration_min IS NOT NULL
+          AND e.starts_at >= $3
+          AND ($4::timestamptz IS NULL OR e.starts_at <= $4)
+        ORDER BY e.starts_at ASC, e.id ASC
+        LIMIT $5`,
+      [query.userId, [...query.attendedEventIds], query.from, query.until ?? null, query.limit],
+    );
+    const rows = await this.findMany(
+      ids.map((row) => row.id),
+      manager,
+    );
+    return ids.flatMap((row) => {
+      const found = rows.get(row.id);
+      return found === undefined ? [] : [found];
+    });
+  }
+
   private async page(
     manager: EntityManager | undefined,
     where: string,

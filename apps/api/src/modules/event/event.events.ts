@@ -35,8 +35,24 @@ export class EventEvents {
 
   constructor(private readonly events: EventBusPublisher) {}
 
-  async published(change: EventChange): Promise<void> {
-    await this.publish('event.published', change, {});
+  /**
+   * `seriesId` and `copiedFromEventId` (P49) are set on an occurrence the
+   * materialiser created, so a module that keeps per-event settings (the RSVP
+   * window and capacity) can carry them over from the occurrence it was copied
+   * from without reading this module's tables.
+   */
+  async published(
+    change: EventChange & {
+      readonly seriesId?: string;
+      readonly copiedFromEventId?: string;
+    },
+  ): Promise<void> {
+    await this.publish('event.published', change, {
+      ...(change.seriesId === undefined ? {} : { seriesId: change.seriesId }),
+      ...(change.copiedFromEventId === undefined
+        ? {}
+        : { copiedFromEventId: change.copiedFromEventId }),
+    });
   }
 
   /**

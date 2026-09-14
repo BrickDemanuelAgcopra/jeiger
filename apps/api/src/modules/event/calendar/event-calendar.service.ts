@@ -10,10 +10,11 @@
  * | `attending` | published events this account is a participant of, not yet ended |
  * | `past` | anything of the above that has ended, most recent first |
  *
- * **`saved` answers an empty page marked `pending: 'P49'`.** Saving an event is
- * `EVT-9`, which is P49's, and an empty list with no marker would read as
- * "you have saved nothing" to a person who has not yet been able to save
- * anything. The marker lets a client hide the tab instead (PRD §12 q226).
+ * **`saved`** (P49, `EVT-9`) lists published and cancelled events this account
+ * saved that have not ended. P43 answered it with an empty page marked
+ * `pending: 'P49'` (PRD §12 q226); the marker is gone. A saved event the account
+ * may no longer see — its group went private, say — is left off the page rather
+ * than shown, so `total` can exceed what the pages add up to (q277).
  *
  * **Attending has two sources.** Participants are this module's; P48's RSVPs
  * are `modules/rsvp`'s and arrive through `EventAttendanceRegistry` as a list of
@@ -24,6 +25,7 @@ import { Injectable } from '@nestjs/common';
 import type { EventCalendarList } from '@jeiger/contracts';
 
 import type { EventRow } from '../entities/event.entity.js';
+import { EventAccess } from '../access/event-access.service.js';
 import { EventStore } from '../event.store.js';
 import { EventAttendanceRegistry } from './event-attendance.registry.js';
 
@@ -39,6 +41,7 @@ export class EventCalendarService {
   constructor(
     private readonly store: EventStore,
     private readonly attendance: EventAttendanceRegistry,
+    private readonly access: EventAccess,
   ) {}
 
   async list(
@@ -66,7 +69,11 @@ export class EventCalendarService {
         });
       }
       case 'saved': {
-        return { items: [], total: 0, pending: 'P49' };
+        const page = await this.store.saved(query);
+        const visible = await Promise.all(
+          page.items.map(async (row) => this.access.canView(userId, row)),
+        );
+        return { items: page.items.filter((_row, index) => visible[index]), total: page.total };
       }
     }
   }

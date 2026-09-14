@@ -24,11 +24,19 @@ export const EVENT_AUDIT_ACTIONS = {
   hostsSet: 'event.hosts.set',
   participantAdd: 'event.participant.add',
   participantRemove: 'event.participant.remove',
+  // P49 · `EVT-8`. Saving an event and connecting a calendar are a person's own
+  // bookmarks and are not audited; changing what other people see is.
+  recurrenceSet: 'event.recurrence.set',
+  recurrenceClear: 'event.recurrence.clear',
+  seriesCancel: 'event.series.cancel',
+  occurrencesCreate: 'event.series.occurrences_create',
+  meetingCreate: 'event.online.meeting_create',
 } as const;
 
 export const EVENT_ENTITY_TYPES = {
   event: 'event',
   participant: 'event_participant',
+  series: 'event_series',
 } as const;
 
 /** The Redis prefix of the per-organizer daily invite counter. */
@@ -39,3 +47,9 @@ export const INVITE_WINDOW_SECONDS = 86_400;
 
 /** What a calendar page holds when the caller does not say. */
 export const CALENDAR_DEFAULT_LIMIT = 25;
+
+/** P49. How many series one materialiser run takes before it yields to the next job. */
+export const SERIES_MATERIALISE_BATCH = 100;
+
+/** P49. How many dates a draft series previews before it is published. */
+export const SERIES_PREVIEW_OCCURRENCES = 10;

@@ -64,6 +64,7 @@ import { NotificationModule } from './modules/notification/notification.module.j
 import { BusinessModule } from './modules/business/business.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { EventJobsModule } from './modules/event/event-jobs.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { SearchModule } from './modules/search/search.module.js';
@@ -241,6 +242,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * consumer shares the consumer group with `api-core`'s.
      */
     RsvpModule.forRoot({ processors: true }),
+    /*
+     * P49 · `EVT-8`, `EVT-9`. The `event-series` and `calendar-sync` workers and
+     * their nightly schedules, which must run in exactly this process. Their
+     * services come from `EventModule` above, whose P49 personal data (saves,
+     * feed tokens, connections) contributes to `DataRightsRegistry` here.
+     */
+    EventJobsModule,
     /*
      * P26. Here for both reasons the rule in this file's header names: it holds
      * personal data (`billing_profiles`, `payment_methods`, the ledger's payer

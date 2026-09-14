@@ -80,6 +80,8 @@ import { EVENT_AUDIT_ACTIONS, EVENT_ENTITY_TYPES } from '../event.constants.js';
 import { EventEvents, type EventChangeKind } from '../event.events.js';
 import { EventStore } from '../event.store.js';
 import { EventCapabilities } from '../gating/event-capabilities.service.js';
+import { EventOnlineRules } from '../online/event-online-rules.js';
+import { EventSeriesStore } from '../recurrence/event-series.store.js';
 
 /** What the create form sends. Everything but the kind may be filled in later. */
 export interface CreateEventInput {
@@ -94,6 +96,11 @@ export interface CreateEventInput {
   readonly format?: EventFormat | undefined;
   readonly isPaid?: boolean | undefined;
   readonly onlineUrl?: string | undefined;
+  /** P49. The rest of the online bundle; refused on an in-person event (`EventOnlineRules`). */
+  readonly onlinePassword?: string | undefined;
+  readonly onlineInstructions?: string | undefined;
+  /** P49. "Hide link until RSVP"; defaults to hidden. */
+  readonly onlineLinkHidden?: boolean | undefined;
   readonly venueBusinessId?: string | undefined;
   readonly locationId?: string | undefined;
   readonly address?: string | undefined;
@@ -115,6 +122,8 @@ export type UpdateEventInput = Partial<
     | 'groupId'
     | 'description'
     | 'onlineUrl'
+    | 'onlinePassword'
+    | 'onlineInstructions'
     | 'address'
     | 'directions'
     | 'venueBusinessId'
@@ -125,6 +134,8 @@ export type UpdateEventInput = Partial<
 > & {
   readonly description?: string | null | undefined;
   readonly onlineUrl?: string | null | undefined;
+  readonly onlinePassword?: string | null | undefined;
+  readonly onlineInstructions?: string | null | undefined;
   readonly address?: string | null | undefined;
   readonly directions?: string | null | undefined;
   readonly venueBusinessId?: string | null | undefined;
@@ -132,6 +143,16 @@ export type UpdateEventInput = Partial<
   readonly categoryId?: string | null | undefined;
   readonly coverMediaId?: string | null | undefined;
 };
+
+/** P49. How an edit reached this event. */
+export interface UpdateOptions {
+  /**
+   * Set by `EventSeriesService` when a series-wide edit applies the same patch to
+   * each occurrence; an edit without it detaches a published occurrence from the
+   * series, so the next series-wide edit leaves it alone.
+   */
+  readonly fromSeries?: boolean;
+}
 
 /** The acting account, as the service needs it. */
 export interface EventActor {
@@ -179,6 +200,8 @@ export class EventService {
     private readonly notifications: NotificationsService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
     private readonly funnel: EventFunnelRecorder,
+    private readonly onlineRules: EventOnlineRules,
+    private readonly seriesStore: EventSeriesStore,
   ) {}
 
   /*
@@ -225,6 +248,15 @@ export class EventService {
     await this.assertText({ title: input.title, description: input.description }, context);
     const startsAt = parseStart(input.startsAt);
     await this.assertSchedule(startsAt, input.durationMin ?? null, input.timezone ?? null, context);
+    const { onlineProvider } = await this.onlineRules.check(
+      {
+        format,
+        onlineUrl: input.onlineUrl ?? null,
+        onlinePassword: input.onlinePassword ?? null,
+        onlineInstructions: input.onlineInstructions ?? null,
+      },
+      context,
+    );
 
     const venueBusinessId = input.venueBusinessId ?? draft?.venueBusinessId ?? null;
     if (input.venueBusinessId !== undefined) await this.assertVenue(input.venueBusinessId);
@@ -256,6 +288,10 @@ export class EventService {
           format,
           isPaid,
           onlineUrl: input.onlineUrl ?? null,
+          onlinePassword: input.onlinePassword ?? null,
+          onlineInstructions: input.onlineInstructions ?? null,
+          onlineProvider,
+          onlineLinkHidden: input.onlineLinkHidden ?? true,
           venueBusinessId,
           locationId: input.locationId ?? null,
           address: input.address ?? null,
@@ -303,7 +339,12 @@ export class EventService {
    * ------------------------------------------------------------------- update
    */
 
-  async update(actor: EventActor, eventId: string, patch: UpdateEventInput): Promise<EventRow> {
+  async update(
+    actor: EventActor,
+    eventId: string,
+    patch: UpdateEventInput,
+    options: UpdateOptions = {},
+  ): Promise<EventRow> {
     const existing = await this.access.loadEditable(actor.userId, eventId);
     if (existing.status !== 'draft' && existing.status !== 'published') {
       throw new EventRejectedError(
@@ -343,6 +384,28 @@ export class EventService {
       await this.assertThemes(patch.themeProductIds, context);
     if (patch.hosts !== undefined) await this.assertHosts(patch.hosts, existing.groupId, context);
 
+    const onlineUrl = patch.onlineUrl === undefined ? existing.onlineUrl : patch.onlineUrl;
+    const onlineTouched =
+      patch.format !== undefined ||
+      patch.onlineUrl !== undefined ||
+      patch.onlinePassword !== undefined ||
+      patch.onlineInstructions !== undefined;
+    const online = onlineTouched
+      ? await this.onlineRules.check(
+          {
+            format,
+            onlineUrl,
+            onlinePassword:
+              patch.onlinePassword === undefined ? existing.onlinePassword : patch.onlinePassword,
+            onlineInstructions:
+              patch.onlineInstructions === undefined
+                ? existing.onlineInstructions
+                : patch.onlineInstructions,
+          },
+          context,
+        )
+      : undefined;
+
     const row: Partial<EventRow> = {};
     if (patch.title !== undefined) row.title = patch.title;
     if (patch.description !== undefined) row.description = patch.description;
@@ -352,6 +415,15 @@ export class EventService {
     if (patch.format !== undefined) row.format = patch.format;
     if (patch.isPaid !== undefined) row.isPaid = patch.isPaid;
     if (patch.onlineUrl !== undefined) row.onlineUrl = patch.onlineUrl;
+    if (patch.onlinePassword !== undefined) row.onlinePassword = patch.onlinePassword;
+    if (patch.onlineInstructions !== undefined) row.onlineInstructions = patch.onlineInstructions;
+    if (patch.onlineLinkHidden !== undefined) row.onlineLinkHidden = patch.onlineLinkHidden;
+    if (online !== undefined) row.onlineProvider = online.onlineProvider;
+    // A link typed over a meeting JEIGER created leaves that meeting to its owner (q276).
+    if (existing.onlineMeetingId !== null && onlineUrl !== existing.onlineUrl) {
+      row.onlineMeetingId = null;
+      row.onlineMeetingOwnerId = null;
+    }
     if (patch.venueBusinessId !== undefined) row.venueBusinessId = patch.venueBusinessId;
     if (patch.locationId !== undefined) row.locationId = patch.locationId;
     if (patch.address !== undefined) row.address = patch.address;
@@ -363,11 +435,32 @@ export class EventService {
     // A published event may not be edited back into incompleteness.
     if (existing.status === 'published') {
       assertComplete({ ...existing, ...row } as EventRow);
+      this.onlineRules.assertPublishable({ ...existing, ...row } as EventRow);
     }
+
+    // P49: an occurrence edited on its own leaves the series' later edits alone.
+    if (
+      existing.seriesId !== null &&
+      existing.status === 'published' &&
+      options.fromSeries !== true
+    ) {
+      row.seriesDetached = true;
+    }
+    // A draft series moves with its first occurrence: the rule's DTSTART is that start.
+    const reanchor =
+      existing.seriesId !== null &&
+      existing.status === 'draft' &&
+      startsAt !== null &&
+      timezone !== null &&
+      (patch.startsAt !== undefined || patch.timezone !== undefined);
+    if (reanchor) row.occurrenceStartsAt = startsAt;
 
     const updated = await this.dataSource.transaction(async (manager) => {
       const saved = await this.store.update(eventId, row, manager);
       if (saved === undefined) throw new EventRejectedError('not_found', 'No such event.');
+      if (reanchor && existing.seriesId !== null && startsAt !== null && timezone !== null) {
+        await this.seriesStore.reanchor(existing.seriesId, startsAt, timezone, manager);
+      }
       if (patch.themeProductIds !== undefined) {
         await this.store.replaceThemes(eventId, patch.themeProductIds, manager);
       }
@@ -405,6 +498,7 @@ export class EventService {
     const existing = await this.access.loadEditable(actor.userId, eventId);
     assertTransition(existing.status, 'published');
     assertComplete(existing);
+    this.onlineRules.assertPublishable(existing);
 
     const context = await this.configContext(existing.locationId);
     await this.assertSchedule(existing.startsAt, existing.durationMin, existing.timezone, context);
@@ -529,6 +623,8 @@ export class EventService {
     await this.dataSource.transaction(async (manager) => {
       await this.record(manager, userId, EVENT_AUDIT_ACTIONS.delete, null, existing);
       await this.store.delete(eventId, manager);
+      // P49: a draft's series holds nothing else — it is published with its first occurrence.
+      if (existing.seriesId !== null) await this.seriesStore.delete(existing.seriesId, manager);
     });
   }
 
@@ -565,6 +661,7 @@ export class EventService {
       ...(source.durationMin === null ? {} : { durationMin: source.durationMin }),
       ...(source.timezone === null ? {} : { timezone: source.timezone }),
       format: source.format,
+      onlineLinkHidden: source.onlineLinkHidden,
       isPaid: source.isPaid,
       ...(source.venueBusinessId === null ? {} : { venueBusinessId: source.venueBusinessId }),
       ...(source.locationId === null ? {} : { locationId: source.locationId }),
@@ -1000,9 +1097,12 @@ function projectForAudit(row: EventRow): Record<string, unknown> {
     durationMin: row.durationMin,
     timezone: row.timezone,
     format: row.format,
+    onlineProvider: row.onlineProvider,
+    onlineLinkHidden: row.onlineLinkHidden,
     isPaid: row.isPaid,
     venueBusinessId: row.venueBusinessId,
     locationId: row.locationId,
+    seriesId: row.seriesId,
     cancelReason: row.cancelReason,
   };
 }

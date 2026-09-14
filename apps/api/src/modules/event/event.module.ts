@@ -27,6 +27,12 @@
  * `EventAttendanceRegistry`, where `modules/rsvp` says which events a person
  * attends so the calendar can list them without reading `rsvps`.
  *
+ * P49 (`EVT-8`, `EVT-9`) added recurrence, online details and Zoom meetings,
+ * saving, `.ics` export and Google Calendar push. Its two queues' workers and
+ * schedules are in `EventJobsModule`, imported by `api-worker` alone; the
+ * services those workers need are exported from here. It reaches for
+ * `CREDENTIAL_VAULT` (identity) for the connections' tokens.
+ *
  * ## What it reaches for
  *
  * `ProductService`, `VenueService` (`@Global()` `BusinessModule`); `TopicService`,
@@ -72,6 +78,37 @@ import { EventParticipantsController } from './event-participants.controller.js'
 import { EventEvents } from './event.events.js';
 import { EventStore } from './event.store.js';
 import { EventsController } from './events.controller.js';
+import { EventCalendarDataRightsContributor } from './calendar/event-calendar-data-rights.contributor.js';
+import { CalendarFeedController } from './calendar/feed/calendar-feed.controller.js';
+import { CalendarFeeds } from './calendar/feed/calendar-feed.service.js';
+import { CalendarSyncJobs } from './calendar/google/calendar-sync.jobs.js';
+import { CalendarSyncListener } from './calendar/google/calendar-sync.listener.js';
+import { CalendarSyncStore } from './calendar/google/calendar-sync.store.js';
+import { GoogleCalendarSync } from './calendar/google/google-calendar-sync.service.js';
+import {
+  CalendarFeedTokenRow,
+  CalendarSyncItemRow,
+  EventSeriesRow,
+  IntegrationConnectionRow,
+  SavedEventRow,
+} from './entities/event-calendar.entity.js';
+import { IntegrationConnectionStore } from './integrations/integration-connection.store.js';
+import { IntegrationConnections } from './integrations/integration-connections.service.js';
+import { INTEGRATION_FETCH, IntegrationHttp } from './integrations/integration-http.js';
+import { IntegrationProviderRegistry } from './integrations/integration-provider.registry.js';
+import { IntegrationsController } from './integrations/integrations.controller.js';
+import { EventConfigContext } from './lifecycle/event-config-context.js';
+import { EventOnlineAccess } from './online/event-online-access.service.js';
+import { EventOnlineController } from './online/event-online.controller.js';
+import { EventOnlineRules } from './online/event-online-rules.js';
+import { ZoomMeetingListener } from './online/zoom/zoom-meeting.listener.js';
+import { ZoomMeetings } from './online/zoom/zoom-meetings.service.js';
+import { EventSeriesController } from './recurrence/event-series.controller.js';
+import { EventSeriesService } from './recurrence/event-series.service.js';
+import { EventSeriesStore } from './recurrence/event-series.store.js';
+import { SavedEventChangeListener } from './saved/saved-event-change.listener.js';
+import { SavedEventsController } from './saved/saved-events.controller.js';
+import { SavedEvents } from './saved/saved-events.service.js';
 import { EventCapabilities } from './gating/event-capabilities.service.js';
 import { EventService } from './lifecycle/event.service.js';
 import { MeEventsController } from './me-events.controller.js';
@@ -97,6 +134,11 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
       EventParticipantRow,
       EventHostRow,
       EventTypeRuleRow,
+      EventSeriesRow,
+      SavedEventRow,
+      CalendarFeedTokenRow,
+      IntegrationConnectionRow,
+      CalendarSyncItemRow,
     ]),
   ],
   controllers: [
@@ -107,6 +149,12 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventsController,
     EventParticipantsController,
     MeEventsController,
+    // P49.
+    EventSeriesController,
+    EventOnlineController,
+    SavedEventsController,
+    CalendarFeedController,
+    IntegrationsController,
   ],
   providers: [
     EventDraftStore,
@@ -137,7 +185,38 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventSearchContributor,
     EventMediaOwnerContributor,
     EventSubjectContributor,
+    // P49 · `EVT-8`, `EVT-9`.
+    EventConfigContext,
+    EventOnlineRules,
+    EventOnlineAccess,
+    EventSeriesStore,
+    EventSeriesService,
+    SavedEvents,
+    CalendarFeeds,
+    CalendarSyncStore,
+    CalendarSyncJobs,
+    GoogleCalendarSync,
+    IntegrationProviderRegistry,
+    IntegrationConnectionStore,
+    IntegrationConnections,
+    { provide: INTEGRATION_FETCH, useValue: globalThis.fetch.bind(globalThis) },
+    IntegrationHttp,
+    ZoomMeetings,
+    ZoomMeetingListener,
+    SavedEventChangeListener,
+    CalendarSyncListener,
+    EventCalendarDataRightsContributor,
   ],
-  exports: [EVENT_BOOKINGS, EVENT_NEGOTIATION, EVENT_RSVPS, EventAttendanceRegistry],
+  exports: [
+    EVENT_BOOKINGS,
+    EVENT_NEGOTIATION,
+    EVENT_RSVPS,
+    EventAttendanceRegistry,
+    // P49: what `EventJobsModule`'s workers run.
+    EventSeriesService,
+    GoogleCalendarSync,
+    IntegrationConnectionStore,
+    CalendarSyncJobs,
+  ],
 })
 export class EventModule {}
