@@ -337,6 +337,16 @@ describe('groups and kinds (EVT-2)', () => {
     expect((await service.create(ACTOR, { type: 'standard', groupId: GROUP })).groupId).toBe(GROUP);
   });
 
+  it('records the funnel’s first step for the kinds that negotiate a cost, and only those (P47)', async () => {
+    const { service, funnel } = build(store);
+    const meetup = await service.create(ACTOR, { type: 'meetup' });
+    await service.create(ACTOR, { type: 'standard' });
+
+    expect(funnel.record.mock.calls).toEqual([
+      ['created', { eventId: meetup.id, eventType: 'meetup' }],
+    ]);
+  });
+
   it('makes a community event official: it needs permission.community.manage', async () => {
     expect(await reasonOf(() => build(store).service.create(ACTOR, { type: 'community' }))).toBe(
       'not_permitted',

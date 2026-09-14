@@ -292,6 +292,28 @@ describe('the venue binding follows the event (event.updated, event.cancelled)',
     expect(moved?.slotEnd).toEqual(new Date(STARTS_AT.getTime() + 180 * 60_000));
   });
 
+  it('requests a counter-proposed venue at once when the event carries reverifyVenue (P47)', async () => {
+    const { service, store, facts: all } = harness();
+    all.set(EVENT, facts({ state: 'PartiallyAccepted', venueBusinessId: OTHER_VENUE }));
+
+    const booking = await service.reconcile(EVENT, ORGANIZER, { reverifyVenue: true });
+
+    expect(booking).toMatchObject({ businessId: OTHER_VENUE, status: 'requested' });
+    expect(store.rows.size).toBe(1);
+  });
+
+  it('never re-verifies an event that is not negotiating (P47)', async () => {
+    const { service, store, facts: all } = harness();
+    for (const status of ['cancelled', 'archived'] as const) {
+      all.set(EVENT, facts({ status }));
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await service.reconcile(EVENT, ORGANIZER, { reverifyVenue: true })).toBeNull();
+    }
+    all.set(EVENT, facts({ state: 'Expired' }));
+    expect(await service.reconcile(EVENT, ORGANIZER, { reverifyVenue: true })).toBeNull();
+    expect(store.rows.size).toBe(0);
+  });
+
   it('does not request on an edit before the trigger point', async () => {
     const { service, store, facts: all } = harness();
     all.set(EVENT, facts({ state: 'Sent' }));
@@ -322,6 +344,11 @@ describe('VenueBookingTriggerListener', () => {
     expect(store.active()).toHaveLength(1);
 
     await listener.onUpdated(envelope('event.updated'));
+    // P47: the flag is read from the payload and nothing else.
+    await listener.onUpdated({
+      ...envelope('event.updated'),
+      payload: { eventId: EVENT, change: 'schedule', reverifyVenue: true },
+    });
     expect(store.active()).toHaveLength(1);
 
     await listener.onCancelled(envelope('event.cancelled'));
