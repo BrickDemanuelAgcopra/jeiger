@@ -1,0 +1,112 @@
+/**
+ * `EVENT_NEGOTIATION`, answered from `EventStore`. See the port for why the
+ * module that owns the rows is not the module that decides what goes in them.
+ */
+
+import { Injectable } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+
+import { EventAccess } from '../access/event-access.service.js';
+import type { EventRow } from '../entities/event.entity.js';
+import { EventRejectedError } from '../event-errors.js';
+import { EventStore } from '../event.store.js';
+import type {
+  EventNegotiationPort,
+  NegotiationPatch,
+  NegotiationSnapshot,
+} from './event-negotiation.port.js';
+
+@Injectable()
+export class EventNegotiationProvider implements EventNegotiationPort {
+  constructor(
+    private readonly store: EventStore,
+    private readonly access: EventAccess,
+  ) {}
+
+  async snapshot(
+    eventId: string,
+    manager?: EntityManager,
+  ): Promise<NegotiationSnapshot | undefined> {
+    const row = await this.store.findById(eventId, manager);
+    return row === undefined ? undefined : this.build(row, manager);
+  }
+
+  async lockForNegotiation(
+    eventId: string,
+    manager: EntityManager,
+  ): Promise<NegotiationSnapshot | undefined> {
+    const row = await this.store.findForUpdate(eventId, manager);
+    return row === undefined ? undefined : this.build(row, manager);
+  }
+
+  async applyNegotiation(
+    eventId: string,
+    patch: NegotiationPatch,
+    manager: EntityManager,
+  ): Promise<void> {
+    const row: Partial<EventRow> = {};
+    if (patch.state !== undefined) row.state = patch.state;
+    if (patch.costSchemeId !== undefined) row.costSchemeId = patch.costSchemeId;
+    if (patch.estimatedCostMinor !== undefined) {
+      // `bigint` comes back from `pg` as a string; it goes in as one too.
+      row.estimatedCostMinor =
+        patch.estimatedCostMinor === null ? null : String(patch.estimatedCostMinor);
+    }
+    if (patch.inviteExpiresAt !== undefined) row.inviteExpiresAt = patch.inviteExpiresAt;
+    if (patch.maxRounds !== undefined) row.maxRounds = patch.maxRounds;
+    if (Object.keys(row).length > 0) await this.store.update(eventId, row, manager);
+
+    for (const participant of patch.participants ?? []) {
+      const { id, ...changes } = participant;
+      if (Object.keys(changes).length === 0) continue;
+      // Sequential in one transaction: the connection serialises them anyway.
+      // oxlint-disable-next-line no-await-in-loop
+      await this.store.updateParticipant(eventId, id, changes, manager);
+    }
+  }
+
+  async eventOfParticipant(participantId: string): Promise<string | undefined> {
+    return (await this.store.findParticipant(participantId))?.eventId;
+  }
+
+  async editableBy(userId: string, eventId: string): Promise<boolean> {
+    try {
+      await this.access.loadEditable(userId, eventId);
+      return true;
+    } catch (error) {
+      if (error instanceof EventRejectedError) return false;
+      throw error;
+    }
+  }
+
+  private async build(row: EventRow, manager?: EntityManager): Promise<NegotiationSnapshot> {
+    const [participants, themeProductIds] = await Promise.all([
+      this.store.participantsFor(row.id, manager),
+      this.store.themesFor(row.id, manager),
+    ]);
+    return {
+      eventId: row.id,
+      type: row.type,
+      status: row.status,
+      state: row.state,
+      organizerUserId: row.organizerUserId,
+      groupId: row.groupId,
+      currency: row.currency,
+      venueBusinessId: row.venueBusinessId,
+      startsAt: row.startsAt,
+      costSchemeId: row.costSchemeId,
+      estimatedCostMinor: row.estimatedCostMinor === null ? null : Number(row.estimatedCostMinor),
+      inviteExpiresAt: row.inviteExpiresAt,
+      maxRounds: row.maxRounds,
+      participants: participants.map((participant) => ({
+        id: participant.id,
+        userId: participant.userId,
+        name: participant.name,
+        status: participant.status,
+        sharePct: participant.sharePct,
+        respondedAt: participant.respondedAt,
+      })),
+      themeProductIds,
+    };
+  }
+}

@@ -98,6 +98,13 @@ export class FakeEventStore {
     return this.eventRows.get(id);
   }
 
+  /** The lock is the database's; the fake only records that it was asked for. */
+  readonly locked: string[] = [];
+  async findForUpdate(id: string): Promise<EventRow | undefined> {
+    this.locked.push(id);
+    return this.eventRows.get(id);
+  }
+
   async findMany(ids: readonly string[]): Promise<Map<string, EventRow>> {
     return new Map(
       ids.flatMap((id) =>
@@ -200,6 +207,21 @@ export class FakeEventStore {
     } as EventParticipantRow;
     this.participantRows.set(participant.eventId, [...rows, row]);
     return row;
+  }
+
+  async findParticipant(id: string): Promise<EventParticipantRow | undefined> {
+    return [...this.participantRows.values()].flat().find((row) => row.id === id);
+  }
+
+  async updateParticipant(
+    eventId: string,
+    participantId: string,
+    patch: Partial<EventParticipantRow>,
+  ): Promise<void> {
+    const row = (this.participantRows.get(eventId) ?? []).find(
+      (candidate) => candidate.id === participantId,
+    );
+    if (row !== undefined) Object.assign(row, patch);
   }
 
   async removeParticipant(eventId: string, participantId: string): Promise<boolean> {

@@ -19,7 +19,9 @@
  * first module to need to ask about an event, and it asks through
  * `EVENT_BOOKINGS` — the `GROUP_EVENTS` shape: a narrow read port, `@Global()`
  * so `modules/restaurant` injects a token and imports nothing. P45's cost-share
- * will add its own port beside it rather than widen this one.
+ * added its own port beside it, `EVENT_NEGOTIATION`, rather than widen this one:
+ * cost-share decides the state, the scheme, the estimate and the shares, and
+ * this module stores them.
  *
  * ## What it reaches for
  *
@@ -68,6 +70,8 @@ import { EventsController } from './events.controller.js';
 import { EventCapabilities } from './gating/event-capabilities.service.js';
 import { EventService } from './lifecycle/event.service.js';
 import { MeEventsController } from './me-events.controller.js';
+import { EVENT_NEGOTIATION } from './negotiation/event-negotiation.port.js';
+import { EventNegotiationProvider } from './negotiation/event-negotiation.provider.js';
 import { EventParticipantService } from './participants/event-participant.service.js';
 import { InviteThrottle } from './participants/invite-throttle.js';
 import {
@@ -110,6 +114,9 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventCalendarService,
     EventBookingsProvider,
     { provide: EVENT_BOOKINGS, useExisting: EventBookingsProvider },
+    // P45. Cost-share decides the negotiation columns; this module stores them.
+    EventNegotiationProvider,
+    { provide: EVENT_NEGOTIATION, useExisting: EventNegotiationProvider },
     // P84 replaces this binding; see `event-ai-drafter.ts`.
     UnavailableEventAiDrafter,
     { provide: EVENT_AI_DRAFTER, useExisting: UnavailableEventAiDrafter },
@@ -119,6 +126,6 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventMediaOwnerContributor,
     EventSubjectContributor,
   ],
-  exports: [EVENT_BOOKINGS],
+  exports: [EVENT_BOOKINGS, EVENT_NEGOTIATION],
 })
 export class EventModule {}

@@ -80,6 +80,19 @@ export class EventStore {
     return new Map(rows.map((row) => [row.id, row]));
   }
 
+  /**
+   * The event row under `FOR UPDATE` (P45). What serialises a negotiation move
+   * against a participant add, a second response and the expiry job: every one
+   * of them takes this lock before it reads the state it is about to change.
+   */
+  async findForUpdate(id: string, manager: EntityManager): Promise<EventRow | undefined> {
+    return (
+      (await manager
+        .getRepository(EventRow)
+        .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } })) ?? undefined
+    );
+  }
+
   async insert(
     row: Partial<EventRow> & { type: EventRow['type']; currency: string },
     manager: EntityManager,
@@ -228,6 +241,26 @@ export class EventStore {
   ): Promise<EventParticipantRow> {
     const repository = manager.getRepository(EventParticipantRow);
     return repository.save(repository.create(participant));
+  }
+
+  async findParticipant(
+    id: string,
+    manager?: EntityManager,
+  ): Promise<EventParticipantRow | undefined> {
+    return (
+      (await this.manager(manager).getRepository(EventParticipantRow).findOne({ where: { id } })) ??
+      undefined
+    );
+  }
+
+  /** P45: a negotiation move on one participant. Scoped to the event, so a stray id changes nothing. */
+  async updateParticipant(
+    eventId: string,
+    participantId: string,
+    patch: Pick<Partial<EventParticipantRow>, 'status' | 'sharePct' | 'respondedAt'>,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager.getRepository(EventParticipantRow).update({ id: participantId, eventId }, patch);
   }
 
   async removeParticipant(

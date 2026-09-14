@@ -34,7 +34,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError } from 'typeorm';
-import type { ConfigContext, EventParticipantWrite } from '@jeiger/contracts';
+import type { ConfigContext, EventParticipantWrite, EventState } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -86,6 +86,7 @@ export class EventParticipantService {
         `A ${event.status} event takes no new participants.`,
       );
     }
+    assertNegotiationOpen(event.state);
 
     const context: ConfigContext = {};
     const [perDay, max] = await Promise.all([
@@ -114,6 +115,8 @@ export class EventParticipantService {
     try {
       saved = await this.dataSource.transaction(async (manager) => {
         const count = await this.store.countParticipantsForUpdate(eventId, manager);
+        // Read again under the lock: a send may have committed since the check above.
+        assertNegotiationOpen((await this.store.findById(eventId, manager))?.state ?? event.state);
         if (count >= max) {
           throw new EventRejectedError(
             'too_many',
@@ -185,7 +188,10 @@ export class EventParticipantService {
 
   async remove(userId: string, eventId: string, participantId: string): Promise<void> {
     const event = await this.access.loadEditable(userId, eventId);
+    assertNegotiationOpen(event.state);
     const removed = await this.dataSource.transaction(async (manager) => {
+      const locked = await this.store.findForUpdate(eventId, manager);
+      assertNegotiationOpen(locked?.state ?? event.state);
       const gone = await this.store.removeParticipant(eventId, participantId, manager);
       if (gone) {
         await this.audit.record(
@@ -230,6 +236,21 @@ export class EventParticipantService {
       status: row.status,
       createdAt: row.createdAt,
     };
+  }
+}
+
+/**
+ * P45 · `CS-7`. The list is the apportionment: once an event has been sent,
+ * adding or removing somebody would change every share already put to the
+ * people on it. A change after sending is a counter-proposal (P47) or a new event.
+ */
+function assertNegotiationOpen(state: EventState): void {
+  if (state !== 'Draft') {
+    throw new EventRejectedError(
+      'illegal_transition',
+      'The participant list is fixed once the invitations have been sent.',
+      { state },
+    );
   }
 }
 

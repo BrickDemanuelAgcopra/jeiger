@@ -263,6 +263,42 @@ describe('who may manage the list', () => {
     );
   });
 
+  // P45 · `CS-7`: the list is the apportionment once the invitations are out.
+  it.each(['Sent', 'PartiallyAccepted', 'Confirmed', 'Cancelled', 'Expired'] as const)(
+    'refuses adding or removing anybody once the event is %s',
+    async (state) => {
+      const store = new FakeEventStore();
+      store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
+      const { service } = build(store);
+      const added = await service.add(ORGANIZER, EVENT, guest(1));
+
+      await store.update(EVENT, { state });
+      expect(await reasonOf(() => service.add(ORGANIZER, EVENT, guest(2)))).toBe(
+        'illegal_transition',
+      );
+      expect(await reasonOf(() => service.remove(ORGANIZER, EVENT, added.id))).toBe(
+        'illegal_transition',
+      );
+      expect(await store.participantsFor(EVENT)).toHaveLength(1);
+    },
+  );
+
+  it('re-reads the state under the lock, so a send that commits mid-add wins', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
+    const { service } = build(store);
+    const count = store.countParticipantsForUpdate.bind(store);
+    store.countParticipantsForUpdate = async (eventId: string) => {
+      await store.update(eventId, { state: 'Sent' });
+      return count(eventId);
+    };
+
+    expect(await reasonOf(() => service.add(ORGANIZER, EVENT, guest(1)))).toBe(
+      'illegal_transition',
+    );
+    expect(await store.participantsFor(EVENT)).toEqual([]);
+  });
+
   it('announces a change to a live event’s list, and removes a participant', async () => {
     const store = new FakeEventStore();
     store.seed(eventRow({ status: 'published', publishedAt: new Date() }));
