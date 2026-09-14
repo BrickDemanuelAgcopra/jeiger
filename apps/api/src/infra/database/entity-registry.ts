@@ -43,6 +43,7 @@ import {
   EventStateTransitionRow,
   ProposalRoundRow,
 } from '../../modules/costshare/entities/cost-share.entity.js';
+import { RsvpRow, RsvpSettingsRow } from '../../modules/rsvp/entities/rsvp.entity.js';
 import {
   VenueBookingRow,
   VenueThemeNoticeRow,
@@ -225,6 +226,9 @@ export const ENTITIES = [
   EventCostShareRow,
   EventStateTransitionRow,
   ProposalRoundRow,
+  // P48 · `RSVP-1`.
+  RsvpSettingsRow,
+  RsvpRow,
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,
