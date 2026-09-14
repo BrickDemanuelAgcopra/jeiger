@@ -5211,6 +5211,86 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/attendees": {
+    "get": {
+      "operationId": "AttendeesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AttendeeListResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AttendeesController_add_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:AddAttendeeDto!",
+      "responses": {
+        "200": "application/json:RsvpResponseBody",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/attendees/{userId}": {
+    "delete": {
+      "operationId": "AttendeesController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "AttendeesController_updateGuests_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:userId!:string"
+      ],
+      "requestBody": "application/json:AttendeeGuestsDto!",
+      "responses": {
+        "200": "application/json:RsvpResponseBody",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/attendees/insights": {
+    "get": {
+      "operationId": "AttendeesController_insights_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AttendeeInsightsResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/cancel": {
     "post": {
       "operationId": "EventsController_cancel_v1",
@@ -5492,6 +5572,82 @@
       "responses": {
         "200": "application/json:OrganizerEventResponse",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/rsvp": {
+    "get": {
+      "operationId": "RsvpController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RsvpResponseBody",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "RsvpController_respond_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:RsvpDto!",
+      "responses": {
+        "200": "application/json:RsvpResponseBody",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "RsvpController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RsvpResponseBody",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/rsvp-settings": {
+    "get": {
+      "operationId": "RsvpSettingsController_read_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RsvpSettingsResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "RsvpSettingsController_set_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:RsvpSettingsDto!",
+      "responses": {
+        "200": "application/json:RsvpSettingsResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

@@ -17,6 +17,7 @@ import { ACCOUNT_COPY } from '../../../src/modules/notification/seed/account-cop
 import { BUSINESS_COPY } from '../../../src/modules/notification/seed/business-copy.js';
 import { CONTENT_COPY } from '../../../src/modules/notification/seed/content-copy.js';
 import { INVITATION_COPY } from '../../../src/modules/notification/seed/invitation-copy.js';
+import { RSVP_COPY } from '../../../src/modules/notification/seed/rsvp-copy.js';
 import { VENUE_COPY } from '../../../src/modules/notification/seed/venue-copy.js';
 import { EVENT_COPY } from '../../../src/modules/notification/seed/event-copy.js';
 import { GROUP_COPY } from '../../../src/modules/notification/seed/group-copy.js';
@@ -124,6 +125,7 @@ describe('the Account copy', () => {
       ...EVENT_COPY,
       ...VENUE_COPY,
       ...INVITATION_COPY,
+      ...RSVP_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();

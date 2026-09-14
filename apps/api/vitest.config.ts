@@ -172,7 +172,6 @@ export default defineConfig({
         'src/modules/cms/**',
         'src/modules/dating/**',
         'src/modules/game/**',
-        'src/modules/rsvp/**',
         'src/modules/services/**',
       ],
       // CLAUDE.md, Testing & quality gates: coverage floor 80% on apps/api.

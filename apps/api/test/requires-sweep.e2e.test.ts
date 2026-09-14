@@ -183,6 +183,21 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * name a participant on the event, or it is a 404.
    */
   { controller: 'MyInvitationController', handlers: ['respond'], reason: 'universal' },
+  /*
+   * P48 · `RSVP-1`. Saying Yes, Maybe or cancelling is a person acting on their
+   * own attendance, which §29 sells no tier of (the `GroupMembersController.join`
+   * waiver); adding, removing and editing guest counts manage a list the
+   * organizer already opened, and a lapsed plan must not leave them unable to take
+   * somebody off (the `EventParticipantsController` waiver). What §29 does sell
+   * is gated: capacity on `PUT …/rsvp-settings` (`@Requires('attendees.max')`),
+   * forms (`registration.forms`) and the full list (`attendee_list.full`).
+   */
+  { controller: 'RsvpController', handlers: ['respond', 'cancel'], reason: 'universal' },
+  {
+    controller: 'AttendeesController',
+    handlers: ['add', 'updateGuests', 'remove'],
+    reason: 'universal',
+  },
   { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
   { controller: 'MediaController', handlers: 'all', reason: 'universal' },
   { controller: 'ProductsController', handlers: 'all', reason: 'universal' },
