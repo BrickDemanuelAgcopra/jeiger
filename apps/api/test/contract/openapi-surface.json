@@ -4618,6 +4618,20 @@
       }
     }
   },
+  "/api/v1/calendar/feed.ics": {
+    "get": {
+      "operationId": "CalendarFeedController_feed_v1",
+      "security": [],
+      "parameters": [
+        "query:t!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "text/calendar:string",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/collections": {
     "get": {
       "operationId": "CollectionsController_listMine_v1",
@@ -5291,6 +5305,20 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/calendar.ics": {
+    "get": {
+      "operationId": "CalendarFeedController_eventIcs_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "text/calendar:string",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/cancel": {
     "post": {
       "operationId": "EventsController_cancel_v1",
@@ -5410,6 +5438,24 @@
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto",
         "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/online/zoom": {
+    "post": {
+      "operationId": "EventOnlineController_createZoomMeeting_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "201": "application/json:OrganizerEventResponse",
+        "401": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "502": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -5542,6 +5588,38 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/recurrence": {
+    "put": {
+      "operationId": "EventSeriesController_setRule_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:RecurrenceRuleDto!",
+      "responses": {
+        "200": "application/json:SeriesResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "EventSeriesController_clearRule_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/responses": {
     "get": {
       "operationId": "ProposalsController_view_v1",
@@ -5648,6 +5726,81 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/save": {
+    "put": {
+      "operationId": "SavedEventsController_save_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SavedEventResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "SavedEventsController_unsave_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/series": {
+    "get": {
+      "operationId": "EventSeriesController_read_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SeriesResponse"
+      }
+    },
+    "patch": {
+      "operationId": "EventSeriesController_updateSeries_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:UpdateEventDto!",
+      "responses": {
+        "200": "application/json:OrganizerEventResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/series/cancel": {
+    "post": {
+      "operationId": "EventSeriesController_cancelSeries_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CancelEventDto!",
+      "responses": {
+        "200": "application/json:SeriesCancelResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -6861,6 +7014,44 @@
       }
     }
   },
+  "/api/v1/me/calendar/feed": {
+    "get": {
+      "operationId": "CalendarFeedController_status_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CalendarFeedStatusResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "CalendarFeedController_rotate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CalendarFeedIssuedResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "CalendarFeedController_revoke_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/can": {
     "get": {
       "operationId": "MeCanController_can_v1",
@@ -7021,6 +7212,69 @@
         "204": "empty",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/integrations": {
+    "get": {
+      "operationId": "IntegrationsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:IntegrationConnectionResponse[]",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/integrations/{provider}": {
+    "delete": {
+      "operationId": "IntegrationsController_disconnect_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:provider!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/integrations/{provider}/callback": {
+    "post": {
+      "operationId": "IntegrationsController_callback_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:provider!:string"
+      ],
+      "requestBody": "application/json:IntegrationCallbackDto!",
+      "responses": {
+        "200": "application/json:IntegrationConnectionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/integrations/{provider}/start": {
+    "post": {
+      "operationId": "IntegrationsController_start_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:provider!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:IntegrationStartResponse",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

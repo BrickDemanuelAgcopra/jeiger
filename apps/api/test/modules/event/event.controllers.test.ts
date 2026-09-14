@@ -13,7 +13,8 @@
  *   and the API.
  * - **Every service refusal leaves as its status** — through
  *   `translateEventError` on each route.
- * - **The saved list says it is pending** rather than looking empty by accident.
+ * - **P49: the meeting link reaches a viewer only through `EventOnlineAccess`**,
+ *   and publishing starts a repeating event's series.
  */
 
 import {
@@ -70,12 +71,27 @@ function eventsController(options: { canEdit?: boolean; visible?: boolean } = {}
     }),
     canEdit: vi.fn(async () => options.canEdit ?? false),
   };
+  const online = {
+    accessFor: vi.fn(async (viewerId: string | null) => ({
+      provider: 'zoom',
+      linkHidden: true,
+      reason: viewerId !== null && options.canEdit === true ? 'organizer' : 'rsvp_required',
+      url: viewerId !== null && options.canEdit === true ? row.onlineUrl : null,
+      password: null,
+      instructions: null,
+    })),
+  };
+  const saved = { isSaved: vi.fn(async () => true) };
+  const series = { afterPublish: vi.fn(async () => undefined) };
   const controller = new EventsController(
     service as never,
     access as never,
     new UnavailableEventAiDrafter(),
+    online as never,
+    saved as never,
+    series as never,
   );
-  return { controller, service, access };
+  return { controller, service, access, online, saved, series };
 }
 
 const request = {
@@ -120,17 +136,24 @@ describe('EventsController', () => {
     );
     expect(editor).toMatchObject({ onlineUrl: 'https://meet.example.test/x' });
 
-    const { controller, access } = eventsController();
+    const { controller, access, saved } = eventsController();
     const anonymous = await controller.read({} as never, { eventId: EVENT });
     expect(anonymous).not.toHaveProperty('onlineUrl');
     expect(anonymous).not.toHaveProperty('state');
+    expect(anonymous).not.toHaveProperty('saved');
+    expect(anonymous.online).toMatchObject({ reason: 'rsvp_required', url: null });
     expect(access.canEdit).not.toHaveBeenCalled();
+    expect(saved.isSaved).not.toHaveBeenCalled();
 
     const member = await eventsController({ canEdit: false }).controller.read(
       { user: { id: OUTSIDER } } as never,
       { eventId: EVENT },
     );
     expect(member).not.toHaveProperty('onlineUrl');
+    expect(member).toMatchObject({ saved: true, online: { url: null } });
+    expect(editor).toMatchObject({
+      online: { reason: 'organizer', url: 'https://meet.example.test/x' },
+    });
   });
 
   it('answers 404 for an event the viewer may not see', async () => {
@@ -140,7 +163,7 @@ describe('EventsController', () => {
   });
 
   it('passes each lifecycle call through with its arguments', async () => {
-    const { controller, service } = eventsController();
+    const { controller, service, series } = eventsController();
     const me = principal(ORGANIZER);
     const params = { eventId: EVENT };
 
@@ -155,6 +178,7 @@ describe('EventsController', () => {
 
     expect(service.update).toHaveBeenCalledWith(expect.anything(), EVENT, { title: 'New' });
     expect(service.publish.mock.calls.map((call) => (call as unknown[])[2])).toEqual([false, true]);
+    expect(series.afterPublish).toHaveBeenCalledTimes(2);
     expect(service.cancel).toHaveBeenCalledWith(ORGANIZER, EVENT, 'Rain');
     expect(service.archive).toHaveBeenCalledWith(ORGANIZER, EVENT);
     expect(service.restore).toHaveBeenCalledWith(ORGANIZER, EVENT);
@@ -245,21 +269,16 @@ describe('EventParticipantsController', () => {
 });
 
 describe('MeEventsController', () => {
-  it('marks the saved list as pending P49, and pages the others with defaults', async () => {
+  it('lists saved events like the others (P49), and pages with defaults', async () => {
     const calendar = {
-      list: vi.fn(async (_user: string, list: string) =>
-        list === 'saved'
-          ? { items: [], total: 0, pending: 'P49' }
-          : { items: [eventRow()], total: 1 },
-      ),
+      list: vi.fn(async () => ({ items: [eventRow()], total: 1 })),
     };
     const controller = new MeEventsController(calendar as never);
 
-    expect(await controller.list(principal(ORGANIZER), { list: 'saved' } as never)).toEqual({
-      items: [],
-      total: 0,
-      pending: 'P49',
-    });
+    const saved = await controller.list(principal(ORGANIZER), { list: 'saved' } as never);
+    expect(saved.total).toBe(1);
+    expect(saved).not.toHaveProperty('pending');
+    expect(saved.items[0]).not.toHaveProperty('saved');
 
     const hosting = await controller.list(principal(ORGANIZER), { list: 'hosting' } as never);
     expect(hosting.total).toBe(1);

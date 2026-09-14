@@ -132,6 +132,13 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     handlers: ['startLink', 'completeLink', 'unlink'],
     reason: 'self-service',
   },
+  /*
+   * P49 · `EVT-8`, `EVT-9`. An account attaching or removing its own Zoom or
+   * Google Calendar account, and issuing or revoking its own calendar feed
+   * credential — the `OauthController` link waiver.
+   */
+  { controller: 'IntegrationsController', handlers: 'all', reason: 'self-service' },
+  { controller: 'CalendarFeedController', handlers: ['rotate', 'revoke'], reason: 'self-service' },
 
   // Acquiring entitlements, or the business surface itself.
   { controller: 'MeBillingController', handlers: 'all', reason: 'acquisition' },
@@ -198,6 +205,22 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     handlers: ['add', 'updateGuests', 'remove'],
     reason: 'universal',
   },
+  /*
+   * P49 · `EVT-8`, `EVT-9`. What §29 sells is gated: making an event repeat is
+   * `PUT …/recurrence` (`@Requires('event.recurring')`), and an online or hybrid
+   * format is asked of `can()` in the service wherever it is written. Clearing a
+   * draft's rule, editing or cancelling a series and creating the Zoom meeting
+   * for an event you run change what you already made (the `EventsController`
+   * waiver); saving an event is a bookmark every account has (the collections
+   * waiver). Each is authorised by `EventAccess` in the service.
+   */
+  {
+    controller: 'EventSeriesController',
+    handlers: ['clearRule', 'updateSeries', 'cancelSeries'],
+    reason: 'universal',
+  },
+  { controller: 'EventOnlineController', handlers: 'all', reason: 'universal' },
+  { controller: 'SavedEventsController', handlers: 'all', reason: 'universal' },
   { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
   { controller: 'MediaController', handlers: 'all', reason: 'universal' },
   { controller: 'ProductsController', handlers: 'all', reason: 'universal' },

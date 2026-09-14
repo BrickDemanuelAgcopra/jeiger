@@ -12,6 +12,7 @@
  * - deleting an event removes its children, as `ON DELETE CASCADE` does.
  */
 
+import { ONLINE_PROVIDER_DEFAULTS } from '@jeiger/contracts';
 import { QueryFailedError } from 'typeorm';
 import { vi } from 'vitest';
 
@@ -66,6 +67,15 @@ export function eventRow(overrides: Partial<EventRow> = {}): EventRow {
     cancelledBy: null,
     cancelReason: null,
     archivedFromStatus: null,
+    seriesId: null,
+    occurrenceStartsAt: null,
+    seriesDetached: false,
+    onlinePassword: null,
+    onlineInstructions: null,
+    onlineProvider: null,
+    onlineLinkHidden: true,
+    onlineMeetingId: null,
+    onlineMeetingOwnerId: null,
     createdBy: ORGANIZER,
     createdAt: new Date('2026-09-01T00:00:00.000Z'),
     updatedAt: new Date('2026-09-01T00:00:00.000Z'),
@@ -273,6 +283,17 @@ export const fakeConfig = (values: Record<string, unknown> = {}) =>
         'event.cancel_cutoff_minutes': 0,
         'event.participant_invites_per_day': 200,
         'event.max_participants': 50,
+        // P49.
+        'event.online_providers': ONLINE_PROVIDER_DEFAULTS,
+        'event.online_link_policy': 'organizer_choice',
+        'event.online_instructions_max_length': 2_000,
+        'event.recurrence_max_occurrences': 52,
+        'event.recurrence_horizon_days': 90,
+        'calendar.feed_past_days': 30,
+        'calendar.feed_max_events': 500,
+        'calendar.feed_base_url': 'https://api.jeiger.app',
+        'calendar.sync_upcoming_days': 365,
+        'notification.web_base_url': 'https://jeiger.app',
       };
       return defaults[key];
     }),

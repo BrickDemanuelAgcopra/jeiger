@@ -34,6 +34,7 @@ import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
+import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CostShareEvents } from '../../src/modules/costshare/cost-share.events.js';
@@ -157,6 +158,7 @@ describe('invitations', () => {
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
       // P47's round windows: `ProposalRoundRow` carries `expires_at`.
       await new ProposalRoundDecisions1789002900000().up(runner);
+      await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
     } finally {
       await runner.release();
     }

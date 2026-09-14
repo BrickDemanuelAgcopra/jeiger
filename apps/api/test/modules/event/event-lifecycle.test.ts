@@ -23,6 +23,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductRejectedError } from '../../../src/modules/business/products/product.service.js';
 import { EventAccess } from '../../../src/modules/event/access/event-access.service.js';
 import { EventRejectedError } from '../../../src/modules/event/event-errors.js';
+import { EventOnlineRules } from '../../../src/modules/event/online/event-online-rules.js';
 import {
   assertComplete,
   EventService,
@@ -122,6 +123,10 @@ function build(store: FakeEventStore, options: Options = {}) {
   const locations = options.locations ?? { ancestors: vi.fn(async () => []), get: vi.fn() };
   const notifications = { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) };
   const funnel = { record: vi.fn(async () => undefined) };
+  const seriesStore = {
+    reanchor: vi.fn(async () => undefined),
+    delete: vi.fn(async () => undefined),
+  };
 
   const access = new EventAccess(store as never, rbac as never, groups as never);
   const service = new EventService(
@@ -142,10 +147,13 @@ function build(store: FakeEventStore, options: Options = {}) {
     notifications as never,
     groups as never,
     funnel as never,
+    new EventOnlineRules(fakeConfig(options.config)),
+    seriesStore as never,
   );
 
   return {
     service,
+    seriesStore,
     audit,
     events,
     rbac,
@@ -739,7 +747,8 @@ describe('edits, copies and the place an event is in', () => {
       timezone: 'Europe/Paris',
       format: 'online',
       isPaid: true,
-      onlineUrl: 'https://meet.example.test/y',
+      // P49: a link on a whitelisted provider's host (`event.online_providers`).
+      onlineUrl: 'https://us02web.zoom.us/j/123',
       venueBusinessId: BUSINESS,
       locationId: 'berlin',
       address: '1 Street',
@@ -758,6 +767,7 @@ describe('edits, copies and the place an event is in', () => {
     expect(updated).toMatchObject({
       title: 'Renamed',
       format: 'online',
+      onlineProvider: 'zoom',
       isPaid: true,
       address: '1 Street',
       currency: 'CHF',
@@ -873,5 +883,111 @@ describe('edits, copies and the place an event is in', () => {
     expect(await service.themesOf(copy.id)).toEqual([PRODUCT]);
     expect((await service.hostsOf(copy.id)).map((host) => host.name)).toEqual(['Ada', 'Guest']);
     expect(await service.topicIdsOf(copy.id)).toEqual(['t1']);
+  });
+});
+
+describe('P49: online fields and series links (EVT-8)', () => {
+  const ZOOM = 'https://us02web.zoom.us/j/81234567890';
+
+  it('stores an online bundle with its provider, hidden until RSVP by default', async () => {
+    const { service } = build(store);
+    const created = await service.create(ACTOR, {
+      type: 'standard',
+      format: 'online',
+      onlineUrl: ZOOM,
+      onlinePassword: 'bake42',
+      onlineInstructions: 'Cameras on.',
+    });
+    expect(created).toMatchObject({
+      onlineUrl: ZOOM,
+      onlinePassword: 'bake42',
+      onlineInstructions: 'Cameras on.',
+      onlineProvider: 'zoom',
+      onlineLinkHidden: true,
+    });
+  });
+
+  it('refuses a link off the whitelist and a bundle on an in-person event', async () => {
+    const { service } = build(store);
+    expect(
+      await reasonOf(async () =>
+        service.create(ACTOR, {
+          type: 'standard',
+          format: 'online',
+          onlineUrl: 'https://evil.example/j',
+        }),
+      ),
+    ).toBe('invalid');
+    expect(
+      await reasonOf(async () => service.create(ACTOR, { type: 'standard', onlinePassword: 'x' })),
+    ).toBe('invalid');
+  });
+
+  it('refuses to publish an online event without a link', async () => {
+    const draft = store.seed(eventRow({ format: 'online' }));
+    const { service } = build(store);
+    expect(await reasonOf(async () => service.publish(ACTOR, draft.id, false))).toBe('incomplete');
+  });
+
+  it('forgets a created meeting when a different link is typed over it', async () => {
+    const seeded = store.seed(
+      eventRow({
+        format: 'online',
+        onlineUrl: ZOOM,
+        onlineProvider: 'zoom',
+        onlineMeetingId: '812',
+        onlineMeetingOwnerId: ORGANIZER,
+      }),
+    );
+    const { service } = build(store);
+    const updated = await service.update(ACTOR, seeded.id, {
+      onlineUrl: 'https://meet.google.com/abc-defg-hij',
+    });
+    expect(updated).toMatchObject({
+      onlineProvider: 'google_meet',
+      onlineMeetingId: null,
+      onlineMeetingOwnerId: null,
+    });
+  });
+
+  it('detaches a published occurrence edited on its own, and not one edited series-wide', async () => {
+    const series = 'abababab-0000-4000-8000-00000000f001';
+    const occurrence = store.seed(
+      eventRow({
+        status: 'published',
+        publishedAt: new Date(),
+        seriesId: series,
+        occurrenceStartsAt: new Date(Date.now() + 48 * HOUR),
+      }),
+    );
+    const { service } = build(store);
+    expect(
+      (await service.update(ACTOR, occurrence.id, { title: 'Wider' }, { fromSeries: true }))
+        .seriesDetached,
+    ).toBe(false);
+    expect(
+      (await service.update(ACTOR, occurrence.id, { title: 'Just this one' })).seriesDetached,
+    ).toBe(true);
+  });
+
+  it('moves a draft series with its first occurrence, and deletes it with the draft', async () => {
+    const series = 'abababab-0000-4000-8000-00000000f002';
+    const draft = store.seed(
+      eventRow({ seriesId: series, occurrenceStartsAt: new Date(Date.now() + 48 * HOUR) }),
+    );
+    const { service, seriesStore } = build(store);
+    const startsAt = new Date(Date.now() + 96 * HOUR);
+
+    const moved = await service.update(ACTOR, draft.id, { startsAt: startsAt.toISOString() });
+    expect(moved.occurrenceStartsAt?.toISOString()).toBe(startsAt.toISOString());
+    expect(seriesStore.reanchor).toHaveBeenCalledWith(
+      series,
+      startsAt,
+      'Europe/Berlin',
+      expect.anything(),
+    );
+
+    await service.delete(ORGANIZER, draft.id);
+    expect(seriesStore.delete).toHaveBeenCalledWith(series, expect.anything());
   });
 });

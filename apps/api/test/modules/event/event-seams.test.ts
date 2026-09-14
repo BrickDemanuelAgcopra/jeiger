@@ -217,15 +217,21 @@ describe('the content registrations', () => {
 });
 
 describe('EventCalendarService', () => {
-  it('routes each list to its query and marks saved as P49’s', async () => {
+  it('routes each list to its query, and leaves a saved event the viewer can no longer see off the page (P49)', async () => {
     const page = { items: [], total: 0 };
+    const visible = eventRow({ id: EVENT, status: 'published' });
+    const hidden = eventRow({ id: 'eeeeeeee-0000-4000-8000-000000000999', status: 'published' });
     const store = {
       hosting: vi.fn(async () => page),
       attending: vi.fn(async () => page),
       past: vi.fn(async () => page),
+      saved: vi.fn(async () => ({ items: [visible, hidden], total: 2 })),
     };
     const attendance = new EventAttendanceRegistry();
-    const calendar = new EventCalendarService(store as never, attendance);
+    const access = {
+      canView: vi.fn(async (_user: string, row: { id: string }) => row.id === EVENT),
+    };
+    const calendar = new EventCalendarService(store as never, attendance, access as never);
     const now = new Date();
 
     await calendar.list(ORGANIZER, 'hosting', 10, 0, now);
@@ -241,11 +247,11 @@ describe('EventCalendarService', () => {
       attendedEventIds: [],
     });
     expect(store.past).toHaveBeenCalled();
-    expect(await calendar.list(ORGANIZER, 'saved', 10, 0)).toEqual({
-      items: [],
-      total: 0,
-      pending: 'P49',
+    expect(await calendar.list(ORGANIZER, 'saved', 10, 0, now)).toEqual({
+      items: [visible],
+      total: 2,
     });
+    expect(store.saved).toHaveBeenCalledWith({ userId: ORGANIZER, now, limit: 10, offset: 0 });
   });
 });
 
@@ -269,7 +275,7 @@ describe('EventAttendanceRegistry (P48)', () => {
       /already registered/u,
     );
 
-    const calendar = new EventCalendarService(store as never, attendance);
+    const calendar = new EventCalendarService(store as never, attendance, {} as never);
     const now = new Date();
     await calendar.list(ORGANIZER, 'attending', 10, 0, now);
     await calendar.list(ORGANIZER, 'past', 10, 0, now);
