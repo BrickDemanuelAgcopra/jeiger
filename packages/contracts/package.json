@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@standard-schema/spec": "1.1.0",
-    "zod": "4.6.4"
+    "zod": "4.6.5"
   },
   "devDependencies": {
     "@jeiger/config": "workspace:*",

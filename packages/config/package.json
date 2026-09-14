@@ -48,7 +48,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "zod": "4.6.4"
+    "zod": "4.6.5"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.3",
