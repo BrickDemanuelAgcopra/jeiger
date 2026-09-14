@@ -252,6 +252,18 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   public token route is `@Public()` + `InvitationThrottle()` + `@RequiresIdempotencyKey()` on the
   answer, waived `signed-callback` in the `@Requires` sweep. Copy for a template whose rows may
   already exist as placeholders is filled with `fillTemplatePlaceholders` (untouched rows only).
+- **Decision loops and windows (`modules/costshare/negotiation`, TASK-047).** A decision on a child
+  row (a `proposal_rounds` round) locks the **parent first** (`lockForNegotiation`), then the child
+  `FOR UPDATE`, and re-reads status **and window** under both - two decisions end as one 200 and
+  one 409. A step that asks somebody to act gives them a **whole window** and extends the parent's
+  deadline to meet it; the superseded delayed job stays harmless because every job carries the
+  instant it was scheduled for. When two delayed jobs can fall due **at the same instant** (a
+  child's window and the parent's extended deadline), the parent's job performs the child's due
+  work first through the **same shared method** (`lapseRound`), so the outcome never depends on
+  BullMQ order - prove it with a fake-clock test whose queue is `setTimeout` running the real
+  processor. A counter more than one module produces (`jeiger.event.funnel`) lives with its
+  recorder in `modules/analytics` (`EventFunnelRecorder`): one closed-label step per call, written
+  with its `analytics_events` row after commit.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
