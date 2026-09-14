@@ -5296,6 +5296,43 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/invitation": {
+    "get": {
+      "operationId": "MyInvitationController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:InvitationViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/invitation/respond": {
+    "post": {
+      "operationId": "MyInvitationController_respond_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:InvitationAnswerDto!",
+      "responses": {
+        "200": "application/json:InvitationAnswerResultResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/participants": {
     "get": {
       "operationId": "EventParticipantsController_list_v1",
@@ -5344,6 +5381,25 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/participants/send": {
+    "post": {
+      "operationId": "CostShareController_send_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CostShareSendDto!",
+      "responses": {
+        "200": "application/json:CostShareViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/publish": {
     "post": {
       "operationId": "EventsController_publish_v1",
@@ -5375,25 +5431,6 @@
       "responses": {
         "200": "application/json:OrganizerEventResponse",
         "401": "application/json:ErrorResponseDto"
-      }
-    }
-  },
-  "/api/v1/events/{eventId}/send": {
-    "post": {
-      "operationId": "CostShareController_send_v1",
-      "security": [
-        "bearer"
-      ],
-      "parameters": [
-        "path:eventId!:string"
-      ],
-      "requestBody": "application/json:CostShareSendDto!",
-      "responses": {
-        "200": "application/json:CostShareViewResponse",
-        "400": "application/json:ErrorResponseDto",
-        "401": "application/json:ErrorResponseDto",
-        "403": "application/json:ErrorResponseDto",
-        "409": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -6275,6 +6312,40 @@
       "responses": {
         "200": "application/json:object",
         "503": "application/json:object"
+      }
+    }
+  },
+  "/api/v1/i/{eventId}": {
+    "get": {
+      "operationId": "InvitationsController_view_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string",
+        "query:t!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:InvitationViewResponse",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/i/{eventId}/respond": {
+    "post": {
+      "operationId": "InvitationsController_respond_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:InvitationLinkAnswerDto!",
+      "responses": {
+        "200": "application/json:InvitationAnswerResultResponse",
+        "400": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
       }
     }
   },

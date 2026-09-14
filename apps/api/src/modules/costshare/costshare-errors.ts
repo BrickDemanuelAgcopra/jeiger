@@ -9,17 +9,32 @@
  *   in `RequiresGuard`'s shape (`reason`, `upgradePath`, `resetsAt`).
  * - **400** `invalid` — with `errors`, PDD §8.3's structured field errors, so
  *   the form marks the rows.
+ * - **409** `invitation_used` — an invitation link that has already been
+ *   answered (P46). Distinct from `illegal_transition` so the form can say
+ *   "you already answered" rather than "this event cannot be answered".
+ * - **410** `invitation_expired` — the link is past the event's
+ *   `invite_expires_at`, or the event expired (P46).
+ *
+ * A **forged** token is a plain 404, indistinguishable from an event that does
+ * not exist: which of the two it is would tell a guesser they had the event id.
  */
 
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   NotFoundException,
 } from '@nestjs/common';
 import type { CostShareFieldError } from '@jeiger/contracts';
 
-export type CostShareRejection = 'not_found' | 'invalid' | 'illegal_transition' | 'capability';
+export type CostShareRejection =
+  | 'not_found'
+  | 'invalid'
+  | 'illegal_transition'
+  | 'capability'
+  | 'invitation_used'
+  | 'invitation_expired';
 
 export class CostShareRejectedError extends Error {
   constructor(
@@ -54,6 +69,12 @@ export async function translateCostShareError<T>(run: () => Promise<T>): Promise
       }
       case 'invalid': {
         throw new BadRequestException(body);
+      }
+      case 'invitation_used': {
+        throw new ConflictException(body);
+      }
+      case 'invitation_expired': {
+        throw new GoneException(body);
       }
     }
   }

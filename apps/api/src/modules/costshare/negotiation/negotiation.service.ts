@@ -2,7 +2,7 @@
  * The negotiation: terms, send, answers, cancellation and expiry (`CS-1`,
  * `CS-2`, `CS-3`, `CS-7`, `EVT-7`; PDD §8.1–8.3, ADR-053).
  *
- * ## Five rules, each here because more than one path depends on it
+ * ## Six rules, each here because more than one path depends on it
  *
  * **1. Every move is one transaction under the event's row lock.** The event
  * row is taken `FOR UPDATE` through `EVENT_NEGOTIATION`, the state is read
@@ -29,6 +29,12 @@
  * it was scheduled for — the event was cancelled, or confirmed. `expire` is a
  * no-op unless the event is still in a state `invite_expired` leaves and its
  * `invite_expires_at` is the one the job carries and has passed.
+ *
+ * **6. Send mints the invitation links in the same transaction (P46).** One
+ * 256-bit token per participant, only its SHA-256 stored; the plaintext goes
+ * to `InvitationDispatcher` after commit and nowhere else. An answer through a
+ * link re-checks that the link is unspent under the lock, and every answer
+ * spends it (ADR-054).
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -72,6 +78,11 @@ import { nextEventState, triggerForAnswers } from '../engine/event-state-machine
 import { nextParticipantState } from '../engine/participant-state-machine.js';
 import type { EventCostShareRow } from '../entities/cost-share.entity.js';
 import { EstimateService } from '../estimate/estimate.service.js';
+import {
+  InvitationDispatcher,
+  type IssuedInvitation,
+} from '../invitations/invitation-dispatcher.service.js';
+import { mintInvitationToken } from '../invitations/invitation-token.js';
 import { SchemeCatalogService, toSchemeOption } from '../schemes/scheme-catalog.service.js';
 
 export const COSTSHARE_QUEUE = 'costshare' as const;
@@ -89,8 +100,37 @@ export interface NegotiationActor {
   readonly entitlement: EntitlementContext;
 }
 
-/** A participant's own answer. The counter-proposal is P47's. */
-export type ParticipantAnswer = 'approve' | 'reject';
+/**
+ * A participant's own answer (`CS-5`). A counter carries what it proposes,
+ * already checked against the scheme, the steps and the venue by
+ * `InvitationService` — this service decides only whether the move is legal.
+ */
+export type ParticipantAnswer =
+  | { readonly action: 'approve' | 'reject' }
+  | {
+      readonly action: 'counter';
+      readonly pct: number | null;
+      readonly startsAt: Date | null;
+      readonly venueId: string | null;
+    };
+
+export interface RespondOptions {
+  /**
+   * SHA-256 of the link token the answer came through. Absent for the in-app
+   * form, where the session said who is answering. When present the link must
+   * still be unspent **under the lock** — which is what makes a second use a 409.
+   */
+  readonly tokenHash?: string;
+}
+
+export interface RespondOutcome {
+  readonly eventId: string;
+  readonly participantId: string;
+  readonly state: EventState;
+  readonly status: EventParticipantStatus;
+  /** The round a counter-proposal opened, else `null`. */
+  readonly roundId: string | null;
+}
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -107,6 +147,7 @@ export class NegotiationService {
     private readonly config: ConfigStore,
     private readonly queues: QueueService,
     private readonly bus: CostShareEvents,
+    private readonly invitations: InvitationDispatcher,
   ) {}
 
   /*
@@ -246,16 +287,47 @@ export class NegotiationService {
         estimate,
         { state: 'Sent', inviteExpiresAt: expiresAt, maxRounds },
       );
+      // CS-5: one single-use link per person on the list, hashed in this
+      // transaction so a link can never exist for an event that did not send.
+      const issued: IssuedInvitation[] = partiesOf(event)
+        .filter((party) => party !== ORGANIZER_PARTY)
+        .map((participantId) => {
+          const minted = mintInvitationToken();
+          return { participantId, token: minted.token, hash: minted.hash };
+        });
+      await this.events.applyNegotiation(
+        eventId,
+        {
+          participants: issued.map((invitation) => ({
+            id: invitation.participantId,
+            inviteTokenHash: invitation.hash,
+            inviteTokenUsedAt: null,
+          })),
+        },
+        manager,
+      );
       await this.store.appendTransitions(
         [eventTransition(eventId, event.state, 'Sent', 'send', 'organizer', now)],
         manager,
       );
-      return { event: await this.lock(eventId, manager), terms, expiresAt };
+      return { event: await this.lock(eventId, manager), terms, expiresAt, issued };
     });
 
     await this.bus.sent({ eventId, actorId: actor.userId, state: 'Sent' });
     await this.scheduleExpiry(eventId, outcome.expiresAt);
-    return this.present(outcome.event, outcome.terms);
+    const view = await this.present(outcome.event, outcome.terms);
+    await this.invitations.dispatch(outcome.event, view, outcome.issued);
+    return view;
+  }
+
+  /**
+   * The apportionment table for a participant who has already been identified
+   * — by a link token or by the session — so no second access check applies
+   * (`CS-5`: the form shows the table).
+   */
+  async viewForParticipant(eventId: string): Promise<CostShareView> {
+    const event = await this.loadNegotiable(eventId);
+    return this.present(event, await this.store.termsFor(eventId));
   }
 
   /*
@@ -263,14 +335,22 @@ export class NegotiationService {
    */
 
   /**
-   * A participant approves or rejects (PDD §8.2), and the event moves with the
-   * answers (§8.1). P46's invitation form and in-app form call this; there is
-   * no route of its own until then.
+   * A participant approves, rejects or counter-proposes (PDD §8.2), and the
+   * event moves with the answers (§8.1): first accept → `PartiallyAccepted`,
+   * all accepted → `Confirmed`, all rejected → `Cancelled`.
+   *
+   * Reached by P46's two forms — the link (`tokenHash`) and the app (session).
+   * Everything that decides whether the answer counts is read **under the
+   * event row lock**, in the order the link's refusals are specified: a spent
+   * link (409 `invitation_used`), then an expired invitation (410), then an
+   * event or invitation that takes no answer (409 `illegal_transition`). Any
+   * answer spends the link, whichever way it arrived.
    */
   async respond(
     participantId: string,
     answer: ParticipantAnswer,
-  ): Promise<{ readonly state: EventState; readonly status: EventParticipantStatus }> {
+    options: RespondOptions = {},
+  ): Promise<RespondOutcome> {
     const eventId = await this.events.eventOfParticipant(participantId);
     if (eventId === undefined) throw notFound('No such invitation.');
 
@@ -278,19 +358,43 @@ export class NegotiationService {
       const event = await this.lock(eventId, manager);
       const participant = event.participants.find((candidate) => candidate.id === participantId);
       if (participant === undefined) throw notFound('No such invitation.');
+      const now = new Date();
+
+      if (options.tokenHash !== undefined) {
+        if (!participant.hasInviteToken) throw notFound('No such invitation.');
+        if (participant.inviteTokenUsedAt !== null) {
+          throw new CostShareRejectedError(
+            'invitation_used',
+            'This invitation link has already been used.',
+            { status: participant.status },
+          );
+        }
+      }
+      if (invitationExpired(event, now)) {
+        throw new CostShareRejectedError('invitation_expired', 'This invitation has expired.', {
+          expiresAt: event.inviteExpiresAt?.toISOString() ?? null,
+        });
+      }
       if (event.state === 'Draft' || isTerminalEventState(event.state)) {
         throw illegal(`A ${event.state} event takes no answers.`, { state: event.state });
       }
 
       const maxRounds = Math.max(1, event.maxRounds ?? 1);
-      const move = nextParticipantState(participant.status, answer, { round: 1, maxRounds });
+      const round =
+        answer.action === 'counter' ? (await this.store.roundCount(participantId, manager)) + 1 : 1;
+      if (round > maxRounds) {
+        throw illegal('No counter-proposal rounds remain for this invitation.', {
+          round,
+          maxRounds,
+        });
+      }
+      const move = nextParticipantState(participant.status, answer.action, { round, maxRounds });
       if (move === null) {
         throw illegal(`An invitation that is ${participant.status} cannot be answered again.`, {
           status: participant.status,
         });
       }
 
-      const now = new Date();
       const statuses = event.participants.map((candidate) =>
         candidate.id === participantId ? move.to : candidate.status,
       );
@@ -303,10 +407,31 @@ export class NegotiationService {
         eventId,
         {
           ...(next === null ? {} : { state: next }),
-          participants: [{ id: participantId, status: move.to, respondedAt: now }],
+          participants: [
+            {
+              id: participantId,
+              status: move.to,
+              respondedAt: now,
+              ...(participant.hasInviteToken ? { inviteTokenUsedAt: now } : {}),
+            },
+          ],
         },
         manager,
       );
+      const roundId =
+        answer.action === 'counter'
+          ? await this.store.openRound(
+              {
+                eventId,
+                participantId,
+                roundNo: round,
+                proposedPct: answer.pct,
+                proposedStartsAt: answer.startsAt,
+                proposedVenueId: answer.venueId,
+              },
+              manager,
+            )
+          : null;
       const log: NewTransition[] = [
         {
           eventId,
@@ -314,7 +439,7 @@ export class NegotiationService {
           participantId,
           fromState: participant.status,
           toState: move.to,
-          trigger: answer,
+          trigger: answer.action,
           actorKind: 'participant',
           at: now,
         },
@@ -328,6 +453,7 @@ export class NegotiationService {
         status: move.to,
         confirmed: next === 'Confirmed',
         actorId: participant.userId,
+        roundId,
       };
     });
 
@@ -340,7 +466,13 @@ export class NegotiationService {
       status: outcome.status,
     });
     if (outcome.confirmed) await this.bus.confirmed({ eventId, actorId, state: 'Confirmed' });
-    return { state: outcome.state, status: outcome.status };
+    return {
+      eventId,
+      participantId,
+      state: outcome.state,
+      status: outcome.status,
+      roundId: outcome.roundId,
+    };
   }
 
   /*
@@ -626,6 +758,12 @@ function eventTransition(
     actorKind,
     at,
   };
+}
+
+/** Past `invite_expires_at`, or already moved to `Expired` by the job. */
+export function invitationExpired(event: NegotiationSnapshot, now: Date): boolean {
+  if (event.state === 'Expired') return true;
+  return event.inviteExpiresAt !== null && event.inviteExpiresAt.getTime() <= now.getTime();
 }
 
 function assertKind(event: NegotiationSnapshot, eventType: CostShareEventType): void {

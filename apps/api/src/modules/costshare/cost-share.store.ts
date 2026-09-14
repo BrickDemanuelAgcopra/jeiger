@@ -1,6 +1,7 @@
 /**
- * Every read and write of `cost_share_schemes`, `event_cost_shares` and
- * `event_state_transitions`. Nothing outside this module reads them.
+ * Every read and write of `cost_share_schemes`, `event_cost_shares`,
+ * `event_state_transitions` and `proposal_rounds`. Nothing outside this module
+ * reads them.
  *
  * Writes that belong to a negotiation move take the caller's `EntityManager`,
  * because the move is one transaction across two modules' tables: the event row
@@ -16,6 +17,7 @@ import {
   CostShareSchemeRow,
   EventCostShareRow,
   EventStateTransitionRow,
+  ProposalRoundRow,
 } from './entities/cost-share.entity.js';
 
 export interface NewTransition {
@@ -27,6 +29,15 @@ export interface NewTransition {
   readonly trigger: string;
   readonly actorKind: EventStateTransitionRow['actorKind'];
   readonly at: Date;
+}
+
+export interface NewProposalRound {
+  readonly eventId: string;
+  readonly participantId: string;
+  readonly roundNo: number;
+  readonly proposedPct: number | null;
+  readonly proposedStartsAt: Date | null;
+  readonly proposedVenueId: string | null;
 }
 
 export type SchemePatch = Partial<
@@ -119,5 +130,32 @@ export class CostShareStore {
     return this.dataSource
       .getRepository(EventStateTransitionRow)
       .find({ where: { eventId }, order: { id: 'ASC' } });
+  }
+
+  /*
+   * ------------------------------------------------------------------- rounds
+   */
+
+  /** How many rounds this participant has opened — the next one is this plus one. */
+  async roundCount(participantId: string, manager?: EntityManager): Promise<number> {
+    return this.manager(manager)
+      .getRepository(ProposalRoundRow)
+      .count({ where: { participantId } });
+  }
+
+  async openRound(round: NewProposalRound, manager: EntityManager): Promise<string> {
+    const saved = await manager
+      .getRepository(ProposalRoundRow)
+      .save(manager.getRepository(ProposalRoundRow).create({ ...round, kind: 'counter' }));
+    return saved.id;
+  }
+
+  /** The participant's newest round, for the organizer's notification. */
+  async latestRound(participantId: string): Promise<ProposalRoundRow | undefined> {
+    return (
+      (await this.dataSource
+        .getRepository(ProposalRoundRow)
+        .findOne({ where: { participantId }, order: { roundNo: 'DESC' } })) ?? undefined
+    );
   }
 }

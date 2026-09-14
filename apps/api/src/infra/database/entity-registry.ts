@@ -41,6 +41,7 @@ import {
   CostShareSchemeRow,
   EventCostShareRow,
   EventStateTransitionRow,
+  ProposalRoundRow,
 } from '../../modules/costshare/entities/cost-share.entity.js';
 import {
   VenueBookingRow,
@@ -223,6 +224,7 @@ export const ENTITIES = [
   CostShareSchemeRow,
   EventCostShareRow,
   EventStateTransitionRow,
+  ProposalRoundRow,
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,

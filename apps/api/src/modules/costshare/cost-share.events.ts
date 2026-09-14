@@ -4,8 +4,10 @@
  *
  * Their consumers already exist: `modules/restaurant` requests a venue on
  * `event.sent` (when `venue.request_on_send`) and on `event.confirmed`
- * (ADR-052); P46 sends invitations on `event.sent` and tells the organizer on
- * `event.participant.responded`; P77 settles on `event.confirmed`.
+ * (ADR-052); P46 tells the organizer on `event.participant.responded`
+ * (`InvitationRespondedListener`) — the invitations themselves go out from
+ * `send`, because a token cannot ride on a domain event (ADR-054); P77 settles
+ * on `event.confirmed`.
  *
  * **Published after the transaction commits**, and **a failed publish is
  * logged, never thrown** — the state has moved, and a request that answered 500

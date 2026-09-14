@@ -1,5 +1,5 @@
 /**
- * `/api/v1/events/:eventId/cost-share` and `/send` — the cost-share form as HTTP
+ * `/api/v1/events/:eventId/cost-share` and `/participants/send` — the cost-share form as HTTP
  * (`EVT-7`, `CS-1`, `CS-2`, `CS-3`, `CS-7`).
  *
  * | route | gate |
@@ -7,7 +7,7 @@
  * | `GET  …/cost-share` | none — the organizer, or somebody on the event; 404 otherwise |
  * | `GET  …/cost-share/schemes` | none — the organizer; the list is already filtered by `can()` |
  * | `PUT  …/cost-share` | `@Requires({ anyOf, select })`: `rps.challenge` for the RPS Challenge, else `event.create.<eventType>` |
- * | `POST …/send` | `@Requires({ anyOf, select })`: `event.create.<eventType>` |
+ * | `POST …/participants/send` | `@Requires({ anyOf, select })`: `event.create.<eventType>`; `Idempotency-Key` required |
  *
  * **Why the body restates the kind.** A selector reads the body and params and
  * nothing else (`SelectableRequest`), and the capability a cost share exercises
@@ -18,8 +18,13 @@
  * separately (`rps.challenge`) and chosen here; `SchemeCatalogService` also
  * filters the catalogue on it, so the form never offers what the route refuses.
  *
- * The **participant's answer** has no route yet: P46's invitation form and
- * in-app form call `NegotiationService.respond`. The **organizer's cancel** is
+ * **P46 moved send under the list it sends to** (`/participants/send`, the
+ * P46 prompt's route) and made `Idempotency-Key` mandatory: a send mints one
+ * single-use link per participant and emails and texts it, which is exactly the
+ * "second invitation" `@RequiresIdempotencyKey()` exists to stop. No client
+ * called the old path, so there is no alias (PRD §12 q241). The
+ * **participant's answer** is `InvitationsController` (by link) and
+ * `MyInvitationController` (in-app). The **organizer's cancel** is
  * `POST /events/:eventId/cancel`, whose `event.cancelled` this module consumes.
  */
 
@@ -35,6 +40,8 @@ import {
 } from '@nestjs/swagger';
 import type { FeatureKey } from '@jeiger/contracts';
 
+import { RequiresIdempotencyKey } from '../../infra/idempotency/idempotency.decorator.js';
+import { InvitationThrottle } from '../../security/throttle-buckets.js';
 import {
   buildEntitlementContext,
   type EntitlementRequest,
@@ -140,14 +147,18 @@ export class CostShareController {
     );
   }
 
-  @Post('send')
+  @Post('participants/send')
   @HttpCode(HttpStatus.OK)
   @Requires(COST_SHARE_SEND_GATE)
+  @RequiresIdempotencyKey()
+  @InvitationThrottle()
   @ApiOperation({
-    summary: 'Send the invitations: Draft → Sent (CS-7).',
+    summary: 'Send the invitations: Draft → Sent (CS-4, CS-5, CS-7).',
     description:
       'Needs a published event and terms that still add up. Sets `invite_expires_at` from ' +
-      '`event.invite_expiry_hours` and snapshots `event.counter_proposal_max_rounds`.',
+      '`event.invite_expiry_hours`, snapshots `event.counter_proposal_max_rounds`, mints one ' +
+      'single-use link per participant (only its SHA-256 stored) and sends `event.invitation` ' +
+      'by email, SMS, push and inbox.',
   })
   @ApiOkResponse({ type: CostShareViewResponse })
   @ApiBadRequestResponse({ description: '`errors`: what would have to change first.' })

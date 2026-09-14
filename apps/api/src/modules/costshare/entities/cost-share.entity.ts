@@ -1,7 +1,8 @@
 /**
  * `cost_share_schemes`, `event_cost_shares` and `event_state_transitions`
- * (`CS-1`, `CS-2`, `CS-3`, `CS-7`; PDD §5.2). The invariants are the
- * migration's; see `CreateCostShareTables`.
+ * (`CS-1`, `CS-2`, `CS-3`, `CS-7`; PDD §5.2), and P46's `proposal_rounds`
+ * (`CS-5`). The invariants are the migrations'; see `CreateCostShareTables`
+ * and `CreateInvitationsAndProposalRounds`.
  */
 
 import {
@@ -17,6 +18,8 @@ import type {
   CostShareInput,
   CostShareScheme,
   EstimateLine,
+  ProposalRoundKind,
+  ProposalRoundStatus,
   TransitionActorKind,
 } from '@jeiger/contracts';
 
@@ -128,4 +131,44 @@ export class EventStateTransitionRow {
 
   @Column({ type: 'timestamptz' })
   at!: Date;
+}
+
+/** `proposal_rounds` — one counter-proposal and, from P47, its decision (PDD §5.2, §8.2). */
+@Entity({ name: 'proposal_rounds' })
+export class ProposalRoundRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'event_id', type: 'uuid' })
+  eventId!: string;
+
+  @Column({ name: 'participant_id', type: 'uuid' })
+  participantId!: string;
+
+  @Column({ name: 'round_no', type: 'smallint' })
+  roundNo!: number;
+
+  @Column({ type: 'text' })
+  kind!: ProposalRoundKind;
+
+  @Column({ name: 'proposed_pct', type: 'smallint', nullable: true })
+  proposedPct!: number | null;
+
+  @Column({ name: 'proposed_starts_at', type: 'timestamptz', nullable: true })
+  proposedStartsAt!: Date | null;
+
+  @Column({ name: 'proposed_venue_id', type: 'uuid', nullable: true })
+  proposedVenueId!: string | null;
+
+  @Column({ type: 'text', default: 'pending' })
+  status!: ProposalRoundStatus;
+
+  @Column({ name: 'decided_by', type: 'uuid', nullable: true })
+  decidedBy!: string | null;
+
+  @Column({ name: 'decided_at', type: 'timestamptz', nullable: true })
+  decidedAt!: Date | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
 }

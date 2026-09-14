@@ -103,6 +103,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   // Signed callbacks: a Stripe signature and a mailed unsubscribe token.
   { controller: 'StripeWebhookController', handlers: 'all', reason: 'signed-callback' },
   { controller: 'UnsubscribeController', handlers: 'all', reason: 'signed-callback' },
+  /*
+   * P46 · `CS-5`. The invitation link: the caller may have no account, and
+   * what authorises the answer is the mailed single-use token (hashed at rest,
+   * bound to one participant, expiring), checked inside the handler.
+   */
+  { controller: 'InvitationsController', handlers: 'all', reason: 'signed-callback' },
 
   // An account acting on itself.
   { controller: 'MeAccountController', handlers: 'all', reason: 'self-service' },
@@ -170,6 +176,13 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     reason: 'universal',
   },
   { controller: 'EventParticipantsController', handlers: ['add', 'remove'], reason: 'universal' },
+  /*
+   * P46 · `CS-5`. Answering an invitation you were sent — approve, decline,
+   * counter-propose — is not a tier of anything: §29 sells making events, and a
+   * lapsed plan must not leave somebody unable to decline. The session must
+   * name a participant on the event, or it is a 404.
+   */
+  { controller: 'MyInvitationController', handlers: ['respond'], reason: 'universal' },
   { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
   { controller: 'MediaController', handlers: 'all', reason: 'universal' },
   { controller: 'ProductsController', handlers: 'all', reason: 'universal' },
