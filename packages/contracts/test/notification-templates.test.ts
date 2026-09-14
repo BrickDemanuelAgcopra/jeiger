@@ -128,6 +128,11 @@ describe('placeholder and transactional flags', () => {
       // Catalogue order, not prompt order: P43's `events.new_event` is declared
       // before P42's two join templates.
       'events.new_event',
+      // P48's attendee notices fire from `modules/rsvp`.
+      'events.updated',
+      'events.cancelled',
+      'events.reminder',
+      'events.rsvp_confirmed',
       'events.join_request',
       'events.join_approved',
       'events.venue_booking_decision',

@@ -345,6 +345,99 @@ const eventKeys = [
   }),
 ] as const;
 
+const rsvpKeys = [
+  /*
+   * P48 · `RSVP-1`. Feature map §14's Super Admin column: "Statuses, max
+   * capacity, guest limits, timing rules, field limits, plan entitlement". The
+   * plan entitlement is `attendees.max` (a feature key, not a row here); none of
+   * the rest has a number in any document, so each default is an ADR-056
+   * working value that says which way it errs (PRD §12 q266).
+   */
+  define({
+    key: 'rsvp.max_capacity',
+    schema: z.int().min(1).max(1_000_000),
+    // Ten thousand: a platform ceiling above any plan a meet-up needs, low enough
+    // that a typo'd capacity of 1e9 is refused rather than stored.
+    default: 10_000,
+    scope: 'region',
+    source: 'Feature map §14 ("max capacity") — ADR-056 working default',
+    description: 'The largest capacity any event may set, whatever its plan allows.',
+  }),
+  define({
+    key: 'rsvp.max_guests_per_rsvp',
+    schema: z.int().min(0).max(100),
+    // Five: a family, not a coach party.
+    default: 5,
+    scope: 'region',
+    source: 'Feature map §14 ("guests/plus-one", "guest limits") — ADR-056 working default',
+    description: 'The most guests one RSVP may bring, whatever an organizer sets.',
+  }),
+  define({
+    key: 'rsvp.max_questions',
+    schema: z.int().min(0).max(100),
+    default: 10,
+    scope: 'brand',
+    source:
+      'Feature map §14 ("RSVP question, registration form", "field limits") — ADR-056 working default',
+    description: 'How many RSVP questions one event may ask.',
+  }),
+  define({
+    key: 'rsvp.question_max_length',
+    schema: z.int().min(20).max(2_000),
+    default: 300,
+    scope: 'brand',
+    source: 'Feature map §14 ("field limits") — ADR-056 working default',
+    description: 'Longest label an RSVP question may have.',
+  }),
+  define({
+    key: 'rsvp.answer_max_length',
+    schema: z.int().min(20).max(20_000),
+    default: 1_000,
+    scope: 'brand',
+    source: 'Feature map §14 ("field limits") — ADR-056 working default',
+    description: 'Longest answer an attendee may give to one RSVP question.',
+  }),
+  define({
+    key: 'rsvp.limited_attendee_preview',
+    schema: z.int().min(0).max(100),
+    // Five names: enough to recognise a friend, not the list feature map §29 sells.
+    default: 5,
+    scope: 'global',
+    source:
+      'Feature map §14 ("full for premium, limited for free"); §29 ("full attendee list") — ADR-056 working default',
+    description: 'How many attendee names a viewer without `attendee_list.full` sees.',
+  }),
+  define({
+    key: 'rsvp.insights_min_cohort',
+    schema: z.int().min(2).max(100),
+    // Five: the smallest group in which a count stops identifying one person in
+    // a room of people who can see each other. Errs private.
+    default: 5,
+    scope: 'region',
+    source:
+      'Feature map §14 ("age/gender insights", "privacy/aggregation rules") — ADR-056 working default',
+    description: 'The fewest attendees an insight row may describe; smaller rows are suppressed.',
+  }),
+  define({
+    key: 'rsvp.reminder_offsets_minutes',
+    schema: z.array(z.int().min(1).max(43_200)).max(5),
+    // A day and an hour before, the pair `rps.reminders` also uses two of.
+    default: [1_440, 60],
+    scope: 'region',
+    source: 'Feature map §32 (Events: "reminder"); PRD RSVP-1 — ADR-056 working default',
+    description: 'Minutes before an event starts at which attendees are reminded.',
+  }),
+  define({
+    key: 'rsvp.remind_maybe',
+    schema: z.boolean(),
+    // Off: a "Maybe" asked not to be counted, and a reminder is a nudge they did not ask for.
+    default: false,
+    scope: 'global',
+    source: 'Feature map §14 ("Yes/Maybe"), §32 ("reminder") — ADR-056 working default',
+    description: 'Whether Maybe answers receive event reminders as well as Yes answers.',
+  }),
+] as const;
+
 const costShareKeys = [
   define({
     key: 'costshare.pct_steps',
@@ -4020,6 +4113,7 @@ export const CONFIG_KEYS = [
   ...rpsKeys,
   ...eventKeys,
   ...costShareKeys,
+  ...rsvpKeys,
   ...datingKeys,
   ...brandingKeys,
   ...localeKeys,

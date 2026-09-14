@@ -511,7 +511,10 @@ const eventTemplates = [
     description: 'An event you are attending changed.',
     source: 'Feature map §32 (Events: "update"); PRD EVT-2',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    // P48 fires it to Yes and Maybe attendees on `event.updated` (details or schedule).
+    variables: ['eventTitle', 'startsAt', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.cancelled',
@@ -519,7 +522,10 @@ const eventTemplates = [
     description: 'An event you are attending was cancelled.',
     source: 'Feature map §32 (Events: "cancel"); PRD EVT-2',
     channels: ['email', 'sms', 'push', 'inbox'],
-    ...pending,
+    // P48 fires it to Yes and Maybe attendees on `event.cancelled`.
+    variables: ['eventTitle', 'startsAt', 'reason', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.reminder',
@@ -527,7 +533,10 @@ const eventTemplates = [
     description: 'An event you are attending starts soon.',
     source: 'Feature map §32 (Events: "reminder"); PRD RSVP-1',
     channels: ['email', 'push'],
-    ...pending,
+    // P48 fires it at each `rsvp.reminder_offsets_minutes` offset.
+    variables: ['eventTitle', 'startsAt', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.rsvp_confirmed',
@@ -535,7 +544,10 @@ const eventTemplates = [
     description: 'Your RSVP was recorded.',
     source: 'Feature map §32 (Events: "RSVP confirm", "event RSVP"); PRD RSVP-1',
     channels: ['email', 'inbox'],
-    ...pending,
+    // P48 fires it when an RSVP is recorded, by the attendee or an organizer.
+    variables: ['eventTitle', 'startsAt', 'response', 'guests', 'eventUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'events.waitlist_promoted',

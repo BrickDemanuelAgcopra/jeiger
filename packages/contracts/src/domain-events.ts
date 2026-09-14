@@ -40,6 +40,7 @@
  * | `conversation.updated`         | Feature map §24 ("lead status"); `docs/IMPLEMENTATION_PLAN.md` P24 |
  * | `trust.action`                 | `docs/IMPLEMENTATION_PLAN.md` P25 ("each emits `trust.action`"); feature map §31 |
  * | `venue.booking.updated`        | `docs/IMPLEMENTATION_PLAN.md` P44 ("Emit `venue.booking.updated`"); PDD §8.5 |
+ * | `rsvp.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P48 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -257,6 +258,15 @@ export const DOMAIN_EVENT_NAMES = [
    * correspondence addressed to one organizer.
    */
   'venue.booking.updated',
+
+  /*
+   * P48 · `RSVP-1`. Every write to an RSVP: a response, a cancellation, an
+   * organizer adding, removing or changing a guest count. PDD §14 requires a
+   * domain event from every mutating endpoint; one name for all of them, with
+   * `payload.status` saying where the RSVP now stands. Ids and the status only —
+   * never an answer, which is what an attendee told one organizer.
+   */
+  'rsvp.updated',
 
   // Commerce, entitlement and flags
   'gift.redeemed',
