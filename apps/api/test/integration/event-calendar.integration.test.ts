@@ -25,6 +25,13 @@ import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migra
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { EventAccess } from '../../src/modules/event/access/event-access.service.js';
+import { EventAttendanceRegistry } from '../../src/modules/event/calendar/event-attendance.registry.js';
+import {
+  CalendarFeeds,
+  hashFeedToken,
+} from '../../src/modules/event/calendar/feed/calendar-feed.service.js';
+import { CalendarSyncStore } from '../../src/modules/event/calendar/google/calendar-sync.store.js';
+import { SavedEvents } from '../../src/modules/event/saved/saved-events.service.js';
 import type { EventRow } from '../../src/modules/event/entities/event.entity.js';
 import { EventStore } from '../../src/modules/event/event.store.js';
 import { IntegrationConnectionStore } from '../../src/modules/event/integrations/integration-connection.store.js';
@@ -324,6 +331,76 @@ describe('P49 recurrence, saved events and calendars', () => {
       expect(refreshed?.refreshTokenEncrypted?.toString()).toBe('r1');
       expect(refreshed?.scopes).toEqual(['s']);
       expect(await connections.activeUserIds('zoom', null, 10)).toEqual([ORGANIZER]);
+    });
+  });
+
+  describe('saving, the feed token and sync records against the real tables (EVT-9)', () => {
+    it('saves once, lists the saver, and removes the save', async () => {
+      const event = await insertEvent();
+      const access = { loadVisible: vi.fn(async () => event) };
+      const saved = new SavedEvents(dataSource, access as never);
+
+      await saved.save(RSVPER, event.id);
+      await saved.save(RSVPER, event.id);
+      expect(await saved.saverIds(event.id, null, 10)).toEqual([RSVPER]);
+      expect([...(await saved.savedAmong(RSVPER, [event.id]))]).toEqual([event.id]);
+
+      await saved.unsave(RSVPER, event.id);
+      await saved.unsave(RSVPER, event.id);
+      expect(await saved.isSaved(RSVPER, event.id)).toBe(false);
+    });
+
+    it('stores a feed token as its hash, replaces it on rotation and finds it by the token', async () => {
+      const event = await insertEvent();
+      const feeds = new CalendarFeeds(
+        dataSource,
+        store,
+        { canView: vi.fn(async () => true), loadVisible: vi.fn(async () => event) } as never,
+        { accessFor: vi.fn(async () => null) } as never,
+        new EventAttendanceRegistry(),
+        fakeConfig(),
+      );
+
+      const first = await feeds.rotate(ORGANIZER);
+      const [row] = await dataSource.query(
+        `SELECT token_hash FROM calendar_feed_tokens WHERE user_id = $1`,
+        [ORGANIZER],
+      );
+      expect(row.token_hash).toBe(hashFeedToken(first.token));
+
+      const text = await feeds.feed(first.token, NOW);
+      expect(text).toContain(`UID:${event.id}@jeiger.app`);
+      expect((await feeds.status(ORGANIZER)).lastUsedAt).toEqual(NOW);
+
+      const second = await feeds.rotate(ORGANIZER);
+      expect(
+        Number((await dataSource.query(`SELECT count(*) FROM calendar_feed_tokens`))[0].count),
+      ).toBe(1);
+      await expect(feeds.feed(first.token)).rejects.toMatchObject({ reason: 'not_found' });
+      await expect(feeds.feed(second.token)).resolves.toContain('BEGIN:VCALENDAR');
+    });
+
+    it('records, rewrites and forgets a synced event, and finds whose calendars hold it', async () => {
+      const event = await insertEvent();
+      const items = new CalendarSyncStore(dataSource);
+      const connections = new IntegrationConnectionStore(dataSource);
+      await connections.upsert(RSVPER, 'google_calendar', {
+        accessTokenEncrypted: Buffer.from('a'),
+        refreshTokenEncrypted: Buffer.from('r'),
+        accessExpiresAt: null,
+        scopes: [],
+      });
+
+      await items.record(RSVPER, 'google_calendar', event.id, 'jeigerx1', 'h1', NOW);
+      await items.record(RSVPER, 'google_calendar', event.id, 'jeigerx1', 'h2', NOW);
+      expect((await items.itemsFor(RSVPER, 'google_calendar')).get(event.id)?.contentHash).toBe(
+        'h2',
+      );
+      expect(await items.userIdsHolding(event.id)).toEqual([RSVPER]);
+      expect(await items.withActiveGoogleConnection([RSVPER, ORGANIZER])).toEqual([RSVPER]);
+
+      await items.forget(RSVPER, 'google_calendar', event.id);
+      expect((await items.itemsFor(RSVPER, 'google_calendar')).size).toBe(0);
     });
   });
 
