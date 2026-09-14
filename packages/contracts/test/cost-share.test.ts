@@ -29,12 +29,13 @@ import {
 } from '../src/event.js';
 import { isFeatureKey } from '../src/feature-keys.js';
 
-describe('COST_SHARE_SCHEME_DEFAULTS (CS-1, CS-2)', () => {
-  const codesFor = (type: 'meetup' | 'date') =>
-    COST_SHARE_SCHEME_DEFAULTS.filter((row) => row.eventType === type)
-      .toSorted((a, b) => a.position - b.position)
-      .map((row) => row.code);
+function codesFor(type: 'meetup' | 'date'): string[] {
+  return COST_SHARE_SCHEME_DEFAULTS.filter((row) => row.eventType === type)
+    .toSorted((a, b) => a.position - b.position)
+    .map((row) => row.code);
+}
 
+describe('COST_SHARE_SCHEME_DEFAULTS (CS-1, CS-2)', () => {
   it('offers a Meetup Event exactly CS-1’s three schemes, in order', () => {
     expect(codesFor('meetup')).toEqual(['ORGANIZER_ALL', 'EQUAL', 'CUSTOM']);
   });
