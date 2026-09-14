@@ -52,6 +52,7 @@ function listing(overrides: Partial<ApiBusiness> = {}): ApiBusiness {
     highlights: [],
     venueCapable: false,
     venueCapacity: null,
+    venueBookable: false,
     status: 'published',
     claimedAt: null,
     verifiedAt: null,
@@ -147,6 +148,27 @@ describe('businessActions', () => {
     });
 
     expect(outcomes.directions).toBe('allow');
+  });
+
+  it('offers Create Event here only on a bookable venue (P44)', () => {
+    const features = { 'event.create.meetup': 'allow' } as const;
+    const plain = businessActions({
+      listing: listing(),
+      attributeKeys: [],
+      flags: {},
+      features,
+      signedIn: true,
+    });
+    const venue = businessActions({
+      listing: listing({ venueCapable: true, venueBookable: true }),
+      attributeKeys: [],
+      flags: {},
+      features,
+      signedIn: true,
+    });
+
+    expect(plain.create_event).toBe('hide');
+    expect(venue.create_event).toBe('allow');
   });
 
   it('treats an empty-string phone number as no phone number', () => {

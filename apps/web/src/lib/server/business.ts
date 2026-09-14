@@ -86,6 +86,11 @@ export interface ApiBusiness {
   readonly highlights: readonly string[];
   readonly venueCapable: boolean;
   readonly venueCapacity: number | null;
+  /**
+   * P44. Venue-capable *and* venue-eligible for its categories right now — the
+   * API's `VenueService.isEligibleVenue`. What "Create Event here" renders from.
+   */
+  readonly venueBookable: boolean;
   readonly status: string;
   readonly claimedAt: string | null;
   readonly verifiedAt: string | null;
@@ -322,6 +327,8 @@ export function businessActions(input: {
       // Either is enough to send somebody somewhere: coordinates give a pin,
       // and an address gives a maps query when there is no pin.
       location: listing.coordinates !== null || listing.address !== null,
+      // P44: "Create Event here" only on a listing that can actually be booked.
+      venue: listing.venueBookable,
     },
     attributeKeys: input.attributeKeys,
     flags: input.flags,
