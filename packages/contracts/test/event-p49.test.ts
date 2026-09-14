@@ -140,6 +140,6 @@ describe('calendar integrations (EVT-9)', () => {
       (entry) => entry.key === 'events.saved_event_updated',
     );
     expect(template?.placeholder).toBe(false);
-    expect(template?.variables).toEqual(['eventTitle', 'startsAt', 'eventUrl', 'change']);
+    expect(template?.variables).toEqual(['eventTitle', 'startsAt', 'eventUrl', 'cancelled']);
   });
 });

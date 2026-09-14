@@ -608,8 +608,8 @@ const eventTemplates = [
     source: 'Feature map §32 (Events: "saved-event update"); PRD EVT-9',
     channels: ['push', 'inbox'],
     // P49 fires it to people who saved an event and are not attending it, when it
-    // is changed (`details`, `schedule`) or cancelled. `change` is `updated` or `cancelled`.
-    variables: ['eventTitle', 'startsAt', 'eventUrl', 'change'],
+    // is changed (`details`, `schedule`) or cancelled; `cancelled` is `'yes'` or `''`.
+    variables: ['eventTitle', 'startsAt', 'eventUrl', 'cancelled'],
     transactional: false,
     placeholder: false,
   }),
