@@ -29,6 +29,7 @@ import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
+import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CostShareEvents } from '../../src/modules/costshare/cost-share.events.js';
 import { CostShareStore } from '../../src/modules/costshare/cost-share.store.js';
@@ -117,6 +118,7 @@ describe('cost share', () => {
       // its template fill needs `notification_templates` to exist.
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
+      await new ProposalRoundDecisions1789002900000().up(runner);
     } finally {
       await runner.release();
     }

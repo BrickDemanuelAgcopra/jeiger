@@ -44,6 +44,16 @@ import {
  * ------------------------------------------------------------ the engine
  */
 
+function largest(weights: number[], total: number): number[] {
+  const parts = weights.map((weight) => Math.floor((100 * weight) / total));
+  let leftover = 100 - parts.reduce((sum, value) => sum + value, 0);
+  for (let index = 0; leftover > 0; index = (index + 1) % parts.length) {
+    parts[index] = (parts[index] ?? 0) + 1;
+    leftover -= 1;
+  }
+  return parts;
+}
+
 describe('reapportionForCounter — properties (PDD §18 "shares sum to 100%")', () => {
   /** Two to twelve parties with whole shares totalling 100, the organizer first. */
   const partiesArb = fc
@@ -60,16 +70,6 @@ describe('reapportionForCounter — properties (PDD §18 "shares sum to 100%")',
         pct,
       }));
     });
-
-  function largest(weights: number[], total: number): number[] {
-    const parts = weights.map((weight) => Math.floor((100 * weight) / total));
-    let leftover = 100 - parts.reduce((sum, value) => sum + value, 0);
-    for (let index = 0; leftover > 0; index = (index + 1) % parts.length) {
-      parts[index] = (parts[index] ?? 0) + 1;
-      leftover -= 1;
-    }
-    return parts;
-  }
 
   it('totals 100, puts the proposer at the proposal, and never goes negative', () => {
     fc.assert(
@@ -173,41 +173,41 @@ describe('reapportionForCounter — properties (PDD §18 "shares sum to 100%")',
  * ------------------------------------------------------------ the notifier
  */
 
-describe('ProposalNotifier', () => {
-  function build() {
-    const port = new FakeNegotiationPort();
-    port.seed(
-      snapshot({
-        state: 'Sent',
-        participants: [
-          participant(PARTICIPANT_A, { name: 'Ana' }),
-          participant(PARTICIPANT_B, {
-            name: 'Ben',
-            userId: 'aaaaaaaa-0000-4000-8000-00000000b0b0',
-          }),
-        ],
-      }),
+function notifierWorld() {
+  const port = new FakeNegotiationPort();
+  port.seed(
+    snapshot({
+      state: 'Sent',
+      participants: [
+        participant(PARTICIPANT_A, { name: 'Ana' }),
+        participant(PARTICIPANT_B, {
+          name: 'Ben',
+          userId: 'aaaaaaaa-0000-4000-8000-00000000b0b0',
+        }),
+      ],
+    }),
+  );
+  const content = { nameOf: vi.fn(async () => 'Olivia') };
+  const notifications = {
+    trigger: vi.fn(async (_input: unknown) => ({ notificationId: 'n', enqueued: 1 })),
+  };
+  const notifier = new ProposalNotifier(port, content as never, notifications as never);
+  const calls = () =>
+    notifications.trigger.mock.calls.map(
+      (call) =>
+        call[0] as {
+          templateKey: string;
+          recipients: Record<string, unknown>[];
+          variables: Record<string, string>;
+          idempotencyKey: string;
+        },
     );
-    const content = { nameOf: vi.fn(async () => 'Olivia') };
-    const notifications = {
-      trigger: vi.fn(async (_input: unknown) => ({ notificationId: 'n', enqueued: 1 })),
-    };
-    const notifier = new ProposalNotifier(port, content as never, notifications as never);
-    const calls = () =>
-      notifications.trigger.mock.calls.map(
-        (call) =>
-          call[0] as {
-            templateKey: string;
-            recipients: Record<string, unknown>[];
-            variables: Record<string, string>;
-            idempotencyKey: string;
-          },
-      );
-    return { port, notifier, notifications, calls };
-  }
+  return { port, notifier, notifications, calls };
+}
 
+describe('ProposalNotifier', () => {
   it('tells the proposer the decision, and other accepted participants of a new time or place', async () => {
-    const { notifier, calls } = build();
+    const { notifier, calls } = notifierWorld();
     await notifier.decided({
       eventId: EVENT,
       roundId: 'r1',
@@ -239,7 +239,7 @@ describe('ProposalNotifier', () => {
   });
 
   it('tells both sides a round lapsed, and the organizer the invitations expired', async () => {
-    const { notifier, calls } = build();
+    const { notifier, calls } = notifierWorld();
     await notifier.roundExpired({
       eventId: EVENT,
       roundId: 'r2',
@@ -262,7 +262,7 @@ describe('ProposalNotifier', () => {
   });
 
   it('never throws when the engine refuses, and sends nothing for an unknown event', async () => {
-    const { notifier, notifications } = build();
+    const { notifier, notifications } = notifierWorld();
     notifications.trigger.mockRejectedValue(new Error('redis down'));
     await expect(
       notifier.decided({
@@ -388,33 +388,33 @@ describe('EventFunnelRecorder (PDD §17)', () => {
  * ------------------------------------------------- the event module's port
  */
 
-describe('EventNegotiationProvider — negotiated schedule (P47)', () => {
-  function provider() {
-    const rows = new Map<string, Record<string, unknown>>([[EVENT, { id: EVENT, groupId: null }]]);
-    const store = {
-      findById: async (id: string) => rows.get(id),
-      update: vi.fn(async (_id: string, patch: Record<string, unknown>) => patch),
-      updateParticipant: vi.fn(async () => undefined),
-    };
-    const bus = { publish: vi.fn(async () => ({})) };
-    const port = new EventNegotiationProvider(
-      store as never,
-      {} as never,
-      {} as never,
-      new EventEvents(bus as never),
-    );
-    return { port, store, bus };
-  }
+function negotiationProvider() {
+  const rows = new Map<string, Record<string, unknown>>([[EVENT, { id: EVENT, groupId: null }]]);
+  const store = {
+    findById: async (id: string) => rows.get(id),
+    update: vi.fn(async (_id: string, patch: Record<string, unknown>) => patch),
+    updateParticipant: vi.fn(async () => undefined),
+  };
+  const bus = { publish: vi.fn(async (_event: unknown) => ({})) };
+  const port = new EventNegotiationProvider(
+    store as never,
+    {} as never,
+    {} as never,
+    new EventEvents(bus as never),
+  );
+  return { port, store, bus };
+}
 
+describe('EventNegotiationProvider — negotiated schedule (P47)', () => {
   it('writes starts_at and venue_business_id from the patch', async () => {
-    const { port, store } = provider();
+    const { port, store } = negotiationProvider();
     const startsAt = new Date('2026-10-05T19:00:00.000Z');
     await port.applyNegotiation(EVENT, { startsAt, venueBusinessId: VENUE }, {} as never);
     expect(store.update).toHaveBeenCalledWith(EVENT, { startsAt, venueBusinessId: VENUE }, {});
   });
 
   it('publishes event.updated as a schedule change, with reverifyVenue only when asked', async () => {
-    const { port, bus } = provider();
+    const { port, bus } = negotiationProvider();
     await port.announceScheduleChange(EVENT, ORGANIZER, { reverifyVenue: false });
     await port.announceScheduleChange(EVENT, ORGANIZER, { reverifyVenue: true });
     await port.announceScheduleChange('eeeeeeee-0000-4000-8000-0000000000ff', null, {
