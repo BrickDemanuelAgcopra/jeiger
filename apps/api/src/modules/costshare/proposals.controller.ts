@@ -97,6 +97,7 @@ export class ProposalsController {
   @ApiOkResponse({ type: ProposalDecisionResultResponse })
   @ApiBadRequestResponse({ description: '`errors`: the proposal can no longer be applied.' })
   @ApiForbiddenResponse({ description: '`venue.book` refused for the proposed venue.' })
+  @ApiNotFoundResponse({ description: 'No such event or proposal, or not yours to decide.' })
   @ApiConflictResponse({ description: 'Already decided, or the event takes no decisions.' })
   @ApiGoneResponse({ description: '`invitation_expired`.' })
   async approve(
@@ -120,6 +121,7 @@ export class ProposalsController {
       'fresh single-use link; in the last round the participant is Rejected.',
   })
   @ApiOkResponse({ type: ProposalDecisionResultResponse })
+  @ApiNotFoundResponse({ description: 'No such event or proposal, or not yours to decide.' })
   @ApiConflictResponse({ description: 'Already decided, or the event takes no decisions.' })
   @ApiGoneResponse({ description: '`invitation_expired`.' })
   async reject(

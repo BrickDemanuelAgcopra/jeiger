@@ -5400,6 +5400,50 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/proposals/{roundId}/approve": {
+    "post": {
+      "operationId": "ProposalsController_approve_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:roundId!:string"
+      ],
+      "requestBody": "application/json:ProposalDecisionDto!",
+      "responses": {
+        "200": "application/json:ProposalDecisionResultResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/proposals/{roundId}/reject": {
+    "post": {
+      "operationId": "ProposalsController_reject_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:roundId!:string"
+      ],
+      "requestBody": "application/json:ProposalDecisionDto!",
+      "responses": {
+        "200": "application/json:ProposalDecisionResultResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/publish": {
     "post": {
       "operationId": "EventsController_publish_v1",
@@ -5415,6 +5459,23 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/responses": {
+    "get": {
+      "operationId": "ProposalsController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventResponsesViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },
