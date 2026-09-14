@@ -36,7 +36,7 @@ step tells whom; and what the funnel counts.
 percentage and splits `100 − pct` over the other parties — organizer included, rejected
 participants excluded — **in proportion to what they held**, whole percentages by largest
 remainder, ties to the earlier row. A party who paid nothing keeps paying nothing (so under
-*Organizer covers all* only the organizer moves); if every other party held 0 they split equally.
+_Organizer covers all_ only the organizer moves); if every other party held 0 they split equally.
 The result is not held to `costshare.pct_steps`, for the reason `EQUAL` is not (q234). The terms
 become **`CUSTOM`** with the negotiated split in `custom_shares_json` — the split is no longer
 the scheme's — and the event's `cost_scheme_id` follows. fast-check holds: total 100, proposer at

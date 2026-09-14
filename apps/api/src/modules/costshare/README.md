@@ -31,7 +31,7 @@ builds on it.
 | `invitations/my-invitation.controller.ts`      | `GET /events/:eventId/invitation`, `POST …/invitation/respond`                                                                 |
 | `invitations/invitation-responded.listener.ts` | `event.participant.responded` → `new.event_decision` / `new.event_counter_proposal` to the organizer                           |
 | `admin-cost-share-schemes.controller.ts`       | `GET /admin/cost-share/schemes`, `PATCH …/:schemeId`                                                                           |
-| `engine/reapportion.ts`                        | P47, pure: an approved percentage re-apportions the rest in proportion (`reapportionForCounter`)                              |
+| `engine/reapportion.ts`                        | P47, pure: an approved percentage re-apportions the rest in proportion (`reapportionForCounter`)                               |
 | `negotiation/proposal-decision.service.ts`     | P47: approve/reject a round under the event lock; `expireRound` for the `round-expiry` job                                     |
 | `invitations/proposal-notifier.service.ts`     | P47: `new.event_decision` for each step of the loop; never throws                                                              |
 | `responses/event-responses.service.ts`         | P47: the organizer response console read model                                                                                 |
