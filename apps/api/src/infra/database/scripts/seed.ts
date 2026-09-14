@@ -41,6 +41,7 @@ import {
   insertAttributeGroupDefaults,
 } from '../../../modules/taxonomy/seed/attribute-group-defaults.js';
 import {
+  fillTemplatePlaceholders,
   insertTemplateDefaults,
   TEMPLATE_COUNT,
 } from '../../../modules/notification/seed/notification-template-defaults.js';
@@ -113,6 +114,8 @@ export const SEEDERS: readonly Seeder[] = [
     name: `notification templates, ${TEMPLATE_COUNT} catalogued (NOT-1)`,
     run: async (dataSource) => {
       await insertTemplateDefaults(dataSource.manager);
+      // A row seeded before its prompt wrote the copy, and never edited since.
+      await fillTemplatePlaceholders(dataSource.manager);
     },
   },
   {

@@ -41,6 +41,7 @@ import { BUSINESS_COPY } from './business-copy.js';
 import { CONTENT_COPY } from './content-copy.js';
 import { EVENT_COPY } from './event-copy.js';
 import { GROUP_COPY } from './group-copy.js';
+import { INVITATION_COPY } from './invitation-copy.js';
 import { VENUE_COPY } from './venue-copy.js';
 
 /**
@@ -62,6 +63,8 @@ const SEEDED_COPY = {
   ...EVENT_COPY,
   // P44 · the venue request, the theme-product notice and the venue's decision.
   ...VENUE_COPY,
+  // P46 · the invitation, the counter-proposal and the decision.
+  ...INVITATION_COPY,
 };
 
 /**
@@ -156,3 +159,46 @@ export async function insertTemplateDefaults(executor: ParameterisedQuery): Prom
 
 /** How many templates the catalogue holds — for the seeder's log line. */
 export const TEMPLATE_COUNT = NOTIFICATION_TEMPLATES.length;
+
+/**
+ * Give a still-untouched placeholder row the copy that has since shipped.
+ *
+ * `insertTemplateDefaults` is `DO NOTHING`, which is right for a row somebody
+ * may have edited and wrong for a row nobody has: a database migrated before a
+ * prompt wrote its copy keeps the empty, disabled placeholder forever, and the
+ * trigger that prompt added logs `no_template` on every send. So this fills a
+ * row **only while it is provably the seeder's own** — `version = 0`, no
+ * `updated_by`, an empty body and disabled. The first administrator save bumps
+ * the version and sets `updated_by`, after which the row is theirs and this
+ * never touches it again.
+ *
+ * `keys` narrows it to the templates one migration introduces; omitted, it
+ * fills every catalogued row that has copy, which is what `pnpm db:seed` wants.
+ */
+export async function fillTemplatePlaceholders(
+  executor: ParameterisedQuery,
+  keys?: readonly string[],
+): Promise<void> {
+  const rows = templateDefaultRows().filter(
+    (row) => row.enabled && (keys === undefined || keys.includes(row.key)),
+  );
+  if (rows.length === 0) return;
+
+  await executor.query(
+    `UPDATE notification_templates AS t
+        SET subject = s.subject, body = s.body, deep_link_tpl = s.deep_link_tpl,
+            enabled = true, updated_at = now()
+       FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
+              AS s(key, channel, locale, subject, body, deep_link_tpl)
+      WHERE t.key = s.key AND t.channel = s.channel AND t.locale = s.locale
+        AND t.version = 0 AND t.updated_by IS NULL AND t.body = '' AND t.enabled = false`,
+    [
+      rows.map((row) => row.key),
+      rows.map((row) => row.channel),
+      rows.map((row) => row.locale),
+      rows.map((row) => row.subject),
+      rows.map((row) => row.body),
+      rows.map((row) => row.deepLinkTpl),
+    ],
+  );
+}
