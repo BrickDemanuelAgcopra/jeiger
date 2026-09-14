@@ -105,6 +105,7 @@ import {
   isNegotiable,
   NegotiationService,
   notFound,
+  participantTransition,
   partiesOf,
   toNumber,
   type NegotiationActor,
@@ -196,73 +197,15 @@ export class ProposalDecisionService {
       const round = await this.store.roundForUpdate(job.eventId, job.roundId, manager);
       if (round?.status !== 'pending') return null;
       if (round.expiresAt.toISOString() !== job.expiresAt) return null;
-      if (round.expiresAt.getTime() > Date.now()) return null;
-
       const now = new Date();
-      await this.store.decideRound(
-        round.id,
-        { status: 'expired', decidedBy: null, decidedAt: now },
-        manager,
-      );
-      const participant = event.participants.find((row) => row.id === round.participantId);
-      const move =
-        participant === undefined || event.state === 'Draft' || isTerminalEventState(event.state)
-          ? null
-          : nextParticipantState(participant.status, 'round_expired', roundsOf(event, round));
-      if (participant === undefined || move === null) {
-        return { event, participantId: round.participantId, moved: false, state: event.state };
-      }
-
-      const statuses = event.participants.map((row) =>
-        row.id === participant.id ? move.to : row.status,
-      );
-      const terms = await this.store.termsFor(event.eventId, manager);
-      const next = this.nextState(event, statuses, terms);
-      await this.events.applyNegotiation(
-        event.eventId,
-        {
-          ...(next === null ? {} : { state: next.state }),
-          participants: [{ id: participant.id, status: move.to }],
-        },
-        manager,
-      );
-      const log: NewTransition[] = [
-        participantTransition(
-          event.eventId,
-          participant.id,
-          participant.status,
-          move.to,
-          'round_expired',
-          'system',
-          now,
-        ),
-      ];
-      if (next !== null) {
-        log.push(
-          eventTransition(event.eventId, event.state, next.state, next.trigger, 'system', now),
-        );
-      }
-      await this.store.appendTransitions(log, manager);
+      if (round.expiresAt.getTime() > now.getTime()) return null;
       return {
-        event,
-        participantId: participant.id,
-        moved: true,
-        state: next?.state ?? event.state,
+        eventType: event.type,
+        lapsed: await this.negotiation.lapseRound(manager, event, round, now),
       };
     });
     if (outcome === null) return false;
-
-    const fact = { eventId: job.eventId, eventType: outcome.event.type };
-    await this.funnel.record('round_expired', fact);
-    if (outcome.moved) {
-      if (outcome.state === 'Cancelled') await this.funnel.record('cancelled', fact);
-      await this.notifier.roundExpired({
-        eventId: job.eventId,
-        roundId: job.roundId,
-        participantId: outcome.participantId,
-        state: outcome.state,
-      });
-    }
+    await this.negotiation.announceLapses(job.eventId, outcome.eventType, [outcome.lapsed]);
     return true;
   }
 
@@ -617,25 +560,4 @@ function roundsOf(
 ): { readonly round: number; readonly maxRounds: number } {
   const maxRounds = Math.max(1, event.maxRounds ?? 1);
   return { round: Math.min(Math.max(1, round.roundNo), maxRounds), maxRounds };
-}
-
-function participantTransition(
-  eventId: string,
-  participantId: string,
-  from: EventParticipantStatus,
-  to: EventParticipantStatus,
-  trigger: NewTransition['trigger'],
-  actorKind: NewTransition['actorKind'],
-  at: Date,
-): NewTransition {
-  return {
-    eventId,
-    subject: 'participant',
-    participantId,
-    fromState: from,
-    toState: to,
-    trigger,
-    actorKind,
-    at,
-  };
 }

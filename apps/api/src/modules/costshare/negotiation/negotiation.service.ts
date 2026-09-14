@@ -77,7 +77,7 @@ import { CostShareStore, type NewTransition } from '../cost-share.store.js';
 import { allocateMinor, apportion, type ApportionResult } from '../engine/apportion.js';
 import { nextEventState, triggerForAnswers } from '../engine/event-state-machine.js';
 import { nextParticipantState } from '../engine/participant-state-machine.js';
-import type { EventCostShareRow } from '../entities/cost-share.entity.js';
+import type { EventCostShareRow, ProposalRoundRow } from '../entities/cost-share.entity.js';
 import { EstimateService } from '../estimate/estimate.service.js';
 import {
   InvitationDispatcher,
@@ -96,6 +96,15 @@ export interface InviteExpiryJob {
   readonly eventId: string;
   /** ISO. The expiry the job was scheduled for; a different one on the row makes it stale. */
   readonly expiresAt: string;
+}
+
+/** What lapsing a round did (P47). */
+export interface LapsedRound {
+  readonly roundId: string;
+  readonly participantId: string;
+  /** Whether the participant moved (not when the event had already ended). */
+  readonly moved: boolean;
+  readonly state: EventState;
 }
 
 export interface RoundExpiryJob {
@@ -536,22 +545,43 @@ export class NegotiationService {
   }
 
   /**
-   * The delayed job fired (PDD §8.1 `invite_expiry_hours`). Answers whether the
-   * state moved. P47: rounds still waiting for the organizer close as `expired`
-   * in the same transaction (the participants keep their statuses, q235), and
-   * the organizer is told.
+   * The delayed job fired (PDD §8.1 `invite_expiry_hours`). Answers whether
+   * anything moved.
+   *
+   * P47: **a round whose own window has also passed lapses first**, exactly as
+   * its `round-expiry` job would have lapsed it (participant `Rejected`, which
+   * may cancel the event). A counter-proposal extends the event's expiry to its
+   * window, so the two jobs are routinely due at the same instant, and the
+   * outcome must not depend on which one BullMQ runs first. Whatever is still
+   * pending after that closes as `expired` with the event (the participants keep
+   * their statuses, q235), and the organizer is told.
    */
   async expire(job: InviteExpiryJob): Promise<boolean> {
-    const moved = await this.systemMove(
-      job.eventId,
-      'invite_expired',
-      'system',
-      (event) => {
-        if (event.inviteExpiresAt === null) return false;
-        if (event.inviteExpiresAt.toISOString() !== job.expiresAt) return false;
-        return event.inviteExpiresAt.getTime() <= Date.now();
-      },
-      async (manager, now) => {
+    const outcome = await this.dataSource.transaction(async (manager) => {
+      const locked = await this.events.lockForNegotiation(job.eventId, manager);
+      if (locked === undefined || !isNegotiable(locked)) return null;
+      const expiresAt = locked.inviteExpiresAt;
+      if (expiresAt?.toISOString() !== job.expiresAt) return null;
+      const now = new Date();
+      if (expiresAt.getTime() > now.getTime()) return null;
+      let event = locked;
+
+      const lapsed: LapsedRound[] = [];
+      for (const round of await this.store.pendingRoundsFor(job.eventId, manager)) {
+        if (round.expiresAt.getTime() > now.getTime()) continue;
+        // oxlint-disable-next-line no-await-in-loop
+        lapsed.push(await this.lapseRound(manager, event, round, now));
+        // oxlint-disable-next-line no-await-in-loop
+        event = await this.lock(job.eventId, manager);
+      }
+
+      const next = nextEventState(event.state, 'invite_expired');
+      if (next !== null) {
+        await this.events.applyNegotiation(job.eventId, { state: next }, manager);
+        await this.store.appendTransitions(
+          [eventTransition(job.eventId, event.state, next, 'invite_expired', 'system', now)],
+          manager,
+        );
         for (const round of await this.store.pendingRoundsFor(job.eventId, manager)) {
           // oxlint-disable-next-line no-await-in-loop
           await this.store.decideRound(
@@ -560,12 +590,114 @@ export class NegotiationService {
             manager,
           );
         }
-      },
-    );
-    if (moved === null) return false;
-    await this.funnel.record('expired', { eventId: job.eventId, eventType: moved });
-    await this.notifier.eventExpired(job.eventId, job.expiresAt);
+      }
+      if (next === null && lapsed.length === 0) return null;
+      return { eventType: event.type, lapsed, expired: next !== null };
+    });
+    if (outcome === null) return false;
+
+    await this.announceLapses(job.eventId, outcome.eventType, outcome.lapsed);
+    if (outcome.expired) {
+      await this.funnel.record('expired', { eventId: job.eventId, eventType: outcome.eventType });
+      await this.notifier.eventExpired(job.eventId, job.expiresAt);
+    }
     return true;
+  }
+
+  /**
+   * Lapse one pending round whose window has passed (P47, `round_expired`):
+   * the round `expired`, its participant `CounterProposed → Rejected`, and the
+   * event moved if that was the answer that decides it. Inside the caller's
+   * event-locked transaction; the caller has checked the round is due.
+   */
+  async lapseRound(
+    manager: EntityManager,
+    event: NegotiationSnapshot & { readonly type: CostShareEventType },
+    round: ProposalRoundRow,
+    now: Date,
+  ): Promise<LapsedRound> {
+    await this.store.decideRound(
+      round.id,
+      { status: 'expired', decidedBy: null, decidedAt: now },
+      manager,
+    );
+    const participant = event.participants.find((row) => row.id === round.participantId);
+    const maxRounds = Math.max(1, event.maxRounds ?? 1);
+    const move =
+      participant === undefined || event.state === 'Draft' || isTerminalEventState(event.state)
+        ? null
+        : nextParticipantState(participant.status, 'round_expired', {
+            round: Math.min(Math.max(1, round.roundNo), maxRounds),
+            maxRounds,
+          });
+    if (participant === undefined || move === null) {
+      return {
+        roundId: round.id,
+        participantId: round.participantId,
+        moved: false,
+        state: event.state,
+      };
+    }
+
+    const statuses = event.participants.map((row) =>
+      row.id === participant.id ? move.to : row.status,
+    );
+    const terms = await this.store.termsFor(event.eventId, manager);
+    const deferred = terms !== undefined && schemeDefersApportionment(terms.schemeCode);
+    const trigger = triggerForAnswers(event.state, statuses, deferred);
+    const next = trigger === null ? null : nextEventState(event.state, trigger);
+    await this.events.applyNegotiation(
+      event.eventId,
+      {
+        ...(next === null ? {} : { state: next }),
+        participants: [{ id: participant.id, status: move.to }],
+      },
+      manager,
+    );
+    const log: NewTransition[] = [
+      participantTransition(
+        event.eventId,
+        participant.id,
+        participant.status,
+        move.to,
+        'round_expired',
+        'system',
+        now,
+      ),
+    ];
+    if (next !== null && trigger !== null) {
+      log.push(eventTransition(event.eventId, event.state, next, trigger, 'system', now));
+    }
+    await this.store.appendTransitions(log, manager);
+    return {
+      roundId: round.id,
+      participantId: participant.id,
+      moved: true,
+      state: next ?? event.state,
+    };
+  }
+
+  /** After commit: the funnel and the notices for lapsed rounds. Never throws. */
+  async announceLapses(
+    eventId: string,
+    eventType: CostShareEventType,
+    lapsed: readonly LapsedRound[],
+  ): Promise<void> {
+    const fact = { eventId, eventType };
+    for (const round of lapsed) {
+      // oxlint-disable-next-line no-await-in-loop
+      await this.funnel.record('round_expired', fact);
+      if (!round.moved) continue;
+      // oxlint-disable-next-line no-await-in-loop
+      if (round.state === 'Cancelled') await this.funnel.record('cancelled', fact);
+      // oxlint-disable-next-line no-await-in-loop
+      await this.notifier.roundExpired({
+        eventId,
+        roundId: round.roundId,
+        participantId: round.participantId,
+        state: round.state,
+      });
+    }
   }
 
   /**
@@ -603,7 +735,6 @@ export class NegotiationService {
     trigger: EventStateTrigger,
     actorKind: TransitionActorKind,
     due: (event: NegotiationSnapshot) => boolean,
-    alongside?: (manager: EntityManager, now: Date) => Promise<void>,
   ): Promise<CostShareEventType | null> {
     return this.dataSource.transaction(async (manager) => {
       const event = await this.events.lockForNegotiation(eventId, manager);
@@ -617,7 +748,6 @@ export class NegotiationService {
         [eventTransition(eventId, event.state, next, trigger, actorKind, now)],
         manager,
       );
-      await alongside?.(manager, now);
       return event.type;
     });
   }
@@ -874,6 +1004,27 @@ export function extendExpiry(current: Date | null, window: Date | null): Date | 
   if (window === null) return null;
   if (current !== null && current.getTime() >= window.getTime()) return null;
   return window;
+}
+
+export function participantTransition(
+  eventId: string,
+  participantId: string,
+  from: EventParticipantStatus,
+  to: EventParticipantStatus,
+  trigger: NewTransition['trigger'],
+  actorKind: TransitionActorKind,
+  at: Date,
+): NewTransition {
+  return {
+    eventId,
+    subject: 'participant',
+    participantId,
+    fromState: from,
+    toState: to,
+    trigger,
+    actorKind,
+    at,
+  };
 }
 
 /** Past `invite_expires_at`, or already moved to `Expired` by the job. */
