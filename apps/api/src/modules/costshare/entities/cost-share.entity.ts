@@ -133,7 +133,10 @@ export class EventStateTransitionRow {
   at!: Date;
 }
 
-/** `proposal_rounds` — one counter-proposal and, from P47, its decision (PDD §5.2, §8.2). */
+/**
+ * `proposal_rounds` — one counter-proposal and, from P47, its decision and its
+ * window (PDD §5.2, §8.2; `ProposalRoundDecisions`).
+ */
 @Entity({ name: 'proposal_rounds' })
 export class ProposalRoundRow {
   @PrimaryGeneratedColumn('uuid')
@@ -168,6 +171,10 @@ export class ProposalRoundRow {
 
   @Column({ name: 'decided_at', type: 'timestamptz', nullable: true })
   decidedAt!: Date | null;
+
+  /** When an undecided round lapses (P47). */
+  @Column({ name: 'expires_at', type: 'timestamptz' })
+  expiresAt!: Date;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

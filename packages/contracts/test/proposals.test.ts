@@ -14,7 +14,10 @@ const AT = '2026-10-01T12:00:00.000Z';
 
 describe('P47 participant triggers (CS-6)', () => {
   it('re-invites only an acceptance, and lapses only a counter-proposal', () => {
-    expect(PARTICIPANT_TRIGGER_RULES.terms_changed).toEqual({ from: ['Accepted'], to: ['Invited'] });
+    expect(PARTICIPANT_TRIGGER_RULES.terms_changed).toEqual({
+      from: ['Accepted'],
+      to: ['Invited'],
+    });
     expect(PARTICIPANT_TRIGGER_RULES.round_expired).toEqual({
       from: ['CounterProposed'],
       to: ['Rejected'],

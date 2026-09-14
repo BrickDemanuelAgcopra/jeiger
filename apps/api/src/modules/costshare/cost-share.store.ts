@@ -38,6 +38,15 @@ export interface NewProposalRound {
   readonly proposedPct: number | null;
   readonly proposedStartsAt: Date | null;
   readonly proposedVenueId: string | null;
+  /** P47: when the organizer's window on it closes. */
+  readonly expiresAt: Date;
+}
+
+/** How a round ended (P47). `decidedBy` only for a person's decision. */
+export interface RoundDecision {
+  readonly status: Exclude<ProposalRoundRow['status'], 'pending'>;
+  readonly decidedBy: string | null;
+  readonly decidedAt: Date;
 }
 
 export type SchemePatch = Partial<
@@ -148,6 +157,66 @@ export class CostShareStore {
       .getRepository(ProposalRoundRow)
       .save(manager.getRepository(ProposalRoundRow).create({ ...round, kind: 'counter' }));
     return saved.id;
+  }
+
+  /** One round of this event, locked (P47). Call inside the event-locked transaction. */
+  async roundForUpdate(
+    eventId: string,
+    roundId: string,
+    manager: EntityManager,
+  ): Promise<ProposalRoundRow | undefined> {
+    return (
+      (await manager
+        .getRepository(ProposalRoundRow)
+        .findOne({ where: { id: roundId, eventId }, lock: { mode: 'pessimistic_write' } })) ??
+      undefined
+    );
+  }
+
+  async roundById(roundId: string): Promise<ProposalRoundRow | undefined> {
+    return (
+      (await this.dataSource.getRepository(ProposalRoundRow).findOne({ where: { id: roundId } })) ??
+      undefined
+    );
+  }
+
+  /** Close a pending round. Answers whether it was still pending. */
+  async decideRound(
+    roundId: string,
+    decision: RoundDecision,
+    manager: EntityManager,
+  ): Promise<boolean> {
+    const result = await manager
+      .getRepository(ProposalRoundRow)
+      .update({ id: roundId, status: 'pending' }, { ...decision });
+    return (result.affected ?? 0) > 0;
+  }
+
+  /** Every round on the event, oldest first — the response console. */
+  async roundsForEvent(eventId: string, manager?: EntityManager): Promise<ProposalRoundRow[]> {
+    return this.manager(manager)
+      .getRepository(ProposalRoundRow)
+      .find({ where: { eventId }, order: { createdAt: 'ASC', roundNo: 'ASC' } });
+  }
+
+  async pendingRoundsFor(eventId: string, manager?: EntityManager): Promise<ProposalRoundRow[]> {
+    return this.manager(manager)
+      .getRepository(ProposalRoundRow)
+      .find({ where: { eventId, status: 'pending' }, order: { createdAt: 'ASC' } });
+  }
+
+  /** Erasure: forget who decided, keep the decision. Answers how many rows changed. */
+  async forgetDecider(userId: string, manager: EntityManager): Promise<number> {
+    const result = await manager
+      .getRepository(ProposalRoundRow)
+      .update({ decidedBy: userId }, { decidedBy: null });
+    return result.affected ?? 0;
+  }
+
+  async roundsDecidedBy(userId: string): Promise<ProposalRoundRow[]> {
+    return this.dataSource
+      .getRepository(ProposalRoundRow)
+      .find({ where: { decidedBy: userId }, order: { decidedAt: 'ASC' } });
   }
 
   /** The participant's newest round, for the organizer's notification. */
