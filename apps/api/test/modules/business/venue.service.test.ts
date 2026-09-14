@@ -364,6 +364,40 @@ describe('bookingProfile (P44)', () => {
   });
 });
 
+describe('pricingOf (P45 · CS-3)', () => {
+  const pricing = { currency: 'EUR', flat: 5_000, perPerson: 2_500 };
+
+  it('answers the price list of a bookable venue', async () => {
+    const { venues, store } = build();
+    store.put(
+      businessRow({ id: BUSINESS, venueCapable: true, venueCapacity: 40, venuePricing: pricing }),
+    );
+    store.categories.set(BUSINESS, [
+      { businessId: BUSINESS, categoryId: RESTAURANT, isPrimary: true } as never,
+    ]);
+
+    expect(await venues.pricingOf(BUSINESS)).toEqual(pricing);
+  });
+
+  it('answers null for no price list, an ineligible venue, and an unknown listing', async () => {
+    const { venues, store } = build([DENTIST]);
+    store.put(businessRow({ id: BUSINESS, venueCapable: true, venueCapacity: 40 }));
+    store.categories.set(BUSINESS, [
+      { businessId: BUSINESS, categoryId: RESTAURANT, isPrimary: true } as never,
+    ]);
+    expect(await venues.pricingOf(BUSINESS)).toBeNull();
+
+    store.put(
+      businessRow({ id: BUSINESS, venueCapable: true, venueCapacity: 40, venuePricing: pricing }),
+    );
+    store.categories.set(BUSINESS, [
+      { businessId: BUSINESS, categoryId: DENTIST, isPrimary: true } as never,
+    ]);
+    expect(await venues.pricingOf(BUSINESS)).toBeNull();
+    expect(await venues.pricingOf('missing')).toBeNull();
+  });
+});
+
 describe('isEligibleVenue', () => {
   it('is true for a published, venue-capable, eligible listing', async () => {
     const { venues, store } = build();

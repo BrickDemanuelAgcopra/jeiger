@@ -375,6 +375,20 @@ export class VenueService {
   }
 
   /**
+   * The venue's published price list, or `null` when it has none (P45 · `CS-3`).
+   *
+   * What cost-share's estimate is computed from — the listing's own figures,
+   * never a price a client sends (ADR-009 q4: venue and product prices are
+   * authoritative). Only a bookable venue has a price the platform will quote.
+   */
+  async pricingOf(businessId: string): Promise<VenuePricing | null> {
+    const row = await this.store.findById(businessId);
+    if (row?.venuePricing == null) return null;
+    if (!(await this.isEligibleVenue(businessId))) return null;
+    return row.venuePricing;
+  }
+
+  /**
    * Is this particular listing usable as a venue right now?
    *
    * What P44's booking flow asks before it creates a request, and what a
