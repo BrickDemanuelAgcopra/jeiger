@@ -162,6 +162,18 @@ closes_at, max_guests, questions_json, updated_by)`. Capacity is a sum across ro
 transaction-scoped advisory lock on the event; its rules are the `rsvp.*` config keys and the
 `attendees.max`, `attendee_list.full` and `registration.forms` feature keys. ADR-056; PRD §12 q258–267.*
 
+*P49 · `EVT-8`, `EVT-9` gave `events` its remaining §5.2 column a use and added the rest: `online_url` is joined by
+`online_password`, `online_instructions`, `online_provider`, `online_link_hidden` and the created meeting's
+`online_meeting_id`/`online_meeting_owner_id`; a repeating event is `event_series(id, organizer_user_id, rrule,
+timezone, first_starts_at, max_occurrences, status draft|active|ended|cancelled, materialised_through, cancelled_*)`
+whose occurrences are `events` rows carrying `series_id`, `occurrence_starts_at` (unique per series) and
+`series_detached`, materialised to `event.recurrence_horizon_days`. Saving is `saved_events(user_id, event_id)`; the
+personal `.ics` feed is `calendar_feed_tokens(user_id, token_hash)`; Zoom and Google Calendar connections are
+`event_integration_connections(user_id, provider, status, access_token_encrypted, refresh_token_encrypted,
+access_expires_at, scopes)` sealed through identity's `CREDENTIAL_VAULT`, and what was pushed is
+`calendar_sync_items(user_id, provider, event_id, external_event_id, content_hash)`. The rules are the new `event.*`,
+`calendar.*` and `integrations.oauth` config keys. ADR-057; PRD §12 q268–282.*
+
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
 - `Event *..1 Business (venue)` — optional; required when a venue booking is requested.

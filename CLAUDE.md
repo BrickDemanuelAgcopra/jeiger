@@ -275,6 +275,23 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   (`rsvp.insights_min_cohort`: rows under k summed into `suppressed`, the whole distribution
   `null` below k), and leaves the viewer out. A shared queue's worker **fails** a job name it does
   not know rather than completing it.
+- **Recurrence, online links and external calendars (`modules/event`, TASK-049).** A **repeating
+  thing is materialised rows**, not a rule every reader expands: `event_series` holds the RRULE and
+  each occurrence is an ordinary `events` row (`series_id`, `occurrence_starts_at` unique per series)
+  created to a horizon under the series row lock, so no other module learns what a series is. Expand
+  a rule **in the event's IANA zone** with `rrule-temporal` (`recurrence-engine.ts`), and validate a
+  rule's parts yourself — the library ignores unknown parts and out-of-range values. A **value only
+  some viewers may see gets one decision service** (`EventOnlineAccess.accessFor`) that every surface
+  — page, `.ics`, feed, Google copy — asks; lists never carry it. A **third-party credential JEIGER
+  must reuse** is sealed through a closed identity port (`CREDENTIAL_VAULT`, one AAD per column),
+  never a plaintext column; its editable half is a config row (`integrations.oauth`) and its secret
+  an environment value, unavailable (not broken) without it. A **calendar outside JEIGER is
+  reconciled, not replayed**: compute what it should hold, diff against what was written
+  (`calendar_sync_items` + content hash), and let every trigger just enqueue "sync this person".
+  A module's **background workers that must not run in every process importing the module** go in a
+  sibling module imported by `api-worker` alone (`EventJobsModule`). A bearer token in a URL (the
+  `.ics` feed) is 256 bits, stored as SHA-256, rotated by issuing a new one, and travels as a
+  parameter already in `SENSITIVE_KEYS`.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

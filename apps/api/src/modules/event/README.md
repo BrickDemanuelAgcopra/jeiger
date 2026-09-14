@@ -14,7 +14,7 @@ hosts and speakers, participants, personal calendar lists, the product-card draf
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `events.controller.ts`                 | `POST /events`, `GET/PATCH/DELETE /events/:eventId`, `:id/publish`, `:id/cancel`, `:id/archive`, `:id/restore`, `:id/copy`, `POST /events/ai-generate` |
 | `event-participants.controller.ts`     | `GET/POST /events/:eventId/participants`, `DELETE …/:participantId`                                                                                    |
-| `me-events.controller.ts`              | `GET /me/events?list=attending\|hosting\|saved\|past`                                                                                                  |
+| `me-events.controller.ts`              | `GET /me/events?list=attending\|hosting\|saved\|past` (saved since P49)                                                                                |
 | `drafts/`                              | P23's `event_drafts` and `POST /events/drafts` (now with `venueBusinessId`, `matchId`), plus the module's `DataRightsRegistry` contributor             |
 | `lifecycle/event.service.ts`           | Every write to an event and its themes and hosts; the limits; the announcement                                                                         |
 | `access/event-access.service.ts`       | Who may see and who may change an event. Every refusal is a 404                                                                                        |
@@ -101,8 +101,39 @@ _attending_ and _past_ lists also include every event a contributor to `EventAtt
 names (the RSVP module's Yes and Maybe answers), matched as `e.id = ANY($5)` beside the
 participants; a process with no contributor (the indexer) lists participants only.
 
+## Recurrence, online events, saving and calendars (P49)
+
+`EVT-8`, `EVT-9`; ADR-057; PRD §12 q268–282.
+
+| Folder / file                                           | What it owns                                                                                                                     |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `recurrence/recurrence-engine.ts`                       | `normaliseRrule`, `expandOccurrences` — the RRULE in the event's IANA zone (`rrule-temporal`)                                    |
+| `recurrence/event-series.{service,store,controller}.ts` | `PUT/DELETE /events/:id/recurrence`, `GET/PATCH /events/:id/series`, `POST /events/:id/series/cancel`; materialising occurrences |
+| `recurrence/series-materialise.processor.ts`            | the `event-series` queue's worker (`api-worker` only)                                                                            |
+| `online/event-online-rules.ts`                          | what an online/hybrid bundle must be (whitelist, limits, link at publish)                                                        |
+| `online/event-online-access.service.ts`                 | **the one decision** on who sees the link, password and instructions                                                             |
+| `online/zoom/`                                          | `POST /events/:id/online/zoom`; the meeting follows the event (`ZoomMeetingListener`)                                            |
+| `saved/`                                                | `PUT/DELETE /events/:id/save`; `events.saved_event_updated` (`SavedEventChangeListener`)                                         |
+| `calendar/ics/ics-writer.ts`                            | the RFC 5545 writer                                                                                                              |
+| `calendar/calendar-entry.ts`                            | an event as an external calendar shows it, for its owner                                                                         |
+| `calendar/feed/`                                        | `GET /events/:id/calendar.ics`, `GET /calendar/feed.ics?t=`, `GET/POST/DELETE /me/calendar/feed`                                 |
+| `calendar/google/`                                      | Google Calendar push: reconciliation, triggers, the `calendar-sync` worker                                                       |
+| `integrations/`                                         | `/me/integrations` — Zoom and Google Calendar OAuth, tokens through `CREDENTIAL_VAULT`                                           |
+| `event-jobs.module.ts`                                  | both workers and their schedules, imported by `api-worker` alone                                                                 |
+| `calendar/event-calendar-data-rights.contributor.ts`    | erasure and export of all of the above                                                                                           |
+
+Rules this adds:
+
+- **An occurrence is an event.** Nothing downstream reads `event_series`; RSVPs, reminders, bookings, the
+  index and calendars see ordinary events. A new date copies the latest occurrence not edited on its own.
+- **Every surface that shows a meeting link asks `EventOnlineAccess.accessFor`.** Lists never carry it.
+- **A calendar outside JEIGER is written from `CalendarFeeds.eventsFor` + `calendarEntryFor`**, for the
+  calendar's owner, so the feed and Google Calendar hold the same events with the same links.
+- **Integration secrets are environment values**, the rest is `integrations.oauth`; a provider without its
+  secret is unavailable, not broken.
+
 ## Left to later prompts
 
-Recurrence, online-link hiding and saving an event (P49), photos, reviews and chat
-(P50), _Suggest a Date_ `matchId` (P69), AI generation (P84). The draft lifetime is still PRD §12
-q81; the open questions P43 raised are q223–q227.
+Photos, reviews and chat (P50), the UI for all of the above (P52, P55, P56), _Suggest a Date_ `matchId`
+(P69), AI generation (P84). The draft lifetime is still PRD §12 q81; the open questions P43 raised are
+q223–q227 (q226 resolved by P49).
