@@ -42,6 +42,7 @@ import { CONTENT_COPY } from './content-copy.js';
 import { EVENT_COPY } from './event-copy.js';
 import { GROUP_COPY } from './group-copy.js';
 import { INVITATION_COPY } from './invitation-copy.js';
+import { RSVP_COPY } from './rsvp-copy.js';
 import { VENUE_COPY } from './venue-copy.js';
 
 /**
@@ -65,6 +66,8 @@ const SEEDED_COPY = {
   ...VENUE_COPY,
   // P46 · the invitation, the counter-proposal and the decision.
   ...INVITATION_COPY,
+  // P48 · the RSVP confirmation, the reminder, and the update and cancellation notices.
+  ...RSVP_COPY,
 };
 
 /**

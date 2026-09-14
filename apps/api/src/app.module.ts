@@ -136,6 +136,7 @@ import { MonetizationModule } from './modules/monetization/monetization.module.j
 import { TrustModule } from './modules/trust/trust.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
+import { RsvpModule } from './modules/rsvp/rsvp.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
@@ -277,6 +278,13 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * and `api-worker` drains it.
      */
     CostShareModule.forRoot({ processors: false }),
+    /*
+     * P48 · `RSVP-1`. After `EventModule` (whose `EVENT_RSVPS` port and
+     * `EventAttendanceRegistry` it uses) and `ProfileModule` (`PROFILE_NAMES`,
+     * `PROFILE_ATTRIBUTES`, `ProfileStatRegistry`). `processors: false`: reminders
+     * are scheduled here and drained by `api-worker`.
+     */
+    RsvpModule.forRoot({ processors: false }),
     /*
      * P26 · `PAY-1`, `PLAN-3`, `MON-1`. Two modules, and the order is the
      * dependency: `MonetizationModule` provides `FEE_ENGINE`, which every

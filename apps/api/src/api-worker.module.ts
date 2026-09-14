@@ -74,6 +74,7 @@ import { MonetizationModule } from './modules/monetization/monetization.module.j
 import { TrustModule } from './modules/trust/trust.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
+import { RsvpModule } from './modules/rsvp/rsvp.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
@@ -233,6 +234,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * (`processors: true`) and a share of the `event.cancelled` consumer group.
      */
     CostShareModule.forRoot({ processors: true }),
+    /*
+     * P48 · `RSVP-1`. Both reasons this list exists: `rsvps` is personal data
+     * (`RsvpDataRightsContributor`), and this process drains the `reminder`
+     * queue (`processors: true`). Its `event.updated`/`event.cancelled`
+     * consumer shares the consumer group with `api-core`'s.
+     */
+    RsvpModule.forRoot({ processors: true }),
     /*
      * P26. Here for both reasons the rule in this file's header names: it holds
      * personal data (`billing_profiles`, `payment_methods`, the ledger's payer
