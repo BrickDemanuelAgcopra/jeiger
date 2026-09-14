@@ -253,11 +253,44 @@ export class EventStore {
     );
   }
 
+  /**
+   * P46: the participant an invitation token hash was issued to, **on this
+   * event**. Scoped to the event so a real token presented under another
+   * event's id finds nothing, exactly as a forged one does.
+   */
+  async findParticipantByTokenHash(
+    eventId: string,
+    tokenHash: string,
+    manager?: EntityManager,
+  ): Promise<EventParticipantRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(EventParticipantRow)
+        .findOne({ where: { eventId, inviteTokenHash: tokenHash } })) ?? undefined
+    );
+  }
+
+  /** P46: this account's participant row on this event, for the in-app form. */
+  async findParticipantByUser(
+    eventId: string,
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<EventParticipantRow | undefined> {
+    return (
+      (await this.manager(manager)
+        .getRepository(EventParticipantRow)
+        .findOne({ where: { eventId, userId } })) ?? undefined
+    );
+  }
+
   /** P45: a negotiation move on one participant. Scoped to the event, so a stray id changes nothing. */
   async updateParticipant(
     eventId: string,
     participantId: string,
-    patch: Pick<Partial<EventParticipantRow>, 'status' | 'sharePct' | 'respondedAt'>,
+    patch: Pick<
+      Partial<EventParticipantRow>,
+      'status' | 'sharePct' | 'respondedAt' | 'inviteTokenHash' | 'inviteTokenUsedAt'
+    >,
     manager: EntityManager,
   ): Promise<void> {
     await manager.getRepository(EventParticipantRow).update({ id: participantId, eventId }, patch);

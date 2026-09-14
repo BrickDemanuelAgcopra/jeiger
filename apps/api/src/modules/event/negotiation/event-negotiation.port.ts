@@ -11,6 +11,14 @@
  *
  * `EVENT_BOOKINGS` stays read-only and narrow; this is its sibling rather than
  * a widening of it, because a venue must never be able to move an event.
+ *
+ * **P46 adds the invitation half** (`CS-4`, `CS-5`, ADR-054). PDD §4 gives
+ * cost-share "invitation forms", so the same module that decides a move now
+ * mints the tokens and answers the forms — and still stores through here: a
+ * token *hash* and its spent-at go in by `applyNegotiation`, a hash comes back
+ * as a participant id by `participantByInviteToken`, and the contacts an
+ * invitation is sent to are opened from `CONTACT_VAULT` by this module and
+ * handed over for that one send. The plaintext token never reaches this module.
  */
 
 import type { EntityManager } from 'typeorm';
@@ -23,6 +31,10 @@ export interface NegotiationParticipant {
   readonly status: EventParticipantStatus;
   readonly sharePct: number | null;
   readonly respondedAt: Date | null;
+  /** Whether a link was issued (P46). The hash itself never leaves the event module. */
+  readonly hasInviteToken: boolean;
+  /** When the link was spent, or `null` (P46). */
+  readonly inviteTokenUsedAt: Date | null;
 }
 
 export interface NegotiationSnapshot {
@@ -50,6 +62,31 @@ export interface NegotiationParticipantPatch {
   readonly status?: EventParticipantStatus;
   readonly sharePct?: number | null;
   readonly respondedAt?: Date | null;
+  /** SHA-256 hex of a freshly minted invitation token (P46). */
+  readonly inviteTokenHash?: string | null;
+  readonly inviteTokenUsedAt?: Date | null;
+}
+
+/** The facts an invitation shows about its event (P46). */
+export interface InvitationFacts {
+  readonly title: string | null;
+  readonly description: string | null;
+  readonly startsAt: Date | null;
+  readonly durationMin: number | null;
+  readonly timezone: string | null;
+}
+
+/**
+ * Where one invitation goes (P46). Opened for the send it is asked for and never
+ * stored or logged by the caller: an address typed in by an organizer for
+ * somebody who may never have agreed to be on JEIGER.
+ */
+export interface InvitationContact {
+  readonly participantId: string;
+  readonly userId: string | null;
+  readonly name: string;
+  readonly email: string | null;
+  readonly phone: string | null;
 }
 
 export interface NegotiationPatch {
@@ -77,6 +114,17 @@ export interface EventNegotiationPort {
    * organizer holding `permission.event.edit` (`EventAccess.loadEditable`).
    */
   editableBy(userId: string, eventId: string): Promise<boolean>;
+  /** The participant on *this* event a token hash was issued to, or `undefined` (P46). */
+  participantByInviteToken(eventId: string, tokenHash: string): Promise<string | undefined>;
+  /** This account's participant on this event, or `undefined` (P46, the in-app form). */
+  participantOfUser(eventId: string, userId: string): Promise<string | undefined>;
+  /** Title, description and when (P46). `undefined` for an id that names no event. */
+  invitationFacts(eventId: string): Promise<InvitationFacts | undefined>;
+  /** These participants' contacts, opened (P46). Unknown ids are absent. */
+  invitationContacts(
+    eventId: string,
+    participantIds: readonly string[],
+  ): Promise<InvitationContact[]>;
 }
 
 export const EVENT_NEGOTIATION = Symbol.for('jeiger:event:negotiation');

@@ -19,10 +19,12 @@
  *    refuse the same address or number twice on one event — a 409, because the
  *    organizer already has that person.
  *
- * ## Inviting is P46's
+ * ## Inviting happens at send
  *
- * A participant row here is `Invited` and nothing has been sent. Tokens, the
- * form, the email and SMS are P46; this is the list they will be sent to.
+ * A participant row here is `Invited` and nothing has been sent. The link, the
+ * form, the email and the SMS are cost-share's, at `POST
+ * /events/:eventId/participants/send` (P46, ADR-054); this is the list they are
+ * sent to.
  *
  * ## The contact is never audited
  *

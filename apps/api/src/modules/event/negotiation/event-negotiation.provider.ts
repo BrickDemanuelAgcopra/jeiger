@@ -3,15 +3,18 @@
  * module that owns the rows is not the module that decides what goes in them.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
+import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventRejectedError } from '../event-errors.js';
 import { EventStore } from '../event.store.js';
 import type {
   EventNegotiationPort,
+  InvitationContact,
+  InvitationFacts,
   NegotiationPatch,
   NegotiationSnapshot,
 } from './event-negotiation.port.js';
@@ -21,6 +24,7 @@ export class EventNegotiationProvider implements EventNegotiationPort {
   constructor(
     private readonly store: EventStore,
     private readonly access: EventAccess,
+    @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
   ) {}
 
   async snapshot(
@@ -79,6 +83,49 @@ export class EventNegotiationProvider implements EventNegotiationPort {
     }
   }
 
+  async participantByInviteToken(eventId: string, tokenHash: string): Promise<string | undefined> {
+    return (await this.store.findParticipantByTokenHash(eventId, tokenHash))?.id;
+  }
+
+  async participantOfUser(eventId: string, userId: string): Promise<string | undefined> {
+    return (await this.store.findParticipantByUser(eventId, userId))?.id;
+  }
+
+  async invitationFacts(eventId: string): Promise<InvitationFacts | undefined> {
+    const row = await this.store.findById(eventId);
+    if (row === undefined) return undefined;
+    return {
+      title: row.title,
+      description: row.description,
+      startsAt: row.startsAt,
+      durationMin: row.durationMin,
+      timezone: row.timezone,
+    };
+  }
+
+  async invitationContacts(
+    eventId: string,
+    participantIds: readonly string[],
+  ): Promise<InvitationContact[]> {
+    const wanted = new Set(participantIds);
+    const rows = await this.store.participantsFor(eventId);
+    return rows
+      .filter((row) => wanted.has(row.id))
+      .map((row) => ({
+        participantId: row.id,
+        userId: row.userId,
+        name: row.name,
+        email:
+          row.emailEncrypted === null
+            ? null
+            : this.vault.open('event_participants.email', row.emailEncrypted),
+        phone:
+          row.phoneEncrypted === null
+            ? null
+            : this.vault.open('event_participants.phone', row.phoneEncrypted),
+      }));
+  }
+
   private async build(row: EventRow, manager?: EntityManager): Promise<NegotiationSnapshot> {
     const [participants, themeProductIds] = await Promise.all([
       this.store.participantsFor(row.id, manager),
@@ -105,6 +152,8 @@ export class EventNegotiationProvider implements EventNegotiationPort {
         status: participant.status,
         sharePct: participant.sharePct,
         respondedAt: participant.respondedAt,
+        hasInviteToken: participant.inviteTokenHash !== null,
+        inviteTokenUsedAt: participant.inviteTokenUsedAt,
       })),
       themeProductIds,
     };

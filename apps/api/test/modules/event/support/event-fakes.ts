@@ -201,6 +201,7 @@ export class FakeEventStore {
       sharePct: null,
       status: 'Invited',
       inviteTokenHash: null,
+      inviteTokenUsedAt: null,
       respondedAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -211,6 +212,22 @@ export class FakeEventStore {
 
   async findParticipant(id: string): Promise<EventParticipantRow | undefined> {
     return [...this.participantRows.values()].flat().find((row) => row.id === id);
+  }
+
+  async findParticipantByTokenHash(
+    eventId: string,
+    tokenHash: string,
+  ): Promise<EventParticipantRow | undefined> {
+    return (this.participantRows.get(eventId) ?? []).find(
+      (row) => row.inviteTokenHash === tokenHash,
+    );
+  }
+
+  async findParticipantByUser(
+    eventId: string,
+    userId: string,
+  ): Promise<EventParticipantRow | undefined> {
+    return (this.participantRows.get(eventId) ?? []).find((row) => row.userId === userId);
   }
 
   async updateParticipant(

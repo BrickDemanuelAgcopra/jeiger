@@ -77,9 +77,16 @@ Injected ports only, never another module's tables: `GROUP_EVENTS` (group), `CON
 - The module is imported by `app.module.ts`, `api-worker.module.ts` (erasure) and
   `indexer.module.ts` (the search contributor).
 
+## Invitations (P46)
+
+Cost-share mints and answers the invitations (ADR-054); this module stores what it is handed
+through `EVENT_NEGOTIATION`: `invite_token_hash` (SHA-256 only) and `invite_token_used_at`,
+lookups by hash **on one event** and by account, the invitation facts, and each participant's
+contact **opened from `CONTACT_VAULT` for that one send**. The snapshot says `hasInviteToken`,
+never the hash.
+
 ## Left to later prompts
 
-Invitation tokens and forms (P46),
 RSVPs (P48), recurrence, online-link hiding and saving an event (P49), photos, reviews and chat
 (P50), _Suggest a Date_ `matchId` (P69), AI generation (P84). The draft lifetime is still PRD §12
 q81; the open questions P43 raised are q223–q227.

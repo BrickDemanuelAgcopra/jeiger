@@ -70,9 +70,13 @@ export class EventParticipantRow {
   @Column({ type: 'text', default: 'Invited' })
   status!: EventParticipantStatus;
 
-  /** P46's. SHA-256 of the single-use link. */
+  /** P46's. SHA-256 hex of the single-use link's token; the token itself is never stored. */
   @Column({ name: 'invite_token_hash', type: 'text', nullable: true })
   inviteTokenHash!: string | null;
+
+  /** P46's. When the link was spent — by the first answer, through the link or in-app. */
+  @Column({ name: 'invite_token_used_at', type: 'timestamptz', nullable: true })
+  inviteTokenUsedAt!: Date | null;
 
   @Column({ name: 'responded_at', type: 'timestamptz', nullable: true })
   respondedAt!: Date | null;

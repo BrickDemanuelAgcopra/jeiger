@@ -70,7 +70,7 @@ export class EventParticipantsController {
     description:
       'Capped by `event.max_participants` and by `event.participant_invites_per_day` per organizer ' +
       '(429 when exceeded). The same address, number or account twice on one event is a 409. ' +
-      'Nothing is sent: invitations are P46.',
+      'Nothing is sent here: invitations go out at `POST /events/:eventId/participants/send`.',
   })
   @ApiCreatedResponse({ type: ParticipantResponse })
   async add(
