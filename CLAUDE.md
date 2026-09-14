@@ -264,6 +264,17 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   processor. A counter more than one module produces (`jeiger.event.funnel`) lives with its
   recorder in `modules/analytics` (`EventFunnelRecorder`): one closed-label step per call, written
   with its `analytics_events` row after commit.
+- **RSVPs and aggregates about people (`modules/rsvp`, TASK-048).** A list another module must
+  _extend_ without being read (the calendar's attending list) is a **registry in the owning module**
+  (`EventAttendanceRegistry`: `register({name, eventIdsFor})`), not a port the owner injects — a
+  registry keeps a composition root that lacks the contributor (the indexer) resolvable, and a
+  contributor that throws is left out. A plan **limit that bounds a setting** rather than a count
+  (`attendees.max` → capacity) is read off the guard with `@Entitlement()` on the route that sets
+  it. A figure **about people** (insights) comes from a port that answers **public answers only**
+  (`PROFILE_ATTRIBUTES`), goes through `aggregateCounts` with a config cohort
+  (`rsvp.insights_min_cohort`: rows under k summed into `suppressed`, the whole distribution
+  `null` below k), and leaves the viewer out. A shared queue's worker **fails** a job name it does
+  not know rather than completing it.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

@@ -155,6 +155,13 @@ config(key, value_json, scope, updated_by, updated_at)
 admin_audit(id, actor_id, action, entity_type, entity_id, before_json, after_json, at)
 ```
 
+*P48 · `RSVP-1` wrote `rsvps` (named in §5.1, no columns here) as `rsvps(id, event_id, group_id, user_id,
+status going|maybe|not_going|removed, guests, answers_json, responded_at, first_going_at, added_by,
+removed_by)` — one row per person per event — beside `event_rsvp_settings(event_id, capacity, opens_at,
+closes_at, max_guests, questions_json, updated_by)`. Capacity is a sum across rows held under a
+transaction-scoped advisory lock on the event; its rules are the `rsvp.*` config keys and the
+`attendees.max`, `attendee_list.full` and `registration.forms` feature keys. ADR-056; PRD §12 q258–267.*
+
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
 - `Event *..1 Business (venue)` — optional; required when a venue booking is requested.
