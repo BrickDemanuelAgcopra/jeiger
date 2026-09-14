@@ -148,14 +148,19 @@ it does what it is for.** When adding a check here, prefer the form that can fai
 
 ## What is deliberately empty
 
-Two dashboards ship as placeholders, and their placeholder panels name the prompt
-that fills them:
+One dashboard still ships as a placeholder, and its placeholder panel names the
+prompt that fills it:
 
 - **Game** — `apps/game/src/main.ts` is an idling placeholder until P59. The one
   live panel is the `game-forfeit` queue, which is the authoritative half of the
   game (PDD §9.2: "the room is a view, not truth").
-- **Event funnel** — PDD §8's state machines do not exist yet. P43 and P47 build
-  them, and P47's acceptance criterion is literally "funnel dashboard live".
+
+**Event funnel** was the second placeholder until P47, which records every step of
+PDD §8's machines as `jeiger.event.funnel{step, event_type}` (`EventFunnelRecorder`)
+and replaced the text panel with the funnel, PRD §9's two negotiation ratios, the
+counter-proposal rounds and the `costshare` queue. Its panels are empty on a cluster
+where no event has been sent, which is not the same as broken — `02-verify.sh`
+counts the series.
 
 The Commerce dashboard is half-empty for the same reason: settlement lag and payout
 status are P77's. Each placeholder says what instrument to add and where its name

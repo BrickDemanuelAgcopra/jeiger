@@ -433,10 +433,13 @@ the guards and so cannot be the SLO's denominator. Every metric name lives in
 either direction — because a Grafana panel names a metric as text, and an empty graph
 during an incident reads as "the system is quiet".
 
-**Two dashboards ship as placeholders and say so on the panel.** Game's signals need
-the Colyseus server (P59); Event funnel's need PDD §8's state machines (P43, P47).
-Commerce's settlement lag and payout status need P77. The one live Game panel is the
-`game-forfeit` queue, which is the authoritative half of §9.2's design.
+**One dashboard ships as a placeholder and says so on the panel.** Game's signals need
+the Colyseus server (P59); the one live Game panel is the `game-forfeit` queue, which is
+the authoritative half of §9.2's design. Commerce's settlement lag and payout status
+need P77. **Event funnel is live since P47**: every step of §8's machines is one
+increment of `jeiger.event.funnel{step, event_type}` and one `analytics_events` row
+(`event_funnel.<step>`), recorded by `EventFunnelRecorder`, and the dashboard carries
+PRD §9's sent → confirmed and counter-proposals-resolved-without-expiry ratios (ADR-055 §7).
 
 The alert row is four families across `infra/observability/alerts/`: the 99.9% SLO as
 a **multi-window multi-burn-rate ladder** (14.4× and 6× page, 3× and 1× ticket, each

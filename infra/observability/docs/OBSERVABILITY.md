@@ -163,6 +163,12 @@ in `Sent`") cannot answer "what fraction of sent events reach confirmed", becaus
 it does not know where a row came from. One counter with `from` and `to` gives the
 funnel, the retry count and the expiry rate.
 
+P47 applied this as a counter per funnel **step** (`jeiger.event.funnel{step,
+event_type}`) rather than per raw `from → to` pair: PDD §17 names steps, a
+participant's transition and an event's are different subjects, and the step list
+(`EVENT_FUNNEL_STEPS` in `@jeiger/contracts`) is closed. The full transition history
+is still one query away in `event_state_transitions`.
+
 ---
 
 ## Editing a dashboard
@@ -230,8 +236,9 @@ and `JeigerCassandraMetricsAbsent` are that pattern.
 
 In this order, because each step rules out the ones below it.
 
-1. **Is it _supposed_ to be empty?** Game and Event funnel are placeholders; the
-   panel descriptions say which prompt fills them.
+1. **Is it _supposed_ to be empty?** Game is a placeholder, and its panel
+   description says which prompt fills it. Event funnel is empty until an event
+   is sent in the selected range.
 2. **Is the series there at all?** Prometheus → the metric name. If it is missing,
    the problem is upstream of Grafana.
 3. **Is the bridge being scraped?** Prometheus → Status → Targets →

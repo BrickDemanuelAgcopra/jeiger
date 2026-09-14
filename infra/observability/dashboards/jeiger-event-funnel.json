@@ -1,15 +1,18 @@
 {
   "uid": "jeiger-event-funnel",
   "title": "JEIGER / Event funnel",
-  "description": "PDD §17 Event funnel row: created → sent → accepted → confirmed, counter-proposal rounds, expiry rate. None of it exists yet — `modules/event` holds one slice (event_drafts) and `modules/costshare` is not open — so this dashboard ships with the one thing that IS live, the drafts a product card produces, and a note naming the prompts that fill in the rest. PRD §9 measures this platform's success on these numbers, which is why the dashboard exists before the data does.",
-  "tags": ["jeiger", "pdd-17", "events", "placeholder"],
+  "description": "PDD §17 Event funnel row: created → sent → accepted → confirmed, counter-proposal rounds, expiry rate — from `jeiger.event.funnel{step, event_type}`, which P47 records at every step of PDD §8's machines (`EventFunnelRecorder`). PRD §9's two negotiation targets are the stat panels: sent → confirmed ≥ 45%, counter-proposals resolved without expiry ≥ 60%.",
+  "tags": ["jeiger", "pdd-17", "events"],
   "timezone": "utc",
   "schemaVersion": 41,
-  "version": 1,
+  "version": 2,
   "id": null,
   "editable": true,
   "refresh": "5m",
-  "time": { "from": "now-7d", "to": "now" },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
   "templating": {
     "list": [
       {
@@ -20,7 +23,24 @@
         "multi": true,
         "includeAll": true,
         "allValue": "prod|staging",
-        "current": { "text": "All", "value": "$__all" },
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "event_type",
+        "type": "custom",
+        "label": "Event kind",
+        "query": "meetup,date",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "meetup|date",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
         "options": []
       }
     ]
@@ -28,17 +48,499 @@
   "panels": [
     {
       "type": "row",
-      "title": "Live today",
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "title": "Funnel — created → sent → accepted → confirmed (PDD §17, PRD §9)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "bargauge",
+      "title": "Funnel steps in the selected range",
+      "description": "PDD §17's funnel as the counter `jeiger.event.funnel` records it (P47). `created` is an event of a kind that negotiates a cost (meetup or date), `sent` a negotiation sent, `accepted` a participant's acceptance (an event has several, so this bar can exceed `sent`), `confirmed` an event that reached Confirmed — by every participant accepting, or by an organizer approving the last counter-proposal. The same steps are rows in `analytics_events` (`event_funnel.<step>`) for P89's long-range reports.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_event_funnel_total{step=~\"created|sent|accepted|confirmed\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range]))",
+          "instant": true,
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "no events in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Sent → confirmed",
+      "description": "PRD §9: \"Event funnel: sent → confirmed ≥ 45%\". Events confirmed over negotiations sent in the selected range. It is a flow ratio, not a cohort: an event sent last week and confirmed today counts in today's numerator, so read it over a range longer than `event.invite_expiry_hours`.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_event_funnel_total{step=\"confirmed\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_event_funnel_total{step=\"sent\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])), 1)",
+          "instant": true,
+          "legendFormat": "ratio"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "no events in this window",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.3
+              },
+              {
+                "color": "green",
+                "value": 0.45
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Expiry rate",
+      "description": "PDD §17 \"expiry rate\": negotiations that reached Expired over negotiations sent. An invitation expires `event.invite_expiry_hours` after the last window a negotiation step opened (a counter-proposal or a re-invitation extends it, ADR-055 §5). Rising expiry with steady sends means invitees are not answering — check the Notifications dashboard before the product.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_event_funnel_total{step=\"expired\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_event_funnel_total{step=\"sent\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])), 1)",
+          "instant": true,
+          "legendFormat": "ratio"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "no events in this window",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.25
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Funnel steps per hour",
+      "description": "The four funnel steps as hourly increases, so a step that stops — sends continue and confirmations fall to zero — shows as a gap on one line rather than a drift in a ratio.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_event_funnel_total{step=~\"created|sent|accepted|confirmed\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[1h]))",
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Counter-proposal rounds (CS-6)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Counter-proposals and their outcomes per hour",
+      "description": "CS-6's loop: `counter_proposed` when a participant counter-proposes, `counter_approved` / `counter_rejected` when the organizer decides, `round_expired` when the organizer's `event.invite_expiry_hours` window passed without a decision (the participant is then Rejected, PRD §12 q251). A rejection with rounds left re-invites the participant, so one person can appear here up to `event.counter_proposal_max_rounds` times.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_event_funnel_total{step=~\"counter_proposed|counter_approved|counter_rejected|round_expired\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[1h]))",
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 30,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Counter-proposals resolved without expiry",
+      "description": "PRD §9: \"Counter-proposal acceptance rate ≥ 60% of counter-proposals resolved without expiry\". Rounds the organizer decided (approved or rejected) over every round that ended — decided or lapsed — in the selected range.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 18
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(increase(jeiger_event_funnel_total{step=\"counter_approved\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])) + sum(increase(jeiger_event_funnel_total{step=\"counter_rejected\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])))\n/\nclamp_min(sum(increase(jeiger_event_funnel_total{step=\"counter_approved\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])) + sum(increase(jeiger_event_funnel_total{step=\"counter_rejected\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])) + sum(increase(jeiger_event_funnel_total{step=\"round_expired\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])), 1)",
+          "instant": true,
+          "legendFormat": "ratio"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "no counter-proposals in this window",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.4
+              },
+              {
+                "color": "green",
+                "value": 0.6
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Counter-proposals approved",
+      "description": "Approved rounds over decided rounds. Not a PRD target — a low value next to a healthy resolution rate means organizers are answering but declining, which is where the re-invitation loop does its work.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 18
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_event_funnel_total{step=\"counter_approved\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_event_funnel_total{step=\"counter_approved\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])) + sum(increase(jeiger_event_funnel_total{step=\"counter_rejected\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[$__range])), 1)",
+          "instant": true,
+          "legendFormat": "ratio"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "no decisions in this window",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Endings and the expiry jobs",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Negotiations ending, per hour",
+      "description": "`confirmed`, `cancelled` (everyone rejected, the last round lapsed, or the organizer cancelled) and `expired`. The three are the only ways a negotiation ends; a week in which sends are steady and none of these move is a negotiation machine that has stopped deciding.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 27
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_event_funnel_total{step=~\"confirmed|cancelled|expired\",k8s_namespace_name=~\"$env\",event_type=~\"$event_type\"}[1h]))",
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 30,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "costshare queue — scheduled expiries",
+      "description": "The `costshare` queue holds both delayed jobs P47 relies on: `invite-expiry` (the event) and `round-expiry` (an undecided counter-proposal). `scheduled` should rise with sends and counter-proposals; `oldest overdue` above zero means `api-worker` is not draining it, and the expiry rate above will then read low for the wrong reason.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 27
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(jeiger_queue_delayed{queue=\"costshare\"})",
+          "legendFormat": "scheduled"
+        },
+        {
+          "refId": "B",
+          "expr": "max(jeiger_queue_waiting{queue=\"costshare\"})",
+          "legendFormat": "due, waiting"
+        },
+        {
+          "refId": "C",
+          "expr": "max(jeiger_queue_oldest_waiting_age_seconds{queue=\"costshare\"})",
+          "legendFormat": "oldest overdue (s)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Traffic",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
       "collapsed": false,
       "panels": []
     },
     {
       "type": "timeseries",
       "title": "Event module request rate, by status class",
-      "description": "The `event` module's slice of the per-module counter. Today that is `/events/drafts` — PDD §7 step 5's pre-fill, which is an event-domain row rather than a feed one. It is the first step of the funnel, and it is the only step that has an endpoint.\n\nPRD §9's first success metric is \"events created from product cards / all events ≥ 30%\", and this panel is where the numerator's *traffic* becomes visible even before the funnel itself does.",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "The `event` module's slice of the per-module counter: creating, editing and publishing events. Cost-share routes (`/events/:id/cost-share`, `/participants/send`, `/proposals/:roundId/*`, `/responses`) are the `costshare` module's line on the API dashboard. PRD §9's \"events created from product cards / all events ≥ 30%\" starts here.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 36
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
           "refId": "A",
@@ -48,25 +550,38 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
-          "custom": { "fillOpacity": 40, "stacking": { "mode": "normal" }, "lineWidth": 0 },
-          "noValue": "no traffic to the event module in this window"
-        },
-        "overrides": [
-          {
-            "matcher": { "id": "byName", "options": "5xx" },
-            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 30,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
           }
-        ]
+        },
+        "overrides": []
       },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
     },
     {
       "type": "timeseries",
       "title": "Reminder queue",
-      "description": "`reminder` carries event, RSVP and RPS-cycle reminders (NOT-2, RPS-4). It is the funnel's other live edge: a participant who is never reminded is a participant who never responds, so an invitation funnel that stalls at `sent` and a reminder queue that is not draining are the same incident.",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`reminder` carries event, RSVP and RPS-cycle reminders (NOT-2, RPS-4). An invitation funnel that stalls at `sent` and a reminder queue that is not draining are the same incident.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 36
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
           "refId": "A",
@@ -85,26 +600,20 @@
         }
       ],
       "fieldConfig": {
-        "defaults": { "unit": "short", "custom": { "fillOpacity": 10, "lineWidth": 2 } },
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
         "overrides": []
       },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
-    },
-    {
-      "type": "row",
-      "title": "Filled by P43 through P47",
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "type": "text",
-      "title": "created → sent → accepted → confirmed, rounds, expiry",
-      "description": "A deliberate placeholder.",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 10 },
       "options": {
-        "mode": "markdown",
-        "content": "### Not yet instrumented, and deliberately empty\n\nPDD §8 defines the state machines this funnel counts and **neither is implemented**. `modules/event` currently holds one table, `event_drafts`; `modules/costshare` has no code at all.\n\n| PDD §17 signal | PDD §8 source | Arrives with |\n|---|---|---|\n| created → sent → accepted → confirmed | §8.1 event state | **P43 · TASK-043** (`EVT-1/2/3/5/6`) and **P46 · TASK-046** (`CS-4`, `CS-5`) |\n| Counter-proposal rounds | §8.2 participant state | **P47 · TASK-047** (`CS-6`) — whose acceptance criterion is literally \"funnel dashboard live\" |\n| Expiry rate | §8.2, `event.counter_proposal_max_rounds` | **P47** |\n\nPRD §9 makes these the platform's success metrics — \"event funnel: sent → confirmed ≥ 45%\", \"counter-proposal acceptance ≥ 60% resolved without expiry\" — so this is a product dashboard as much as an operational one.\n\n#### What P40 left ready\n\n**A state machine wants a counter per TRANSITION, not a gauge per state.** A gauge (\"how many events are in `Sent`\") cannot answer \"what fraction of sent events reach confirmed\", because it does not know where a row came from. `jeiger.event.transitions{from,to}` — with both endpoints bounded by PDD §8.1's state list — gives the funnel, the rounds and the expiry rate from one instrument. Put its name in `apps/api/src/telemetry/metrics.constants.ts`.\n\n**`jeiger.event_id` is already searchable in Tempo.** `setTraceEventId` exists in `apps/api/src/telemetry/span-attributes.ts` and nothing calls it yet; `{ .jeiger.event_id = \"…\" }` works today and returns nothing. The first prompt to create an `events` row should call it, because PDD §17's \"end-to-end debugging of invitation → game → settlement\" is exactly a search across five processes for one event id.\n\n**The Cassandra side is separate.** `analytics_events` (P21) is where a funnel is *reported* over months; Prometheus is where it is *watched* over hours. P89 builds the first, and these panels are the second — they are not the same dashboard and should not be merged."
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
       }
     }
   ]
