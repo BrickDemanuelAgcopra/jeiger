@@ -239,6 +239,19 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   a rule does not take are **refused as structured field errors** (`{field, code, message, party}`),
   not ignored. A delayed job that moves state carries the value it was scheduled for and **re-checks it
   under the lock** before acting.
+- **Invitation links (`modules/costshare/invitations`, TASK-046).** A mailed single-use credential is
+  **minted inside the transaction that makes it meaningful** (`mintInvitationToken`: `randomBytes(32)`
+  base64url, only `sha256` stored), handed to the sender **after commit**, and never put on a domain
+  event, a log line or an inbox row — push/inbox deep-link to the session-authenticated route
+  instead. Look it up **scoped to its parent** (a real token under another id is a forged token) and
+  answer forged/foreign **404**, spent **409** (`invitation_used`), expired **410**
+  (`invitation_expired`) — in that order, and **again under the parent's row lock**, where the
+  spent marker is written. A URL a template emits raw (`{{{inviteUrl}}}`, because Handlebars escapes
+  `=` for SMS) is built only from validated parts (`buildInviteUrl`). A secret in a query string
+  goes into `SENSITIVE_KEYS`, which feeds both pino and OTel's `redactedQueryParamsServer`. A
+  public token route is `@Public()` + `InvitationThrottle()` + `@RequiresIdempotencyKey()` on the
+  answer, waived `signed-callback` in the `@Requires` sweep. Copy for a template whose rows may
+  already exist as placeholders is filled with `fillTemplatePlaceholders` (untouched rows only).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
