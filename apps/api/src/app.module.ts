@@ -134,6 +134,7 @@ import { AiModule } from './modules/ai/ai.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
+import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
@@ -268,6 +269,14 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * `event.confirmed` consumer PDD §8.5 hangs the venue request on.
      */
     RestaurantModule,
+    /*
+     * P45 · `CS-1`..`CS-3`, `CS-7`, `EVT-7`. After `EventModule` (whose
+     * `EVENT_NEGOTIATION` port it injects) and `RestaurantModule` (whose
+     * `event.sent` / `event.confirmed` consumers it is the first to feed).
+     * `processors: false`: `api-core` schedules the invitation expiry at send
+     * and `api-worker` drains it.
+     */
+    CostShareModule.forRoot({ processors: false }),
     /*
      * P26 · `PAY-1`, `PLAN-3`, `MON-1`. Two modules, and the order is the
      * dependency: `MonetizationModule` provides `FEE_ENGINE`, which every

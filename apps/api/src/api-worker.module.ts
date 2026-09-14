@@ -72,6 +72,7 @@ import { AiModule } from './modules/ai/ai.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
+import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
@@ -225,6 +226,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `GroupEnforcementListener` does.
      */
     RestaurantModule,
+    /*
+     * P45. Not for erasure — `modules/costshare` holds no personal data and
+     * contributes nothing to `DataRightsRegistry` — but for the two things only
+     * this process runs: the `costshare` queue's invitation-expiry processor
+     * (`processors: true`) and a share of the `event.cancelled` consumer group.
+     */
+    CostShareModule.forRoot({ processors: true }),
     /*
      * P26. Here for both reasons the rule in this file's header names: it holds
      * personal data (`billing_profiles`, `payment_methods`, the ledger's payer

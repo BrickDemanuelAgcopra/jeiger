@@ -1,0 +1,171 @@
+/**
+ * `/api/v1/events/:eventId/cost-share` and `/send` — the cost-share form as HTTP
+ * (`EVT-7`, `CS-1`, `CS-2`, `CS-3`, `CS-7`).
+ *
+ * | route | gate |
+ * |---|---|
+ * | `GET  …/cost-share` | none — the organizer, or somebody on the event; 404 otherwise |
+ * | `GET  …/cost-share/schemes` | none — the organizer; the list is already filtered by `can()` |
+ * | `PUT  …/cost-share` | `@Requires({ anyOf, select })`: `rps.challenge` for the RPS Challenge, else `event.create.<eventType>` |
+ * | `POST …/send` | `@Requires({ anyOf, select })`: `event.create.<eventType>` |
+ *
+ * **Why the body restates the kind.** A selector reads the body and params and
+ * nothing else (`SelectableRequest`), and the capability a cost share exercises
+ * is the kind's: offering a Date Event's split is part of creating a Date Event.
+ * The service refuses a body whose `eventType` is not the event's — the
+ * `POST /events/:id/copy` arrangement — so naming the wrong kind buys nothing.
+ * The RPS Challenge gates on its own key, because CS-2's challenge is sold
+ * separately (`rps.challenge`) and chosen here; `SchemeCatalogService` also
+ * filters the catalogue on it, so the form never offers what the route refuses.
+ *
+ * The **participant's answer** has no route yet: P46's invitation form and
+ * in-app form call `NegotiationService.respond`. The **organizer's cancel** is
+ * `POST /events/:eventId/cancel`, whose `event.cancelled` this module consumes.
+ */
+
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put, Req } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { FeatureKey } from '@jeiger/contracts';
+
+import {
+  buildEntitlementContext,
+  type EntitlementRequest,
+} from '../entitlement/can/entitlement-context.js';
+import { Requires } from '../entitlement/can/requires.decorator.js';
+import type { SelectableRequest } from '../entitlement/can/requires.guard.js';
+import { CurrentUser, type RequestWithPrincipal } from '../identity/current-user.decorator.js';
+import type { Principal } from '../identity/identity.types.js';
+import { translateCostShareError } from './costshare-errors.js';
+import {
+  CostShareEventParamDto,
+  CostShareSchemeOptionListResponse,
+  CostShareSendDto,
+  CostShareViewResponse,
+  CostShareWriteDto,
+} from './dto/cost-share.dto.js';
+import { NegotiationService, type NegotiationActor } from './negotiation/negotiation.service.js';
+
+type ActorRequest = RequestWithPrincipal & EntitlementRequest;
+
+function kindKey(body: unknown): FeatureKey {
+  return (body as { eventType?: unknown } | undefined)?.eventType === 'date'
+    ? 'event.create.date'
+    : // An unknown kind is a 400 from the DTO; the guard still needs a catalogued key.
+      'event.create.meetup';
+}
+
+/** `rps.challenge` for the RPS Challenge, otherwise the kind's own key. */
+export const COST_SHARE_TERMS_GATE = {
+  anyOf: ['rps.challenge', 'event.create.meetup', 'event.create.date'],
+  select: (request: SelectableRequest): FeatureKey =>
+    (request.body as { scheme?: unknown } | undefined)?.scheme === 'RPS_CHALLENGE'
+      ? 'rps.challenge'
+      : kindKey(request.body),
+} as const satisfies { anyOf: readonly FeatureKey[]; select: (r: SelectableRequest) => FeatureKey };
+
+export const COST_SHARE_SEND_GATE = {
+  anyOf: ['event.create.meetup', 'event.create.date'],
+  select: (request: SelectableRequest): FeatureKey => kindKey(request.body),
+} as const satisfies { anyOf: readonly FeatureKey[]; select: (r: SelectableRequest) => FeatureKey };
+
+@ApiTags('cost-share')
+@ApiBearerAuth()
+@Controller({ path: 'events/:eventId', version: '1' })
+export class CostShareController {
+  constructor(private readonly negotiation: NegotiationService) {}
+
+  @Get('cost-share')
+  @ApiOperation({
+    summary: 'The apportionment table (CS-3).',
+    description:
+      'Scheme, estimate (computed, override, effective, lines) and one row per person. In Draft ' +
+      'the shares and estimate are live and `errors` says what would stop a send.',
+  })
+  @ApiOkResponse({ type: CostShareViewResponse })
+  @ApiNotFoundResponse({ description: 'No such event, not one with a cost share, or not yours.' })
+  async view(
+    @CurrentUser() principal: Principal,
+    @Param() params: CostShareEventParamDto,
+  ): Promise<CostShareViewResponse> {
+    return translateCostShareError(async () => this.negotiation.view(principal.id, params.eventId));
+  }
+
+  @Get('cost-share/schemes')
+  @ApiOperation({ summary: 'The schemes this organizer may choose for this event (CS-1, CS-2).' })
+  @ApiOkResponse({ type: CostShareSchemeOptionListResponse })
+  async schemes(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: CostShareEventParamDto,
+  ): Promise<CostShareSchemeOptionListResponse> {
+    return translateCostShareError(async () => ({
+      items: await this.negotiation.offered(actorOf(principal, request), params.eventId),
+    }));
+  }
+
+  @Put('cost-share')
+  @Requires(COST_SHARE_TERMS_GATE)
+  @ApiOperation({
+    summary: 'Choose the scheme, custom percentages and cost override (EVT-7).',
+    description:
+      'Draft only. Percentages are accepted only under CUSTOM and must be in `costshare.pct_steps` ' +
+      'and total 100. The RPS Challenge takes no percentage and no override, and is for two people.',
+  })
+  @ApiOkResponse({ type: CostShareViewResponse })
+  @ApiBadRequestResponse({ description: '`errors`: structured field errors, one per wrong row.' })
+  @ApiConflictResponse({ description: 'The invitations have already been sent.' })
+  async setTerms(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: CostShareEventParamDto,
+    @Body() body: CostShareWriteDto,
+  ): Promise<CostShareViewResponse> {
+    return translateCostShareError(async () =>
+      this.negotiation.setTerms(actorOf(principal, request), params.eventId, {
+        eventType: body.eventType,
+        scheme: body.scheme,
+        ...(body.shares === undefined ? {} : { shares: body.shares }),
+        ...(body.estimatedCostOverrideMinor === undefined
+          ? {}
+          : { estimatedCostOverrideMinor: body.estimatedCostOverrideMinor }),
+      }),
+    );
+  }
+
+  @Post('send')
+  @HttpCode(HttpStatus.OK)
+  @Requires(COST_SHARE_SEND_GATE)
+  @ApiOperation({
+    summary: 'Send the invitations: Draft → Sent (CS-7).',
+    description:
+      'Needs a published event and terms that still add up. Sets `invite_expires_at` from ' +
+      '`event.invite_expiry_hours` and snapshots `event.counter_proposal_max_rounds`.',
+  })
+  @ApiOkResponse({ type: CostShareViewResponse })
+  @ApiBadRequestResponse({ description: '`errors`: what would have to change first.' })
+  @ApiConflictResponse({ description: 'Not a Draft, or not yet published.' })
+  async send(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: CostShareEventParamDto,
+    @Body() body: CostShareSendDto,
+  ): Promise<CostShareViewResponse> {
+    return translateCostShareError(async () =>
+      this.negotiation.send(actorOf(principal, request), params.eventId, {
+        eventType: body.eventType,
+      }),
+    );
+  }
+}
+
+function actorOf(principal: Principal, request: ActorRequest): NegotiationActor {
+  return { userId: principal.id, entitlement: buildEntitlementContext(request) };
+}

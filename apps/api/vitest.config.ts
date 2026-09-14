@@ -170,7 +170,6 @@ export default defineConfig({
          */
         'src/modules/ads/**',
         'src/modules/cms/**',
-        'src/modules/costshare/**',
         'src/modules/dating/**',
         'src/modules/game/**',
         'src/modules/rsvp/**',

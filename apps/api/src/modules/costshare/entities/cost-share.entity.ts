@@ -1,0 +1,131 @@
+/**
+ * `cost_share_schemes`, `event_cost_shares` and `event_state_transitions`
+ * (`CS-1`, `CS-2`, `CS-3`, `CS-7`; PDD §5.2). The invariants are the
+ * migration's; see `CreateCostShareTables`.
+ */
+
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import type {
+  CostShareEventType,
+  CostShareInput,
+  CostShareScheme,
+  EstimateLine,
+  TransitionActorKind,
+} from '@jeiger/contracts';
+
+@Entity({ name: 'cost_share_schemes' })
+export class CostShareSchemeRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'event_type', type: 'text' })
+  eventType!: CostShareEventType;
+
+  @Column({ type: 'text' })
+  code!: CostShareScheme;
+
+  @Column({ type: 'text' })
+  label!: string;
+
+  @Column({ type: 'int', default: 0 })
+  position!: number;
+
+  @Column({ type: 'boolean', default: true })
+  enabled!: boolean;
+
+  /** ISO-3166-1 alpha-2. Empty means everywhere. */
+  @Column({ name: 'enabled_regions', type: 'text', array: true, default: () => "'{}'" })
+  enabledRegions!: string[];
+
+  /** A catalogued feature key asked through `can()`, never a plan (ADR-053 §2). */
+  @Column({ name: 'feature_key', type: 'text', nullable: true })
+  featureKey!: string | null;
+
+  @Column({ name: 'config_json', type: 'jsonb', default: () => "'{}'::jsonb" })
+  configJson!: Record<string, unknown>;
+
+  @Column({ name: 'updated_by', type: 'uuid', nullable: true })
+  updatedBy!: string | null;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+@Entity({ name: 'event_cost_shares' })
+export class EventCostShareRow {
+  @PrimaryColumn({ name: 'event_id', type: 'uuid' })
+  eventId!: string;
+
+  @Column({ name: 'scheme_id', type: 'uuid' })
+  schemeId!: string;
+
+  @Column({ name: 'scheme_code', type: 'text' })
+  schemeCode!: CostShareScheme;
+
+  /** `null` exactly under `RPS_CHALLENGE`. */
+  @Column({ name: 'organizer_share_pct', type: 'smallint', nullable: true })
+  organizerSharePct!: number | null;
+
+  /** `CUSTOM`'s inputs by party; `null` under every other scheme. */
+  @Column({ name: 'custom_shares_json', type: 'jsonb', nullable: true })
+  customShares!: CostShareInput[] | null;
+
+  /** Minor units. `bigint` comes back from `pg` as a string. */
+  @Column({ name: 'computed_cost_minor', type: 'bigint' })
+  computedCostMinor!: string;
+
+  @Column({ name: 'override_cost_minor', type: 'bigint', nullable: true })
+  overrideCostMinor!: string | null;
+
+  @Column({ type: 'text' })
+  currency!: string;
+
+  @Column({ name: 'breakdown_json', type: 'jsonb', default: () => "'[]'::jsonb" })
+  breakdown!: EstimateLine[];
+
+  @Column({ name: 'computed_at', type: 'timestamptz' })
+  computedAt!: Date;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+@Entity({ name: 'event_state_transitions' })
+export class EventStateTransitionRow {
+  @PrimaryGeneratedColumn({ type: 'bigint' })
+  id!: string;
+
+  @Column({ name: 'event_id', type: 'uuid' })
+  eventId!: string;
+
+  @Column({ type: 'text' })
+  subject!: 'event' | 'participant';
+
+  @Column({ name: 'participant_id', type: 'uuid', nullable: true })
+  participantId!: string | null;
+
+  @Column({ name: 'from_state', type: 'text' })
+  fromState!: string;
+
+  @Column({ name: 'to_state', type: 'text' })
+  toState!: string;
+
+  @Column({ type: 'text' })
+  trigger!: string;
+
+  @Column({ name: 'actor_kind', type: 'text' })
+  actorKind!: TransitionActorKind;
+
+  @Column({ type: 'timestamptz' })
+  at!: Date;
+}

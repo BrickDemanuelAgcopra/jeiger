@@ -542,6 +542,7 @@ deployables:
       queueLength: '50'
     queues:
       - billing
+      - costshare
       - data-export
       - erasure
       - geo-import

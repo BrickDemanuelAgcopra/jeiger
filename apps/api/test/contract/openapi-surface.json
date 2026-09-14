@@ -1210,6 +1210,39 @@
       }
     }
   },
+  "/api/v1/admin/cost-share/schemes": {
+    "get": {
+      "operationId": "AdminCostShareSchemesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminCostShareSchemeListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cost-share/schemes/{schemeId}": {
+    "patch": {
+      "operationId": "AdminCostShareSchemesController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:schemeId!:string"
+      ],
+      "requestBody": "application/json:CostShareSchemePatchDto!",
+      "responses": {
+        "200": "application/json:AdminCostShareSchemeResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/coupons": {
     "get": {
       "operationId": "AdminCouponsController_list_v1",
@@ -5213,6 +5246,56 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/cost-share": {
+    "get": {
+      "operationId": "CostShareController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CostShareViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "CostShareController_setTerms_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CostShareWriteDto!",
+      "responses": {
+        "200": "application/json:CostShareViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/cost-share/schemes": {
+    "get": {
+      "operationId": "CostShareController_schemes_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CostShareSchemeOptionListResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/participants": {
     "get": {
       "operationId": "EventParticipantsController_list_v1",
@@ -5292,6 +5375,25 @@
       "responses": {
         "200": "application/json:OrganizerEventResponse",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/send": {
+    "post": {
+      "operationId": "CostShareController_send_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:CostShareSendDto!",
+      "responses": {
+        "200": "application/json:CostShareViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

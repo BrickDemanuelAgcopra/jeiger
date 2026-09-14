@@ -38,6 +38,11 @@ import {
 } from '../../modules/event/entities/event-children.entity.js';
 import { EventRow } from '../../modules/event/entities/event.entity.js';
 import {
+  CostShareSchemeRow,
+  EventCostShareRow,
+  EventStateTransitionRow,
+} from '../../modules/costshare/entities/cost-share.entity.js';
+import {
   VenueBookingRow,
   VenueThemeNoticeRow,
 } from '../../modules/restaurant/entities/venue-booking.entity.js';
@@ -215,6 +220,9 @@ export const ENTITIES = [
   EventTypeRuleRow,
   VenueBookingRow,
   VenueThemeNoticeRow,
+  CostShareSchemeRow,
+  EventCostShareRow,
+  EventStateTransitionRow,
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,

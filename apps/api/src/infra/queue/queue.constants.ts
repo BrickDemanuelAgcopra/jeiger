@@ -30,6 +30,15 @@ export const QUEUE_NAMES = [
   'notification-sms',
   'notification-push',
   'notification-inbox',
+  /**
+   * Cost-share invitation expiry (`CS-7`, PDD §8.1 `invite_expiry_hours`), P45.
+   *
+   * Its own queue rather than a job name on `reminder`: an expiry *moves state*
+   * — it is the job that turns an unanswered event into `Expired` — while a
+   * reminder only tells somebody something. Like `billing`, its normal state is
+   * full of delayed jobs that are not due yet (seventy-two hours by default).
+   */
+  'costshare',
   /** Event, RSVP and RPS-cycle reminders (NOT-2, RPS-4). */
   'reminder',
   /** RPS cycle deadlines resolved with no client connected (PDD §9.2). */

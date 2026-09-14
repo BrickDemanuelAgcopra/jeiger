@@ -48,6 +48,10 @@ import {
   EVENT_TYPE_RULE_COUNT,
   upsertEventTypeRules,
 } from '../../../modules/event/seed/event-type-rule-defaults.js';
+import {
+  COST_SHARE_SCHEME_COUNT,
+  insertCostShareSchemeDefaults,
+} from '../../../modules/costshare/schemes/scheme-defaults.js';
 import { runDatabaseCli } from './run-cli.js';
 
 export interface Seeder {
@@ -78,6 +82,14 @@ export const SEEDERS: readonly Seeder[] = [
     name: `event type rules, ${EVENT_TYPE_RULE_COUNT} kinds (EVT-1)`,
     run: async (dataSource) => {
       await upsertEventTypeRules(dataSource.manager);
+    },
+  },
+  {
+    // P45 · `CS-1`, `CS-2`. `DO NOTHING`, like config and flags: whether a
+    // scheme is offered, where and behind what is an administrator's decision.
+    name: `cost-share schemes, ${COST_SHARE_SCHEME_COUNT} catalogued (CS-1, CS-2)`,
+    run: async (dataSource) => {
+      await insertCostShareSchemeDefaults(dataSource.manager);
     },
   },
   {

@@ -148,6 +148,8 @@ describe('the coverage exclude list', () => {
       'commerce',
       'config',
       'content',
+      // P45 · `CS-1`..`CS-3`, `CS-7`.
+      'costshare',
       'entitlement',
       'event',
       'feed',
