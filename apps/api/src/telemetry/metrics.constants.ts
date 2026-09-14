@@ -71,6 +71,8 @@ export const METER_NAMES = {
   entitlement: 'jeiger.entitlement',
   queue: 'jeiger.queue',
   commerce: 'jeiger.commerce',
+  /** P47: PDD §17's Event funnel. */
+  event: 'jeiger.event',
   /** P09's, restated here so the registry is complete rather than partial. */
   notification: 'jeiger.notification',
 } as const;
@@ -207,6 +209,24 @@ export const METRICS = {
     kind: 'counter',
     unit: '',
     attributes: ['provider', 'event_type', 'outcome'],
+  },
+
+  /**
+   * PDD §17's Event funnel row — "created → sent → accepted → confirmed,
+   * counter-proposal rounds, expiry rate" — as one counter (P47 · `CS-6`).
+   *
+   * A counter per *step*, not a gauge per state, for the reason P40 wrote on the
+   * placeholder: a gauge of events in `Sent` cannot say what fraction reached
+   * `Confirmed`. `step` is `EVENT_FUNNEL_STEPS` and `event_type` the two
+   * cost-share kinds, both closed in `@jeiger/contracts`; no event id, ever.
+   * The same steps land in `analytics_events` (`event_funnel.<step>`) for P89's
+   * long-range reporting — Prometheus watches hours, Cassandra reports months.
+   */
+  eventFunnel: {
+    name: 'jeiger.event.funnel',
+    kind: 'counter',
+    unit: '',
+    attributes: ['step', 'event_type'],
   },
 
   /*

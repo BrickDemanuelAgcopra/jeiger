@@ -26,10 +26,16 @@
 import { Global, Module } from '@nestjs/common';
 
 import { AnalyticsEventsService } from './analytics-events.service.js';
+import { EventFunnelRecorder } from './event-funnel.recorder.js';
 
+/*
+ * P47 adds `EventFunnelRecorder` — PDD §17's Event funnel written to the counter
+ * and to `analytics_events` in one call — because both `event` and `costshare`
+ * produce steps and neither may own the other's metric.
+ */
 @Global()
 @Module({
-  providers: [AnalyticsEventsService],
-  exports: [AnalyticsEventsService],
+  providers: [AnalyticsEventsService, EventFunnelRecorder],
+  exports: [AnalyticsEventsService, EventFunnelRecorder],
 })
 export class AnalyticsModule {}
