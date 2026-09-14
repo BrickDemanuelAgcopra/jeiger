@@ -5,7 +5,7 @@
  * | --- | --- |
  * | `event.sent` | request the venue and send theme notices **if** `venue.request_on_send` is on |
  * | `event.confirmed` | request the venue and send theme notices (no-ops if done at send) |
- * | `event.updated` | withdraw a booking whose venue or slot moved; request again if due |
+ * | `event.updated` | withdraw a booking whose venue or slot moved; request again if due — or at once when `payload.reverifyVenue` (P47) |
  * | `event.cancelled` | withdraw the standing booking and release its capacity |
  *
  * `event.sent` and `event.confirmed` are catalogued since P05 and published by
@@ -49,8 +49,11 @@ export class VenueBookingTriggerListener {
 
   @OnDomainEvent('event.updated')
   async onUpdated(envelope: DomainEventEnvelope): Promise<void> {
+    const payload = (envelope.payload ?? {}) as { reverifyVenue?: unknown };
     await this.handle(envelope, async (eventId) =>
-      this.bookings.reconcile(eventId, envelope.actor.id ?? null),
+      this.bookings.reconcile(eventId, envelope.actor.id ?? null, {
+        reverifyVenue: payload.reverifyVenue === true,
+      }),
     );
   }
 

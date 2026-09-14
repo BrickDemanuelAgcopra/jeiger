@@ -91,6 +91,11 @@ export interface VenueBookingDecisionInput {
  * `venue.request_on_send` is on. Exported because the trigger listener and the
  * reconciliation after an edit must agree on it.
  */
+/** A negotiation still running — the only time a re-verification may jump the trigger. */
+function isNegotiating(state: EventState): boolean {
+  return state === 'Sent' || state === 'PartiallyAccepted' || state === 'Confirmed';
+}
+
 export function venueRequestDue(state: EventState, requestOnSend: boolean): boolean {
   if (state === 'Confirmed') return true;
   return requestOnSend && (state === 'Sent' || state === 'PartiallyAccepted');
@@ -147,8 +152,18 @@ export class VenueBookingService {
    * withdrawn (releasing its capacity) and, if the event is past its trigger
    * point, a fresh request is made. PRD §12 q229 records that this is a working
    * rule rather than a documented one.
+   *
+   * `reverifyVenue` (P47, PDD §8.4, `event.counter.auto_reverify_venue`): an
+   * organizer approved a counter-proposal that moved the venue and the platform
+   * is configured to ask the new venue at once, so the request is made even
+   * before the event reaches its trigger point. Cost-share reads the config key;
+   * this service only honours the flag the domain event carries.
    */
-  async reconcile(eventId: string, actorId: string | null): Promise<VenueBookingRow | null> {
+  async reconcile(
+    eventId: string,
+    actorId: string | null,
+    options: { readonly reverifyVenue?: boolean } = {},
+  ): Promise<VenueBookingRow | null> {
     const facts = await this.events.factsFor(eventId);
     if (facts === undefined) return null;
 
@@ -163,7 +178,8 @@ export class VenueBookingService {
     }
 
     const requestOnSend = await this.config.get('venue.request_on_send');
-    if (!venueRequestDue(facts.state, requestOnSend)) return null;
+    const reverify = options.reverifyVenue === true && isNegotiating(facts.state);
+    if (!reverify && !venueRequestDue(facts.state, requestOnSend)) return null;
     const booking = await this.requestFor(facts);
     await this.notices.notify(facts);
     return booking;

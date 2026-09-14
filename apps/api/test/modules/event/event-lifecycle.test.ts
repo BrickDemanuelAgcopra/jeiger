@@ -121,6 +121,7 @@ function build(store: FakeEventStore, options: Options = {}) {
   const topics = { assign: vi.fn(async () => []), assignedTo: vi.fn(async () => []) };
   const locations = options.locations ?? { ancestors: vi.fn(async () => []), get: vi.fn() };
   const notifications = { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) };
+  const funnel = { record: vi.fn(async () => undefined) };
 
   const access = new EventAccess(store as never, rbac as never, groups as never);
   const service = new EventService(
@@ -140,6 +141,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     locations as never,
     notifications as never,
     groups as never,
+    funnel as never,
   );
 
   return {
@@ -154,6 +156,7 @@ function build(store: FakeEventStore, options: Options = {}) {
     products,
     topics,
     notifications,
+    funnel,
   };
 }
 

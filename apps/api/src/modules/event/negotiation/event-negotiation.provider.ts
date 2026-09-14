@@ -10,6 +10,7 @@ import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-
 import { EventAccess } from '../access/event-access.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventRejectedError } from '../event-errors.js';
+import { EventEvents } from '../event.events.js';
 import { EventStore } from '../event.store.js';
 import type {
   EventNegotiationPort,
@@ -25,7 +26,24 @@ export class EventNegotiationProvider implements EventNegotiationPort {
     private readonly store: EventStore,
     private readonly access: EventAccess,
     @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
+    private readonly eventEvents: EventEvents,
   ) {}
+
+  async announceScheduleChange(
+    eventId: string,
+    actorId: string | null,
+    options: { readonly reverifyVenue: boolean },
+  ): Promise<void> {
+    const row = await this.store.findById(eventId);
+    if (row === undefined) return;
+    await this.eventEvents.updated({
+      eventId,
+      actorId,
+      groupId: row.groupId,
+      change: 'schedule',
+      ...(options.reverifyVenue ? { reverifyVenue: true } : {}),
+    });
+  }
 
   async snapshot(
     eventId: string,
@@ -50,6 +68,8 @@ export class EventNegotiationProvider implements EventNegotiationPort {
   ): Promise<void> {
     const row: Partial<EventRow> = {};
     if (patch.state !== undefined) row.state = patch.state;
+    if (patch.startsAt !== undefined) row.startsAt = patch.startsAt;
+    if (patch.venueBusinessId !== undefined) row.venueBusinessId = patch.venueBusinessId;
     if (patch.costSchemeId !== undefined) row.costSchemeId = patch.costSchemeId;
     if (patch.estimatedCostMinor !== undefined) {
       // `bigint` comes back from `pg` as a string; it goes in as one too.

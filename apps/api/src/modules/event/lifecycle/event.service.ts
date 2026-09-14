@@ -51,6 +51,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
   canTransitionEventStatus,
+  isCostShareEventType,
   STANDALONE_ONLY_EVENT_TYPES,
   type ConfigContext,
   type EventFormat,
@@ -59,6 +60,7 @@ import {
   type EventType,
 } from '@jeiger/contracts';
 
+import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
 import { ProductRejectedError, ProductService } from '../../business/products/product.service.js';
 import { VenueService } from '../../business/venue/venue.service.js';
 import { AuditService } from '../../config/audit.service.js';
@@ -176,6 +178,7 @@ export class EventService {
     private readonly locations: LocationService,
     private readonly notifications: NotificationsService,
     @Inject(GROUP_EVENTS) private readonly groups: GroupEventsPort,
+    private readonly funnel: EventFunnelRecorder,
   ) {}
 
   /*
@@ -287,6 +290,11 @@ export class EventService {
       // Outside the transaction: `TopicService.assign` opens its own and enforces
       // `taxonomy.max_topics_per_event`. A failure leaves an event with no topics.
       await this.topics.assign('event', created.id, input.topicIds);
+    }
+    // PDD §17's first funnel step (P47). Only the kinds that negotiate a cost
+    // have a funnel; the recorder never throws.
+    if (isCostShareEventType(created.type)) {
+      await this.funnel.record('created', { eventId: created.id, eventType: created.type });
     }
     return created;
   }

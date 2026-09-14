@@ -19,6 +19,14 @@
  * as a participant id by `participantByInviteToken`, and the contacts an
  * invitation is sent to are opened from `CONTACT_VAULT` by this module and
  * handed over for that one send. The plaintext token never reaches this module.
+ *
+ * **P47 adds the terms a counter-proposal can change** (`CS-6`, ADR-055): an
+ * organizer's approval writes `starts_at` / `venue_business_id` through the same
+ * patch, and `announceScheduleChange` publishes this module's own
+ * `event.updated` — so the indexer and the venue booking hear about a
+ * negotiated change exactly as they hear about an edit. Whether the venue must
+ * be asked again at once is cost-share's config question; this module only
+ * carries the answer (`reverifyVenue`).
  */
 
 import type { EntityManager } from 'typeorm';
@@ -91,6 +99,10 @@ export interface InvitationContact {
 
 export interface NegotiationPatch {
   readonly state?: EventState;
+  /** P47: an approved counter-proposal's time. */
+  readonly startsAt?: Date;
+  /** P47: an approved counter-proposal's venue. */
+  readonly venueBusinessId?: string;
   readonly costSchemeId?: string | null;
   readonly estimatedCostMinor?: number | null;
   readonly inviteExpiresAt?: Date | null;
@@ -99,6 +111,17 @@ export interface NegotiationPatch {
 }
 
 export interface EventNegotiationPort {
+  /**
+   * Publish `event.updated` (`change: 'schedule'`) after a negotiated change to
+   * the time or venue has committed (P47). Never throws. `reverifyVenue` asks
+   * the venue booking to request the (new) venue now rather than at its usual
+   * trigger point (`event.counter.auto_reverify_venue`).
+   */
+  announceScheduleChange(
+    eventId: string,
+    actorId: string | null,
+    options: { readonly reverifyVenue: boolean },
+  ): Promise<void>;
   /** Unlocked, for reads. `undefined` for an id that names no event. */
   snapshot(eventId: string, manager?: EntityManager): Promise<NegotiationSnapshot | undefined>;
   /** The same under `FOR UPDATE` on the event row. Call inside a transaction. */

@@ -39,8 +39,18 @@ export class EventEvents {
     await this.publish('event.published', change, {});
   }
 
-  async updated(change: EventChange & { readonly change: EventChangeKind }): Promise<void> {
-    await this.publish('event.updated', change, { change: change.change });
+  /**
+   * `reverifyVenue` (P47) is set only by an approved counter-proposal that moved
+   * the venue while `event.counter.auto_reverify_venue` is on: the venue booking
+   * then asks the new venue at once instead of waiting for its trigger point.
+   */
+  async updated(
+    change: EventChange & { readonly change: EventChangeKind; readonly reverifyVenue?: boolean },
+  ): Promise<void> {
+    await this.publish('event.updated', change, {
+      change: change.change,
+      ...(change.reverifyVenue === true ? { reverifyVenue: true } : {}),
+    });
   }
 
   async cancelled(change: EventChange): Promise<void> {
