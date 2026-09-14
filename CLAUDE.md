@@ -229,6 +229,16 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   behalf (the venue request) is asked with the service-side `can()` **when the user makes the
   choice** (binding the venue), not when the platform acts. Consumers on the event bus share one
   connection: `EventBusRegistry` creates every group before any loop starts (PRD §12 q233).
+- **Negotiation (`modules/costshare`, TASK-045).** A module that must **decide what goes into another
+  module's columns** gets a write port from the owner that knows no rule - `EVENT_NEGOTIATION`:
+  `lockForNegotiation` (row `FOR UPDATE` + children) and `applyNegotiation(patch, manager)` inside the
+  decider's transaction - and the decision itself is **pure functions over contract tables**
+  (`EVENT_STATE_TRIGGER_RULES`, `PARTICIPANT_TRIGGER_RULES`, `apportion`), property-tested with
+  `fast-check`. A catalogue row's "plan required" is a **feature key asked through `can()`**, and a
+  region list is data matched against the request's country - never a plan or a country in code. Inputs
+  a rule does not take are **refused as structured field errors** (`{field, code, message, party}`),
+  not ignored. A delayed job that moves state carries the value it was scheduled for and **re-checks it
+  under the lock** before acting.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

@@ -55,6 +55,14 @@ slot, party size and theme product ids for `modules/restaurant`'s venue bookings
 Binding a venue now asks the organizer's `venue.book` against the venue's categories
 (`EventCapabilities.assertVenueBooking`).
 
+## What it exports (P45)
+
+`EVENT_NEGOTIATION` - the write port `modules/costshare` stores the negotiation through: a
+locked snapshot (`FOR UPDATE` on the event), and a patch of `state`, scheme, estimate, expiry,
+round bound and each participant's status and share, inside cost-share's transaction (ADR-053).
+It decides nothing. Adding or removing a participant is refused once `state` is past `Draft`,
+re-read under the lock the cap count already takes.
+
 ## What it depends on
 
 Injected ports only, never another module's tables: `GROUP_EVENTS` (group), `CONTACT_VAULT`
@@ -71,7 +79,7 @@ Injected ports only, never another module's tables: `GROUP_EVENTS` (group), `CON
 
 ## Left to later prompts
 
-Cost-share and apportionment (P45), invitation tokens and forms (P46),
+Invitation tokens and forms (P46),
 RSVPs (P48), recurrence, online-link hiding and saving an event (P49), photos, reviews and chat
 (P50), _Suggest a Date_ `matchId` (P69), AI generation (P84). The draft lifetime is still PRD §12
 q81; the open questions P43 raised are q223–q227.
