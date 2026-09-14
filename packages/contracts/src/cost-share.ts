@@ -1,0 +1,401 @@
+/**
+ * The cost-share vocabulary P45 adds (`CS-1`, `CS-2`, `CS-3`, `CS-7`, `EVT-7`;
+ * PDD §5.2 `cost_share_schemes`, §8.1–8.3; feature map §12; ADR-053).
+ *
+ * `event.ts` has carried PDD §8.1's six states and §8.3's five scheme codes
+ * since P01. What this file adds is what turns them into rules:
+ *
+ * - **the scheme catalogue** — which scheme a Meetup Event and a Date Event
+ *   offer, in which order, and which capability a scheme needs;
+ * - **both machines as data** — every trigger, the states it leaves from and
+ *   the state it lands on — so the API enforces, the UI renders and the tests
+ *   walk the same table;
+ * - **the wire shapes** of the cost-share form, the apportionment table and
+ *   the structured field errors PDD §8.3 asks for ("so the form can highlight
+ *   rows").
+ *
+ * The engine itself is server-side (`apps/api/src/modules/costshare/engine`):
+ * a client never computes a share it could then be trusted about.
+ */
+
+import { z } from 'zod';
+
+import {
+  costShareSchemeSchema,
+  eventStateSchema,
+  EventParticipantStatusSchema,
+  type CostShareScheme,
+  type EventParticipantStatus,
+  type EventState,
+  type EventType,
+} from './event.js';
+import { FeatureKeySchema, type FeatureKey } from './feature-keys.js';
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  IdSchema,
+  IsoDateTimeSchema,
+  MinorUnitsSchema,
+} from './primitives.js';
+
+/*
+ * ---------------------------------------------------------------------------
+ * The scheme catalogue (CS-1, CS-2, PDD §5.2 `cost_share_schemes`)
+ * ---------------------------------------------------------------------------
+ */
+
+/** The two kinds that negotiate a cost (feature map §12). Every other kind has no scheme. */
+export const COST_SHARE_EVENT_TYPES = ['meetup', 'date'] as const satisfies readonly EventType[];
+export const CostShareEventTypeSchema = z.enum(COST_SHARE_EVENT_TYPES);
+export type CostShareEventType = z.infer<typeof CostShareEventTypeSchema>;
+
+export function isCostShareEventType(type: string): type is CostShareEventType {
+  return (COST_SHARE_EVENT_TYPES as readonly string[]).includes(type);
+}
+
+export interface CostShareSchemeDefault {
+  readonly eventType: CostShareEventType;
+  readonly code: CostShareScheme;
+  readonly label: string;
+  readonly position: number;
+  /**
+   * The capability the scheme needs beyond the event kind, asked through
+   * `can()`. PDD §5.2's abridged `plan_required` column, expressed as a feature
+   * key because no row or line of code may name a plan (ADR-053 §2): which plans
+   * hold `rps.challenge` is the entitlement matrix's answer.
+   */
+  readonly featureKey: FeatureKey | null;
+}
+
+/**
+ * The seeded rows, in PRD order: CS-1's three Meetup schemes and CS-2's four
+ * Date schemes. `enabled_regions` starts empty (everywhere) and every row
+ * enabled; an administrator narrows them (feature map §12, "RPS toggle per
+ * region/plan").
+ */
+export const COST_SHARE_SCHEME_DEFAULTS: readonly CostShareSchemeDefault[] = [
+  {
+    eventType: 'meetup',
+    code: 'ORGANIZER_ALL',
+    label: 'Organizer covers all',
+    position: 0,
+    featureKey: null,
+  },
+  { eventType: 'meetup', code: 'EQUAL', label: 'Equal split', position: 1, featureKey: null },
+  { eventType: 'meetup', code: 'CUSTOM', label: 'Custom %', position: 2, featureKey: null },
+  {
+    eventType: 'date',
+    code: 'RPS_CHALLENGE',
+    label: 'Rock-Paper-Scissors Challenge',
+    position: 0,
+    featureKey: 'rps.challenge',
+  },
+  {
+    eventType: 'date',
+    code: 'ORGANIZER_ALL',
+    label: 'Organizer covers all',
+    position: 1,
+    featureKey: null,
+  },
+  { eventType: 'date', code: 'FIFTY_FIFTY', label: '50-50', position: 2, featureKey: null },
+  { eventType: 'date', code: 'CUSTOM', label: 'Custom %', position: 3, featureKey: null },
+];
+
+/** CS-2: "Date Event schemes (2 persons)". The organizer and one invitee. */
+export const DATE_EVENT_PARTY_SIZE = 2;
+
+/**
+ * CS-2: RPS Challenge "hides other cost inputs". The server refuses a
+ * percentage or a cost override under it rather than ignoring one.
+ */
+export function schemeHidesCostInputs(scheme: CostShareScheme): boolean {
+  return scheme === 'RPS_CHALLENGE';
+}
+
+/** Only `CUSTOM` takes percentages from the organizer; every other scheme computes them. */
+export function schemeTakesPercentages(scheme: CostShareScheme): boolean {
+  return scheme === 'CUSTOM';
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * PDD §8.1 — the event machine, as triggers
+ * ---------------------------------------------------------------------------
+ */
+
+export const EVENT_STATE_TRIGGERS = [
+  'send',
+  'first_accept',
+  'all_accepted',
+  'rps_resolved',
+  'all_rejected',
+  'organizer_cancel',
+  'invite_expired',
+] as const;
+export const EventStateTriggerSchema = z.enum(EVENT_STATE_TRIGGERS);
+export type EventStateTrigger = z.infer<typeof EventStateTriggerSchema>;
+
+/**
+ * Every trigger, where it may fire from and where it lands (PDD §8.1).
+ *
+ * - `all_accepted` lands on `Confirmed` from `Sent` (a single invitee's accept is
+ *   also the last) or `PartiallyAccepted`. Under `RPS_CHALLENGE` the service does
+ *   not fire it: an accepted challenge waits for `rps_resolved` (RPS-5, q236).
+ * - `all_rejected` leaves only `Sent`: an accepted participant cannot become
+ *   rejected, so a `PartiallyAccepted` event never has everyone rejecting.
+ * - `organizer_cancel` reaches back to `Confirmed` — §8.1 draws that arrow.
+ * - `invite_expired` also leaves `PartiallyAccepted`, so one silent invitee
+ *   cannot hold an event open forever (PRD §12 q235).
+ */
+export const EVENT_STATE_TRIGGER_RULES: Readonly<
+  Record<EventStateTrigger, { readonly from: readonly EventState[]; readonly to: EventState }>
+> = {
+  send: { from: ['Draft'], to: 'Sent' },
+  first_accept: { from: ['Sent'], to: 'PartiallyAccepted' },
+  all_accepted: { from: ['Sent', 'PartiallyAccepted'], to: 'Confirmed' },
+  rps_resolved: { from: ['PartiallyAccepted'], to: 'Confirmed' },
+  all_rejected: { from: ['Sent'], to: 'Cancelled' },
+  organizer_cancel: { from: ['Sent', 'PartiallyAccepted', 'Confirmed'], to: 'Cancelled' },
+  invite_expired: { from: ['Sent', 'PartiallyAccepted'], to: 'Expired' },
+};
+
+/** The same table, read as `from → to[]`. Derived, so the two can never disagree. */
+export const EVENT_STATE_TRANSITIONS: Readonly<Record<EventState, readonly EventState[]>> = (() => {
+  const table: Record<EventState, EventState[]> = {
+    Draft: [],
+    Sent: [],
+    PartiallyAccepted: [],
+    Confirmed: [],
+    Cancelled: [],
+    Expired: [],
+  };
+  for (const rule of Object.values(EVENT_STATE_TRIGGER_RULES)) {
+    for (const from of rule.from) {
+      if (!table[from].includes(rule.to)) table[from].push(rule.to);
+    }
+  }
+  return table;
+})();
+
+export function canTransitionEventState(from: EventState, to: EventState): boolean {
+  return EVENT_STATE_TRANSITIONS[from].includes(to);
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * PDD §8.2 — the participant machine, as triggers
+ * ---------------------------------------------------------------------------
+ */
+
+export const PARTICIPANT_TRIGGERS = [
+  'approve',
+  'reject',
+  'counter',
+  'organizer_approve',
+  'organizer_reject',
+] as const;
+export const ParticipantTriggerSchema = z.enum(PARTICIPANT_TRIGGERS);
+export type ParticipantTrigger = z.infer<typeof ParticipantTriggerSchema>;
+
+/**
+ * Every participant trigger. `organizer_reject` has two landings: back to
+ * `Invited` for a new round while rounds remain, `Rejected` once they do not
+ * ("until max_rounds → Rejected"). The service picks with `nextParticipantState`.
+ */
+export const PARTICIPANT_TRIGGER_RULES: Readonly<
+  Record<
+    ParticipantTrigger,
+    {
+      readonly from: readonly EventParticipantStatus[];
+      readonly to: readonly EventParticipantStatus[];
+    }
+  >
+> = {
+  approve: { from: ['Invited'], to: ['Accepted'] },
+  reject: { from: ['Invited'], to: ['Rejected'] },
+  counter: { from: ['Invited'], to: ['CounterProposed'] },
+  organizer_approve: { from: ['CounterProposed'], to: ['Accepted'] },
+  organizer_reject: { from: ['CounterProposed'], to: ['Invited', 'Rejected'] },
+};
+
+export const PARTICIPANT_STATUS_TRANSITIONS: Readonly<
+  Record<EventParticipantStatus, readonly EventParticipantStatus[]>
+> = (() => {
+  const table: Record<EventParticipantStatus, EventParticipantStatus[]> = {
+    Invited: [],
+    Accepted: [],
+    Rejected: [],
+    CounterProposed: [],
+  };
+  for (const rule of Object.values(PARTICIPANT_TRIGGER_RULES)) {
+    for (const from of rule.from) {
+      for (const to of rule.to) if (!table[from].includes(to)) table[from].push(to);
+    }
+  }
+  return table;
+})();
+
+export function canTransitionParticipantStatus(
+  from: EventParticipantStatus,
+  to: EventParticipantStatus,
+): boolean {
+  return PARTICIPANT_STATUS_TRANSITIONS[from].includes(to);
+}
+
+/** Who moved a state, as the transition log records it. Never an account id. */
+export const TRANSITION_ACTOR_KINDS = ['organizer', 'participant', 'system'] as const;
+export type TransitionActorKind = (typeof TRANSITION_ACTOR_KINDS)[number];
+
+/*
+ * ---------------------------------------------------------------------------
+ * PDD §8.3 — the form, the errors and the table
+ * ---------------------------------------------------------------------------
+ */
+
+/** The apportionment row that is the organizer, who has no `event_participants` row. */
+export const ORGANIZER_PARTY = 'organizer' as const;
+export const CostSharePartySchema = z.union([z.literal(ORGANIZER_PARTY), IdSchema]);
+export type CostShareParty = z.infer<typeof CostSharePartySchema>;
+
+export const CostShareInputSchema = z
+  .object({ party: CostSharePartySchema, pct: z.int().min(0).max(100) })
+  .strict();
+export type CostShareInput = z.infer<typeof CostShareInputSchema>;
+
+/**
+ * `PUT /events/:eventId/cost-share`.
+ *
+ * `eventType` restates the event's kind so the route's `@Requires` can resolve
+ * `event.create.<type>` from the body; the service refuses a body whose kind is
+ * not the event's (the `POST /events/:id/copy` precedent).
+ */
+export const CostShareWriteSchema = z
+  .object({
+    eventType: CostShareEventTypeSchema,
+    scheme: costShareSchemeSchema,
+    shares: z.array(CostShareInputSchema).max(101).optional(),
+    /** `null` clears an override. Refused under `RPS_CHALLENGE`. */
+    estimatedCostOverrideMinor: MinorUnitsSchema.min(0).nullable().optional(),
+  })
+  .strict();
+export type CostShareWrite = z.infer<typeof CostShareWriteSchema>;
+
+/** `POST /events/:eventId/send`. */
+export const CostShareSendSchema = z.object({ eventType: CostShareEventTypeSchema }).strict();
+export type CostShareSend = z.infer<typeof CostShareSendSchema>;
+
+export const COST_SHARE_ERROR_CODES = [
+  'not_in_steps',
+  'sum_not_100',
+  'party_count',
+  'unexpected_input',
+  'missing_share',
+  'unknown_party',
+  'duplicate_share',
+  'scheme_unavailable',
+  'no_cost',
+] as const;
+export type CostShareErrorCode = (typeof COST_SHARE_ERROR_CODES)[number];
+
+/**
+ * One structured field error (PDD §8.3). `field` is a path the form resolves to
+ * a control: `shares[2].pct`, `shares`, `participants`, `scheme`,
+ * `estimatedCostOverrideMinor`. `party` names the row when there is one.
+ */
+export const CostShareFieldErrorSchema = z
+  .object({
+    field: z.string().min(1),
+    code: z.enum(COST_SHARE_ERROR_CODES),
+    message: z.string().min(1),
+    party: CostSharePartySchema.optional(),
+  })
+  .strict();
+export type CostShareFieldError = z.infer<typeof CostShareFieldErrorSchema>;
+
+export const ESTIMATE_LINE_KINDS = ['venue', 'product'] as const;
+export const ESTIMATE_EXCLUSIONS = ['currency_mismatch', 'unpriced', 'unavailable'] as const;
+
+export const EstimateLineSchema = z
+  .object({
+    kind: z.enum(ESTIMATE_LINE_KINDS),
+    refId: IdSchema,
+    quantity: z.int().min(0),
+    unitMinor: MinorUnitsSchema.nullable(),
+    subtotalMinor: MinorUnitsSchema.nullable(),
+    currency: CurrencyCodeSchema.nullable(),
+    /** Why a line is not in the total. `null` when it is. */
+    excluded: z.enum(ESTIMATE_EXCLUSIONS).nullable(),
+  })
+  .strict();
+export type EstimateLine = z.infer<typeof EstimateLineSchema>;
+
+export const CostEstimateSchema = z
+  .object({
+    currency: CurrencyCodeSchema,
+    computedMinor: MinorUnitsSchema.min(0),
+    /** Every line priced in the event's currency. `false` means the total understates. */
+    complete: z.boolean(),
+    overrideMinor: MinorUnitsSchema.min(0).nullable(),
+    /** What the shares apply to: the override when there is one, else the computed total. */
+    effectiveMinor: MinorUnitsSchema.min(0),
+    lines: z.array(EstimateLineSchema),
+  })
+  .strict();
+export type CostEstimate = z.infer<typeof CostEstimateSchema>;
+
+export const ApportionmentRowSchema = z
+  .object({
+    party: CostSharePartySchema,
+    name: z.string(),
+    role: z.enum(['organizer', 'participant']),
+    /** `null` for the organizer, who is not invited. */
+    status: EventParticipantStatusSchema.nullable(),
+    /** `null` under `RPS_CHALLENGE` until the game binds it. */
+    pct: z.int().min(0).max(100).nullable(),
+    amountMinor: MinorUnitsSchema.min(0).nullable(),
+  })
+  .strict();
+export type ApportionmentRow = z.infer<typeof ApportionmentRowSchema>;
+
+export const CostShareSchemeOptionSchema = z
+  .object({
+    id: IdSchema,
+    eventType: CostShareEventTypeSchema,
+    code: costShareSchemeSchema,
+    label: z.string(),
+    position: z.int(),
+    hidesCostInputs: z.boolean(),
+    takesPercentages: z.boolean(),
+    partySize: z.int().positive().nullable(),
+  })
+  .strict();
+export type CostShareSchemeOption = z.infer<typeof CostShareSchemeOptionSchema>;
+
+/** `GET /events/:eventId/cost-share` — the apportionment table read model (CS-3). */
+export const CostShareViewSchema = z
+  .object({
+    eventId: IdSchema,
+    eventType: CostShareEventTypeSchema,
+    state: eventStateSchema,
+    scheme: costShareSchemeSchema.nullable(),
+    estimate: CostEstimateSchema,
+    rows: z.array(ApportionmentRowSchema),
+    /** The saved terms re-validated now. Empty means the event may be sent. */
+    errors: z.array(CostShareFieldErrorSchema),
+    inviteExpiresAt: IsoDateTimeSchema.nullable(),
+    maxRounds: z.int().positive().nullable(),
+  })
+  .strict();
+export type CostShareView = z.infer<typeof CostShareViewSchema>;
+
+/** `PATCH /admin/cost-share/schemes/:schemeId` (feature map §12, "scheme catalog CRUD"). */
+export const CostShareSchemeAdminPatchSchema = z
+  .object({
+    label: z.string().trim().min(1).max(80).optional(),
+    enabled: z.boolean().optional(),
+    enabledRegions: z.array(CountryCodeSchema).max(250).optional(),
+    position: z.int().min(0).max(100).optional(),
+    featureKey: FeatureKeySchema.nullable().optional(),
+  })
+  .strict();
+export type CostShareSchemeAdminPatch = z.infer<typeof CostShareSchemeAdminPatchSchema>;
