@@ -1,0 +1,425 @@
+/**
+ * Cost-share against a real PostgreSQL (`CS-1`..`CS-3`, `CS-7`; PDD §8.1–8.3;
+ * P45).
+ *
+ * The unit specs prove the rules over fakes; this proves what a fake can only
+ * imitate:
+ *
+ * 1. **Concurrent answers serialise on the event row.** Two participants
+ *    approve at once through the real `NegotiationService.respond`, with the
+ *    first transaction paused after it has locked and read. With `FOR UPDATE`
+ *    the second waits, reads the first's acceptance and confirms the event.
+ *    Without it both read the other as still invited and the event is left
+ *    `PartiallyAccepted` with everyone accepted.
+ * 2. **Terms and send write both modules' rows in one transaction**: the
+ *    state, the scheme, the estimate and the shares on `events` /
+ *    `event_participants`; the terms and the log in cost-share's tables.
+ * 3. **The migration's invariants**: the seeded catalogue, two-person schemes
+ *    only on a Date Event, country codes, RPS with no share and no override,
+ *    `CUSTOM` with its inputs, and an **append-only** transition log (UPDATE,
+ *    DELETE and TRUNCATE refused with `0A000`).
+ * 4. The migration goes back down and up again.
+ */
+
+import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
+import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
+import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { CostShareEvents } from '../../src/modules/costshare/cost-share.events.js';
+import { CostShareStore } from '../../src/modules/costshare/cost-share.store.js';
+import { EstimateService } from '../../src/modules/costshare/estimate/estimate.service.js';
+import { NegotiationService } from '../../src/modules/costshare/negotiation/negotiation.service.js';
+import { SchemeCatalogService } from '../../src/modules/costshare/schemes/scheme-catalog.service.js';
+import type { EventParticipantRow } from '../../src/modules/event/entities/event-children.entity.js';
+import { EventStore } from '../../src/modules/event/event.store.js';
+import { EventNegotiationProvider } from '../../src/modules/event/negotiation/event-negotiation.provider.js';
+
+const env = {
+  DATABASE_URL: process.env['DATABASE_URL'] ?? '',
+  DATABASE_POOL_MAX: 5,
+  OTEL_SERVICE_NAME: 'jeiger-api-integration',
+};
+
+const ORGANIZER = 'aaaaaaaa-0000-4000-8000-00000000a001';
+const WINE = 'cccccccc-0000-4000-8000-00000000c001';
+const HOUR = 3_600_000;
+const ACTOR = { userId: ORGANIZER, entitlement: { userId: ORGANIZER, country: 'DE' } };
+
+async function sqlState(work: () => Promise<unknown>): Promise<string> {
+  try {
+    await work();
+    return '';
+  } catch (error) {
+    if (error instanceof QueryFailedError) {
+      return (error.driverError as { code?: string }).code ?? '';
+    }
+    throw error;
+  }
+}
+
+/**
+ * An `EventStore` whose **first** `participantsFor` inside a locked read waits
+ * before answering, so the first answer holds its transaction open between
+ * reading the list and writing. That is the window the race needs.
+ */
+class PausingEventStore extends EventStore {
+  private armed = false;
+  private release: (() => void) | undefined;
+  // Declared before `reached` and without an initializer of its own: a later
+  // field declaration would reset it to `undefined` after `reached` set it.
+  private onReached: (() => void) | undefined;
+  readonly reached = new Promise<void>((resolve) => {
+    this.onReached = resolve;
+  });
+
+  arm(): void {
+    this.armed = true;
+  }
+
+  proceed(): void {
+    this.release?.();
+  }
+
+  override async participantsFor(
+    eventId: string,
+    manager?: EntityManager,
+  ): Promise<EventParticipantRow[]> {
+    const rows = await super.participantsFor(eventId, manager);
+    if (this.armed && manager !== undefined) {
+      this.armed = false;
+      this.onReached?.();
+      await new Promise<void>((resolve) => {
+        this.release = resolve;
+      });
+    }
+    return rows;
+  }
+}
+
+describe('cost share', () => {
+  let dataSource: DataSource;
+
+  beforeAll(async () => {
+    dataSource = new DataSource(dataSourceOptionsFrom(env));
+    await dataSource.initialize();
+    await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+    const runner = dataSource.createQueryRunner();
+    try {
+      await new CreateEventDrafts1789001600000().up(runner);
+      await new CreateEventTables1789002500000().up(runner);
+      await new CreateCostShareTables1789002700000().up(runner);
+    } finally {
+      await runner.release();
+    }
+  }, 180_000);
+
+  afterAll(async () => {
+    if (dataSource.isInitialized) await dataSource.destroy();
+  });
+
+  beforeEach(async () => {
+    await dataSource.query('TRUNCATE events, event_cost_shares CASCADE');
+  });
+
+  function build(eventStore: EventStore = new EventStore(dataSource)) {
+    const port = new EventNegotiationProvider(eventStore, {
+      loadEditable: async () => undefined,
+    } as never);
+    const store = new CostShareStore(dataSource);
+    const config: Record<string, unknown> = {
+      'costshare.pct_steps': [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+      'event.invite_expiry_hours': 72,
+      'event.counter_proposal_max_rounds': 3,
+    };
+    const service = new NegotiationService(
+      dataSource,
+      port,
+      store,
+      new SchemeCatalogService(
+        dataSource,
+        store,
+        { can: async () => ({ allowed: true }) } as never,
+        { record: async () => undefined } as never,
+      ),
+      new EstimateService(
+        {
+          getPublic: async (id: string) => ({ id, priceMinor: '4000', currency: 'EUR' }),
+        } as never,
+        { pricingOf: async () => null } as never,
+      ),
+      { get: async (key: string) => config[key] } as never,
+      { add: vi.fn(async () => ({})) } as never,
+      new CostShareEvents({ publish: vi.fn(async () => ({})) } as never),
+    );
+    return { service, store };
+  }
+
+  async function seedEvent(
+    type: 'meetup' | 'date',
+    guests: number,
+  ): Promise<{
+    eventId: string;
+    participantIds: string[];
+  }> {
+    const [event] = await dataSource.query<{ id: string }[]>(
+      `INSERT INTO events (type, status, organizer_user_id, title, starts_at, duration_min,
+                           timezone, currency, published_at)
+       VALUES ($1, 'published', $2, 'Supper', $3, 90, 'Europe/Berlin', 'EUR', now())
+       RETURNING id`,
+      [type, ORGANIZER, new Date(Date.now() + 72 * HOUR)],
+    );
+    const eventId = event!.id;
+    await dataSource.query(
+      `INSERT INTO event_themes (event_id, product_id, position) VALUES ($1, $2, 0)`,
+      [eventId, WINE],
+    );
+    const participantIds: string[] = [];
+    for (let index = 0; index < guests; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- insertion order is the table's row order
+      const [row] = await dataSource.query<{ id: string }[]>(
+        `INSERT INTO event_participants (event_id, user_id, name, created_at)
+         VALUES ($1, gen_random_uuid(), $2, now() + make_interval(secs => $3))
+         RETURNING id`,
+        [eventId, `Guest ${index}`, index],
+      );
+      participantIds.push(row!.id);
+    }
+    return { eventId, participantIds };
+  }
+
+  async function stateOf(eventId: string): Promise<string> {
+    const [row] = await dataSource.query<{ state: string }[]>(
+      `SELECT state FROM events WHERE id = $1`,
+      [eventId],
+    );
+    return row!.state;
+  }
+
+  describe('a negotiation, written through both modules in one transaction', () => {
+    it('stores the terms, sends, and logs the move', async () => {
+      const { service } = build();
+      const { eventId, participantIds } = await seedEvent('meetup', 2);
+
+      await service.setTerms(ACTOR, eventId, { eventType: 'meetup', scheme: 'EQUAL' });
+      const view = await service.send(ACTOR, eventId, { eventType: 'meetup' });
+
+      expect(view.rows.map((row) => row.pct)).toEqual([34, 33, 33]);
+      const [event] = await dataSource.query<
+        {
+          state: string;
+          estimated_cost_minor: string;
+          max_rounds: number;
+          invite_expires_at: Date;
+          cost_scheme_id: string;
+        }[]
+      >(
+        `SELECT state, estimated_cost_minor, max_rounds, invite_expires_at, cost_scheme_id FROM events WHERE id = $1`,
+        [eventId],
+      );
+      expect(event).toMatchObject({ state: 'Sent', estimated_cost_minor: '4000', max_rounds: 3 });
+      expect(event!.invite_expires_at).toBeInstanceOf(Date);
+
+      const shares = await dataSource.query<{ id: string; share_pct: number }[]>(
+        `SELECT id, share_pct FROM event_participants WHERE event_id = $1 ORDER BY created_at`,
+        [eventId],
+      );
+      expect(shares).toEqual([
+        { id: participantIds[0], share_pct: 33 },
+        { id: participantIds[1], share_pct: 33 },
+      ]);
+
+      const [terms] = await dataSource.query<
+        {
+          scheme_code: string;
+          organizer_share_pct: number;
+          computed_cost_minor: string;
+          scheme_id: string;
+        }[]
+      >(
+        `SELECT scheme_code, organizer_share_pct, computed_cost_minor, scheme_id FROM event_cost_shares WHERE event_id = $1`,
+        [eventId],
+      );
+      expect(terms).toMatchObject({
+        scheme_code: 'EQUAL',
+        organizer_share_pct: 34,
+        computed_cost_minor: '4000',
+      });
+      expect(terms!.scheme_id).toBe(event!.cost_scheme_id);
+
+      const log = await dataSource.query<
+        { from_state: string; to_state: string; trigger: string }[]
+      >(
+        `SELECT from_state, to_state, trigger FROM event_state_transitions WHERE event_id = $1 ORDER BY id`,
+        [eventId],
+      );
+      expect(log).toEqual([{ from_state: 'Draft', to_state: 'Sent', trigger: 'send' }]);
+    });
+
+    it('confirms when two participants approve at the same moment', async () => {
+      const pausing = new PausingEventStore(dataSource);
+      const { service } = build(pausing);
+      const { eventId, participantIds } = await seedEvent('meetup', 2);
+      await service.setTerms(ACTOR, eventId, { eventType: 'meetup', scheme: 'EQUAL' });
+      await service.send(ACTOR, eventId, { eventType: 'meetup' });
+
+      pausing.arm();
+      const first = service.respond(participantIds[0]!, 'approve');
+      await pausing.reached;
+      const second = service.respond(participantIds[1]!, 'approve');
+      // Give the second transaction time to reach the lock (or, without one, to finish).
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      pausing.proceed();
+
+      const outcomes = await Promise.all([first, second]);
+
+      expect(outcomes.map((outcome) => outcome.status)).toEqual(['Accepted', 'Accepted']);
+      expect(await stateOf(eventId)).toBe('Confirmed');
+      const log = await dataSource.query<{ subject: string; to_state: string }[]>(
+        `SELECT subject, to_state FROM event_state_transitions
+          WHERE event_id = $1 AND subject = 'event' ORDER BY id`,
+        [eventId],
+      );
+      expect(log.map((row) => row.to_state)).toEqual(['Sent', 'PartiallyAccepted', 'Confirmed']);
+    });
+  });
+
+  describe('the migration', () => {
+    it('seeds CS-1’s and CS-2’s schemes, once', async () => {
+      const rows = await dataSource.query<
+        { event_type: string; code: string; feature_key: string | null }[]
+      >(
+        `SELECT event_type, code, feature_key FROM cost_share_schemes ORDER BY event_type, position`,
+      );
+      expect(rows.map((row) => `${row.event_type}:${row.code}`)).toEqual([
+        'date:RPS_CHALLENGE',
+        'date:ORGANIZER_ALL',
+        'date:FIFTY_FIFTY',
+        'date:CUSTOM',
+        'meetup:ORGANIZER_ALL',
+        'meetup:EQUAL',
+        'meetup:CUSTOM',
+      ]);
+      expect(rows.find((row) => row.code === 'RPS_CHALLENGE')?.feature_key).toBe('rps.challenge');
+    });
+
+    it('refuses a two-person scheme on a meetup, a duplicate, and a region that is not a code', async () => {
+      expect(
+        await sqlState(() =>
+          dataSource.query(
+            `INSERT INTO cost_share_schemes (event_type, code, label) VALUES ('meetup', 'RPS_CHALLENGE', 'x')`,
+          ),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlState(() =>
+          dataSource.query(
+            `INSERT INTO cost_share_schemes (event_type, code, label) VALUES ('meetup', 'EQUAL', 'x')`,
+          ),
+        ),
+      ).toBe('23505');
+      expect(
+        await sqlState(() =>
+          dataSource.query(
+            `UPDATE cost_share_schemes SET enabled_regions = '{de}' WHERE code = 'EQUAL'`,
+          ),
+        ),
+      ).toBe('23514');
+      expect(
+        await sqlState(() =>
+          dataSource.query(
+            `UPDATE cost_share_schemes SET enabled_regions = '{DE,FR}' WHERE code = 'EQUAL'`,
+          ),
+        ),
+      ).toBe('');
+      await dataSource.query(`UPDATE cost_share_schemes SET enabled_regions = '{}'`);
+    });
+
+    it('holds RPS to no share and no override, and CUSTOM to its inputs', async () => {
+      const { eventId } = await seedEvent('date', 1);
+      const scheme = async (code: string) =>
+        (
+          await dataSource.query<{ id: string }[]>(
+            `SELECT id FROM cost_share_schemes WHERE event_type = 'date' AND code = $1`,
+            [code],
+          )
+        )[0]!.id;
+      const insert = async (
+        code: string,
+        organizerPct: number | null,
+        override: number | null,
+        custom: string | null,
+      ) => {
+        const schemeId = await scheme(code);
+        return sqlState(() =>
+          dataSource.query(
+            `INSERT INTO event_cost_shares (event_id, scheme_id, scheme_code, organizer_share_pct,
+                                            custom_shares_json, computed_cost_minor, override_cost_minor, currency)
+             VALUES ($1, $2, $3, $4, $5, 0, $6, 'EUR')`,
+            [eventId, schemeId, code, organizerPct, custom, override],
+          ),
+        );
+      };
+
+      expect(await insert('RPS_CHALLENGE', 50, null, null)).toBe('23514');
+      expect(await insert('RPS_CHALLENGE', null, 100, null)).toBe('23514');
+      expect(await insert('CUSTOM', 50, null, null)).toBe('23514');
+      expect(await insert('FIFTY_FIFTY', 50, null, '[]')).toBe('23514');
+      expect(await insert('FIFTY_FIFTY', 50, -1, null)).toBe('23514');
+      expect(await insert('RPS_CHALLENGE', null, null, null)).toBe('');
+    });
+
+    it('keeps the transition log append-only, and each row a real move', async () => {
+      const { eventId } = await seedEvent('meetup', 1);
+      const add = (
+        from: string,
+        to: string,
+        trigger: string,
+        subject = 'event',
+        participant: string | null = null,
+      ) =>
+        sqlState(() =>
+          dataSource.query(
+            `INSERT INTO event_state_transitions (event_id, subject, participant_id, from_state, to_state, trigger, actor_kind)
+             VALUES ($1, $2, $3, $4, $5, $6, 'system')`,
+            [eventId, subject, participant, from, to, trigger],
+          ),
+        );
+
+      expect(await add('Draft', 'Sent', 'send')).toBe('');
+      expect(await add('Sent', 'Sent', 'send')).toBe('23514');
+      expect(await add('Draft', 'Sent', 'approve')).toBe('23514');
+      expect(await add('Invited', 'Accepted', 'approve', 'participant', null)).toBe('23514');
+      expect(await add('Invited', 'Accepted', 'approve', 'participant', eventId)).toBe('');
+
+      expect(
+        await sqlState(() =>
+          dataSource.query(`UPDATE event_state_transitions SET trigger = 'send'`),
+        ),
+      ).toBe('0A000');
+      expect(await sqlState(() => dataSource.query(`DELETE FROM event_state_transitions`))).toBe(
+        '0A000',
+      );
+      expect(await sqlState(() => dataSource.query(`TRUNCATE event_state_transitions`))).toBe(
+        '0A000',
+      );
+    });
+
+    it('goes down and up again', async () => {
+      const runner = dataSource.createQueryRunner();
+      try {
+        // The log refuses TRUNCATE; the down migration drops it instead.
+        await new CreateCostShareTables1789002700000().down(runner);
+        const [gone] = await dataSource.query<{ count: number }[]>(
+          `SELECT count(*)::int AS count FROM pg_tables WHERE tablename LIKE '%cost_share%' OR tablename = 'event_state_transitions'`,
+        );
+        expect(gone!.count).toBe(0);
+        await new CreateCostShareTables1789002700000().up(runner);
+      } finally {
+        await runner.release();
+      }
+    });
+  });
+});
