@@ -160,3 +160,11 @@ Rules this adds:
 The UI for all of the above (P52, P55, P56), _Suggest a Date_ `matchId`
 (P69), AI generation (P84). The draft lifetime is still PRD §12 q81; the open questions P43 raised are
 q223–q227 (q226 resolved by P49).
+
+## A group's events (P51)
+
+`GET /groups/:groupId/events?when=upcoming|past` (`group-events.controller.ts`, `EventStore.forGroup`): published
+and cancelled (upcoming) or published and archived (past), never drafts or `UNINDEXED_EVENT_TYPES`. Who may list
+them is `EventAccess.canView`'s group rule through `GROUP_EVENTS` — approved and public: everybody; approved and
+private: active members and `permission.event.edit` holders; otherwise editors only — and every no is a 404. The
+response is a `GroupEventSummary`, which carries no per-viewer value (ADR-059).

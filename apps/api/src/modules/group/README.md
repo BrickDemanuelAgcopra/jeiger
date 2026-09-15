@@ -140,6 +140,19 @@ transfer".
   profile's `EARNED_BADGES`; an administrator's suppression is a column the nightly upsert never writes.
 - Exports added: `GroupSignalRegistry` (for `event` and `rsvp`), and the two services `GroupJobsModule` runs.
 
+## The reads P51 added for the UI
+
+`GRP-1`..`GRP-4`; ADR-059; PRD §12 q299–304. None mutates.
+
+| Route                                        | What it answers                                                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET /me/groups` (`me-groups.controller.ts`) | groups the caller holds a group-scoped role at, with permissions resolved **at each group** — the organizer console's source |
+| `GET /groups/:groupId/members/me`            | relation plus the caller's membership row, so a pending request is told from never having asked                              |
+| `displayName` on every member                | `PROFILE_NAMES`, batched per page (`GroupMembershipService.namesOf`)                                                         |
+| `hiddenSections` on `GroupResponse`          | the configured hide options, **organizer relation only**                                                                     |
+
+A group's events are `GET /groups/:groupId/events`, served by `modules/event`, which owns the table.
+
 ## Boundary rules (CLAUDE.md, Backend)
 
 - Everything lives under this folder. Other modules reach it through an exported

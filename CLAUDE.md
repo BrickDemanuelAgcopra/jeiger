@@ -307,6 +307,17 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   scoring zeros; its arithmetic is a pure function in contracts, property-tested. A **rule engine that sets
   what an administrator also sets** goes through a port that never overrides a person's decision
   (`EARNED_BADGES`), and an administrator's revocation is a column the engine's upsert never writes.
+- **Consoles over a scoped role family (`apps/business` groups, TASK-051).** A dashboard scoped to one subject reads a
+  **`GET /me/<subjects>`** route that resolves permissions **at each subject** (`/me/businesses`, `/me/groups`),
+  draws its navigation from nodes naming **permissions, never roles** (`lib/group-nav.ts`, tested against the
+  catalogue), and re-reads that list in every Server Action (`authoriseGroup`) before writing. A UI read that
+  the API cannot answer is **added as a narrow read on the owning module** (`members/me`, the group events list in
+  `modules/event`), never inferred client-side. Responses are **parsed with the contracts wire schema** — a schema
+  nothing parses with drifts silently (`GroupSchema` described the row until P51). A privacy decision the API made
+  (`hiddenForViewer`, `memberCount: null`) is **rendered as a notice**, never as an empty section. A spec that
+  spans two apps runs each person in their own browser context against `WEB_E2E_BASE_URL` and skips with the
+  commands when the second app is not serving. An entitlement cell is its kind's shape — a `limit` is
+  `{ "limit": n }`, and a bare number is ignored with a log line.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
