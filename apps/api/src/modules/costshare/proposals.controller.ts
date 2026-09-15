@@ -8,6 +8,7 @@
  * | `GET  …/responses` | none — the organizer; 404 for anyone else |
  * | `POST …/proposals/:roundId/approve` | `@Requires({ anyOf, select })`: `event.create.<eventType>`; `Idempotency-Key` required |
  * | `POST …/proposals/:roundId/reject` | the same |
+ * | `POST …/participants/:participantId/resend` | the same (P53, q312) |
  *
  * **The gate is the send route's.** Deciding what an invitation says is part of
  * making the event, the capability `POST …/participants/send` already asks for;
@@ -32,7 +33,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import type { ProposalDecisionKind } from '@jeiger/contracts';
+import { InvitationResendSchema, type ProposalDecisionKind } from '@jeiger/contracts';
 
 import { RequiresIdempotencyKey } from '../../infra/idempotency/idempotency.decorator.js';
 import { InvitationThrottle } from '../../security/throttle-buckets.js';
@@ -46,8 +47,12 @@ import type { Principal } from '../identity/identity.types.js';
 import { COST_SHARE_SEND_GATE } from './cost-share.controller.js';
 import { translateCostShareError } from './costshare-errors.js';
 import { CostShareEventParamDto } from './dto/cost-share.dto.js';
+import { malformed } from './invitations/invitations.controller.js';
+import { InvitationResendService } from './invitations/invitation-resend.service.js';
 import {
   EventResponsesViewResponse,
+  InvitationResendParamDto,
+  InvitationResendResultResponse,
   ProposalDecisionDto,
   ProposalDecisionResultResponse,
   ProposalRoundParamDto,
@@ -64,6 +69,7 @@ export class ProposalsController {
   constructor(
     private readonly decisions: ProposalDecisionService,
     private readonly responses: EventResponsesService,
+    private readonly resends: InvitationResendService,
   ) {}
 
   @Get('responses')
@@ -131,6 +137,39 @@ export class ProposalsController {
     @Body() body: ProposalDecisionDto,
   ): Promise<ProposalDecisionResultResponse> {
     return this.decide(principal, request, params, body, 'reject');
+  }
+
+  @Post('participants/:participantId/resend')
+  @HttpCode(HttpStatus.OK)
+  @Requires(COST_SHARE_SEND_GATE)
+  @RequiresIdempotencyKey()
+  @InvitationThrottle()
+  @ApiOperation({
+    summary: 'Send a participant who has not answered a fresh invitation link (CS-4, CS-6).',
+    description:
+      'Only for a participant still Invited on a sent, unexpired event. A new single-use link ' +
+      'replaces the old one, which stops working; `invite_expires_at` does not move.',
+  })
+  @ApiOkResponse({ type: InvitationResendResultResponse })
+  @ApiNotFoundResponse({ description: 'No such event or participant, or not yours.' })
+  @ApiConflictResponse({ description: '`illegal_transition`: the participant cannot answer now.' })
+  @ApiGoneResponse({ description: '`invitation_expired`.' })
+  async resend(
+    @CurrentUser() principal: Principal,
+    @Req() request: ActorRequest,
+    @Param() params: InvitationResendParamDto,
+    @Body() body: ProposalDecisionDto,
+  ): Promise<InvitationResendResultResponse> {
+    const parsed = InvitationResendSchema.safeParse(body);
+    if (!parsed.success) throw malformed(parsed.error.issues);
+    return translateCostShareError(async () =>
+      this.resends.resend(
+        { userId: principal.id, entitlement: buildEntitlementContext(request) },
+        params.eventId,
+        params.participantId,
+        parsed.data,
+      ),
+    );
   }
 
   private async decide(

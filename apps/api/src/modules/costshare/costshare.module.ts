@@ -59,6 +59,7 @@ import { EstimateService } from './estimate/estimate.service.js';
 import { InvitationContentService } from './invitations/invitation-content.service.js';
 import { InvitationDispatcher } from './invitations/invitation-dispatcher.service.js';
 import { InvitationRespondedListener } from './invitations/invitation-responded.listener.js';
+import { InvitationResendService } from './invitations/invitation-resend.service.js';
 import { InvitationService } from './invitations/invitation.service.js';
 import { InvitationsController } from './invitations/invitations.controller.js';
 import { MyInvitationController } from './invitations/my-invitation.controller.js';
@@ -107,6 +108,7 @@ export class CostShareModule {
         InvitationContentService,
         InvitationDispatcher,
         InvitationService,
+        InvitationResendService,
         InvitationRespondedListener,
         ProposalNotifier,
         ProposalDecisionService,

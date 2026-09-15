@@ -47,6 +47,24 @@ export const ProposalDecisionResultSchema = z
   .strict();
 export type ProposalDecisionResult = z.infer<typeof ProposalDecisionResultSchema>;
 
+/**
+ * `POST /events/:eventId/participants/:participantId/resend` (P53, q242, q312) — the organizer
+ * sends a participant who has not answered a fresh single-use link, replacing the old one. The
+ * body restates the kind for the route's `@Requires` selector, as a decision's does.
+ */
+export const InvitationResendSchema = ProposalDecisionSchema;
+export type InvitationResend = z.infer<typeof InvitationResendSchema>;
+
+/** What a re-send returns. The window is unchanged: a re-send restates the terms already sent. */
+export const InvitationResendResultSchema = z
+  .object({
+    eventId: IdSchema,
+    participantId: IdSchema,
+    inviteExpiresAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type InvitationResendResult = z.infer<typeof InvitationResendResultSchema>;
+
 export const ProposalRoundViewSchema = z
   .object({
     id: IdSchema,

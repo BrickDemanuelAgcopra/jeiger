@@ -4,6 +4,8 @@ import {
   COST_SHARE_ERROR_CODES,
   EVENT_FUNNEL_STEPS,
   EventResponsesViewSchema,
+  InvitationResendResultSchema,
+  InvitationResendSchema,
   PARTICIPANT_TRIGGER_RULES,
   ProposalDecisionResultSchema,
   ProposalDecisionSchema,
@@ -49,6 +51,19 @@ describe('ProposalDecisionSchema', () => {
         inviteExpiresAt: AT,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('InvitationResendSchema (P53, q312)', () => {
+  it('takes the kind and nothing else, and answers the unchanged window', () => {
+    expect(InvitationResendSchema.safeParse({ eventType: 'date' }).success).toBe(true);
+    expect(InvitationResendSchema.safeParse({ eventType: 'date', token: 'x' }).success).toBe(false);
+    expect(
+      InvitationResendResultSchema.parse({ eventId: ID, participantId: ID, inviteExpiresAt: AT }),
+    ).toEqual({ eventId: ID, participantId: ID, inviteExpiresAt: AT });
+    expect(InvitationResendResultSchema.safeParse({ eventId: ID, participantId: ID }).success).toBe(
+      false,
+    );
   });
 });
 

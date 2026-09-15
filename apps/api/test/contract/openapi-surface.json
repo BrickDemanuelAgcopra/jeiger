@@ -5770,6 +5770,28 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/participants/{participantId}/resend": {
+    "post": {
+      "operationId": "ProposalsController_resend_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string",
+        "path:participantId!:string"
+      ],
+      "requestBody": "application/json:ProposalDecisionDto!",
+      "responses": {
+        "200": "application/json:InvitationResendResultResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/participants/send": {
     "post": {
       "operationId": "CostShareController_send_v1",

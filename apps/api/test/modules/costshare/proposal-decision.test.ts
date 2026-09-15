@@ -602,7 +602,7 @@ describe('the organizer response console (GET /events/:eventId/responses)', () =
     );
     expect(JSON.stringify(view)).not.toContain(ACTOR.userId);
 
-    const controller = new ProposalsController(h.decisions, service);
+    const controller = new ProposalsController(h.decisions, service, {} as never);
     expect((await controller.view({ id: ACTOR.userId } as never, { eventId: EVENT })).eventId).toBe(
       EVENT,
     );
@@ -640,7 +640,7 @@ describe('the Event funnel (PDD §17)', () => {
 describe('ProposalsController', () => {
   it('delegates both decisions with the entitlement context of the request', async () => {
     await sent([PARTICIPANT_A], 'EQUAL');
-    const controller = new ProposalsController(h.decisions, {} as never);
+    const controller = new ProposalsController(h.decisions, {} as never, {} as never);
     const principal = { id: ACTOR.userId } as never;
     const request = { user: { id: ACTOR.userId }, geo: { country: 'DE' } } as never;
     const roundId = await counter(PARTICIPANT_A, { pct: 30 });

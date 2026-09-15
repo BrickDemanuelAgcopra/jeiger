@@ -33,6 +33,16 @@ export class ProposalRoundParamDto {
   roundId!: string;
 }
 
+export class InvitationResendParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  eventId!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'An `event_participants` id.' })
+  @IsUUID('4')
+  participantId!: string;
+}
+
 /* ------------------------------------------------------------------- bodies */
 
 export class ProposalDecisionDto {
@@ -59,6 +69,19 @@ export class ProposalDecisionResultResponse {
   })
   reinvitedParticipantIds!: string[];
   @ApiProperty({ format: 'date-time', nullable: true, type: String })
+  inviteExpiresAt!: string | null;
+}
+
+/** P53 (q312): `POST /events/:eventId/participants/:participantId/resend`. */
+export class InvitationResendResultResponse {
+  @ApiProperty({ format: 'uuid' }) eventId!: string;
+  @ApiProperty({ format: 'uuid' }) participantId!: string;
+  @ApiProperty({
+    format: 'date-time',
+    nullable: true,
+    type: String,
+    description: 'Unchanged: a re-send restates the terms already sent.',
+  })
   inviteExpiresAt!: string | null;
 }
 
