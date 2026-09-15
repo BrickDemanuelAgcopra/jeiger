@@ -33,6 +33,7 @@
 
 import {
   DATE_EVENT_PARTY_SIZE,
+  notInStepsMessage,
   ORGANIZER_PARTY,
   schemeHidesCostInputs,
   schemeTakesPercentages,
@@ -168,7 +169,7 @@ function custom(input: ApportionInput, errors: CostShareFieldError[]): Apportion
       errors.push({
         field: `shares[${index}].pct`,
         code: 'not_in_steps',
-        message: `A share must be one of ${[...allowed].toSorted((a, b) => a - b).join(', ')}%.`,
+        message: notInStepsMessage(input.steps),
         party: share.party,
       });
     }
@@ -198,27 +199,7 @@ function custom(input: ApportionInput, errors: CostShareFieldError[]): Apportion
 }
 
 /**
- * Split an amount in minor units by whole percentages, exactly: the parts sum to
- * `total` to the cent. Each part is `⌊total × pct / 100⌋`, and the cents that
- * floor leaves over go to the largest fractional remainders, ties to the earlier
- * row. No floating point touches money (CLAUDE.md).
+ * Split an amount in minor units by whole percentages, exactly. Lives in
+ * `@jeiger/contracts` since P52 so the web form's preview uses the same cents.
  */
-export function allocateMinor(total: number, pcts: readonly number[]): number[] {
-  if (!Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(total * 100)) {
-    throw new RangeError(`allocateMinor: ${total} is not a safe non-negative amount`);
-  }
-  const sum = pcts.reduce((acc, pct) => acc + pct, 0);
-  if (sum !== 100) throw new RangeError(`allocateMinor: percentages sum to ${sum}, not 100`);
-
-  const parts = pcts.map((pct) => Math.floor((total * pct) / 100));
-  let leftover = total - parts.reduce((acc, part) => acc + part, 0);
-  const order = pcts
-    .map((pct, index) => ({ index, remainder: (total * pct) % 100 }))
-    .toSorted((a, b) => b.remainder - a.remainder || a.index - b.index);
-  for (const { index } of order) {
-    if (leftover === 0) break;
-    parts[index] = (parts[index] ?? 0) + 1;
-    leftover -= 1;
-  }
-  return parts;
-}
+export { allocateMinor } from '@jeiger/contracts';

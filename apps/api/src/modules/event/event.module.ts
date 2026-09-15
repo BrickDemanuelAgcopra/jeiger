@@ -78,6 +78,7 @@ import { EventParticipantsController } from './event-participants.controller.js'
 import { EventEvents } from './event.events.js';
 import { EventStore } from './event.store.js';
 import { EventsController } from './events.controller.js';
+import { EventFormRulesController } from './form-rules.controller.js';
 import { EventCalendarDataRightsContributor } from './calendar/event-calendar-data-rights.contributor.js';
 import { CalendarFeedController } from './calendar/feed/calendar-feed.controller.js';
 import { CalendarFeeds } from './calendar/feed/calendar-feed.service.js';
@@ -174,6 +175,8 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     // `EventsController`'s `GET /events/:eventId` would otherwise swallow — Nest
     // registers routes in the order controllers are listed.
     EventDraftsController,
+    // P52: `GET /events/form-rules`, before `GET /events/:eventId` for the same reason.
+    EventFormRulesController,
     EventsController,
     EventParticipantsController,
     MeEventsController,

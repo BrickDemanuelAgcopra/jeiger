@@ -21,6 +21,7 @@ export * from './event.js';
 export * from './event-recurrence.js';
 export * from './event-online.js';
 export * from './event-calendar.js';
+export * from './event-wire.js';
 export * from './cost-share.js';
 export * from './invitation.js';
 export * from './proposals.js';

@@ -248,3 +248,12 @@ export function toParticipantResponse(view: ParticipantView): ParticipantRespons
     createdAt: view.createdAt.toISOString(),
   };
 }
+
+/** P52 · `GET /events/form-rules`. */
+export class EventFormRulesResponse {
+  @ApiProperty({ description: '`event.max_theme_products`.' }) maxThemeProducts!: number;
+  @ApiProperty({ description: '`taxonomy.max_topics_per_event`.' }) maxTopics!: number;
+  @ApiProperty({ description: '`event.max_participants`.' }) maxParticipants!: number;
+  @ApiProperty({ description: '`event.title_max_length`.' }) titleMaxLength!: number;
+  @ApiProperty({ description: '`event.description_max_length`.' }) descriptionMaxLength!: number;
+}

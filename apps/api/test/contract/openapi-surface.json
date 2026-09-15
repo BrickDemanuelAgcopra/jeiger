@@ -6164,6 +6164,20 @@
       }
     }
   },
+  "/api/v1/events/form-rules": {
+    "get": {
+      "operationId": "EventFormRulesController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventFormRulesResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/feed/masonry": {
     "get": {
       "operationId": "MasonryController_masonryFeed_v1",

@@ -212,6 +212,11 @@ export class CostShareViewResponse {
   @ApiProperty({ format: 'date-time', nullable: true, type: String })
   inviteExpiresAt!: string | null;
   @ApiProperty({ nullable: true, type: Number }) maxRounds!: number | null;
+  @ApiProperty({
+    type: [Number],
+    description: 'P52. `costshare.pct_steps`: the percentages a CUSTOM share may take.',
+  })
+  pctSteps!: number[];
 }
 
 export class CostShareSchemeOptionResponse {

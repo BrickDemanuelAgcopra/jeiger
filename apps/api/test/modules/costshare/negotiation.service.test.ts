@@ -139,6 +139,9 @@ describe('setTerms — choosing the scheme (EVT-7, CS-1, CS-2)', () => {
       ],
     });
     expect(accepted.rows.map((row) => row.pct)).toEqual([75, 25]);
+    // P52: the view carries the steps, so the form offers what this check accepts.
+    expect(accepted.pctSteps).toEqual([25, 50, 75]);
+    expect((await h.service.view(ACTOR.userId, EVENT)).pctSteps).toEqual([25, 50, 75]);
 
     const error = await refusal(() =>
       h.service.setTerms(ACTOR, EVENT, {

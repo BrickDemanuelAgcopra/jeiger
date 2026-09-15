@@ -811,11 +811,13 @@ export class NegotiationService {
       ...event.participants.map((p) => [p.id, p.sharePct] as [CostShareParty, number | null]),
     ]);
 
+    // P52: the view carries the steps, so the form offers exactly what this check accepts.
+    const steps = await this.config.get('costshare.pct_steps', {});
+
     let estimate: CostEstimate;
     if (draft) {
       estimate = await this.estimates.estimate(event, toNumber(terms?.overrideCostMinor ?? null));
       if (terms !== undefined) {
-        const steps = await this.config.get('costshare.pct_steps', {});
         const result = apportion({
           eventType: event.type,
           scheme: terms.schemeCode,
@@ -877,6 +879,7 @@ export class NegotiationService {
       errors: terms === undefined && draft ? [] : errors,
       inviteExpiresAt: event.inviteExpiresAt?.toISOString() ?? null,
       maxRounds: event.maxRounds,
+      pctSteps: [...steps],
     };
   }
 

@@ -403,9 +403,119 @@ export const CostShareViewSchema = z
     errors: z.array(CostShareFieldErrorSchema),
     inviteExpiresAt: IsoDateTimeSchema.nullable(),
     maxRounds: z.int().positive().nullable(),
+    /**
+     * P52. `costshare.pct_steps` for this event: the percentages a CUSTOM share
+     * may take. On the view so the form offers and checks the configured steps
+     * rather than the documented default (PDD §21).
+     */
+    pctSteps: z.array(z.int().min(0).max(100)),
   })
   .strict();
 export type CostShareView = z.infer<typeof CostShareViewSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P52 · what the form does with the view
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Split an amount in minor units by whole percentages, exactly: the parts sum to
+ * `total` to the cent. Each part is `⌊total × pct / 100⌋`, and the cents that
+ * floor leaves over go to the largest fractional remainders, ties to the earlier
+ * row. No floating point touches money (CLAUDE.md).
+ *
+ * Moved here from the API's engine in P52 so the form's live preview and the
+ * server's table can never disagree by a cent; the engine re-exports it.
+ */
+export function allocateMinor(total: number, pcts: readonly number[]): number[] {
+  if (!Number.isSafeInteger(total) || total < 0 || !Number.isSafeInteger(total * 100)) {
+    throw new RangeError(`allocateMinor: ${total} is not a safe non-negative amount`);
+  }
+  const sum = pcts.reduce((acc, pct) => acc + pct, 0);
+  if (sum !== 100) throw new RangeError(`allocateMinor: percentages sum to ${sum}, not 100`);
+
+  const parts = pcts.map((pct) => Math.floor((total * pct) / 100));
+  let leftover = total - parts.reduce((acc, part) => acc + part, 0);
+  const order = pcts
+    .map((pct, index) => ({ index, remainder: (total * pct) % 100 }))
+    .toSorted((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of order) {
+    if (leftover === 0) break;
+    parts[index] = (parts[index] ?? 0) + 1;
+    leftover -= 1;
+  }
+  return parts;
+}
+
+/**
+ * The structured errors (PDD §8.3) that belong to one row of the table, and
+ * the ones that belong to the table as a whole. `sum_not_100` names no party:
+ * no single row is wrong when the total is.
+ */
+export function splitCostShareErrors(errors: readonly CostShareFieldError[]): {
+  readonly byParty: ReadonlyMap<string, readonly CostShareFieldError[]>;
+  readonly general: readonly CostShareFieldError[];
+} {
+  const byParty = new Map<string, CostShareFieldError[]>();
+  const general: CostShareFieldError[] = [];
+  for (const error of errors) {
+    if (error.party === undefined) {
+      general.push(error);
+      continue;
+    }
+    const list = byParty.get(error.party) ?? [];
+    list.push(error);
+    byParty.set(error.party, list);
+  }
+  return { byParty, general };
+}
+
+/** The engine's and the form's wording for `not_in_steps`, so the two cannot drift. */
+export function notInStepsMessage(steps: readonly number[]): string {
+  return `A share must be one of ${[...new Set(steps)].toSorted((a, b) => a - b).join(', ')}%.`;
+}
+
+/**
+ * What a CUSTOM table entered so far would be refused for, checked the way the
+ * engine checks it, so the form can mark a row before the round trip. The
+ * server's answer on save is still the one that counts.
+ */
+export function previewCustomShareErrors(
+  shares: readonly CostShareInput[],
+  steps: readonly number[],
+): CostShareFieldError[] {
+  const allowed = new Set(steps);
+  const errors: CostShareFieldError[] = [];
+  for (const [index, share] of shares.entries()) {
+    if (!allowed.has(share.pct)) {
+      errors.push({
+        field: `shares[${index}].pct`,
+        code: 'not_in_steps',
+        message: notInStepsMessage(steps),
+        party: share.party,
+      });
+    }
+  }
+  const total = shares.reduce((sum, share) => sum + share.pct, 0);
+  if (total !== 100) {
+    errors.push({
+      field: 'shares',
+      code: 'sum_not_100',
+      message: `The shares add up to ${total}%; they must add up to 100%.`,
+    });
+  }
+  return errors;
+}
+
+/**
+ * How many people an organizer may invite to an event of this kind: a Date
+ * Event is exactly two people (CS-2), so one invitee; any other kind is capped
+ * by `event.max_participants`.
+ */
+export function participantCapFor(type: EventType, maxParticipants: number): number {
+  return type === 'date' ? DATE_EVENT_PARTY_SIZE - 1 : maxParticipants;
+}
 
 /** `PATCH /admin/cost-share/schemes/:schemeId` (feature map §12, "scheme catalog CRUD"). */
 export const CostShareSchemeAdminPatchSchema = z
