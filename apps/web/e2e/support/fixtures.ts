@@ -38,6 +38,7 @@
    the first had an id. */
 
 import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -491,6 +492,68 @@ export async function cleanUpEvents(prefix: string): Promise<void> {
       `DELETE FROM event_drafts WHERE from_product_id IN (SELECT id FROM products WHERE slug LIKE $1)`,
       [`${prefix}%`],
     );
+  } finally {
+    await client.end();
+  }
+}
+
+/* ------------------------------------------------------------ invitations */
+
+/**
+ * A link the participant can open, standing in for the mailbox (P53).
+ *
+ * The real link is minted by the API at send (and at re-send, and at a new
+ * round) and exists in plaintext only in the email and SMS it is rendered
+ * into; the database holds its SHA-256. This spec is about the form and the
+ * console, not the delivery, which P46 tests — so it does what receiving the
+ * email achieves: it mints a token the way `mintInvitationToken` does (32
+ * random bytes, base64url), stores its hash on the participant's row, clears
+ * the spent marker, and hands the plaintext back. The previous link stops
+ * working, exactly as it does when the API issues a new one.
+ */
+export async function plantInvitationLink(
+  eventId: string,
+  participantName: string,
+): Promise<{ readonly participantId: string; readonly token: string }> {
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token, 'utf8').digest('hex');
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE event_participants
+          SET invite_token_hash = $3, invite_token_used_at = NULL
+        WHERE event_id = $1 AND name = $2
+        RETURNING id`,
+      [eventId, participantName, hash],
+    );
+    const participantId = rows[0]?.id;
+    if (participantId === undefined) {
+      throw new Error(`No participant named ${participantName} on ${eventId}`);
+    }
+    return { participantId, token };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Link a participant added by address to the account that address belongs to.
+ *
+ * PRD §12 q247: the platform does not yet link an address-matched participant
+ * to an account (no identity port answers "which account has this blind
+ * index"), so the in-app form finds a participant by `user_id` only. This is
+ * the link that port would make, so the spec can answer a round in-app.
+ */
+export async function linkParticipantToAccount(
+  participantId: string,
+  userId: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE event_participants SET user_id = $2 WHERE id = $1`, [
+      participantId,
+      userId,
+    ]);
   } finally {
     await client.end();
   }

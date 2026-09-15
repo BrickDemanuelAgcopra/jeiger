@@ -81,7 +81,7 @@ const PAGES = [
   ['/auth/reset-password/example-token-value-0123456789', 'reset password by path'],
   ['/account/restore/example-token-value-0123456789', 'restore account'],
   ['/account/email/example-token-value-0123456789', 'confirm email change'],
-  ['/i/11111111-2222-4333-8444-555555555555', 'invitation placeholder'],
+  ['/i/11111111-2222-4333-8444-555555555555', 'invitation link without a token'],
   ['/play/11111111-2222-4333-8444-555555555555', 'play placeholder'],
 ] as const;
 
