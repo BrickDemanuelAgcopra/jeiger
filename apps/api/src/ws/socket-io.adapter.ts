@@ -59,7 +59,7 @@ import { REDIS_TOKENS } from '../infra/redis/redis.constants.js';
 export const SOCKET_IO_STREAM = 'jeiger:socketio';
 
 export class JeigerIoAdapter extends IoAdapter {
-  private readonly logger = new Logger(JeigerIoAdapter.name);
+  protected override readonly logger = new Logger(JeigerIoAdapter.name);
   private redisAdapter: ReturnType<typeof createAdapter> | undefined;
   private connection: Redis | undefined;
 
