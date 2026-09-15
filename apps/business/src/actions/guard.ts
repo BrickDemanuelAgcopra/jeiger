@@ -36,6 +36,7 @@ import { failure, type ActionFailure } from '@/actions/action-result';
 import type { Membership } from '@/lib/membership';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { requireMembership } from '@/lib/server/memberships';
+import { requireGroupPermission } from '@/lib/server/groups';
 import { accessToken } from '@/lib/server/session';
 
 export interface Authorised {
@@ -105,4 +106,40 @@ export async function authoriseAccount(
   }
 
   return { ok: true, token };
+}
+
+/**
+ * The same four checks for a **group** (P51 · `GRP-3`).
+ *
+ * The permission is asked at the group's scope, re-read from `GET /me/groups`,
+ * and the group is the one in the URL the action was bound to — never one the
+ * form supplied.
+ */
+export async function authoriseGroup(
+  form: FormData,
+  groupId: string,
+  permission: PermissionKey,
+): Promise<{ readonly ok: true; readonly token: string } | ActionFailure> {
+  try {
+    await assertSameOrigin();
+    await assertCsrf(form.get(CSRF_FIELD));
+  } catch (error) {
+    if (error instanceof CsrfError) return failure(error.message, { code: 'forbidden' });
+    throw error;
+  }
+
+  const allowed = await requireGroupPermission(groupId, permission);
+  if (!allowed.ok) {
+    if (allowed.reason === 'unauthenticated') {
+      return failure('Your session has ended. Sign in again.', { code: 'unauthenticated' });
+    }
+    if (allowed.reason === 'not_an_organizer') {
+      return failure('You do not organize that group.', { code: 'forbidden' });
+    }
+    return failure(`You do not hold ${permission} at this group, which this action requires.`, {
+      code: 'forbidden',
+    });
+  }
+
+  return { ok: true, token: allowed.token };
 }

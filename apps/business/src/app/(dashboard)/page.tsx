@@ -20,8 +20,10 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Badge, Button, Card, CardContent } from '@jeiger/ui';
 
+import { GroupList } from '@/components/groups/group-list';
 import { badgeKeysOf, placeLabel } from '@/lib/membership';
 import { ONBOARDING_PATH } from '@/lib/routes';
+import { myGroups } from '@/lib/server/groups';
 import { memberships } from '@/lib/server/memberships';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -30,10 +32,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PickerPage(): Promise<React.JSX.Element> {
-  const [mine, t] = await Promise.all([memberships(), getTranslations()]);
+  const [mine, groups, t] = await Promise.all([memberships(), myGroups(), getTranslations()]);
 
-  // One listing is not a choice. `redirect` throws, so nothing below runs.
-  if (mine.length === 1 && mine[0] !== undefined) redirect(`/b/${mine[0].id}`);
+  // One listing and no group is not a choice. `redirect` throws, so nothing
+  // below runs. An organizer who also runs a group has two places to go (P51).
+  if (mine.length === 1 && mine[0] !== undefined && groups.length === 0) {
+    redirect(`/b/${mine[0].id}`);
+  }
 
   if (mine.length === 0) {
     return (
@@ -53,6 +58,7 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
             <Link href={ONBOARDING_PATH as Route}>{t('picker.submissions')}</Link>
           </Button>
         </div>
+        <GroupList groups={groups} />
       </main>
     );
   }
@@ -109,6 +115,8 @@ export default async function PickerPage(): Promise<React.JSX.Element> {
           );
         })}
       </ul>
+
+      <GroupList groups={groups} />
 
       <div className="flex flex-wrap gap-3 border-t border-border pt-6">
         <Button asChild variant="secondary">

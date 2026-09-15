@@ -1,0 +1,57 @@
+/**
+ * The organizer console for one group (P51 · `GRP-1`..`GRP-4`, feature map §10
+ * Business/Organizer column).
+ *
+ * The group twin of `/b/:businessId`'s layout. It 404s for a group this account
+ * holds no organizer role at — `GET /me/groups` is the list — which is the same
+ * answer a stranger gets, so the console cannot be used to find out which
+ * groups exist.
+ *
+ * The status badge is the first thing on every page, because §10's approval
+ * workflow means a new group spends its first hours `pending` and every section
+ * behaves differently until a reviewer decides.
+ */
+
+import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+import { Badge } from '@jeiger/ui';
+
+import { GroupSidebar } from '@/components/groups/group-sidebar';
+import { myGroup } from '@/lib/server/groups';
+
+export default async function GroupConsoleLayout({
+  children,
+  params,
+}: {
+  readonly children: React.ReactNode;
+  readonly params: Promise<{ groupId: string }>;
+}): Promise<React.JSX.Element> {
+  const [{ groupId }, t] = await Promise.all([params, getTranslations('groups')]);
+
+  const current = await myGroup(groupId);
+  if (current === undefined) notFound();
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <aside className="hidden w-56 shrink-0 border-r border-border bg-surface-muted md:block">
+        <GroupSidebar groupId={groupId} permissions={current.permissions} />
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+          <span className="truncate type-label">{current.name}</span>
+          <Badge size="sm" tone={current.status === 'approved' ? 'success' : 'warning'}>
+            {t(`status.${current.status}`)}
+          </Badge>
+          <Badge size="sm" tone="neutral">
+            {t(`visibility.${current.visibility}`)}
+          </Badge>
+        </div>
+
+        <main id="main" className="min-w-0 flex-1 space-y-6 p-4 md:p-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

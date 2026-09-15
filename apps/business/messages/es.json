@@ -385,5 +385,238 @@
     "notAMember": "No trabajas en ese negocio.",
     "unauthenticated": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
     "generic": "Algo ha salido mal. Inténtalo de nuevo."
+  },
+  "groups": {
+    "status": {
+      "pending": "Pendiente de aprobación",
+      "approved": "Aprobado",
+      "rejected": "No aprobado",
+      "closed": "Cerrado",
+      "suspended": "Suspendido",
+      "deleted": "Eliminado"
+    },
+    "visibility": {
+      "public": "Público",
+      "private": "Privado"
+    },
+    "policy": {
+      "open": "Cualquiera puede unirse",
+      "approval": "Los organizadores aprueban a los nuevos miembros"
+    },
+    "memberCount": "{count, plural, one {# miembro} other {# miembros}}",
+    "save": "Guardar",
+    "saved": "Guardado.",
+    "permissionRequired": "No tienes {permission} en este grupo",
+    "askPrimary": "Los roles de organizador los asigna el organizador principal del grupo. Un permiso nuevo se aplica en tu siguiente solicitud.",
+    "nav": {
+      "label": "Secciones del grupo",
+      "overview": "Resumen",
+      "settings": "Ajustes",
+      "members": "Miembros",
+      "organizers": "Organizadores",
+      "discussions": "Debates",
+      "statistics": "Estadísticas",
+      "branding": "Imagen",
+      "manage": "Gestionar"
+    },
+    "statusExplained": {
+      "pending": "Un revisor está comprobando este grupo. Solo lo ven sus organizadores hasta que se apruebe, y aún nadie puede unirse.",
+      "approved": "El grupo está activo. La gente puede encontrarlo, unirse y participar.",
+      "rejected": "Un revisor no aprobó este grupo. La decisión es definitiva; crea un grupo nuevo si quieres volver a intentarlo.",
+      "closed": "Cerraste este grupo. Está oculto y no admite miembros hasta que lo restaures.",
+      "suspended": "Confianza y Seguridad suspendió este grupo. Está oculto y solo Confianza y Seguridad puede levantar la suspensión.",
+      "deleted": "Este grupo se ha eliminado."
+    },
+    "overview": {
+      "title": "Resumen del grupo",
+      "subtitle": "Cómo está el grupo y qué puedes hacer aquí.",
+      "approval": "Estado de aprobación",
+      "facts": "De un vistazo",
+      "members": "Miembros activos",
+      "yourRoles": "Tus roles aquí"
+    },
+    "fields": {
+      "name": "Nombre del grupo",
+      "slug": "URL personalizada",
+      "slugHint": "La parte tras /groups/. Déjala en blanco para derivarla del nombre.",
+      "description": "Descripción",
+      "membershipPolicy": "Quién puede unirse",
+      "policies": {
+        "open": "Cualquiera puede unirse al momento",
+        "approval": "Los organizadores aprueban cada solicitud"
+      },
+      "photoRequired": "Los miembros deben tener foto de perfil",
+      "links": "Enlaces",
+      "linksHint": "Hasta tres. Solo se aceptan direcciones que la plataforma permite.",
+      "linkLabel": "Etiqueta del enlace {number}",
+      "linkUrl": "Dirección del enlace {number}",
+      "currency": "Moneda",
+      "currencyHint": "Tres letras, como EUR. Déjala en blanco para usar la moneda de la ubicación del grupo."
+    },
+    "create": {
+      "title": "Crear un grupo",
+      "subtitle": "Los grupos nuevos se revisan antes de publicarse. Puedes añadir preguntas de acceso y cambiar la privacidad una vez creado.",
+      "submit": "Crear grupo"
+    },
+    "privacy": {
+      "ownerOnly": "Solo el organizador principal puede cambiar la privacidad del grupo.",
+      "saved": "Privacidad guardada.",
+      "visibility": "Visibilidad",
+      "public": "Público: cualquiera puede encontrar y ver el grupo",
+      "private": "Privado: las secciones de abajo quedan para los miembros",
+      "locked": "Este grupo es privado y no se puede volver a hacer público.",
+      "confirmPermanent": "Entiendo que hacer privado el grupo no se puede deshacer",
+      "hide": "Reservar para miembros",
+      "hideHint": "Se aplica mientras el grupo sea privado.",
+      "sections": {
+        "member_list": "Lista de miembros",
+        "descriptions": "Descripción",
+        "locations": "Ubicación",
+        "discussions": "Debates",
+        "albums": "Álbumes"
+      },
+      "submit": "Guardar privacidad"
+    },
+    "questions": {
+      "saved": "Preguntas guardadas.",
+      "hint": "Quien pide unirse las responde. Deja una fila en blanco para quitarla. La plataforma decide cuántas puede hacer un grupo.",
+      "prompt": "Pregunta {number}",
+      "required": "La respuesta es obligatoria",
+      "submit": "Guardar preguntas"
+    },
+    "settings": {
+      "title": "Ajustes",
+      "subtitle": "Los datos del grupo, su privacidad y lo que pregunta a quien quiere unirse.",
+      "details": "Datos",
+      "privacy": "Privacidad",
+      "questions": "Preguntas de acceso"
+    },
+    "members": {
+      "title": "Miembros",
+      "subtitle": "Responde a las solicitudes y gestiona quién pertenece al grupo.",
+      "unnamed": "Un miembro",
+      "requestFrom": "Solicitud de {name}",
+      "approve": "Aprobar a {name}",
+      "reject": "Rechazar a {name}",
+      "status": {
+        "pending": "Pendiente",
+        "active": "Activo",
+        "left": "Se fue",
+        "removed": "Expulsado",
+        "banned": "Vetado"
+      },
+      "titleFor": "Título personalizado de {name}",
+      "titleSaved": "Título guardado.",
+      "customTitle": "Título personalizado",
+      "saveTitle": "Guardar título",
+      "remove": "Expulsar a {name}",
+      "ban": "Vetar a {name}",
+      "reinstate": "Readmitir a {name}",
+      "rolesSurviveBan": "Expulsar o vetar no quita un rol de organizador. Retíralo en Organizadores.",
+      "queue": "{count, plural, =0 {Solicitudes} one {# solicitud} other {# solicitudes}}",
+      "queueEmpty": "Nadie está esperando para unirse.",
+      "directory": "{count, plural, =0 {Miembros} one {# miembro} other {# miembros}}",
+      "directoryEmpty": "Aún no se ha unido nadie.",
+      "excluded": "Expulsados y vetados",
+      "excludedHint": "Una persona expulsada puede volver a pedir unirse; una vetada no, hasta que se la readmita.",
+      "excludedEmpty": "No se ha expulsado ni vetado a nadie."
+    },
+    "organizers": {
+      "title": "Organizadores",
+      "subtitle": "Da a los miembros un papel en la gestión del grupo.",
+      "current": "Organizadores actuales",
+      "assign": "Asignar un rol",
+      "primaryNote": "Solo cambia con una transferencia",
+      "revoke": "Retirar a {name}",
+      "noMembers": "Los roles son para miembros del grupo, y aún no tiene ninguno.",
+      "granted": "Rol asignado.",
+      "member": "Miembro",
+      "role": "Rol",
+      "roles": {
+        "co_organizer": "Coorganizador: gestiona el grupo contigo",
+        "assistant_organizer": "Organizador asistente: miembros, debates y eventos",
+        "event_organizer": "Organizador de eventos: crea y gestiona eventos",
+        "event_host": "Anfitrión de eventos: se ocupa del día del evento"
+      },
+      "grant": "Asignar rol"
+    },
+    "moderation": {
+      "title": "Debates",
+      "subtitle": "Denuncias de los miembros y el tablón. Lo retirado deja un aviso para que las respuestas conserven su contexto.",
+      "reports": "Denuncias abiertas",
+      "reportsEmpty": "No hay denuncias abiertas.",
+      "board": "Tablón",
+      "boardEmpty": "Aún no hay debates.",
+      "reportAbout": "Denuncia sobre {subject}",
+      "unknownSubject": "Un debate",
+      "reason": "Motivo",
+      "aboutReply": "Sobre una respuesta de este debate",
+      "decisionReason": "Motivo de tu decisión",
+      "removePost": "Retirar también la publicación denunciada",
+      "resolve": "Resolver",
+      "dismiss": "Descartar",
+      "removedTitle": "Debate retirado",
+      "meta": "{name} · {replies, plural, one {# respuesta} other {# respuestas}}",
+      "someone": "Alguien",
+      "locked": "Cerrado",
+      "removed": "Retirado",
+      "lock": "Cerrar «{title}»",
+      "unlock": "Reabrir «{title}»",
+      "removeLabel": "Retirar «{title}»",
+      "remove": "Retirar"
+    },
+    "manage": {
+      "title": "Gestionar",
+      "subtitle": "Cede el grupo, ciérralo o elimínalo.",
+      "transferTitle": "Transferir",
+      "lifecycleTitle": "Cerrar o eliminar",
+      "transferred": "El grupo se ha cedido.",
+      "transferHint": "El nuevo organizador principal recibe todos tus permisos aquí, y tú te quedas sin rol en el grupo salvo que te dé uno.",
+      "transferTo": "Nuevo organizador principal (id de cuenta)",
+      "transferToHint": "Al escribir se sugieren miembros del grupo.",
+      "confirmTransfer": "Entiendo que dejaré de gestionar este grupo",
+      "transfer": "Transferir grupo",
+      "closeHint": "Cerrar oculta el grupo y detiene las altas. Puedes restaurarlo más tarde.",
+      "close": "Cerrar grupo",
+      "restoreHint": "Restaurar vuelve a activar el grupo.",
+      "restore": "Restaurar grupo",
+      "suspendedHint": "Solo Confianza y Seguridad puede restaurar un grupo suspendido.",
+      "deleteHint": "Eliminar es permanente. La dirección del grupo sigue reservada.",
+      "confirmDelete": "Entiendo que no se puede deshacer",
+      "delete": "Eliminar grupo"
+    },
+    "statistics": {
+      "title": "Estadísticas",
+      "subtitle": "Cifras del grupo, actualizadas con regularidad.",
+      "figures": "Cifras",
+      "labels": {
+        "membersActive": "Miembros activos",
+        "membersJoinedLast30Days": "Altas en los últimos 30 días",
+        "membersLeftLast30Days": "Bajas en los últimos 30 días",
+        "discussions": "Debates",
+        "discussionReplies": "Respuestas",
+        "eventsUpcoming": "Próximos eventos",
+        "eventsPast": "Eventos pasados",
+        "eventsCancelled": "Eventos cancelados",
+        "attendance": "Asistencia a eventos pasados",
+        "reviewCount": "Reseñas",
+        "rating": "Valoración"
+      },
+      "noRating": "Aún no hay reseñas suficientes",
+      "computedAt": "Calculado {date}",
+      "notYet": "Aún no se han calculado las estadísticas de este grupo."
+    },
+    "branding": {
+      "title": "Imagen",
+      "subtitle": "La imagen de portada y los álbumes de fotos.",
+      "cover": "Imagen de portada",
+      "albums": "Álbumes",
+      "placeholder": "La subida de portada y álbumes llega en una versión posterior."
+    },
+    "picker": {
+      "title": "Tus grupos",
+      "create": "Crear un grupo",
+      "empty": "Aún no gestionas ningún grupo."
+    }
   }
 }

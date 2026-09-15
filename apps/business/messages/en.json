@@ -385,5 +385,238 @@
     "notAMember": "You do not work at that business.",
     "unauthenticated": "Your session has ended. Sign in again.",
     "generic": "Something went wrong. Please try again."
+  },
+  "groups": {
+    "status": {
+      "pending": "Pending approval",
+      "approved": "Approved",
+      "rejected": "Not approved",
+      "closed": "Closed",
+      "suspended": "Suspended",
+      "deleted": "Deleted"
+    },
+    "visibility": {
+      "public": "Public",
+      "private": "Private"
+    },
+    "policy": {
+      "open": "Anyone can join",
+      "approval": "Organizers approve new members"
+    },
+    "memberCount": "{count, plural, one {# member} other {# members}}",
+    "save": "Save",
+    "saved": "Saved.",
+    "permissionRequired": "You do not hold {permission} at this group",
+    "askPrimary": "Organizer roles are assigned by the group’s Primary Organizer. A new grant takes effect on your next request.",
+    "nav": {
+      "label": "Group sections",
+      "overview": "Overview",
+      "settings": "Settings",
+      "members": "Members",
+      "organizers": "Organizers",
+      "discussions": "Discussions",
+      "statistics": "Statistics",
+      "branding": "Branding",
+      "manage": "Manage"
+    },
+    "statusExplained": {
+      "pending": "A reviewer is checking this group. Only its organizers can see it until it is approved, and nobody can join yet.",
+      "approved": "The group is live. People can find it, join it and take part.",
+      "rejected": "A reviewer did not approve this group. The decision is final; create a new group if you want to try again.",
+      "closed": "You closed this group. It is hidden and takes no new members until you restore it.",
+      "suspended": "Trust & Safety suspended this group. It is hidden, and only Trust & Safety can lift the suspension.",
+      "deleted": "This group has been deleted."
+    },
+    "overview": {
+      "title": "Group overview",
+      "subtitle": "Where the group stands and what you can do here.",
+      "approval": "Approval status",
+      "facts": "At a glance",
+      "members": "Active members",
+      "yourRoles": "Your roles here"
+    },
+    "fields": {
+      "name": "Group name",
+      "slug": "Custom URL",
+      "slugHint": "The part after /groups/. Leave blank to derive one from the name.",
+      "description": "Description",
+      "membershipPolicy": "Who can join",
+      "policies": {
+        "open": "Anyone can join straight away",
+        "approval": "Organizers approve each request"
+      },
+      "photoRequired": "Members must have a profile photo",
+      "links": "Links",
+      "linksHint": "Up to three. Only addresses the platform allows are accepted.",
+      "linkLabel": "Link {number} label",
+      "linkUrl": "Link {number} address",
+      "currency": "Currency",
+      "currencyHint": "Three letters, such as GBP. Leave blank to use the currency of the group’s location."
+    },
+    "create": {
+      "title": "Create a group",
+      "subtitle": "New groups are reviewed before they go live. You can add membership questions and change privacy once it is created.",
+      "submit": "Create group"
+    },
+    "privacy": {
+      "ownerOnly": "Only the Primary Organizer can change the group’s privacy.",
+      "saved": "Privacy saved.",
+      "visibility": "Visibility",
+      "public": "Public — anyone can find and see the group",
+      "private": "Private — the sections below are kept to members",
+      "locked": "This group is private, and that cannot be changed back.",
+      "confirmPermanent": "I understand that making the group private cannot be undone",
+      "hide": "Keep these to members",
+      "hideHint": "Applies while the group is private.",
+      "sections": {
+        "member_list": "Member list",
+        "descriptions": "Description",
+        "locations": "Location",
+        "discussions": "Discussions",
+        "albums": "Albums"
+      },
+      "submit": "Save privacy"
+    },
+    "questions": {
+      "saved": "Questions saved.",
+      "hint": "People answer these when they ask to join. Leave a row blank to remove it. The platform sets how many a group may ask.",
+      "prompt": "Question {number}",
+      "required": "An answer is required",
+      "submit": "Save questions"
+    },
+    "settings": {
+      "title": "Settings",
+      "subtitle": "The group’s details, its privacy and what it asks people who want to join.",
+      "details": "Details",
+      "privacy": "Privacy",
+      "questions": "Membership questions"
+    },
+    "members": {
+      "title": "Members",
+      "subtitle": "Answer join requests and manage who belongs.",
+      "unnamed": "A member",
+      "requestFrom": "Request from {name}",
+      "approve": "Approve {name}",
+      "reject": "Reject {name}",
+      "status": {
+        "pending": "Pending",
+        "active": "Active",
+        "left": "Left",
+        "removed": "Removed",
+        "banned": "Banned"
+      },
+      "titleFor": "Custom title for {name}",
+      "titleSaved": "Title saved.",
+      "customTitle": "Custom title",
+      "saveTitle": "Save title",
+      "remove": "Remove {name}",
+      "ban": "Ban {name}",
+      "reinstate": "Reinstate {name}",
+      "rolesSurviveBan": "Removing or banning does not take away an organizer role. Revoke it under Organizers.",
+      "queue": "{count, plural, =0 {Join requests} one {# join request} other {# join requests}}",
+      "queueEmpty": "Nobody is waiting to join.",
+      "directory": "{count, plural, =0 {Members} one {# member} other {# members}}",
+      "directoryEmpty": "Nobody has joined yet.",
+      "excluded": "Removed and banned",
+      "excludedHint": "A removed person may ask to join again; a banned person may not until reinstated.",
+      "excludedEmpty": "Nobody has been removed or banned."
+    },
+    "organizers": {
+      "title": "Organizers",
+      "subtitle": "Give members a role in running the group.",
+      "current": "Current organizers",
+      "assign": "Assign a role",
+      "primaryNote": "Moved only by a transfer",
+      "revoke": "Revoke from {name}",
+      "noMembers": "Roles go to members of the group, and it has none yet.",
+      "granted": "Role granted.",
+      "member": "Member",
+      "role": "Role",
+      "roles": {
+        "co_organizer": "Co-Organizer — runs the group alongside you",
+        "assistant_organizer": "Assistant Organizer — members, discussions and events",
+        "event_organizer": "Event Organizer — creates and runs events",
+        "event_host": "Event Host — runs the day of an event"
+      },
+      "grant": "Grant role"
+    },
+    "moderation": {
+      "title": "Discussions",
+      "subtitle": "Reports from members, and the board. Removals leave a placeholder so replies keep their context.",
+      "reports": "Open reports",
+      "reportsEmpty": "No open reports.",
+      "board": "Board",
+      "boardEmpty": "No discussions yet.",
+      "reportAbout": "Report about {subject}",
+      "unknownSubject": "A discussion",
+      "reason": "Reason",
+      "aboutReply": "About a reply in this discussion",
+      "decisionReason": "Reason for your decision",
+      "removePost": "Also remove the reported post",
+      "resolve": "Resolve",
+      "dismiss": "Dismiss",
+      "removedTitle": "Removed discussion",
+      "meta": "{name} · {replies, plural, one {# reply} other {# replies}}",
+      "someone": "Someone",
+      "locked": "Locked",
+      "removed": "Removed",
+      "lock": "Lock “{title}”",
+      "unlock": "Unlock “{title}”",
+      "removeLabel": "Remove “{title}”",
+      "remove": "Remove"
+    },
+    "manage": {
+      "title": "Manage",
+      "subtitle": "Hand the group on, close it, or delete it.",
+      "transferTitle": "Transfer",
+      "lifecycleTitle": "Close or delete",
+      "transferred": "The group has been handed over.",
+      "transferHint": "The new Primary Organizer gets every permission you have here, and you are left with no role in the group unless they give you one.",
+      "transferTo": "New Primary Organizer (account id)",
+      "transferToHint": "Members of the group are suggested as you type.",
+      "confirmTransfer": "I understand I will no longer run this group",
+      "transfer": "Transfer group",
+      "closeHint": "Closing hides the group and stops new members. You can restore it later.",
+      "close": "Close group",
+      "restoreHint": "Restoring makes the group live again.",
+      "restore": "Restore group",
+      "suspendedHint": "A suspended group can only be restored by Trust & Safety.",
+      "deleteHint": "Deleting is permanent. The group’s address stays reserved.",
+      "confirmDelete": "I understand this cannot be undone",
+      "delete": "Delete group"
+    },
+    "statistics": {
+      "title": "Statistics",
+      "subtitle": "Counts about the group, refreshed regularly.",
+      "figures": "Figures",
+      "labels": {
+        "membersActive": "Active members",
+        "membersJoinedLast30Days": "Joined in the last 30 days",
+        "membersLeftLast30Days": "Left in the last 30 days",
+        "discussions": "Discussions",
+        "discussionReplies": "Replies",
+        "eventsUpcoming": "Upcoming events",
+        "eventsPast": "Past events",
+        "eventsCancelled": "Cancelled events",
+        "attendance": "Attendance at past events",
+        "reviewCount": "Reviews",
+        "rating": "Rating"
+      },
+      "noRating": "Not enough reviews yet",
+      "computedAt": "Computed {date}",
+      "notYet": "Statistics have not been computed for this group yet."
+    },
+    "branding": {
+      "title": "Branding",
+      "subtitle": "The cover image and photo albums.",
+      "cover": "Cover image",
+      "albums": "Albums",
+      "placeholder": "Uploading a cover and albums arrives in a later release."
+    },
+    "picker": {
+      "title": "Your groups",
+      "create": "Create a group",
+      "empty": "You do not run any groups yet."
+    }
   }
 }

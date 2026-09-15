@@ -183,6 +183,7 @@ describe("'use server' modules", () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
         'actions/billing.actions.ts',
+        'actions/group.actions.ts',
         'actions/hours.actions.ts',
         'actions/inbox.actions.ts',
         'actions/listing.actions.ts',
