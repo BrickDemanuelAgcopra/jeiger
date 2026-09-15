@@ -136,6 +136,22 @@ export const QUEUE_NAMES = [
    * JEIGER alone decides.
    */
   'calendar-sync',
+  /**
+   * Deleting event comments and chats past their retention period (`EVT-9`,
+   * `SOC-4`), P50.
+   *
+   * Its own queue because it deletes: a slow Cassandra partition drop must not
+   * delay a series materialising, and a retention run that fails belongs in its
+   * own dead-letter queue where a compliance question can find it.
+   */
+  'event-content-retention',
+  /**
+   * Group statistics and organizer reputation (`GRP-4`), P50.
+   *
+   * Its own queue because both are read models recomputed in bulk; a long
+   * nightly pass must not sit in front of work people are waiting for.
+   */
+  'group-insights',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

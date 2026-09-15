@@ -83,6 +83,12 @@ function eventsController(options: { canEdit?: boolean; visible?: boolean } = {}
   };
   const saved = { isSaved: vi.fn(async () => true) };
   const series = { afterPublish: vi.fn(async () => undefined) };
+  const content = {
+    summaryFor: vi.fn(async () => ({
+      album: { photoCount: 2, canContribute: false },
+      reviewComposer: { shown: false, reason: 'disabled' },
+    })),
+  };
   const controller = new EventsController(
     service as never,
     access as never,
@@ -90,8 +96,9 @@ function eventsController(options: { canEdit?: boolean; visible?: boolean } = {}
     online as never,
     saved as never,
     series as never,
+    content as never,
   );
-  return { controller, service, access, online, saved, series };
+  return { controller, service, access, online, saved, series, content };
 }
 
 const request = {

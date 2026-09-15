@@ -22,6 +22,7 @@ import { ONLINE_PROVIDER_DEFAULTS } from '@jeiger/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { EventAccess } from '../../../src/modules/event/access/event-access.service.js';
+import { EventAttendees } from '../../../src/modules/event/attendees/event-attendees.service.js';
 import { EventAttendanceRegistry } from '../../../src/modules/event/calendar/event-attendance.registry.js';
 import { EventRejectedError } from '../../../src/modules/event/event-errors.js';
 import { EventOnlineAccess } from '../../../src/modules/event/online/event-online-access.service.js';
@@ -102,7 +103,7 @@ function build(
   const online = new EventOnlineAccess(
     access,
     store as never,
-    attendance,
+    new EventAttendees(access, store as never, attendance),
     config,
     contexts as never,
   );

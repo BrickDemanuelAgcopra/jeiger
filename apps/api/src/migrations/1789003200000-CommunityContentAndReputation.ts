@@ -7,7 +7,8 @@
  * ADR-058 records the shapes. Event photos, event reviews and event chat need no
  * table of their own: they are `media` (owner `event`), `reviews` (entity
  * `event`) and `conversations` (kind `event`, subject `event`, already unique
- * through `conversations_subject_key`).
+ * through `conversations_subject_key`) — `event_chats` only records which events have
+ * one, so the retention sweep need not ask social about every event that ended.
  *
  * ## Properties the database holds
  *
@@ -158,6 +159,19 @@ export class CommunityContentAndReputation1789003200000 implements MigrationInte
     await queryRunner.query(
       `CREATE INDEX event_comment_reports_reporter_idx ON event_comment_reports (reporter_id)`,
     );
+
+    /*
+     * The event chats that exist. The conversation is social's; this row is how
+     * the event module finds, for retention, the ended events that have one —
+     * without asking social about every event that ever ended.
+     */
+    await queryRunner.query(`
+      CREATE TABLE event_chats (
+        event_id         uuid        PRIMARY KEY,
+        conversation_id  uuid        NOT NULL,
+        created_at       timestamptz NOT NULL DEFAULT now()
+      )
+    `);
 
     /* ----------------------------------------------------- group discussions */
 
@@ -327,6 +341,7 @@ export class CommunityContentAndReputation1789003200000 implements MigrationInte
       'group_discussion_likes',
       'group_discussion_replies',
       'group_discussions',
+      'event_chats',
       'event_comment_reports',
       'event_comment_likes',
       'event_comments',

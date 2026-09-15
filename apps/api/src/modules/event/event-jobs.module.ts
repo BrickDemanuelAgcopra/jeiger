@@ -13,6 +13,7 @@
  * |---|---|---|
  * | `event-series` | `SeriesMaterialiseProcessor` | `event.recurrence_materialise_cron` |
  * | `calendar-sync` | `CalendarSyncProcessor` | `calendar.sync_cron` |
+ * | `event-content-retention` | `EventContentRetentionProcessor` | `event.content_retention_cron` (P50) |
  *
  * `BullModule.registerQueue` is what turns each `@Processor()` into a BullMQ
  * worker; without it every job waits for ever and nothing says so.
@@ -35,6 +36,12 @@ import {
   SERIES_MATERIALISE_SCHEDULER_ID,
   SeriesMaterialiseProcessor,
 } from './recurrence/series-materialise.processor.js';
+import {
+  EVENT_CONTENT_RETENTION_JOB,
+  EVENT_CONTENT_RETENTION_QUEUE,
+  EVENT_CONTENT_RETENTION_SCHEDULER_ID,
+  EventContentRetentionProcessor,
+} from './retention/event-content-retention.processor.js';
 
 /**
  * Registers both schedules at boot, as `QuotaScheduler` does: an upsert under a
@@ -52,9 +59,10 @@ export class EventJobsScheduler implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     try {
-      const [seriesCron, syncCron] = await Promise.all([
+      const [seriesCron, syncCron, retentionCron] = await Promise.all([
         this.config.get('event.recurrence_materialise_cron'),
         this.config.get('calendar.sync_cron'),
+        this.config.get('event.content_retention_cron'),
       ]);
       await this.queues
         .queueFor(EVENT_SERIES_QUEUE)
@@ -70,8 +78,16 @@ export class EventJobsScheduler implements OnApplicationBootstrap {
           { pattern: syncCron, tz: 'UTC' },
           { name: CALENDAR_RECONCILE_ALL_JOB },
         );
+      await this.queues
+        .queueFor(EVENT_CONTENT_RETENTION_QUEUE)
+        .upsertJobScheduler(
+          EVENT_CONTENT_RETENTION_SCHEDULER_ID,
+          { pattern: retentionCron, tz: 'UTC' },
+          { name: EVENT_CONTENT_RETENTION_JOB },
+        );
       this.logger.log(
-        `occurrences scheduled "${seriesCron}", calendar reconciliation "${syncCron}" (UTC)`,
+        `occurrences scheduled "${seriesCron}", calendar reconciliation "${syncCron}", ` +
+          `content retention "${retentionCron}" (UTC)`,
       );
     } catch (error) {
       this.logger.error(
@@ -86,7 +102,13 @@ export class EventJobsScheduler implements OnApplicationBootstrap {
   imports: [
     BullModule.registerQueue({ name: EVENT_SERIES_QUEUE }),
     BullModule.registerQueue({ name: CALENDAR_SYNC_QUEUE }),
+    BullModule.registerQueue({ name: EVENT_CONTENT_RETENTION_QUEUE }),
   ],
-  providers: [SeriesMaterialiseProcessor, CalendarSyncProcessor, EventJobsScheduler],
+  providers: [
+    SeriesMaterialiseProcessor,
+    CalendarSyncProcessor,
+    EventContentRetentionProcessor,
+    EventJobsScheduler,
+  ],
 })
 export class EventJobsModule {}

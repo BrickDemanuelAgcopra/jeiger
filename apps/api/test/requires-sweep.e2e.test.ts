@@ -221,6 +221,17 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   },
   { controller: 'EventOnlineController', handlers: 'all', reason: 'universal' },
   { controller: 'SavedEventsController', handlers: 'all', reason: 'universal' },
+  /*
+   * P50 · `EVT-9`, `SOC-4`. Commenting, liking, reporting and joining the chat of
+   * an event you attend are things every account does, which §29 sells no tier
+   * of (the reviews and messaging waivers); removing a comment and deciding a
+   * report on your own event is running what you made (the `EventsController`
+   * waiver), authorised by `EventAccess.loadEditable` in the service.
+   */
+  { controller: 'EventCommentsController', handlers: 'all', reason: 'universal' },
+  { controller: 'EventCommentController', handlers: 'all', reason: 'universal' },
+  { controller: 'EventCommentReportsController', handlers: 'all', reason: 'universal' },
+  { controller: 'EventChatController', handlers: 'all', reason: 'universal' },
   { controller: 'GalleryController', handlers: 'all', reason: 'universal' },
   { controller: 'MediaController', handlers: 'all', reason: 'universal' },
   { controller: 'ProductsController', handlers: 'all', reason: 'universal' },

@@ -53,3 +53,18 @@ export const SERIES_MATERIALISE_BATCH = 100;
 
 /** P49. How many dates a draft series previews before it is published. */
 export const SERIES_PREVIEW_OCCURRENCES = 10;
+
+/** P50. The Redis prefix of the per-account hourly comment counter (`event.comment_rate_per_hour`). */
+export const COMMENT_RATE_PREFIX = 'event:comments';
+
+/** P50. One hour, the window `event.comment_rate_per_hour` is stated in. */
+export const COMMENT_RATE_WINDOW_SECONDS = 3_600;
+
+/** P50. The most comments one page carries; an engineering ceiling, not a product rule. */
+export const COMMENT_PAGE_MAX = 100;
+
+/** P50. The most open reports the organizer's queue returns in one read. */
+export const COMMENT_REPORT_QUEUE_MAX = 200;
+
+/** P50. Events one retention pass handles before it enqueues another. */
+export const CONTENT_RETENTION_BATCH = 200;

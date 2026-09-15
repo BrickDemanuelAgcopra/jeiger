@@ -102,6 +102,7 @@ import { EventService, type EventActor } from './lifecycle/event.service.js';
 import { Inject } from '@nestjs/common';
 import { EventOnlineAccess } from './online/event-online-access.service.js';
 import { EventSeriesService } from './recurrence/event-series.service.js';
+import { EventContentSummaries } from './content/event-content-summary.service.js';
 import { SavedEvents } from './saved/saved-events.service.js';
 
 /**
@@ -142,6 +143,7 @@ export class EventsController {
     private readonly online: EventOnlineAccess,
     private readonly saved: SavedEvents,
     private readonly series: EventSeriesService,
+    private readonly content: EventContentSummaries,
   ) {}
 
   @Post()
@@ -198,11 +200,12 @@ export class EventsController {
     return translateEventError(async () => {
       const viewerId = request.user?.id ?? null;
       const row = await this.access.loadVisible(viewerId, params.eventId);
-      const [online, saved] = await Promise.all([
+      const [online, saved, content] = await Promise.all([
         this.online.accessFor(viewerId, row),
         viewerId === null ? undefined : this.saved.isSaved(viewerId, row.id),
+        this.content.summaryFor(request.user ?? null, row),
       ]);
-      const extras = { online, ...(saved === undefined ? {} : { saved }) };
+      const extras = { online, ...(saved === undefined ? {} : { saved }), ...content };
       if (viewerId !== null && (await this.access.canEdit(viewerId, row)))
         return this.organizerView(row, extras);
       return toEventResponse(row, await this.parts(row), extras);

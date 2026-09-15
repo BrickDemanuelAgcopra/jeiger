@@ -109,6 +109,27 @@ import { EventSeriesStore } from './recurrence/event-series.store.js';
 import { SavedEventChangeListener } from './saved/saved-event-change.listener.js';
 import { SavedEventsController } from './saved/saved-events.controller.js';
 import { SavedEvents } from './saved/saved-events.service.js';
+import { EventAttendees } from './attendees/event-attendees.service.js';
+import { EventReviewEligibility } from './content/event-review-eligibility.service.js';
+import { EventContentSummaries } from './content/event-content-summary.service.js';
+import { EventChatController } from './chat/event-chat.controller.js';
+import { EventChats } from './chat/event-chat.service.js';
+import { RsvpChatListener } from './chat/rsvp-chat.listener.js';
+import { EventCommentDataRightsContributor } from './comments/event-comment-data-rights.contributor.js';
+import { EventCommentEnforcementListener } from './comments/event-comment-enforcement.listener.js';
+import { EventCommentStore } from './comments/event-comment.store.js';
+import {
+  EventCommentController,
+  EventCommentReportsController,
+  EventCommentsController,
+} from './comments/event-comments.controller.js';
+import { EventComments } from './comments/event-comments.service.js';
+import {
+  EventChatRow,
+  EventCommentLikeRow,
+  EventCommentReportRow,
+  EventCommentRow,
+} from './entities/event-comment.entity.js';
 import { EventCapabilities } from './gating/event-capabilities.service.js';
 import { EventService } from './lifecycle/event.service.js';
 import { MeEventsController } from './me-events.controller.js';
@@ -139,6 +160,11 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
       CalendarFeedTokenRow,
       IntegrationConnectionRow,
       CalendarSyncItemRow,
+      // P50.
+      EventCommentRow,
+      EventCommentLikeRow,
+      EventCommentReportRow,
+      EventChatRow,
     ]),
   ],
   controllers: [
@@ -155,6 +181,11 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     SavedEventsController,
     CalendarFeedController,
     IntegrationsController,
+    // P50.
+    EventCommentsController,
+    EventCommentController,
+    EventCommentReportsController,
+    EventChatController,
   ],
   providers: [
     EventDraftStore,
@@ -189,6 +220,16 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventConfigContext,
     EventOnlineRules,
     EventOnlineAccess,
+    // P50. The one answer to "attending".
+    EventAttendees,
+    EventReviewEligibility,
+    EventContentSummaries,
+    EventCommentStore,
+    EventComments,
+    EventChats,
+    EventCommentEnforcementListener,
+    RsvpChatListener,
+    EventCommentDataRightsContributor,
     EventSeriesStore,
     EventSeriesService,
     SavedEvents,
@@ -217,6 +258,9 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     GoogleCalendarSync,
     IntegrationConnectionStore,
     CalendarSyncJobs,
+    // P50: what `EventJobsModule`'s retention worker runs.
+    EventCommentStore,
+    EventChats,
   ],
 })
 export class EventModule {}

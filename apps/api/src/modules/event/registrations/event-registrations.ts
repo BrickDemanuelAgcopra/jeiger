@@ -15,6 +15,15 @@
  *
  * A contributor that cannot answer **throws**, and each registry turns that into
  * a denial — the contract both registries state.
+ *
+ * **P50** (`EVT-9`) adds the two optional answers each registry grew:
+ *
+ * - **`canContribute`** — an event's album takes photos from its attendees
+ *   (feature map §11: Consumer "Post", Organizer "Moderate"). Published or
+ *   cancelled events only; an attendee manages what they added, and only the
+ *   organizer reorders or removes anybody else's.
+ * - **`mayReview`** — `EventReviewEligibility`, the same decision the event page
+ *   uses to show or hide the composer.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
@@ -29,8 +38,11 @@ import {
   type ContentSubjectContributor,
   type ContentSubjectType,
 } from '../../content/subjects/content-subject.registry.js';
+import type { ReviewEligibility } from '../../content/subjects/content-subject.registry.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { EventAccess } from '../access/event-access.service.js';
+import { EventAttendees } from '../attendees/event-attendees.service.js';
+import { EventReviewEligibility } from '../content/event-review-eligibility.service.js';
 import { EventRejectedError } from '../event-errors.js';
 import { EventStore } from '../event.store.js';
 
@@ -42,6 +54,7 @@ export class EventMediaOwnerContributor implements MediaOwnerContributor, OnModu
     private readonly registry: MediaOwnerRegistry,
     private readonly access: EventAccess,
     private readonly store: EventStore,
+    private readonly attendees: EventAttendees,
   ) {}
 
   onModuleInit(): void {
@@ -57,6 +70,14 @@ export class EventMediaOwnerContributor implements MediaOwnerContributor, OnModu
     const event = await this.store.findById(ownerId);
     return event !== undefined && this.access.canView(principal?.id ?? null, event);
   }
+
+  async canContribute(principal: Principal, ownerId: string): Promise<boolean> {
+    const event = await this.store.findById(ownerId);
+    if (event === undefined) return false;
+    if (event.status !== 'published' && event.status !== 'cancelled') return false;
+    if (!(await this.access.canView(principal.id, event))) return false;
+    return this.attendees.isAttending(principal.id, event);
+  }
 }
 
 @Injectable()
@@ -67,6 +88,7 @@ export class EventSubjectContributor implements ContentSubjectContributor, OnMod
     private readonly registry: ContentSubjectRegistry,
     private readonly access: EventAccess,
     private readonly store: EventStore,
+    private readonly eligibility: EventReviewEligibility,
   ) {}
 
   onModuleInit(): void {
@@ -94,5 +116,12 @@ export class EventSubjectContributor implements ContentSubjectContributor, OnMod
     } catch {
       return null;
     }
+  }
+
+  async mayReview(principal: Principal, entityId: string): Promise<ReviewEligibility> {
+    const event = await this.store.findById(entityId);
+    if (event === undefined) return { allowed: false, reason: 'not_found' };
+    const composer = await this.eligibility.composerFor(principal, event);
+    return { allowed: composer.shown, reason: composer.reason };
   }
 }

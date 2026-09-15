@@ -14,7 +14,13 @@
  */
 
 import { ApiProperty } from '@nestjs/swagger';
-import type { OnlineAccessView } from '@jeiger/contracts';
+import {
+  REVIEW_COMPOSER_REASONS,
+  type EventAlbumSummary,
+  type OnlineAccessView,
+  type ReviewComposer,
+  type ReviewComposerReason,
+} from '@jeiger/contracts';
 
 import type { EventHostRow } from '../entities/event-children.entity.js';
 import type { EventRow } from '../entities/event.entity.js';
@@ -25,6 +31,20 @@ export class EventHostResponse {
   @ApiProperty({ format: 'uuid', nullable: true }) userId!: string | null;
   @ApiProperty() name!: string;
   @ApiProperty() role!: string;
+}
+
+/** P50 · EVT-9. The event's album, for this viewer. */
+export class EventAlbumResponse {
+  @ApiProperty() photoCount!: number;
+  @ApiProperty({ description: 'Whether the viewer may add photos (attendees and organizers).' })
+  canContribute!: boolean;
+}
+
+/** P50 · EVT-9. Whether the review form is offered, and why not. */
+export class ReviewComposerResponse {
+  @ApiProperty() shown!: boolean;
+  @ApiProperty({ enum: REVIEW_COMPOSER_REASONS, nullable: true })
+  reason!: ReviewComposerReason | null;
 }
 
 export class EventResponse {
@@ -76,6 +96,18 @@ export class EventResponse {
     description: 'P49 · EVT-9. Whether the viewer saved it; absent on lists.',
   })
   saved?: boolean;
+  @ApiProperty({
+    type: EventAlbumResponse,
+    required: false,
+    description: 'P50 · EVT-9. The album; absent on lists.',
+  })
+  album?: EventAlbumResponse;
+  @ApiProperty({
+    type: ReviewComposerResponse,
+    required: false,
+    description: 'P50 · EVT-9. Hidden with reason `disabled` while `event_reviews` is off; absent on lists.',
+  })
+  reviewComposer?: ReviewComposerResponse;
   @ApiProperty() createdAt!: string;
   @ApiProperty() updatedAt!: string;
 }
@@ -124,6 +156,9 @@ const NO_PARTS: EventParts = { themeProductIds: [], topicIds: [], hosts: [] };
 export interface EventViewerExtras {
   readonly online?: OnlineAccessView | null;
   readonly saved?: boolean;
+  /** P50. */
+  readonly album?: EventAlbumSummary;
+  readonly reviewComposer?: ReviewComposer;
 }
 
 /** The online half a list shows: that it is online, and nothing to join with. */
@@ -175,6 +210,8 @@ export function toEventResponse(
     seriesId: row.seriesId,
     occurrenceStartsAt: row.occurrenceStartsAt?.toISOString() ?? null,
     ...(extras.saved === undefined ? {} : { saved: extras.saved }),
+    ...(extras.album === undefined ? {} : { album: { ...extras.album } }),
+    ...(extras.reviewComposer === undefined ? {} : { reviewComposer: { ...extras.reviewComposer } }),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

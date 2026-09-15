@@ -18,9 +18,8 @@
  * | anybody else who may see the event, signed in or not | `rsvp_required` | shown (`public`) |
  *
  * "Hidden" is `event.online_link_policy = always_hidden`, or the organizer's own
- * `online_link_hidden` (q274). RSVPs are the rsvp module's rows and arrive through
- * `EventAttendanceRegistry`; an accepted cost-share invitation is this module's
- * `event_participants`. **A contributor that throws is left out**, so an RSVP
+ * `online_link_hidden` (q274). "RSVP" is `EventAttendees.hasRsvped` (since P50,
+ * shared with the album, reviews and chat). **A contributor that throws is left out**, so an RSVP
  * outage hides a link rather than revealing one.
  *
  * The caller has already decided the viewer may *see* the event (`EventAccess`):
@@ -36,7 +35,7 @@ import {
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { EventAccess } from '../access/event-access.service.js';
-import { EventAttendanceRegistry } from '../calendar/event-attendance.registry.js';
+import { EventAttendees } from '../attendees/event-attendees.service.js';
 import type { EventRow } from '../entities/event.entity.js';
 import { EventStore } from '../event.store.js';
 import { EventConfigContext } from '../lifecycle/event-config-context.js';
@@ -46,7 +45,7 @@ export class EventOnlineAccess {
   constructor(
     private readonly access: EventAccess,
     private readonly store: EventStore,
-    private readonly attendance: EventAttendanceRegistry,
+    private readonly attendees: EventAttendees,
     private readonly config: ConfigStore,
     private readonly contexts: EventConfigContext,
   ) {}
@@ -83,14 +82,8 @@ export class EventOnlineAccess {
       if (await this.store.isHost(event.id, viewerId)) return 'host';
     }
     if (!linkHidden) return 'public';
-    if (viewerId !== null && (await this.hasRsvped(viewerId, event))) return 'attendee';
+    if (viewerId !== null && (await this.attendees.hasRsvped(viewerId, event))) return 'attendee';
     return 'rsvp_required';
   }
 
-  /** A Yes or Maybe RSVP, or an accepted cost-share invitation. */
-  private async hasRsvped(userId: string, event: EventRow): Promise<boolean> {
-    const participant = await this.store.findParticipantByUser(event.id, userId);
-    if (participant?.status === 'Accepted') return true;
-    return (await this.attendance.eventIdsFor(userId)).includes(event.id);
-  }
 }

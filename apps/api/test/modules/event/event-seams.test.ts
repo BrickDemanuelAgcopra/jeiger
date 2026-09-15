@@ -195,7 +195,12 @@ describe('the content registrations', () => {
     const access = accessFor(store);
 
     const mediaRegistry = { register: vi.fn() };
-    const media = new EventMediaOwnerContributor(mediaRegistry as never, access, store as never);
+    const media = new EventMediaOwnerContributor(
+      mediaRegistry as never,
+      access,
+      store as never,
+      {} as never,
+    );
     media.onModuleInit();
     expect(mediaRegistry.register).toHaveBeenCalledWith(media);
     expect(await media.canManage({ id: ORGANIZER } as never, EVENT)).toBe(true);
@@ -206,7 +211,12 @@ describe('the content registrations', () => {
     ).toBe(false);
 
     const subjectRegistry = { register: vi.fn() };
-    const subject = new EventSubjectContributor(subjectRegistry as never, access, store as never);
+    const subject = new EventSubjectContributor(
+      subjectRegistry as never,
+      access,
+      store as never,
+      {} as never,
+    );
     subject.onModuleInit();
     expect(subjectRegistry.register).toHaveBeenCalledWith(subject);
     expect(await subject.isVisible(null, EVENT)).toBe(true);

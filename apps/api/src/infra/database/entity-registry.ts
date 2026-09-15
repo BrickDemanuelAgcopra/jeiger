@@ -56,6 +56,7 @@ import {
   VenueThemeNoticeRow,
 } from '../../modules/restaurant/entities/venue-booking.entity.js';
 import {
+  EventChatRow,
   EventCommentLikeRow,
   EventCommentReportRow,
   EventCommentRow,
@@ -263,6 +264,7 @@ export const ENTITIES = [
   EventCommentRow,
   EventCommentLikeRow,
   EventCommentReportRow,
+  EventChatRow,
   GroupDiscussionRow,
   GroupDiscussionReplyRow,
   GroupDiscussionLikeRow,
