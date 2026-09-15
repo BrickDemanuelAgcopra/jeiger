@@ -987,7 +987,9 @@
       },
       "save": "Save",
       "saved": "Saved",
-      "chat": "Event chat"
+      "chat": "Event chat",
+      "responses": "Responses",
+      "myInvitation": "Your invitation"
     },
     "mine": {
       "heading": "My events",
@@ -1305,11 +1307,139 @@
       "expires": "The link works until {expires}."
     }
   },
-  "invitation": {
+  "invitations": {
     "heading": "Your invitation",
-    "comingSoon": "The invitation form arrives with a later release.",
-    "reference": "Reference: {id}",
-    "backToFeed": "Back to the feed"
+    "untitled": "An event",
+    "from": "{organizer} invited you.",
+    "yourStatus": "Your answer so far: {status}",
+    "answerBy": "Time left to answer:",
+    "toEvent": "Go to the event",
+    "backToFeed": "Back to the feed",
+    "signInLink": "Sign in",
+    "table": "How the cost is split",
+    "summary": {
+      "heading": "The event",
+      "when": "When",
+      "venue": "Venue",
+      "scheme": "Split",
+      "cost": "Cost",
+      "noDate": "To be decided",
+      "noVenue": "Not chosen yet",
+      "noScheme": "Not chosen yet"
+    },
+    "scheme": {
+      "ORGANIZER_ALL": "Organizer covers all",
+      "EQUAL": "Equal split",
+      "CUSTOM": "Custom %",
+      "FIFTY_FIFTY": "50-50",
+      "RPS_CHALLENGE": "Rock-Paper-Scissors Challenge"
+    },
+    "states": {
+      "not_found": {
+        "heading": "Invitation not found",
+        "body": "This link is incomplete or was never issued. Open the link from your invitation again, exactly as it arrived."
+      },
+      "used": {
+        "heading": "Already answered",
+        "body": "This invitation link has already been used, and each link works once. If the organizer asks you again, a new link will arrive.",
+        "signIn": "Have a JEIGER account on this invitation? Sign in to see where it stands."
+      },
+      "expired": {
+        "heading": "This invitation has expired",
+        "body": "The time to answer has passed.",
+        "bodyAt": "The time to answer ran out on {when}."
+      }
+    },
+    "answer": {
+      "heading": "Your answer",
+      "formLabel": "Answer the invitation",
+      "approve": "Approve",
+      "reject": "Reject",
+      "counter": "Counter-propose",
+      "approveNote": "Nothing is charged when you approve. Each link works once: your first answer is final.",
+      "noActions": "This invitation cannot be answered any more.",
+      "counterHeading": "Counter-propose",
+      "counterHint": "Propose a different share, time or venue — one of them or several. The organizer approves or rejects it.",
+      "pctLabel": "Your share",
+      "pctNone": "Keep my share",
+      "dateLabel": "Date",
+      "timeLabel": "Start time",
+      "timeHint": "In the time zone of the event ({zone}).",
+      "venueLabel": "Search venues",
+      "venueSearch": "Search",
+      "venueResults": "Venues",
+      "venueChoose": "Propose {name} as the venue",
+      "venueChooseShort": "Propose",
+      "venueChosen": "Proposed venue: {name}",
+      "venueClear": "Clear",
+      "venueNone": "No venues match.",
+      "venueFailed": "The venue search did not work. Try again.",
+      "counterSend": "Send counter-proposal",
+      "counterBack": "Back"
+    },
+    "answered": {
+      "state": "The event is now",
+      "backToFeed": "Back to the feed",
+      "approve": {
+        "heading": "You approved.",
+        "body": "The organizer has been told. The event is confirmed once everyone has agreed."
+      },
+      "reject": {
+        "heading": "You declined.",
+        "body": "The organizer has been told."
+      },
+      "counter": {
+        "heading": "Counter-proposal sent.",
+        "body": "The organizer will approve or reject it. If they reject it, you will be asked again with a new link."
+      }
+    },
+    "countdown": {
+      "expired": "expired",
+      "days": "{days}d {hours}h",
+      "hours": "{hours}h {minutes}m",
+      "minutes": "{minutes}m {seconds}s"
+    },
+    "console": {
+      "heading": "Responses",
+      "invitesExpire": "Invitations expire in",
+      "maxRounds": "Up to {max, plural, one {# counter-proposal round} other {# counter-proposal rounds}} per person.",
+      "countsHeading": "Where everyone stands",
+      "empty": "Nobody has been invited.",
+      "share": "Share",
+      "shareNone": "Decided by the game",
+      "rounds": "Rounds",
+      "roundCounter": "Round {used} of {max}",
+      "responded": "Answered",
+      "notYet": "Not yet",
+      "link": "Link",
+      "linkOpen": "Sent, not used yet",
+      "linkClosed": "Used or not issued",
+      "pendingHeading": "Counter-proposal · round {round} of {max}",
+      "proposedPct": "Share: {pct}%",
+      "proposedTime": "Time: {when}",
+      "proposedVenue": "Venue: {name}",
+      "decideWithin": "Decide within",
+      "decideLabel": "Decide the counter-proposal from {name}",
+      "approve": "Approve",
+      "reject": "Reject",
+      "history": "{n, plural, one {# earlier round} other {# earlier rounds}}",
+      "historyRow": "Round {round}: {status}",
+      "roundStatus": {
+        "pending": "waiting",
+        "approved": "approved",
+        "rejected": "rejected",
+        "expired": "lapsed"
+      },
+      "resend": "Re-send invitation",
+      "resendLabel": "Re-send the invitation to {name}",
+      "resent": "A new link was sent. The previous link no longer works.",
+      "decided": {
+        "approved": "Counter-proposal approved. The terms were updated.",
+        "rejected_new_round": "Counter-proposal rejected. They were sent a new link for the next round.",
+        "rejected_final": "Counter-proposal rejected. That was the last round, so they are out."
+      },
+      "toEvent": "Back to the event"
+    }
   },
   "play": {
     "heading": "Rock, paper, scissors",

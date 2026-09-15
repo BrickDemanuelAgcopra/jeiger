@@ -987,7 +987,9 @@
       },
       "save": "Guardar",
       "saved": "Guardado",
-      "chat": "Chat del evento"
+      "chat": "Chat del evento",
+      "responses": "Respuestas",
+      "myInvitation": "Tu invitación"
     },
     "mine": {
       "heading": "Mis eventos",
@@ -1305,11 +1307,139 @@
       "expires": "El enlace funciona hasta el {expires}."
     }
   },
-  "invitation": {
+  "invitations": {
     "heading": "Tu invitación",
-    "comingSoon": "El formulario de invitación llegará más adelante.",
-    "reference": "Referencia: {id}",
-    "backToFeed": "Volver al feed"
+    "untitled": "Un evento",
+    "from": "{organizer} te ha invitado.",
+    "yourStatus": "Tu respuesta hasta ahora: {status}",
+    "answerBy": "Tiempo para responder:",
+    "toEvent": "Ir al evento",
+    "backToFeed": "Volver al feed",
+    "signInLink": "Inicia sesión",
+    "table": "Cómo se reparte el coste",
+    "summary": {
+      "heading": "El evento",
+      "when": "Cuándo",
+      "venue": "Lugar",
+      "scheme": "Reparto",
+      "cost": "Coste",
+      "noDate": "Por decidir",
+      "noVenue": "Aún sin elegir",
+      "noScheme": "Aún sin elegir"
+    },
+    "scheme": {
+      "ORGANIZER_ALL": "El organizador paga todo",
+      "EQUAL": "A partes iguales",
+      "CUSTOM": "% personalizado",
+      "FIFTY_FIFTY": "50-50",
+      "RPS_CHALLENGE": "Reto Piedra-Papel-Tijera"
+    },
+    "states": {
+      "not_found": {
+        "heading": "Invitación no encontrada",
+        "body": "Este enlace está incompleto o nunca se emitió. Abre de nuevo el enlace de tu invitación tal como llegó."
+      },
+      "used": {
+        "heading": "Ya respondida",
+        "body": "Este enlace de invitación ya se usó, y cada enlace funciona una vez. Si el organizador vuelve a preguntarte, recibirás un enlace nuevo.",
+        "signIn": "¿Tienes una cuenta de JEIGER en esta invitación? Inicia sesión para ver cómo va."
+      },
+      "expired": {
+        "heading": "Esta invitación ha caducado",
+        "body": "El plazo para responder ha terminado.",
+        "bodyAt": "El plazo para responder terminó el {when}."
+      }
+    },
+    "answer": {
+      "heading": "Tu respuesta",
+      "formLabel": "Responder a la invitación",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "counter": "Contraproponer",
+      "approveNote": "No se cobra nada al aprobar. Cada enlace funciona una vez: tu primera respuesta es la definitiva.",
+      "noActions": "Esta invitación ya no se puede responder.",
+      "counterHeading": "Contraproponer",
+      "counterHint": "Propón otra parte, hora o lugar — uno o varios. El organizador lo aprueba o lo rechaza.",
+      "pctLabel": "Tu parte",
+      "pctNone": "Mantener mi parte",
+      "dateLabel": "Fecha",
+      "timeLabel": "Hora de inicio",
+      "timeHint": "En la zona horaria del evento ({zone}).",
+      "venueLabel": "Buscar lugares",
+      "venueSearch": "Buscar",
+      "venueResults": "Lugares",
+      "venueChoose": "Proponer {name} como lugar",
+      "venueChooseShort": "Proponer",
+      "venueChosen": "Lugar propuesto: {name}",
+      "venueClear": "Quitar",
+      "venueNone": "Ningún lugar coincide.",
+      "venueFailed": "La búsqueda de lugares falló. Inténtalo de nuevo.",
+      "counterSend": "Enviar contrapropuesta",
+      "counterBack": "Volver"
+    },
+    "answered": {
+      "state": "El evento está ahora",
+      "backToFeed": "Volver al feed",
+      "approve": {
+        "heading": "Has aprobado.",
+        "body": "Se ha avisado al organizador. El evento se confirma cuando todos estén de acuerdo."
+      },
+      "reject": {
+        "heading": "Has rechazado.",
+        "body": "Se ha avisado al organizador."
+      },
+      "counter": {
+        "heading": "Contrapropuesta enviada.",
+        "body": "El organizador la aprobará o la rechazará. Si la rechaza, te volverá a preguntar con un enlace nuevo."
+      }
+    },
+    "countdown": {
+      "expired": "caducado",
+      "days": "{days} d {hours} h",
+      "hours": "{hours} h {minutes} min",
+      "minutes": "{minutes} min {seconds} s"
+    },
+    "console": {
+      "heading": "Respuestas",
+      "invitesExpire": "Las invitaciones caducan en",
+      "maxRounds": "Hasta {max, plural, one {# ronda de contrapropuesta} other {# rondas de contrapropuesta}} por persona.",
+      "countsHeading": "Cómo está cada uno",
+      "empty": "No se ha invitado a nadie.",
+      "share": "Parte",
+      "shareNone": "Lo decide el juego",
+      "rounds": "Rondas",
+      "roundCounter": "Ronda {used} de {max}",
+      "responded": "Respondió",
+      "notYet": "Aún no",
+      "link": "Enlace",
+      "linkOpen": "Enviado, sin usar",
+      "linkClosed": "Usado o no emitido",
+      "pendingHeading": "Contrapropuesta · ronda {round} de {max}",
+      "proposedPct": "Parte: {pct}%",
+      "proposedTime": "Hora: {when}",
+      "proposedVenue": "Lugar: {name}",
+      "decideWithin": "Decide en",
+      "decideLabel": "Decidir la contrapropuesta de {name}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "history": "{n, plural, one {# ronda anterior} other {# rondas anteriores}}",
+      "historyRow": "Ronda {round}: {status}",
+      "roundStatus": {
+        "pending": "pendiente",
+        "approved": "aprobada",
+        "rejected": "rechazada",
+        "expired": "caducada"
+      },
+      "resend": "Reenviar invitación",
+      "resendLabel": "Reenviar la invitación a {name}",
+      "resent": "Se envió un enlace nuevo. El anterior ya no funciona.",
+      "decided": {
+        "approved": "Contrapropuesta aprobada. Se actualizaron las condiciones.",
+        "rejected_new_round": "Contrapropuesta rechazada. Se le envió un enlace nuevo para la siguiente ronda.",
+        "rejected_final": "Contrapropuesta rechazada. Era la última ronda, así que queda fuera."
+      },
+      "toEvent": "Volver al evento"
+    }
   },
   "play": {
     "heading": "Piedra, papel o tijera",

@@ -44,11 +44,18 @@ describe('isPublicPath', () => {
       '/events/new',
       '/events/calendar',
       '/events/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/edit',
+      '/events/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/invitation',
+      '/events/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/responses',
       '/events/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11x',
       '/events/not-an-id',
     ]) {
       expect(isPublicPath(path), path).toBe(false);
     }
+  });
+
+  it('lets a visitor open an invitation link and its answered page (P53)', () => {
+    expect(isPublicPath('/i/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11')).toBe(true);
+    expect(isPublicPath('/i/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/answered')).toBe(true);
   });
 
   it('matches on whole segments, so `/logging` is not under `/log`', () => {

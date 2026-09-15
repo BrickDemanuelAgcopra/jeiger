@@ -22,7 +22,9 @@
  * ## Sections a viewer cannot use are left out, not disabled
  *
  * RSVP only where the event has opened RSVPs (a cost-share kind is answered
- * through its invitation instead — P53); the review composer only where
+ * through its invitation instead — P53's `/events/:id/invitation`, linked for
+ * everybody on the negotiation, and the organizer's `/events/:id/responses`
+ * once sent); the review composer only where
  * `reviewComposer.shown` (P50's `event_reviews` flag and attendance rules),
  * with the reason otherwise; photo upload only where `album.canContribute`.
  */
@@ -53,6 +55,7 @@ import { RichText } from '@/components/rich-text';
 import { ReviewComposer } from '@/components/reviews/review-composer';
 import { ReviewList } from '@/components/reviews/review-list';
 import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-form';
+import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
@@ -229,6 +232,16 @@ export default async function EventPage({
           {organizer ? (
             <Button asChild size="sm">
               <Link href={eventEditHref(event.id)}>{t('page.edit')}</Link>
+            </Button>
+          ) : null}
+          {organizer && costShareKind && event.state !== 'Draft' ? (
+            <Button asChild size="sm" variant="secondary">
+              <Link href={responsesHref(event.id)}>{t('page.responses')}</Link>
+            </Button>
+          ) : null}
+          {!organizer && costShare !== null ? (
+            <Button asChild size="sm">
+              <Link href={myInvitationHref(event.id)}>{t('page.myInvitation')}</Link>
             </Button>
           ) : null}
           {signedIn && published ? (
