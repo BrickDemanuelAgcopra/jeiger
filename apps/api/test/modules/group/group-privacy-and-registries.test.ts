@@ -148,6 +148,16 @@ describe('the presenter applies §10’s hide options', () => {
     expect(view.hiddenForViewer).toEqual([]);
   });
 
+  it('sends the configured hide options to an organizer only (P51)', () => {
+    // An organizer's `hiddenForViewer` is always empty, so the console needs
+    // the configuration itself to show which options are set.
+    expect(toGroupResponse(privateAll, 'organizer').hiddenSections).toEqual([
+      ...GROUP_HIDDEN_SECTIONS,
+    ]);
+    expect(toGroupResponse(privateAll, 'member')).not.toHaveProperty('hiddenSections');
+    expect(toGroupResponse(privateAll, 'outsider')).not.toHaveProperty('hiddenSections');
+  });
+
   it('reports the hidden sections even while blanking them', () => {
     // So a client renders "the organizers have hidden this" rather than an
     // empty section that looks broken.

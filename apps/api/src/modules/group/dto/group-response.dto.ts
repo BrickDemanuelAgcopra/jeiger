@@ -81,6 +81,15 @@ export class GroupResponse {
   })
   hiddenForViewer!: GroupHiddenSection[];
 
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'The hide options as configured — present for an organizer only (P51). `hiddenForViewer` ' +
+      'is always empty for an organizer, who sees everything, so without this the console could ' +
+      'not show which options are set.',
+  })
+  hiddenSections?: GroupHiddenSection[];
+
   @ApiProperty() createdAt!: string;
   @ApiProperty() updatedAt!: string;
 }
@@ -215,6 +224,7 @@ export function toGroupResponse(
     primaryOrganizerId: row.primaryOrganizerId,
     memberCount: hides('member_list') ? null : row.memberCount,
     hiddenForViewer: [...decision.hidden],
+    ...(relation === 'organizer' ? { hiddenSections: [...row.hiddenSections] } : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

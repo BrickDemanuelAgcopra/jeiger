@@ -525,6 +525,8 @@ export const GroupSchema = z
     memberCount: z.int().min(0).nullable(),
     /** The sections this viewer must not be shown; `groupVisibilityFor`'s answer. */
     hiddenForViewer: z.array(GroupHiddenSectionSchema),
+    /** The configured hide options — sent to an organizer only. */
+    hiddenSections: z.array(GroupHiddenSectionSchema).optional(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })
