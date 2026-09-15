@@ -477,6 +477,48 @@ export class EventStore {
     };
   }
 
+  /**
+   * P51 · `GRP-1`. One group's events for its page: `upcoming` (not yet ended,
+   * soonest first — cancellations kept, so a member sees one where they looked)
+   * or `past` (ended, most recent first).
+   *
+   * Never drafts, and never `excludedTypes`: the caller passes
+   * `UNINDEXED_EVENT_TYPES`, because a Date Event or an Elite-only event is
+   * visible to its participants only and a group page is not a participant list.
+   * Whether this viewer may see the group's events at all is
+   * `GroupEventsController`'s decision; this answers what is on the page.
+   */
+  async forGroup(
+    query: {
+      readonly groupId: string;
+      readonly window: 'upcoming' | 'past';
+      readonly now: Date;
+      readonly excludedTypes: readonly string[];
+      readonly limit: number;
+      readonly offset: number;
+    },
+    manager?: EntityManager,
+  ): Promise<{ items: EventRow[]; total: number }> {
+    const entityManager = this.manager(manager);
+    const ids = await entityManager.query<{ id: string; total: number }[]>(
+      query.window === 'upcoming' ? GROUP_UPCOMING_SQL : GROUP_PAST_SQL,
+      [query.groupId, [...query.excludedTypes], query.now, query.limit, query.offset],
+    );
+    if (ids.length === 0) return { items: [], total: 0 };
+
+    const rows = await this.findMany(
+      ids.map((row) => row.id),
+      entityManager,
+    );
+    return {
+      items: ids.flatMap((row) => {
+        const found = rows.get(row.id);
+        return found === undefined ? [] : [found];
+      }),
+      total: ids[0]?.total ?? 0,
+    };
+  }
+
   /*
    * ------------------------------------------------------------------ erasure
    */
@@ -503,3 +545,24 @@ export class EventStore {
     return result.affected ?? 0;
   }
 }
+
+/** `forGroup`'s two pages. Constant text; every value is a parameter. */
+const GROUP_UPCOMING_SQL = `SELECT e.id, count(*) OVER ()::int AS total
+     FROM events e
+    WHERE e.group_id = $1
+      AND e.type <> ALL($2::text[])
+      AND e.status IN ('published', 'cancelled')
+      AND e.starts_at IS NOT NULL
+      AND e.starts_at + make_interval(mins => COALESCE(e.duration_min, 0)) >= $3
+    ORDER BY e.starts_at ASC, e.id ASC
+    LIMIT $4 OFFSET $5`;
+
+const GROUP_PAST_SQL = `SELECT e.id, count(*) OVER ()::int AS total
+     FROM events e
+    WHERE e.group_id = $1
+      AND e.type <> ALL($2::text[])
+      AND e.status IN ('published', 'archived')
+      AND e.starts_at IS NOT NULL
+      AND e.starts_at + make_interval(mins => COALESCE(e.duration_min, 0)) < $3
+    ORDER BY e.starts_at DESC, e.id DESC
+    LIMIT $4 OFFSET $5`;

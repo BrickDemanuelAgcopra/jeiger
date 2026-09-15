@@ -133,6 +133,7 @@ import {
 import { EventCapabilities } from './gating/event-capabilities.service.js';
 import { EventService } from './lifecycle/event.service.js';
 import { MeEventsController } from './me-events.controller.js';
+import { GroupEventsController } from './group-events.controller.js';
 import { EVENT_NEGOTIATION } from './negotiation/event-negotiation.port.js';
 import { EventNegotiationProvider } from './negotiation/event-negotiation.provider.js';
 import { EventParticipantService } from './participants/event-participant.service.js';
@@ -176,6 +177,8 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     EventsController,
     EventParticipantsController,
     MeEventsController,
+    // P51 · GRP-1: a group page’s events.
+    GroupEventsController,
     // P49.
     EventSeriesController,
     EventOnlineController,

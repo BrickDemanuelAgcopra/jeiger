@@ -75,6 +75,7 @@ import {
   GroupMemberListResponse,
   GroupMemberResponse,
   GroupQuestionResponse,
+  GroupViewerResponse,
   toGroupMemberResponse,
   toGroupQuestionResponse,
 } from './dto/group-response.dto.js';
@@ -190,16 +191,53 @@ export class GroupMembersController {
       ? (await this.store.questionsFor(params.groupId)).map((question) => question.id)
       : [];
 
+    const names = await this.membership.namesOf(page.items.map((member) => member.userId));
+
     const items = await Promise.all(
       page.items.map(async (member) =>
         toGroupMemberResponse(
           member,
           await this.membership.rolesAt(params.groupId, member.userId),
-          { includeAnswers: mayManage, questionIds },
+          {
+            includeAnswers: mayManage,
+            questionIds,
+            displayName: names.get(member.userId) ?? null,
+          },
         ),
       ),
     );
     return { items, total: page.total };
+  }
+
+  /**
+   * How the caller stands with this group (P51).
+   *
+   * The group page needs one thing `GET /groups/:idOrSlug` cannot say: whether
+   * this person has **asked** to join. `relation` folds a pending request, a
+   * departure and a stranger into `outsider`, which is right for deciding what
+   * to hide and wrong for drawing the button — "Ask to join" shown to somebody
+   * already waiting invites a second request the API would only refuse.
+   *
+   * Goes through `GroupViewerService.require` first, so a group this viewer may
+   * not see is the same 404 it is everywhere else. Their own answers are left
+   * off: nothing on the page shows them, and a response carrying them would be
+   * one more place they could leak from.
+   */
+  @Get('members/me')
+  @ApiOperation({ summary: 'The caller’s relation to this group and their membership row.' })
+  @ApiOkResponse({ type: GroupViewerResponse })
+  @ApiNotFoundResponse({ description: 'No such group, or not one this viewer may see.' })
+  async mine(
+    @CurrentUser() principal: Principal,
+    @Param() params: GroupParamDto,
+  ): Promise<GroupViewerResponse> {
+    const { row, relation } = await this.viewer.require(principal, params.groupId);
+    const membership = await this.membership.membershipOf(row.id, principal.id);
+    return {
+      relation,
+      membership:
+        membership === undefined ? null : await this.present(membership, principal.id, false),
+    };
   }
 
   /*
@@ -306,6 +344,11 @@ export class GroupMembersController {
     const questionIds = includeAnswers
       ? (await this.store.questionsFor(row.groupId)).map((question) => question.id)
       : [];
-    return toGroupMemberResponse(row, roles, { includeAnswers, questionIds });
+    const names = await this.membership.namesOf([userId]);
+    return toGroupMemberResponse(row, roles, {
+      includeAnswers,
+      questionIds,
+      displayName: names.get(userId) ?? null,
+    });
   }
 }

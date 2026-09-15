@@ -348,6 +348,35 @@ describe('events', () => {
       expect(page.total).toBe(2);
     });
 
+    it('lists one group: upcoming soonest first, past most recent first, never drafts or excluded kinds (P51)', async () => {
+      const soon = await published({ groupId: GROUP, startsAt: new Date(Date.now() + 24 * HOUR) });
+      const cancelled = await published({
+        groupId: GROUP,
+        status: 'cancelled',
+        cancelledAt: new Date(),
+        cancelReason: 'Rain',
+        startsAt: new Date(Date.now() + 72 * HOUR),
+      });
+      const ended = await published({ groupId: GROUP, startsAt: new Date(Date.now() - 24 * HOUR) });
+      const older = await published({ groupId: GROUP, startsAt: new Date(Date.now() - 96 * HOUR) });
+      // Not on the page: a draft, an excluded kind, and another group's event.
+      await insert({ groupId: GROUP });
+      await published({ groupId: GROUP, type: 'elite_only' });
+      await published({ startsAt: new Date(Date.now() + 24 * HOUR) });
+
+      const base = { groupId: GROUP, now: new Date(), excludedTypes: ['elite_only'], offset: 0 };
+      const upcoming = await store.forGroup({ ...base, window: 'upcoming', limit: 10 });
+      expect(upcoming.items.map((row) => row.id)).toEqual([soon.id, cancelled.id]);
+      expect(upcoming.total).toBe(2);
+
+      const past = await store.forGroup({ ...base, window: 'past', limit: 1 });
+      expect(past.items.map((row) => row.id)).toEqual([ended.id]);
+      expect(past.total).toBe(2);
+      expect(
+        (await store.forGroup({ ...base, window: 'past', limit: 1, offset: 1 })).items[0]?.id,
+      ).toBe(older.id);
+    });
+
     it('adds the events an RSVP source names to attending and past (P48)', async () => {
       const rsvped = await published({ organizerUserId: HOST });
       const endedRsvp = await published({

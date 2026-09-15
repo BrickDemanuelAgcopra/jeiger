@@ -92,6 +92,7 @@ import { GroupEvents } from './group.events.js';
 import { GROUP_EVENTS } from './group-events.port.js';
 import { GroupEventsProvider } from './group-events.provider.js';
 import { GroupListingController } from './group-listing.controller.js';
+import { MeGroupsController } from './me-groups.controller.js';
 import { GroupMembersController } from './group-members.controller.js';
 import { GroupOrganizersController } from './group-organizers.controller.js';
 import { GroupStore } from './group.store.js';
@@ -165,6 +166,8 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
     GroupListingController,
     GroupMembersController,
     GroupOrganizersController,
+    // P51. The organizer console’s source.
+    MeGroupsController,
     AdminGroupsController,
     // P50 · GRP-4.
     GroupDiscussionsController,

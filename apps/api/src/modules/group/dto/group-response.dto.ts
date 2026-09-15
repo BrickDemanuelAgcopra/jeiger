@@ -30,6 +30,7 @@
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  GROUP_VIEWER_RELATIONS,
   groupVisibilityFor,
   type GroupHiddenSection,
   type GroupMemberStatus,
@@ -99,6 +100,13 @@ export class GroupMemberResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) groupId!: string;
   @ApiProperty({ format: 'uuid' }) userId!: string;
+  @ApiProperty({
+    nullable: true,
+    description:
+      'The profile display name, through `PROFILE_NAMES` (P51) — a directory of user ids is not a ' +
+      'directory. Null for somebody with no name.',
+  })
+  displayName!: string | null;
   @ApiProperty() status!: GroupMemberStatus;
   @ApiProperty({ nullable: true }) customTitle!: string | null;
   @ApiProperty({ type: [String], description: 'Organizer roles held at this group.' })
@@ -137,6 +145,38 @@ export class AdminGroupListResponse {
 export class GroupMemberListResponse {
   @ApiProperty({ type: [GroupMemberResponse] }) items!: GroupMemberResponse[];
   @ApiProperty() total!: number;
+}
+
+/** `GET /groups/:groupId/members/me` (P51). */
+export class GroupViewerResponse {
+  @ApiProperty({ enum: GROUP_VIEWER_RELATIONS }) relation!: GroupViewerRelation;
+
+  @ApiProperty({
+    type: GroupMemberResponse,
+    nullable: true,
+    description:
+      'The caller’s membership row, whatever its status — which is what tells "asked and ' +
+      'waiting" from "never asked", both of which `relation` reports as `outsider`.',
+  })
+  membership!: GroupMemberResponse | null;
+}
+
+/** One group in `GET /me/groups` (P51) — the group twin of `MyBusinessResponse`. */
+export class MyGroupResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() status!: GroupStatus;
+  @ApiProperty() visibility!: GroupVisibility;
+  @ApiProperty() memberCount!: number;
+  @ApiProperty({ type: [String], description: 'Group-scoped roles held **at this group**.' })
+  roles!: string[];
+  @ApiProperty({ type: [String], description: 'What those roles confer **here**.' })
+  permissions!: string[];
+}
+
+export class MyGroupsResponse {
+  @ApiProperty({ type: [MyGroupResponse] }) items!: MyGroupResponse[];
 }
 
 /**
@@ -212,7 +252,12 @@ export function toAdminGroupResponse(
 export function toGroupMemberResponse(
   row: GroupMemberRow,
   roles: readonly string[],
-  options: { readonly includeAnswers: boolean; readonly questionIds?: readonly string[] } = {
+  options: {
+    readonly includeAnswers: boolean;
+    readonly questionIds?: readonly string[];
+    /** From `PROFILE_NAMES`; absent means the lookup had no name. */
+    readonly displayName?: string | null;
+  } = {
     includeAnswers: false,
   },
 ): GroupMemberResponse {
@@ -220,6 +265,7 @@ export function toGroupMemberResponse(
     id: row.id,
     groupId: row.groupId,
     userId: row.userId,
+    displayName: options.displayName ?? null,
     status: row.status,
     customTitle: row.customTitle,
     roles: [...roles],

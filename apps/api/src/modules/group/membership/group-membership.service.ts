@@ -458,6 +458,18 @@ export class GroupMembershipService {
     return held.filter((assignment) => assignment.userId === userId).map((a) => a.role);
   }
 
+  /**
+   * Display names for a page of members, in one lookup (P51).
+   *
+   * Through `PROFILE_NAMES`, the port this service already names joiners with —
+   * the directory is the same question asked about more people. A person the
+   * lookup has no name for is simply absent from the map.
+   */
+  async namesOf(userIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (userIds.length === 0) return new Map();
+    return this.names.displayNamesOf([...new Set(userIds)]);
+  }
+
   /*
    * ---------------------------------------------------------------- internals
    */

@@ -7031,6 +7031,23 @@
       }
     }
   },
+  "/api/v1/groups/{groupId}/events": {
+    "get": {
+      "operationId": "GroupEventsController_list_v1",
+      "security": [],
+      "parameters": [
+        "path:groupId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:when?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GroupEventPageResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups/{groupId}/members": {
     "get": {
       "operationId": "GroupMembersController_list_v1",
@@ -7125,6 +7142,21 @@
     }
   },
   "/api/v1/groups/{groupId}/members/me": {
+    "get": {
+      "operationId": "GroupMembersController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GroupViewerResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
     "delete": {
       "operationId": "GroupMembersController_leave_v1",
       "security": [
@@ -7788,6 +7820,20 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:EventPageResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/groups": {
+    "get": {
+      "operationId": "MeGroupsController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MyGroupsResponse",
         "401": "application/json:ErrorResponseDto"
       }
     }

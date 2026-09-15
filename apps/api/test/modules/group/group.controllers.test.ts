@@ -192,6 +192,9 @@ describe('the member directory', () => {
     const membership = {
       list: async (groupId: string) => store.members({ groupId, limit: 25, offset: 0 }),
       rolesAt: async () => ['group.co_organizer'],
+      namesOf: async (ids: readonly string[]) =>
+        new Map(ids.filter((id) => id === MEMBER).map((id) => [id, 'Ada Member'] as const)),
+      membershipOf: async (groupId: string, userId: string) => store.member(groupId, userId),
     };
     const rbac = { can: vi.fn(async () => options.manage ?? false) };
 
@@ -202,6 +205,46 @@ describe('the member directory', () => {
       rbac as never,
     );
   };
+
+  it('names each member through PROFILE_NAMES, and says null for somebody without a name (P51)', async () => {
+    const store = new FakeGroupStore();
+    store.seedGroup();
+    store.seedMember(memberRow({ status: 'active' }));
+    store.seedMember(memberRow({ id: OUTSIDER, userId: OUTSIDER, status: 'active' }));
+
+    const page = await build(store).list(
+      { user: principal(MEMBER) } as never,
+      { groupId: GROUP },
+      {},
+    );
+    const byUser = new Map(page.items.map((item) => [item.userId, item.displayName]));
+    expect(byUser.get(MEMBER)).toBe('Ada Member');
+    expect(byUser.get(OUTSIDER)).toBeNull();
+  });
+
+  it('GET members/me tells a pending request from never having asked (P51)', async () => {
+    const store = new FakeGroupStore();
+    store.seedGroup();
+    store.seedMember(memberRow({ status: 'pending' }));
+
+    const pending = await build(store).mine(principal(MEMBER), { groupId: GROUP });
+    expect(pending.relation).toBe('outsider');
+    expect(pending.membership?.status).toBe('pending');
+    // Their own answers are not echoed back.
+    expect(pending.membership?.answers).toBeUndefined();
+
+    const stranger = await build(store).mine(principal(OUTSIDER), { groupId: GROUP });
+    expect(stranger).toEqual({ relation: 'outsider', membership: null });
+  });
+
+  it('GET members/me is the same 404 for a group this viewer may not see (P51)', async () => {
+    const store = new FakeGroupStore();
+    store.seedGroup(groupRow({ status: 'pending' }));
+
+    await expect(build(store).mine(principal(OUTSIDER), { groupId: GROUP })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
 
   it('is a 404 to an outsider when the group hides its member list', async () => {
     // Not an empty page, which would read as "nobody has joined".
