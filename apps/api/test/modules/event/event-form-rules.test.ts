@@ -16,7 +16,7 @@ describe('event form rules', () => {
       'event.title_max_length': 90,
       'event.description_max_length': 3000,
     };
-    const get = vi.fn(async (key: string) => values[key]);
+    const get = vi.fn(async (key: string, _context: object) => values[key]);
     const controller = new EventFormRulesController({ get } as never);
 
     await expect(controller.read()).resolves.toEqual({

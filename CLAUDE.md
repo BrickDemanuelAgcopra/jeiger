@@ -318,6 +318,17 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   spans two apps runs each person in their own browser context against `WEB_E2E_BASE_URL` and skips with the
   commands when the second app is not serving. An entitlement cell is its kind's shape — a `limit` is
   `{ "limit": n }`, and a bare number is ignored with a log line.
+- **Server-backed forms over per-entity rules (`apps/web` events, TASK-052).** When a form's options are answered
+  **per entity** (the schemes a `can()`-filtered catalogue allows for _this_ event) or its rows are **children of the
+  entity** (participants under a cost share), create the draft first and make each section **its own Server Action
+  that saves itself**, locking by the entity's state. Render the option list the API sent, never a contracts default;
+  read limits from a narrow read on the owner (`GET /events/form-rules`) or the view (`pctSteps`). A structured 400
+  keeps its row: map `{field, party}` to `shares.<party>` and render the message **inside that row** with
+  `aria-describedby`; share the wording and money arithmetic with the server through contracts
+  (`notInStepsMessage`, `allocateMinor`). **An action whose success changes what the current page renders navigates
+  with `redirect()` itself** — a client effect waiting for the answer is unmounted by the re-render the answer causes.
+  Key a form on what makes it a different form (its parties), not on a value its own save changes. Playwright targets
+  `.filter({ visible: true })`: Next keeps the previous route mounted and hidden after a redirect.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
