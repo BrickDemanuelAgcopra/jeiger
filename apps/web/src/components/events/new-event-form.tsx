@@ -11,14 +11,12 @@
  * into is shown as a note rather than as a choice that would be refused.
  */
 
-import { useRouter } from 'next/navigation';
-import { useActionState, useEffect, useId } from 'react';
+import { useActionState, useId } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button, Input } from '@jeiger/ui';
 
 import { createEvent } from '@/actions/event.actions';
 import { CsrfField, errorFor, FormError } from '@/components/forms/form-parts';
-import { eventEditHref } from '@/lib/event-form';
 
 export interface NewEventFormProps {
   readonly csrf: string;
@@ -38,13 +36,9 @@ export function NewEventForm({
   venueBusinessId,
 }: NewEventFormProps): React.JSX.Element {
   const t = useTranslations('events.new');
-  const router = useRouter();
+  // Success is a redirect to the full form, made by the action itself.
   const [result, formAction, pending] = useActionState(createEvent, undefined);
   const idBase = useId();
-
-  useEffect(() => {
-    if (result?.ok === true) router.push(eventEditHref(result.data.id));
-  }, [result, router]);
 
   return (
     <form action={formAction} aria-label={t('formLabel')} className="flex max-w-xl flex-col gap-4">

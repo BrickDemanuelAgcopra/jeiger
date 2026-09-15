@@ -85,6 +85,12 @@ builds on it.
 (P47) `EventFunnelRecorder` (analytics) and `VenueService.categoryIdsOf`. All exported by
 `@Global()` modules; the module imports none of them.
 
+## What the form reads (P52)
+
+`CostShareView.pctSteps` carries `costshare.pct_steps`, so the web form offers and pre-checks the configured steps;
+`allocateMinor` and the `not_in_steps` wording (`notInStepsMessage`) moved to `@jeiger/contracts` so the form's live
+preview and the engine agree to the cent and to the word; `engine/apportion.ts` re-exports `allocateMinor` (ADR-060).
+
 ## Composition roots
 
 `CostShareModule.forRoot({ processors: false })` in `app.module.ts`; `{ processors: true }` in
@@ -96,5 +102,5 @@ is in `api-worker.module.ts`.
 ## Left to later prompts
 
 `rps_resolved` is fired by P58; settlement is P77; the web form at `/i/:eventId` and the
-organizer console UI are P53; an organizer-initiated resend is still open (q242). Open questions:
+organizer console UI are P53 (the event form and page are P52's); an organizer-initiated resend is still open (q242). Open questions:
 PRD §12 q234–257.

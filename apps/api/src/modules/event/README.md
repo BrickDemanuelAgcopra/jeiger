@@ -168,3 +168,11 @@ and cancelled (upcoming) or published and archived (past), never drafts or `UNIN
 them is `EventAccess.canView`'s group rule through `GROUP_EVENTS` — approved and public: everybody; approved and
 private: active members and `permission.event.edit` holders; otherwise editors only — and every no is a 404. The
 response is a `GroupEventSummary`, which carries no per-viewer value (ADR-059).
+
+## The event form's limits (P52)
+
+`GET /events/form-rules` (`form-rules.controller.ts`, authenticated, no `@Requires` — a read) answers the five
+limits the consumer form states: `event.max_theme_products`, `taxonomy.max_topics_per_event`,
+`event.max_participants`, `event.title_max_length`, `event.description_max_length`, each through `ConfigStore` at the
+global scope. It is a display of the rules; every write still applies them. Declared before `GET /events/:eventId`
+in `event.module.ts` for the reason `EventDraftsController` is (ADR-060, PRD §12 q309).

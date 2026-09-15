@@ -21,7 +21,7 @@ import type { EventStatus, EventType } from '@jeiger/contracts';
 import { cancelEvent, copyEvent, deleteDraft, sendInvitations } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
 import { errorFor, FormError } from '@/components/forms/form-parts';
-import { eventEditHref, eventHref, type ReadinessItem } from '@/lib/event-form';
+import type { ReadinessItem } from '@/lib/event-form';
 
 export function SendPanel({
   csrf,
@@ -37,12 +37,8 @@ export function SendPanel({
   readonly idempotencyKey: string;
 }): React.JSX.Element {
   const t = useTranslations('events.send');
-  const router = useRouter();
+  // Success is a redirect to the event page, made by the action itself.
   const [result, formAction, pending] = useActionState(sendInvitations, undefined);
-
-  useEffect(() => {
-    if (result?.ok === true) router.push(eventHref(eventId));
-  }, [result, router, eventId]);
 
   return (
     <form action={formAction} aria-label={t('heading')} className="flex flex-col gap-3">
@@ -95,12 +91,7 @@ export function OrganizerActions({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
 
-  useEffect(() => {
-    if (copied?.ok === true) router.push(eventEditHref(copied.data.id));
-  }, [copied, router]);
-  useEffect(() => {
-    if (deleted?.ok === true) router.push('/events');
-  }, [deleted, router]);
+  // Copy and delete answer with a redirect from the action; only cancel stays here.
   useEffect(() => {
     if (cancelled?.ok === true) router.refresh();
   }, [cancelled, router]);

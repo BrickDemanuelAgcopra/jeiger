@@ -241,8 +241,11 @@ export default async function EditEventPage({
             title={t('edit.sections.cost-share')}
             description={t(`costShare.description.${costShareKind}`)}
           >
+            {/* Keyed on who is on the event, not on the scheme: a saved scheme
+                re-renders into the same form, which keeps its "saved" answer, while a
+                participant added or removed is a different table. */}
             <CostShareForm
-              key={`${costShare.scheme ?? 'none'}:${costShare.rows.map((row) => row.party).join(',')}`}
+              key={costShare.rows.map((row) => row.party).join(',')}
               csrf={csrf}
               eventId={event.id}
               eventType={costShareKind}

@@ -37,6 +37,7 @@
    `images` array names the media. `Promise.all` would start the second before
    the first had an id. */
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -361,6 +362,138 @@ async function setFlagState(key: string, state: 'enabled' | 'disabled'): Promise
  */
 export async function clearFeedOrderCache(): Promise<void> {
   await redisDelMatching('masonry_order:*');
+}
+
+/* ------------------------------------------------------------------ events */
+
+/**
+ * Make a seeded listing a bookable venue (P52 · `EVT-4`), and put it in
+ * `business_index`.
+ *
+ * `venue_capable` with a capacity, as the dashboard's venue form writes it.
+ * Category eligibility needs nothing: `category_feature_eligibility` ships
+ * empty and an unnamed key is eligible (the business fixture records why).
+ *
+ * **The index is the venue search's source**, and a row inserted by SQL emits
+ * no `business.updated` for the CDC consumer to index, so the search would
+ * answer `[]`. The fixture runs the operator's own rebuild —
+ * `pnpm --filter api search:reindex business`, the same `ReindexService` the
+ * indexer runs — rather than writing a document shape by hand.
+ */
+export async function makeVenue(businessId: string, capacity = 40): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE businesses SET venue_capable = true, venue_capacity = $2 WHERE id = $1`,
+      [businessId, capacity],
+    );
+  } finally {
+    await client.end();
+  }
+
+  execFileSync(process.execPath, ['--env-file-if-exists=.env', REINDEX_SCRIPT, 'business'], {
+    cwd: API_DIR,
+    stdio: 'pipe',
+    timeout: 120_000,
+  });
+}
+
+const API_DIR = fileURLToPath(new URL('../../../api/', import.meta.url));
+const REINDEX_SCRIPT = 'dist/modules/search/scripts/reindex.js';
+
+/**
+ * Everything a consumer needs to create and send a Meetup and a Date Event on a
+ * fresh database, written the way an operator would (P52).
+ *
+ * - **The capabilities on the consumer's default plan** — `event.create.meetup`,
+ *   `event.create.date`, `rps.challenge` and an unmetered `events.per_month`
+ *   (a quota cell is `{ "limit": null, "period": "monthly" }`; see the P51
+ *   record about bare numbers). `entitlements` ships empty.
+ * - **The two rollout flags** — `date_events` gates `event.create.date`,
+ *   `rps_challenge` gates `rps.challenge`. Both ship off.
+ * - **Date Mode on** for the account — `profiles.dating_enabled`, which PDD §6
+ *   step 3 asks for both Date keys. The toggle itself needs a verified phone,
+ *   which is `AUTH-5`'s subject and not this spec's.
+ */
+export async function allowEventCreation(
+  userId: string,
+  options: { dateMode: boolean },
+): Promise<void> {
+  const client = await connect();
+  try {
+    for (const [featureKey, value] of [
+      ['event.create.meetup', true],
+      ['event.create.date', true],
+      ['rps.challenge', true],
+      ['events.per_month', { limit: null, period: 'monthly' }],
+    ] as const) {
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'consumer' AND is_default
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+    if (options.dateMode) {
+      await client.query(
+        `INSERT INTO profiles (user_id, dating_enabled) VALUES ($1, true)
+         ON CONFLICT (user_id) DO UPDATE SET dating_enabled = true`,
+        [userId],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+
+  await setFlagState('date_events', 'enabled');
+  await setFlagState('rps_challenge', 'enabled');
+  await redisDel([`entitlement:v1:${userId}`]);
+}
+
+/**
+ * Remove the events and drafts a run created: every event made from one of the
+ * run's products or carrying its prefix in the title, and the tables that point
+ * at an event without a foreign key. `event_state_transitions` is append-only
+ * by trigger (CLAUDE.md), so its rows stay, keyed by an id nothing else uses.
+ */
+export async function cleanUpEvents(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM events
+        WHERE title LIKE $1
+           OR created_from_product_id IN (SELECT id FROM products WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      // One literal statement per table: no SQL is assembled from strings here.
+      for (const statement of [
+        'DELETE FROM venue_bookings WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM venue_theme_notices WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM event_cost_shares WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM event_rsvp_settings WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM rsvps WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM event_chats WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM event_comment_reports WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM event_comments WHERE event_id = ANY($1::uuid[])',
+        'DELETE FROM calendar_sync_items WHERE event_id = ANY($1::uuid[])',
+      ]) {
+        await client.query(statement, [ids]);
+      }
+      await client.query(
+        `DELETE FROM media WHERE owner_type = 'event' AND owner_id = ANY($1::uuid[])`,
+        [ids],
+      );
+      await client.query(`DELETE FROM events WHERE id = ANY($1::uuid[])`, [ids]);
+    }
+    await client.query(
+      `DELETE FROM event_drafts WHERE from_product_id IN (SELECT id FROM products WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
 }
 
 /* ----------------------------------------------------------------- Redis */

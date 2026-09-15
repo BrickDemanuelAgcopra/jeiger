@@ -37,6 +37,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import {
   CostShareFieldErrorSchema,
@@ -175,6 +176,7 @@ export async function createEvent(
   });
   if (!parsed.success) return fromZod(parsed.error, 'Give the event a kind and a title.');
 
+  let createdId: string;
   try {
     const created = OrganizerEventSchema.parse(
       await apiFetch<unknown>({
@@ -191,11 +193,13 @@ export async function createEvent(
         accessToken: guarded.token,
       }),
     );
-    revalidatePath('/events');
-    return success({ id: created.id });
+    createdId = created.id;
   } catch (error) {
     return fromApi(error, 'The event could not be created.');
   }
+  revalidatePath('/events');
+  // Navigated from the action, as `sendInvitations` explains: `redirect` throws.
+  redirect(eventEditHref(createdId));
 }
 
 /* ----------------------------------------------------------------- details */
@@ -679,13 +683,21 @@ export async function sendInvitations(
       accessToken: guarded.token,
       idempotencyKey: key.data,
     });
-    revalidateEvent(eventId);
-    revalidatePath('/events');
-    return success(null);
   } catch (error) {
     if (error instanceof ApiError && error.status === 400) return costShareFailure(error);
     return fromApi(error, 'The invitations could not be sent.');
   }
+
+  revalidateEvent(eventId);
+  revalidatePath('/events');
+  /*
+   * Navigate from here, not from the form. A sent event's form no longer draws
+   * the Send section, so a client effect waiting for this answer is unmounted
+   * by the very re-render the answer causes — and the organizer would stay on
+   * a form that has nothing left to send. `redirect` throws, so it sits outside
+   * the `try`.
+   */
+  redirect(eventHref(eventId));
 }
 
 /* ------------------------------------------------------ copy, delete, cancel */
@@ -701,6 +713,7 @@ export async function copyEvent(
   const type = EventTypeSchema.safeParse(field(form, 'type'));
   if (eventId === null || !type.success) return failure('That event could not be found.');
 
+  let copyId: string;
   try {
     const copy = OrganizerEventSchema.parse(
       await apiFetch<unknown>({
@@ -710,11 +723,12 @@ export async function copyEvent(
         accessToken: guarded.token,
       }),
     );
-    revalidatePath('/events');
-    return success({ id: copy.id });
+    copyId = copy.id;
   } catch (error) {
     return fromApi(error, 'The event could not be copied.');
   }
+  revalidatePath('/events');
+  redirect(eventEditHref(copyId));
 }
 
 /** `DELETE /events/:id` — a draft only (PDD §8.1 "delete ▶ removed"). */
@@ -733,11 +747,12 @@ export async function deleteDraft(
       path: eventPath(eventId),
       accessToken: guarded.token,
     });
-    revalidatePath('/events');
-    return success(null);
   } catch (error) {
     return fromApi(error, 'The draft could not be deleted.');
   }
+  revalidatePath('/events');
+  // The deleted draft's page would re-render as a 404 under the form that asked.
+  redirect('/events');
 }
 
 /** `POST /events/:id/cancel` — a published event, with the reason attendees read. */

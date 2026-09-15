@@ -16,6 +16,10 @@ const apiFetch = vi.fn();
 const assertCsrf = vi.fn();
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+const redirect = vi.fn((to: string) => {
+  throw new Error(`NEXT_REDIRECT ${to}`);
+});
+vi.mock('next/navigation', () => ({ redirect: (to: string) => redirect(to) }));
 vi.mock('@/lib/server/session', () => ({ accessToken: async () => 'token' }));
 vi.mock('@/lib/server/csrf', async () => {
   class CsrfError extends Error {}
@@ -209,11 +213,12 @@ describe('sendInvitations', () => {
       .mockResolvedValueOnce(organizerEvent('draft'))
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({});
-    const result = await sendInvitations(
-      undefined,
-      form({ eventType: 'date', idempotencyKey: `event-send:${EVENT}:abc12345` }),
-    );
-    expect(result).toEqual({ ok: true, data: null });
+    await expect(
+      sendInvitations(
+        undefined,
+        form({ eventType: 'date', idempotencyKey: `event-send:${EVENT}:abc12345` }),
+      ),
+    ).rejects.toThrow(`NEXT_REDIRECT /events/${EVENT}`);
     expect(
       apiFetch.mock.calls.map(([request]) => [
         (request as { method?: string }).method ?? 'GET',
@@ -232,10 +237,12 @@ describe('sendInvitations', () => {
 
   it('does not publish an event that is already published', async () => {
     apiFetch.mockResolvedValueOnce(organizerEvent('published')).mockResolvedValueOnce({});
-    await sendInvitations(
-      undefined,
-      form({ eventType: 'meetup', idempotencyKey: 'event-send:retry-1' }),
-    );
+    await expect(
+      sendInvitations(
+        undefined,
+        form({ eventType: 'meetup', idempotencyKey: 'event-send:retry-1' }),
+      ),
+    ).rejects.toThrow('NEXT_REDIRECT');
     expect(apiFetch).toHaveBeenCalledTimes(2);
     expect((apiFetch.mock.calls[1]?.[0] as { path: string }).path).toBe(
       `/events/${EVENT}/participants/send`,
