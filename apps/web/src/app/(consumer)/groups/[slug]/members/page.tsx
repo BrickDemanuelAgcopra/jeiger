@@ -48,6 +48,18 @@ export default async function GroupMembersPage({
   );
   const members = await groupMembers(group.id, offset);
   if (members === null) return <HiddenSection>{t('hidden.member_list')}</HiddenSection>;
+  if (members === 'sign_in') {
+    return (
+      <p className="text-sm text-foreground-muted">
+        <Link
+          href={`/login?next=${encodeURIComponent(groupTabHref(group.slug, 'members'))}`}
+          className="underline underline-offset-4"
+        >
+          {t('members.signIn')}
+        </Link>
+      </p>
+    );
+  }
 
   const base = groupTabHref(group.slug, 'members');
 

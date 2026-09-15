@@ -140,8 +140,19 @@ export async function groupQuestions(groupId: string): Promise<readonly GroupMem
   );
 }
 
-/** One page of the active member directory. `null` when this viewer may not see it. */
-export async function groupMembers(groupId: string, offset = 0): Promise<GroupMemberList | null> {
+/**
+ * One page of the active member directory.
+ *
+ * `null` when this viewer may not see it; `'sign_in'` for a visitor, because
+ * `GET /groups/:groupId/members` needs a session whatever the group's privacy —
+ * the directory is shown to people with accounts, and a visitor is told to sign
+ * in rather than shown an error or an empty list.
+ */
+export async function groupMembers(
+  groupId: string,
+  offset = 0,
+): Promise<GroupMemberList | 'sign_in' | null> {
+  if ((await accessToken()) === undefined) return 'sign_in';
   const params = new URLSearchParams({
     status: 'active',
     limit: String(GROUP_PAGE_SIZE),

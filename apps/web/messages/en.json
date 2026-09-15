@@ -1037,7 +1037,8 @@
       "heading": "{count, plural, =0 {Members} one {# member} other {# members}}",
       "none": "Nobody has joined yet.",
       "unnamed": "A member",
-      "pages": "Member pages"
+      "pages": "Member pages",
+      "signIn": "Sign in to see who belongs to this group."
     },
     "roles": {
       "primary_organizer": "Primary Organizer",

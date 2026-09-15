@@ -68,6 +68,8 @@ const PAGES = [
   ['/', 'home feed'],
   ['/search', 'search'],
   ['/search?q=tea&openNow=true', 'search with filters'],
+  // P51. The browse page needs no seeded data; group pages are swept in groups.spec.ts.
+  ['/groups', 'browse groups'],
   /*
    * P30's pages that need no seeded data.
    *

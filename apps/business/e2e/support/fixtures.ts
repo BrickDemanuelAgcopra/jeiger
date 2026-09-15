@@ -520,6 +520,103 @@ export async function claimAndApprove(options: {
   await redisDel([`rbac:v1:${options.claimant.userId}`]);
 }
 
+/* ------------------------------------------------------------------ groups */
+
+/**
+ * An **organizer** account that may create groups (P51).
+ *
+ * Two things a fresh database will not give anybody, both written the way an
+ * administrator would write them, and both recorded rather than papered over:
+ *
+ * - **`user_type = 'organizer'`.** Registration makes every account a
+ *   consumer, and `groups.max` is organizer-audience — PDD §6 step 4 resolves
+ *   plans by `userType`, so a consumer is refused with reason `plan` whatever
+ *   the matrix says. No self-serve path to an organizer account exists yet
+ *   (PRD §12). Set before the first sign-in, so the token and every principal
+ *   read after it carry it.
+ * - **A subscription to `organizer_starter` granting `groups.max`.** There is no
+ *   default organizer plan (q219) and `entitlements` ships empty, so the fixture
+ *   grants the key on the Starter tier and gives the account an admin-store
+ *   subscription to it — what an operator comping a plan does.
+ */
+export async function seedOrganizer(prefix: string, groupsMax = 5): Promise<Account> {
+  const account = await seedAccount(prefix);
+
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'organizer' WHERE id = $1`, [account.userId]);
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       SELECT id, 'groups.max', $1::jsonb FROM plans WHERE slug = 'organizer_starter'
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [JSON.stringify({ limit: groupsMax })],
+    );
+    await client.query(
+      `INSERT INTO user_subscriptions (user_id, plan_id, status, store)
+       SELECT $1, id, 'active', 'admin' FROM plans WHERE slug = 'organizer_starter'`,
+      [account.userId],
+    );
+  } finally {
+    await client.end();
+  }
+
+  await redisDel([`entitlement:v1:${account.userId}`, `rbac:v1:${account.userId}`]);
+  return account;
+}
+
+/** The group a spec created, by the slug it chose. */
+export async function groupIdBySlug(slug: string): Promise<string | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string }>(`SELECT id FROM groups WHERE slug = $1`, [
+      slug,
+    ]);
+    return found.rows[0]?.id;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Remove the groups a run created, by name prefix, and the organizer
+ * subscriptions of its accounts.
+ *
+ * The discussion tables carry a group id with no foreign key (erasure deletes
+ * PostgreSQL last, ADR-058), so they are cleared by id first; memberships and
+ * questions cascade. `admin_audit` keeps its rows, by trigger and by design.
+ */
+export async function cleanUpGroups(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const groups = await client.query<{ id: string }>(`SELECT id FROM groups WHERE name LIKE $1`, [
+      `${prefix}%`,
+    ]);
+    const ids = groups.rows.map((row) => row.id);
+    if (ids.length > 0) {
+      for (const table of [
+        'group_discussion_reports',
+        'group_discussion_replies',
+        'group_discussions',
+        'group_statistics',
+      ]) {
+        // oxlint-disable-next-line no-await-in-loop -- four statements, in order
+        await client
+          .query(`DELETE FROM ${table} WHERE group_id = ANY($1::uuid[])`, [ids])
+          .catch(() => undefined);
+      }
+      await client.query(`DELETE FROM user_roles WHERE scope_id = ANY($1::uuid[])`, [ids]);
+      await client.query(`DELETE FROM groups WHERE id = ANY($1::uuid[])`, [ids]);
+    }
+    await client.query(
+      `DELETE FROM user_subscriptions
+        WHERE user_id IN (SELECT id FROM users WHERE display_name LIKE $1)`,
+      [`${prefix}%`],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 /* ------------------------------------------------------------------ plumbing */
 
 async function connect(): Promise<Client> {

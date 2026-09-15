@@ -1037,7 +1037,8 @@
       "heading": "{count, plural, =0 {Miembros} one {# miembro} other {# miembros}}",
       "none": "Aún no se ha unido nadie.",
       "unnamed": "Un miembro",
-      "pages": "Páginas de miembros"
+      "pages": "Páginas de miembros",
+      "signIn": "Inicia sesión para ver quién pertenece a este grupo."
     },
     "roles": {
       "primary_organizer": "Organizador principal",

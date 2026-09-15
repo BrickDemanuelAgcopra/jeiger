@@ -434,6 +434,51 @@ export async function cleanUp(prefix: string): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------------------ groups */
+
+/**
+ * An **approved** group, by SQL (P51).
+ *
+ * The approval workflow is the business spec's subject (`groups-flow.spec.ts`);
+ * these specs are about what a visitor is shown, so they start from a group a
+ * reviewer has already decided on. `privacy_locked` follows visibility the way
+ * the service writes it — a private group is locked, and the database refuses a
+ * locked public one.
+ */
+export async function seedGroup(options: {
+  readonly name: string;
+  readonly slug: string;
+  readonly visibility: 'public' | 'private';
+  readonly hidden?: readonly string[];
+}): Promise<{ id: string }> {
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO groups (name, slug, description, currency, status, visibility, hidden_sections,
+                           privacy_locked, membership_policy, member_count)
+       VALUES ($1, $2, 'A group for the P51 privacy spec.', 'GBP', 'approved', $3, $4::text[],
+               $3 = 'private', 'approval', 3)
+       RETURNING id`,
+      [options.name, options.slug, options.visibility, [...(options.hidden ?? [])]],
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error(`Could not seed group ${options.slug}`);
+    return { id };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove the groups a run created, by slug prefix. Memberships and questions cascade. */
+export async function cleanUpGroups(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM groups WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
 /* ------------------------------------------------------------------ helpers */
 
 async function connect(): Promise<Client> {

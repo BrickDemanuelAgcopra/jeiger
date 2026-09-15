@@ -41,6 +41,8 @@ function nonceOf(value: string | undefined): string {
 const ROUTES = [
   '/',
   '/search',
+  // P51. The browse page; the group pages need seeded rows and are covered by groups.spec.ts.
+  '/groups',
   '/search?q=tea&openNow=true&types=business',
   '/login',
   '/register',
