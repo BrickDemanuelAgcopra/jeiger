@@ -21,7 +21,7 @@ customer support console.
 
 ## What it exports, and to whom
 
-Four seams and no more. Never a store, never a service.
+Five seams and no more (P50 added `TRUST_REPORTS`). Never a store, never a service.
 
 | Export                    | Asked by                                        | Answers                                                                                                                 |
 | ------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -29,6 +29,7 @@ Four seams and no more. Never a store, never a service.
 | `POLICY_SCAN`             | `business` submissions, `group` approvals (P42) | what should a reviewer look harder at                                                                                   |
 | `ModerationQueueRegistry` | the module that owns an approval queue          | claims `business_submissions`; P42 claims `group_approvals`                                                             |
 | `SupportConsoleRegistry`  | any module with a §38 support panel             | claims `moderation`, `appeals` here; `account`/`devices`/… in `identity`; `subscription`/`entitlement` in `entitlement` |
+| `TRUST_REPORTS`           | `event` comments, `group` discussions (P50)     | file a report on a person's behalf through `ReportService.file`, answering the case id for the owner's own queue        |
 
 A module that wants to _report_ something does it over HTTP. A module that wants
 to _enforce_ something does not: enforcement is a moderator's decision on a

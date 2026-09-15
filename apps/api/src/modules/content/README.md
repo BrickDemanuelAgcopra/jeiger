@@ -100,6 +100,15 @@ path in this one.
 
 ---
 
+### Two optional hooks (P50)
+
+- **`MediaOwnerContributor.canContribute`** — an owner with two audiences (an event: attendees post, the
+  organizer moderates). Upload asks `canContribute` (manage or contribute); an uploader may change and delete
+  what they added while they may still contribute; reorder stays `canManage`. Absent means "managers only".
+- **`ContentSubjectContributor.mayReview`** — the owner's own reason to refuse a review (an event:
+  `event_reviews`, started, attended). Asked on a first review and an edit; absent means allowed, a throw means
+  refused.
+
 ## What is deliberately _not_ here
 
 **No `@Requires()` on any route.** `FEATURE_KEYS` contains no media key, because

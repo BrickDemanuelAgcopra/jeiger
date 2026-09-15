@@ -174,6 +174,21 @@ access_expires_at, scopes)` sealed through identity's `CREDENTIAL_VAULT`, and wh
 `calendar_sync_items(user_id, provider, event_id, external_event_id, content_hash)`. The rules are the new `event.*`,
 `calendar.*` and `integrations.oauth` config keys. ADR-057; PRD §12 q268–282.*
 
+*P50 · `EVT-9`, `SOC-4`, `GRP-4` added the community tables. The event module owns `event_comments(id, event_id,
+parent_id, root_id, depth, author_id, body, status published|deleted|removed, like_count, reply_count, removed_by,
+removal_reason)` with `event_comment_likes`, `event_comment_reports(comment_id, event_id, reporter_id, reason, note,
+status, case_id, decided_by)` and `event_chats(event_id, conversation_id)`; the chat itself is a `conversations` row
+of kind `event`. The group module owns `group_discussions(id, group_id, author_id, title, body, status, locked_at,
+locked_by, like_count, reply_count, last_activity_at)`, `group_discussion_replies(discussion_id, parent_reply_id, …)`,
+two like tables, `group_discussion_follows`, `group_discussion_reports(discussion_id, reply_id, …, case_id)`, and the
+two read models `group_statistics(group_id, members_active, members_joined_30d, members_left_30d, discussions,
+discussion_replies, events_upcoming, events_past, events_cancelled, attendance, rating, review_count, computed_at)`
+and `organizer_reputation(user_id, score, components_json, events_held, events_cancelled, rating_count, groups_run,
+active_members, super_organizer, featured, suppressed, suppressed_reason, suppressed_by)`. A tombstone has no text, a
+removal carries its reason and a suppressed organizer holds no recognition (CHECKs). The rules are the new
+`event.comment*`, `event.chat_*`, `group.discussion*`, `group.statistics_*`, `group.reputation_*` and criteria keys;
+retention periods have no default. ADR-058; PRD §12 q283–298.*
+
 ### 5.3 Entity relationships (key ones)
 - `Event 1..* EventTheme *..1 Product` — theme is a many-to-many via `event_themes`.
 - `Event *..1 Business (venue)` — optional; required when a venue booking is requested.

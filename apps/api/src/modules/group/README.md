@@ -4,7 +4,7 @@
 · **Source of truth:** PDD §4 `group`, §5.1 · feature map §10, §31 row 5, §32
 
 Groups, the §10 approval workflow, privacy, membership and the organizer roles.
-Discussions, group statistics and organizer reputation (`GRP-4`) are **P50**.
+Discussions, group statistics and organizer reputation (`GRP-4`) arrived with **P50** — see below.
 
 ## What P42 filled in, and what was waiting for it
 
@@ -121,6 +121,24 @@ not delete the walking club forty people belong to — so memberships go and the
 `groups` row survives with `primary_organizer_id` set to null, reported under
 `retained`. The recovery is `POST /admin/groups/:groupId/transfer`, §10's "force
 transfer".
+
+## Discussions, statistics and reputation (P50)
+
+`GRP-4`, `SOC-4`; ADR-058; PRD §12 q283–298.
+
+| Folder         | What lives there                                                                                                                                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `discussions/` | `/groups/:groupId/discussions` (board, post, reply, like, follow, report, lock, remove), `/groups/:groupId/discussion-replies/:replyId`, `/groups/:groupId/discussion-reports`; the `trust.action remove_content` listener; data rights                                              |
+| `signals/`     | `GroupSignalRegistry` — what `event` and `rsvp` tell this module about a group and an organizer. **A source that throws aborts the refresh.**                                                                                                                                        |
+| `insights/`    | `group_statistics` (`GET /groups/:groupId/statistics`, `permission.group.analytics`), `organizer_reputation` (`/organizers/featured`, `/organizers/:userId/recognition`, `/admin/organizers/…`), and `GroupJobsModule` — the `group-insights` worker, imported by `api-worker` alone |
+
+- **Taking part needs membership** (or running the group), an approved group and `group.discussions_enabled`;
+  a private group hiding `discussions` 404s them to outsiders. **Moderating is
+  `permission.discussion.moderate` at the group**; a locked discussion takes replies from moderators only.
+- **Reports go to Trust & Safety first** (`TRUST_REPORTS`), then into `group_discussion_reports` with the case id.
+- **The score and the recognitions are `@jeiger/contracts`' pure functions**; the badge is set through
+  profile's `EARNED_BADGES`; an administrator's suppression is a column the nightly upsert never writes.
+- Exports added: `GroupSignalRegistry` (for `event` and `rsvp`), and the two services `GroupJobsModule` runs.
 
 ## Boundary rules (CLAUDE.md, Backend)
 

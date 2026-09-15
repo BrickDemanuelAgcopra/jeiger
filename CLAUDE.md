@@ -292,6 +292,21 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   sibling module imported by `api-worker` alone (`EventJobsModule`). A bearer token in a URL (the
   `.ics` feed) is 256 bits, stored as SHA-256, rotated by issuing a new one, and travels as a
   parameter already in `SENSITIVE_KEYS`.
+- **Comments, discussions, chat and read models (`modules/event`, `modules/group`, TASK-050).** A **post
+  somebody can delete** keeps a bodiless tombstone while replies hang off it (`COMMUNITY_POST_STATUSES`,
+  CHECK "published ⇔ text"), counts are **recomputed in the write's transaction**, and a module's
+  `UPDATE … RETURNING` is **wrapped in a CTE** or TypeORM hands back `[rows, count]`. A **report with a
+  second reader** (the organizer) files with trust through `TRUST_REPORTS` first and keeps its own queue row
+  with the case id; `trust.action` `remove_content` is consumed by the module that owns the row. A
+  **conversation whose membership is another module's rule** is a social port (`EVENT_CHATS`) the owner calls
+  after deciding, joined on demand, with nobody holding `owner`. **One definition of a relation many surfaces
+  ask** gets its own service (`EventAttendees`: link, album, reviews, chat). A registry gains an **optional
+  hook** rather than a second registry when an owner needs one more answer (`canContribute`, `mayReview`),
+  absent meaning the old behaviour and a throw meaning no. A **read model fed by other modules**
+  (`GroupSignalRegistry`) **rejects when a source throws**, so an outage keeps yesterday's row instead of
+  scoring zeros; its arithmetic is a pure function in contracts, property-tested. A **rule engine that sets
+  what an administrator also sets** goes through a port that never overrides a person's decision
+  (`EARNED_BADGES`), and an administrator's revocation is a column the engine's upsert never writes.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

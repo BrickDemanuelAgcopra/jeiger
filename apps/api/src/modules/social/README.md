@@ -17,7 +17,8 @@ and the two WebSocket namespaces PDD §14 names.
 | Business inbox: status taxonomy, search, anti-spam                     | `inbox/`                                          | P24    |
 | `/ws/chat`, `/ws/notifications`                                        | `gateways/`                                       | P24    |
 | `SOC-2` chat extras, Review-Before-You-Send                            | —                                                 | P71    |
-| `SOC-4` event comments, group discussions, Talk forum                  | `modules/event`, `modules/group`                  | P50    |
+| `SOC-4` event comments, group discussions, Talk forum                  | `modules/event`, `modules/group` (Talk: later)    | P50    |
+| `SOC-4` event chat — the `event` conversation                          | `messaging/event-chats.*` + `modules/event/chat`  | P50    |
 | `INB-1` venue and theme-product routing into this inbox                | `inbox/business-threads.*` + `modules/restaurant` | P44    |
 | `INB-1` AI lead summary (`conversations.ai_summary`, already a column) | `modules/ai`                                      | P84    |
 | `SOC-3` voice and video calls                                          | —                                                 | later  |
@@ -26,12 +27,13 @@ and the two WebSocket namespaces PDD §14 names.
 
 `@Global()`, so a consumer injects one of these and imports nothing.
 
-| Export                   | Asked by                                                                         | Answers                                                                                   |
-| ------------------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `BUSINESS_THREADS`       | `restaurant` (P44)                                                               | open a venue-request or theme-notice thread once; write system lines; name the inbox team |
-| `SOCIAL_GRAPH`           | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s `people_index` (P65) | is this pair blocked, who is blocked, are they friends                                    |
-| `FollowTargetRegistry`   | the module owning a followable entity                                            | claims `collection` (P22's) and `business` (P19's)                                        |
-| `FriendActivityRegistry` | the module with friend-visible activity                                          | P43's events, feature map §19's "friends' event activity"                                 |
+| Export                   | Asked by                                                                         | Answers                                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `BUSINESS_THREADS`       | `restaurant` (P44)                                                               | open a venue-request or theme-notice thread once; write system lines; name the inbox team                                |
+| `EVENT_CHATS`            | `event` (P50)                                                                    | join or leave the event's one `event` conversation; delete it for retention — who belongs is the event module's decision |
+| `SOCIAL_GRAPH`           | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s `people_index` (P65) | is this pair blocked, who is blocked, are they friends                                                                   |
+| `FollowTargetRegistry`   | the module owning a followable entity                                            | claims `collection` (P22's) and `business` (P19's)                                                                       |
+| `FriendActivityRegistry` | the module with friend-visible activity                                          | P43's events, feature map §19's "friends' event activity"                                                                |
 
 Nothing else leaves. A module that wants to _send_ a message or _place_ a block
 does it over HTTP.

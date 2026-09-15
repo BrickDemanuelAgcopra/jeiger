@@ -132,8 +132,31 @@ Rules this adds:
 - **Integration secrets are environment values**, the rest is `integrations.oauth`; a provider without its
   secret is unavailable, not broken.
 
+## Photos, reviews, comments and chat (P50)
+
+`EVT-9`, `SOC-4`; ADR-058; PRD §12 q283–298.
+
+| Folder / file                                    | What it owns                                                                                                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attendees/event-attendees.service.ts`           | **the one answer to "attending"** — Yes/Maybe RSVP, accepted invitation, host, editor — for the link, the album, reviews and the chat                                                                               |
+| `content/event-review-eligibility.service.ts`    | who is offered the review form; `event_reviews` off → `{ shown: false, reason: 'disabled' }`; `mayReview` asks the same                                                                                             |
+| `content/event-content-summary.service.ts`       | `GET /events/:id`'s `album` and `reviewComposer`                                                                                                                                                                    |
+| `registrations/event-registrations.ts`           | `canContribute` (attendees add to the album) and `mayReview`                                                                                                                                                        |
+| `comments/`                                      | `GET/POST /events/:id/comments`, `GET …/comments/reports`, `/event-comments/:id` (replies, edit, delete, like, report, remove), `/event-comment-reports/:id/decision`; trust `remove_content` listener; data rights |
+| `chat/`                                          | `POST /events/:id/chat` over social's `EVENT_CHATS`; `RsvpChatListener`                                                                                                                                             |
+| `retention/event-content-retention.processor.ts` | `event-content-retention` queue (in `EventJobsModule`) — comments and chats of ended events, once a period is set                                                                                                   |
+| `signals/event-group-signal.contributor.ts`      | a group's event counts and an organizer's held/cancelled events and ratings for `GroupSignalRegistry`                                                                                                               |
+
+Rules this adds:
+
+- **A comment is read with the event's visibility and taken only on a published event**; replies nest to
+  `event.comment_thread_max_depth`; deleting one with replies leaves a tombstone; blocked authors are hidden.
+- **Reports go to Trust & Safety first** (`TRUST_REPORTS`), then into the organizer's queue with the case id.
+- **The chat is joined, not assigned**, and only by somebody attending; withdrawing an RSVP takes them out.
+- **Retention has no default**: `event.comment_retention_days`, `event.chat_retention_days`.
+
 ## Left to later prompts
 
-Photos, reviews and chat (P50), the UI for all of the above (P52, P55, P56), _Suggest a Date_ `matchId`
+The UI for all of the above (P52, P55, P56), _Suggest a Date_ `matchId`
 (P69), AI generation (P84). The draft lifetime is still PRD §12 q81; the open questions P43 raised are
 q223–q227 (q226 resolved by P49).
