@@ -34,6 +34,7 @@ import { AttendeeListService } from './attendees/attendee-list.service.js';
 import {
   RsvpAttendanceContributor,
   RsvpDataRightsContributor,
+  RsvpGroupSignalContributor,
   RsvpProfileStatContributor,
 } from './contributors/rsvp-registrations.js';
 import { RsvpRow, RsvpSettingsRow } from './entities/rsvp.entity.js';
@@ -79,6 +80,8 @@ export class RsvpModule {
         RsvpDataRightsContributor,
         RsvpProfileStatContributor,
         RsvpAttendanceContributor,
+        // P50 · a group's attendance for its statistics.
+        RsvpGroupSignalContributor,
         ...(options.processors ? [RsvpReminderProcessor] : []),
       ],
     };

@@ -65,6 +65,7 @@ import { BusinessModule } from './modules/business/business.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventJobsModule } from './modules/event/event-jobs.module.js';
+import { GroupJobsModule } from './modules/group/insights/group-jobs.module.js';
 import { EventModule } from './modules/event/event.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { SearchModule } from './modules/search/search.module.js';
@@ -249,6 +250,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * feed tokens, connections) contributes to `DataRightsRegistry` here.
      */
     EventJobsModule,
+    /*
+     * P50 · `GRP-4`. The `group-insights` worker (group statistics, organizer
+     * reputation) and its schedules; since P50 `EventJobsModule` above also
+     * drains `event-content-retention`. The services come from `GroupModule`,
+     * whose discussion and reputation rows contribute to `DataRightsRegistry` here.
+     */
+    GroupJobsModule,
     /*
      * P26. Here for both reasons the rule in this file's header names: it holds
      * personal data (`billing_profiles`, `payment_methods`, the ledger's payer

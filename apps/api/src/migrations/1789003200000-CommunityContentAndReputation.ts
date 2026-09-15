@@ -23,7 +23,7 @@
  *    a retention delete of a top-level comment cannot orphan a subtree.
  * 5. **One like, one follow and one open report per person per post** —
  *    primary keys and a `NULLS NOT DISTINCT` unique index.
- * 6. **A lock names who locked it**, and **a suppressed organizer holds no
+ * 6. **Only a locked discussion names a locker** (the name goes on erasure), and **a suppressed organizer holds no
  *    recognition** — the admin's revocation is a row property, not a promise
  *    the scoring job keeps.
  * 7. **Counts are never negative; a score is 0–100.**
@@ -185,7 +185,7 @@ export class CommunityContentAndReputation1789003200000 implements MigrationInte
         last_activity_at  timestamptz NOT NULL DEFAULT now(),
         ${postColumns('group_discussions', true)},
         -- Property 6.
-        CONSTRAINT group_discussions_lock_check CHECK ((locked_at IS NULL) = (locked_by IS NULL)),
+        CONSTRAINT group_discussions_lock_check CHECK (locked_by IS NULL OR locked_at IS NOT NULL),
         CONSTRAINT group_discussions_reply_count_check CHECK (reply_count >= 0)
       )
     `);

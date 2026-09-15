@@ -144,6 +144,7 @@ import {
 import { EVENT_RSVPS } from './rsvps/event-rsvps.port.js';
 import { EventRsvpsProvider } from './rsvps/event-rsvps.provider.js';
 import { EventSearchContributor } from './search/event-search.contributor.js';
+import { EventGroupSignalContributor } from './signals/event-group-signal.contributor.js';
 
 @Global()
 @Module({
@@ -230,6 +231,7 @@ import { EventSearchContributor } from './search/event-search.contributor.js';
     EventCommentEnforcementListener,
     RsvpChatListener,
     EventCommentDataRightsContributor,
+    EventGroupSignalContributor,
     EventSeriesStore,
     EventSeriesService,
     SavedEvents,

@@ -56,11 +56,16 @@ export const GROUP_AUDIT_ACTIONS = {
   memberBan: 'group.member.ban',
   memberReinstate: 'group.member.reinstate',
   memberTitle: 'group.member.title',
+  // P50 · GRP-4: an administrator revoking, or restoring, an organizer's recognitions.
+  reputationSuppress: 'group.reputation.suppress',
+  reputationRestore: 'group.reputation.restore',
 } as const;
 
 export const GROUP_ENTITY_TYPES = {
   group: 'group',
   member: 'group_member',
+  // P50.
+  organizerReputation: 'organizer_reputation',
 } as const;
 
 /** The surface name the policy scan logs a group submission under. */

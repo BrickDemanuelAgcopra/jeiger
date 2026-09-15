@@ -7,6 +7,7 @@
  * | `DataRightsRegistry` | infra | erase and export an account's RSVPs (`AUTH-6`) |
  * | `ProfileStatRegistry` | profile | `rsvp_count`, the number P16 left to P48 |
  * | `EventAttendanceRegistry` | event | which events an account said Yes or Maybe to, for the calendar |
+ * | `GroupSignalRegistry` | group | P50: a group's standing Yes answers, for §10's statistics |
  *
  * **Erasure deletes the person's RSVPs and forgets them as an organizer** who
  * added or removed somebody or set an event's limits; the other attendees' rows
@@ -24,6 +25,11 @@ import { DataSource } from 'typeorm';
 import { DataRightsRegistry } from '../../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../../infra/data-rights/data-rights.types.js';
 import { EventAttendanceRegistry } from '../../event/calendar/event-attendance.registry.js';
+import {
+  GroupSignalRegistry,
+  type GroupSignalContributor,
+  type GroupSignals,
+} from '../../group/signals/group-signal.registry.js';
 import { ProfileStatRegistry } from '../../profile/stats/profile-stat.registry.js';
 import { RsvpStore } from '../rsvp.store.js';
 
@@ -109,5 +115,24 @@ export class RsvpAttendanceContributor implements OnModuleInit {
 
   async eventIdsFor(userId: string): Promise<readonly string[]> {
     return this.store.attendingEventIds(userId);
+  }
+}
+
+/** P50 · `GRP-4`. A group's attendance: standing Yes answers across its events. */
+@Injectable()
+export class RsvpGroupSignalContributor implements GroupSignalContributor, OnModuleInit {
+  readonly name = 'rsvp';
+
+  constructor(
+    private readonly registry: GroupSignalRegistry,
+    private readonly store: RsvpStore,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(this);
+  }
+
+  async groupSignals(groupId: string): Promise<Partial<GroupSignals>> {
+    return { attendance: await this.store.goingCountForGroup(groupId) };
   }
 }

@@ -137,6 +137,10 @@ describe('the admin surface', () => {
         // It is `mutating: true`, so the Read-only Auditor holds it for
         // neither the reads nor the writes; PRD §12 carries that for P55.
         'AdminGroupsController',
+        // P50 · `GRP-4`: §10's organizer reputation console. Reads name
+        // `permission.analytics.view`; revoking and restoring a recognition name
+        // `permission.badge.manage`, Community Manager's recognitions key.
+        'AdminOrganizerReputationController',
         // P45 · `CS-1`, `CS-2`: feature map §12's scheme catalogue.
         'AdminCostShareSchemesController',
       ]),

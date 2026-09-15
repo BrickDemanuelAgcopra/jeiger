@@ -235,6 +235,15 @@ export class RsvpStore {
       forgotten: (added.affected ?? 0) + (removed.affected ?? 0) + (settings.affected ?? 0),
     };
   }
+
+  /** P50: standing Yes answers across a group's events, for its statistics. */
+  async goingCountForGroup(groupId: string): Promise<number> {
+    const rows: { count: number }[] = await this.manager().query(
+      `SELECT count(*)::int AS count FROM rsvps WHERE group_id = $1 AND status = 'going'`,
+      [groupId],
+    );
+    return rows[0]?.count ?? 0;
+  }
 }
 
 function rank(status: RsvpStatus): number {

@@ -105,10 +105,54 @@ import { GroupMediaOwnerContributor } from './media/group-media-owner.contributo
 import { GroupMembershipService } from './membership/group-membership.service.js';
 import { GroupSearchContributor } from './search/group-search.contributor.js';
 import { GroupEnforcementListener } from './trust/group-enforcement.listener.js';
+import { DiscussionDataRightsContributor } from './discussions/discussion-data-rights.contributor.js';
+import { DiscussionEnforcementListener } from './discussions/discussion-enforcement.listener.js';
+import { DiscussionService } from './discussions/discussion.service.js';
+import { DiscussionStore } from './discussions/discussion.store.js';
+import {
+  GroupDiscussionRepliesController,
+  GroupDiscussionReportsController,
+  GroupDiscussionsController,
+} from './discussions/discussions.controller.js';
+import {
+  GroupDiscussionFollowRow,
+  GroupDiscussionLikeRow,
+  GroupDiscussionReplyLikeRow,
+  GroupDiscussionReplyRow,
+  GroupDiscussionReportRow,
+  GroupDiscussionRow,
+  GroupStatisticsRow,
+  OrganizerReputationRow,
+} from './entities/group-discussion.entity.js';
+import {
+  AdminOrganizerReputationController,
+  GroupStatisticsController,
+  OrganizerRecognitionController,
+} from './insights/group-insights.controller.js';
+import { GroupInsightsStore } from './insights/group-insights.store.js';
+import { GroupOrganizerSignalContributor } from './insights/group-organizer-signal.contributor.js';
+import { GroupStatisticsService } from './insights/group-statistics.service.js';
+import { OrganizerReputationService } from './insights/organizer-reputation.service.js';
+import { GroupSignalRegistry } from './signals/group-signal.registry.js';
 
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([GroupRow, GroupQuestionRow, GroupMemberRow])],
+  imports: [
+    TypeOrmModule.forFeature([
+      GroupRow,
+      GroupQuestionRow,
+      GroupMemberRow,
+      // P50.
+      GroupDiscussionRow,
+      GroupDiscussionReplyRow,
+      GroupDiscussionLikeRow,
+      GroupDiscussionReplyLikeRow,
+      GroupDiscussionFollowRow,
+      GroupDiscussionReportRow,
+      GroupStatisticsRow,
+      OrganizerReputationRow,
+    ]),
+  ],
   controllers: [
     /*
      * `GroupsController` first. It declares `GET /groups/:idOrSlug`, and Nest
@@ -122,6 +166,13 @@ import { GroupEnforcementListener } from './trust/group-enforcement.listener.js'
     GroupMembersController,
     GroupOrganizersController,
     AdminGroupsController,
+    // P50 · GRP-4.
+    GroupDiscussionsController,
+    GroupDiscussionRepliesController,
+    GroupDiscussionReportsController,
+    GroupStatisticsController,
+    OrganizerRecognitionController,
+    AdminOrganizerReputationController,
   ],
   providers: [
     GroupStore,
@@ -142,6 +193,16 @@ import { GroupEnforcementListener } from './trust/group-enforcement.listener.js'
     // P43. The port `modules/event` depends on.
     GroupEventsProvider,
     { provide: GROUP_EVENTS, useExisting: GroupEventsProvider },
+    // P50 · GRP-4: discussions, statistics, reputation, and the registry other modules feed.
+    GroupSignalRegistry,
+    DiscussionStore,
+    DiscussionService,
+    DiscussionEnforcementListener,
+    DiscussionDataRightsContributor,
+    GroupInsightsStore,
+    GroupStatisticsService,
+    OrganizerReputationService,
+    GroupOrganizerSignalContributor,
   ],
   /*
    * P43's one. `modules/event` asks what state a group is in and who belongs to
@@ -149,6 +210,12 @@ import { GroupEnforcementListener } from './trust/group-enforcement.listener.js'
    * as `GroupService`, which would hand the event engine every write this
    * module can make.
    */
-  exports: [GROUP_EVENTS],
+  exports: [
+    GROUP_EVENTS,
+    // P50. `modules/event` and `modules/rsvp` register signals; `GroupJobsModule` runs the refreshes.
+    GroupSignalRegistry,
+    GroupStatisticsService,
+    OrganizerReputationService,
+  ],
 })
 export class GroupModule {}

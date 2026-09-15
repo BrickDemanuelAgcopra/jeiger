@@ -169,6 +169,23 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'GroupMembersController', handlers: ['join', 'leave'], reason: 'universal' },
   /*
+   * P50 · `GRP-4`. Taking part in the discussions of a group you belong to —
+   * posting, replying, liking, following, reporting, editing or deleting what you
+   * wrote — is the `join` waiver's reasoning: §29 sells no tier of it, and
+   * belonging is a membership row the service reads. Locking, removing and the
+   * report queue carry `@RequiresPermission('permission.discussion.moderate')`.
+   */
+  {
+    controller: 'GroupDiscussionsController',
+    handlers: ['create', 'update', 'delete', 'reply', 'like', 'unlike', 'follow', 'unfollow', 'report'],
+    reason: 'universal',
+  },
+  {
+    controller: 'GroupDiscussionRepliesController',
+    handlers: ['update', 'delete', 'like', 'unlike', 'report'],
+    reason: 'universal',
+  },
+  /*
    * P43 · `EVT-3`, `EVT-6`. What a plan sells is *making* and *publishing* an
    * event — `POST /events`, `/copy` and `/publish` carry `@Requires`. Changing,
    * cancelling, archiving, restoring or deleting what you already made, and

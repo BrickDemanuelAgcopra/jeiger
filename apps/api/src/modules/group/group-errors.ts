@@ -28,8 +28,12 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
 } from '@nestjs/common';
+
+import { DiscussionRejectedError } from './discussions/discussion.service.js';
 
 import { GroupRejectedError } from './listing/group.service.js';
 import { MembershipRejectedError } from './membership/group-membership.service.js';
@@ -47,6 +51,7 @@ export async function translateGroupError<T>(run: () => Promise<T>): Promise<T> 
   try {
     return await run();
   } catch (error) {
+    if (error instanceof DiscussionRejectedError) throw discussionException(error);
     if (error instanceof GroupRejectedError || error instanceof MembershipRejectedError) {
       if (NOT_FOUND.has(error.reason)) throw new NotFoundException(error.message);
       if (CONFLICT.has(error.reason)) throw new ConflictException(error.message);
@@ -65,5 +70,34 @@ export async function translateGroupError<T>(run: () => Promise<T>): Promise<T> 
       });
     }
     throw error;
+  }
+}
+
+/**
+ * P50's discussion refusals: 404 for anything about seeing, 403 for not being
+ * allowed to take part, 409 for a post in the wrong state, 429 for the posting
+ * limit (with `retryAfter`), 400 otherwise.
+ */
+function discussionException(error: DiscussionRejectedError): HttpException {
+  const body = { message: error.message, reason: error.reason, ...error.details };
+  switch (error.reason) {
+    case 'not_found': {
+      return new NotFoundException(error.message);
+    }
+    case 'not_member':
+    case 'not_author':
+    case 'disabled': {
+      return new ForbiddenException(body);
+    }
+    case 'locked':
+    case 'illegal_transition': {
+      return new ConflictException(body);
+    }
+    case 'throttled': {
+      return new HttpException(body, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    default: {
+      return new BadRequestException(body);
+    }
   }
 }
