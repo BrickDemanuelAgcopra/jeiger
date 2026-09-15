@@ -8,6 +8,7 @@
   "nav": {
     "home": "Home",
     "search": "Search",
+    "groups": "Groups",
     "events": "Events",
     "messages": "Messages",
     "settings": "Settings",
@@ -963,5 +964,137 @@
     "comingSoon": "The game arrives with a later release.",
     "reference": "Game: {id}",
     "backToFeed": "Back to the feed"
+  },
+  "groups": {
+    "visibility": {
+      "public": "Public group",
+      "private": "Private group"
+    },
+    "status": {
+      "pending": "Waiting for approval",
+      "approved": "Approved",
+      "rejected": "Not approved",
+      "closed": "Closed",
+      "suspended": "Suspended",
+      "deleted": "Deleted"
+    },
+    "membersPrivate": "Members are private",
+    "memberCount": "{count, plural, =0 {No members yet} one {# member} other {# members}}",
+    "policy": {
+      "open": "Anyone can join",
+      "approval": "Organizers approve new members"
+    },
+    "tabs": {
+      "label": "Group sections",
+      "about": "About",
+      "events": "Events",
+      "members": "Members",
+      "discussions": "Discussions"
+    },
+    "about": {
+      "heading": "About this group",
+      "noDescription": "The organizers have not written a description yet.",
+      "links": "Links"
+    },
+    "hidden": {
+      "descriptions": "The organizers keep this group’s description to members.",
+      "member_list": "The organizers keep this group’s member list to members.",
+      "discussions": "The organizers keep this group’s discussions to members."
+    },
+    "join": {
+      "heading": "Join this group",
+      "signInFirst": "Sign in to join and take part.",
+      "signIn": "Sign in to join",
+      "youOrganize": "You organize this group. Manage it from the organizer dashboard.",
+      "pending": "Your request to join has been sent. An organizer will review it.",
+      "banned": "You can no longer join this group.",
+      "closed": "This group is not taking new members.",
+      "joined": "You have joined the group.",
+      "approvalExplained": "An organizer reviews every request before you become a member.",
+      "photoRequired": "This group asks members to have a profile photo.",
+      "required": "(required)",
+      "join": "Join group",
+      "askToJoin": "Ask to join",
+      "youBelong": "You are a member of this group.",
+      "leave": "Leave group"
+    },
+    "events": {
+      "upcoming": "Upcoming events",
+      "past": "Past events",
+      "windowLabel": "Which events",
+      "none": "No upcoming events.",
+      "nonePast": "No past events.",
+      "untitled": "Untitled event",
+      "cancelled": "Cancelled",
+      "paid": "Paid",
+      "format": {
+        "online": "Online",
+        "in_person": "In person",
+        "hybrid": "Hybrid"
+      }
+    },
+    "members": {
+      "heading": "{count, plural, =0 {Members} one {# member} other {# members}}",
+      "none": "Nobody has joined yet.",
+      "unnamed": "A member",
+      "pages": "Member pages"
+    },
+    "roles": {
+      "primary_organizer": "Primary Organizer",
+      "co_organizer": "Co-Organizer",
+      "assistant_organizer": "Assistant Organizer",
+      "event_organizer": "Event Organizer",
+      "event_host": "Event Host"
+    },
+    "previous": "Previous",
+    "next": "Next",
+    "discussions": {
+      "heading": "{count, plural, =0 {Discussions} one {# discussion} other {# discussions}}",
+      "sortLabel": "Sort discussions",
+      "sort": {
+        "activity": "Recent activity",
+        "newest": "Newest",
+        "top": "Most liked",
+        "most_replies": "Most replies"
+      },
+      "membersOnly": "Only members can start and reply to discussions.",
+      "signInToTakePart": "Sign in and join the group to take part.",
+      "none": "No discussions yet.",
+      "removed": "Removed discussion",
+      "locked": "Locked",
+      "byline": "{name} · {date} · {replies, plural, one {# reply} other {# replies}} · {likes, plural, one {# like} other {# likes}}",
+      "composerLabel": "Start a discussion",
+      "titleLabel": "Title",
+      "bodyLabel": "Message",
+      "post": "Post discussion",
+      "replyLabel": "Your reply",
+      "reply": "Reply",
+      "like": "{count, plural, =0 {Like} other {Like · #}}",
+      "unlike": "{count, plural, other {Liked · #}}",
+      "likes": "{count, plural, one {# like} other {# likes}}",
+      "follow": "Follow",
+      "unfollow": "Following",
+      "report": "Report",
+      "reported": "Thanks. The report has been sent.",
+      "reportReason": "Why are you reporting this?",
+      "reportNote": "Anything else the moderators should know (optional)",
+      "sendReport": "Send report",
+      "cancel": "Cancel",
+      "back": "All discussions",
+      "postedBy": "Posted by {name} on {date}",
+      "removedBody": "This post was removed.",
+      "replies": "{count, plural, =0 {No replies yet} one {# reply} other {# replies}}",
+      "lockedExplained": "This discussion is locked. Only moderators can reply."
+    },
+    "browse": {
+      "title": "Groups",
+      "subtitle": "Find people who meet up around what you like doing.",
+      "searchLabel": "Search groups",
+      "placeholder": "Running, board games, photography…",
+      "search": "Search",
+      "empty": "No groups to show yet.",
+      "noMatches": "No groups match “{query}”.",
+      "resultsLabel": "Groups"
+    }
   }
 }

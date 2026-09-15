@@ -34,6 +34,12 @@ const PUBLIC_PREFIXES: readonly string[] = [
   '/search',
   '/biz',
   /*
+   * Groups (P51), public for the same reason: `GET /groups/:idOrSlug` and its
+   * sections are `@Public()`, and the API decides what a visitor may see of a
+   * private group. Joining and posting need a session, which the forms ask for.
+   */
+  '/groups',
+  /*
    * A shared collection's link (`COL-1`).
    *
    * Separate from `/collections`, which needs a session: `/c/:shareSlug` is the

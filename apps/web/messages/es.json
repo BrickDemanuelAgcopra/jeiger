@@ -8,6 +8,7 @@
   "nav": {
     "home": "Inicio",
     "search": "Buscar",
+    "groups": "Grupos",
     "events": "Eventos",
     "messages": "Mensajes",
     "settings": "Ajustes",
@@ -963,5 +964,137 @@
     "comingSoon": "El juego llegará más adelante.",
     "reference": "Partida: {id}",
     "backToFeed": "Volver al feed"
+  },
+  "groups": {
+    "visibility": {
+      "public": "Grupo público",
+      "private": "Grupo privado"
+    },
+    "status": {
+      "pending": "Pendiente de aprobación",
+      "approved": "Aprobado",
+      "rejected": "No aprobado",
+      "closed": "Cerrado",
+      "suspended": "Suspendido",
+      "deleted": "Eliminado"
+    },
+    "membersPrivate": "Los miembros son privados",
+    "memberCount": "{count, plural, =0 {Aún sin miembros} one {# miembro} other {# miembros}}",
+    "policy": {
+      "open": "Cualquiera puede unirse",
+      "approval": "Los organizadores aprueban a los nuevos miembros"
+    },
+    "tabs": {
+      "label": "Secciones del grupo",
+      "about": "Información",
+      "events": "Eventos",
+      "members": "Miembros",
+      "discussions": "Debates"
+    },
+    "about": {
+      "heading": "Sobre este grupo",
+      "noDescription": "Los organizadores aún no han escrito una descripción.",
+      "links": "Enlaces"
+    },
+    "hidden": {
+      "descriptions": "Los organizadores reservan la descripción del grupo a sus miembros.",
+      "member_list": "Los organizadores reservan la lista de miembros a los propios miembros.",
+      "discussions": "Los organizadores reservan los debates del grupo a sus miembros."
+    },
+    "join": {
+      "heading": "Únete a este grupo",
+      "signInFirst": "Inicia sesión para unirte y participar.",
+      "signIn": "Inicia sesión para unirte",
+      "youOrganize": "Organizas este grupo. Gestiónalo desde el panel de organizador.",
+      "pending": "Tu solicitud se ha enviado. Un organizador la revisará.",
+      "banned": "Ya no puedes unirte a este grupo.",
+      "closed": "Este grupo no admite nuevos miembros.",
+      "joined": "Te has unido al grupo.",
+      "approvalExplained": "Un organizador revisa cada solicitud antes de que seas miembro.",
+      "photoRequired": "Este grupo pide que los miembros tengan foto de perfil.",
+      "required": "(obligatoria)",
+      "join": "Unirse al grupo",
+      "askToJoin": "Solicitar unirse",
+      "youBelong": "Eres miembro de este grupo.",
+      "leave": "Salir del grupo"
+    },
+    "events": {
+      "upcoming": "Próximos eventos",
+      "past": "Eventos pasados",
+      "windowLabel": "Qué eventos",
+      "none": "No hay próximos eventos.",
+      "nonePast": "No hay eventos pasados.",
+      "untitled": "Evento sin título",
+      "cancelled": "Cancelado",
+      "paid": "De pago",
+      "format": {
+        "online": "En línea",
+        "in_person": "Presencial",
+        "hybrid": "Híbrido"
+      }
+    },
+    "members": {
+      "heading": "{count, plural, =0 {Miembros} one {# miembro} other {# miembros}}",
+      "none": "Aún no se ha unido nadie.",
+      "unnamed": "Un miembro",
+      "pages": "Páginas de miembros"
+    },
+    "roles": {
+      "primary_organizer": "Organizador principal",
+      "co_organizer": "Coorganizador",
+      "assistant_organizer": "Organizador asistente",
+      "event_organizer": "Organizador de eventos",
+      "event_host": "Anfitrión de eventos"
+    },
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "discussions": {
+      "heading": "{count, plural, =0 {Debates} one {# debate} other {# debates}}",
+      "sortLabel": "Ordenar debates",
+      "sort": {
+        "activity": "Actividad reciente",
+        "newest": "Más nuevos",
+        "top": "Más gustados",
+        "most_replies": "Más respuestas"
+      },
+      "membersOnly": "Solo los miembros pueden abrir debates y responder.",
+      "signInToTakePart": "Inicia sesión y únete al grupo para participar.",
+      "none": "Aún no hay debates.",
+      "removed": "Debate retirado",
+      "locked": "Cerrado",
+      "byline": "{name} · {date} · {replies, plural, one {# respuesta} other {# respuestas}} · {likes, plural, one {# me gusta} other {# me gusta}}",
+      "composerLabel": "Abrir un debate",
+      "titleLabel": "Título",
+      "bodyLabel": "Mensaje",
+      "post": "Publicar debate",
+      "replyLabel": "Tu respuesta",
+      "reply": "Responder",
+      "like": "{count, plural, =0 {Me gusta} other {Me gusta · #}}",
+      "unlike": "{count, plural, other {Te gusta · #}}",
+      "likes": "{count, plural, one {# me gusta} other {# me gusta}}",
+      "follow": "Seguir",
+      "unfollow": "Siguiendo",
+      "report": "Denunciar",
+      "reported": "Gracias. Se ha enviado la denuncia.",
+      "reportReason": "¿Por qué lo denuncias?",
+      "reportNote": "Algo más que deban saber los moderadores (opcional)",
+      "sendReport": "Enviar denuncia",
+      "cancel": "Cancelar",
+      "back": "Todos los debates",
+      "postedBy": "Publicado por {name} el {date}",
+      "removedBody": "Esta publicación se retiró.",
+      "replies": "{count, plural, =0 {Aún sin respuestas} one {# respuesta} other {# respuestas}}",
+      "lockedExplained": "Este debate está cerrado. Solo los moderadores pueden responder."
+    },
+    "browse": {
+      "title": "Grupos",
+      "subtitle": "Encuentra gente que se reúne en torno a lo que te gusta.",
+      "searchLabel": "Buscar grupos",
+      "placeholder": "Correr, juegos de mesa, fotografía…",
+      "search": "Buscar",
+      "empty": "Aún no hay grupos que mostrar.",
+      "noMatches": "Ningún grupo coincide con «{query}».",
+      "resultsLabel": "Grupos"
+    }
   }
 }
