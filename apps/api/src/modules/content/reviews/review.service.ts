@@ -233,6 +233,7 @@ export class ReviewService {
   ): Promise<ReviewView> {
     await this.requireVisible(entityType, entityId, principal);
     await this.assertNotOwner(entityType, entityId, principal);
+    await this.assertMayReview(entityType, entityId, principal);
 
     const [scaleMax, minLength, maxLength, mediaMax, reviewRequired, editWindow] =
       await Promise.all([
@@ -595,6 +596,25 @@ export class ReviewService {
     if (await this.config.get('review.self_review_allowed')) return;
     if (await this.subjects.canActAsOwner(entityType, entityId, principal)) {
       throw new ReviewRejectedError('forbidden', 'You cannot review something you manage.');
+    }
+  }
+
+  /**
+   * P50 · The owning module's own rule — for an event, the `event_reviews`
+   * flag and attendance. Applied to an edit as well as a first review, so a
+   * review written before the flag was turned off cannot be rewritten after.
+   */
+  private async assertMayReview(
+    entityType: ReviewEntityType,
+    entityId: string,
+    principal: Principal,
+  ): Promise<void> {
+    const eligibility = await this.subjects.mayReview(entityType, entityId, principal);
+    if (!eligibility.allowed) {
+      throw new ReviewRejectedError(
+        'forbidden',
+        `This cannot be reviewed by you now (${eligibility.reason ?? 'not allowed'}).`,
+      );
     }
   }
 

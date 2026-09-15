@@ -55,6 +55,21 @@ import {
   VenueBookingRow,
   VenueThemeNoticeRow,
 } from '../../modules/restaurant/entities/venue-booking.entity.js';
+import {
+  EventCommentLikeRow,
+  EventCommentReportRow,
+  EventCommentRow,
+} from '../../modules/event/entities/event-comment.entity.js';
+import {
+  GroupDiscussionFollowRow,
+  GroupDiscussionLikeRow,
+  GroupDiscussionReplyLikeRow,
+  GroupDiscussionReplyRow,
+  GroupDiscussionReportRow,
+  GroupDiscussionRow,
+  GroupStatisticsRow,
+  OrganizerReputationRow,
+} from '../../modules/group/entities/group-discussion.entity.js';
 import { GroupMemberRow } from '../../modules/group/entities/group-member.entity.js';
 import { GroupQuestionRow } from '../../modules/group/entities/group-question.entity.js';
 import { GroupRow } from '../../modules/group/entities/group.entity.js';
@@ -244,6 +259,18 @@ export const ENTITIES = [
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,
+  // P50.
+  EventCommentRow,
+  EventCommentLikeRow,
+  EventCommentReportRow,
+  GroupDiscussionRow,
+  GroupDiscussionReplyRow,
+  GroupDiscussionLikeRow,
+  GroupDiscussionReplyLikeRow,
+  GroupDiscussionFollowRow,
+  GroupDiscussionReportRow,
+  GroupStatisticsRow,
+  OrganizerReputationRow,
   SearchFeaturedSlotRow,
   SearchQueryStatRow,
   // P24 · `SOC-1`, `INB-1`.

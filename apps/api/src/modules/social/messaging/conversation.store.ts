@@ -257,6 +257,11 @@ export class ConversationStore {
     await this.participants.update({ conversationId, userId }, { mutedUntil: until });
   }
 
+  /** P50: bring back somebody who left — an event chat attendee who RSVPed again. */
+  async rejoin(conversationId: string, userId: string): Promise<void> {
+    await this.participantRepo().update({ conversationId, userId }, { leftAt: null });
+  }
+
   async setLeft(conversationId: string, userId: string, manager?: EntityManager): Promise<void> {
     await this.participantRepo(manager).update({ conversationId, userId }, { leftAt: new Date() });
   }

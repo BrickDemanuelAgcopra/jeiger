@@ -57,6 +57,8 @@ import { ProfileAgeGuard } from './age/profile-age.guard.js';
 import { ProfileAgeService } from './age/profile-age.service.js';
 import { AdminBadgesController } from './badges/admin-badges.controller.js';
 import { BadgeService } from './badges/badge.service.js';
+import { EARNED_BADGES } from './badges/earned-badges.port.js';
+import { EarnedBadgesService } from './badges/earned-badges.service.js';
 import { TrustBadgeListener } from './badges/trust-badge.listener.js';
 import { ProfileCompletionService } from './completion/profile-completion.service.js';
 import { DatingModeService } from './dating-mode.service.js';
@@ -150,6 +152,9 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
      */
     ProfileNamesService,
     { provide: PROFILE_NAMES, useExisting: ProfileNamesService },
+    // P50. The rule engine's half of a badge; `modules/group`'s reputation job sets Super Organizer.
+    EarnedBadgesService,
+    { provide: EARNED_BADGES, useExisting: EarnedBadgesService },
     // P48. Public age, gender and interests for RSVP insights.
     ProfileAttributesService,
     { provide: PROFILE_ATTRIBUTES, useExisting: ProfileAttributesService },
@@ -172,6 +177,7 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     MESSAGING_POLICY,
     PEOPLE_DISCOVERY,
     PROFILE_NAMES,
+    EARNED_BADGES,
     PROFILE_ATTRIBUTES,
   ],
 })

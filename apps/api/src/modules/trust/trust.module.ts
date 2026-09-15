@@ -86,6 +86,8 @@ import { AdminModerationQueuesController } from './queues/admin-queues.controlle
 import { ModerationQueueRegistry } from './queues/moderation-queue.registry.js';
 import { ReportReasonService } from './reasons/report-reason.service.js';
 import { ReportService } from './reports/report.service.js';
+import { TrustReportsProvider } from './reports/trust-reports.provider.js';
+import { TRUST_REPORTS } from './reports/trust-reports.port.js';
 import { ReportStore } from './reports/report.store.js';
 import { ReportsController } from './reports/reports.controller.js';
 import { AdminSupportController } from './support/admin-support.controller.js';
@@ -138,10 +140,14 @@ import { TrustEvents } from './trust.events.js';
 
     { provide: RESTRICTIONS, useExisting: RestrictionService },
     { provide: POLICY_SCAN, useExisting: PolicyScanService },
+    // P50. Event comments and group discussions file here and keep their own queue.
+    TrustReportsProvider,
+    { provide: TRUST_REPORTS, useExisting: TrustReportsProvider },
   ],
   exports: [
-    // The four seams, and nothing else.
+    // The four seams P25 shipped, and P50's fifth.
     RESTRICTIONS,
+    TRUST_REPORTS,
     POLICY_SCAN,
     ModerationQueueRegistry,
     SupportConsoleRegistry,

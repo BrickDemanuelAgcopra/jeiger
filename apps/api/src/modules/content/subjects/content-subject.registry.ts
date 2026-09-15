@@ -99,6 +99,24 @@ export interface ContentSubjectContributor {
    * write, and this is why it returns `null` instead of throwing.
    */
   displayName(entityId: string): Promise<string | null>;
+
+  /**
+   * P50 · Beyond visibility and ownership, may this principal review the
+   * entity at all?
+   *
+   * Optional; absent means yes, which is every entity before P50. An event
+   * answers here because its reviews sit behind the `event_reviews` flag and
+   * are an account of having attended (`event.review_requires_attendance`) —
+   * two rules this module cannot know. `reason` is what the event page shows
+   * instead of the composer (`REVIEW_COMPOSER_REASONS`).
+   */
+  mayReview?(principal: Principal, entityId: string): Promise<ReviewEligibility>;
+}
+
+/** The answer to `mayReview`. */
+export interface ReviewEligibility {
+  readonly allowed: boolean;
+  readonly reason: string | null;
 }
 
 @Injectable()
@@ -183,6 +201,29 @@ export class ContentSubjectRegistry {
         `The "${entityType}" content subject could not answer canActAsOwner: ${message(error)}`,
       );
       return false;
+    }
+  }
+
+  /**
+   * P50 · Fails closed: unclaimed, or a contributor that threw, refuses. A
+   * contributor with no `mayReview` allows, which is every type before P50.
+   */
+  async mayReview(
+    entityType: ContentSubjectType,
+    entityId: string,
+    principal: Principal,
+  ): Promise<ReviewEligibility> {
+    const contributor = this.contributors.get(entityType);
+    if (!contributor) return { allowed: false, reason: 'not_found' };
+    if (contributor.mayReview === undefined) return { allowed: true, reason: null };
+
+    try {
+      return await contributor.mayReview(principal, entityId);
+    } catch (error) {
+      this.logger.error(
+        `The "${entityType}" content subject could not answer mayReview: ${message(error)}`,
+      );
+      return { allowed: false, reason: 'unavailable' };
     }
   }
 

@@ -143,8 +143,9 @@ export class MediaService {
     request: IngestRequest,
     file: MultipartFile,
   ): Promise<MediaRow> {
-    // 1. Authorisation, before anything is read.
-    if (!(await this.owners.canManage(request.ownerType, request.ownerId, principal))) {
+    // 1. Authorisation, before anything is read. A contributor (P50: an event's
+    // attendee) may add; `canContribute` is `canManage` for every other owner.
+    if (!(await this.owners.canContribute(request.ownerType, request.ownerId, principal))) {
       throw new MediaForbiddenError(request.ownerType);
     }
 
@@ -509,9 +510,17 @@ export class MediaService {
     row.published = true;
   }
 
+  /**
+   * The item, if this principal may change or delete it: a manager of the
+   * gallery, or — since P50 — the person who uploaded it while they may still
+   * contribute to it.
+   */
   async requireManageable(principal: Principal, mediaId: string): Promise<MediaRow> {
     const row = await this.store.require(mediaId);
-    if (!(await this.owners.canManage(row.ownerType, row.ownerId, principal))) {
+    const ownUpload =
+      row.uploadedBy === principal.id &&
+      (await this.owners.canContribute(row.ownerType, row.ownerId, principal));
+    if (!ownUpload && !(await this.owners.canManage(row.ownerType, row.ownerId, principal))) {
       throw new MediaForbiddenError(row.ownerType);
     }
     return row;

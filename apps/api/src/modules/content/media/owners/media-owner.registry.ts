@@ -48,6 +48,18 @@ export interface MediaOwnerContributor {
    * private group's photos as well as for an id that was never real.
    */
   isVisible(principal: Principal | null, ownerId: string): Promise<boolean>;
+  /**
+   * P50 · May this principal *add* media, and change or delete only what they
+   * added, without managing the gallery?
+   *
+   * Optional, and absent means no: every owner before P50 has one audience that
+   * uploads and manages. An event's album has two — feature map §11 gives
+   * attendees "Post" and the organizer "Moderate" — so its contributor answers
+   * this for the attendees and `canManage` for the organizer. A manager may
+   * always contribute; reordering and moderating another person's upload stay
+   * `canManage`'s.
+   */
+  canContribute?(principal: Principal, ownerId: string): Promise<boolean>;
 }
 
 @Injectable()
@@ -97,6 +109,31 @@ export class MediaOwnerRegistry {
     } catch (error) {
       this.logger.error(
         `The "${ownerType}" media owner could not answer canManage: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return false;
+    }
+  }
+
+  /**
+   * P50 · Manage, or contribute where the owner allows contributors. Fails
+   * closed: unclaimed, or a contributor that threw, is a denial.
+   */
+  async canContribute(
+    ownerType: MediaOwnerType,
+    ownerId: string,
+    principal: Principal,
+  ): Promise<boolean> {
+    if (await this.canManage(ownerType, ownerId, principal)) return true;
+    const contributor = this.contributors.get(ownerType);
+    if (contributor?.canContribute === undefined) return false;
+
+    try {
+      return await contributor.canContribute(principal, ownerId);
+    } catch (error) {
+      this.logger.error(
+        `The "${ownerType}" media owner could not answer canContribute: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
