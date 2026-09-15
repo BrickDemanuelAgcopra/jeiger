@@ -1,0 +1,273 @@
+/**
+ * `/events/:eventId/edit` — the event form (P52 · `EVT-3`..`EVT-8`, `CS-1`..`CS-3`;
+ * feature map §11 "Create", §12 "Select in dropdown").
+ *
+ * Only for somebody who may change the event: the page renders from the
+ * organizer view `GET /events/:id` sends an editor, and anybody else is a 404 —
+ * the same answer the API gives about an event they cannot see.
+ *
+ * ## Six sections, each saving itself
+ *
+ * Details, Venue, Theme, Participants, Cost sharing, Send. Each is its own
+ * form over its own route, so a refusal lands beside what caused it and a
+ * saved section stays saved while another is corrected — which is what "draft
+ * save" is: nothing on this page is lost by leaving it.
+ *
+ * ## What locks, and when
+ *
+ * PDD §8.1: once invitations are sent the terms are the negotiation's
+ * (`state !== 'Draft'`), so venue, Theme, participants and cost inputs are
+ * read-only and Send is gone; the details stay editable while the event is a
+ * draft or published, as the API allows.
+ *
+ * ## What `can()` hides
+ *
+ * Online and hybrid formats, repeating, and the AI description button are each
+ * drawn only when their key allows (`event.online`, `event.hybrid`,
+ * `event.recurring`, `event.ai_generate`). Every one of them ships behind a
+ * flag seeded off, so on a fresh deployment the form shows none of them — the
+ * guard would refuse them anyway.
+ */
+
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
+import { getLocale, getTimeZone, getTranslations } from 'next-intl/server';
+import { Badge } from '@jeiger/ui';
+import {
+  EVENT_STATE_LABELS,
+  isCostShareEventType,
+  isOrganizerEvent,
+  participantCapFor,
+} from '@jeiger/contracts';
+
+import { CostShareForm } from '@/components/events/cost-share-form';
+import { DetailsForm } from '@/components/events/details-form';
+import { Section } from '@/components/events/event-fields';
+import { OrganizerActions, SendPanel } from '@/components/events/organizer-actions';
+import { ParticipantsForm } from '@/components/events/participants-form';
+import { ThemePicker } from '@/components/events/theme-picker';
+import { VenuePicker } from '@/components/events/venue-picker';
+import { eventHref, sendReadiness } from '@/lib/event-form';
+import { business } from '@/lib/server/business';
+import { gateAll } from '@/lib/server/can';
+import { csrfToken } from '@/lib/server/csrf';
+import {
+  eventCostShare,
+  eventFormRules,
+  eventParticipants,
+  eventSchemes,
+  eventView,
+  themeProducts,
+} from '@/lib/server/events';
+import { cardImages } from '@/lib/server/media';
+import { hasSessionCookie } from '@/lib/server/session';
+import { friends, peopleIn } from '@/lib/server/social';
+import { topics } from '@/lib/server/taxonomy';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('events.edit');
+  return { title: t('heading'), robots: { index: false, follow: false } };
+}
+
+export default async function EditEventPage({
+  params,
+}: {
+  readonly params: Promise<{ eventId: string }>;
+}): Promise<React.JSX.Element> {
+  const { eventId } = await params;
+  if (!(await hasSessionCookie())) {
+    redirect(`/login?next=${encodeURIComponent(`/events/${eventId}/edit`)}`);
+  }
+
+  const view = await eventView(eventId);
+  if (view === null || !isOrganizerEvent(view)) notFound();
+  const event = view;
+
+  const costShareKind = isCostShareEventType(event.type) ? event.type : null;
+  const [
+    t,
+    locale,
+    defaultTimeZone,
+    csrf,
+    rules,
+    participants,
+    costShare,
+    schemes,
+    theme,
+    venue,
+    topicList,
+    friendList,
+    gates,
+  ] = await Promise.all([
+    getTranslations('events'),
+    getLocale(),
+    getTimeZone(),
+    csrfToken(),
+    eventFormRules(),
+    eventParticipants(event.id),
+    costShareKind === null ? null : eventCostShare(event.id),
+    costShareKind === null ? [] : eventSchemes(event.id),
+    themeProducts(event.themeProductIds),
+    event.venueBusinessId === null ? null : business(event.venueBusinessId),
+    topics(),
+    friends(),
+    gateAll(['event.online', 'event.hybrid', 'event.recurring', 'event.ai_generate']),
+  ]);
+  if (rules === null) notFound();
+
+  const [images, people] = await Promise.all([
+    cardImages(theme.map((product) => ({ id: product.id, imageIds: product.images }))),
+    friendList.kind === 'ok'
+      ? peopleIn(friendList.items.filter((f) => f.state === 'accepted').map((f) => f.userId))
+      : Promise.resolve(new Map()),
+  ]);
+
+  const negotiating = event.state !== 'Draft';
+  const editable = event.status === 'draft' || event.status === 'published';
+  const missing = sendReadiness(event, participants, costShare);
+  const timeZones = Intl.supportedValuesOf('timeZone');
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Link href={eventHref(event.id)} className="text-sm underline underline-offset-4">
+          {t('edit.backToEvent')}
+        </Link>
+        <h1 className="type-h1">{event.title ?? t('edit.heading')}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge size="sm">{t(`new.type.${event.type}`)}</Badge>
+          <Badge size="sm">{t(`page.status.${event.status}`)}</Badge>
+          {costShareKind === null ? null : (
+            <Badge state={event.state} data-testid="event-state">
+              {EVENT_STATE_LABELS[event.state]}
+            </Badge>
+          )}
+        </div>
+        {negotiating ? (
+          <output className="block text-sm text-foreground-muted">{t('edit.negotiating')}</output>
+        ) : null}
+      </div>
+
+      <nav aria-label={t('edit.sectionsLabel')} className="flex flex-wrap gap-3 text-sm">
+        {[
+          'details',
+          'venue',
+          'theme',
+          'participants',
+          ...(costShareKind === null ? [] : ['cost-share', 'send']),
+        ].map((id) => (
+          <a key={id} href={`#${id}`} className="underline underline-offset-4">
+            {t(`edit.sections.${id}`)}
+          </a>
+        ))}
+      </nav>
+
+      <Section id="details" title={t('edit.sections.details')}>
+        {editable ? (
+          <DetailsForm
+            csrf={csrf}
+            event={event}
+            rules={rules}
+            topics={topicList.map((topic) => ({ id: topic.id, name: topic.name }))}
+            people={[...people.values()].map((person) => ({
+              userId: person.userId,
+              name: person.displayName ?? t('edit.unnamed'),
+            }))}
+            timeZones={timeZones}
+            defaultTimeZone={defaultTimeZone}
+            allowOnline={gates['event.online'] === 'allow'}
+            allowHybrid={gates['event.hybrid'] === 'allow'}
+            allowRecurring={gates['event.recurring'] === 'allow' && costShareKind === null}
+            allowAi={gates['event.ai_generate'] === 'allow'}
+          />
+        ) : (
+          <p className="text-sm text-foreground-muted">{t('edit.notEditable')}</p>
+        )}
+      </Section>
+
+      <Section id="venue" title={t('edit.sections.venue')} description={t('venue.description')}>
+        <VenuePicker
+          csrf={csrf}
+          eventId={event.id}
+          current={
+            venue === null
+              ? null
+              : { id: venue.id, name: venue.name, slug: venue.slug, coordinates: venue.coordinates }
+          }
+          startsAt={event.startsAt}
+          durationMin={event.durationMin}
+          partySize={participants.length + 1}
+          locked={negotiating || !editable}
+        />
+      </Section>
+
+      <Section
+        id="theme"
+        title={t('edit.sections.theme')}
+        description={t('theme.description', { max: rules.maxThemeProducts })}
+      >
+        <ThemePicker
+          csrf={csrf}
+          eventId={event.id}
+          theme={theme.map((product) => ({
+            id: product.id,
+            name: product.name,
+            priceMinor: product.priceMinor,
+            currency: product.currency,
+            imageUrl: images.get(product.id)?.url,
+          }))}
+          max={rules.maxThemeProducts}
+          locale={locale}
+          locked={negotiating || !editable}
+        />
+      </Section>
+
+      <Section id="participants" title={t('edit.sections.participants')}>
+        <ParticipantsForm
+          csrf={csrf}
+          eventId={event.id}
+          participants={participants}
+          cap={participantCapFor(event.type, rules.maxParticipants)}
+          isDate={event.type === 'date'}
+          locked={negotiating || !editable}
+        />
+      </Section>
+
+      {costShareKind === null || costShare === null ? null : (
+        <>
+          <Section
+            id="cost-share"
+            title={t('edit.sections.cost-share')}
+            description={t(`costShare.description.${costShareKind}`)}
+          >
+            <CostShareForm
+              key={`${costShare.scheme ?? 'none'}:${costShare.rows.map((row) => row.party).join(',')}`}
+              csrf={csrf}
+              eventId={event.id}
+              eventType={costShareKind}
+              view={costShare}
+              schemes={schemes}
+              locale={locale}
+              locked={negotiating}
+            />
+          </Section>
+
+          {negotiating ? null : (
+            <Section id="send" title={t('edit.sections.send')}>
+              <SendPanel
+                csrf={csrf}
+                eventId={event.id}
+                eventType={costShareKind}
+                missing={missing}
+                idempotencyKey={`event-send:${event.id}:${crypto.randomUUID()}`}
+              />
+            </Section>
+          )}
+        </>
+      )}
+
+      <OrganizerActions csrf={csrf} eventId={event.id} type={event.type} status={event.status} />
+    </div>
+  );
+}

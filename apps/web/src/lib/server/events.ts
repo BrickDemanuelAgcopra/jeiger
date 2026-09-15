@@ -1,0 +1,267 @@
+import 'server-only';
+
+/**
+ * Events, their negotiation and everything hanging off them, as the consumer
+ * pages read them (P52 · `EVT-1`..`EVT-9`, `CS-1`..`CS-3`, `CS-7`; feature map
+ * §11 and §12, Consumer column).
+ *
+ * ## The same three rules as `groups.ts`
+ *
+ * - **A token goes with every read when there is one.** `GET /events/:id` is
+ *   `@Public()`, and the API still decides by who is asking: the organizer view
+ *   (with `state` and the stored online fields) is only sent to somebody who may
+ *   edit, and the online link only to somebody `EventOnlineAccess` admits. An
+ *   expired token is retried once as a visitor, so a public page never becomes
+ *   an error page because a cookie aged.
+ * - **Parsed, never cast** — every body goes through a contracts schema
+ *   (`event-wire.ts`, `cost-share.ts`, `rsvp.ts`, `event-comments.ts`).
+ * - **404 is an answer.** An event this viewer may not see, a cost share they
+ *   are not part of, an RSVP they never made: each is `null`, and the page
+ *   decides between `notFound()` and leaving a section out.
+ */
+
+import { cache } from 'react';
+import { z } from 'zod';
+import {
+  CalendarFeedStatusSchema,
+  CostShareSchemeOptionSchema,
+  CostShareViewSchema,
+  EventCommentSchema,
+  EventDraftSchema,
+  EventFormRulesSchema,
+  EventPageSchema,
+  EventParticipantListSchema,
+  EventViewSchema,
+  IntegrationConnectionSchema,
+  ProductSchema,
+  RsvpSettingsViewSchema,
+  RsvpViewSchema,
+  VenueBookingSchema,
+  type CalendarFeedStatus,
+  type CostShareSchemeOption,
+  type CostShareView,
+  type EventCalendarList,
+  type EventComment,
+  type EventDraft,
+  type EventFormRules,
+  type EventPage,
+  type EventParticipant,
+  type EventView,
+  type IntegrationConnection,
+  type RsvpSettingsView,
+  type RsvpView,
+  type VenueBooking,
+} from '@jeiger/contracts';
+
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
+import { accessToken } from '@/lib/server/session';
+
+/** How many events one page of My events holds. */
+export const MY_EVENTS_PAGE_SIZE = 20;
+
+/** How many comments the event page shows at once. */
+export const COMMENT_PAGE_SIZE = 50;
+
+/**
+ * A product as a Theme renders it. `ProductResponse` carries `moderationNote`
+ * beside the contract's fields; it is always `null` on the public read and the
+ * page has no use for it.
+ */
+const ThemeProductSchema = ProductSchema.extend({
+  moderationNote: z.string().nullable().optional(),
+});
+export type ThemeProduct = z.infer<typeof ThemeProductSchema>;
+
+const SchemeListSchema = z.object({ items: z.array(CostShareSchemeOptionSchema) }).strict();
+const CommentPageSchema = z
+  .object({ items: z.array(EventCommentSchema), total: z.int().min(0) })
+  .strict();
+const IntegrationListSchema = z.array(IntegrationConnectionSchema);
+
+/**
+ * One read, as this viewer if they have a session and as a visitor if that
+ * session has expired. `null` for a 404; any other non-2xx throws to the page's
+ * error boundary.
+ */
+async function read<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  options: { readonly visitorRetry?: boolean } = {},
+): Promise<T | null> {
+  const token = await accessToken();
+  const forward = await forwardedFromHeaders();
+
+  const attempt = async (withToken: string | undefined): Promise<T> => {
+    const payload = await apiFetch<unknown>({ path, accessToken: withToken, forward });
+    const parsed = schema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(`The API answered ${path} with a shape this app does not recognise.`);
+    }
+    return parsed.data;
+  };
+
+  try {
+    return await attempt(token);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 404) return null;
+    if (error.status === 401 && token !== undefined && options.visitorRetry !== false) {
+      try {
+        return await attempt(undefined);
+      } catch (retry) {
+        if (retry instanceof ApiError && retry.status === 404) return null;
+        throw retry;
+      }
+    }
+    throw error;
+  }
+}
+
+/**
+ * A read that only means something for a signed-in viewer. `null` for a
+ * visitor, a 404, a 403 and a session the API no longer accepts — each is
+ * "this section is not for you", never an error page.
+ */
+async function readSignedIn<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
+  const token = await accessToken();
+  if (token === undefined) return null;
+  try {
+    const payload = await apiFetch<unknown>({
+      path,
+      accessToken: token,
+      forward: await forwardedFromHeaders(),
+    });
+    const parsed = schema.safeParse(payload);
+    if (!parsed.success) {
+      throw new Error(`The API answered ${path} with a shape this app does not recognise.`);
+    }
+    return parsed.data;
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return null;
+    throw error;
+  }
+}
+
+const eventPath = (eventId: string): string => `/events/${encodeURIComponent(eventId)}`;
+
+/** The event, as this viewer may see it: the organizer view for an editor. Cached per request. */
+export const eventView = cache(async (eventId: string): Promise<EventView | null> =>
+  read(eventPath(eventId), EventViewSchema),
+);
+
+/** A product-card draft of this account's (`HOME-4`). Anybody else's is a 404, so `null`. */
+export async function eventDraft(draftId: string): Promise<EventDraft | null> {
+  return readSignedIn(`/events/drafts/${encodeURIComponent(draftId)}`, EventDraftSchema);
+}
+
+/** The limits the form states (`GET /events/form-rules`). */
+export const eventFormRules = cache(async (): Promise<EventFormRules | null> =>
+  readSignedIn('/events/form-rules', EventFormRulesSchema),
+);
+
+/** The participant list — organizer only, because it carries addresses. */
+export async function eventParticipants(eventId: string): Promise<readonly EventParticipant[]> {
+  return (
+    (await readSignedIn(`${eventPath(eventId)}/participants`, EventParticipantListSchema)) ?? []
+  );
+}
+
+/**
+ * The apportionment table (`CS-3`). For the organizer and for somebody on the
+ * event; `null` for everyone else and for a kind with no cost share.
+ */
+export const eventCostShare = cache(async (eventId: string): Promise<CostShareView | null> =>
+  readSignedIn(`${eventPath(eventId)}/cost-share`, CostShareViewSchema),
+);
+
+/**
+ * The schemes this organizer may choose (`CS-1`, `CS-2`). Already filtered by
+ * `can()` and by the administrator's catalogue, so the form offers exactly this
+ * list and never `COST_SHARE_SCHEME_DEFAULTS`.
+ */
+export async function eventSchemes(eventId: string): Promise<readonly CostShareSchemeOption[]> {
+  const page = await readSignedIn(`${eventPath(eventId)}/cost-share/schemes`, SchemeListSchema);
+  return page?.items ?? [];
+}
+
+/** A theme product, as its public read answers it. `null` when it is no longer live. */
+export async function themeProduct(productId: string): Promise<ThemeProduct | null> {
+  try {
+    return await read(`/products/${encodeURIComponent(productId)}`, ThemeProductSchema);
+  } catch {
+    return null;
+  }
+}
+
+export async function themeProducts(ids: readonly string[]): Promise<readonly ThemeProduct[]> {
+  const products = await Promise.all(ids.map(async (id) => themeProduct(id)));
+  return products.filter((product): product is ThemeProduct => product !== null);
+}
+
+/** `GET /me/events?list=` — attending, hosting, saved or past. */
+export async function myEvents(
+  list: EventCalendarList,
+  offset = 0,
+  limit = MY_EVENTS_PAGE_SIZE,
+): Promise<EventPage> {
+  const params = new URLSearchParams({ list, limit: String(limit), offset: String(offset) });
+  return (
+    (await readSignedIn(`/me/events?${params.toString()}`, EventPageSchema)) ?? {
+      items: [],
+      total: 0,
+    }
+  );
+}
+
+/** RSVP settings; `null` when RSVPs are not open on this event. */
+export async function rsvpSettings(eventId: string): Promise<RsvpSettingsView | null> {
+  try {
+    return await read(`${eventPath(eventId)}/rsvp-settings`, RsvpSettingsViewSchema);
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) return null;
+    throw error;
+  }
+}
+
+/** The viewer's own RSVP, or `null`. */
+export async function myRsvp(eventId: string): Promise<RsvpView | null> {
+  return readSignedIn(`${eventPath(eventId)}/rsvp`, RsvpViewSchema);
+}
+
+/** Top-level comments, newest first. */
+export async function eventComments(
+  eventId: string,
+): Promise<{ readonly items: readonly EventComment[]; readonly total: number }> {
+  const params = new URLSearchParams({ sort: 'newest', limit: String(COMMENT_PAGE_SIZE) });
+  return (
+    (await read(`${eventPath(eventId)}/comments?${params.toString()}`, CommentPageSchema)) ?? {
+      items: [],
+      total: 0,
+    }
+  );
+}
+
+/** Replies under one comment. */
+export async function commentReplies(commentId: string): Promise<readonly EventComment[]> {
+  const page = await read(
+    `/event-comments/${encodeURIComponent(commentId)}/replies?limit=${COMMENT_PAGE_SIZE}`,
+    CommentPageSchema,
+  );
+  return page?.items ?? [];
+}
+
+/** The venue booking the event produced (`EVT-4`), for the organizer. */
+export async function eventVenueBooking(eventId: string): Promise<VenueBooking | null> {
+  return readSignedIn(`${eventPath(eventId)}/venue-booking`, VenueBookingSchema);
+}
+
+/** Whether this account has a calendar subscription URL. */
+export async function calendarFeedStatus(): Promise<CalendarFeedStatus | null> {
+  return readSignedIn('/me/calendar/feed', CalendarFeedStatusSchema);
+}
+
+/** Google Calendar and Zoom connections (`EVT-8`, `EVT-9`). */
+export async function integrations(): Promise<readonly IntegrationConnection[]> {
+  return (await readSignedIn('/me/integrations', IntegrationListSchema)) ?? [];
+}

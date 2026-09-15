@@ -679,18 +679,370 @@
   "events": {
     "new": {
       "heading": "New event",
-      "comingSoon": "The event form arrives with the next release.",
-      "comingSoonDetail": "Your draft is saved and will open here when it does.",
-      "draftHeading": "Your draft",
-      "draftType": "Kind",
-      "draftTheme": "Theme",
-      "draftCurrency": "Currency",
-      "draftVenue": "Suggested venue",
+      "intro": "Start with the kind of event and a title. The rest of the form opens next and saves as you go.",
+      "draftMissing": "That draft could not be found. You can still start a new event here.",
+      "themeHeading": "Theme",
       "venueHeading": "Venue",
+      "upgrade": "Your plan does not include {kind}s yet.",
+      "noKinds": "Creating events is not available on your account.",
       "backToFeed": "Back to the feed",
+      "formLabel": "Start an event",
+      "typeLabel": "Kind",
       "type": {
+        "standard": "Event",
         "meetup": "Meetup Event",
-        "date": "Date Event"
+        "date": "Date Event",
+        "network": "Network event",
+        "fundraising": "Fundraiser",
+        "template": "Template event",
+        "community": "Community event",
+        "elite_only": "Elite-only event"
+      },
+      "typeHint": {
+        "meetup": "A group of people sharing the cost.",
+        "date": "Two people. Choose who pays, or play for it."
+      },
+      "titleLabel": "Title",
+      "create": "Continue"
+    },
+    "edit": {
+      "heading": "Edit event",
+      "backToEvent": "Back to the event page",
+      "negotiating": "Invitations have gone out, so the venue, Theme, participants and cost terms are fixed.",
+      "sectionsLabel": "Form sections",
+      "sections": {
+        "details": "Details",
+        "venue": "Venue",
+        "theme": "Theme",
+        "participants": "Participants",
+        "cost-share": "Cost sharing",
+        "send": "Send invitations"
+      },
+      "unnamed": "A friend",
+      "notEditable": "This event can no longer be edited."
+    },
+    "details": {
+      "formLabel": "Event details",
+      "titleLabel": "Title",
+      "descriptionLabel": "Description",
+      "descriptionHint": "Basic formatting is allowed: paragraphs, bold, italics, lists and links.",
+      "preview": "Preview",
+      "dateLabel": "Date",
+      "timeLabel": "Start time",
+      "durationLabel": "Duration (minutes)",
+      "timezoneLabel": "Time zone",
+      "topicsLabel": "Topics",
+      "topicsHint": "Choose up to {max}.",
+      "noTopics": "No topics are available yet.",
+      "hostsLabel": "Hosts",
+      "hostsHint": "Hosts help run the day. Choose from your friends.",
+      "noFriends": "Add friends to name them as hosts.",
+      "speakersLabel": "Speakers",
+      "speakerName": "Speaker {n}",
+      "speakerRemove": "Remove speaker {name}",
+      "remove": "Remove",
+      "speakerAdd": "Add a speaker",
+      "formatLabel": "Format",
+      "format": {
+        "in_person": "In person",
+        "online": "Online",
+        "hybrid": "Hybrid"
+      },
+      "onlineUrl": "Meeting link",
+      "onlinePassword": "Meeting password",
+      "onlineInstructions": "How to join",
+      "onlineLinkHidden": "Hide the link until people RSVP",
+      "addressLabel": "Address",
+      "directionsLabel": "How to find us",
+      "saved": "Details saved.",
+      "save": "Save details",
+      "coverLabel": "Cover photo",
+      "coverNone": "No cover photo yet.",
+      "coverSet": "A cover photo is set. Upload another to replace it.",
+      "uploading": "Uploading…",
+      "uploadFailed": "That photo could not be uploaded.",
+      "ai": {
+        "prompt": "Describe the event in a sentence",
+        "button": "Write a description for me"
+      },
+      "recurrence": {
+        "heading": "Repeat",
+        "frequency": "Repeats",
+        "none": "Does not repeat",
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "interval": "Every",
+        "count": "Occurrences",
+        "saved": "Repeat rule saved.",
+        "save": "Save repeat rule"
+      }
+    },
+    "venue": {
+      "description": "Pick a registered venue. It receives a booking request and confirms availability.",
+      "none": "No venue chosen yet.",
+      "current": "Venue",
+      "clear": "Remove venue",
+      "setDateForAvailability": "Set a date and time first to see whether venues are likely to be free.",
+      "searchLabel": "Search venues",
+      "search": "Search",
+      "searchFailed": "Venues could not be searched just now.",
+      "noResults": "No venues match.",
+      "results": "Venues",
+      "capacity": "Seats {n}",
+      "availability": {
+        "available": "Likely available",
+        "unstated": "Availability not stated",
+        "past": "That time has passed",
+        "too_far_ahead": "Too far ahead",
+        "insufficient_notice": "Too short notice",
+        "blackout": "Closed then",
+        "outside_availability": "Outside its hours",
+        "over_capacity": "Not enough room"
+      },
+      "remaining": "{n} places left",
+      "pick": "Choose {name} as the venue",
+      "choose": "Choose"
+    },
+    "theme": {
+      "description": "The products this event is about. Up to {max}.",
+      "noPrice": "No price",
+      "empty": "No products in the Theme yet.",
+      "current": "Theme products",
+      "remove": "Remove {name} from the Theme",
+      "removeShort": "Remove",
+      "cap": "The Theme holds at most {max} products.",
+      "searchLabel": "Search products",
+      "search": "Search",
+      "noResults": "No products match.",
+      "results": "Products",
+      "added": "In the Theme",
+      "add": "Add {name} to the Theme"
+    },
+    "participants": {
+      "dateCap": "A Date Event is two people: you and one invitee.",
+      "cap": "Up to {max} participants. Nothing is sent until you send the invitations.",
+      "empty": "Nobody on the list yet.",
+      "listLabel": "Participants",
+      "status": {
+        "Invited": "Invited",
+        "Accepted": "Accepted",
+        "Rejected": "Rejected",
+        "CounterProposed": "Counter-proposed"
+      },
+      "remove": "Remove {name}",
+      "removeShort": "Remove",
+      "addLabel": "Add a participant",
+      "nameLabel": "Name",
+      "emailLabel": "Email",
+      "phoneLabel": "Phone",
+      "add": "Add participant"
+    },
+    "costShare": {
+      "formLabel": "Cost sharing",
+      "schemeLabel": "How is the cost shared?",
+      "schemeNone": "Choose a scheme",
+      "noSchemes": "No cost-sharing schemes are available for this event.",
+      "rpsNotice": "Rock-Paper-Scissors Challenge: you both play, the winner goes free and the loser pays.",
+      "estimate": "Estimated cost",
+      "estimateIncomplete": "Some prices could not be included, so the estimate may be low.",
+      "overrideLabel": "Your estimate ({currency})",
+      "overrideHint": "Leave empty to use the estimate.",
+      "caption": "How the cost is split between everyone on the event",
+      "party": "Person",
+      "share": "Share",
+      "owes": "Owes",
+      "role": {
+        "organizer": "Organizer",
+        "participant": "Participant"
+      },
+      "status": {
+        "Invited": "Invited",
+        "Accepted": "Accepted",
+        "Rejected": "Rejected",
+        "CounterProposed": "Counter-proposed"
+      },
+      "shareOf": "{name}'s share in percent",
+      "total": "Total",
+      "saveToSee": "Save to see how this scheme splits the cost.",
+      "saved": "Cost sharing saved.",
+      "save": "Save cost sharing",
+      "description": {
+        "meetup": "Organizer covers all, an equal split, or a custom percentage for each person.",
+        "date": "Play Rock-Paper-Scissors for it, cover it yourself, split it 50-50, or set your own split."
+      }
+    },
+    "send": {
+      "heading": "Send invitations",
+      "ready": "Everything is ready. Each participant gets an email and a text with the details.",
+      "notReady": "Before sending:",
+      "missing": {
+        "title": "Give the event a title.",
+        "startsAt": "Set a date and start time.",
+        "duration": "Set how long it lasts.",
+        "timezone": "Choose a time zone.",
+        "participants": "Add someone to invite.",
+        "dateInvitee": "A Date Event invites exactly one person.",
+        "scheme": "Choose how the cost is shared.",
+        "costShare": "Fix the cost-sharing errors."
+      },
+      "send": "Send invitations"
+    },
+    "organizer": {
+      "copy": "Copy event",
+      "deleteConfirm": "Delete this draft?",
+      "deleteYes": "Delete",
+      "keep": "Keep it",
+      "delete": "Delete draft",
+      "cancel": "Cancel event",
+      "cancelReason": "Why is it cancelled?",
+      "cancelYes": "Cancel event"
+    },
+    "page": {
+      "notFound": "Event not found",
+      "untitled": "Untitled event",
+      "status": {
+        "draft": "Draft",
+        "published": "Published",
+        "cancelled": "Cancelled",
+        "archived": "Archived"
+      },
+      "noDate": "Date to be decided",
+      "cancelled": "This event was cancelled: {reason}",
+      "edit": "Edit event",
+      "calendar": {
+        "ics": "Add to calendar (.ics)",
+        "google": "Add to Google Calendar"
+      },
+      "signIn": "Sign in to save this event, RSVP and join the conversation.",
+      "organizerTools": "Organizer tools",
+      "about": "About",
+      "online": {
+        "heading": "Joining online",
+        "hidden": "The meeting link is shown once you RSVP.",
+        "join": "Join the meeting",
+        "password": "Password: {password}"
+      },
+      "hostsAndTopics": "Hosts and topics",
+      "hostRole": {
+        "host": "Host",
+        "speaker": "Speaker"
+      },
+      "theme": "Theme",
+      "venue": "Venue",
+      "directions": "How to find us: {directions}",
+      "booking": "Venue booking: {status}",
+      "bookingStatus": {
+        "requested": "requested",
+        "accepted": "accepted",
+        "declined": "declined",
+        "proposed_time": "another time proposed",
+        "cancelled": "cancelled"
+      },
+      "participants": "Participants",
+      "noScheme": "The cost share has not been chosen yet.",
+      "rsvp": {
+        "heading": "RSVP",
+        "placesLeft": "{n, plural, one {# place left} other {# places left}}",
+        "signIn": "Sign in to RSVP.",
+        "youAre": "You are: {status}",
+        "status": {
+          "going": "going",
+          "maybe": "maybe going",
+          "not_going": "not going",
+          "removed": "removed"
+        },
+        "guests": "Guests (up to {max})",
+        "going": "Going",
+        "maybe": "Maybe",
+        "notGoing": "Not going"
+      },
+      "photos": {
+        "heading": "Photos",
+        "count": "{n, plural, =0 {No photos yet} one {# photo} other {# photos}}",
+        "upload": "Add a photo",
+        "uploaded": "Uploaded. It appears once it has been checked.",
+        "failed": "That photo could not be uploaded."
+      },
+      "reviews": {
+        "heading": "Reviews",
+        "reason": {
+          "disabled": "Event reviews are not available yet.",
+          "signed_out": "Sign in to review this event.",
+          "not_started": "You can review this event once it has started.",
+          "not_attended": "Only people who attended can review this event.",
+          "owner": "You run this event, so you cannot review it.",
+          "not_published": "A draft has nothing to review."
+        }
+      },
+      "comments": {
+        "heading": "Comments ({n})",
+        "empty": "No comments yet.",
+        "someone": "A member",
+        "removed": "This comment was removed.",
+        "reply": "Reply",
+        "composer": "Add a comment",
+        "replyLabel": "Your reply",
+        "post": "Post comment"
+      },
+      "save": "Save",
+      "saved": "Saved",
+      "chat": "Event chat"
+    },
+    "mine": {
+      "heading": "My events",
+      "calendar": "Calendar",
+      "create": "Create event",
+      "listsLabel": "Lists",
+      "lists": {
+        "attending": "Attending",
+        "hosting": "Hosting",
+        "saved": "Saved",
+        "past": "Past"
+      },
+      "pending": "This list is not available yet.",
+      "empty": {
+        "attending": "You are not going to anything yet.",
+        "hosting": "You are not hosting anything yet.",
+        "saved": "You have not saved any events.",
+        "past": "No past events."
+      },
+      "untitled": "Untitled event",
+      "noDate": "Date to be decided",
+      "pagination": "Pages",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "calendar": {
+      "heading": "Calendar",
+      "myEvents": "My events",
+      "monthNav": "Months",
+      "previous": "Previous month",
+      "next": "Next month",
+      "caption": "Your events in {month}",
+      "untitled": "Untitled event",
+      "google": {
+        "outcome": {
+          "connected": "Google Calendar is connected.",
+          "failed": "Google Calendar could not be connected."
+        },
+        "heading": "Google Calendar",
+        "description": "Keep the events you are going to in your Google Calendar automatically.",
+        "unavailable": "Google Calendar is not available yet.",
+        "error": "Google Calendar needs reconnecting.",
+        "connected": "Connected.",
+        "connect": "Connect Google Calendar"
+      },
+      "feed": {
+        "heading": "Calendar subscription",
+        "description": "A private link any calendar app can subscribe to.",
+        "active": "You have a subscription link. Make a new one to stop the old one working.",
+        "inactive": "You have no subscription link.",
+        "url": "Your subscription link",
+        "urlHint": "Copy it now: it is shown only once.",
+        "rotate": "Make a new link",
+        "issue": "Make a link",
+        "revoke": "Turn off"
       }
     }
   },

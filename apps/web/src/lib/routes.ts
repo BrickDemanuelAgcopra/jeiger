@@ -72,6 +72,19 @@ const PUBLIC_PREFIXES: readonly string[] = [
   '/play',
 ];
 
+/**
+ * Public paths that a prefix cannot describe (P52).
+ *
+ * An event page is public for the reason a group page is — `GET /events/:id` is
+ * `@Public()` and the API decides what each viewer may see — but `/events` (My
+ * events), `/events/new`, `/events/calendar` and `/events/:id/edit` are an
+ * account's own and must not be. So the event page is one exact shape: an id
+ * segment, and nothing after it.
+ */
+const PUBLIC_PATTERNS: readonly RegExp[] = [
+  /^\/events\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
+];
+
 /** Paths that are never redirected, whatever the session says. */
 const UNGUARDED_PREFIXES: readonly string[] = [
   '/api',
@@ -99,6 +112,7 @@ export function isUnguarded(pathname: string): boolean {
 /** True for a path a signed-out visitor may see. */
 export function isPublicPath(pathname: string): boolean {
   if (pathname === '/') return true;
+  if (PUBLIC_PATTERNS.some((pattern) => pattern.test(pathname))) return true;
   return PUBLIC_PREFIXES.some((prefix) => prefix !== '/' && isUnder(pathname, prefix));
 }
 

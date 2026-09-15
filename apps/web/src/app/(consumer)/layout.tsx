@@ -88,6 +88,9 @@ export default async function ConsumerLayout({
               */}
               {signedIn ? (
                 <>
+                  <Link href="/events" className="underline-offset-4 hover:underline">
+                    {t('events')}
+                  </Link>
                   <Link href="/collections" className="underline-offset-4 hover:underline">
                     {t('collections')}
                   </Link>

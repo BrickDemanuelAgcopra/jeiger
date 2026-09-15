@@ -1,0 +1,973 @@
+'use server';
+
+/**
+ * Creating, negotiating and taking part in events — feature map §11 and §12,
+ * Consumer column (P52 · `EVT-1`..`EVT-9`, `CS-1`..`CS-3`, `HOME-4`, `BIZ-5`).
+ *
+ * ## The capability checks are the API's, and each route names its own
+ *
+ * | action | API route | gate on the API |
+ * |---|---|---|
+ * | `createEvent`, `copyEvent` | `POST /events`, `POST /events/:id/copy` | `@Requires(event.create.<type>)` |
+ * | `saveEventDetails`, `setEventVenue`, `setEventThemes`, `setEventCover` | `PATCH /events/:id` | editor; online/hybrid asked in the service |
+ * | `setRecurrence` | `PUT /events/:id/recurrence` | `@Requires('event.recurring')` |
+ * | `setCostShare` | `PUT /events/:id/cost-share` | `@Requires` `rps.challenge` or `event.create.<type>` |
+ * | `sendInvitations` | `POST …/publish` then `POST …/participants/send` | `events.per_month`; `event.create.<type>` + `Idempotency-Key` |
+ * | `generateDescription` | `POST /events/ai-generate` | `@Requires('event.ai_generate')` |
+ *
+ * The form hides what `can()` denies — the same decision the guard makes — but
+ * a Server Action never trusts that it was hidden: the refusal comes back as a
+ * failure carrying the pipeline's reason.
+ *
+ * ## Every write is CSRF-checked, same-origin and session-bound
+ *
+ * `guard()` below, the arrangement `group.actions.ts` has. The event id comes
+ * from the form, which is safe because the API authorises every write on it
+ * (`EventAccess.canEdit`, the participant rules), never on anything this app
+ * says.
+ *
+ * ## Row errors keep their row
+ *
+ * PDD §8.3: "Validation errors are returned as structured field errors so the
+ * form can highlight rows." A 400 from `PUT …/cost-share` carries
+ * `details.errors`, each with a `party`; `costShareFailure` turns them into
+ * field errors whose path is `shares.<party>` so the table puts each message
+ * in the row it is about, and a total that does not add up — which names no
+ * party — under the table.
+ */
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import {
+  CostShareFieldErrorSchema,
+  EventCommentWriteSchema,
+  EventParticipantWriteSchema,
+  EventTypeSchema,
+  IdSchema,
+  OrganizerEventSchema,
+  RecurrenceRuleWriteSchema,
+  RsvpResponseSchema,
+  costShareSchemeSchema,
+  type FieldError,
+} from '@jeiger/contracts';
+
+import { eventEditHref, eventHref, parseMajorToMinor, zonedLocalToIso } from '@/lib/event-form';
+import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
+import { accessToken } from '@/lib/server/session';
+import {
+  failure,
+  fromZod,
+  success,
+  type ActionFailure,
+  type ActionResult,
+} from '@/actions/action-result';
+
+/* ------------------------------------------------------------------ helpers */
+
+async function guard(form: FormData): Promise<ActionFailure | { token: string }> {
+  try {
+    await assertSameOrigin();
+    await assertCsrf(form.get(CSRF_FIELD));
+  } catch (error) {
+    if (error instanceof CsrfError) return failure(error.message, { code: 'forbidden' });
+    throw error;
+  }
+
+  const token = await accessToken();
+  if (token === undefined)
+    return failure('Please sign in to do that.', { code: 'unauthenticated' });
+  return { token };
+}
+
+function isFailure(value: ActionFailure | { token: string }): value is ActionFailure {
+  return 'ok' in value;
+}
+
+function field(form: FormData, name: string): string | undefined {
+  const value = form.get(name);
+  if (typeof value !== 'string' || value.trim().length === 0) return undefined;
+  return value.trim();
+}
+
+function fields(form: FormData, name: string): string[] {
+  return form
+    .getAll(name)
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+}
+
+/**
+ * An API refusal as a form failure. A `can()` denial is named, so the form can
+ * say "your plan does not include this" rather than a bare 403.
+ */
+function fromApi(error: unknown, fallback: string): ActionFailure {
+  if (error instanceof ApiError) {
+    const reason = error.denyReason;
+    if (error.status === 403 && reason !== undefined) {
+      return failure(error.envelope.message || fallback, { code: `denied:${reason}` });
+    }
+    return failure(error.envelope.message || fallback, {
+      fieldErrors: error.fieldErrors,
+      code: error.code,
+    });
+  }
+  return failure(fallback);
+}
+
+/** The event this form is about. `null` when the id is malformed. */
+function eventIdOf(form: FormData): string | null {
+  const parsed = IdSchema.safeParse(field(form, 'eventId'));
+  return parsed.success ? parsed.data : null;
+}
+
+const eventPath = (eventId: string): string => `/events/${encodeURIComponent(eventId)}`;
+
+function revalidateEvent(eventId: string): void {
+  revalidatePath(eventHref(eventId));
+  revalidatePath(eventEditHref(eventId));
+}
+
+async function patchEvent(
+  token: string,
+  eventId: string,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await apiFetch<unknown>({
+    method: 'PATCH',
+    path: eventPath(eventId),
+    body,
+    accessToken: token,
+  });
+}
+
+/* ------------------------------------------------------------------ create */
+
+const CreateInputSchema = z
+  .object({
+    type: EventTypeSchema,
+    title: z.string().trim().min(1).max(500),
+    draftId: IdSchema.optional(),
+    venueBusinessId: IdSchema.optional(),
+  })
+  .strict();
+
+/**
+ * `POST /events` — a draft event (`EVT-3`), converting a product-card draft
+ * when there is one (`HOME-4`: the product becomes the Theme, its business the
+ * candidate venue, its currency the event's). Answers the id for the redirect to
+ * the full form: the scheme list and the participant rows need an event to hang
+ * off, which is why the form is two steps.
+ */
+export async function createEvent(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const parsed = CreateInputSchema.safeParse({
+    type: field(form, 'type'),
+    title: field(form, 'title') ?? '',
+    draftId: field(form, 'draftId'),
+    venueBusinessId: field(form, 'venueBusinessId'),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'Give the event a kind and a title.');
+
+  try {
+    const created = OrganizerEventSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: '/events',
+        body: {
+          type: parsed.data.type,
+          title: parsed.data.title,
+          ...(parsed.data.draftId === undefined ? {} : { draftId: parsed.data.draftId }),
+          ...(parsed.data.venueBusinessId === undefined
+            ? {}
+            : { venueBusinessId: parsed.data.venueBusinessId }),
+        },
+        accessToken: guarded.token,
+      }),
+    );
+    revalidatePath('/events');
+    return success({ id: created.id });
+  } catch (error) {
+    return fromApi(error, 'The event could not be created.');
+  }
+}
+
+/* ----------------------------------------------------------------- details */
+
+const HostValueSchema = z
+  .string()
+  .regex(/^[0-9a-f-]{36}\|.{1,120}$/iu)
+  .transform((value) => {
+    const [userId, ...name] = value.split('|');
+    return { userId: userId ?? '', name: name.join('|'), role: 'host' as const };
+  })
+  .pipe(z.object({ userId: IdSchema, name: z.string().min(1), role: z.literal('host') }));
+
+const DetailsInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(500),
+    description: z.string().max(100_000).nullable(),
+    startsAt: z.string().optional(),
+    durationMin: z.coerce.number().int().min(1).max(525_600).optional(),
+    timezone: z.string().min(1).max(64).optional(),
+    topicIds: z.array(IdSchema).max(100),
+    hosts: z.array(HostValueSchema).max(100),
+    speakers: z.array(z.string().trim().min(1).max(120)).max(100),
+    format: z.enum(['in_person', 'online', 'hybrid']),
+    onlineUrl: z.url().max(2_000).nullable(),
+    onlinePassword: z.string().max(64).nullable(),
+    onlineInstructions: z.string().max(10_000).nullable(),
+    onlineLinkHidden: z.boolean(),
+    address: z.string().max(500).nullable(),
+    directions: z.string().max(4_000).nullable(),
+  })
+  .strict();
+
+/**
+ * `PATCH /events/:id` — the details half of `EVT-3`: title, rich description,
+ * date, start, duration, time zone, topics, hosts and speakers, format and the
+ * online bundle, address and "how to find us".
+ *
+ * The description is stored as written; it is sanitised where it is rendered
+ * (`RichText`, DOMPurify), because the API is shared with mobile and the policy
+ * of what may render belongs to the surface that renders it.
+ */
+export async function saveEventDetails(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const date = field(form, 'date');
+  const time = field(form, 'time');
+  const timezone = field(form, 'timezone');
+  let startsAt: string | undefined;
+  if (date !== undefined || time !== undefined) {
+    if (date === undefined || time === undefined || timezone === undefined) {
+      return failure('A start needs a date, a time and a time zone.', {
+        fieldErrors: [{ path: 'date', code: 'incomplete', message: 'Pick a date and a time.' }],
+      });
+    }
+    startsAt = zonedLocalToIso({ date, time }, timezone);
+    if (startsAt === undefined) {
+      return failure('That date and time could not be read.', {
+        fieldErrors: [
+          { path: 'date', code: 'invalid', message: 'That date and time is not valid.' },
+        ],
+      });
+    }
+  }
+
+  const format = field(form, 'format') ?? 'in_person';
+  const parsed = DetailsInputSchema.safeParse({
+    title: field(form, 'title') ?? '',
+    description: field(form, 'description') ?? null,
+    startsAt,
+    durationMin: field(form, 'durationMin'),
+    timezone,
+    topicIds: fields(form, 'topicIds'),
+    hosts: fields(form, 'hosts'),
+    speakers: fields(form, 'speakers'),
+    format,
+    onlineUrl: format === 'in_person' ? null : (field(form, 'onlineUrl') ?? null),
+    onlinePassword: format === 'in_person' ? null : (field(form, 'onlinePassword') ?? null),
+    onlineInstructions: format === 'in_person' ? null : (field(form, 'onlineInstructions') ?? null),
+    onlineLinkHidden: form.get('onlineLinkHidden') === 'on',
+    address: field(form, 'address') ?? null,
+    directions: field(form, 'directions') ?? null,
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'Check the highlighted details.');
+
+  const input = parsed.data;
+  try {
+    await patchEvent(guarded.token, eventId, {
+      title: input.title,
+      description: input.description,
+      ...(input.startsAt === undefined ? {} : { startsAt: input.startsAt }),
+      ...(input.durationMin === undefined ? {} : { durationMin: input.durationMin }),
+      ...(input.timezone === undefined ? {} : { timezone: input.timezone }),
+      topicIds: input.topicIds,
+      hosts: [...input.hosts, ...input.speakers.map((name) => ({ name, role: 'speaker' }))],
+      format: input.format,
+      onlineUrl: input.onlineUrl,
+      onlinePassword: input.onlinePassword,
+      onlineInstructions: input.onlineInstructions,
+      onlineLinkHidden: input.onlineLinkHidden,
+      address: input.address,
+      directions: input.directions,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The details could not be saved.');
+  }
+}
+
+/** `PATCH /events/:id { venueBusinessId }` — `EVT-4`. An empty value clears the venue. */
+export async function setEventVenue(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const raw = field(form, 'venueBusinessId');
+  const venue = raw === undefined ? null : IdSchema.safeParse(raw);
+  if (venue !== null && !venue.success) return failure('That venue could not be found.');
+
+  try {
+    await patchEvent(guarded.token, eventId, {
+      venueBusinessId: venue === null ? null : venue.data,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The venue could not be saved.');
+  }
+}
+
+/** `PATCH /events/:id { themeProductIds }` — `EVT-5`. The API applies the Theme cap. */
+export async function setEventThemes(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const parsed = z.array(IdSchema).max(100).safeParse(fields(form, 'themeProductIds'));
+  if (!parsed.success) return fromZod(parsed.error, 'That Theme could not be read.');
+
+  try {
+    await patchEvent(guarded.token, eventId, { themeProductIds: [...new Set(parsed.data)] });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The Theme could not be saved.');
+  }
+}
+
+/** `PATCH /events/:id { coverMediaId }` after the upload through `/api/media`. */
+export async function setEventCover(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const raw = field(form, 'coverMediaId');
+  const media = raw === undefined ? null : IdSchema.safeParse(raw);
+  if (media !== null && !media.success) return failure('That photo could not be found.');
+
+  try {
+    await patchEvent(guarded.token, eventId, { coverMediaId: media === null ? null : media.data });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The photo could not be saved.');
+  }
+}
+
+/* -------------------------------------------------------------- recurrence */
+
+/**
+ * `PUT /events/:id/recurrence` — `EVT-8`, "daily/weekly/monthly". Offered only
+ * where `can('event.recurring')` allows; the route asks again.
+ */
+export async function setRecurrence(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const frequency = field(form, 'frequency');
+  try {
+    if (frequency === undefined || frequency === 'none') {
+      await apiFetch<unknown>({
+        method: 'DELETE',
+        path: `${eventPath(eventId)}/recurrence`,
+        accessToken: guarded.token,
+      });
+    } else {
+      const count = field(form, 'count');
+      const parsed = RecurrenceRuleWriteSchema.safeParse({
+        frequency,
+        interval: Number(field(form, 'interval') ?? '1'),
+        ...(count === undefined ? {} : { count: Number(count) }),
+      });
+      if (!parsed.success) return fromZod(parsed.error, 'That repeat rule could not be read.');
+      await apiFetch<unknown>({
+        method: 'PUT',
+        path: `${eventPath(eventId)}/recurrence`,
+        body: parsed.data,
+        accessToken: guarded.token,
+      });
+    }
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The repeat rule could not be saved.');
+  }
+}
+
+/* -------------------------------------------------------------------- AI */
+
+/**
+ * `POST /events/ai-generate` — `EVT-3`'s AI generation. The route answers 501
+ * until P84 builds the drafter, and the form says so rather than failing
+ * silently. Offered only where `can('event.ai_generate')` allows.
+ */
+export async function generateDescription(
+  _previous: ActionResult<{ description: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ description: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  const prompt = field(form, 'prompt');
+  if (prompt === undefined || prompt.length > 2_000) {
+    return failure('Say in a sentence what the event is.');
+  }
+
+  try {
+    const drafted = await apiFetch<unknown>({
+      method: 'POST',
+      path: '/events/ai-generate',
+      body: { prompt },
+      accessToken: guarded.token,
+    });
+    const description = z.object({ description: z.string() }).safeParse(drafted);
+    if (!description.success) return failure('No description came back.');
+    return success({ description: description.data.description });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 501) {
+      return failure('Writing descriptions for you is not available yet.', {
+        code: 'not_implemented',
+      });
+    }
+    return fromApi(error, 'A description could not be written.');
+  }
+}
+
+/* ------------------------------------------------------------ participants */
+
+/** `POST /events/:id/participants` — `EVT-6`. Nothing is sent until the send. */
+export async function addParticipant(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const parsed = EventParticipantWriteSchema.safeParse({
+    name: field(form, 'name') ?? '',
+    email: field(form, 'email'),
+    phone: field(form, 'phone'),
+  });
+  if (!parsed.success) {
+    return fromZod(
+      parsed.error,
+      'A participant needs a name and an email address or a phone number.',
+    );
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `${eventPath(eventId)}/participants`,
+      body: parsed.data,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'That participant could not be added.');
+  }
+}
+
+export async function removeParticipant(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  const participantId = IdSchema.safeParse(field(form, 'participantId'));
+  if (eventId === null || !participantId.success)
+    return failure('That participant could not be found.');
+
+  try {
+    await apiFetch<unknown>({
+      method: 'DELETE',
+      path: `${eventPath(eventId)}/participants/${encodeURIComponent(participantId.data)}`,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'That participant could not be removed.');
+  }
+}
+
+/* -------------------------------------------------------------- cost share */
+
+const CostShareEventTypeInput = z.enum(['meetup', 'date']);
+
+/** A structured cost-share refusal (PDD §8.3) as field errors the table can place. */
+function costShareFailure(error: ApiError): ActionFailure {
+  const errors = z.array(CostShareFieldErrorSchema).safeParse(error.envelope.details?.['errors']);
+  if (!errors.success) return fromApi(error, 'The cost share could not be saved.');
+  const fieldErrors: FieldError[] = errors.data.map((entry) => ({
+    path: entry.party === undefined ? entry.field : `shares.${entry.party}`,
+    code: entry.code,
+    message: entry.message,
+  }));
+  return failure(error.envelope.message || 'The cost share could not be saved.', {
+    fieldErrors,
+    code: 'cost_share_invalid',
+  });
+}
+
+/**
+ * `PUT /events/:id/cost-share` — `EVT-7`'s selector (`CS-1`, `CS-2`, `CS-3`).
+ *
+ * The body carries only what the scheme takes: percentages under CUSTOM, an
+ * override under anything but the RPS Challenge (which "hides other cost
+ * inputs" — the server refuses either under it rather than ignoring them).
+ * Percentages arrive as `pct:<party>` fields, one per row of the table.
+ */
+export async function setCostShare(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const eventType = CostShareEventTypeInput.safeParse(field(form, 'eventType'));
+  const scheme = costShareSchemeSchema.safeParse(field(form, 'scheme'));
+  if (!eventType.success || !scheme.success) {
+    return failure('Choose how the cost is shared.', {
+      fieldErrors: [{ path: 'scheme', code: 'required', message: 'Choose a scheme.' }],
+    });
+  }
+
+  const shares: { party: string; pct: number }[] = [];
+  if (scheme.data === 'CUSTOM') {
+    for (const [name, value] of form.entries()) {
+      if (!name.startsWith('pct:') || typeof value !== 'string') continue;
+      const pct = Number(value);
+      shares.push({ party: name.slice(4), pct: Number.isInteger(pct) ? pct : -1 });
+    }
+    const bad = shares.find((share) => share.pct < 0 || share.pct > 100);
+    if (bad !== undefined) {
+      return failure('A share must be a whole percentage.', {
+        fieldErrors: [
+          { path: `shares.${bad.party}`, code: 'invalid', message: 'Enter a whole percentage.' },
+        ],
+      });
+    }
+  }
+
+  let override: number | null | undefined;
+  if (scheme.data !== 'RPS_CHALLENGE') {
+    const raw = field(form, 'estimatedCost');
+    const digits = Number(field(form, 'currencyDigits') ?? '2');
+    if (raw === undefined) override = form.has('estimatedCost') ? null : undefined;
+    else {
+      override = parseMajorToMinor(raw, Number.isInteger(digits) ? digits : 2);
+      if (override === undefined) {
+        return failure('The estimated cost could not be read.', {
+          fieldErrors: [
+            { path: 'estimatedCostOverrideMinor', code: 'invalid', message: 'Enter an amount.' },
+          ],
+        });
+      }
+    }
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `${eventPath(eventId)}/cost-share`,
+      body: {
+        eventType: eventType.data,
+        scheme: scheme.data,
+        ...(scheme.data === 'CUSTOM' ? { shares } : {}),
+        ...(override === undefined ? {} : { estimatedCostOverrideMinor: override }),
+      },
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) return costShareFailure(error);
+    return fromApi(error, 'The cost share could not be saved.');
+  }
+}
+
+/* -------------------------------------------------------------------- send */
+
+/**
+ * Publish if still a draft, then `POST …/participants/send` — Draft → Sent
+ * (`CS-4`, `CS-7`, PDD §8.1 "submit").
+ *
+ * `Idempotency-Key` is required on the send (it mints single-use links and
+ * emails them). The key is minted when the page renders and travels in the
+ * form, so a double submit of the same form replays one send instead of
+ * making two; a later visit to the page is a new decision and a new key.
+ */
+export async function sendInvitations(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const eventType = CostShareEventTypeInput.safeParse(field(form, 'eventType'));
+  const key = z
+    .string()
+    .regex(/^[A-Za-z0-9_.:-]{8,255}$/u)
+    .safeParse(field(form, 'idempotencyKey'));
+  if (!eventType.success || !key.success) return failure('That send could not be read.');
+
+  try {
+    const event = OrganizerEventSchema.parse(
+      await apiFetch<unknown>({ path: eventPath(eventId), accessToken: guarded.token }),
+    );
+    if (event.status === 'draft') {
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `${eventPath(eventId)}/publish`,
+        body: {},
+        accessToken: guarded.token,
+      });
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404)
+      return failure('That event could not be found.');
+    return fromApi(error, 'The event could not be published.');
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `${eventPath(eventId)}/participants/send`,
+      body: { eventType: eventType.data },
+      accessToken: guarded.token,
+      idempotencyKey: key.data,
+    });
+    revalidateEvent(eventId);
+    revalidatePath('/events');
+    return success(null);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) return costShareFailure(error);
+    return fromApi(error, 'The invitations could not be sent.');
+  }
+}
+
+/* ------------------------------------------------------ copy, delete, cancel */
+
+/** `POST /events/:id/copy` — feature map §11 "copy": a new draft of the same kind. */
+export async function copyEvent(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  const type = EventTypeSchema.safeParse(field(form, 'type'));
+  if (eventId === null || !type.success) return failure('That event could not be found.');
+
+  try {
+    const copy = OrganizerEventSchema.parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `${eventPath(eventId)}/copy`,
+        body: { type: type.data },
+        accessToken: guarded.token,
+      }),
+    );
+    revalidatePath('/events');
+    return success({ id: copy.id });
+  } catch (error) {
+    return fromApi(error, 'The event could not be copied.');
+  }
+}
+
+/** `DELETE /events/:id` — a draft only (PDD §8.1 "delete ▶ removed"). */
+export async function deleteDraft(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  try {
+    await apiFetch<unknown>({
+      method: 'DELETE',
+      path: eventPath(eventId),
+      accessToken: guarded.token,
+    });
+    revalidatePath('/events');
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The draft could not be deleted.');
+  }
+}
+
+/** `POST /events/:id/cancel` — a published event, with the reason attendees read. */
+export async function cancelEvent(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const reason = field(form, 'reason');
+  if (reason === undefined || reason.length > 2_000) {
+    return failure('Say why, so the people coming know.', {
+      fieldErrors: [{ path: 'reason', code: 'required', message: 'A reason is required.' }],
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `${eventPath(eventId)}/cancel`,
+      body: { reason },
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The event could not be cancelled.');
+  }
+}
+
+/* --------------------------------------------------------- the event page */
+
+/** `PUT /events/:id/rsvp` (Going / Maybe) or `DELETE` (not going). */
+export async function respondToEvent(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const answer = field(form, 'response');
+  try {
+    if (answer === 'not_going') {
+      await apiFetch<unknown>({
+        method: 'DELETE',
+        path: `${eventPath(eventId)}/rsvp`,
+        accessToken: guarded.token,
+      });
+    } else {
+      const response = RsvpResponseSchema.safeParse(answer);
+      const guests = Number(field(form, 'guests') ?? '0');
+      if (!response.success || !Number.isInteger(guests) || guests < 0) {
+        return failure('Choose Going or Maybe.');
+      }
+      await apiFetch<unknown>({
+        method: 'PUT',
+        path: `${eventPath(eventId)}/rsvp`,
+        body: { response: response.data, guests, answers: [] },
+        accessToken: guarded.token,
+      });
+    }
+    revalidateEvent(eventId);
+    revalidatePath('/events');
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'Your RSVP could not be saved.');
+  }
+}
+
+/** `PUT` / `DELETE /events/:id/save` — feature map §11 "Save event". */
+export async function setEventSaved(
+  _previous: ActionResult<{ saved: boolean }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ saved: boolean }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const saved = field(form, 'saved') === 'true';
+  try {
+    await apiFetch<unknown>({
+      method: saved ? 'PUT' : 'DELETE',
+      path: `${eventPath(eventId)}/save`,
+      accessToken: guarded.token,
+    });
+    revalidateEvent(eventId);
+    revalidatePath('/events');
+    return success({ saved });
+  } catch (error) {
+    return fromApi(error, 'The event could not be saved.');
+  }
+}
+
+/** `POST /events/:id/comments` — a comment or, with `parentId`, a reply (`EVT-9`). */
+export async function postEventComment(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  const parsed = EventCommentWriteSchema.safeParse({
+    body: field(form, 'body') ?? '',
+    parentId: field(form, 'parentId'),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'Write something first.');
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `${eventPath(eventId)}/comments`,
+      body: parsed.data,
+      accessToken: guarded.token,
+    });
+    revalidatePath(eventHref(eventId));
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'Your comment could not be posted.');
+  }
+}
+
+/** `POST /events/:id/chat` — join, then open the conversation in Messages. */
+export async function joinEventChat(
+  _previous: ActionResult<{ conversationId: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ conversationId: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const eventId = eventIdOf(form);
+  if (eventId === null) return failure('That event could not be found.');
+
+  try {
+    const joined = z
+      .object({ conversationId: IdSchema, created: z.boolean() })
+      .strict()
+      .parse(
+        await apiFetch<unknown>({
+          method: 'POST',
+          path: `${eventPath(eventId)}/chat`,
+          accessToken: guarded.token,
+        }),
+      );
+    return success({ conversationId: joined.conversationId });
+  } catch (error) {
+    return fromApi(error, 'The event chat could not be opened.');
+  }
+}
+
+/* ----------------------------------------------------------- the calendar */
+
+/** `POST /me/calendar/feed` — a new subscription URL; the old one stops working. */
+export async function issueCalendarFeed(
+  _previous: ActionResult<{ url: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ url: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  try {
+    const issued = z
+      .object({ url: z.url() })
+      .strict()
+      .parse(
+        await apiFetch<unknown>({
+          method: 'POST',
+          path: '/me/calendar/feed',
+          accessToken: guarded.token,
+        }),
+      );
+    revalidatePath('/events/calendar');
+    return success({ url: issued.url });
+  } catch (error) {
+    return fromApi(error, 'A calendar link could not be made.');
+  }
+}
+
+/** `DELETE /me/calendar/feed`. */
+export async function revokeCalendarFeed(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  try {
+    await apiFetch<unknown>({
+      method: 'DELETE',
+      path: '/me/calendar/feed',
+      accessToken: guarded.token,
+    });
+    revalidatePath('/events/calendar');
+    return success(null);
+  } catch (error) {
+    return fromApi(error, 'The calendar link could not be turned off.');
+  }
+}
+
+/**
+ * `POST /me/integrations/google_calendar/start` — answers the provider's
+ * consent URL; the browser goes there and comes back to
+ * `/settings/integrations/google_calendar/callback`.
+ */
+export async function startGoogleCalendar(
+  _previous: ActionResult<{ authorizationUrl: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ authorizationUrl: string }>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+
+  try {
+    const started = z
+      .object({ authorizationUrl: z.url(), expiresAt: z.string() })
+      .strict()
+      .parse(
+        await apiFetch<unknown>({
+          method: 'POST',
+          path: '/me/integrations/google_calendar/start',
+          accessToken: guarded.token,
+        }),
+      );
+    return success({ authorizationUrl: started.authorizationUrl });
+  } catch (error) {
+    return fromApi(error, 'Google Calendar could not be connected.');
+  }
+}

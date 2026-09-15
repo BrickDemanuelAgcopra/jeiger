@@ -4,8 +4,8 @@
  *
  * Upcoming by default, past on `?when=past`. The list is a summary — title,
  * start, format, paid — because a per-viewer value such as the online link
- * never travels on a list (CLAUDE.md, P49). The event page is P52's; until it
- * exists an entry is not a link, rather than a link to a 404.
+ * never travels on a list (CLAUDE.md, P49). Each entry links to the event
+ * page (P52), which asks the API again what this viewer may see.
  */
 
 import Link from 'next/link';
@@ -14,6 +14,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 import type { GroupEventSummary, GroupEventWindow } from '@jeiger/contracts';
 
+import { eventHref } from '@/lib/event-form';
 import { groupTabHref } from '@/lib/group-view';
 import { groupEvents, loadGroupPage } from '@/lib/server/groups';
 
@@ -69,7 +70,12 @@ export default async function GroupEventsPage({
           {events.items.map((event) => (
             <li key={event.id} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
               <div className="flex min-w-0 flex-col">
-                <span className="type-title">{event.title ?? t('untitled')}</span>
+                <Link
+                  href={eventHref(event.id)}
+                  className="type-title underline-offset-4 hover:underline"
+                >
+                  {event.title ?? t('untitled')}
+                </Link>
                 <span className="text-sm text-foreground-muted">{startLabel(event, locale)}</span>
               </div>
               <div className="flex flex-wrap gap-1.5">

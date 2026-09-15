@@ -67,6 +67,11 @@ export interface SearchMapProps {
   /** Pressed "Search this area" — the caller turns this into a new URL. */
   readonly onSearchArea: (bounds: MapBounds) => void;
   /**
+   * Offer "Search this area" after a pan. Off for a map that only shows a
+   * place (P52's event venue), where there is nothing to search.
+   */
+  readonly searchable?: boolean | undefined;
+  /**
    * A tap on the map that was not a drag (`BIZ-2`'s map pin).
    *
    * Delivered from `pointerup` rather than from a `click` handler on the pane,
@@ -92,6 +97,7 @@ export function SearchMap({
   pins,
   initialBounds,
   onSearchArea,
+  searchable = true,
   onPick,
   activeId,
   onActiveChange,
@@ -352,7 +358,7 @@ export function SearchMap({
           </Button>
         </div>
 
-        {moved ? (
+        {moved && searchable ? (
           <div className="absolute inset-x-0 bottom-3 z-30 flex justify-center">
             <Button type="button" onClick={() => onSearchArea(viewportBounds(viewport))}>
               <Icon name="search" className="size-4" />

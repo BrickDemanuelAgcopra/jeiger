@@ -1,0 +1,563 @@
+/**
+ * `/events/:eventId` — the event page (P52 · `EVT-3`..`EVT-9`, `CS-3`, `CS-7`;
+ * feature map §11 "Event photos, reviews, comments, chat", "Save event,
+ * personal calendar, .ics, Google Calendar"; §12 "View status").
+ *
+ * ## Public, and still per viewer
+ *
+ * `GET /events/:id` is `@Public()`: a visitor sees what a stranger may, an
+ * attendee sees the online link once `EventOnlineAccess` admits them, and an
+ * editor gets the organizer view with PDD §8.1's `state`. A Date Event or a
+ * private group's event is a 404 to anybody else, which is `notFound()` here —
+ * the page never says that an event it cannot show exists.
+ *
+ * ## The state badge
+ *
+ * `state` travels on the organizer view and on the cost-share table, which the
+ * API reads to the organizer and to everybody on the event. So an organizer
+ * and an invitee both see *Sent*, *Partially accepted*, *Confirmed*; a
+ * stranger to the negotiation sees the publication status only, because the
+ * negotiation is not theirs to follow.
+ *
+ * ## Sections a viewer cannot use are left out, not disabled
+ *
+ * RSVP only where the event has opened RSVPs (a cost-share kind is answered
+ * through its invitation instead — P53); the review composer only where
+ * `reviewComposer.shown` (P50's `event_reviews` flag and attendance rules),
+ * with the reason otherwise; photo upload only where `album.canContribute`.
+ */
+
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { Badge, Button, CostShareTable, formatMoney } from '@jeiger/ui';
+import {
+  EVENT_STATE_LABELS,
+  isCostShareEventType,
+  isOrganizerEvent,
+  schemeHidesCostInputs,
+  type EventState,
+} from '@jeiger/contracts';
+
+import {
+  ChatButton,
+  CommentForm,
+  PhotoUpload,
+  RsvpPanel,
+  SaveButton,
+} from '@/components/events/event-page-actions';
+import { OrganizerActions } from '@/components/events/organizer-actions';
+import { PhotoGallery } from '@/components/business/photo-gallery';
+import { RichText } from '@/components/rich-text';
+import { ReviewComposer } from '@/components/reviews/review-composer';
+import { ReviewList } from '@/components/reviews/review-list';
+import { eventEditHref, formatEventWhen, googleCalendarUrl } from '@/lib/event-form';
+import { business, gallery } from '@/lib/server/business';
+import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
+import { csrfToken } from '@/lib/server/csrf';
+import {
+  commentReplies,
+  eventComments,
+  eventCostShare,
+  eventParticipants,
+  eventVenueBooking,
+  eventView,
+  myRsvp,
+  rsvpSettings,
+  themeProducts,
+} from '@/lib/server/events';
+import { cachedImage, cachedImages, cardImages, toResolvedImage } from '@/lib/server/media';
+import { hasSessionCookie } from '@/lib/server/session';
+import { absoluteUrl } from '@/lib/server/site';
+import { topics } from '@/lib/server/taxonomy';
+
+export async function generateMetadata({
+  params,
+}: {
+  readonly params: Promise<{ eventId: string }>;
+}): Promise<Metadata> {
+  const { eventId } = await params;
+  const [event, t] = await Promise.all([eventView(eventId), getTranslations('events.page')]);
+  if (event === null) return { title: t('notFound'), robots: { index: false, follow: false } };
+  // A Date Event is two people; nothing about it belongs in a search engine.
+  const indexable = event.type !== 'date' && event.status === 'published';
+  return {
+    title: event.title ?? t('untitled'),
+    robots: indexable ? undefined : { index: false, follow: false },
+  };
+}
+
+const REVIEW_PAGE_SIZE = 10;
+
+export default async function EventPage({
+  params,
+}: {
+  readonly params: Promise<{ eventId: string }>;
+}): Promise<React.JSX.Element> {
+  const { eventId } = await params;
+  const event = await eventView(eventId);
+  if (event === null) notFound();
+
+  const organizer = isOrganizerEvent(event);
+  const costShareKind = isCostShareEventType(event.type);
+
+  const [t, locale, signedIn, csrf, costShare, theme, venue, topicList] = await Promise.all([
+    getTranslations('events'),
+    getLocale(),
+    hasSessionCookie(),
+    csrfToken(),
+    costShareKind ? eventCostShare(event.id) : Promise.resolve(null),
+    themeProducts(event.themeProductIds),
+    event.venueBusinessId === null ? Promise.resolve(null) : business(event.venueBusinessId),
+    topics(),
+  ]);
+
+  const published = event.status === 'published';
+  const [
+    cover,
+    themeImages,
+    participants,
+    booking,
+    settings,
+    rsvp,
+    comments,
+    photos,
+    reviewPage,
+    summary,
+    mine,
+    reasons,
+  ] = await Promise.all([
+    event.coverMediaId === null ? Promise.resolve(undefined) : cachedImage(event.coverMediaId),
+    cardImages(theme.map((product) => ({ id: product.id, imageIds: product.images }))),
+    organizer ? eventParticipants(event.id) : Promise.resolve([]),
+    organizer && event.venueBusinessId !== null
+      ? eventVenueBooking(event.id)
+      : Promise.resolve(null),
+    !costShareKind && published ? rsvpSettings(event.id) : Promise.resolve(null),
+    !costShareKind && published && signedIn ? myRsvp(event.id) : Promise.resolve(null),
+    published ? eventComments(event.id) : Promise.resolve({ items: [], total: 0 }),
+    published ? gallery('event', event.id, { order: 'recent', limit: 12 }) : Promise.resolve([]),
+    published
+      ? reviews({
+          entityType: 'event',
+          entityId: event.id,
+          sort: 'default',
+          limit: REVIEW_PAGE_SIZE,
+        })
+      : Promise.resolve({ items: [], total: 0 }),
+    reviewSummary('event', event.id),
+    signedIn && event.reviewComposer?.shown === true
+      ? myReview('event', event.id)
+      : Promise.resolve(null),
+    signedIn && published ? reportReasons('review') : Promise.resolve([]),
+  ]);
+
+  const replies = new Map(
+    await Promise.all(
+      comments.items
+        .filter((comment) => comment.replyCount > 0)
+        .map(async (comment) => [comment.id, await commentReplies(comment.id)] as const),
+    ),
+  );
+  const reviewImages = await cachedImages(reviewPage.items.flatMap((review) => review.mediaIds));
+
+  const state: EventState | null = organizer ? event.state : (costShare?.state ?? null);
+  const when = formatEventWhen(event, locale);
+  const topicNames = topicList.filter((topic) => event.topicIds.includes(topic.id));
+  const pagePath = `/events/${event.id}`;
+  const google = googleCalendarUrl(event, absoluteUrl(pagePath));
+  const photoList = photos
+    .map((item) => {
+      const image = toResolvedImage(item);
+      return image === undefined
+        ? undefined
+        : {
+            id: item.id,
+            url: image.url,
+            srcSet: image.srcSet,
+            width: image.width,
+            height: image.height,
+            caption: item.caption,
+          };
+    })
+    .filter((photo): photo is NonNullable<typeof photo> => photo !== undefined);
+
+  return (
+    <article className="flex max-w-3xl flex-col gap-8" aria-labelledby="event-title">
+      <header className="flex flex-col gap-3">
+        {cover === undefined ? null : (
+          <img
+            src={cover.url}
+            srcSet={cover.srcSet}
+            alt=""
+            width={cover.width}
+            height={cover.height}
+            className="max-h-80 w-full rounded-lg object-cover"
+          />
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge size="sm">{t(`new.type.${event.type}`)}</Badge>
+          {state === null ? (
+            <Badge size="sm" data-testid="event-status">
+              {t(`page.status.${event.status}`)}
+            </Badge>
+          ) : (
+            <Badge state={state} data-testid="event-state">
+              {EVENT_STATE_LABELS[state]}
+            </Badge>
+          )}
+          {event.format === 'in_person' ? null : (
+            <Badge size="sm" tone="uv">
+              {t(`details.format.${event.format}`)}
+            </Badge>
+          )}
+        </div>
+        <h1 id="event-title" className="type-h1">
+          {event.title ?? t('page.untitled')}
+        </h1>
+        <p className="text-sm" data-testid="event-when">
+          {when ?? t('page.noDate')}
+        </p>
+        {event.status === 'cancelled' ? (
+          <output className="block rounded-md border border-danger bg-danger-soft p-3 text-sm">
+            {t('page.cancelled', { reason: event.cancelReason ?? '' })}
+          </output>
+        ) : null}
+
+        <div className="flex flex-wrap gap-2">
+          {organizer ? (
+            <Button asChild size="sm">
+              <Link href={eventEditHref(event.id)}>{t('page.edit')}</Link>
+            </Button>
+          ) : null}
+          {signedIn && published ? (
+            <SaveButton csrf={csrf} eventId={event.id} saved={event.saved === true} />
+          ) : null}
+          {signedIn && published ? <ChatButton csrf={csrf} eventId={event.id} /> : null}
+          {event.startsAt === null ? null : (
+            <>
+              <Button asChild variant="secondary" size="sm">
+                <a href={`/api/events/${event.id}/calendar.ics`} download>
+                  {t('page.calendar.ics')}
+                </a>
+              </Button>
+              {google === undefined ? null : (
+                <Button asChild variant="secondary" size="sm">
+                  <a href={google} target="_blank" rel="noopener noreferrer">
+                    {t('page.calendar.google')}
+                  </a>
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+        {!signedIn ? (
+          <p className="text-sm">
+            <Link
+              href={`/login?next=${encodeURIComponent(pagePath)}`}
+              className="underline underline-offset-4"
+            >
+              {t('page.signIn')}
+            </Link>
+          </p>
+        ) : null}
+      </header>
+
+      {organizer ? (
+        <section aria-labelledby="organizer-heading" className="flex flex-col gap-2">
+          <h2 id="organizer-heading" className="type-h3">
+            {t('page.organizerTools')}
+          </h2>
+          <OrganizerActions
+            csrf={csrf}
+            eventId={event.id}
+            type={event.type}
+            status={event.status}
+          />
+        </section>
+      ) : null}
+
+      {event.description === null || event.description.trim().length === 0 ? null : (
+        <section aria-labelledby="about-heading" className="flex flex-col gap-2">
+          <h2 id="about-heading" className="type-h3">
+            {t('page.about')}
+          </h2>
+          <RichText html={event.description} className="prose text-sm" />
+        </section>
+      )}
+
+      {event.online === null ? null : (
+        <section aria-labelledby="online-heading" className="flex flex-col gap-1 text-sm">
+          <h2 id="online-heading" className="type-h3">
+            {t('page.online.heading')}
+          </h2>
+          {event.online.url === null ? (
+            <p>{t('page.online.hidden')}</p>
+          ) : (
+            <>
+              <a
+                href={event.online.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                {t('page.online.join')}
+              </a>
+              {event.online.password === null ? null : (
+                <p>{t('page.online.password', { password: event.online.password })}</p>
+              )}
+              {event.online.instructions === null ? null : <p>{event.online.instructions}</p>}
+            </>
+          )}
+        </section>
+      )}
+
+      {topicNames.length === 0 && event.hosts.length === 0 ? null : (
+        <section aria-labelledby="people-heading" className="flex flex-col gap-2 text-sm">
+          <h2 id="people-heading" className="type-h3">
+            {t('page.hostsAndTopics')}
+          </h2>
+          {event.hosts.length === 0 ? null : (
+            <ul className="flex flex-col gap-1">
+              {event.hosts.map((host) => (
+                <li key={`${host.role}:${host.userId ?? host.name}`}>
+                  {host.name} · {t(`page.hostRole.${host.role}`)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {topicNames.length === 0 ? null : (
+            <p className="flex flex-wrap gap-2">
+              {topicNames.map((topic) => (
+                <Badge key={topic.id} size="sm">
+                  {topic.name}
+                </Badge>
+              ))}
+            </p>
+          )}
+        </section>
+      )}
+
+      {theme.length === 0 ? null : (
+        <section aria-labelledby="theme-heading" className="flex flex-col gap-2">
+          <h2 id="theme-heading" className="type-h3">
+            {t('page.theme')}
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2" data-testid="event-theme">
+            {theme.map((product) => {
+              const image = themeImages.get(product.id);
+              return (
+                <li
+                  key={product.id}
+                  className="flex items-center gap-3 rounded-md border border-border p-3"
+                >
+                  {image === undefined ? null : (
+                    <img src={image.url} alt="" className="size-14 rounded object-cover" />
+                  )}
+                  <span className="flex flex-col text-sm">
+                    <span className="font-semibold">{product.name}</span>
+                    {product.priceMinor === null ? null : (
+                      <span className="text-foreground-muted">
+                        {formatMoney(product.priceMinor, product.currency, locale)}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {venue === null && event.address === null ? null : (
+        <section aria-labelledby="venue-heading" className="flex flex-col gap-1 text-sm">
+          <h2 id="venue-heading" className="type-h3">
+            {t('page.venue')}
+          </h2>
+          {venue === null ? null : (
+            <Link
+              href={`/biz/${venue.slug}`}
+              className="font-semibold underline underline-offset-4"
+              data-testid="event-venue"
+            >
+              {venue.name}
+            </Link>
+          )}
+          {event.address === null ? null : <p>{event.address}</p>}
+          {event.directions === null ? null : (
+            <p className="text-foreground-muted">
+              {t('page.directions', { directions: event.directions })}
+            </p>
+          )}
+          {booking === null ? null : (
+            <p data-testid="venue-booking">
+              {t('page.booking', { status: t(`page.bookingStatus.${booking.status}`) })}
+            </p>
+          )}
+        </section>
+      )}
+
+      {costShare === null ? null : (
+        <section aria-labelledby="share-heading" className="flex flex-col gap-3">
+          <h2 id="share-heading" className="type-h3">
+            {t('page.participants')}
+          </h2>
+          {costShare.scheme !== null && schemeHidesCostInputs(costShare.scheme) ? (
+            <p className="text-sm">{t('costShare.rpsNotice')}</p>
+          ) : null}
+          {costShare.scheme === null ? (
+            <p className="text-sm text-foreground-muted">{t('page.noScheme')}</p>
+          ) : (
+            <CostShareTable
+              rows={costShare.rows.map((row) => ({
+                id: row.party,
+                name: row.name,
+                role: t(`costShare.role.${row.role}`),
+                percent: row.pct ?? 0,
+                ...(row.status === null ? {} : { status: t(`costShare.status.${row.status}`) }),
+              }))}
+              totalMinor={costShare.estimate.effectiveMinor}
+              currency={costShare.estimate.currency}
+              scheme={costShare.scheme}
+              locale={locale}
+            />
+          )}
+        </section>
+      )}
+
+      {organizer && costShare === null && participants.length > 0 ? (
+        <section aria-labelledby="list-heading" className="flex flex-col gap-2 text-sm">
+          <h2 id="list-heading" className="type-h3">
+            {t('page.participants')}
+          </h2>
+          <ul className="flex flex-col gap-1">
+            {participants.map((participant) => (
+              <li key={participant.id}>
+                {participant.name} · {t(`participants.status.${participant.status}`)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {settings === null ? null : (
+        <section aria-labelledby="rsvp-heading" className="flex flex-col gap-2">
+          <h2 id="rsvp-heading" className="type-h3">
+            {t('page.rsvp.heading')}
+          </h2>
+          {settings.placesLeft === null ? null : (
+            <p className="text-sm text-foreground-muted">
+              {t('page.rsvp.placesLeft', { n: settings.placesLeft })}
+            </p>
+          )}
+          {signedIn ? (
+            <RsvpPanel
+              csrf={csrf}
+              eventId={event.id}
+              current={rsvp?.status ?? null}
+              maxGuests={settings.maxGuests}
+            />
+          ) : (
+            <p className="text-sm">{t('page.rsvp.signIn')}</p>
+          )}
+        </section>
+      )}
+
+      {published ? (
+        <section aria-labelledby="photos-heading" className="flex flex-col gap-3">
+          <h2 id="photos-heading" className="type-h3">
+            {t('page.photos.heading')}
+          </h2>
+          <p className="text-sm text-foreground-muted">
+            {t('page.photos.count', { n: event.album?.photoCount ?? photoList.length })}
+          </p>
+          {photoList.length === 0 ? null : <PhotoGallery photos={photoList} headingLevel={3} />}
+          {event.album?.canContribute === true ? <PhotoUpload eventId={event.id} /> : null}
+        </section>
+      ) : null}
+
+      {published ? (
+        <section aria-labelledby="reviews-heading" className="flex flex-col gap-3">
+          <h2 id="reviews-heading" className="type-h3">
+            {t('page.reviews.heading')}
+          </h2>
+          {event.reviewComposer?.shown === true ? (
+            <ReviewComposer
+              csrf={csrf}
+              entityType="event"
+              entityId={event.id}
+              existing={mine}
+              returnTo={pagePath}
+            />
+          ) : event.reviewComposer?.reason == null ? null : (
+            <p className="text-sm text-foreground-muted" data-testid="review-composer-reason">
+              {t(`page.reviews.reason.${event.reviewComposer.reason}`)}
+            </p>
+          )}
+          <ReviewList
+            csrf={csrf}
+            reviews={reviewPage.items}
+            total={reviewPage.total}
+            summary={summary}
+            images={reviewImages}
+            reportReasons={reasons}
+            signedIn={signedIn}
+            myReviewId={mine?.id ?? null}
+            sort="default"
+            basePath={pagePath}
+            locale={locale}
+          />
+        </section>
+      ) : null}
+
+      {published ? (
+        <section aria-labelledby="comments-heading" className="flex flex-col gap-3">
+          <h2 id="comments-heading" className="type-h3">
+            {t('page.comments.heading', { n: comments.total })}
+          </h2>
+          {signedIn ? <CommentForm csrf={csrf} eventId={event.id} /> : null}
+          {comments.items.length === 0 ? (
+            <p className="text-sm text-foreground-muted">{t('page.comments.empty')}</p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {comments.items.map((comment) => (
+                <li
+                  key={comment.id}
+                  className="flex flex-col gap-2 rounded-md border border-border p-3"
+                >
+                  <p className="text-xs text-foreground-muted">
+                    {comment.author?.displayName ?? t('page.comments.someone')}
+                  </p>
+                  <p className="whitespace-pre-line text-sm">
+                    {comment.body ?? t('page.comments.removed')}
+                  </p>
+                  {(replies.get(comment.id) ?? []).length === 0 ? null : (
+                    <ul className="flex flex-col gap-2 border-l border-border pl-3">
+                      {(replies.get(comment.id) ?? []).map((reply) => (
+                        <li key={reply.id} className="text-sm">
+                          <span className="text-xs text-foreground-muted">
+                            {reply.author?.displayName ?? t('page.comments.someone')}:{' '}
+                          </span>
+                          {reply.body ?? t('page.comments.removed')}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {signedIn && comment.canReply ? (
+                    <details>
+                      <summary className="cursor-pointer text-xs">
+                        {t('page.comments.reply')}
+                      </summary>
+                      <CommentForm csrf={csrf} eventId={event.id} parentId={comment.id} />
+                    </details>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+    </article>
+  );
+}

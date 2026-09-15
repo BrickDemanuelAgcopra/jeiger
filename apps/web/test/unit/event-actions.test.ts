@@ -1,0 +1,253 @@
+/**
+ * P52's Server Actions at their seams: what reaches the API and what comes back
+ * to the form (`actions/event.actions.ts`).
+ *
+ * - `setCostShare` sends only what the scheme takes — percentages under CUSTOM,
+ *   no override under the RPS Challenge — and turns PDD §8.3's structured 400
+ *   into field errors keyed by the row they name.
+ * - `sendInvitations` publishes a draft first and sends with the form's
+ *   `Idempotency-Key`; a published event is not published again.
+ * - Every action refuses without the CSRF check passing.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const apiFetch = vi.fn();
+const assertCsrf = vi.fn();
+
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/server/session', () => ({ accessToken: async () => 'token' }));
+vi.mock('@/lib/server/csrf', async () => {
+  class CsrfError extends Error {}
+  return {
+    CSRF_FIELD: 'csrf',
+    CsrfError,
+    assertSameOrigin: async () => undefined,
+    assertCsrf: (...args: unknown[]) => assertCsrf(...args),
+  };
+});
+vi.mock('@/lib/server/api-client', async () => {
+  const actual =
+    await vi.importActual<typeof import('@/lib/server/api-client')>('@/lib/server/api-client');
+  return { ApiError: actual.ApiError, apiFetch: (...args: unknown[]) => apiFetch(...args) };
+});
+
+const { ApiError } = await import('@/lib/server/api-client');
+const { sendInvitations, setCostShare } = await import('@/actions/event.actions');
+
+const EVENT = '5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11';
+const SAM = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f';
+
+function form(entries: Record<string, string>): FormData {
+  const data = new FormData();
+  data.set('csrf', 'ok');
+  data.set('eventId', EVENT);
+  for (const [key, value] of Object.entries(entries)) data.set(key, value);
+  return data;
+}
+
+const organizerEvent = (status: string) => ({
+  id: EVENT,
+  type: 'date',
+  status,
+  groupId: null,
+  organizerUserId: SAM,
+  title: 'Dinner',
+  description: null,
+  startsAt: '2026-10-01T18:00:00.000Z',
+  durationMin: 120,
+  timezone: 'Europe/London',
+  format: 'in_person',
+  isPaid: false,
+  venueBusinessId: null,
+  locationId: null,
+  address: null,
+  directions: null,
+  categoryId: null,
+  coverMediaId: null,
+  currency: 'GBP',
+  createdFromProductId: null,
+  themeProductIds: [],
+  topicIds: [],
+  hosts: [],
+  publishedAt: null,
+  cancelledAt: null,
+  cancelReason: null,
+  online: null,
+  seriesId: null,
+  occurrenceStartsAt: null,
+  createdAt: '2026-09-15T10:00:00.000Z',
+  updatedAt: '2026-09-15T10:00:00.000Z',
+  onlineUrl: null,
+  onlinePassword: null,
+  onlineInstructions: null,
+  onlineLinkHidden: true,
+  hasManagedMeeting: false,
+  seriesDetached: false,
+  state: 'Draft',
+});
+
+beforeEach(() => {
+  apiFetch.mockReset();
+  assertCsrf.mockReset();
+});
+
+describe('setCostShare', () => {
+  it('sends percentages under CUSTOM, with the override in minor units', async () => {
+    apiFetch.mockResolvedValue({});
+    const result = await setCostShare(
+      undefined,
+      form({
+        eventType: 'meetup',
+        scheme: 'CUSTOM',
+        'pct:organizer': '40',
+        [`pct:${SAM}`]: '60',
+        estimatedCost: '45.50',
+        currencyDigits: '2',
+      }),
+    );
+    expect(result).toEqual({ ok: true, data: null });
+    expect(apiFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'PUT',
+        path: `/events/${EVENT}/cost-share`,
+        body: {
+          eventType: 'meetup',
+          scheme: 'CUSTOM',
+          shares: [
+            { party: 'organizer', pct: 40 },
+            { party: SAM, pct: 60 },
+          ],
+          estimatedCostOverrideMinor: 4550,
+        },
+      }),
+    );
+  });
+
+  it('sends neither shares nor an override under the RPS Challenge (CS-2)', async () => {
+    apiFetch.mockResolvedValue({});
+    await setCostShare(
+      undefined,
+      form({
+        eventType: 'date',
+        scheme: 'RPS_CHALLENGE',
+        estimatedCost: '99',
+        'pct:organizer': '100',
+      }),
+    );
+    expect(apiFetch.mock.calls[0]?.[0]).toMatchObject({
+      body: { eventType: 'date', scheme: 'RPS_CHALLENGE' },
+    });
+    expect(Object.keys((apiFetch.mock.calls[0]?.[0] as { body: object }).body)).toEqual([
+      'eventType',
+      'scheme',
+    ]);
+  });
+
+  it('turns the structured 400 into errors keyed by the row, and the total under the table', async () => {
+    apiFetch.mockRejectedValue(
+      new ApiError(400, {
+        code: 'validation_failed',
+        message: 'A share must be one of 10, 20%.',
+        fieldErrors: [],
+        details: {
+          reason: 'invalid',
+          errors: [
+            {
+              field: 'shares[1].pct',
+              code: 'not_in_steps',
+              message: 'A share must be one of 10, 20%.',
+              party: SAM,
+            },
+            { field: 'shares', code: 'sum_not_100', message: 'The shares add up to 95%.' },
+          ],
+        },
+      }),
+    );
+    const result = await setCostShare(
+      undefined,
+      form({ eventType: 'meetup', scheme: 'CUSTOM', 'pct:organizer': '60', [`pct:${SAM}`]: '35' }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'cost_share_invalid',
+      fieldErrors: [
+        { path: `shares.${SAM}`, code: 'not_in_steps' },
+        { path: 'shares', code: 'sum_not_100' },
+      ],
+    });
+  });
+
+  it('names a can() denial', async () => {
+    apiFetch.mockRejectedValue(
+      new ApiError(403, {
+        code: 'forbidden',
+        message: 'Not on your plan.',
+        fieldErrors: [],
+        details: { reason: 'plan' },
+      }),
+    );
+    const result = await setCostShare(
+      undefined,
+      form({ eventType: 'date', scheme: 'RPS_CHALLENGE' }),
+    );
+    expect(result).toMatchObject({ ok: false, code: 'denied:plan' });
+  });
+
+  it('refuses without the CSRF check', async () => {
+    const { CsrfError } = await import('@/lib/server/csrf');
+    assertCsrf.mockRejectedValue(new CsrfError('Bad token'));
+    const result = await setCostShare(undefined, form({ eventType: 'meetup', scheme: 'EQUAL' }));
+    expect(result).toMatchObject({ ok: false, code: 'forbidden' });
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendInvitations', () => {
+  it('publishes a draft, then sends with the form’s Idempotency-Key', async () => {
+    apiFetch
+      .mockResolvedValueOnce(organizerEvent('draft'))
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({});
+    const result = await sendInvitations(
+      undefined,
+      form({ eventType: 'date', idempotencyKey: `event-send:${EVENT}:abc12345` }),
+    );
+    expect(result).toEqual({ ok: true, data: null });
+    expect(
+      apiFetch.mock.calls.map(([request]) => [
+        (request as { method?: string }).method ?? 'GET',
+        (request as { path: string }).path,
+      ]),
+    ).toEqual([
+      ['GET', `/events/${EVENT}`],
+      ['POST', `/events/${EVENT}/publish`],
+      ['POST', `/events/${EVENT}/participants/send`],
+    ]);
+    expect(apiFetch.mock.calls[2]?.[0]).toMatchObject({
+      body: { eventType: 'date' },
+      idempotencyKey: `event-send:${EVENT}:abc12345`,
+    });
+  });
+
+  it('does not publish an event that is already published', async () => {
+    apiFetch.mockResolvedValueOnce(organizerEvent('published')).mockResolvedValueOnce({});
+    await sendInvitations(
+      undefined,
+      form({ eventType: 'meetup', idempotencyKey: 'event-send:retry-1' }),
+    );
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+    expect((apiFetch.mock.calls[1]?.[0] as { path: string }).path).toBe(
+      `/events/${EVENT}/participants/send`,
+    );
+  });
+
+  it('refuses a malformed key before calling anything', async () => {
+    const result = await sendInvitations(
+      undefined,
+      form({ eventType: 'date', idempotencyKey: 'no spaces allowed' }),
+    );
+    expect(result.ok).toBe(false);
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+});

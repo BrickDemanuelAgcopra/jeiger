@@ -220,7 +220,7 @@ export async function products(
 
 /** The photo gallery (`MED-1`, feature map §17). */
 export async function gallery(
-  ownerType: 'business' | 'product',
+  ownerType: 'business' | 'product' | 'event',
   ownerId: string,
   options: { readonly order?: 'position' | 'popular' | 'recent'; readonly limit?: number } = {},
 ): Promise<readonly ApiMedia[]> {

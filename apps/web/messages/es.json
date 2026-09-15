@@ -679,18 +679,370 @@
   "events": {
     "new": {
       "heading": "Nuevo evento",
-      "comingSoon": "El formulario de eventos llega en la próxima versión.",
-      "comingSoonDetail": "Tu borrador está guardado y se abrirá aquí cuando llegue.",
-      "draftHeading": "Tu borrador",
-      "draftType": "Tipo",
-      "draftTheme": "Tema",
-      "draftCurrency": "Moneda",
-      "draftVenue": "Espacio sugerido",
+      "intro": "Empieza con el tipo de evento y un título. El resto del formulario se abre después y se guarda sobre la marcha.",
+      "draftMissing": "No se encontró ese borrador. Aún puedes crear un evento nuevo aquí.",
+      "themeHeading": "Tema",
       "venueHeading": "Espacio",
+      "upgrade": "Tu plan todavía no incluye {kind}.",
+      "noKinds": "Crear eventos no está disponible en tu cuenta.",
       "backToFeed": "Volver al feed",
+      "formLabel": "Crear un evento",
+      "typeLabel": "Tipo",
       "type": {
+        "standard": "Evento",
         "meetup": "Meetup Event",
-        "date": "Date Event"
+        "date": "Date Event",
+        "network": "Evento de red",
+        "fundraising": "Recaudación de fondos",
+        "template": "Evento de plantilla",
+        "community": "Evento comunitario",
+        "elite_only": "Evento solo Elite"
+      },
+      "typeHint": {
+        "meetup": "Un grupo de personas que comparte el coste.",
+        "date": "Dos personas. Elige quién paga, o juégatelo."
+      },
+      "titleLabel": "Título",
+      "create": "Continuar"
+    },
+    "edit": {
+      "heading": "Editar evento",
+      "backToEvent": "Volver a la página del evento",
+      "negotiating": "Las invitaciones ya se enviaron, así que el espacio, el Tema, los participantes y el reparto están fijados.",
+      "sectionsLabel": "Secciones del formulario",
+      "sections": {
+        "details": "Detalles",
+        "venue": "Espacio",
+        "theme": "Tema",
+        "participants": "Participantes",
+        "cost-share": "Reparto del coste",
+        "send": "Enviar invitaciones"
+      },
+      "unnamed": "Un amigo",
+      "notEditable": "Este evento ya no se puede editar."
+    },
+    "details": {
+      "formLabel": "Detalles del evento",
+      "titleLabel": "Título",
+      "descriptionLabel": "Descripción",
+      "descriptionHint": "Se permite formato básico: párrafos, negrita, cursiva, listas y enlaces.",
+      "preview": "Vista previa",
+      "dateLabel": "Fecha",
+      "timeLabel": "Hora de inicio",
+      "durationLabel": "Duración (minutos)",
+      "timezoneLabel": "Zona horaria",
+      "topicsLabel": "Temas",
+      "topicsHint": "Elige hasta {max}.",
+      "noTopics": "Todavía no hay temas disponibles.",
+      "hostsLabel": "Anfitriones",
+      "hostsHint": "Los anfitriones ayudan a organizar el día. Elige entre tus amigos.",
+      "noFriends": "Añade amigos para nombrarlos anfitriones.",
+      "speakersLabel": "Ponentes",
+      "speakerName": "Ponente {n}",
+      "speakerRemove": "Quitar al ponente {name}",
+      "remove": "Quitar",
+      "speakerAdd": "Añadir ponente",
+      "formatLabel": "Formato",
+      "format": {
+        "in_person": "Presencial",
+        "online": "En línea",
+        "hybrid": "Híbrido"
+      },
+      "onlineUrl": "Enlace de la reunión",
+      "onlinePassword": "Contraseña de la reunión",
+      "onlineInstructions": "Cómo unirse",
+      "onlineLinkHidden": "Ocultar el enlace hasta que confirmen asistencia",
+      "addressLabel": "Dirección",
+      "directionsLabel": "Cómo encontrarnos",
+      "saved": "Detalles guardados.",
+      "save": "Guardar detalles",
+      "coverLabel": "Foto de portada",
+      "coverNone": "Todavía no hay foto de portada.",
+      "coverSet": "Hay una foto de portada. Sube otra para sustituirla.",
+      "uploading": "Subiendo…",
+      "uploadFailed": "No se pudo subir esa foto.",
+      "ai": {
+        "prompt": "Describe el evento en una frase",
+        "button": "Escribir una descripción por mí"
+      },
+      "recurrence": {
+        "heading": "Repetir",
+        "frequency": "Se repite",
+        "none": "No se repite",
+        "daily": "Cada día",
+        "weekly": "Cada semana",
+        "monthly": "Cada mes",
+        "interval": "Cada",
+        "count": "Repeticiones",
+        "saved": "Regla de repetición guardada.",
+        "save": "Guardar regla de repetición"
+      }
+    },
+    "venue": {
+      "description": "Elige un espacio registrado. Recibe una solicitud de reserva y confirma la disponibilidad.",
+      "none": "Todavía no hay espacio elegido.",
+      "current": "Espacio",
+      "clear": "Quitar espacio",
+      "setDateForAvailability": "Pon primero fecha y hora para ver si los espacios pueden estar libres.",
+      "searchLabel": "Buscar espacios",
+      "search": "Buscar",
+      "searchFailed": "No se pudieron buscar espacios ahora.",
+      "noResults": "Ningún espacio coincide.",
+      "results": "Espacios",
+      "capacity": "Aforo {n}",
+      "availability": {
+        "available": "Probablemente disponible",
+        "unstated": "Disponibilidad no indicada",
+        "past": "Esa hora ya pasó",
+        "too_far_ahead": "Demasiado lejos",
+        "insufficient_notice": "Con muy poca antelación",
+        "blackout": "Cerrado entonces",
+        "outside_availability": "Fuera de su horario",
+        "over_capacity": "No hay espacio suficiente"
+      },
+      "remaining": "Quedan {n} plazas",
+      "pick": "Elegir {name} como espacio",
+      "choose": "Elegir"
+    },
+    "theme": {
+      "description": "Los productos de los que trata este evento. Hasta {max}.",
+      "noPrice": "Sin precio",
+      "empty": "Todavía no hay productos en el Tema.",
+      "current": "Productos del Tema",
+      "remove": "Quitar {name} del Tema",
+      "removeShort": "Quitar",
+      "cap": "El Tema admite como máximo {max} productos.",
+      "searchLabel": "Buscar productos",
+      "search": "Buscar",
+      "noResults": "Ningún producto coincide.",
+      "results": "Productos",
+      "added": "En el Tema",
+      "add": "Añadir {name} al Tema"
+    },
+    "participants": {
+      "dateCap": "Un Date Event son dos personas: tú y una persona invitada.",
+      "cap": "Hasta {max} participantes. No se envía nada hasta que envíes las invitaciones.",
+      "empty": "Todavía no hay nadie en la lista.",
+      "listLabel": "Participantes",
+      "status": {
+        "Invited": "Invitado",
+        "Accepted": "Aceptado",
+        "Rejected": "Rechazado",
+        "CounterProposed": "Contrapropuesta"
+      },
+      "remove": "Quitar a {name}",
+      "removeShort": "Quitar",
+      "addLabel": "Añadir participante",
+      "nameLabel": "Nombre",
+      "emailLabel": "Correo electrónico",
+      "phoneLabel": "Teléfono",
+      "add": "Añadir participante"
+    },
+    "costShare": {
+      "formLabel": "Reparto del coste",
+      "schemeLabel": "¿Cómo se reparte el coste?",
+      "schemeNone": "Elige un esquema",
+      "noSchemes": "No hay esquemas de reparto disponibles para este evento.",
+      "rpsNotice": "Reto de Piedra, Papel o Tijera: jugáis los dos, quien gana no paga y quien pierde paga.",
+      "estimate": "Coste estimado",
+      "estimateIncomplete": "Algunos precios no se pudieron incluir, así que la estimación puede quedarse corta.",
+      "overrideLabel": "Tu estimación ({currency})",
+      "overrideHint": "Déjalo vacío para usar la estimación.",
+      "caption": "Cómo se reparte el coste entre todas las personas del evento",
+      "party": "Persona",
+      "share": "Parte",
+      "owes": "Debe",
+      "role": {
+        "organizer": "Organizador",
+        "participant": "Participante"
+      },
+      "status": {
+        "Invited": "Invitado",
+        "Accepted": "Aceptado",
+        "Rejected": "Rechazado",
+        "CounterProposed": "Contrapropuesta"
+      },
+      "shareOf": "Parte de {name} en porcentaje",
+      "total": "Total",
+      "saveToSee": "Guarda para ver cómo reparte el coste este esquema.",
+      "saved": "Reparto guardado.",
+      "save": "Guardar reparto",
+      "description": {
+        "meetup": "El organizador lo paga todo, a partes iguales, o un porcentaje propio para cada persona.",
+        "date": "Jugáoslo a Piedra, Papel o Tijera, págalo tú, a medias, o fija tu propio reparto."
+      }
+    },
+    "send": {
+      "heading": "Enviar invitaciones",
+      "ready": "Todo listo. Cada participante recibe un correo y un SMS con los detalles.",
+      "notReady": "Antes de enviar:",
+      "missing": {
+        "title": "Ponle un título al evento.",
+        "startsAt": "Pon fecha y hora de inicio.",
+        "duration": "Indica cuánto dura.",
+        "timezone": "Elige una zona horaria.",
+        "participants": "Añade a alguien a quien invitar.",
+        "dateInvitee": "Un Date Event invita exactamente a una persona.",
+        "scheme": "Elige cómo se reparte el coste.",
+        "costShare": "Corrige los errores del reparto."
+      },
+      "send": "Enviar invitaciones"
+    },
+    "organizer": {
+      "copy": "Copiar evento",
+      "deleteConfirm": "¿Eliminar este borrador?",
+      "deleteYes": "Eliminar",
+      "keep": "Conservarlo",
+      "delete": "Eliminar borrador",
+      "cancel": "Cancelar evento",
+      "cancelReason": "¿Por qué se cancela?",
+      "cancelYes": "Cancelar evento"
+    },
+    "page": {
+      "notFound": "Evento no encontrado",
+      "untitled": "Evento sin título",
+      "status": {
+        "draft": "Borrador",
+        "published": "Publicado",
+        "cancelled": "Cancelado",
+        "archived": "Archivado"
+      },
+      "noDate": "Fecha por decidir",
+      "cancelled": "Este evento se canceló: {reason}",
+      "edit": "Editar evento",
+      "calendar": {
+        "ics": "Añadir al calendario (.ics)",
+        "google": "Añadir a Google Calendar"
+      },
+      "signIn": "Inicia sesión para guardar este evento, confirmar asistencia y participar en la conversación.",
+      "organizerTools": "Herramientas del organizador",
+      "about": "Acerca de",
+      "online": {
+        "heading": "Unirse en línea",
+        "hidden": "El enlace de la reunión aparece cuando confirmes asistencia.",
+        "join": "Unirse a la reunión",
+        "password": "Contraseña: {password}"
+      },
+      "hostsAndTopics": "Anfitriones y temas",
+      "hostRole": {
+        "host": "Anfitrión",
+        "speaker": "Ponente"
+      },
+      "theme": "Tema",
+      "venue": "Espacio",
+      "directions": "Cómo encontrarnos: {directions}",
+      "booking": "Reserva del espacio: {status}",
+      "bookingStatus": {
+        "requested": "solicitada",
+        "accepted": "aceptada",
+        "declined": "rechazada",
+        "proposed_time": "propuso otra hora",
+        "cancelled": "cancelada"
+      },
+      "participants": "Participantes",
+      "noScheme": "Todavía no se ha elegido el reparto del coste.",
+      "rsvp": {
+        "heading": "Asistencia",
+        "placesLeft": "{n, plural, one {Queda # plaza} other {Quedan # plazas}}",
+        "signIn": "Inicia sesión para confirmar asistencia.",
+        "youAre": "Tu respuesta: {status}",
+        "status": {
+          "going": "voy",
+          "maybe": "quizá",
+          "not_going": "no voy",
+          "removed": "retirado"
+        },
+        "guests": "Invitados (hasta {max})",
+        "going": "Voy",
+        "maybe": "Quizá",
+        "notGoing": "No voy"
+      },
+      "photos": {
+        "heading": "Fotos",
+        "count": "{n, plural, =0 {Todavía no hay fotos} one {# foto} other {# fotos}}",
+        "upload": "Añadir una foto",
+        "uploaded": "Subida. Aparecerá cuando se haya revisado.",
+        "failed": "No se pudo subir esa foto."
+      },
+      "reviews": {
+        "heading": "Reseñas",
+        "reason": {
+          "disabled": "Las reseñas de eventos todavía no están disponibles.",
+          "signed_out": "Inicia sesión para reseñar este evento.",
+          "not_started": "Podrás reseñar este evento cuando haya empezado.",
+          "not_attended": "Solo quienes asistieron pueden reseñar este evento.",
+          "owner": "Organizas este evento, así que no puedes reseñarlo.",
+          "not_published": "Un borrador no tiene nada que reseñar."
+        }
+      },
+      "comments": {
+        "heading": "Comentarios ({n})",
+        "empty": "Todavía no hay comentarios.",
+        "someone": "Un miembro",
+        "removed": "Este comentario se eliminó.",
+        "reply": "Responder",
+        "composer": "Añadir un comentario",
+        "replyLabel": "Tu respuesta",
+        "post": "Publicar comentario"
+      },
+      "save": "Guardar",
+      "saved": "Guardado",
+      "chat": "Chat del evento"
+    },
+    "mine": {
+      "heading": "Mis eventos",
+      "calendar": "Calendario",
+      "create": "Crear evento",
+      "listsLabel": "Listas",
+      "lists": {
+        "attending": "Asistiré",
+        "hosting": "Organizo",
+        "saved": "Guardados",
+        "past": "Pasados"
+      },
+      "pending": "Esta lista todavía no está disponible.",
+      "empty": {
+        "attending": "Todavía no vas a ningún evento.",
+        "hosting": "Todavía no organizas nada.",
+        "saved": "No has guardado ningún evento.",
+        "past": "No hay eventos pasados."
+      },
+      "untitled": "Evento sin título",
+      "noDate": "Fecha por decidir",
+      "pagination": "Páginas",
+      "previous": "Anterior",
+      "next": "Siguiente"
+    },
+    "calendar": {
+      "heading": "Calendario",
+      "myEvents": "Mis eventos",
+      "monthNav": "Meses",
+      "previous": "Mes anterior",
+      "next": "Mes siguiente",
+      "caption": "Tus eventos en {month}",
+      "untitled": "Evento sin título",
+      "google": {
+        "outcome": {
+          "connected": "Google Calendar está conectado.",
+          "failed": "No se pudo conectar Google Calendar."
+        },
+        "heading": "Google Calendar",
+        "description": "Mantén automáticamente en tu Google Calendar los eventos a los que vas.",
+        "unavailable": "Google Calendar todavía no está disponible.",
+        "error": "Hay que volver a conectar Google Calendar.",
+        "connected": "Conectado.",
+        "connect": "Conectar Google Calendar"
+      },
+      "feed": {
+        "heading": "Suscripción de calendario",
+        "description": "Un enlace privado al que cualquier aplicación de calendario puede suscribirse.",
+        "active": "Tienes un enlace de suscripción. Crea uno nuevo para que el anterior deje de funcionar.",
+        "inactive": "No tienes enlace de suscripción.",
+        "url": "Tu enlace de suscripción",
+        "urlHint": "Cópialo ahora: solo se muestra una vez.",
+        "rotate": "Crear un enlace nuevo",
+        "issue": "Crear un enlace",
+        "revoke": "Desactivar"
       }
     }
   },

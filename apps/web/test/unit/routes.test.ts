@@ -37,6 +37,20 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/events/new')).toBe(false);
   });
 
+  it('lets a visitor open an event page, and nothing else under /events (P52)', () => {
+    expect(isPublicPath('/events/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11')).toBe(true);
+    for (const path of [
+      '/events',
+      '/events/new',
+      '/events/calendar',
+      '/events/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11/edit',
+      '/events/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11x',
+      '/events/not-an-id',
+    ]) {
+      expect(isPublicPath(path), path).toBe(false);
+    }
+  });
+
   it('matches on whole segments, so `/logging` is not under `/log`', () => {
     // A prefix match that ignored segment boundaries is how a route becomes
     // unexpectedly public.

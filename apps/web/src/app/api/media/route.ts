@@ -38,14 +38,17 @@ import { accessToken } from '@/lib/server/session';
 /**
  * The owner types a consumer surface uploads against.
  *
- * `review` is `REV-1`'s photos, `business` is `BIZ-2`'s claim evidence, and
- * `profile` is P30's avatar. Anything else — a product photo, a group cover —
- * belongs to `apps/business` or `apps/admin` and has no form here.
+ * `review` is `REV-1`'s photos, `business` is `BIZ-2`'s claim evidence,
+ * `profile` is P30's avatar, and `event` is P52's cover photo and album
+ * (`EVT-3`, `EVT-9`) — consumers organize and attend events here. Anything
+ * else — a product photo, a group cover — belongs to `apps/business` or
+ * `apps/admin` and has no form here.
  */
 const ALLOWED_OWNER_TYPES: ReadonlySet<MediaOwnerType> = new Set<MediaOwnerType>([
   'review',
   'business',
   'profile',
+  'event',
 ]);
 
 /** An upload is slower than a read and a timeout mid-transfer loses the file. */
