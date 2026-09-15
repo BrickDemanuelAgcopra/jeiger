@@ -198,7 +198,7 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 | Estimated cost source (venue/product prices → total → apportionment table) | Auto-computed, editable | View | Pricing rules | N |
 | On Submit: email + SMS to each participant with event details (and product pictures for Date Events) | Trigger | Receive | Email/SMS templates, provider config, throttle | N |
 | Invitation is a **form**: Approve / Reject / **Counter-propose** (new %, date, venue) | — | Fill in via secure link or in-app | Form builder, link expiry, signing | N |
-| Organizer notified of each response; Approve / Reject counter-proposal; renegotiation loop | Respond | Notified | Max rounds, auto-expiry, notification templates | N |
+| Organizer notified of each response; Approve / Reject counter-proposal; renegotiation loop | Respond (response console: status, rounds vs max, expiry countdown, re-send a link) | Notified | Max rounds, auto-expiry, notification templates | N |
 | Event state machine: Draft → Sent → Partially accepted → Confirmed / Cancelled / Expired | View status | View status | State config, timeouts | N |
 | Settlement: charge agreed shares (Stripe / app-store), payouts to venue business | Pay | Pay | Fee engine, split payments, refunds, disputes | N M |
 | Admin visualization | — | — | Events by type, acceptance rate, counter-proposal rate, revenue, RPS outcomes | N |

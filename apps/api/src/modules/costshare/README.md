@@ -1,7 +1,7 @@
 # `costshare` module
 
-**PRD areas:** `CS-1`, `CS-2`, `CS-3`, `CS-4`, `CS-5`, `CS-6`, `CS-7`, `EVT-7`, `NOT-2` · **Built by:** P45 · TASK-045, P46 · TASK-046, P47 · TASK-047 ·
-**Source of truth:** PDD §4, §5.2, §8.1–8.4, §12, §15, §17, §21 · **Decision records:** ADR-053, ADR-054, ADR-055
+**PRD areas:** `CS-1`, `CS-2`, `CS-3`, `CS-4`, `CS-5`, `CS-6`, `CS-7`, `EVT-7`, `NOT-2` · **Built by:** P45 · TASK-045, P46 · TASK-046, P47 · TASK-047, P53 · TASK-053 ·
+**Source of truth:** PDD §4, §5.2, §8.1–8.4, §12, §15, §17, §21 · **Decision records:** ADR-053, ADR-054, ADR-055, ADR-061
 
 Schemes, the apportionment engine, the estimated cost, the event and participant negotiation
 machines, (P46) the invitations: single-use links, the public and in-app forms, and the
@@ -11,34 +11,35 @@ builds on it.
 
 ## Layout
 
-| Folder / file                                  | What it owns                                                                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `engine/apportion.ts`                          | PDD §8.3, pure: `apportion`, `equalSplit`, `allocateMinor`. Steps are an argument                                              |
-| `engine/event-state-machine.ts`                | `nextEventState`, `triggerForAnswers` over `EVENT_STATE_TRIGGER_RULES`                                                         |
-| `engine/participant-state-machine.ts`          | `nextParticipantState` over `PARTICIPANT_TRIGGER_RULES`, with the round bound                                                  |
-| `schemes/scheme-catalog.service.ts`            | Which schemes are offered (enabled → region → `can(feature_key)`), and the admin edit                                          |
-| `schemes/scheme-defaults.ts`                   | Seeds `cost_share_schemes` from `COST_SHARE_SCHEME_DEFAULTS`, `DO NOTHING`                                                     |
-| `estimate/estimate.service.ts`                 | The listings' prices → `CostEstimate` (`computeEstimate` is pure)                                                              |
-| `negotiation/negotiation.service.ts`           | Terms, send, answers, organizer cancel, expiry — each one transaction under the event's row lock                               |
-| `negotiation/invite-expiry.processor.ts`       | The `costshare` queue's worker (`api-worker` only)                                                                             |
-| `negotiation/cost-share-cancel.listener.ts`    | `event.cancelled` → `organizer_cancel`                                                                                         |
-| `cost-share.controller.ts`                     | `GET/PUT /events/:eventId/cost-share`, `GET …/cost-share/schemes`, `POST /events/:eventId/participants/send` (Idempotency-Key) |
-| `invitations/invitation-token.ts`              | Mint (256-bit, base64url), SHA-256 hash, `buildInviteUrl` — pure                                                               |
-| `invitations/invitation-dispatcher.service.ts` | `new.event_invitation` per participant after send commits; failures logged                                                     |
-| `invitations/invitation-content.service.ts`    | Event facts, venue, organizer name, Date Event products with public image URLs, money formatting                               |
-| `invitations/invitation.service.ts`            | The form by link (token) and in-app (session); counter-proposal field checks                                                   |
-| `invitations/invitations.controller.ts`        | `GET /i/:eventId?t=`, `POST /i/:eventId/respond` — `@Public()`, invitation throttle                                            |
-| `invitations/my-invitation.controller.ts`      | `GET /events/:eventId/invitation`, `POST …/invitation/respond`                                                                 |
-| `invitations/invitation-responded.listener.ts` | `event.participant.responded` → `new.event_decision` / `new.event_counter_proposal` to the organizer                           |
-| `admin-cost-share-schemes.controller.ts`       | `GET /admin/cost-share/schemes`, `PATCH …/:schemeId`                                                                           |
-| `engine/reapportion.ts`                        | P47, pure: an approved percentage re-apportions the rest in proportion (`reapportionForCounter`)                               |
-| `negotiation/proposal-decision.service.ts`     | P47: approve/reject a round under the event lock; `expireRound` for the `round-expiry` job                                     |
-| `invitations/proposal-notifier.service.ts`     | P47: `new.event_decision` for each step of the loop; never throws                                                              |
-| `responses/event-responses.service.ts`         | P47: the organizer response console read model                                                                                 |
-| `proposals.controller.ts`                      | `POST /events/:eventId/proposals/:roundId/approve\|reject` (Idempotency-Key), `GET /events/:eventId/responses`                 |
-| `costshare-data-rights.contributor.ts`         | P47: forgets `proposal_rounds.decided_by`, keeps the decision; exports decisions                                               |
-| `cost-share.store.ts`, `entities/`, `dto/`     | The four tables (P46 adds `proposal_rounds`) and the wire shapes                                                               |
-| `cost-share.events.ts`                         | `event.sent`, `event.participant.responded`, `event.confirmed`                                                                 |
+| Folder / file                                  | What it owns                                                                                                                                                      |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine/apportion.ts`                          | PDD §8.3, pure: `apportion`, `equalSplit`, `allocateMinor`. Steps are an argument                                                                                 |
+| `engine/event-state-machine.ts`                | `nextEventState`, `triggerForAnswers` over `EVENT_STATE_TRIGGER_RULES`                                                                                            |
+| `engine/participant-state-machine.ts`          | `nextParticipantState` over `PARTICIPANT_TRIGGER_RULES`, with the round bound                                                                                     |
+| `schemes/scheme-catalog.service.ts`            | Which schemes are offered (enabled → region → `can(feature_key)`), and the admin edit                                                                             |
+| `schemes/scheme-defaults.ts`                   | Seeds `cost_share_schemes` from `COST_SHARE_SCHEME_DEFAULTS`, `DO NOTHING`                                                                                        |
+| `estimate/estimate.service.ts`                 | The listings' prices → `CostEstimate` (`computeEstimate` is pure)                                                                                                 |
+| `negotiation/negotiation.service.ts`           | Terms, send, answers, organizer cancel, expiry — each one transaction under the event's row lock                                                                  |
+| `negotiation/invite-expiry.processor.ts`       | The `costshare` queue's worker (`api-worker` only)                                                                                                                |
+| `negotiation/cost-share-cancel.listener.ts`    | `event.cancelled` → `organizer_cancel`                                                                                                                            |
+| `cost-share.controller.ts`                     | `GET/PUT /events/:eventId/cost-share`, `GET …/cost-share/schemes`, `POST /events/:eventId/participants/send` (Idempotency-Key)                                    |
+| `invitations/invitation-token.ts`              | Mint (256-bit, base64url), SHA-256 hash, `buildInviteUrl` — pure                                                                                                  |
+| `invitations/invitation-dispatcher.service.ts` | `new.event_invitation` per participant after send commits; failures logged                                                                                        |
+| `invitations/invitation-content.service.ts`    | Event facts, venue, organizer name, Date Event products with public image URLs, money formatting                                                                  |
+| `invitations/invitation.service.ts`            | The form by link (token) and in-app (session); counter-proposal field checks                                                                                      |
+| `invitations/invitations.controller.ts`        | `GET /i/:eventId?t=`, `POST /i/:eventId/respond` — `@Public()`, invitation throttle                                                                               |
+| `invitations/my-invitation.controller.ts`      | `GET /events/:eventId/invitation`, `POST …/invitation/respond`                                                                                                    |
+| `invitations/invitation-responded.listener.ts` | `event.participant.responded` → `new.event_decision` / `new.event_counter_proposal` to the organizer                                                              |
+| `admin-cost-share-schemes.controller.ts`       | `GET /admin/cost-share/schemes`, `PATCH …/:schemeId`                                                                                                              |
+| `engine/reapportion.ts`                        | P47, pure: an approved percentage re-apportions the rest in proportion (`reapportionForCounter`)                                                                  |
+| `negotiation/proposal-decision.service.ts`     | P47: approve/reject a round under the event lock; `expireRound` for the `round-expiry` job                                                                        |
+| `invitations/proposal-notifier.service.ts`     | P47: `new.event_decision` for each step of the loop; never throws                                                                                                 |
+| `responses/event-responses.service.ts`         | P47: the organizer response console read model                                                                                                                    |
+| `proposals.controller.ts`                      | `POST /events/:eventId/proposals/:roundId/approve\|reject`, (P53) `POST …/participants/:participantId/resend` (Idempotency-Key), `GET /events/:eventId/responses` |
+| `invitations/invitation-resend.service.ts`     | P53: re-send one participant's link — a new token replaces the hash; window unchanged (q312)                                                                      |
+| `costshare-data-rights.contributor.ts`         | P47: forgets `proposal_rounds.decided_by`, keeps the decision; exports decisions                                                                                  |
+| `cost-share.store.ts`, `entities/`, `dto/`     | The four tables (P46 adds `proposal_rounds`) and the wire shapes                                                                                                  |
+| `cost-share.events.ts`                         | `event.sent`, `event.participant.responded`, `event.confirmed`                                                                                                    |
 
 ## Rules this module holds
 
@@ -101,6 +102,6 @@ is in `api-worker.module.ts`.
 
 ## Left to later prompts
 
-`rps_resolved` is fired by P58; settlement is P77; the web form at `/i/:eventId` and the
-organizer console UI are P53 (the event form and page are P52's); an organizer-initiated resend is still open (q242). Open questions:
-PRD §12 q234–257.
+`rps_resolved` is fired by P58; settlement is P77. The web form at `/i/:eventId`, the in-app form and the
+organizer console are P53's (ADR-061), which added the organizer's re-send (q312). Open questions:
+PRD §12 q234–257, q312–316.

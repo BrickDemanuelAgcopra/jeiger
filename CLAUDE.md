@@ -329,6 +329,16 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   with `redirect()` itself** — a client effect waiting for the answer is unmounted by the re-render the answer causes.
   Key a form on what makes it a different form (its parties), not on a value its own save changes. Playwright targets
   `.filter({ visible: true })`: Next keeps the previous route mounted and hidden after a redirect.
+- **Pages opened by a mailed single-use link (`apps/web` invitations, TASK-053).** The link is the identity: the page
+  reads the token route **without the session** (a signed-in visitor following a forwarded link is not the
+  recipient), and a session that _is_ the recipient is redirected to the in-app page first, leaving the link unspent.
+  Reading never spends; the answer does. The token goes back **in the form body** (CSRF + same-origin, no session
+  required), and success `redirect()`s to a page that **reads nothing and carries no token**, with its query values
+  checked against closed lists. The page is `noindex` + `referrer: no-referrer`, and each refusal (not found, spent,
+  expired) is a sentence rather than `notFound()`. One form component serves link and app (`mode` picks the action and
+  the hidden binding) and draws its actions and fields from the server's form description. A countdown first paints
+  from a server-supplied `now` (identical hydration) and is not a live region. The e2e stands in for the mailbox by
+  planting a token of the minted shape on the row (`plantInvitationLink`).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
