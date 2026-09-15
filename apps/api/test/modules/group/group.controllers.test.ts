@@ -41,7 +41,10 @@ import { GroupViewerService } from '../../../src/modules/group/group-viewer.serv
 import { translateGroupError } from '../../../src/modules/group/group-errors.js';
 import { GroupRejectedError } from '../../../src/modules/group/listing/group.service.js';
 import { MembershipRejectedError } from '../../../src/modules/group/membership/group-membership.service.js';
-import { GrantOrganizerRoleDto } from '../../../src/modules/group/dto/group-member.dto.js';
+import {
+  GrantOrganizerRoleDto,
+  MemberListQueryDto,
+} from '../../../src/modules/group/dto/group-member.dto.js';
 import { CreateGroupDto, SetGroupPrivacyDto } from '../../../src/modules/group/dto/group.dto.js';
 import {
   FakeGroupStore,
@@ -486,5 +489,20 @@ describe('the DTOs', () => {
       socialLinks: [{ label: 'Site', url: 'example.test' }],
     });
     expect(await validate(dto)).not.toEqual([]);
+  });
+});
+
+describe('the member directory query (P51)', () => {
+  it('accepts one status as a plain query value, the way a page sends it', async () => {
+    // `?status=pending` reaches the DTO as a string; it was a 400 before P51.
+    const single = plainToInstance(MemberListQueryDto, { status: 'pending' });
+    expect(await validate(single)).toHaveLength(0);
+    expect(single.status).toEqual(['pending']);
+
+    const several = plainToInstance(MemberListQueryDto, { status: ['removed', 'banned'] });
+    expect(await validate(several)).toHaveLength(0);
+
+    const wrong = plainToInstance(MemberListQueryDto, { status: 'invited' });
+    expect(await validate(wrong)).not.toHaveLength(0);
   });
 });

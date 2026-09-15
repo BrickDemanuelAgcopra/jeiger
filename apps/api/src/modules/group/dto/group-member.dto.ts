@@ -16,7 +16,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -134,6 +134,9 @@ export class SetMemberTitleDto {
 export class MemberListQueryDto {
   @ApiPropertyOptional({ enum: GROUP_MEMBER_STATUSES, isArray: true })
   @IsOptional()
+  // `?status=pending` arrives as a string and `?status=a&status=b` as an array;
+  // without this the single-status query every directory page sends is a 400 (P51).
+  @Transform(({ value }) => (typeof value === 'string' ? [value] : value))
   @IsArray()
   @IsIn(GROUP_MEMBER_STATUSES, { each: true })
   status?: GroupMemberStatus[];
