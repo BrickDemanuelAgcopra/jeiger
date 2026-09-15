@@ -121,6 +121,10 @@ describe('placeholder and transactional flags', () => {
       'reviews_content.new_review',
       'reviews_content.reply',
       'reviews_content.collection_invite',
+      // P50's comment, like and discussion notices fire from `modules/event` and `modules/group`.
+      'reviews_content.comment',
+      'reviews_content.like',
+      'reviews_content.discussion',
       'business.submission_verify',
       // P44's venue request and theme notice fire from `modules/restaurant`.
       'business.venue_request',

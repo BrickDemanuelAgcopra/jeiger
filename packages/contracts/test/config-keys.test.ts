@@ -49,6 +49,10 @@ describe('CONFIG_KEYS', () => {
       'discover.refresh_time',
       'snooze.durations',
       'dating.weights',
+      // P50. Feature map §11 and §19 list comment and chat "retention" and
+      // state no period — the `messaging.retention_days` argument (PRD §12 q288).
+      'event.chat_retention_days',
+      'event.comment_retention_days',
     ]) {
       expect(configKey(key), `${key} is missing from the catalogue`).toBeDefined();
     }
@@ -203,6 +207,10 @@ describe('CONFIG_KEYS', () => {
       'billing.connect_currencies',
       'dating.daily_like_quota',
       'dating.weights',
+      // P50. Feature map §11 and §19 list comment and chat "retention" and
+      // state no period — the `messaging.retention_days` argument (PRD §12 q288).
+      'event.chat_retention_days',
+      'event.comment_retention_days',
       'match.extend_limit',
       // P24. Feature map §19 and §24 both list "retention" as an administrator
       // control and neither states a period; a default here would start

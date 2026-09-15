@@ -68,3 +68,6 @@ export * from './commerce.js';
 export * from './pii.js';
 export * from './ai.js';
 export * from './staging-accounts.js';
+export * from './event-comments.js';
+export * from './group-discussions.js';
+export * from './organizer-reputation.js';

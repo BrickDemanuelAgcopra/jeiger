@@ -44,6 +44,7 @@ import { GROUP_COPY } from './group-copy.js';
 import { INVITATION_COPY } from './invitation-copy.js';
 import { RSVP_COPY } from './rsvp-copy.js';
 import { SAVED_EVENT_COPY } from './saved-event-copy.js';
+import { COMMUNITY_COPY } from './community-copy.js';
 import { VENUE_COPY } from './venue-copy.js';
 
 /**
@@ -71,6 +72,8 @@ const SEEDED_COPY = {
   ...RSVP_COPY,
   // P49 · the saved-event update.
   ...SAVED_EVENT_COPY,
+  // P50 · the comment, like and discussion notices.
+  ...COMMUNITY_COPY,
 };
 
 /**

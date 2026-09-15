@@ -291,7 +291,11 @@ const reviewsContentTemplates = [
     description: 'Someone commented on your content.',
     source: 'Feature map §32 (Reviews & content: "comment")',
     channels: ['push', 'inbox'],
-    ...pending,
+    // P50 fires it from `modules/event`: a comment to the event's organizer, a reply
+    // to the parent comment's author. `isReply` is `'yes'` or `''`, for the built-in `if`.
+    variables: ['actorName', 'subjectTitle', 'commentUrl', 'isReply'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'reviews_content.like',
@@ -299,7 +303,11 @@ const reviewsContentTemplates = [
     description: 'Someone liked your content.',
     source: 'Feature map §32 (Reviews & content: "like")',
     channels: ['push', 'inbox'],
-    ...pending,
+    // P50 fires it for a like on an event comment, a group discussion or a reply, once
+    // per liker per post (the idempotency key), to the post's author.
+    variables: ['actorName', 'subjectTitle', 'contentUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'reviews_content.new_photo',
@@ -315,7 +323,11 @@ const reviewsContentTemplates = [
     description: 'A new post or reply in a group discussion you follow.',
     source: 'Feature map §32 (Reviews & content: "discussion")',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    // P50 fires it from `modules/group` to a discussion's followers, the actor excepted,
+    // when somebody replies.
+    variables: ['actorName', 'groupName', 'discussionTitle', 'discussionUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'reviews_content.qa_answer',

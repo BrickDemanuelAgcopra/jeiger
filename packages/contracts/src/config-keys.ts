@@ -57,6 +57,13 @@ import {
   GroupSlugRulesSchema,
 } from './group.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
+import { COMMENT_DEPTH_CEILING, COMMUNITY_BODY_CEILING, COMMUNITY_TITLE_CEILING } from './event-comments.js';
+import { DiscussionSortSchema } from './group-discussions.js';
+import {
+  FeaturedOrganizerCriteriaSchema,
+  ReputationScoringSchema,
+  SuperOrganizerCriteriaSchema,
+} from './organizer-reputation.js';
 import { CaseRoutingRulesSchema } from './trust.js';
 import { AiCapabilitySchema, AiModelPricingSchema, AiProviderNameSchema } from './ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
@@ -4061,6 +4068,229 @@ const groupKeys = [
 
 /*
  * ---------------------------------------------------------------------------
+ * P50 · `EVT-9`, `SOC-4`, `GRP-4` — event comments and chat, group
+ * discussions, group statistics and organizer reputation (feature map §10,
+ * §11, §19)
+ *
+ * The Super Admin columns ask for "Enable, threading, reactions, retention",
+ * "Content moderation, chat retention", "Enable, sorting, moderation queue,
+ * notifications" and "Scoring algorithm, thresholds, badge criteria,
+ * revocation". No document gives a number, so every default below is an
+ * ADR-058 working value (PRD §12 q297) — except the two retention periods,
+ * which have **no default** for the reason `messaging.retention_days` has none:
+ * a number here would start deleting people's words on a date this repository
+ * invented.
+ * ---------------------------------------------------------------------------
+ */
+
+/** A cron pattern, as `privacy.erasure_sweep_cron` validates one. */
+const CronPatternSchema = z
+  .string()
+  .min(9)
+  .max(100)
+  .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern');
+
+const communityKeys = [
+  define({
+    key: 'event.comments_enabled',
+    schema: z.boolean(),
+    // On: §19 lists comments as an ordinary part of an event page. A posture
+    // key like `group.approval_required`, one write to turn off.
+    default: true,
+    scope: 'brand',
+    source: 'Feature map §19 ("Event comments … Super Admin: Enable") — ADR-058 working default',
+    description: 'Whether events accept new comments. Existing comments stay readable when off.',
+  }),
+  define({
+    key: 'event.comment_max_length',
+    schema: z.int().min(50).max(COMMUNITY_BODY_CEILING),
+    // Two thousand: a paragraph or two. A comment that needs more is a discussion.
+    default: 2_000,
+    scope: 'brand',
+    source: 'Feature map §19 ("Event comments") — ADR-058 working default',
+    description: 'Longest comment or reply on an event.',
+  }),
+  define({
+    key: 'event.comment_thread_max_depth',
+    schema: z.int().min(0).max(COMMENT_DEPTH_CEILING),
+    // Two: a reply, and a reply to that. Deeper threads stop fitting a phone.
+    default: 2,
+    scope: 'brand',
+    source: 'Feature map §19 ("replies"; Super Admin "threading") — ADR-058 working default',
+    description: 'How deep replies to event comments may nest. 0 allows no replies.',
+  }),
+  define({
+    key: 'event.comment_rate_per_hour',
+    schema: z.int().min(1).max(10_000),
+    // Thirty an hour: a lively conversation, not a script.
+    default: 30,
+    scope: 'region',
+    source: 'Feature map §19 ("spam rate limits") — ADR-058 working default',
+    description: 'Most comments and replies one account may post across events in an hour.',
+  }),
+  define({
+    key: 'event.comment_retention_days',
+    // No default: see the block header. Unset keeps comments.
+    schema: z.int().min(1).max(36_500),
+    scope: 'region',
+    source: 'Feature map §19 (Super Admin "retention"); no period is stated anywhere — PRD §12',
+    description:
+      'Days after an event ends before its comments are deleted. Unset means comments are kept.',
+  }),
+  define({
+    key: 'event.chat_enabled',
+    schema: z.boolean(),
+    default: true,
+    scope: 'brand',
+    source: 'Feature map §11 ("Event … chat"), §19 ("event chat") — ADR-058 working default',
+    description: 'Whether attendees may open and join an event’s chat.',
+  }),
+  define({
+    key: 'event.chat_retention_days',
+    // No default: see the block header. Unset keeps the chat.
+    schema: z.int().min(1).max(36_500),
+    scope: 'region',
+    source: 'Feature map §11 (Super Admin "chat retention"); no period is stated anywhere — PRD §12',
+    description:
+      'Days after an event ends before its chat is deleted. Unset means the chat is kept.',
+  }),
+  define({
+    key: 'event.content_retention_cron',
+    schema: CronPatternSchema,
+    // 04:15 UTC, after `messaging.retention_cron`'s 04:00 run.
+    default: '15 4 * * *',
+    scope: 'global',
+    source: 'Feature map §38 ("cron jobs") — ADR-058 working default',
+    description: 'When the sweep that applies event comment and chat retention runs (UTC).',
+  }),
+  define({
+    key: 'event.review_requires_attendance',
+    schema: z.boolean(),
+    // True: a review of an event is an account of having been there, and
+    // `REV-2`'s fake-review detection would otherwise start with an open door.
+    default: true,
+    scope: 'brand',
+    source: 'Feature map §16 ("review … event"; "fake-review detection") — ADR-058 working default',
+    description: 'Whether only people who attended an event may review it.',
+  }),
+  define({
+    key: 'group.discussions_enabled',
+    schema: z.boolean(),
+    default: true,
+    scope: 'brand',
+    source: 'Feature map §10 ("Group discussions … Super Admin: Enable") — ADR-058 working default',
+    description: 'Whether groups accept new discussions and replies. Existing ones stay readable.',
+  }),
+  define({
+    key: 'group.discussion_title_max_length',
+    schema: z.int().min(20).max(COMMUNITY_TITLE_CEILING),
+    default: 200,
+    scope: 'brand',
+    source: 'Feature map §10 ("Group discussions: create") — ADR-058 working default',
+    description: 'Longest title a group discussion may have.',
+  }),
+  define({
+    key: 'group.discussion_body_max_length',
+    schema: z.int().min(100).max(COMMUNITY_BODY_CEILING),
+    // Ten thousand, the length a group description may be: an opening post can
+    // carry a proposal.
+    default: 10_000,
+    scope: 'brand',
+    source: 'Feature map §10 ("Group discussions: create") — ADR-058 working default',
+    description: 'Longest opening post of a group discussion.',
+  }),
+  define({
+    key: 'group.discussion_reply_max_length',
+    schema: z.int().min(50).max(COMMUNITY_BODY_CEILING),
+    default: 5_000,
+    scope: 'brand',
+    source: 'Feature map §10 ("reply") — ADR-058 working default',
+    description: 'Longest reply in a group discussion.',
+  }),
+  define({
+    key: 'group.discussion_default_sort',
+    schema: DiscussionSortSchema,
+    default: 'activity',
+    scope: 'brand',
+    source: 'Feature map §10 (Super Admin "sorting") — ADR-058 working default',
+    description: 'How a group’s discussion board is ordered when the reader does not choose.',
+  }),
+  define({
+    key: 'group.discussion_rate_per_hour',
+    schema: z.int().min(1).max(10_000),
+    default: 30,
+    scope: 'region',
+    source: 'Feature map §10 ("Group discussions"); §19 ("spam rate limits") — ADR-058 working default',
+    description: 'Most discussions and replies one account may post across groups in an hour.',
+  }),
+  define({
+    key: 'group.statistics_cron',
+    schema: CronPatternSchema,
+    default: '0 5 * * *',
+    scope: 'global',
+    source: 'Feature map §10 ("Group statistics"); §38 ("cron jobs") — ADR-058 working default',
+    description: 'When every group’s statistics are recomputed (UTC).',
+  }),
+  define({
+    key: 'group.statistics_max_age_minutes',
+    schema: z.int().min(1).max(10_080),
+    // An hour: an organizer looking at the page after a busy evening sees the
+    // evening, and the page does not recompute on every refresh.
+    default: 60,
+    scope: 'global',
+    source: 'Feature map §10 ("Group statistics") — ADR-058 working default',
+    description: 'How old a group’s statistics may be before reading them asks for a refresh.',
+  }),
+  define({
+    key: 'group.reputation_scoring',
+    schema: ReputationScoringSchema,
+    /*
+     * A year of events. Rating weighs most because it is the one component
+     * other people supplied; activity and reliability next; community least,
+     * because a large group is not a well-run one. Twelve events (monthly) and
+     * a hundred members earn a full component. Five ratings before rating
+     * counts, which is `review.min_reviews_for_display`'s order of magnitude.
+     */
+    default: {
+      windowDays: 365,
+      weights: { rating: 40, activity: 25, reliability: 25, community: 10 },
+      targets: { eventsHeld: 12, activeMembers: 100 },
+      minRatings: 5,
+    },
+    scope: 'global',
+    source: 'Feature map §10 (Super Admin "Scoring algorithm") — ADR-058 working default',
+    description: 'The organizer quality score: window, component weights, targets, ratings needed.',
+  }),
+  define({
+    key: 'group.super_organizer_criteria',
+    schema: SuperOrganizerCriteriaSchema,
+    // Eighty to earn, seventy to lose it: ten points of hysteresis.
+    default: { minScore: 80, revokeBelowScore: 70, minEventsHeld: 6, minReviews: 10 },
+    scope: 'global',
+    source: 'Feature map §10, §16 ("Super Organizer badge"; "thresholds, badge criteria, revocation") — ADR-058 working default',
+    description: 'When the Super Organizer badge is awarded, and when it is taken back.',
+  }),
+  define({
+    key: 'group.featured_organizer_criteria',
+    schema: FeaturedOrganizerCriteriaSchema,
+    default: { minScore: 90, requiresSuperOrganizer: true },
+    scope: 'global',
+    source: 'Feature map §10 ("Featured Organizer") — ADR-058 working default',
+    description: 'When an organizer is featured.',
+  }),
+  define({
+    key: 'group.reputation_cron',
+    schema: CronPatternSchema,
+    // 05:30 UTC, after the statistics run whose member counts it reads.
+    default: '30 5 * * *',
+    scope: 'global',
+    source: 'Feature map §10 ("quality score"); §38 ("cron jobs") — ADR-058 working default',
+    description: 'When every organizer’s reputation is recomputed (UTC).',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
  * P23 · `HOME-7` — the masonry home feed's rules
  *
  * > "Feed rules (featured weight, randomization seed, freshness, geo,
@@ -4278,6 +4508,7 @@ export const CONFIG_KEYS = [
   ...businessKeys,
   ...productKeys,
   ...groupKeys,
+  ...communityKeys,
   ...feedKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 

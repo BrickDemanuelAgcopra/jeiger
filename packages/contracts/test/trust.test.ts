@@ -221,14 +221,16 @@ describe('ENFORCEMENT_ACTIONS', () => {
         'cancel_event',
         'close_group',
         'refund_attendees',
+        // P50: the content removed is a comment's or a discussion's row, never trust's.
+        'remove_content',
         'revoke_badges',
         'suspend_group',
         'suspend_user',
       ].toSorted(),
     );
     for (const action of DELEGATED_ACTIONS) expect(ENFORCEMENT_ACTIONS).toContain(action);
-    // The six trust does itself are the ones that only touch its own rows.
-    for (const own of ['ignore', 'warn', 'remove_content', 'restrict_messaging'] as const) {
+    // The ones trust does itself only touch its own rows.
+    for (const own of ['ignore', 'warn', 'restrict_messaging'] as const) {
       expect(DELEGATED_ACTIONS).not.toContain(own);
     }
   });

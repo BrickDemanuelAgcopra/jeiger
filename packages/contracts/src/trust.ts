@@ -447,8 +447,16 @@ export const DISMISSING_ACTIONS: readonly EnforcementAction[] = ['ignore'];
  * Consumers today: `modules/identity` for the two account states,
  * `modules/profile` for badges. `cancel_event`, `suspend_group`, `close_group`
  * and `refund_attendees` have none until P42, P43 and P77.
+ *
+ * **`remove_content` joined the list in P50.** Until then it was counted as
+ * trust's own action and recorded `delivered: true` — but the content it names
+ * is a comment, a discussion, a photo or a review, and not one of those rows is
+ * trust's. P50's event comments and group discussions consume it; media,
+ * reviews and messages still remove through their own consoles, so a case
+ * about one of those publishes an action nothing applies (PRD §12 q292).
  */
 export const DELEGATED_ACTIONS: readonly EnforcementAction[] = [
+  'remove_content',
   'suspend_user',
   'ban_user',
   'suspend_group',
