@@ -546,8 +546,10 @@ deployables:
       - costshare
       - data-export
       - erasure
+      - event-content-retention
       - event-series
       - geo-import
+      - group-insights
       - invoice
       - media
       - messaging-retention

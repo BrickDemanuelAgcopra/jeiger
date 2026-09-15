@@ -131,6 +131,31 @@ describe('delegated actions', () => {
     expect(row.actionsJson[0]?.delivered).toBe(true);
   });
 
+  it('publishes remove_content, so the module owning the comment or discussion takes it down (P50)', async () => {
+    const { service, cases, events } = build({ role: 'trust_safety' });
+    const row = cases.seed(caseRow({ entityType: 'comment', queue: 'content' }));
+
+    const { record } = await service.apply(
+      MODERATOR,
+      row,
+      { action: 'remove_content', reason: 'Hate speech.' },
+      MANAGER,
+    );
+    expect(record.delivered).toBe(false);
+
+    await service.announce(row, [record]);
+
+    expect(events.published).toEqual([
+      expect.objectContaining({
+        action: 'remove_content',
+        targetType: 'comment',
+        targetId: row.entityId,
+        reason: 'Hate speech.',
+      }),
+    ]);
+    expect(row.actionsJson[0]?.delivered).toBe(true);
+  });
+
   it('leaves it false when the bus is unreachable, so the console can say so', async () => {
     const { service, cases, events } = build({ role: 'trust_safety' });
     const row = cases.seed(caseRow({ entityType: 'user', entityId: CAROL, queue: 'trust_safety' }));

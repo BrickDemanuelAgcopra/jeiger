@@ -52,7 +52,9 @@ export class GroupInsightsProcessor extends JeigerWorkerHost<unknown, unknown> {
         return this.reputation.recomputeAll();
       }
       default: {
-        throw new UnrecoverableError(`the group-insights queue has no handler for job "${job.name}"`);
+        throw new UnrecoverableError(
+          `the group-insights queue has no handler for job "${job.name}"`,
+        );
       }
     }
   }

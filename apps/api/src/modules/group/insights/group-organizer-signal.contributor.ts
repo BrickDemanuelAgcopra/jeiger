@@ -20,7 +20,10 @@ import {
   REVIEW_AGGREGATE_LOOKUP,
   type ReviewAggregateLookup,
 } from '../../content/reviews/review-aggregate.port.js';
-import { GroupSignalRegistry, type GroupSignalContributor } from '../signals/group-signal.registry.js';
+import {
+  GroupSignalRegistry,
+  type GroupSignalContributor,
+} from '../signals/group-signal.registry.js';
 import { GroupInsightsStore } from './group-insights.store.js';
 
 @Injectable()

@@ -143,14 +143,19 @@ export class DiscussionService {
     page: { readonly sort?: DiscussionSort; readonly limit?: number; readonly offset?: number },
   ): Promise<{ items: Discussion[]; total: number; sort: DiscussionSort }> {
     const seat = await this.seat(viewer, groupId);
-    const sort = page.sort ?? (await this.config.get('group.discussion_default_sort', seat.context));
+    const sort =
+      page.sort ?? (await this.config.get('group.discussion_default_sort', seat.context));
     const result = await this.store.board(seat.group.id, {
       sort,
       limit: Math.min(page.limit ?? 20, DISCUSSION_PAGE_MAX),
       offset: page.offset ?? 0,
       hiddenAuthors: await this.hiddenAuthorsFor(viewer),
     });
-    return { items: await this.presentDiscussions(viewer, seat, result.rows), total: result.total, sort };
+    return {
+      items: await this.presentDiscussions(viewer, seat, result.rows),
+      total: result.total,
+      sort,
+    };
   }
 
   async get(viewer: Principal | null, groupId: string, discussionId: string): Promise<Discussion> {
@@ -185,7 +190,12 @@ export class DiscussionService {
   ): Promise<Discussion> {
     const seat = await this.seat(principal, groupId);
     await this.assertMayPost(seat);
-    const title = await this.bounded(input.title, 'group.discussion_title_max_length', 'title', seat);
+    const title = await this.bounded(
+      input.title,
+      'group.discussion_title_max_length',
+      'title',
+      seat,
+    );
     const body = await this.bounded(input.body, 'group.discussion_body_max_length', 'post', seat);
     await this.consumeRate(principal.id, seat.context);
 
@@ -213,10 +223,19 @@ export class DiscussionService {
     const patch = {
       ...(input.title === undefined
         ? {}
-        : { title: await this.bounded(input.title, 'group.discussion_title_max_length', 'title', seat) }),
+        : {
+            title: await this.bounded(
+              input.title,
+              'group.discussion_title_max_length',
+              'title',
+              seat,
+            ),
+          }),
       ...(input.body === undefined
         ? {}
-        : { body: await this.bounded(input.body, 'group.discussion_body_max_length', 'post', seat) }),
+        : {
+            body: await this.bounded(input.body, 'group.discussion_body_max_length', 'post', seat),
+          }),
       editedAt: new Date(),
     };
     await this.store.transaction(async (manager) =>
@@ -261,10 +280,16 @@ export class DiscussionService {
       if (parent?.discussionId !== discussion.id) throw notFound('reply');
       if (await this.isHiddenFrom(principal, parent.authorId)) throw notFound('reply');
       if (parent.parentReplyId !== null) {
-        throw new DiscussionRejectedError('invalid', 'A reply may answer the post or a reply to it, not deeper.');
+        throw new DiscussionRejectedError(
+          'invalid',
+          'A reply may answer the post or a reply to it, not deeper.',
+        );
       }
       if (parent.status !== 'published') {
-        throw new DiscussionRejectedError('illegal_transition', 'That reply was deleted or removed.');
+        throw new DiscussionRejectedError(
+          'illegal_transition',
+          'That reply was deleted or removed.',
+        );
       }
     }
     await this.consumeRate(principal.id, seat.context);
@@ -295,7 +320,12 @@ export class DiscussionService {
     return view;
   }
 
-  async updateReply(principal: Principal, groupId: string, replyId: string, rawBody: string): Promise<DiscussionReply> {
+  async updateReply(
+    principal: Principal,
+    groupId: string,
+    replyId: string,
+    rawBody: string,
+  ): Promise<DiscussionReply> {
     const { seat, reply } = await this.loadReply(principal, groupId, replyId);
     if (reply.authorId !== principal.id || reply.status !== 'published') {
       throw new DiscussionRejectedError('not_author', 'Only the author may edit a reply.');
@@ -346,10 +376,20 @@ export class DiscussionService {
         const wasAdded = liked
           ? await this.store.likeDiscussion(discussion.id, principal.id, manager)
           : (await this.store.unlikeDiscussion(discussion.id, principal.id, manager), false);
-        return { added: wasAdded, count: await this.store.recountDiscussionLikes(discussion.id, manager) };
+        return {
+          added: wasAdded,
+          count: await this.store.recountDiscussionLikes(discussion.id, manager),
+        };
       });
       if (added) {
-        await this.announceLike(seat.group, discussion.authorId, principal.id, discussion.title, discussion.id, null);
+        await this.announceLike(
+          seat.group,
+          discussion.authorId,
+          principal.id,
+          discussion.title,
+          discussion.id,
+          null,
+        );
       }
       return count;
     }
@@ -359,7 +399,10 @@ export class DiscussionService {
       await this.assertMayPost(seat);
       this.assertOpen(discussion, seat);
       if (reply.status !== 'published') {
-        throw new DiscussionRejectedError('illegal_transition', 'Only a published reply can be liked.');
+        throw new DiscussionRejectedError(
+          'illegal_transition',
+          'Only a published reply can be liked.',
+        );
       }
     }
     const { added, count } = await this.store.transaction(async (manager) => {
@@ -369,12 +412,24 @@ export class DiscussionService {
       return { added: wasAdded, count: await this.store.recountReplyLikes(reply.id, manager) };
     });
     if (added) {
-      await this.announceLike(seat.group, reply.authorId, principal.id, discussion.title, discussion.id, reply.id);
+      await this.announceLike(
+        seat.group,
+        reply.authorId,
+        principal.id,
+        discussion.title,
+        discussion.id,
+        reply.id,
+      );
     }
     return count;
   }
 
-  async follow(principal: Principal, groupId: string, discussionId: string, following: boolean): Promise<void> {
+  async follow(
+    principal: Principal,
+    groupId: string,
+    discussionId: string,
+    following: boolean,
+  ): Promise<void> {
     const { seat, discussion } = await this.loadDiscussion(principal, groupId, discussionId);
     if (!following) {
       await this.store.unfollow(discussion.id, principal.id);
@@ -457,13 +512,20 @@ export class DiscussionService {
 
   /* ------------------------------------------------------------- moderation */
 
-  async setLocked(principal: Principal, groupId: string, discussionId: string, locked: boolean): Promise<Discussion> {
+  async setLocked(
+    principal: Principal,
+    groupId: string,
+    discussionId: string,
+    locked: boolean,
+  ): Promise<Discussion> {
     const { seat, discussion } = await this.loadDiscussion(principal, groupId, discussionId);
     this.assertModerator(seat);
     await this.store.transaction(async (manager) =>
       this.store.updateDiscussion(
         discussion.id,
-        locked ? { lockedAt: new Date(), lockedBy: principal.id } : { lockedAt: null, lockedBy: null },
+        locked
+          ? { lockedAt: new Date(), lockedBy: principal.id }
+          : { lockedAt: null, lockedBy: null },
         manager,
       ),
     );
@@ -531,7 +593,13 @@ export class DiscussionService {
         if (discussion.status === 'removed') return false;
         await this.store.updateDiscussion(
           discussion.id,
-          { status: 'removed', title: null, body: null, removedBy: moderatorId, removalReason: reason },
+          {
+            status: 'removed',
+            title: null,
+            body: null,
+            removedBy: moderatorId,
+            removalReason: reason,
+          },
           manager,
         );
         await this.store.decideReports(
@@ -601,7 +669,8 @@ export class DiscussionService {
     const seat = await this.seat(viewer, groupId);
     const reply = await this.store.findReply(replyId);
     if (reply?.groupId !== seat.group.id) throw notFound('reply');
-    if (viewer !== null && (await this.isHiddenFrom(viewer, reply.authorId))) throw notFound('reply');
+    if (viewer !== null && (await this.isHiddenFrom(viewer, reply.authorId)))
+      throw notFound('reply');
     const discussion = await this.store.findDiscussion(reply.discussionId);
     /* c8 ignore next -- a reply cascades with its discussion. */
     if (discussion === undefined) throw notFound();
@@ -613,18 +682,32 @@ export class DiscussionService {
       throw new DiscussionRejectedError('disabled', 'Discussions are switched off here.');
     }
     if (seat.group.status !== 'approved') {
-      throw new DiscussionRejectedError('illegal_transition', 'This group is not open for discussion.');
+      throw new DiscussionRejectedError(
+        'illegal_transition',
+        'This group is not open for discussion.',
+      );
     }
     if (!seat.member && !seat.moderator) {
-      throw new DiscussionRejectedError('not_member', 'Join the group to take part in its discussions.');
+      throw new DiscussionRejectedError(
+        'not_member',
+        'Join the group to take part in its discussions.',
+      );
     }
   }
 
   private assertOpen(discussion: GroupDiscussionRow, seat: Seat): void {
     if (discussion.status !== 'published') {
-      throw new DiscussionRejectedError('illegal_transition', 'That discussion was deleted or removed.');
+      throw new DiscussionRejectedError(
+        'illegal_transition',
+        'That discussion was deleted or removed.',
+      );
     }
-    if (!isDiscussionOpenTo({ status: discussion.status, locked: discussion.lockedAt !== null }, seat.moderator)) {
+    if (
+      !isDiscussionOpenTo(
+        { status: discussion.status, locked: discussion.lockedAt !== null },
+        seat.moderator,
+      )
+    ) {
       throw new DiscussionRejectedError('locked', 'This discussion is locked.');
     }
   }
@@ -649,7 +732,8 @@ export class DiscussionService {
   ): Promise<string> {
     const text = raw.trim();
     const max = await this.config.get(key, seat.context);
-    if (text.length === 0) throw new DiscussionRejectedError('invalid', `A ${what} needs some text.`);
+    if (text.length === 0)
+      throw new DiscussionRejectedError('invalid', `A ${what} needs some text.`);
     if (text.length > max) {
       throw new DiscussionRejectedError('invalid', `A ${what} may be at most ${max} characters.`, {
         field: what,
@@ -667,7 +751,9 @@ export class DiscussionService {
       windowSeconds: RATE_WINDOW_SECONDS,
     });
     if (decision.unavailable) {
-      this.logger.error('the discussion rate limit could not be consulted and is refusing the post');
+      this.logger.error(
+        'the discussion rate limit could not be consulted and is refusing the post',
+      );
     }
     if (!decision.allowed) {
       throw new DiscussionRejectedError('throttled', 'You are posting too quickly.', {
@@ -695,8 +781,12 @@ export class DiscussionService {
     const ids = rows.map((row) => row.id);
     const [names, liked, followed, enabled] = await Promise.all([
       this.names.displayNamesOf(authorsOf(rows)),
-      viewer === null ? Promise.resolve(new Set<string>()) : this.store.likedDiscussions(viewer.id, ids),
-      viewer === null ? Promise.resolve(new Set<string>()) : this.store.followedAmong(viewer.id, ids),
+      viewer === null
+        ? Promise.resolve(new Set<string>())
+        : this.store.likedDiscussions(viewer.id, ids),
+      viewer === null
+        ? Promise.resolve(new Set<string>())
+        : this.store.followedAmong(viewer.id, ids),
       this.config.get('group.discussions_enabled', seat.context),
     ]);
     const mayPost = enabled && seat.group.status === 'approved' && (seat.member || seat.moderator);
@@ -777,7 +867,9 @@ export class DiscussionService {
     actorId: string,
   ): Promise<void> {
     try {
-      const followers = (await this.store.followerIds(discussion.id)).filter((id) => id !== actorId);
+      const followers = (await this.store.followerIds(discussion.id)).filter(
+        (id) => id !== actorId,
+      );
       if (followers.length === 0) return;
       const actorName = (await this.names.displayNamesOf([actorId])).get(actorId) ?? 'Someone';
       await this.notifications.trigger({
@@ -818,7 +910,9 @@ export class DiscussionService {
         idempotencyKey: `discussion-like:${replyId ?? discussionId}:${actorId}`,
       });
     } catch (error) {
-      this.logger.warn(`could not announce a like on ${replyId ?? discussionId}: ${messageOf(error)}`);
+      this.logger.warn(
+        `could not announce a like on ${replyId ?? discussionId}: ${messageOf(error)}`,
+      );
     }
   }
 }

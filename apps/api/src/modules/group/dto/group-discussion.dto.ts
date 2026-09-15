@@ -73,7 +73,10 @@ export class OrganizerParamDto {
 }
 
 export class DiscussionBoardQueryDto {
-  @ApiPropertyOptional({ enum: DISCUSSION_SORTS, description: 'Defaults to `group.discussion_default_sort`.' })
+  @ApiPropertyOptional({
+    enum: DISCUSSION_SORTS,
+    description: 'Defaults to `group.discussion_default_sort`.',
+  })
   @IsOptional()
   @IsIn(DISCUSSION_SORTS)
   sort?: DiscussionSort;
@@ -116,13 +119,19 @@ export class ReputationPageQueryDto {
 /* ------------------------------------------------------------------- bodies */
 
 export class WriteDiscussionDto {
-  @ApiProperty({ maxLength: COMMUNITY_TITLE_CEILING, description: 'Bounded by `group.discussion_title_max_length`.' })
+  @ApiProperty({
+    maxLength: COMMUNITY_TITLE_CEILING,
+    description: 'Bounded by `group.discussion_title_max_length`.',
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(COMMUNITY_TITLE_CEILING)
   title!: string;
 
-  @ApiProperty({ maxLength: COMMUNITY_BODY_CEILING, description: 'Bounded by `group.discussion_body_max_length`.' })
+  @ApiProperty({
+    maxLength: COMMUNITY_BODY_CEILING,
+    description: 'Bounded by `group.discussion_body_max_length`.',
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(COMMUNITY_BODY_CEILING)
@@ -146,7 +155,10 @@ export class UpdateDiscussionDto {
 }
 
 export class WriteDiscussionReplyDto {
-  @ApiProperty({ maxLength: COMMUNITY_BODY_CEILING, description: 'Bounded by `group.discussion_reply_max_length`.' })
+  @ApiProperty({
+    maxLength: COMMUNITY_BODY_CEILING,
+    description: 'Bounded by `group.discussion_reply_max_length`.',
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(COMMUNITY_BODY_CEILING)
@@ -334,7 +346,11 @@ export class DiscussionLikeCountResponse {
 }
 
 export class SuppressOrganizerDto {
-  @ApiProperty({ minLength: ADMIN_REASON_MIN_LENGTH, maxLength: ADMIN_REASON_MAX_LENGTH, description: 'Why; written to `admin_audit`.' })
+  @ApiProperty({
+    minLength: ADMIN_REASON_MIN_LENGTH,
+    maxLength: ADMIN_REASON_MAX_LENGTH,
+    description: 'Why; written to `admin_audit`.',
+  })
   @IsString()
   @MinLength(ADMIN_REASON_MIN_LENGTH)
   @MaxLength(ADMIN_REASON_MAX_LENGTH)

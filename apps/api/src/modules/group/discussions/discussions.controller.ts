@@ -76,7 +76,9 @@ export class GroupDiscussionsController {
 
   @Get()
   @Public()
-  @ApiOperation({ summary: 'A group’s discussion board, sorted (`group.discussion_default_sort`).' })
+  @ApiOperation({
+    summary: 'A group’s discussion board, sorted (`group.discussion_default_sort`).',
+  })
   @ApiOkResponse({ type: DiscussionBoardResponse })
   async board(
     @Req() request: RequestWithPrincipal,

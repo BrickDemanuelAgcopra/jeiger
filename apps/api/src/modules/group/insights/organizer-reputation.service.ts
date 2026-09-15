@@ -40,10 +40,7 @@ import {
 
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
-import {
-  EARNED_BADGES,
-  type EarnedBadgesPort,
-} from '../../profile/badges/earned-badges.port.js';
+import { EARNED_BADGES, type EarnedBadgesPort } from '../../profile/badges/earned-badges.port.js';
 import { GROUP_AUDIT_ACTIONS, GROUP_ENTITY_TYPES } from '../group.constants.js';
 import type { OrganizerReputationRow } from '../entities/group-discussion.entity.js';
 import { GroupSignalRegistry } from '../signals/group-signal.registry.js';
@@ -165,7 +162,10 @@ export class OrganizerReputationService {
     }));
   }
 
-  async adminPage(limit: number, offset: number): Promise<{ items: AdminOrganizerReputation[]; total: number }> {
+  async adminPage(
+    limit: number,
+    offset: number,
+  ): Promise<{ items: AdminOrganizerReputation[]; total: number }> {
     const { rows, total } = await this.insights.page(limit, offset);
     return { items: rows.map((row) => toAdminView(row)), total };
   }
@@ -177,7 +177,11 @@ export class OrganizerReputationService {
   }
 
   /** §10's revocation: no recognition until restored. Audited in its transaction. */
-  async suppress(actorId: string, userId: string, reason: string): Promise<AdminOrganizerReputation> {
+  async suppress(
+    actorId: string,
+    userId: string,
+    reason: string,
+  ): Promise<AdminOrganizerReputation> {
     await this.insights.transaction(async (manager) => {
       const before = await this.insights.lockReputation(userId, manager);
       await this.insights.setSuppressed(userId, { reason, by: actorId }, manager);
@@ -190,7 +194,11 @@ export class OrganizerReputationService {
           before:
             before === undefined
               ? null
-              : { superOrganizer: before.superOrganizer, featured: before.featured, suppressed: before.suppressed },
+              : {
+                  superOrganizer: before.superOrganizer,
+                  featured: before.featured,
+                  suppressed: before.suppressed,
+                },
           after: { superOrganizer: false, featured: false, suppressed: true, reason },
         },
         manager,
@@ -200,7 +208,11 @@ export class OrganizerReputationService {
     return this.adminView(userId);
   }
 
-  async restore(actorId: string, userId: string, reason: string): Promise<AdminOrganizerReputation> {
+  async restore(
+    actorId: string,
+    userId: string,
+    reason: string,
+  ): Promise<AdminOrganizerReputation> {
     await this.insights.transaction(async (manager) => {
       const before = await this.insights.lockReputation(userId, manager);
       if (before === undefined) throw new ReputationNotFoundError(userId);
@@ -220,7 +232,9 @@ export class OrganizerReputationService {
     try {
       await this.recompute(userId);
     } catch (error) {
-      this.logger.warn(`restored ${userId}; rescoring waits for the nightly run: ${messageOf(error)}`);
+      this.logger.warn(
+        `restored ${userId}; rescoring waits for the nightly run: ${messageOf(error)}`,
+      );
     }
     return this.adminView(userId);
   }

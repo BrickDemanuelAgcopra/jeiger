@@ -138,7 +138,9 @@ export class CommunityContentAndReputation1789003200000 implements MigrationInte
         PRIMARY KEY (comment_id, user_id)
       )
     `);
-    await queryRunner.query(`CREATE INDEX event_comment_likes_user_idx ON event_comment_likes (user_id)`);
+    await queryRunner.query(
+      `CREATE INDEX event_comment_likes_user_idx ON event_comment_likes (user_id)`,
+    );
 
     await queryRunner.query(`
       CREATE TABLE event_comment_reports (

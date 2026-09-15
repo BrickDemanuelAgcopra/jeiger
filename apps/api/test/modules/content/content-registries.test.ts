@@ -97,6 +97,73 @@ describe('ContentSubjectRegistry', () => {
     expect(await registry.displayName('business', BUSINESS)).toBeNull();
   });
 
+  it('asks mayReview where a contributor has one, allows where it has none, and fails closed (P50)', async () => {
+    const registry = new ContentSubjectRegistry();
+    registry.register(new FakeSubject('business'));
+    const event = new FakeSubject('event');
+    let answer: { allowed: boolean; reason: string | null } | 'throw' = {
+      allowed: false,
+      reason: 'disabled',
+    };
+    Object.assign(event, {
+      mayReview: async () => {
+        if (answer === 'throw') throw new Error('the event module is unwell');
+        return answer;
+      },
+    });
+    registry.register(event);
+
+    expect(await registry.mayReview('business', BUSINESS, author)).toEqual({
+      allowed: true,
+      reason: null,
+    });
+    expect(await registry.mayReview('event', BUSINESS, author)).toEqual({
+      allowed: false,
+      reason: 'disabled',
+    });
+    answer = 'throw';
+    expect(await registry.mayReview('event', BUSINESS, author)).toEqual({
+      allowed: false,
+      reason: 'unavailable',
+    });
+    expect(await registry.mayReview('group', BUSINESS, author)).toEqual({
+      allowed: false,
+      reason: 'not_found',
+    });
+  });
+
+  it('refuses a review the owning module will not take, on a first review and an edit alike (P50)', async () => {
+    const store = new FakeReviewStore();
+    const config = fakeConfig();
+    const registry = new ContentSubjectRegistry();
+    const event = new FakeSubject('event');
+    let allowed = true;
+    Object.assign(event, {
+      mayReview: async () => ({ allowed, reason: allowed ? null : 'disabled' }),
+    });
+    registry.register(event);
+    const service = new ReviewService(
+      fakeDataSource(),
+      store as never,
+      new ReviewAggregateService(store as never, config),
+      config,
+      registry,
+      new FakeCatalog() as never,
+      new FakeNotifications() as never,
+      new FakeReviewEvents() as never,
+      new FakeMediaLookup() as never,
+    );
+
+    await expect(service.write('event', BUSINESS, author, { rating: 4 })).resolves.toBeDefined();
+    allowed = false;
+    await expect(service.write('event', BUSINESS, author, { rating: 5 })).rejects.toMatchObject({
+      reason: 'forbidden',
+    });
+    await expect(service.write('event', BUSINESS, other, { rating: 5 })).rejects.toMatchObject({
+      reason: 'forbidden',
+    });
+  });
+
   it('lists what is claimed, sorted', () => {
     const registry = new ContentSubjectRegistry();
     registry.register(new FakeSubject('product'));

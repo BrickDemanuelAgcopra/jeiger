@@ -177,7 +177,17 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   {
     controller: 'GroupDiscussionsController',
-    handlers: ['create', 'update', 'delete', 'reply', 'like', 'unlike', 'follow', 'unfollow', 'report'],
+    handlers: [
+      'create',
+      'update',
+      'delete',
+      'reply',
+      'like',
+      'unlike',
+      'follow',
+      'unfollow',
+      'report',
+    ],
     reason: 'universal',
   },
   {

@@ -57,7 +57,11 @@ import {
   GroupSlugRulesSchema,
 } from './group.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
-import { COMMENT_DEPTH_CEILING, COMMUNITY_BODY_CEILING, COMMUNITY_TITLE_CEILING } from './event-comments.js';
+import {
+  COMMENT_DEPTH_CEILING,
+  COMMUNITY_BODY_CEILING,
+  COMMUNITY_TITLE_CEILING,
+} from './event-comments.js';
 import { DiscussionSortSchema } from './group-discussions.js';
 import {
   FeaturedOrganizerCriteriaSchema,
@@ -4150,7 +4154,8 @@ const communityKeys = [
     // No default: see the block header. Unset keeps the chat.
     schema: z.int().min(1).max(36_500),
     scope: 'region',
-    source: 'Feature map §11 (Super Admin "chat retention"); no period is stated anywhere — PRD §12',
+    source:
+      'Feature map §11 (Super Admin "chat retention"); no period is stated anywhere — PRD §12',
     description:
       'Days after an event ends before its chat is deleted. Unset means the chat is kept.',
   }),
@@ -4220,7 +4225,8 @@ const communityKeys = [
     schema: z.int().min(1).max(10_000),
     default: 30,
     scope: 'region',
-    source: 'Feature map §10 ("Group discussions"); §19 ("spam rate limits") — ADR-058 working default',
+    source:
+      'Feature map §10 ("Group discussions"); §19 ("spam rate limits") — ADR-058 working default',
     description: 'Most discussions and replies one account may post across groups in an hour.',
   }),
   define({
@@ -4267,7 +4273,8 @@ const communityKeys = [
     // Eighty to earn, seventy to lose it: ten points of hysteresis.
     default: { minScore: 80, revokeBelowScore: 70, minEventsHeld: 6, minReviews: 10 },
     scope: 'global',
-    source: 'Feature map §10, §16 ("Super Organizer badge"; "thresholds, badge criteria, revocation") — ADR-058 working default',
+    source:
+      'Feature map §10, §16 ("Super Organizer badge"; "thresholds, badge criteria, revocation") — ADR-058 working default',
     description: 'When the Super Organizer badge is awarded, and when it is taken back.',
   }),
   define({

@@ -1,7 +1,7 @@
 /**
  * P50 · `EVT-9`, `SOC-4`, `GRP-4` — the vocabulary and the pure rules shared by
  * event comments, group discussions and organizer reputation. The API's
- * property tests (`apps/api/test/modules/group/organizer-reputation.property.test.ts`)
+ * property tests (`apps/api/test/modules/group/organizer-reputation.test.ts`)
  * walk the score with random signals; this file pins fixed vectors.
  */
 
@@ -180,10 +180,12 @@ describe('organizer reputation', () => {
     const none = { superOrganizer: false, featured: false, suppressed: false };
 
     it('awards at the criteria', () => {
-      expect(decideRecognition({ score: 80, components: {} as never }, strong, CRITERIA, none))
-        .toEqual({ superOrganizer: true, featured: false });
-      expect(decideRecognition({ score: 95, components: {} as never }, strong, CRITERIA, none))
-        .toEqual({ superOrganizer: true, featured: true });
+      expect(
+        decideRecognition({ score: 80, components: {} as never }, strong, CRITERIA, none),
+      ).toEqual({ superOrganizer: true, featured: false });
+      expect(
+        decideRecognition({ score: 95, components: {} as never }, strong, CRITERIA, none),
+      ).toEqual({ superOrganizer: true, featured: true });
     });
 
     it('does not award without enough events or reviews, whatever the score', () => {
@@ -199,11 +201,26 @@ describe('organizer reputation', () => {
 
     it('keeps a held badge between the revoke and award thresholds, and revokes below', () => {
       const held = { superOrganizer: true, featured: false, suppressed: false };
-      const between = decideRecognition({ score: 75, components: {} as never }, strong, CRITERIA, held);
+      const between = decideRecognition(
+        { score: 75, components: {} as never },
+        strong,
+        CRITERIA,
+        held,
+      );
       expect(between.superOrganizer).toBe(true);
-      const notYet = decideRecognition({ score: 75, components: {} as never }, strong, CRITERIA, none);
+      const notYet = decideRecognition(
+        { score: 75, components: {} as never },
+        strong,
+        CRITERIA,
+        none,
+      );
       expect(notYet.superOrganizer).toBe(false);
-      const below = decideRecognition({ score: 69, components: {} as never }, strong, CRITERIA, held);
+      const below = decideRecognition(
+        { score: 69, components: {} as never },
+        strong,
+        CRITERIA,
+        held,
+      );
       expect(below.superOrganizer).toBe(false);
     });
 

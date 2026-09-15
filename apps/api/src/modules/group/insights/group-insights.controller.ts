@@ -42,7 +42,10 @@ import {
 } from '../dto/group-discussion.dto.js';
 import { GroupParamDto } from '../dto/group.dto.js';
 import { GroupStatisticsService, StatisticsUnavailableError } from './group-statistics.service.js';
-import { OrganizerReputationService, ReputationNotFoundError } from './organizer-reputation.service.js';
+import {
+  OrganizerReputationService,
+  ReputationNotFoundError,
+} from './organizer-reputation.service.js';
 
 async function translate<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -65,7 +68,8 @@ export class GroupStatisticsController {
   @Get()
   @RequiresPermission('permission.group.analytics', { scopeParam: 'groupId' })
   @ApiOperation({
-    summary: 'The group’s statistics (§10), refreshed when older than `group.statistics_max_age_minutes`.',
+    summary:
+      'The group’s statistics (§10), refreshed when older than `group.statistics_max_age_minutes`.',
   })
   @ApiOkResponse({ type: GroupStatisticsResponse })
   async read(@Param() params: GroupParamDto): Promise<GroupStatisticsResponse> {
@@ -88,7 +92,9 @@ export class OrganizerRecognitionController {
 
   @Get(':userId/recognition')
   @Public()
-  @ApiOperation({ summary: 'Whether an organizer is a Super Organizer or Featured. Never the score.' })
+  @ApiOperation({
+    summary: 'Whether an organizer is a Super Organizer or Featured. Never the score.',
+  })
   @ApiOkResponse({ type: OrganizerRecognitionResponse })
   async recognition(@Param() params: OrganizerParamDto): Promise<OrganizerRecognitionResponse> {
     return this.reputation.recognitionOf(params.userId);
@@ -106,7 +112,9 @@ export class AdminOrganizerReputationController {
   @RequiresPermission('permission.analytics.view')
   @ApiOperation({ summary: 'Every scored organizer, highest score first, with the components.' })
   @ApiOkResponse({ type: AdminOrganizerReputationPageResponse })
-  async list(@Query() query: ReputationPageQueryDto): Promise<AdminOrganizerReputationPageResponse> {
+  async list(
+    @Query() query: ReputationPageQueryDto,
+  ): Promise<AdminOrganizerReputationPageResponse> {
     return this.reputation.adminPage(query.limit ?? 25, query.offset ?? 0);
   }
 
@@ -123,7 +131,8 @@ export class AdminOrganizerReputationController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Revoke an organizer’s recognitions until restored (§10 "revocation").',
-    description: 'Takes the earned Super Organizer badge off; the nightly run awards nothing meanwhile.',
+    description:
+      'Takes the earned Super Organizer badge off; the nightly run awards nothing meanwhile.',
   })
   @ApiOkResponse({ type: AdminOrganizerReputationResponse })
   async suppress(
@@ -131,7 +140,9 @@ export class AdminOrganizerReputationController {
     @Param() params: OrganizerParamDto,
     @Body() body: SuppressOrganizerDto,
   ): Promise<AdminOrganizerReputationResponse> {
-    return translate(async () => this.reputation.suppress(principal.id, params.userId, body.reason));
+    return translate(async () =>
+      this.reputation.suppress(principal.id, params.userId, body.reason),
+    );
   }
 
   @Post(':userId/reputation/restore')

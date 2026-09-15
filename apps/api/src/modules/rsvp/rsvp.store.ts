@@ -146,12 +146,10 @@ export class RsvpStore {
     eventId: string,
     statuses: readonly RsvpStatus[] = LISTED_RSVP_STATUSES,
   ): Promise<RsvpRow[]> {
-    const rows = await this.dataSource
-      .getRepository(RsvpRow)
-      .find({
-        where: { eventId, status: In([...statuses]) },
-        order: { respondedAt: 'ASC', id: 'ASC' },
-      });
+    const rows = await this.dataSource.getRepository(RsvpRow).find({
+      where: { eventId, status: In([...statuses]) },
+      order: { respondedAt: 'ASC', id: 'ASC' },
+    });
     return rows.toSorted((a, b) => rank(a.status) - rank(b.status));
   }
 

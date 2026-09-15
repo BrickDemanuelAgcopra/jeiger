@@ -175,13 +175,20 @@ export class EventCommentStore {
     await manager.getRepository(EventCommentLikeRow).delete({ commentId, userId });
   }
 
-  /** `like_count` recomputed, and returned. */
+  /**
+   * `like_count` recomputed, and returned. The `UPDATE … RETURNING` is wrapped in
+   * a CTE so TypeORM hands back rows rather than `[rows, count]` (the
+   * `BusinessStore` note).
+   */
   async recountLikes(commentId: string, manager: EntityManager): Promise<number> {
     const rows: { like_count: number }[] = await manager.query(
-      `UPDATE event_comments
-          SET like_count = (SELECT count(*)::int FROM event_comment_likes WHERE comment_id = $1)
-        WHERE id = $1
-        RETURNING like_count`,
+      `WITH updated AS (
+         UPDATE event_comments
+            SET like_count = (SELECT count(*)::int FROM event_comment_likes WHERE comment_id = $1)
+          WHERE id = $1
+          RETURNING like_count
+       )
+       SELECT like_count FROM updated`,
       [commentId],
     );
     return rows[0]?.like_count ?? 0;
@@ -347,9 +354,7 @@ export class EventCommentStore {
       [userId],
     );
     const parents = [
-      ...new Set(
-        affected.map((row) => row.parentId).filter((id): id is string => id !== null),
-      ),
+      ...new Set(affected.map((row) => row.parentId).filter((id): id is string => id !== null)),
     ];
     return { changed: affected.length, parents };
   }

@@ -85,5 +85,4 @@ export class EventOnlineAccess {
     if (viewerId !== null && (await this.attendees.hasRsvped(viewerId, event))) return 'attendee';
     return 'rsvp_required';
   }
-
 }

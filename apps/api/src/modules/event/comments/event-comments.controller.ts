@@ -176,7 +176,10 @@ export class EventCommentController {
     description: 'A comment with replies stays as a tombstone, so the thread keeps its shape.',
   })
   @ApiNoContentResponse()
-  async delete(@CurrentUser() principal: Principal, @Param() params: CommentParamDto): Promise<void> {
+  async delete(
+    @CurrentUser() principal: Principal,
+    @Param() params: CommentParamDto,
+  ): Promise<void> {
     await translateEventError(async () => this.comments.delete(principal, params.commentId));
   }
 

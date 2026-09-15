@@ -12,10 +12,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 
-import {
-  GroupStatisticsRow,
-  OrganizerReputationRow,
-} from '../entities/group-discussion.entity.js';
+import { GroupStatisticsRow, OrganizerReputationRow } from '../entities/group-discussion.entity.js';
 
 export type StatisticsWrite = Omit<GroupStatisticsRow, never>;
 export type ReputationWrite = Pick<
@@ -104,7 +101,10 @@ export class GroupInsightsStore {
 
   /* --------------------------------------------------------------- reputation */
 
-  async reputationOf(userId: string, manager?: EntityManager): Promise<OrganizerReputationRow | undefined> {
+  async reputationOf(
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<OrganizerReputationRow | undefined> {
     return (
       (await this.manager(manager)
         .getRepository(OrganizerReputationRow)
@@ -112,7 +112,10 @@ export class GroupInsightsStore {
     );
   }
 
-  async lockReputation(userId: string, manager: EntityManager): Promise<OrganizerReputationRow | undefined> {
+  async lockReputation(
+    userId: string,
+    manager: EntityManager,
+  ): Promise<OrganizerReputationRow | undefined> {
     return (
       (await manager
         .getRepository(OrganizerReputationRow)
@@ -178,13 +181,24 @@ export class GroupInsightsStore {
         featured: false,
       })
       .orUpdate(
-        ['suppressed', 'suppressed_reason', 'suppressed_by', 'suppressed_at', 'super_organizer', 'featured', 'updated_at'],
+        [
+          'suppressed',
+          'suppressed_reason',
+          'suppressed_by',
+          'suppressed_at',
+          'super_organizer',
+          'featured',
+          'updated_at',
+        ],
         ['user_id'],
       )
       .execute();
   }
 
-  async page(limit: number, offset: number): Promise<{ rows: OrganizerReputationRow[]; total: number }> {
+  async page(
+    limit: number,
+    offset: number,
+  ): Promise<{ rows: OrganizerReputationRow[]; total: number }> {
     const [rows, total] = await this.manager()
       .getRepository(OrganizerReputationRow)
       .findAndCount({ order: { score: 'DESC', userId: 'ASC' }, take: limit, skip: offset });

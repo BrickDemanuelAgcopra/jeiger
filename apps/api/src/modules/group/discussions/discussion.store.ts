@@ -24,7 +24,14 @@ import {
 export type PostPatch = Partial<
   Pick<
     GroupDiscussionRow,
-    'title' | 'body' | 'status' | 'editedAt' | 'removedBy' | 'removalReason' | 'lockedAt' | 'lockedBy'
+    | 'title'
+    | 'body'
+    | 'status'
+    | 'editedAt'
+    | 'removedBy'
+    | 'removalReason'
+    | 'lockedAt'
+    | 'lockedBy'
   >
 >;
 
@@ -59,14 +66,20 @@ export class DiscussionStore {
 
   /* ------------------------------------------------------------- discussions */
 
-  async findDiscussion(id: string, manager?: EntityManager): Promise<GroupDiscussionRow | undefined> {
+  async findDiscussion(
+    id: string,
+    manager?: EntityManager,
+  ): Promise<GroupDiscussionRow | undefined> {
     return (
       (await this.manager(manager).getRepository(GroupDiscussionRow).findOne({ where: { id } })) ??
       undefined
     );
   }
 
-  async lockDiscussion(id: string, manager: EntityManager): Promise<GroupDiscussionRow | undefined> {
+  async lockDiscussion(
+    id: string,
+    manager: EntityManager,
+  ): Promise<GroupDiscussionRow | undefined> {
     return (
       (await manager
         .getRepository(GroupDiscussionRow)
@@ -109,10 +122,9 @@ export class DiscussionStore {
       .createQueryBuilder('discussion')
       .where('discussion.group_id = :groupId', { groupId });
     if (options.hiddenAuthors.length > 0) {
-      query.andWhere(
-        '(discussion.author_id IS NULL OR discussion.author_id NOT IN (:...hidden))',
-        { hidden: options.hiddenAuthors },
-      );
+      query.andWhere('(discussion.author_id IS NULL OR discussion.author_id NOT IN (:...hidden))', {
+        hidden: options.hiddenAuthors,
+      });
     }
     for (const [index, [column, direction]] of ORDER[options.sort].entries()) {
       if (index === 0) query.orderBy(column, direction);
@@ -144,7 +156,10 @@ export class DiscussionStore {
 
   /* ----------------------------------------------------------------- replies */
 
-  async findReply(id: string, manager?: EntityManager): Promise<GroupDiscussionReplyRow | undefined> {
+  async findReply(
+    id: string,
+    manager?: EntityManager,
+  ): Promise<GroupDiscussionReplyRow | undefined> {
     return (
       (await this.manager(manager)
         .getRepository(GroupDiscussionReplyRow)
@@ -213,7 +228,11 @@ export class DiscussionStore {
 
   /* ------------------------------------------------------------ likes, follows */
 
-  async likeDiscussion(discussionId: string, userId: string, manager: EntityManager): Promise<boolean> {
+  async likeDiscussion(
+    discussionId: string,
+    userId: string,
+    manager: EntityManager,
+  ): Promise<boolean> {
     const result = await manager
       .getRepository(GroupDiscussionLikeRow)
       .createQueryBuilder()
@@ -225,7 +244,11 @@ export class DiscussionStore {
     return (result.raw as unknown[]).length > 0;
   }
 
-  async unlikeDiscussion(discussionId: string, userId: string, manager: EntityManager): Promise<void> {
+  async unlikeDiscussion(
+    discussionId: string,
+    userId: string,
+    manager: EntityManager,
+  ): Promise<void> {
     await manager.getRepository(GroupDiscussionLikeRow).delete({ discussionId, userId });
   }
 
@@ -247,10 +270,13 @@ export class DiscussionStore {
 
   async recountDiscussionLikes(discussionId: string, manager: EntityManager): Promise<number> {
     const rows: { like_count: number }[] = await manager.query(
-      `UPDATE group_discussions
-          SET like_count = (SELECT count(*)::int FROM group_discussion_likes WHERE discussion_id = $1)
-        WHERE id = $1
-        RETURNING like_count`,
+      `WITH updated AS (
+         UPDATE group_discussions
+            SET like_count = (SELECT count(*)::int FROM group_discussion_likes WHERE discussion_id = $1)
+          WHERE id = $1
+          RETURNING like_count
+       )
+       SELECT like_count FROM updated`,
       [discussionId],
     );
     return rows[0]?.like_count ?? 0;
@@ -258,10 +284,13 @@ export class DiscussionStore {
 
   async recountReplyLikes(replyId: string, manager: EntityManager): Promise<number> {
     const rows: { like_count: number }[] = await manager.query(
-      `UPDATE group_discussion_replies
-          SET like_count = (SELECT count(*)::int FROM group_discussion_reply_likes WHERE reply_id = $1)
-        WHERE id = $1
-        RETURNING like_count`,
+      `WITH updated AS (
+         UPDATE group_discussion_replies
+            SET like_count = (SELECT count(*)::int FROM group_discussion_reply_likes WHERE reply_id = $1)
+          WHERE id = $1
+          RETURNING like_count
+       )
+       SELECT like_count FROM updated`,
       [replyId],
     );
     return rows[0]?.like_count ?? 0;
@@ -348,8 +377,7 @@ export class DiscussionStore {
   /** Decide open reports: one by id, or every open one on a post. */
   async decideReports(
     where:
-      | { readonly id: string }
-      | { readonly discussionId: string; readonly replyId: string | null },
+      { readonly id: string } | { readonly discussionId: string; readonly replyId: string | null },
     decision: {
       readonly status: Exclude<CommunityReportStatus, 'open'>;
       readonly decidedBy: string | null;
@@ -419,7 +447,11 @@ export class DiscussionStore {
   async eraseAuthor(
     userId: string,
     manager: EntityManager,
-  ): Promise<{ readonly discussions: number; readonly replies: number; readonly touched: string[] }> {
+  ): Promise<{
+    readonly discussions: number;
+    readonly replies: number;
+    readonly touched: string[];
+  }> {
     const replies = await manager
       .getRepository(GroupDiscussionReplyRow)
       .find({ select: { discussionId: true }, where: { authorId: userId } });
@@ -441,10 +473,7 @@ export class DiscussionStore {
       [userId],
     );
     const touched = [
-      ...new Set([
-        ...replies.map((row) => row.discussionId),
-        ...discussions.map((row) => row.id),
-      ]),
+      ...new Set([...replies.map((row) => row.discussionId), ...discussions.map((row) => row.id)]),
     ];
     return { discussions: discussions.length, replies: replies.length, touched };
   }

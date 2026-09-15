@@ -2284,6 +2284,77 @@
       }
     }
   },
+  "/api/v1/admin/organizers/{userId}/reputation": {
+    "get": {
+      "operationId": "AdminOrganizerReputationController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminOrganizerReputationResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/organizers/{userId}/reputation/restore": {
+    "post": {
+      "operationId": "AdminOrganizerReputationController_restore_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:userId!:string"
+      ],
+      "requestBody": "application/json:SuppressOrganizerDto!",
+      "responses": {
+        "200": "application/json:AdminOrganizerReputationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/organizers/{userId}/reputation/suppress": {
+    "post": {
+      "operationId": "AdminOrganizerReputationController_suppress_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:userId!:string"
+      ],
+      "requestBody": "application/json:SuppressOrganizerDto!",
+      "responses": {
+        "200": "application/json:AdminOrganizerReputationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/organizers/reputation": {
+    "get": {
+      "operationId": "AdminOrganizerReputationController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminOrganizerReputationPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/plans": {
     "get": {
       "operationId": "AdminPlansController_list_v1",
@@ -5150,6 +5221,134 @@
       }
     }
   },
+  "/api/v1/event-comment-reports/{reportId}/decision": {
+    "post": {
+      "operationId": "EventCommentReportsController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:reportId!:string"
+      ],
+      "requestBody": "application/json:DecideReportDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/event-comments/{commentId}": {
+    "delete": {
+      "operationId": "EventCommentController_delete_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "EventCommentController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": "application/json:UpdateCommentDto!",
+      "responses": {
+        "200": "application/json:EventCommentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/event-comments/{commentId}/like": {
+    "put": {
+      "operationId": "EventCommentController_like_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:LikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "EventCommentController_unlike_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:LikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/event-comments/{commentId}/remove": {
+    "post": {
+      "operationId": "EventCommentController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": "application/json:ModeratePostDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/event-comments/{commentId}/replies": {
+    "get": {
+      "operationId": "EventCommentController_replies_v1",
+      "security": [],
+      "parameters": [
+        "path:commentId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventCommentPageResponse"
+      }
+    }
+  },
+  "/api/v1/event-comments/{commentId}/report": {
+    "post": {
+      "operationId": "EventCommentController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:commentId!:string"
+      ],
+      "requestBody": "application/json:ReportPostDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events": {
     "post": {
       "operationId": "EventsController_create_v1",
@@ -5332,6 +5531,70 @@
       "responses": {
         "200": "application/json:OrganizerEventResponse",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/chat": {
+    "post": {
+      "operationId": "EventChatController_join_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventChatJoinResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/comments": {
+    "get": {
+      "operationId": "EventCommentsController_list_v1",
+      "security": [],
+      "parameters": [
+        "path:eventId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventCommentPageResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "EventCommentsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:WriteCommentDto!",
+      "responses": {
+        "200": "application/json:EventCommentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/comments/reports": {
+    "get": {
+      "operationId": "EventCommentsController_reports_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:CommunityReportListResponse",
         "401": "application/json:ErrorResponseDto"
       }
     }
@@ -6386,6 +6649,388 @@
       }
     }
   },
+  "/api/v1/groups/{groupId}/discussion-replies/{replyId}": {
+    "delete": {
+      "operationId": "GroupDiscussionRepliesController_delete_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:replyId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "GroupDiscussionRepliesController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:replyId!:string"
+      ],
+      "requestBody": "application/json:UpdateDiscussionReplyDto!",
+      "responses": {
+        "200": "application/json:DiscussionReplyResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussion-replies/{replyId}/like": {
+    "put": {
+      "operationId": "GroupDiscussionRepliesController_like_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:replyId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionLikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "GroupDiscussionRepliesController_unlike_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:replyId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionLikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussion-replies/{replyId}/remove": {
+    "post": {
+      "operationId": "GroupDiscussionRepliesController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:replyId!:string"
+      ],
+      "requestBody": "application/json:ModerateDiscussionPostDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussion-replies/{replyId}/report": {
+    "post": {
+      "operationId": "GroupDiscussionRepliesController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:replyId!:string"
+      ],
+      "requestBody": "application/json:ReportDiscussionPostDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussion-reports": {
+    "get": {
+      "operationId": "GroupDiscussionReportsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionReportListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussion-reports/{reportId}/decision": {
+    "post": {
+      "operationId": "GroupDiscussionReportsController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:reportId!:string"
+      ],
+      "requestBody": "application/json:DecideDiscussionReportDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions": {
+    "get": {
+      "operationId": "GroupDiscussionsController_board_v1",
+      "security": [],
+      "parameters": [
+        "path:groupId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionBoardResponse"
+      }
+    },
+    "post": {
+      "operationId": "GroupDiscussionsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:WriteDiscussionDto!",
+      "responses": {
+        "200": "application/json:DiscussionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions/{discussionId}": {
+    "get": {
+      "operationId": "GroupDiscussionsController_read_v1",
+      "security": [],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionResponse"
+      }
+    },
+    "delete": {
+      "operationId": "GroupDiscussionsController_delete_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "GroupDiscussionsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:UpdateDiscussionDto!",
+      "responses": {
+        "200": "application/json:DiscussionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions/{discussionId}/follow": {
+    "put": {
+      "operationId": "GroupDiscussionsController_follow_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "GroupDiscussionsController_unfollow_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions/{discussionId}/like": {
+    "put": {
+      "operationId": "GroupDiscussionsController_like_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionLikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "GroupDiscussionsController_unlike_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionLikeCountResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions/{discussionId}/lock": {
+    "put": {
+      "operationId": "GroupDiscussionsController_lock_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "GroupDiscussionsController_unlock_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions/{discussionId}/remove": {
+    "post": {
+      "operationId": "GroupDiscussionsController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:ModerateDiscussionPostDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions/{discussionId}/replies": {
+    "get": {
+      "operationId": "GroupDiscussionsController_replies_v1",
+      "security": [],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscussionReplyPageResponse"
+      }
+    },
+    "post": {
+      "operationId": "GroupDiscussionsController_reply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:WriteDiscussionReplyDto!",
+      "responses": {
+        "200": "application/json:DiscussionReplyResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/discussions/{discussionId}/report": {
+    "post": {
+      "operationId": "GroupDiscussionsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:discussionId!:string",
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:ReportDiscussionPostDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups/{groupId}/members": {
     "get": {
       "operationId": "GroupMembersController_list_v1",
@@ -6594,6 +7239,23 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:GroupResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/statistics": {
+    "get": {
+      "operationId": "GroupStatisticsController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GroupStatisticsResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -7952,6 +8614,30 @@
       "responses": {
         "200": "application/json:UnsubscribeResponse",
         "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organizers/{userId}/recognition": {
+    "get": {
+      "operationId": "OrganizerRecognitionController_recognition_v1",
+      "security": [],
+      "parameters": [
+        "path:userId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:OrganizerRecognitionResponse"
+      }
+    }
+  },
+  "/api/v1/organizers/featured": {
+    "get": {
+      "operationId": "OrganizerRecognitionController_featured_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:FeaturedOrganizersResponse"
       }
     }
   },

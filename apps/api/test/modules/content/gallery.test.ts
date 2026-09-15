@@ -40,6 +40,11 @@ import { FakeEventBus, FakeMediaStore, FakeQueue, FakeStorage } from './support/
 
 const OWNER = '11111111-2222-4333-8444-555555555555';
 const STRANGER = '22222222-2222-4333-8444-555555555555';
+/** P50: an event album — the organizer manages, attendees contribute. */
+const EVENT_ID = '99999999-2222-4333-8444-555555555555';
+const EVENT_ORGANIZER = '33333333-2222-4333-8444-555555555555';
+const ATTENDEE = '44444444-2222-4333-8444-555555555555';
+const OTHER_ATTENDEE = '55555555-2222-4333-8444-555555555555';
 
 const principal = (id: string): Principal =>
   ({ id, userType: 'consumer', status: 'active', roles: [] }) as unknown as Principal;
@@ -116,6 +121,12 @@ function harness(): {
     canManage: async () => false,
     // A private group: not visible to anybody here.
     isVisible: async () => false,
+  });
+  owners.register({
+    ownerType: 'event',
+    canManage: async (viewer) => viewer.id === EVENT_ORGANIZER,
+    isVisible: async () => true,
+    canContribute: async (viewer) => viewer.id === ATTENDEE || viewer.id === OTHER_ATTENDEE,
   });
 
   const publication = new MediaPublicationService(
@@ -352,5 +363,68 @@ describe('deleting', () => {
       name: 'MediaForbiddenError',
     });
     expect(h.store.rows).toHaveLength(1);
+  });
+});
+
+describe('contributors (P50 · EVT-9 event albums)', () => {
+  const albumItem = (uploadedBy: string) =>
+    item({ ownerType: 'event', ownerId: EVENT_ID, uploadedBy });
+
+  it('lets a contributor change and delete what they added, and nothing else', async () => {
+    const h = harness();
+    const mine = albumItem(ATTENDEE);
+    const theirs = albumItem(OTHER_ATTENDEE);
+    h.store.rows.push(mine, theirs);
+
+    await h.media.update(principal(ATTENDEE), mine.id, { caption: 'the winning loaf' });
+    await expect(
+      h.media.update(principal(ATTENDEE), theirs.id, { caption: 'x' }),
+    ).rejects.toMatchObject({
+      name: 'MediaForbiddenError',
+    });
+    await expect(h.media.remove(principal(ATTENDEE), theirs.id)).rejects.toMatchObject({
+      name: 'MediaForbiddenError',
+    });
+    await h.media.remove(principal(ATTENDEE), mine.id);
+    expect(h.store.rows.map((row) => row.id)).toEqual([theirs.id]);
+  });
+
+  it('keeps reordering and moderating other people’s uploads for the manager', async () => {
+    const h = harness();
+    const a = albumItem(ATTENDEE);
+    const b = albumItem(OTHER_ATTENDEE);
+    h.store.rows.push(a, b);
+
+    await expect(
+      h.media.reorder(principal(ATTENDEE), 'event', EVENT_ID, [b.id, a.id]),
+    ).rejects.toMatchObject({ name: 'MediaForbiddenError' });
+    await h.media.remove(principal(EVENT_ORGANIZER), b.id);
+    expect(h.store.rows.map((row) => row.id)).toEqual([a.id]);
+  });
+
+  it('answers canContribute as manage-or-contribute, and denies an owner with no such hook', async () => {
+    const owners = new MediaOwnerRegistry();
+    owners.register({
+      ownerType: 'event',
+      canManage: async (viewer) => viewer.id === EVENT_ORGANIZER,
+      isVisible: async () => true,
+      canContribute: async (viewer) => {
+        if (viewer.id === STRANGER) throw new Error('the event module is unwell');
+        return viewer.id === ATTENDEE;
+      },
+    });
+    owners.register({
+      ownerType: 'business',
+      canManage: async () => false,
+      isVisible: async () => true,
+    });
+
+    expect(await owners.canContribute('event', EVENT_ID, principal(EVENT_ORGANIZER))).toBe(true);
+    expect(await owners.canContribute('event', EVENT_ID, principal(ATTENDEE))).toBe(true);
+    expect(await owners.canContribute('event', EVENT_ID, principal(OTHER_ATTENDEE))).toBe(false);
+    // A contributor that throws denies.
+    expect(await owners.canContribute('event', EVENT_ID, principal(STRANGER))).toBe(false);
+    expect(await owners.canContribute('business', OWNER, principal(ATTENDEE))).toBe(false);
+    expect(await owners.canContribute('product', OWNER, principal(ATTENDEE))).toBe(false);
   });
 });

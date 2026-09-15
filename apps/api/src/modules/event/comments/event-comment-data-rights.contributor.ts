@@ -104,7 +104,10 @@ export class EventCommentDataRightsContributor implements OnModuleInit {
         status: row.status,
         createdAt: row.createdAt.toISOString(),
       })),
-      likes: likes.map((row) => ({ commentId: row.commentId, likedAt: row.createdAt.toISOString() })),
+      likes: likes.map((row) => ({
+        commentId: row.commentId,
+        likedAt: row.createdAt.toISOString(),
+      })),
       reports: reports.map((row) => ({
         commentId: row.commentId,
         reason: row.reason,

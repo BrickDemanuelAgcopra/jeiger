@@ -74,7 +74,10 @@ export class CommentPageQueryDto {
 /* ------------------------------------------------------------------- bodies */
 
 export class WriteCommentDto {
-  @ApiProperty({ maxLength: COMMUNITY_BODY_CEILING, description: 'Bounded by `event.comment_max_length`.' })
+  @ApiProperty({
+    maxLength: COMMUNITY_BODY_CEILING,
+    description: 'Bounded by `event.comment_max_length`.',
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(COMMUNITY_BODY_CEILING)

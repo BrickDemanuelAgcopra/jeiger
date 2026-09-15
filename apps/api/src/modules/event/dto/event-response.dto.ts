@@ -105,7 +105,8 @@ export class EventResponse {
   @ApiProperty({
     type: ReviewComposerResponse,
     required: false,
-    description: 'P50 · EVT-9. Hidden with reason `disabled` while `event_reviews` is off; absent on lists.',
+    description:
+      'P50 · EVT-9. Hidden with reason `disabled` while `event_reviews` is off; absent on lists.',
   })
   reviewComposer?: ReviewComposerResponse;
   @ApiProperty() createdAt!: string;
@@ -211,7 +212,9 @@ export function toEventResponse(
     occurrenceStartsAt: row.occurrenceStartsAt?.toISOString() ?? null,
     ...(extras.saved === undefined ? {} : { saved: extras.saved }),
     ...(extras.album === undefined ? {} : { album: { ...extras.album } }),
-    ...(extras.reviewComposer === undefined ? {} : { reviewComposer: { ...extras.reviewComposer } }),
+    ...(extras.reviewComposer === undefined
+      ? {}
+      : { reviewComposer: { ...extras.reviewComposer } }),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
