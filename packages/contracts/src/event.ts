@@ -510,3 +510,41 @@ export const EventHostWriteSchema = z
     path: ['userId'],
   });
 export type EventHostWrite = z.infer<typeof EventHostWriteSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * A group's events (P51 · `GRP-1`, feature map §10 "group page with events")
+ * ---------------------------------------------------------------------------
+ */
+
+/** Which half of a group's calendar a page shows. */
+export const GROUP_EVENT_WINDOWS = ['upcoming', 'past'] as const;
+export const GroupEventWindowSchema = z.enum(GROUP_EVENT_WINDOWS);
+export type GroupEventWindow = z.infer<typeof GroupEventWindowSchema>;
+
+/**
+ * One event on a group page — `GET /groups/:groupId/events`.
+ *
+ * A **summary**, not `EventResponse`: a list is exactly where a per-viewer
+ * value (the online link, `EventOnlineAccess`) must not travel, so the list
+ * carries nothing the event page has to decide per viewer.
+ */
+export const GroupEventSummarySchema = z
+  .object({
+    id: IdSchema,
+    type: EventTypeSchema,
+    status: EventStatusSchema,
+    title: z.string().nullable(),
+    startsAt: IsoDateTimeSchema.nullable(),
+    durationMin: z.int().min(0).nullable(),
+    timezone: z.string().nullable(),
+    format: EventFormatSchema,
+    isPaid: z.boolean(),
+  })
+  .strict();
+export type GroupEventSummary = z.infer<typeof GroupEventSummarySchema>;
+
+export const GroupEventPageSchema = z
+  .object({ items: z.array(GroupEventSummarySchema), total: z.int().min(0) })
+  .strict();
+export type GroupEventPage = z.infer<typeof GroupEventPageSchema>;

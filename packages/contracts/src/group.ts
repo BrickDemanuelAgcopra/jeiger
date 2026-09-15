@@ -490,11 +490,22 @@ export type GroupMembershipQuestion = z.infer<typeof GroupMembershipQuestionSche
 export const GroupMembershipAnswersSchema = z.record(IdSchema, z.string().trim().max(4000));
 export type GroupMembershipAnswers = z.infer<typeof GroupMembershipAnswersSchema>;
 
+/**
+ * One group, **as the API sends it** (`GroupResponse` in `apps/api`).
+ *
+ * P51 corrected this shape: until then it described the row (a `privacy`
+ * object, a non-null `memberCount`) rather than the wire, and nothing parsed
+ * with it, so nothing noticed. The difference that matters is privacy
+ * presentation — `memberCount` is `null`, not zero, when the member list is
+ * hidden from this viewer, and `hiddenForViewer` names what was withheld so a
+ * client says "the organizers have hidden this" instead of drawing an empty
+ * section.
+ */
 export const GroupSchema = z
   .object({
     id: IdSchema,
     slug: z.string().min(1).max(200),
-    name: z.string().trim().min(1).max(200),
+    name: z.string().min(1).max(200),
     description: z.string().nullable(),
     coverMediaId: IdSchema.nullable(),
     categoryId: IdSchema.nullable(),
@@ -503,12 +514,15 @@ export const GroupSchema = z
     topicIds: z.array(IdSchema),
     socialLinks: z.array(GroupSocialLinkSchema),
     status: GroupStatusSchema,
-    privacy: GroupPrivacySchema,
+    visibility: GroupVisibilitySchema,
+    /** §10's permanent privacy change, once made. */
+    privacyLocked: z.boolean(),
     membershipPolicy: GroupMembershipPolicySchema,
     /** §10's "photo requirement": a joiner must have a profile photo. */
     photoRequired: z.boolean(),
     primaryOrganizerId: IdSchema.nullable(),
-    memberCount: z.int().min(0),
+    /** `null` — never zero — when the member list is hidden from this viewer. */
+    memberCount: z.int().min(0).nullable(),
     /** The sections this viewer must not be shown; `groupVisibilityFor`'s answer. */
     hiddenForViewer: z.array(GroupHiddenSectionSchema),
     createdAt: IsoDateTimeSchema,
@@ -522,17 +536,170 @@ export const GroupMemberSchema = z
     id: IdSchema,
     groupId: IdSchema,
     userId: IdSchema,
+    /** The profile display name (P51), or `null` for somebody who has none. */
+    displayName: z.string().nullable(),
     status: GroupMemberStatusSchema,
     /** §10's "custom titles". */
-    customTitle: z.string().trim().min(1).max(200).nullable(),
+    customTitle: z.string().min(1).max(200).nullable(),
     /** The organizer roles this member holds at this group, from `user_roles`. */
     roles: z.array(z.string()),
     joinedAt: IsoDateTimeSchema.nullable(),
     lastActiveAt: IsoDateTimeSchema.nullable(),
     createdAt: IsoDateTimeSchema,
+    /** Present only for a viewer holding `permission.membership.manage`. */
+    answers: z.record(z.string(), z.string()).optional(),
   })
   .strict();
 export type GroupMember = z.infer<typeof GroupMemberSchema>;
+
+export const GroupMemberListSchema = z
+  .object({ items: z.array(GroupMemberSchema), total: z.int().min(0) })
+  .strict();
+export type GroupMemberList = z.infer<typeof GroupMemberListSchema>;
+
+export const GroupQuestionListSchema = z.array(GroupMembershipQuestionSchema);
+
+export const GROUP_VIEWER_RELATIONS = ['organizer', 'member', 'outsider'] as const;
+
+/**
+ * `GET /groups/:groupId/members/me` — how the caller stands with a group (P51).
+ *
+ * `relation` is what `groupVisibilityFor` is asked with; `membership` is the
+ * row, which is what tells "asked and waiting" (`pending`) from "never asked"
+ * (`null`) — both of which `relation` folds into `outsider`.
+ */
+export const GroupViewerSchema = z
+  .object({
+    relation: z.enum(GROUP_VIEWER_RELATIONS),
+    membership: GroupMemberSchema.nullable(),
+  })
+  .strict();
+export type GroupViewer = z.infer<typeof GroupViewerSchema>;
+
+/**
+ * `GET /me/groups` — one group the caller holds an organizer role at (P51).
+ *
+ * The group twin of `MyBusinessSchema`, for the same reason: a console scoped
+ * to one group has to know what this account may do **there**, and
+ * `GET /me/roles` flattens scope on purpose.
+ */
+export const MyGroupSchema = z
+  .object({
+    id: IdSchema,
+    slug: z.string(),
+    name: z.string(),
+    status: GroupStatusSchema,
+    visibility: GroupVisibilitySchema,
+    memberCount: z.int().min(0),
+    /** Group-scoped role keys held **at this group**. */
+    roles: z.array(z.string()),
+    /** What those roles confer **here**. The console gates on these. */
+    permissions: z.array(z.string()),
+  })
+  .strict();
+export type MyGroup = z.infer<typeof MyGroupSchema>;
+
+export const MyGroupsSchema = z.object({ items: z.array(MyGroupSchema) }).strict();
+export type MyGroups = z.infer<typeof MyGroupsSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Form inputs (P51)
+ *
+ * What a Server Action may send. The API re-validates every one with its own
+ * DTO; these exist so a malformed submission comes back as field errors before
+ * it leaves the app. **Ceilings only**: the product limits
+ * (`group.membership_questions_max`, `group.slug_rules`,
+ * `group.allowed_domains`) are config rows the API resolves, and restating
+ * them here would be a second answer that drifts.
+ * ---------------------------------------------------------------------------
+ */
+
+const GroupSocialLinkInputSchema = z
+  .object({
+    label: z.string().trim().min(1).max(60),
+    url: z.url().max(2_000),
+  })
+  .strict();
+
+export const GroupCreateInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    slug: z.string().trim().min(1).max(200).optional(),
+    description: z.string().trim().max(100_000).optional(),
+    currency: CurrencyCodeSchema.optional(),
+    membershipPolicy: GroupMembershipPolicySchema,
+    photoRequired: z.boolean(),
+    socialLinks: z.array(GroupSocialLinkInputSchema).max(50).optional(),
+  })
+  .strict();
+export type GroupCreateInput = z.infer<typeof GroupCreateInputSchema>;
+
+export const GroupUpdateInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    slug: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(100_000).nullable(),
+    membershipPolicy: GroupMembershipPolicySchema,
+    photoRequired: z.boolean(),
+    socialLinks: z.array(GroupSocialLinkInputSchema).max(50),
+  })
+  .strict();
+export type GroupUpdateInput = z.infer<typeof GroupUpdateInputSchema>;
+
+export const GroupPrivacyInputSchema = z
+  .object({
+    visibility: GroupVisibilitySchema,
+    hidden: z.array(GroupHiddenSectionSchema).max(GROUP_HIDDEN_SECTIONS.length),
+  })
+  .strict();
+export type GroupPrivacyInput = z.infer<typeof GroupPrivacyInputSchema>;
+
+/** The API's engineering ceiling on one form; the product limit is config. */
+export const GROUP_QUESTIONS_CEILING = 20;
+
+export const GroupQuestionsInputSchema = z
+  .object({
+    questions: z
+      .array(
+        z.object({ prompt: z.string().trim().min(1).max(300), required: z.boolean() }).strict(),
+      )
+      .max(GROUP_QUESTIONS_CEILING),
+  })
+  .strict();
+export type GroupQuestionsInput = z.infer<typeof GroupQuestionsInputSchema>;
+
+export const GroupJoinInputSchema = z.object({ answers: GroupMembershipAnswersSchema }).strict();
+export type GroupJoinInput = z.infer<typeof GroupJoinInputSchema>;
+
+export const MembershipDecisionInputSchema = z
+  .object({
+    userId: IdSchema,
+    decision: z.enum(['approve', 'reject']),
+    note: z.string().trim().min(1).max(4_000).optional(),
+  })
+  .strict();
+export type MembershipDecisionInput = z.infer<typeof MembershipDecisionInputSchema>;
+
+/** §10's "remove/ban/reinstate", as the status each one writes. */
+export const MEMBER_STATUS_CHANGES = ['removed', 'banned', 'active'] as const;
+
+export const MemberStatusInputSchema = z
+  .object({
+    userId: IdSchema,
+    status: z.enum(MEMBER_STATUS_CHANGES),
+    note: z.string().trim().min(1).max(4_000).optional(),
+  })
+  .strict();
+export type MemberStatusInput = z.infer<typeof MemberStatusInputSchema>;
+
+export const MemberTitleInputSchema = z
+  .object({ userId: IdSchema, customTitle: z.string().trim().min(1).max(200).nullable() })
+  .strict();
+export type MemberTitleInput = z.infer<typeof MemberTitleInputSchema>;
+
+export const GroupTransferInputSchema = z.object({ userId: IdSchema }).strict();
+export type GroupTransferInput = z.infer<typeof GroupTransferInputSchema>;
 
 /**
  * The organizer roles a group may hand out through its own routes.
@@ -557,3 +724,8 @@ export function isAssignableGroupRole(value: string): value is AssignableGroupRo
 
 /** The role the creator of a group holds, and the one a transfer moves. */
 export const PRIMARY_ORGANIZER_ROLE = 'group.primary_organizer';
+
+export const OrganizerGrantInputSchema = z
+  .object({ userId: IdSchema, role: z.enum(ASSIGNABLE_GROUP_ROLES) })
+  .strict();
+export type OrganizerGrantInput = z.infer<typeof OrganizerGrantInputSchema>;
