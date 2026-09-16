@@ -211,7 +211,7 @@ admin() {
 # The pilot node
 # ---------------------------------------------------------------------------
 
-LOCATION_ID="$(admin GET '/admin/locations?roots=true&limit=300' |
+LOCATION_ID="$(admin GET '/admin/locations?roots=true&limit=100' |
   jq -r --arg code "$COUNTRY" '.items[] | select(.kind == "country" and .code == $code) | .id' |
   head -n 1)"
 
@@ -238,7 +238,7 @@ if ((SHOW_ONLY == 0)); then
     fi
   else
     admin PUT '/admin/geo-rules' "$(jq -nc \
-      --arg key "$PILOT_KEY" --arg loc "$LOCATION_ID" --arg note "PDD §19 step 2 pilot region" \
+      --arg key "$PILOT_KEY" --arg loc "$LOCATION_ID" --arg note "PDD section 19 step 2 pilot region" \
       '{featureKey: $key, locationId: $loc, allowed: true, note: $note}')" >/dev/null
     pass "PUT /admin/geo-rules ${PILOT_KEY} allowed at ${COUNTRY}"
   fi
@@ -317,8 +317,12 @@ if [[ -n ${SMOKE_USER_EMAIL-} && -n ${SMOKE_USER_PASSWORD-} ]]; then
       "${header[@]}" "${API}/me/can?keys=${PILOT_KEY}" ||
       { fail "GET /me/can (${label}) did not complete"; return; }
 
+    # NOT `// "absent"`: jq's alternative operator fires on `false` as
+    # well as `null`, so a denial - the answer this check exists to see - would
+    # read as a missing key. It cost this script its first real run.
     allowed="$(jq -r --arg key "$PILOT_KEY" \
-      '(.decisions[$key].allowed // "absent") | tostring' "${TMP}/can")"
+      'if .decisions[$key] == null then "absent" else (.decisions[$key].allowed | tostring) end' \
+      "${TMP}/can")"
     reason="$(jq -r --arg key "$PILOT_KEY" '.decisions[$key].reason // "-"' "${TMP}/can")"
 
     if [[ $allowed == "$want_allowed" ]] && [[ $want_reason == '-' || $reason == "$want_reason" ]]; then
