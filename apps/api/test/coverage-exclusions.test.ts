@@ -82,6 +82,25 @@ const hasTypeScript = (dir: string): boolean => {
  * Listed here rather than only in the config so that adding a fifth means
  * arguing for it in a test somebody reviews.
  */
+/**
+ * A **module-folder** exclusion is exactly `src/modules/<name>/**` — the shape
+ * the emptiness rule is about.
+ *
+ * Anything else under `src/modules/` is a *file* exclusion inside a module that
+ * is otherwise measured, and those are governed by the other rule below: they
+ * must be argued in `ALLOWED_NON_MODULE_EXCLUSIONS`. Before P57 this test read
+ * every `src/modules/` path as a folder, so the first such exclusion made it
+ * call `readdirSync` on a `.ts` file — which is the right instinct (excluding
+ * *inside* a module is how a floor erodes) expressed in the wrong place.
+ */
+const MODULE_FOLDER = /^src\/modules\/([^/]+)\/\*\*$/;
+
+const moduleFolderExclusions = (): string[] =>
+  excludedPaths().flatMap((path) => {
+    const match = MODULE_FOLDER.exec(path);
+    return match?.[1] === undefined ? [] : [match[1]];
+  });
+
 const ALLOWED_NON_MODULE_EXCLUSIONS: ReadonlyMap<string, string> = new Map([
   ['src/main.ts', 'composition root; exercised by bootstrap.e2e.test.ts and by `pnpm dev`'],
   ['src/worker.ts', 'one `await` at module scope; `worker-entrypoint.ts` is covered'],
@@ -97,14 +116,17 @@ const ALLOWED_NON_MODULE_EXCLUSIONS: ReadonlyMap<string, string> = new Map([
     'src/infra/cassandra/scripts/migrate-cql.ts',
     'CLI entrypoint; its one decision is `cql-migration-target.guard.ts`, which is covered',
   ],
+  [
+    'src/modules/notification/scripts/provider-probe.ts',
+    'CLI entrypoint; boots the whole app and sends real messages — P41a added it after this ' +
+      'list was written, and P57 found it sitting at 0 of 32 branches inside the floor',
+  ],
   ['src/migrations/**', 'SQL; applied and reverted against real PostgreSQL in test/integration'],
 ]);
 
 describe('the coverage exclude list', () => {
   it('excludes a module folder only while it is empty', () => {
-    const excludedModules = excludedPaths()
-      .filter((path) => path.startsWith('src/modules/'))
-      .map((path) => path.replace(/^src\/modules\//, '').replace(/\/\*\*$/, ''));
+    const excludedModules = moduleFolderExclusions();
 
     const implemented = excludedModules.filter(
       (name) => existsSync(join('src/modules', name)) && hasTypeScript(join('src/modules', name)),
@@ -118,9 +140,7 @@ describe('the coverage exclude list', () => {
   });
 
   it('excludes a module folder that actually exists', () => {
-    const excludedModules = excludedPaths()
-      .filter((path) => path.startsWith('src/modules/'))
-      .map((path) => path.replace(/^src\/modules\//, '').replace(/\/\*\*$/, ''));
+    const excludedModules = moduleFolderExclusions();
 
     const missing = excludedModules.filter((name) => !existsSync(join('src/modules', name)));
 
@@ -130,11 +150,7 @@ describe('the coverage exclude list', () => {
   it('measures every module that has been implemented', () => {
     // The other direction, and the one that matters: a module with source in it
     // is inside the floor. Stated positively so a reader can see the list.
-    const excluded = new Set(
-      excludedPaths()
-        .filter((path) => path.startsWith('src/modules/'))
-        .map((path) => path.replace(/^src\/modules\//, '').replace(/\/\*\*$/, '')),
-    );
+    const excluded = new Set(moduleFolderExclusions());
 
     const measured = moduleFolders().filter(
       (name) => hasTypeScript(join('src/modules', name)) && !excluded.has(name),
@@ -173,8 +189,9 @@ describe('the coverage exclude list', () => {
   });
 
   it('argues for every exclusion that is not a module folder', () => {
+    const folders = new Set(moduleFolderExclusions().map((name) => `src/modules/${name}/**`));
     const unexplained = excludedPaths()
-      .filter((path) => !path.startsWith('src/modules/'))
+      .filter((path) => !folders.has(path))
       .filter((path) => !ALLOWED_NON_MODULE_EXCLUSIONS.has(path));
 
     expect(

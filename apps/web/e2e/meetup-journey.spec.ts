@@ -194,6 +194,19 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     /* --- §7.2 step 2: Equal split, and the table totals 100% ---------------- */
     const costShare = organizer.getByRole('form', { name: 'Cost sharing' });
     await costShare.getByLabel('How is the cost shared?').selectOption({ label: 'Equal split' });
+    /*
+     * The organizer states the cost, and on this event they have to.
+     *
+     * `sendableCost` refuses a send whose estimate is **incomplete** and has no
+     * override: a share of a number the platform could not work out is not a
+     * number anybody agreed to. An event made from a product card carries that
+     * product as its Theme, and a price line the estimator cannot use makes the
+     * estimate incomplete — which is why P53's Date Event, created from an
+     * empty form with no theme at all, sends without this and this one does
+     * not. The form says so and offers the field; typing in it is what a person
+     * does, and it exercises `CS-3`'s override on the way.
+     */
+    await costShare.getByLabel(/^Your estimate/u).fill('90');
     await costShare.getByRole('button', { name: 'Save cost sharing' }).click();
     await expect(costShare.getByText('Cost sharing saved.')).toBeVisible();
     /**
@@ -210,6 +223,9 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
 
     /* --- §7.2 step 3: invitations sent -------------------------------------- */
     const send = organizer.getByRole('form', { name: 'Send invitations' });
+    // Nothing is outstanding; the checklist is `sendReadiness()`, and a
+    // disabled button with no list would be the form disagreeing with itself.
+    await expect(shown(organizer, 'send-missing')).toHaveCount(0);
     await send.getByRole('button', { name: 'Send invitations' }).click();
     await organizer.waitForURL(new RegExp(`/events/${eventId}$`, 'u'));
     await expect(shown(organizer, 'event-state')).toHaveText('Sent');
@@ -286,8 +302,14 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     await expect(rowFor(organizer, SAM).getByTestId('participant-status')).toHaveText('Invited');
     await expect(shown(organizer, 'event-state')).toHaveText('Partially accepted');
 
+    /*
+     * Sam's first link is dead, and the page says **not found** rather than
+     * already answered — which is the right of the two. A re-invitation mints a
+     * fresh token and replaces the stored hash, so the old one is no longer a
+     * token this event ever issued; it was not spent, it was superseded.
+     */
     await sam.goto(`/i/${eventId}?t=${samLink.token}`);
-    await expect(sam.getByTestId('invitation-used')).toBeVisible();
+    await expect(sam.getByTestId('invitation-not_found')).toBeVisible();
 
     /* --- §7.2 step 5: Sam approves the new terms → Confirmed ---------------- */
     const samSecond = await plantInvitationLink(eventId, SAM);

@@ -146,6 +146,15 @@ export default defineConfig({
         // `cql-migration-target.guard.ts` — is a module of its own and is
         // covered. The wiring is proved by running the command.
         'src/infra/cassandra/scripts/migrate-cql.ts',
+        // `pnpm --filter api notify:probe`, the same category, added at P41a
+        // after this list was written and missed then. It is a top-level
+        // `await NestFactory.createApplicationContext(AppModule)` that sends a
+        // REAL email and a REAL SMS through whichever providers the deployment
+        // is configured with, then polls `notification_log`. Importing it in a
+        // unit test boots the whole application and tries to send; there is no
+        // decision in it that is not `NotificationsService.trigger`'s, and
+        // that is covered. Its wiring is proved by running the command.
+        'src/modules/notification/scripts/provider-probe.ts',
         // Migrations are SQL. They are applied, asserted and reverted against a
         // real PostgreSQL in `test/integration/`, which is the only place the
         // statements mean anything; counting them here would measure whether a
