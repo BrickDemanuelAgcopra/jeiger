@@ -5714,7 +5714,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
 
 - [x] TASK-054 · 2026-09-15 · PRD RST-4, INB-1 · Feature map §22, §24 · PDD §6, §8.5, §21 (`venue.request_on_send`) · ADR-062 · PRD §12 q317–q320 (new) · **`apps/business` gains the venue request console.** A confirmed Date Event's venue request now has somewhere to be answered: a Bookings section with a queue, a week calendar and the three PDD §8.5 decisions, the same card and actions on its Inbox thread, theme notices told apart from messages, and a read-only panel explaining how any of it reaches the inbox.
 
-  **Prompt:** P54 · **Commits:** see below.
+  **Prompt:** P54 · **Commits:** `8ce0bbf` contracts, `66c81ad` api (routing, titles, subject filter), `0172a58` ActionForm lift, `32e382b` business console, `1bcdacd` tests, `e0c5fdb` docs.
 
   **What was built**
 
