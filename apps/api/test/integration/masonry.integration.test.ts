@@ -44,6 +44,7 @@ import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/17890021
 import { CreateBusinessTables1789001200000 } from '../../src/migrations/1789001200000-CreateBusinessTables.js';
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
+import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { ProductFeedSource } from '../../src/modules/business/products/product-feed.source.js';
 import { EventDraftStore } from '../../src/modules/event/drafts/event-draft.store.js';
 import { FeedOrderCache } from '../../src/modules/feed/feed-order.cache.js';
@@ -108,6 +109,13 @@ describe('the masonry feed', () => {
       await new CreateBusinessTables1789001200000().up(runner);
       await new CreateProductTables1789001300000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);
+      // P43 adds `event_drafts.match_id` (reserved for P69's Suggest a Date) at
+      // the end of the event migration, and `EventDraft` declares it — so a
+      // chain that stops at P23 fails every `insert()` with "column match_id
+      // does not exist". It went unnoticed because no integration run happened
+      // between P43 and this gate; the event tables have no foreign keys out of
+      // their own group, so adding it here costs nothing but the DDL.
+      await new CreateEventTables1789002500000().up(runner);
     } finally {
       await runner.release();
     }

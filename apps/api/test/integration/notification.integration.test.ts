@@ -156,11 +156,16 @@ describe('the notification migration', () => {
   });
 
   it('refuses to enable a template with an empty body', async () => {
-    // The seeder ships placeholders empty *and* disabled; this is what stops an
-    // administrator enabling one before writing the copy.
+    // The constraint is what stops an administrator enabling a placeholder
+    // before writing the copy, so the test *creates* the condition rather than
+    // relying on which templates happen to be empty. It used to enable
+    // `new.event_invitation` and expect a refusal, which stopped being a
+    // refusal the moment P46 wrote that template's copy (`invitation-copy.ts`):
+    // the row has a body now, enabling it is legal, and the assertion had
+    // quietly become a claim about the seed rather than about the constraint.
     await expect(
       dataSource.query(
-        `UPDATE notification_templates SET enabled = true
+        `UPDATE notification_templates SET enabled = true, body = ''
           WHERE key = 'new.event_invitation' AND channel = 'email'`,
       ),
     ).rejects.toThrow(/notification_templates_enabled_has_body/u);

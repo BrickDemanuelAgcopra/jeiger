@@ -127,9 +127,19 @@ describe('idempotent replay', () => {
     expect(ErrorEnvelopeSchema.parse(response.body).code).toBe('validation_failed');
   });
 
-  it('lets only one of two simultaneous retries through', async () => {
-    // The losing request cannot be answered: the outcome is genuinely not known
-    // yet, and guessing either way is worse than telling the client to retry.
+  it('charges once however three retries interleave', async () => {
+    // The invariant is **one charge**, not one 201.
+    //
+    // An in-flight loser cannot be answered — the outcome is genuinely not
+    // known yet, and guessing either way is worse than telling the client to
+    // retry — so it gets 409. But a retry that arrives after the first request
+    // has *finished* is replayed the stored response, status and all, which is
+    // a second 201 carrying the same `chargeId` and is exactly right.
+    //
+    // `Promise.all` does not make three requests simultaneous; it makes them
+    // concurrent. Asserting "exactly one 201" therefore asserted the machine's
+    // scheduling, and on a loaded one it failed — correct behaviour reported as
+    // a defect, which is the worse of the two ways a gate can be wrong.
     const key = `charge-${randomUUID()}`;
     const send = () =>
       request(server)
@@ -138,9 +148,13 @@ describe('idempotent replay', () => {
         .send({ amount: 2_500 });
 
     const responses = await Promise.all([send(), send(), send()]);
-    const statuses = responses.map((response) => response.status);
+    const created = responses.filter((response) => response.status === 201);
 
-    expect(statuses.filter((status) => status === 201)).toHaveLength(1);
+    expect(created.length).toBeGreaterThanOrEqual(1);
+    // Every success is the same charge: one was performed, the rest replayed.
+    const chargeIds = new Set(created.map((response) => response.body.chargeId as string));
+    expect(chargeIds.size).toBe(1);
+
     for (const response of responses.filter((candidate) => candidate.status !== 201)) {
       expect([409]).toContain(response.status);
       expect(ErrorEnvelopeSchema.parse(response.body).code).toBe('idempotency_conflict');
