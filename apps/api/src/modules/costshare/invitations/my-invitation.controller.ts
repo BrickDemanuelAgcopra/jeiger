@@ -30,6 +30,7 @@ import { InvitationThrottle } from '../../../security/throttle-buckets.js';
 import type { EntitlementRequest } from '../../entitlement/can/entitlement-context.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { asSubmitted } from '../../../common/dto/as-submitted.js';
 import { translateCostShareError } from '../costshare-errors.js';
 import {
   InvitationAnswerDto,
@@ -76,7 +77,9 @@ export class MyInvitationController {
     @Param() params: InvitationParamDto,
     @Body() body: InvitationAnswerDto,
   ): Promise<InvitationAnswerResultResponse> {
-    const parsed = InvitationAnswerSchema.safeParse(body);
+    // `asSubmitted`, not `body` — the same reason as the link route; see
+    // `as-submitted.ts`.
+    const parsed = InvitationAnswerSchema.safeParse(asSubmitted(body));
     if (!parsed.success) throw malformed(parsed.error.issues);
     return translateCostShareError(async () =>
       this.invitations.respondForUser(

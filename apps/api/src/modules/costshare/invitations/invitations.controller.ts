@@ -46,6 +46,7 @@ import {
 import { InvitationLinkAnswerSchema, type ConfigContext } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
+import { asSubmitted } from '../../../common/dto/as-submitted.js';
 import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
 import { InvitationThrottle } from '../../../security/throttle-buckets.js';
 import {
@@ -107,7 +108,11 @@ export class InvitationsController {
     @Param() params: InvitationParamDto,
     @Body() body: InvitationLinkAnswerDto,
   ): Promise<InvitationAnswerResultResponse> {
-    const parsed = InvitationLinkAnswerSchema.safeParse(body);
+    // `asSubmitted`, not `body`: a DTO instance carries every declared optional
+    // field as an own `undefined` key, and the approve/reject branch of this
+    // union is `.strict()`. See `as-submitted.ts` — this is what made every
+    // approve and every reject a 400.
+    const parsed = InvitationLinkAnswerSchema.safeParse(asSubmitted(body));
     if (!parsed.success) throw malformed(parsed.error.issues);
     return translateCostShareError(async () =>
       this.invitations.respondByToken(params.eventId, parsed.data, contextOf(request)),
