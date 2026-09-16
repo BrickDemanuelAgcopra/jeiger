@@ -114,7 +114,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the nine sections TASK-032 adds, and P31’s three, and nothing else', () => {
+  it('builds the twelve sections TASK-032 and TASK-055 add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -128,6 +128,10 @@ describe('the §40 catalogue', () => {
         'Profiles',
         'Businesses',
         'Home Feed',
+        // P55 · §40's three community sections.
+        'Groups',
+        'Events',
+        'RSVPs & Attendance',
         'Content',
         'Subscriptions',
         'Trust & Safety',
@@ -150,6 +154,17 @@ describe('the §40 catalogue', () => {
     );
 
     expect(Object.fromEntries(unbuiltChildren)).toEqual({
+      // P55 · the six §40 children whose *features* are somebody else's: a paid
+      // event and its tickets, the waitlist, QR check-in and the no-show record
+      // are `RSVP-2`..`RSVP-4` (TASK-086), and Pro templates are `EVT-10`
+      // (TASK-087). Each would otherwise be an empty table claiming nothing has
+      // ever happened.
+      '/events/paid': 'TASK-086',
+      '/events/templates': 'TASK-087',
+      '/rsvps-attendance/waitlists': 'TASK-086',
+      '/rsvps-attendance/tickets': 'TASK-086',
+      '/rsvps-attendance/qr-check-ins': 'TASK-086',
+      '/rsvps-attendance/no-shows': 'TASK-086',
       '/content/q-a': 'TASK-083',
       '/content/business-posts': 'TASK-082',
       '/content/talk': 'TASK-088',

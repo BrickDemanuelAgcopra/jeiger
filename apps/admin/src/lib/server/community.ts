@@ -1,0 +1,311 @@
+import 'server-only';
+
+/**
+ * The reads behind §40's **Groups**, **Events** and **RSVPs & Attendance**
+ * consoles (P55 · TASK-055; `GRP-1`..`GRP-4`, `EVT-1`..`EVT-8`, `CS-1`..`CS-7`,
+ * `CS-9`, `RST-4`, `RSVP-1`).
+ *
+ * One module for five APIs, because they are one console's worth of subject —
+ * a group, its events, their cost shares, the venue bookings those produce and
+ * the RSVPs against them — and because they share one permission
+ * (`permission.community.read`) and therefore one failure mode.
+ *
+ * ## Everything is parsed with the contracts schema
+ *
+ * P51's lesson, recorded in CLAUDE.md: *a schema nothing parses with drifts
+ * silently*. `GroupSchema` described the database row rather than the response
+ * for nine prompts and nobody noticed, because nothing ever ran it against a
+ * real body. So every read here goes through {@link parsed}, and a body that
+ * does not match reads as `unavailable` rather than as a page half-rendered
+ * from fields that are not there.
+ *
+ * ## Six §40 screens, one query string
+ *
+ * *Meetup Events*, *Date Events*, *Community/Elite* and
+ * *Online/Hybrid/Recurring* are the same list under different filters, so they
+ * are one function with named presets rather than four. {@link EVENT_SCREENS}
+ * is that table, and the pages read their filter out of it — which is what
+ * keeps "what does the Date Events screen show" a single fact.
+ */
+
+import {
+  AdminCostShareSchemeListSchema,
+  AdminEventListSchema,
+  AdminEventRulesSchema,
+  AdminEventSchema,
+  AdminGroupListSchema,
+  AdminGroupSchema,
+  AdminProposalListSchema,
+  AdminRsvpListSchema,
+  AdminVenueBookingListSchema,
+  EventResponsesViewSchema,
+  RoleAssignmentSchema,
+  type AdminEvent,
+  type AdminEventList,
+  type AdminCostShareSchemeList,
+  type AdminEventRules,
+  type AdminGroup,
+  type AdminGroupList,
+  type AdminProposalList,
+  type AdminRsvpList,
+  type AdminVenueBookingList,
+  type EventResponsesView,
+  type EventState,
+  type EventType,
+  type GroupStatus,
+  type GroupVisibility,
+  type RoleAssignment,
+  type RsvpStatus,
+  type VenueBookingStatus,
+} from '@jeiger/contracts';
+import { z } from 'zod';
+
+import { queryString, readApi, type ReadResult } from '@/lib/server/read';
+
+/** What a console page holds. One number, so every screen pages the same way. */
+export const COMMUNITY_PAGE_SIZE = 25;
+
+function parsed<T>(result: ReadResult<unknown>, schema: z.ZodType<T>): ReadResult<T> {
+  if (!result.ok) return result;
+  const outcome = schema.safeParse(result.data);
+  return outcome.success ? { ok: true, data: outcome.data } : { ok: false, reason: 'unavailable' };
+}
+
+/** A repeated query parameter — `?type=a&type=b`, which the API DTOs take as arrays. */
+function repeated(key: string, values: readonly string[] | undefined): string {
+  if (values === undefined || values.length === 0) return '';
+  return values.map((value) => `${key}=${encodeURIComponent(value)}`).join('&');
+}
+
+/** Joins a `queryString(...)` and any repeated parameters into one query. */
+function withRepeated(base: string, ...repeats: string[]): string {
+  const extra = repeats.filter((part) => part.length > 0);
+  if (extra.length === 0) return base;
+  return base.length === 0 ? `?${extra.join('&')}` : `${base}&${extra.join('&')}`;
+}
+
+/*
+ * ---------------------------------------------------------------------- groups
+ */
+
+export interface GroupListQuery {
+  readonly status?: readonly GroupStatus[] | undefined;
+  readonly visibility?: readonly GroupVisibility[] | undefined;
+  readonly q?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+export async function listGroups(query: GroupListQuery = {}): Promise<ReadResult<AdminGroupList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/groups${withRepeated(
+        queryString({
+          q: query.q,
+          limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+          offset: query.offset ?? 0,
+        }),
+        repeated('status', query.status),
+        repeated('visibility', query.visibility),
+      )}`,
+    ),
+    AdminGroupListSchema,
+  );
+}
+
+export async function readGroup(groupId: string): Promise<ReadResult<AdminGroup>> {
+  return parsed(
+    await readApi<unknown>(`/admin/groups/${encodeURIComponent(groupId)}`),
+    AdminGroupSchema,
+  );
+}
+
+/**
+ * Who holds an organizer role at this group.
+ *
+ * Read-only here, and the console says so: granting one is the organizers' own
+ * decision at their own scope, and taking the group off somebody is the
+ * *transfer*, which moves the role and the column together.
+ */
+export async function groupRoleHolders(
+  groupId: string,
+): Promise<ReadResult<readonly RoleAssignment[]>> {
+  return parsed(
+    await readApi<unknown>(`/admin/groups/${encodeURIComponent(groupId)}/roles`),
+    z.array(RoleAssignmentSchema),
+  );
+}
+
+/*
+ * ---------------------------------------------------------------------- events
+ */
+
+export interface EventListQuery {
+  readonly type?: readonly EventType[] | undefined;
+  readonly status?: readonly string[] | undefined;
+  readonly state?: EventState | undefined;
+  readonly format?: readonly string[] | undefined;
+  readonly isPaid?: boolean | undefined;
+  readonly recurring?: boolean | undefined;
+  readonly groupId?: string | undefined;
+  readonly q?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+export async function listEvents(query: EventListQuery = {}): Promise<ReadResult<AdminEventList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/events${withRepeated(
+        queryString({
+          state: query.state,
+          isPaid: query.isPaid === undefined ? undefined : String(query.isPaid),
+          recurring: query.recurring === undefined ? undefined : String(query.recurring),
+          groupId: query.groupId,
+          q: query.q,
+          limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+          offset: query.offset ?? 0,
+        }),
+        repeated('type', query.type),
+        repeated('status', query.status),
+        repeated('format', query.format),
+      )}`,
+    ),
+    AdminEventListSchema,
+  );
+}
+
+export async function readEvent(eventId: string): Promise<ReadResult<AdminEvent>> {
+  return parsed(
+    await readApi<unknown>(`/admin/events/${encodeURIComponent(eventId)}`),
+    AdminEventSchema,
+  );
+}
+
+/** §11's event-type rules and flags, and the editor's character limits. */
+export async function eventRules(): Promise<ReadResult<AdminEventRules>> {
+  return parsed(await readApi<unknown>('/admin/events/rules'), AdminEventRulesSchema);
+}
+
+/**
+ * The §40 Events screens that are filters of one list.
+ *
+ * Written once, here, so "what does *Community/Elite* show" has one answer that
+ * both the page and its test read. *All* is the absence of a filter, which is
+ * why its entry is empty rather than missing.
+ */
+export const EVENT_SCREENS = {
+  all: {},
+  'meetup-events': { type: ['meetup'] },
+  'date-events': { type: ['date'] },
+  'community-elite': { type: ['community', 'elite_only'] },
+} as const satisfies Record<string, EventListQuery>;
+
+/*
+ * ------------------------------------------------------------------- proposals
+ */
+
+export interface ProposalListQuery {
+  readonly state?: EventState | undefined;
+  readonly type?: 'meetup' | 'date' | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+export async function listProposals(
+  query: ProposalListQuery = {},
+): Promise<ReadResult<AdminProposalList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/cost-share/proposals${queryString({
+        state: query.state,
+        type: query.type,
+        limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+        offset: query.offset ?? 0,
+      })}`,
+    ),
+    AdminProposalListSchema,
+  );
+}
+
+/** One negotiation's round history — the organizer's own view (`CS-6`). */
+export async function readProposal(eventId: string): Promise<ReadResult<EventResponsesView>> {
+  return parsed(
+    await readApi<unknown>(`/admin/cost-share/proposals/${encodeURIComponent(eventId)}`),
+    EventResponsesViewSchema,
+  );
+}
+
+/*
+ * -------------------------------------------------------------- venue bookings
+ */
+
+export interface VenueBookingListQuery {
+  readonly status?: VenueBookingStatus | undefined;
+  readonly businessId?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+export async function listVenueBookings(
+  query: VenueBookingListQuery = {},
+): Promise<ReadResult<AdminVenueBookingList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/venue-bookings${queryString({
+        status: query.status,
+        businessId: query.businessId,
+        limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+        offset: query.offset ?? 0,
+      })}`,
+    ),
+    AdminVenueBookingListSchema,
+  );
+}
+
+/*
+ * ------------------------------------------------------------- scheme catalogue
+ */
+
+/**
+ * The cost-sharing scheme catalogue, in kind and position order.
+ *
+ * Read with `permission.config.read` rather than `permission.community.read`: a
+ * scheme row is a **product rule**, like a `config` row, which is why P45 put
+ * it behind the config permissions and why the editor is a different grant from
+ * the console it sits on. A Community Manager reads the proposals and cannot
+ * change what schemes exist.
+ */
+export async function listCostShareSchemes(): Promise<ReadResult<AdminCostShareSchemeList>> {
+  return parsed(
+    await readApi<unknown>('/admin/cost-share/schemes'),
+    AdminCostShareSchemeListSchema,
+  );
+}
+
+/*
+ * ----------------------------------------------------------------------- rsvps
+ */
+
+export interface RsvpListQuery {
+  readonly eventId?: string | undefined;
+  readonly status?: readonly RsvpStatus[] | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+export async function listRsvps(query: RsvpListQuery = {}): Promise<ReadResult<AdminRsvpList>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/rsvps${withRepeated(
+        queryString({
+          eventId: query.eventId,
+          limit: query.limit ?? COMMUNITY_PAGE_SIZE,
+          offset: query.offset ?? 0,
+        }),
+        repeated('status', query.status),
+      )}`,
+    ),
+    AdminRsvpListSchema,
+  );
+}

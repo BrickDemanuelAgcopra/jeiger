@@ -179,6 +179,11 @@ describe("'use server' modules", () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
         'actions/businesses.actions.ts',
+        // P55 · §40's Groups approval decisions and the cost-share scheme
+        // catalogue. The Events, Proposals, Venue Bookings and RSVPs screens
+        // add none: their sections' Super Admin columns are rules, which are
+        // config rows and flags on their own consoles.
+        'actions/community.actions.ts',
         'actions/config.actions.ts',
         'actions/content.actions.ts',
         'actions/feed.actions.ts',

@@ -32,6 +32,7 @@ import {
   type MediaStatus,
   type MediaView,
   type Review,
+  type ReviewEntityType,
   type ReviewStatus,
   type VisibleAggregate,
 } from '@jeiger/contracts';
@@ -45,6 +46,13 @@ export type { CollectionEditorialSlot, MediaView, Review };
 
 export interface ReviewQuery {
   readonly status?: ReviewStatus | undefined;
+  /**
+   * P55: §40's *Groups ▸ Group Reviews* is this queue narrowed to one kind of
+   * subject, not a console of its own — a reviewer deciding on a group review
+   * is doing the same work under the same permission, and two queues would be
+   * two places for a decision to be recorded.
+   */
+  readonly entityType?: ReviewEntityType | undefined;
   readonly limit?: number | undefined;
   readonly offset?: number | undefined;
 }
@@ -66,6 +74,7 @@ export async function listReviews(
     await readApi<unknown>(
       `/admin/reviews${queryString({
         status: query.status ?? 'pending',
+        entityType: query.entityType,
         limit: query.limit ?? REVIEW_PAGE_SIZE,
         offset: query.offset ?? 0,
       })}`,

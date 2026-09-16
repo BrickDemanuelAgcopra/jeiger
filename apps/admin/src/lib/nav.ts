@@ -53,10 +53,10 @@ export type NavTask = `TASK-${string}`;
  * P31 could get away with one value; the moment a second task built anything,
  * `built = task === THIS_TASK` would have unbuilt the first task's console.
  */
-export const BUILT_TASKS: readonly NavTask[] = ['TASK-031', 'TASK-032'];
+export const BUILT_TASKS: readonly NavTask[] = ['TASK-031', 'TASK-032', 'TASK-055'];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-032' satisfies NavTask;
+export const THIS_TASK = 'TASK-055' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -126,7 +126,8 @@ interface SectionSource {
  * `task` on a section names who builds it. The mapping comes from
  * `Pending_Tasks.md` and nowhere else: TASK-032 takes Profiles, Locations,
  * Businesses, Home Feed, Content, Trust & Safety, Subscriptions and
- * Notifications; TASK-055 the Groups/Events/RSVP consoles; TASK-064 Games;
+ * Notifications; TASK-055 the Groups/Events/RSVP consoles (minus the six
+ * children whose *features* are TASK-086's and TASK-087's); TASK-064 Games;
  * TASK-074 Dating; TASK-089 Analytics; TASK-090 CMS; TASK-091 Integrations;
  * TASK-092 Monetization; TASK-095 the Phase 4 consoles; TASK-101 Enterprise &
  * Networks; TASK-105 Experiments.
@@ -192,23 +193,42 @@ const SECTIONS: readonly SectionSource[] = [
     ],
   },
   {
+    /*
+     * P31 gated this on `permission.group.edit`, which is a **group-scoped**
+     * organizer key that no internal role holds and that no `/admin/groups`
+     * route has ever asked for — a placeholder, made before the console
+     * existed. P55 replaces it with what the routes actually ask.
+     *
+     * `permission.community.read` rather than `…manage`, because the *read*
+     * half of this console is a different decision from its approval queue.
+     * That split is PRD §12 q220's answer and what lets the Read-only Auditor
+     * see any of §40's community sections at all.
+     */
     label: 'Groups',
     task: 'TASK-055',
-    permission: 'permission.group.edit',
+    permission: 'permission.community.read',
     children: ['All', 'Pending Approval', 'Private', 'Roles', 'Discussions', 'Group Reviews'],
   },
   {
     label: 'Events',
     task: 'TASK-055',
-    permission: 'permission.event.edit',
+    // As above: `permission.event.edit` is a group-scoped organizer key.
+    permission: 'permission.community.read',
     children: [
       'All',
       'Meetup Events',
       'Date Events',
       'Community/Elite',
       'Online/Hybrid/Recurring',
-      'Paid',
-      'Templates',
+      /*
+       * A paid event is `RSVP-4`'s ticketing, which **TASK-086** builds. There
+       * is no paid event on the platform yet, so a screen here would be an
+       * empty table that reads as "nobody has ever sold a ticket" — the same
+       * thing P32 refused to ship for Content ▸ Q&A.
+       */
+      { label: 'Paid', task: 'TASK-086' },
+      // `EVT-10`'s Pro templates, which TASK-087 builds.
+      { label: 'Templates', task: 'TASK-087' },
       'Cost-Share Proposals',
       'Venue Bookings',
     ],
@@ -222,8 +242,17 @@ const SECTIONS: readonly SectionSource[] = [
   {
     label: 'RSVPs & Attendance',
     task: 'TASK-055',
-    permission: 'permission.event.edit',
-    children: ['RSVPs', 'Waitlists', 'Tickets', 'QR Check-ins', 'No-shows'],
+    permission: 'permission.community.read',
+    children: [
+      'RSVPs',
+      // `RSVP-2`, `RSVP-3` and `RSVP-4` — the waitlist with its promotion and
+      // claim window, QR tickets and check-in, and the no-show record — are all
+      // **TASK-086**'s. None of the four has a table to list.
+      { label: 'Waitlists', task: 'TASK-086' },
+      { label: 'Tickets', task: 'TASK-086' },
+      { label: 'QR Check-ins', task: 'TASK-086' },
+      { label: 'No-shows', task: 'TASK-086' },
+    ],
   },
   {
     label: 'Dating',
