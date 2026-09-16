@@ -345,6 +345,27 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   `ConfigStore` and `RbacService` so the panel cannot drift, and record the "should this be editable here?"
   question rather than inventing the editor. A **literal route beside a parameterised one** (`/routing` next to
   `/:bookingId`) is declared first **and a test asserts the order**.
+- **A console over rows five modules own (`apps/admin` community, TASK-055).** When one console reads several
+  modules' tables, **split the read permission from the decision** and give the reads a **non-mutating**
+  catalogue entry (`permission.community.read` beside `permission.community.manage`) — that is what makes the
+  Read-only Auditor, derived as every non-mutating internal permission, able to see a console at all, and it
+  is one key for the whole subject rather than one per module. A nav node's permission must be **what its
+  routes actually ask**: a group- or business-scoped key on an internal section is invisible to every operator
+  and nothing catches it, because a nav permission only decides what to offer. Build the console **read-only
+  wherever no document names a decision** — an event, a negotiation round, a venue booking and an RSVP each
+  have an owner with a lock and an audit trail, and a console that acted for them would be a transition with
+  no honest actor — and say so on the screen. Several §40 screens that differ only by a filter are **one
+  route, one query builder and one preset table** read by both the page and its test; a list carries **both**
+  state columns when a row has two (`status` vs PDD §8.1's `state`) and **never** a value with its own
+  decision service (the online bundle). A screen §40 gives no node goes on a **page that already exists** —
+  the nav catalogue is compared to the document by a test, and an invented child breaks the only thing keeping
+  it honest. A child whose _feature_ is a later task **names that task** instead of rendering an empty table.
+  Cross-module lists keep the module rule: the **owner filters and pages its own table** through a narrow port
+  (`EVENT_NEGOTIATION.listNegotiations`) and the caller decorates the page from its own, one batch each. Two
+  facts bite on the first real run: a repeated query parameter arrives as a **string** when there is one of it,
+  so an array DTO field needs the `@Transform` that wraps a scalar; and a new permission reaches the guard
+  only after **`db:seed`**, which upserts the RBAC catalogue.
+
 - **Pages opened by a mailed single-use link (`apps/web` invitations, TASK-053).** The link is the identity: the page
   reads the token route **without the session** (a signed-in visitor following a forwarded link is not the
   recipient), and a session that _is_ the recipient is redirected to the in-app page first, leaving the link unspent.
