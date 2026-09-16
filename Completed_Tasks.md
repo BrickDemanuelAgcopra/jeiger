@@ -5833,7 +5833,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
 
 - [x] TASK-056 · 2026-09-16 · PRD GRP-1..GRP-4, EVT-1..EVT-7, EVT-9, CS-1..CS-7, RSVP-1 · Feature map §10, §11, §12, §14 (Consumer) · PDD §2, §8.1–§8.4, §12, §21 · ADR-064 (new) · **PRD §12 q325–q327 (new)** · 41 files · `apps/mobile` reaches Phase-2 parity: groups (browse/join/discuss), the event form with native pickers and venue/theme search, the event page, my events/calendar, RSVP, the invitation link `jeiger://i/{eventId}?t=` and its universal-link twin resolving **in the app**, the in-app invitation form and the organizer response console · `turbo run lint typecheck test` **10/10 lint, 13/13 typecheck, 13/13 test** (6,074 api + 1,281 contracts + 252 web + 68 mobile) · `expo export` bundles both platforms
 
-  **Prompt:** P56 · **Commits:** see below — on `p20-products`.
+  **Prompt:** P56 · **Commits:** `b9c7c08` contracts, `badd1ac` web re-exports, `827b309` mobile API, `d1c0ac9` components, `c3be7bc` invitation screens, `9ae5209` event and group screens, `50815ee` tests, `ffcf396` docs, `e899a02` + `80dc5a1` self-review fixes — on `p20-products`.
 
   **What was built**
 
