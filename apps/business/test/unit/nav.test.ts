@@ -122,6 +122,35 @@ describe('what each business role is drawn', () => {
     expect(visible).not.toContain('billing');
   });
 
+  /**
+   * PRD §12 q231, asserted as a property of the catalogue rather than of a
+   * screenshot.
+   *
+   * `RST-4`'s three decisions are `permission.reservation.manage` and the Venue
+   * request *thread* is `permission.inbox.manage`, and the two are held by
+   * different people. A Restaurant Host runs the booking book without ever
+   * opening the inbox; a Customer Service account reads the thread and cannot
+   * answer. If somebody ever collapses the two nav nodes into one, this is what
+   * stops being true — and one of those two roles silently gains or loses a
+   * screen.
+   */
+  it('draws a Restaurant Host the bookings calendar and not the inbox', () => {
+    const visible = visibleNodes(permissionsOf('business.restaurant_host')).map(
+      (node) => node.segment,
+    );
+    expect(visible).toContain('bookings');
+    expect(visible).not.toContain('inbox');
+    expect(visible).not.toContain('listing');
+    expect(visible).not.toContain('billing');
+  });
+
+  it('draws Customer Service the inbox and the bookings it may also answer', () => {
+    const visible = visibleNodes(permissionsOf('business.customer_service')).map(
+      (node) => node.segment,
+    );
+    expect(visible).toEqual(expect.arrayContaining(['inbox', 'bookings']));
+  });
+
   it('draws somebody with no grant only the ungated pair', () => {
     expect(visibleNodes([]).map((node) => node.segment)).toEqual(['', 'settings']);
   });

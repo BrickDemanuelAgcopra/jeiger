@@ -194,6 +194,7 @@ describe("'use server' modules", () => {
         'actions/settings.actions.ts',
         'actions/submission.actions.ts',
         'actions/team.actions.ts',
+        'actions/venue-booking.actions.ts',
         'actions/venue.actions.ts',
         'actions/verification.actions.ts',
       ].toSorted(),

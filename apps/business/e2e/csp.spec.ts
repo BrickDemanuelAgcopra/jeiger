@@ -45,6 +45,7 @@ const SECTIONS = [
   '/products/new',
   '/venue',
   '/inbox',
+  '/bookings',
   '/reviews',
   '/team',
   '/verification',

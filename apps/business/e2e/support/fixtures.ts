@@ -27,6 +27,7 @@
  * than taking the first row.
  */
 
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Redis } from 'ioredis';
@@ -612,6 +613,148 @@ export async function cleanUpGroups(prefix: string): Promise<void> {
         WHERE user_id IN (SELECT id FROM users WHERE display_name LIKE $1)`,
       [`${prefix}%`],
     );
+  } finally {
+    await client.end();
+  }
+}
+
+/* ---------------------------------------------------- P54 · venue bookings */
+
+/**
+ * Make a listing a bookable venue, with a capacity (`BIZ-4`).
+ *
+ * By SQL rather than through `PUT /businesses/:id/venue`, because that route
+ * carries `@Requires('venue.book')` and the spec's subject is what happens
+ * *after* a venue exists — the request, the decision and the notification. The
+ * plan cell granting `venue.book` is seeded separately, because the venue's
+ * **decisions** do go through the gated routes and have to pass them.
+ */
+export async function makeVenue(businessId: string, capacity: number): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE businesses SET venue_capable = true, venue_capacity = $2 WHERE id = $1`,
+      [businessId, capacity],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Everything a consumer needs to create, send and confirm a Date Event with a
+ * venue on a fresh database.
+ *
+ * `entitlements` ships empty, so on a fresh database every `@Requires()` denies
+ * with `reason: 'plan'` — that is the pipeline working (PRD §12 q219's
+ * reasoning, and the P33 fixtures' note). `date_events` ships off, and Date
+ * Mode is `profiles.dating_enabled`, whose own precondition (a verified phone)
+ * is `AUTH-5`'s subject and not this spec's.
+ */
+export async function allowDateEvents(userId: string): Promise<string> {
+  const client = await connect();
+  try {
+    for (const [featureKey, value] of [
+      ['event.create.date', true],
+      ['event.create.meetup', true],
+      ['events.per_month', { limit: null, period: 'monthly' }],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- three statements, in order
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'consumer' AND is_default
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+    await client.query(
+      `INSERT INTO profiles (user_id, dating_enabled) VALUES ($1, true)
+       ON CONFLICT (user_id) DO UPDATE SET dating_enabled = true`,
+      [userId],
+    );
+  } finally {
+    await client.end();
+  }
+
+  // Returns the state it found, so a caller's `afterAll` can restore *that*.
+  const previous = await setFlagState('date_events', 'enabled');
+  await redisDel([`entitlement:v1:${userId}`]);
+  return previous;
+}
+
+/**
+ * The invitation link, as receiving the email would give it.
+ *
+ * The API mints it at send and keeps only its SHA-256, so the plaintext exists
+ * in the message and nowhere else. This does what opening that message
+ * achieves: a token of the shape `mintInvitationToken` produces (32 random
+ * bytes, base64url), its hash on the participant's row, the spent marker
+ * cleared. P46 tests the delivery; this spec is about what the venue does after
+ * the event is confirmed.
+ */
+export async function plantInvitationLink(
+  eventId: string,
+  participantName: string,
+): Promise<{ readonly participantId: string; readonly token: string }> {
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token, 'utf8').digest('hex');
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE event_participants
+          SET invite_token_hash = $3, invite_token_used_at = NULL
+        WHERE event_id = $1 AND name = $2
+        RETURNING id`,
+      [eventId, participantName, hash],
+    );
+    const participantId = rows[0]?.id;
+    if (participantId === undefined) {
+      throw new Error(`No participant named ${participantName} on ${eventId}`);
+    }
+    return { participantId, token };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The venue booking rows for a business, newest first — what the API read should agree with. */
+export async function venueBookingRows(
+  businessId: string,
+): Promise<{ id: string; status: string; capacity_blocked: boolean }[]> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      capacity_blocked: boolean;
+    }>(
+      `SELECT id, status, capacity_blocked FROM venue_bookings
+        WHERE business_id = $1 ORDER BY created_at DESC`,
+      [businessId],
+    );
+    return rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove the events, bookings and threads a run created. */
+export async function cleanUpVenueBookings(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM events WHERE title LIKE $1`,
+      [`${prefix}%`],
+    );
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0) {
+      await client.query(`DELETE FROM venue_bookings WHERE event_id = ANY($1::uuid[])`, [ids]);
+      await client.query(`DELETE FROM venue_theme_notices WHERE event_id = ANY($1::uuid[])`, [ids]);
+      await client
+        .query(`DELETE FROM conversations WHERE subject_id = ANY($1::uuid[])`, [ids])
+        .catch(() => undefined);
+      await client.query(`DELETE FROM events WHERE id = ANY($1::uuid[])`, [ids]);
+    }
   } finally {
     await client.end();
   }

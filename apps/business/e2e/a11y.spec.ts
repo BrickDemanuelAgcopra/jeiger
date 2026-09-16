@@ -47,6 +47,7 @@ const SECTIONS = [
   ['/products/new', 'a new product'],
   ['/venue', 'the venue block'],
   ['/inbox', 'the inbox'],
+  ['/bookings', 'the bookings calendar'],
   ['/reviews', 'reviews'],
   ['/team', 'the team'],
   ['/verification', 'verification'],
