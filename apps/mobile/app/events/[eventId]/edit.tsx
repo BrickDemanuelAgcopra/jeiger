@@ -100,20 +100,35 @@ export default function EditEventScreen() {
 
   const read = useCallback(async (): Promise<void> => {
     if (eventId === undefined) return;
-    setFailure(null);
+
+    /*
+     * The event is the screen's subject and its failure is the screen's. The
+     * four reads beside it each own one section, and a refusal of one — a
+     * `can()` deny on the scheme list, say — must not blank the form somebody
+     * is halfway through. So each degrades to its empty value and the first
+     * message is shown once, above the sections that did load.
+     */
+    let first: string | null = null;
+    const soften = async <T,>(read_: Promise<T>, fallback: T): Promise<T> =>
+      read_.catch((caught: unknown) => {
+        first ??= describeError(caught);
+        return fallback;
+      });
+
     try {
       const [next, people, terms, options, limits] = await Promise.all([
         events.event(eventId),
-        events.participants(eventId),
-        events.costShare(eventId),
-        events.schemes(eventId),
-        events.formRules(),
+        soften(events.participants(eventId), [] as readonly EventParticipant[]),
+        soften(events.costShare(eventId), null),
+        soften(events.schemes(eventId), [] as readonly CostShareSchemeOption[]),
+        soften(events.formRules(), null),
       ]);
       setEvent(next);
       setParticipants(people);
       setShare(terms);
       setSchemes(options);
       setRules(limits);
+      setFailure(first);
     } catch (caught) {
       setFailure(describeError(caught));
     } finally {

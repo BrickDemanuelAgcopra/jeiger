@@ -61,12 +61,18 @@ export default function EventScreen() {
   const read = useCallback(async (): Promise<void> => {
     if (eventId === undefined) return;
     try {
+      /*
+       * The event is the page's subject; the four beside it each own a section,
+       * and a refusal of one must not turn the page into an error state. Each
+       * degrades to "this section is not for you", which is what a `null`
+       * already means here.
+       */
       const [next, terms, mine, open, answer] = await Promise.all([
         events.event(eventId),
-        events.costShare(eventId),
+        events.costShare(eventId).catch(() => null),
         myInvitation(eventId).catch(() => null),
-        events.rsvpSettings(eventId),
-        events.myRsvp(eventId),
+        events.rsvpSettings(eventId).catch(() => null),
+        events.myRsvp(eventId).catch(() => null),
       ]);
       setEvent(next);
       setShare(terms);
