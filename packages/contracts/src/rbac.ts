@@ -695,9 +695,47 @@ const internalPermissions = [
     source: 'Feature map §38 (support console: "refunds"); §28',
   }),
   permission({
+    key: 'permission.community.read',
+    label: 'Read the community consoles',
+    description:
+      'Open §40’s Groups, Events and RSVPs & Attendance consoles and read what is in them — ' +
+      'groups and their review evidence, events of every kind, cost-share proposals and their ' +
+      'round history, venue bookings and RSVPs. Reading only; deciding is ' +
+      '`permission.community.manage`.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    /*
+     * P55 closes PRD §12 q220, which P42 raised and deferred to exactly this
+     * task.
+     *
+     * P42 gated every `/admin/groups` route on `permission.community.manage`,
+     * which is `mutating: true` — and the Read-only Auditor's grant is
+     * *derived* as every internal permission that is not. So the one role whose
+     * entire job is reading could not open the console `CS-9` calls an admin
+     * visualization, and neither could Analytics.
+     *
+     * q220 wrote down what the answer would have to be if §40's Groups nav
+     * should be auditor-readable: "a new non-mutating catalogue entry, not a
+     * widening of `permission.community.manage`". This is that entry, and it is
+     * the same read/write split this catalogue already makes eight times over
+     * (`config`, `flag`, `role`, `location`, `taxonomy`, `catalog`, `feed`,
+     * `plan`).
+     *
+     * It covers five consoles rather than one because they are one console's
+     * worth of subject — a group, its events, their cost shares, the venue
+     * bookings those produce and the RSVPs against them — read by the same
+     * people for the same reasons. Splitting it per module would give an
+     * auditor five grants to hold and the Community Manager five to lose.
+     */
+    source: 'Feature map §40 (Groups, Events, RSVPs & Attendance); §10, §11, §14; PRD §12 q220',
+  }),
+  permission({
     key: 'permission.community.manage',
     label: 'Administer communities',
-    description: 'Official groups and events, organizer relations and platform broadcasts.',
+    description:
+      'Decide on official groups and events, organizer relations and platform broadcasts. The ' +
+      'reads these decisions are made from are `permission.community.read`.',
     mutating: true,
     scopes: INTERNAL,
     gates: [],
@@ -1215,6 +1253,10 @@ const internalRoles = [
       'recognitions console — Elite, Meetup+ and Super Organizer are community decisions.',
     permissions: [
       'permission.admin.access',
+      // Explicit, though the Read-only Auditor gets it by derivation: a
+      // Community Manager's console is unusable without its reads, and a
+      // derivation that happens to cover them is not the same as holding them.
+      'permission.community.read',
       'permission.community.manage',
       'permission.content.moderate',
       // §40's Users ▸ Elite/Recognitions. Granted here rather than to Customer

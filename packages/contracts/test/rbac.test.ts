@@ -216,6 +216,28 @@ describe('the two derived roles', () => {
     expect(rolesHavePermission(['readonly_auditor'], 'permission.admin.access')).toBe(true);
     expect(rolesHavePermission(['readonly_auditor'], 'permission.audit.read')).toBe(true);
   });
+
+  it('lets the auditor read the community consoles without being able to decide (q220)', () => {
+    /*
+     * PRD §12 q220, closed by P55. The admin Groups console was gated entirely
+     * on `permission.community.manage`, which mutates — so the Read-only
+     * Auditor could not open the console `CS-9` calls an admin visualization,
+     * and neither could anybody else who only reads.
+     *
+     * The fix is the split every other console in this catalogue already has,
+     * and these two assertions are what "a new non-mutating catalogue entry,
+     * not a widening" means in practice: the read arrives by derivation, the
+     * decision does not follow it.
+     */
+    expect(rolesHavePermission(['readonly_auditor'], 'permission.community.read')).toBe(true);
+    expect(rolesHavePermission(['readonly_auditor'], 'permission.community.manage')).toBe(false);
+
+    // And the role whose console it is holds both, explicitly rather than by
+    // derivation — a Community Manager who could decide and not read would
+    // have a console full of buttons over an empty table.
+    expect(rolesHavePermission(['community_manager'], 'permission.community.read')).toBe(true);
+    expect(rolesHavePermission(['community_manager'], 'permission.community.manage')).toBe(true);
+  });
 });
 
 describe('the internal roles', () => {
