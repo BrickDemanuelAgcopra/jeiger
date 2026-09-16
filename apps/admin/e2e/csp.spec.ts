@@ -62,6 +62,16 @@ const PAGES = [
   '/trust-safety/moderation-queue',
   '/notifications/templates',
   '/notifications/triggers',
+
+  // P55 · one per community section, plus the scheme editor — the only new
+  // screen with a client-side form per row, which is the shape most likely to
+  // need a directive the policy does not grant.
+  '/groups/all',
+  '/groups/roles',
+  '/events',
+  '/events/cost-share-proposals',
+  '/events/venue-bookings',
+  '/rsvps-attendance/rsvps',
 ];
 
 let admin: StaffAccount | undefined;

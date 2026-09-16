@@ -112,6 +112,31 @@ const PAGES = [
   ['/trust-safety/appeals', 'appeals'],
   ['/trust-safety/rules', 'the trust rules'],
   ['/trust-safety/history', 'the moderation history'],
+  /*
+   * P55's three community sections. Every §40 node it builds, for the reason
+   * above: axe's failures are per screen, and these add four shapes P32's
+   * sweep did not have — a checkbox inside a repeated editor row, a definition
+   * list of facts, a table whose cells hold badges, and three forms on one page.
+   */
+  ['/groups', 'groups'],
+  ['/groups/all', 'all groups'],
+  ['/groups/pending-approval', 'the group approval queue'],
+  ['/groups/private', 'private groups'],
+  ['/groups/roles', 'the organizer ladder'],
+  ['/groups/discussions', 'the discussion rules'],
+  ['/groups/group-reviews', 'group reviews'],
+  ['/events', 'events and the event-type rules'],
+  ['/events/all', 'all events'],
+  ['/events/meetup-events', 'Meetup Events'],
+  ['/events/date-events', 'Date Events'],
+  ['/events/community-elite', 'community and Elite events'],
+  ['/events/online-hybrid-recurring', 'online, hybrid and recurring events'],
+  ['/events/cost-share-proposals', 'cost-share proposals and the scheme editor'],
+  ['/events/venue-bookings', 'venue bookings'],
+  ['/events/paid', 'a planned Events child'],
+  ['/rsvps-attendance', 'RSVPs and attendance'],
+  ['/rsvps-attendance/rsvps', 'RSVPs'],
+
   ['/notifications', 'notifications'],
   ['/notifications/templates', 'the template list'],
   ['/notifications/email', 'the email channel'],

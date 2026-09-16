@@ -797,3 +797,175 @@ function readCa(path: string): string | undefined {
     return undefined;
   }
 }
+
+/* ------------------------------------------- P55 · groups, events and schemes */
+
+/**
+ * A group in a known state, by SQL.
+ *
+ * Through the database rather than `POST /groups` because the console's subject
+ * is the **reviewer's** side: a spec about the approval queue needs a `pending`
+ * group with policy findings on it, and the create route deliberately decides
+ * both of those for itself (`group.approval_required`, the scan). Seeding the
+ * outcome is what lets the spec assert what the queue shows rather than
+ * re-testing P42's scanner.
+ */
+export async function seedGroup(options: {
+  readonly prefix: string;
+  readonly status: 'pending' | 'approved';
+  readonly visibility?: 'public' | 'private';
+  readonly organizerId: string;
+  /**
+   * Findings shaped as `PolicyFindingSchema` — `kind`, `field`, `excerpt` and
+   * `confidence`, and nothing else.
+   *
+   * Typed loosely here and validated by the console, deliberately: the read
+   * parses every group with the contracts schema, so a fixture that invented a
+   * finding shape makes the whole page read as unavailable rather than showing
+   * a bad row. That is the posture P51 asked for, and this comment exists
+   * because the first version of this fixture invented one.
+   */
+  readonly policyFindings?: readonly Record<string, unknown>[];
+}): Promise<{ id: string; name: string; slug: string }> {
+  const slug = `${options.prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  const client = await connect();
+  try {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO groups
+         (slug, name, description, currency, status, visibility, membership_policy,
+          primary_organizer_id, created_by, policy_findings_json)
+       VALUES ($1, $2, 'Seeded by the P55 browser suite.', 'GBP', $3, $4, 'open', $5, $5, $6::jsonb)
+       RETURNING id`,
+      [
+        slug,
+        slug,
+        options.status,
+        options.visibility ?? 'public',
+        options.organizerId,
+        JSON.stringify(options.policyFindings ?? []),
+      ],
+    );
+    const id = inserted.rows[0]?.id ?? '';
+    if (id.length === 0) throw new Error(`Could not seed group ${slug}`);
+    return { id, name: slug, slug };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpGroups(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM groups WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** One group's status, read straight from the row the console wrote. */
+export async function groupStatus(groupId: string): Promise<string | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ status: string }>(
+      `SELECT status FROM groups WHERE id = $1`,
+      [groupId],
+    );
+    return found.rows[0]?.status;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * A Meetup Event draft, created **through the API as its organizer**.
+ *
+ * Not by SQL: the point of the scheme criterion is that the organizer's own
+ * form is offered a different list after an administrator edits the catalogue,
+ * and an event the create route never saw would be an event the cost-share
+ * route might refuse for an unrelated reason.
+ *
+ * `meetup` rather than `date`, because `EVENT_TYPE_RULES` gates a Date Event on
+ * the `date_events` flag as well as a capability — two switches for a spec that
+ * is about neither.
+ */
+export async function seedMeetupDraft(
+  account: StaffAccount,
+  title: string,
+): Promise<{ eventId: string }> {
+  const token = await accessTokenFor(account);
+  const response = await fetch(`${API_BASE}/events`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ type: 'meetup', title, currency: 'GBP' }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Could not create a Meetup Event draft: ${String(response.status)}`);
+  }
+  const body = (await response.json()) as { id?: string };
+  if (body.id === undefined) throw new Error('Event create answered no id.');
+  return { eventId: body.id };
+}
+
+/**
+ * The scheme codes an organizer is offered for their own event.
+ *
+ * **This is what `/events/new` shows.** The consumer form renders the list this
+ * route sends rather than a contracts default (P52), so asserting the route as
+ * the organizer is asserting the form — without a second browser context whose
+ * only job would be to read a `<select>`.
+ */
+export async function offeredSchemeCodes(
+  account: StaffAccount,
+  eventId: string,
+): Promise<readonly string[]> {
+  const token = await accessTokenFor(account);
+  const response = await fetch(`${API_BASE}/events/${eventId}/cost-share/schemes`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Could not read the offered schemes: ${String(response.status)}`);
+  }
+  const body = (await response.json()) as { items?: { code?: string }[] };
+  return (body.items ?? []).flatMap((item) => (item.code === undefined ? [] : [item.code]));
+}
+
+/** Whether a catalogue row is currently offered, and its id — for save and restore. */
+export async function schemeRow(
+  eventType: string,
+  code: string,
+): Promise<{ id: string; enabled: boolean } | undefined> {
+  const client = await connect();
+  try {
+    const found = await client.query<{ id: string; enabled: boolean }>(
+      `SELECT id, enabled FROM cost_share_schemes WHERE event_type = $1 AND code = $2`,
+      [eventType, code],
+    );
+    return found.rows[0];
+  } finally {
+    await client.end();
+  }
+}
+
+/** Put a scheme row back exactly as the spec found it. */
+export async function restoreScheme(schemeId: string, enabled: boolean): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE cost_share_schemes SET enabled = $2 WHERE id = $1`, [
+      schemeId,
+      enabled,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+export async function cleanUpEvents(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM events WHERE title LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
