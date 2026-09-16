@@ -3,19 +3,23 @@
  *
  * CLAUDE.md: "Idempotency keys required on payment/invitation endpoints", and
  * `@RequiresIdempotencyKey()` is what makes the header mandatory on them. The
- * three this app reaches are the invitation answer, the send, and an
- * organizer's decision on a round — each of which does something that must not
- * happen twice: spends a single-use token, mails a set of links, moves an event
- * out of a state.
+ * four this app reaches are the invitation answer, the send, an organizer's
+ * decision on a round, and a re-send — each of which does something that must
+ * not happen twice: spends a single-use token, mails a set of links, moves an
+ * event out of a state, replaces somebody's credential.
  *
  * ## The key belongs to the decision, not to the request
  *
  * That is the whole point, and it is the easy thing to get wrong. Minting a key
- * inside the sending function would give a retry a *new* key, which is the same
- * as having no key at all. So a screen mints one when the person makes the
- * choice and holds it — `useIdempotencyKey` — so that tapping Approve, losing
- * the connection and tapping Approve again sends the same key and records one
- * answer. A later visit to the screen is a new decision and gets a new key.
+ * inside the sending function gives a **retry** a new key, which is the same as
+ * having none: tapping Approve, losing the connection and tapping Approve again
+ * would then record two answers.
+ *
+ * So a key is minted per **target** and held for the life of the screen.
+ * Retrying the same decision reuses it; a different decision on the same screen
+ * — the organizer approving round 2 after round 1 — gets its own. A later visit
+ * to the screen is a new decision and a new key, which is the same rule
+ * `apps/web` follows by minting into the form at render time.
  *
  * ## Why not a UUID
  *
@@ -37,25 +41,19 @@ export function newIdempotencyKey(): string {
 }
 
 /**
- * One key per decision, reused across retries of that decision.
+ * One key per decision, for the life of this screen.
  *
- * `next()` mints a key and remembers it; `retry()` returns the remembered one.
- * A screen calls `next()` when the person commits and `retry()` if it has to
- * send the same thing again after a failure.
+ * `keyFor('send')`, `keyFor(`approve:${roundId}`)` — the same target always
+ * answers the same key, so a retry replays rather than repeats.
  */
-export function useIdempotencyKey(): {
-  readonly next: () => string;
-  readonly retry: () => string;
-} {
-  const held = useRef<string | null>(null);
+export function useIdempotencyKey(): (target: string) => string {
+  const held = useRef<Map<string, string>>(new Map());
 
-  const next = useCallback(() => {
+  return useCallback((target: string) => {
+    const existing = held.current.get(target);
+    if (existing !== undefined) return existing;
     const key = newIdempotencyKey();
-    held.current = key;
+    held.current.set(target, key);
     return key;
   }, []);
-
-  const retry = useCallback(() => held.current ?? newIdempotencyKey(), []);
-
-  return { next, retry };
 }

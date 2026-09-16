@@ -54,7 +54,7 @@ export default function ResponsesScreen() {
   const [readAt, setReadAt] = useState(() => Date.now());
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const keys = useIdempotencyKey();
+  const keyFor = useIdempotencyKey();
 
   const read = useCallback(async (): Promise<void> => {
     if (eventId === undefined) return;
@@ -81,7 +81,7 @@ export default function ResponsesScreen() {
       setBusy(roundId);
       setFailure(null);
       try {
-        await decideProposal(eventId, roundId, decision, view.eventType, keys.next());
+        await decideProposal(eventId, roundId, decision, view.eventType, keyFor(`${decision}:${roundId}`));
         await read();
       } catch (caught) {
         setFailure(describeError(caught));
@@ -89,7 +89,7 @@ export default function ResponsesScreen() {
         setBusy(null);
       }
     },
-    [eventId, keys, read, view],
+    [eventId, keyFor, read, view],
   );
 
   const resend = useCallback(
@@ -98,7 +98,7 @@ export default function ResponsesScreen() {
       setBusy(participantId);
       setFailure(null);
       try {
-        await resendInvitation(eventId, participantId, view.eventType, keys.next());
+        await resendInvitation(eventId, participantId, view.eventType, keyFor(`resend:${participantId}`));
         await read();
       } catch (caught) {
         setFailure(describeError(caught));
@@ -106,7 +106,7 @@ export default function ResponsesScreen() {
         setBusy(null);
       }
     },
-    [eventId, keys, read, view],
+    [eventId, keyFor, read, view],
   );
 
   if (missing) {

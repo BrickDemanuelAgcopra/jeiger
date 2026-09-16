@@ -66,7 +66,7 @@ export interface AnswerFormProps {
 export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) {
   const theme = useTheme();
   const zone = eventZone(view.timezone);
-  const keys = useIdempotencyKey();
+  const keyFor = useIdempotencyKey();
 
   const [action, setAction] = useState<InvitationAction | null>(null);
   const [pct, setPct] = useState<string>('');
@@ -87,7 +87,10 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
   }, []);
 
   const submit = useCallback(
-    async (chosen: InvitationAction, key: string) => {
+    async (chosen: InvitationAction) => {
+      // One key per answer, held for this form: a retry of the same answer
+      // replays, and changing the answer is a different decision.
+      const key = keyFor(chosen);
       setBusy(true);
       setFailure(null);
       setFieldErrors({});
@@ -133,7 +136,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
         setBusy(false);
       }
     },
-    [mode, onAnswered, pct, showsPct, venue, view, when, zone],
+    [keyFor, mode, onAnswered, pct, showsPct, venue, view, when, zone],
   );
 
   // Built during render rather than memoized: `pctSteps` is a fresh array on
@@ -249,7 +252,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
                 Back
               </Button>
               <Button
-                onPress={() => void submit('counter', keys.next())}
+                onPress={() => void submit('counter')}
                 loading={busy}
                 disabled={busy}
                 testID="counter-send"
@@ -265,7 +268,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
           {view.form.actions.includes('approve') ? (
             <Button
               fullWidth
-              onPress={() => void submit('approve', keys.next())}
+              onPress={() => void submit('approve')}
               loading={busy}
               disabled={busy}
               testID="invitation-approve"
@@ -290,7 +293,7 @@ export function AnswerForm({ view, mode, onAnswered, testID }: AnswerFormProps) 
             <Button
               variant="ghost"
               fullWidth
-              onPress={() => void submit('reject', keys.next())}
+              onPress={() => void submit('reject')}
               disabled={busy}
               testID="invitation-reject"
             >

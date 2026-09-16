@@ -26,7 +26,7 @@
  * left tapping a greyed-out button.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -62,7 +62,7 @@ import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { ApiError } from '@/lib/api/client';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
-import { productSearch, venues } from '@/lib/api/discovery';
+import { business, product, productSearch, venues } from '@/lib/api/discovery';
 import * as events from '@/lib/api/events';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
 
@@ -197,8 +197,13 @@ export default function EditEventScreen() {
           max={rules?.maxParticipants ?? null}
           onSaved={read}
         />
+        {/* Keyed on the parties, not on a value its own save changes: adding or
+            removing a participant is a different table, and a percentage the
+            organizer is typing must survive the re-read that follows a save of
+            some other section. */}
         {share === null ? null : (
           <CostShareSection
+            key={share.rows.map((row) => row.party).join('|')}
             eventId={event.id}
             eventType={event.type === 'date' ? 'date' : 'meetup'}
             view={share}
@@ -367,9 +372,25 @@ function VenueSection({ event, onSaved }: { event: EventView; onSaved: () => Pro
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  /*
+   * Seeded from the event, because the picker's value is what gets *written*:
+   * a save sends `venueBusinessId: next[0]?.id ?? null`, so starting empty
+   * would make the next Theme edit clear a venue nobody touched.
+   */
+  useEffect(() => {
+    if (event.venueBusinessId === null) return;
+    const venueId = event.venueBusinessId;
+    void (async () => {
+      const found = await business(venueId).catch(() => null);
+      // The id as the label if the listing cannot be read: the chip is then
+      // less useful and the value it carries is still the right one.
+      setSelected([{ id: venueId, label: found?.name ?? venueId }]);
+    })();
+  }, [event.venueBusinessId]);
+
   const search = useCallback(async (term: string): Promise<readonly PickerOption[]> => {
     const page = await venues({ q: term });
-    return page.items.map((business) => ({ id: business.id, label: business.name }));
+    return page.items.map((business_) => ({ id: business_.id, label: business_.name }));
   }, []);
 
   const save = useCallback(
@@ -428,9 +449,29 @@ function ThemesSection({
   const [selected, setSelected] = useState<readonly PickerOption[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
 
+  /*
+   * Seeded from the event, for the reason the venue is: a save sends the whole
+   * list, so a picker that started empty would drop every Theme already on the
+   * event the moment a second one was added.
+   */
+  const themeIds = event.themeProductIds.join(',');
+  useEffect(() => {
+    if (themeIds.length === 0) return;
+    void (async () => {
+      const ids = themeIds.split(',');
+      const rows = await Promise.all(
+        ids.map(async (id) => {
+          const found = await product(id).catch(() => null);
+          return { id, label: found?.name ?? id };
+        }),
+      );
+      setSelected(rows);
+    })();
+  }, [themeIds]);
+
   const search = useCallback(async (term: string): Promise<readonly PickerOption[]> => {
     const page = await productSearch({ q: term, limit: 20 });
-    return page.items.map((product) => ({ id: product.id, label: product.name }));
+    return page.items.map((row) => ({ id: row.id, label: row.name }));
   }, []);
 
   const save = useCallback(
@@ -749,16 +790,16 @@ function SendSection({
   missing: readonly ReadinessItem[];
 }) {
   const theme = useTheme();
-  const keys = useIdempotencyKey();
+  const keyFor = useIdempotencyKey();
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const send = useCallback(async (): Promise<void> => {
     setBusy(true);
     setFailure(null);
-    // One key for this decision, reused if the send has to be retried: it mints
+    // One key for this send, reused if it has to be retried: it mints
     // single-use links and mails them, and twice is two sets of invitations.
-    const key = keys.next();
+    const key = keyFor('send');
     try {
       const current = await events.event(eventId);
       if (current !== null && current.status === 'draft') await events.publishEvent(eventId);
@@ -771,7 +812,7 @@ function SendSection({
     } finally {
       setBusy(false);
     }
-  }, [eventId, eventType, keys]);
+  }, [eventId, eventType, keyFor]);
 
   const confirm = useCallback(() => {
     Alert.alert(
