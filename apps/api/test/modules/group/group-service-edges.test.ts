@@ -221,10 +221,10 @@ describe('privacy is one-way (feature map §10)', () => {
 
     const updated = await service.setPrivacy(
       GROUP,
-      { visibility: 'private', hidden: ['discussions', 'members'] },
+      { visibility: 'private', hidden: ['discussions', 'member_list'] },
       ACTOR,
     );
-    expect(updated.hiddenSections).toEqual(['discussions', 'members']);
+    expect(updated.hiddenSections).toEqual(['discussions', 'member_list']);
     expect(updated.privacyLocked).toBe(true);
   });
 
