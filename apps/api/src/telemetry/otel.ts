@@ -67,7 +67,30 @@ import { SENSITIVE_QUERY_PARAMS } from '../logging/redaction.js';
  * span for the secondary email provider is a great deal better than a service
  * that will not start.
  */
-const HOOK_EXCLUSIONS = [/[\\/]@getbrevo[\\/]brevo[\\/]/u];
+const HOOK_EXCLUSIONS = [
+  /[\\/]@getbrevo[\\/]brevo[\\/]/u,
+  /*
+   * `temporal-polyfill` 1.0.5 is the same shape, and it cost the v0.2.0
+   * release (P57). Its `chunks/options.js` and its siblings import each
+   * other, so under the hook an array literal at module scope reaches a
+   * binding the cycle has not initialised yet:
+   *
+   * ```
+   * ReferenceError: Cannot access 'roundHalfFloor' before initialization
+   * ```
+   *
+   * `api-core`, `api-worker` and `indexer` all crash-looped on it in staging
+   * while every local check passed. `node dist/main.js` without the preload
+   * starts fine, and so does importing the package on its own inside the very
+   * same image - it needs the hook *and* the application module graph
+   * together, which is why nothing short of running the image found it.
+   *
+   * It arrived with P49 (`rrule-temporal` expands an RRULE in the event IANA
+   * zone) and nothing instruments it - it is arithmetic, not I/O - so the
+   * exclusion costs no span at all.
+   */
+  /[\\/]temporal-polyfill[\\/]/u,
+];
 
 /**
  * Instrumentation patches CommonJS through `require`; an ESM application never
