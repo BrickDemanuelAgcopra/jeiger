@@ -77,6 +77,21 @@ user, because `PUT /admin/flags/:key` answering `200` proves none of that: a fla
 left `disabled` at 10% is a rollout that is off for everybody and looks perfectly
 configured.
 
+**And, if this release changes where something is available**, the same move for
+a market (PDD §19 step 2, P57):
+
+```sh
+infra/release/pilot-region.sh --environment staging --country CA --show
+#   …and --country CA to write it, --off to put it back…
+```
+
+Read [`PILOT-REGION.md`](PILOT-REGION.md) **before** the first write, not after.
+A `geo_feature_rules` row with `allowed: true` turns its capability into an
+**allow-list**, so "enable the pilot" removes that capability from every other
+country in the same instant, and a caller whose country the edge did not supply
+is refused. The script proves the rule by resolving `can()` for a real person
+inside the pilot, outside it, and with no country at all.
+
 ---
 
 ## Rolling back
