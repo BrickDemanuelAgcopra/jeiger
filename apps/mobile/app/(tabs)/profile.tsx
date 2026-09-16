@@ -54,6 +54,14 @@ async function signOut(): Promise<void> {
 /** The hub's rows. One place to add a destination. */
 const LINKS: readonly { href: string; label: string; icon: IconName; testID: string }[] = [
   { href: '/profile/edit', label: 'Edit your profile', icon: 'users', testID: 'link-edit-profile' },
+  /*
+   * Events and Groups live here rather than as tabs: the bar is full at five,
+   * PDD §2 names no sixth, and both are places somebody goes deliberately
+   * rather than surfaces they graze. The deep links (`jeiger://events/…`,
+   * `jeiger://groups/…`) reach the same screens without passing through here.
+   */
+  { href: '/events', label: 'My events', icon: 'calendar', testID: 'link-my-events' },
+  { href: '/groups', label: 'Groups', icon: 'users', testID: 'link-groups' },
   { href: '/collections', label: 'Collections', icon: 'bookmark', testID: 'link-collections' },
   { href: '/friends', label: 'Friends', icon: 'users', testID: 'link-friends' },
   { href: '/settings', label: 'Settings', icon: 'sliders-horizontal', testID: 'link-settings' },

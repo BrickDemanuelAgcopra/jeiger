@@ -1,0 +1,295 @@
+/**
+ * The event page — `/events/:eventId` (`EVT-6`, `EVT-9`, `CS-3`, `RSVP-1`).
+ *
+ * Also where `jeiger://events/:id` and `https://jeiger.app/events/:id` land:
+ * `buildDeepLinks` renders that path for several notification templates, and
+ * `pathFromDeepLink` allows it, so this route has to exist for a push about an
+ * event to open anything at all.
+ *
+ * ## The page shows what the viewer is, and asks the API what that is
+ *
+ * `GET /events/:eventId` answers the organizer shape to somebody who may edit
+ * and the public shape to everybody else (`isOrganizerEvent` is the test), and
+ * `GET /events/:eventId/cost-share` and `…/invitation` each answer `null` for a
+ * viewer they are not for. So the sections here appear because the server sent
+ * something, never because this screen decided who somebody is — which is the
+ * same rule `apps/web`'s event page follows and the reason neither needs a role
+ * check in client code.
+ *
+ * ## RSVPs and cost shares are different questions, and only one is ever asked
+ *
+ * `eventTypeTakesRsvps` is explicit in the contract: a Date Event and a Meetup
+ * Event are attended through `event_participants` and negotiated through the
+ * cost share, so an RSVP beside that list would be a second answer to "are you
+ * coming" that the cost share never sees. `rsvpSettings` answers `null` for
+ * those kinds anyway; this screen draws whichever section the server filled in.
+ */
+
+import { useCallback, useState } from 'react';
+import { Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  formatEventWhen,
+  isOrganizerEvent,
+  type CostShareView,
+  type EventView,
+  type InvitationView,
+  type RsvpResponse,
+  type RsvpSettingsView,
+  type RsvpView,
+} from '@jeiger/contracts';
+import { Badge, Button, Card, CostShareTable, useTheme } from '@jeiger/ui-native';
+
+import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { describeError } from '@/lib/api/describe';
+import * as events from '@/lib/api/events';
+import { myInvitation } from '@/lib/api/invitations';
+
+export default function EventScreen() {
+  const theme = useTheme();
+  const { eventId } = useLocalSearchParams<{ eventId: string }>();
+
+  const [event, setEvent] = useState<EventView | null>(null);
+  const [share, setShare] = useState<CostShareView | null>(null);
+  const [invitation, setInvitation] = useState<InvitationView | null>(null);
+  const [settings, setSettings] = useState<RsvpSettingsView | null>(null);
+  const [rsvp, setRsvp] = useState<RsvpView | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const read = useCallback(async (): Promise<void> => {
+    if (eventId === undefined) return;
+    try {
+      const [next, terms, mine, open, answer] = await Promise.all([
+        events.event(eventId),
+        events.costShare(eventId),
+        myInvitation(eventId).catch(() => null),
+        events.rsvpSettings(eventId),
+        events.myRsvp(eventId),
+      ]);
+      setEvent(next);
+      setShare(terms);
+      setInvitation(mine);
+      setSettings(open);
+      setRsvp(answer);
+      setFailure(null);
+    } catch (caught) {
+      setFailure(describeError(caught));
+    } finally {
+      setLoaded(true);
+    }
+  }, [eventId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void read();
+    }, [read]),
+  );
+
+  const respond = useCallback(
+    async (answer: RsvpResponse | 'not_going'): Promise<void> => {
+      if (eventId === undefined) return;
+      setBusy(true);
+      try {
+        await events.setRsvp(eventId, answer);
+        await read();
+      } catch (caught) {
+        setFailure(describeError(caught));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [eventId, read],
+  );
+
+  if (!loaded) {
+    return (
+      <Screen testID="event-screen">
+        <ScreenHeader title="Event" />
+        <Loading />
+      </Screen>
+    );
+  }
+
+  if (event === null) {
+    return (
+      <Screen testID="event-screen">
+        <ScreenHeader title="Event" />
+        <ErrorState
+          message={failure ?? 'That event could not be found, or it is not yours to see.'}
+          onRetry={() => void read()}
+        />
+      </Screen>
+    );
+  }
+
+  const when = formatEventWhen(event, 'en-GB');
+  const organizer = isOrganizerEvent(event);
+
+  return (
+    <Screen scroll insetBottom testID="event-screen">
+      <ScreenHeader
+        title={event.title ?? 'Untitled event'}
+        subtitle={event.type === 'date' ? 'Date Event' : event.type === 'meetup' ? 'Meetup' : 'Event'}
+        right={organizer ? <Badge state={event.state} size="sm" /> : undefined}
+      />
+
+      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+        {failure === null ? null : (
+          <Text
+            accessibilityLiveRegion="polite"
+            testID="event-error"
+            style={{ ...theme.type.bodySm, color: theme.colors.danger }}
+          >
+            {failure}
+          </Text>
+        )}
+
+        <Card testID="event-summary">
+          <View style={{ gap: theme.space[2] }}>
+            <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
+              {when ?? 'No time set yet'}
+            </Text>
+            {event.address === null ? null : (
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                {event.address}
+              </Text>
+            )}
+            {event.description === null ? null : (
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                {event.description}
+              </Text>
+            )}
+            {event.hosts.length === 0 ? null : (
+              <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+                {`Hosted by ${event.hosts.map((host) => host.name).join(', ')}`}
+              </Text>
+            )}
+            {event.cancelledAt === null ? null : (
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.danger }}>
+                {`Cancelled${event.cancelReason === null ? '' : `: ${event.cancelReason}`}`}
+              </Text>
+            )}
+          </View>
+        </Card>
+
+        {/* The online bundle is `EventOnlineAccess`'s decision, already made by
+            the server: the link is present only for a viewer it admits, and
+            `linkHidden` says so for everybody else. */}
+        {event.online === null ? null : (
+          <Card variant="outline" testID="event-online">
+            <View style={{ gap: theme.space[2] }}>
+              <Badge tone="uv" size="sm">
+                {event.format === 'hybrid' ? 'Online and in person' : 'Online'}
+              </Badge>
+              {event.online.url === null ? (
+                <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                  The joining link is shown to people who are going, nearer the time.
+                </Text>
+              ) : (
+                <Text selectable style={{ ...theme.type.mono, color: theme.colors.foreground }}>
+                  {event.online.url}
+                </Text>
+              )}
+            </View>
+          </Card>
+        )}
+
+        {share === null || share.scheme === null || share.rows.length === 0 ? null : (
+          <CostShareTable
+            rows={share.rows.map((row) => ({
+              id: row.party,
+              name: row.name,
+              role: row.role,
+              percent: row.pct ?? 0,
+              ...(row.status === null ? {} : { status: row.status }),
+            }))}
+            totalMinor={share.estimate.effectiveMinor}
+            currency={share.estimate.currency}
+            scheme={share.scheme}
+            testID="event-cost-share"
+          />
+        )}
+
+        {invitation === null ? null : (
+          <Button
+            fullWidth
+            onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/invitation`)}
+            testID="event-open-invitation"
+          >
+            {invitation.form.actions.length === 0 ? 'Your invitation' : 'Answer your invitation'}
+          </Button>
+        )}
+
+        {settings === null ? null : (
+          <Card testID="event-rsvp">
+            <View style={{ gap: theme.space[3] }}>
+              <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
+                Are you going?
+              </Text>
+              {settings.placesLeft === null ? null : (
+                <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+                  {`${String(settings.placesLeft)} places left`}
+                </Text>
+              )}
+              <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+                <Button
+                  size="sm"
+                  variant={rsvp?.status === 'going' ? 'primary' : 'secondary'}
+                  onPress={() => void respond('going')}
+                  disabled={busy}
+                  testID="rsvp-going"
+                  style={{ flex: 1 }}
+                >
+                  Going
+                </Button>
+                <Button
+                  size="sm"
+                  variant={rsvp?.status === 'maybe' ? 'primary' : 'secondary'}
+                  onPress={() => void respond('maybe')}
+                  disabled={busy}
+                  testID="rsvp-maybe"
+                  style={{ flex: 1 }}
+                >
+                  Maybe
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => void respond('not_going')}
+                  disabled={busy || rsvp === null}
+                  testID="rsvp-not-going"
+                  style={{ flex: 1 }}
+                >
+                  Can’t go
+                </Button>
+              </View>
+            </View>
+          </Card>
+        )}
+
+        {organizer ? (
+          <View style={{ gap: theme.space[2] }}>
+            <Button
+              variant="secondary"
+              fullWidth
+              onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/edit`)}
+              testID="event-edit"
+            >
+              Edit this event
+            </Button>
+            <Button
+              variant="secondary"
+              fullWidth
+              onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/responses`)}
+              testID="event-responses"
+            >
+              Responses
+            </Button>
+          </View>
+        ) : null}
+      </View>
+    </Screen>
+  );
+}

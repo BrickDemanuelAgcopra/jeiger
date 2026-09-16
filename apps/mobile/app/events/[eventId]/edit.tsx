@@ -1,0 +1,827 @@
+/**
+ * The event form — `/events/:eventId/edit` (`EVT-3`, `EVT-4`, `EVT-5`,
+ * `EVT-6`, `CS-1`..`CS-3`, `CS-7`).
+ *
+ * Parity with P52's `/events/:eventId/edit`, in the shape CLAUDE.md sets out
+ * for it: **each section saves itself**. Details are a `PATCH`, the venue is a
+ * `PATCH`, the Themes are a `PATCH`, a participant is a `POST` or a `DELETE`,
+ * the cost share is a `PUT`, and the send is its own decision. One giant submit
+ * would have to hold the whole form in memory across a screen that can be
+ * backgrounded at any moment, and would make a refusal about one field look
+ * like a refusal about all of them.
+ *
+ * ## Every option and every limit comes from the server
+ *
+ * The schemes are `GET /events/:id/cost-share/schemes` — already filtered by
+ * `can()` and by the administrator's catalogue for **this** event, so a scheme
+ * an operator turned off stops being offered here the same day it stops being
+ * offered on the web. The percentage steps are `CostShareView.pctSteps`
+ * (`costshare.pct_steps`). The caps are `GET /events/form-rules`. None of the
+ * three has a default in this file.
+ *
+ * ## What still stops a send is a checklist, not a disabled button with no reason
+ *
+ * `sendReadiness` (contracts, shared with `apps/web`) names each missing piece.
+ * The API refuses the same things; this only says which, so an organizer is not
+ * left tapping a greyed-out button.
+ */
+
+import { useCallback, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  currencyDigits,
+  isOrganizerEvent,
+  minorToMajorString,
+  parseMajorToMinor,
+  schemeInputs,
+  sendReadiness,
+  zonedLocalToIso,
+  type CostShareRow,
+  type CostShareScheme,
+  type CostShareSchemeOption,
+  type CostShareView,
+  type EventFormRules,
+  type EventParticipant,
+  type EventView,
+  type LocalDateTime,
+  type ReadinessItem,
+} from '@jeiger/contracts';
+import {
+  Badge,
+  Button,
+  Card,
+  CostShareTable,
+  Input,
+  Radio,
+  useTheme,
+} from '@jeiger/ui-native';
+
+import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
+import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
+import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { ApiError } from '@/lib/api/client';
+import { describeError, fieldErrorsOf } from '@/lib/api/describe';
+import { productSearch, venues } from '@/lib/api/discovery';
+import * as events from '@/lib/api/events';
+import { useIdempotencyKey } from '@/lib/api/idempotency';
+
+/** The device's zone, as the default for an event that has none yet. */
+function deviceZone(): string {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+}
+
+const READINESS_TEXT: Readonly<Record<ReadinessItem, string>> = {
+  title: 'Give the event a title',
+  startsAt: 'Pick a date and a start time',
+  duration: 'Say how long it runs',
+  timezone: 'Choose a time zone',
+  participants: 'Invite somebody',
+  dateInvitee: 'A Date Event takes exactly one invitee',
+  scheme: 'Choose how the cost is shared',
+  costShare: 'The cost share has something to fix',
+};
+
+export default function EditEventScreen() {
+  const theme = useTheme();
+  const { eventId } = useLocalSearchParams<{ eventId: string }>();
+
+  const [event, setEvent] = useState<EventView | null>(null);
+  const [participants, setParticipants] = useState<readonly EventParticipant[]>([]);
+  const [share, setShare] = useState<CostShareView | null>(null);
+  const [schemes, setSchemes] = useState<readonly CostShareSchemeOption[]>([]);
+  const [rules, setRules] = useState<EventFormRules | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  const read = useCallback(async (): Promise<void> => {
+    if (eventId === undefined) return;
+    setFailure(null);
+    try {
+      const [next, people, terms, options, limits] = await Promise.all([
+        events.event(eventId),
+        events.participants(eventId),
+        events.costShare(eventId),
+        events.schemes(eventId),
+        events.formRules(),
+      ]);
+      setEvent(next);
+      setParticipants(people);
+      setShare(terms);
+      setSchemes(options);
+      setRules(limits);
+    } catch (caught) {
+      setFailure(describeError(caught));
+    } finally {
+      setLoaded(true);
+    }
+  }, [eventId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void read();
+    }, [read]),
+  );
+
+  if (!loaded) {
+    return (
+      <Screen testID="edit-event-screen">
+        <ScreenHeader title="Event" />
+        <Loading />
+      </Screen>
+    );
+  }
+
+  if (event === null) {
+    return (
+      <Screen testID="edit-event-screen">
+        <ScreenHeader title="Event" />
+        <ErrorState
+          message={failure ?? 'That event could not be found.'}
+          onRetry={() => void read()}
+        />
+      </Screen>
+    );
+  }
+
+  // The form is the organizer's view; a viewer without `canEdit` gets the
+  // public shape, which has no `state` and nothing to edit.
+  if (!isOrganizerEvent(event)) {
+    return (
+      <Screen testID="edit-event-screen">
+        <ScreenHeader title="Event" />
+        <ErrorState
+          message="Only the people who run this event can change it."
+          onRetry={() => router.replace(`/events/${encodeURIComponent(event.id)}`)}
+        />
+      </Screen>
+    );
+  }
+
+  const missing = sendReadiness(event, participants, share);
+  const sendable = event.state === 'Draft' || event.state === 'PartiallyAccepted';
+
+  return (
+    <Screen scroll insetBottom testID="edit-event-screen">
+      <ScreenHeader
+        title={event.title ?? 'Untitled event'}
+        subtitle={event.type === 'date' ? 'Date Event' : 'Meetup'}
+        right={<Badge state={event.state} size="sm" />}
+      />
+
+      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[6] }}>
+        {failure === null ? null : (
+          <Text
+            accessibilityLiveRegion="polite"
+            testID="edit-event-error"
+            style={{ ...theme.type.bodySm, color: theme.colors.danger }}
+          >
+            {failure}
+          </Text>
+        )}
+
+        {/* Keyed on the event, not re-seeded by an effect: React's own way of
+            saying "this is a different event, start the fields again". A
+            re-read of the *same* event keeps the key, so a background refresh
+            never overwrites what is being typed. */}
+        <DetailsSection key={event.id} event={event} rules={rules} onSaved={read} />
+        <VenueSection event={event} onSaved={read} />
+        <ThemesSection event={event} rules={rules} onSaved={read} />
+        <ParticipantsSection
+          eventId={event.id}
+          participants={participants}
+          max={rules?.maxParticipants ?? null}
+          onSaved={read}
+        />
+        {share === null ? null : (
+          <CostShareSection
+            eventId={event.id}
+            eventType={event.type === 'date' ? 'date' : 'meetup'}
+            view={share}
+            options={schemes}
+            onSaved={read}
+          />
+        )}
+
+        {sendable ? (
+          <SendSection
+            eventId={event.id}
+            eventType={event.type === 'date' ? 'date' : 'meetup'}
+            missing={missing}
+          />
+        ) : (
+          <Card variant="outline">
+            <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+              Invitations have been sent. Watch the answers on the Responses screen.
+            </Text>
+          </Card>
+        )}
+
+        <Button
+          variant="secondary"
+          fullWidth
+          onPress={() => router.push(`/events/${encodeURIComponent(event.id)}/responses`)}
+          testID="edit-open-responses"
+        >
+          Responses
+        </Button>
+      </View>
+    </Screen>
+  );
+}
+
+/* ---------------------------------------------------------------- sections */
+
+function Section({
+  title,
+  children,
+  testID,
+}: {
+  title: string;
+  children: React.ReactNode;
+  testID?: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.space[3] }} testID={testID}>
+      <Text accessibilityRole="header" style={{ ...theme.type.label, color: theme.colors.foreground }}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+function DetailsSection({
+  event,
+  rules,
+  onSaved,
+}: {
+  event: EventView;
+  rules: EventFormRules | null;
+  onSaved: () => Promise<void>;
+}) {
+  const theme = useTheme();
+  const zone = event.timezone ?? deviceZone();
+  const [title, setTitle] = useState(event.title ?? '');
+  const [description, setDescription] = useState(event.description ?? '');
+  const [duration, setDuration] = useState(String(event.durationMin ?? 120));
+  const [when, setWhen] = useState<LocalDateTime | null>(() => localOf(event.startsAt, zone));
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setFailure(null);
+    setFieldErrors({});
+
+    const minutes = Number(duration);
+    if (!Number.isInteger(minutes) || minutes <= 0) {
+      setBusy(false);
+      setFieldErrors({ durationMin: 'Give a whole number of minutes.' });
+      return;
+    }
+
+    let startsAt: string | undefined;
+    if (when !== null) {
+      startsAt = zonedLocalToIso(when, zone);
+      if (startsAt === undefined) {
+        setBusy(false);
+        setFieldErrors({ startsAt: 'That date and time is not valid.' });
+        return;
+      }
+    }
+
+    try {
+      await events.patchEvent(event.id, {
+        title: title.trim(),
+        description: description.trim().length === 0 ? null : description,
+        ...(startsAt === undefined ? {} : { startsAt }),
+        durationMin: minutes,
+        timezone: zone,
+      });
+      await onSaved();
+    } catch (caught) {
+      if (caught instanceof ApiError) setFieldErrors(fieldErrorsOf(caught));
+      setFailure(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [description, duration, event.id, onSaved, title, when, zone]);
+
+  return (
+    <Section title="Details" testID="section-details">
+      <Input
+        label="Title"
+        value={title}
+        onChangeText={setTitle}
+        maxLength={rules?.titleMaxLength}
+        error={fieldErrors['title']}
+        testID="details-title"
+      />
+      <Input
+        label="Description"
+        value={description}
+        onChangeText={setDescription}
+        multiline
+        numberOfLines={4}
+        maxLength={rules?.descriptionMaxLength}
+        error={fieldErrors['description']}
+        testID="details-description"
+      />
+      <DateTimeField
+        label="Starts"
+        value={when}
+        zone={zone}
+        onChange={setWhen}
+        error={fieldErrors['startsAt']}
+        testID="details-when"
+      />
+      <Input
+        label="Runs for (minutes)"
+        value={duration}
+        onChangeText={setDuration}
+        keyboardType="number-pad"
+        mono
+        error={fieldErrors['durationMin']}
+        testID="details-duration"
+      />
+      {failure === null ? null : (
+        <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>{failure}</Text>
+      )}
+      <Button onPress={() => void save()} loading={busy} disabled={busy} testID="details-save">
+        Save details
+      </Button>
+    </Section>
+  );
+}
+
+function VenueSection({ event, onSaved }: { event: EventView; onSaved: () => Promise<void> }) {
+  const theme = useTheme();
+  const [selected, setSelected] = useState<readonly PickerOption[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const search = useCallback(async (term: string): Promise<readonly PickerOption[]> => {
+    const page = await venues({ q: term });
+    return page.items.map((business) => ({ id: business.id, label: business.name }));
+  }, []);
+
+  const save = useCallback(
+    async (next: readonly PickerOption[]): Promise<void> => {
+      setSelected(next);
+      setBusy(true);
+      setFailure(null);
+      try {
+        // An empty selection clears the venue: `null` is "no venue", which is
+        // not the same as leaving the key out.
+        await events.patchEvent(event.id, { venueBusinessId: next[0]?.id ?? null });
+        await onSaved();
+      } catch (caught) {
+        setFailure(describeError(caught));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [event.id, onSaved],
+  );
+
+  return (
+    <Section title="Venue" testID="section-venue">
+      <EntityPicker
+        label="Where"
+        placeholder="Search venues"
+        selected={selected}
+        max={1}
+        onChange={(next) => void save(next)}
+        search={search}
+        error={failure ?? undefined}
+        testID="venue-picker"
+      />
+      {event.venueBusinessId === null ? (
+        <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+          No venue bound yet.
+        </Text>
+      ) : (
+        <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+          {busy ? 'Saving…' : 'A venue is bound. The business is asked when the event confirms.'}
+        </Text>
+      )}
+    </Section>
+  );
+}
+
+function ThemesSection({
+  event,
+  rules,
+  onSaved,
+}: {
+  event: EventView;
+  rules: EventFormRules | null;
+  onSaved: () => Promise<void>;
+}) {
+  const [selected, setSelected] = useState<readonly PickerOption[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const search = useCallback(async (term: string): Promise<readonly PickerOption[]> => {
+    const page = await productSearch({ q: term, limit: 20 });
+    return page.items.map((product) => ({ id: product.id, label: product.name }));
+  }, []);
+
+  const save = useCallback(
+    async (next: readonly PickerOption[]): Promise<void> => {
+      setSelected(next);
+      setFailure(null);
+      try {
+        await events.patchEvent(event.id, { themeProductIds: next.map((entry) => entry.id) });
+        await onSaved();
+      } catch (caught) {
+        setFailure(describeError(caught));
+      }
+    },
+    [event.id, onSaved],
+  );
+
+  return (
+    <Section title="Themes" testID="section-themes">
+      <EntityPicker
+        label={`Products (${String(event.themeProductIds.length)} on the event)`}
+        placeholder="Search products"
+        selected={selected}
+        // The cap is the config row the API resolves, never a number here.
+        max={rules?.maxThemeProducts ?? 1}
+        onChange={(next) => void save(next)}
+        search={search}
+        error={failure ?? undefined}
+        testID="theme-picker"
+      />
+    </Section>
+  );
+}
+
+function ParticipantsSection({
+  eventId,
+  participants,
+  max,
+  onSaved,
+}: {
+  eventId: string;
+  participants: readonly EventParticipant[];
+  max: number | null;
+  onSaved: () => Promise<void>;
+}) {
+  const theme = useTheme();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const add = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setFailure(null);
+    setFieldErrors({});
+    try {
+      await events.addParticipant(eventId, { name: name.trim(), email, phone });
+      setName('');
+      setEmail('');
+      setPhone('');
+      await onSaved();
+    } catch (caught) {
+      if (caught instanceof ApiError) setFieldErrors(fieldErrorsOf(caught));
+      setFailure(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [email, eventId, name, onSaved, phone]);
+
+  const remove = useCallback(
+    async (participantId: string): Promise<void> => {
+      setFailure(null);
+      try {
+        await events.removeParticipant(eventId, participantId);
+        await onSaved();
+      } catch (caught) {
+        setFailure(describeError(caught));
+      }
+    },
+    [eventId, onSaved],
+  );
+
+  return (
+    <Section title="Who is invited" testID="section-participants">
+      {participants.map((participant) => (
+        <Card key={participant.id} testID={`participant-row-${participant.id}`}>
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
+                {participant.name}
+              </Text>
+              <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+                {participant.status}
+              </Text>
+            </View>
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => void remove(participant.id)}
+              accessibilityLabel={`Remove ${participant.name}`}
+              testID={`remove-participant-${participant.id}`}
+            >
+              Remove
+            </Button>
+          </View>
+        </Card>
+      ))}
+
+      {max !== null && participants.length >= max ? (
+        <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
+          {`That is the most this event may invite (${String(max)}).`}
+        </Text>
+      ) : (
+        <>
+          <Input
+            label="Name"
+            value={name}
+            onChangeText={setName}
+            error={fieldErrors['name']}
+            testID="participant-name"
+          />
+          <Input
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={fieldErrors['email']}
+            testID="participant-email"
+          />
+          <Input
+            label="Phone"
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            hint="An address or a number — one of the two"
+            error={fieldErrors['phone']}
+            testID="participant-phone"
+          />
+          {failure === null ? null : (
+            <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>{failure}</Text>
+          )}
+          <Button
+            variant="secondary"
+            onPress={() => void add()}
+            loading={busy}
+            disabled={busy || name.trim().length === 0}
+            testID="participant-add"
+          >
+            Add
+          </Button>
+        </>
+      )}
+    </Section>
+  );
+}
+
+function CostShareSection({
+  eventId,
+  eventType,
+  view,
+  options,
+  onSaved,
+}: {
+  eventId: string;
+  eventType: 'meetup' | 'date';
+  view: CostShareView;
+  options: readonly CostShareSchemeOption[];
+  onSaved: () => Promise<void>;
+}) {
+  const theme = useTheme();
+  const digits = currencyDigits(view.estimate.currency);
+  const [scheme, setScheme] = useState<CostShareScheme | null>(view.scheme);
+  const [total, setTotal] = useState(() =>
+    view.estimate.overrideMinor === null
+      ? ''
+      : minorToMajorString(view.estimate.overrideMinor, digits),
+  );
+  const [rows, setRows] = useState<readonly CostShareRow[]>(() =>
+    view.rows.map((row) => ({
+      id: row.party,
+      name: row.name,
+      role: row.role,
+      // `null` under the RPS Challenge, where the table renders the scheme's own
+      // "decided by the game" line rather than a share.
+      percent: row.pct ?? 0,
+    })),
+  );
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const inputs = schemeInputs(scheme);
+
+  const save = useCallback(async (): Promise<void> => {
+    if (scheme === null) {
+      setFieldErrors({ scheme: 'Choose a scheme.' });
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    setFieldErrors({});
+
+    let override: number | null | undefined;
+    if (inputs.override) {
+      if (total.trim().length === 0) override = null;
+      else {
+        override = parseMajorToMinor(total, digits);
+        if (override === undefined) {
+          setBusy(false);
+          setFieldErrors({ estimatedCostOverrideMinor: 'Enter an amount.' });
+          return;
+        }
+      }
+    }
+
+    try {
+      await events.setCostShare(eventId, {
+        eventType,
+        scheme,
+        ...(inputs.percentages
+          ? { shares: rows.map((row) => ({ party: row.id, pct: row.percent })) }
+          : {}),
+        ...(override === undefined ? {} : { estimatedCostOverrideMinor: override }),
+      });
+      await onSaved();
+    } catch (caught) {
+      const placed = events.costShareFieldErrors(caught);
+      if (placed !== null) setFieldErrors(placed);
+      setFailure(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [digits, eventId, eventType, inputs, onSaved, rows, scheme, total]);
+
+  return (
+    <Section title="Sharing the cost" testID="section-cost-share">
+      {options.length === 0 ? (
+        <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+          No scheme is available to you on this event.
+        </Text>
+      ) : (
+        <Radio<CostShareScheme>
+          label="How is the cost shared?"
+          // Exactly the options the server offered for this event.
+          options={options.map((option) => ({ value: option.code, label: option.label }))}
+          value={scheme ?? undefined}
+          onChange={setScheme}
+          testID="cost-share-scheme"
+        />
+      )}
+
+      {fieldErrors['scheme'] === undefined ? null : (
+        <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>
+          {fieldErrors['scheme']}
+        </Text>
+      )}
+
+      {inputs.override ? (
+        <Input
+          label={`Estimated cost (${view.estimate.currency})`}
+          value={total}
+          onChangeText={setTotal}
+          keyboardType="decimal-pad"
+          mono
+          hint="Leave empty to use the estimate from the Themes"
+          error={fieldErrors['estimatedCostOverrideMinor']}
+          testID="cost-share-total"
+        />
+      ) : null}
+
+      {inputs.table && scheme !== null ? (
+        <CostShareTable
+          rows={rows}
+          totalMinor={view.estimate.effectiveMinor}
+          currency={view.estimate.currency}
+          scheme={scheme}
+          editable={inputs.percentages}
+          percentSteps={view.pctSteps}
+          onChange={setRows}
+          testID="cost-share-table"
+        />
+      ) : null}
+
+      {view.errors.map((error) => (
+        <Text
+          key={`${error.field}:${error.code}`}
+          style={{ ...theme.type.caption, color: theme.colors.danger }}
+        >
+          {error.message}
+        </Text>
+      ))}
+
+      {failure === null ? null : (
+        <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>{failure}</Text>
+      )}
+
+      <Button onPress={() => void save()} loading={busy} disabled={busy} testID="cost-share-save">
+        Save the split
+      </Button>
+    </Section>
+  );
+}
+
+function SendSection({
+  eventId,
+  eventType,
+  missing,
+}: {
+  eventId: string;
+  eventType: 'meetup' | 'date';
+  missing: readonly ReadinessItem[];
+}) {
+  const theme = useTheme();
+  const keys = useIdempotencyKey();
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const send = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setFailure(null);
+    // One key for this decision, reused if the send has to be retried: it mints
+    // single-use links and mails them, and twice is two sets of invitations.
+    const key = keys.next();
+    try {
+      const current = await events.event(eventId);
+      if (current !== null && current.status === 'draft') await events.publishEvent(eventId);
+      await events.sendInvitations(eventId, eventType, key);
+      // The section that sends is gone once the event is Sent, so this screen
+      // navigates rather than waiting to re-render itself away.
+      router.replace(`/events/${encodeURIComponent(eventId)}/responses`);
+    } catch (caught) {
+      setFailure(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [eventId, eventType, keys]);
+
+  const confirm = useCallback(() => {
+    Alert.alert(
+      'Send the invitations?',
+      'Everybody on the list gets a link that works once. You cannot un-send them.',
+      [
+        { text: 'Not yet', style: 'cancel' },
+        { text: 'Send', onPress: () => void send() },
+      ],
+    );
+  }, [send]);
+
+  return (
+    <Section title="Send" testID="section-send">
+      {missing.length === 0 ? (
+        <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+          Everything the invitation needs is here.
+        </Text>
+      ) : (
+        <View style={{ gap: theme.space[1] }}>
+          {missing.map((item) => (
+            <Text
+              key={item}
+              testID={`readiness-${item}`}
+              style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+            >
+              {`• ${READINESS_TEXT[item]}`}
+            </Text>
+          ))}
+        </View>
+      )}
+
+      {failure === null ? null : (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ ...theme.type.caption, color: theme.colors.danger }}
+        >
+          {failure}
+        </Text>
+      )}
+
+      <Button
+        fullWidth
+        onPress={confirm}
+        loading={busy}
+        disabled={busy || missing.length > 0}
+        testID="send-invitations"
+      >
+        Send invitations
+      </Button>
+    </Section>
+  );
+}

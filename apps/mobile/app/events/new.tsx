@@ -1,144 +1,163 @@
 /**
- * The pre-filled event draft a card's Create Event opens (`HOME-4`, PDD §7 step 5).
+ * Start an event — the kind and a title (`EVT-1`, `EVT-3`, `HOME-4`).
  *
- * ## This is the draft, not the event form
+ * P34 left a placeholder here that showed a product-card draft and said the
+ * form "is set on jeiger.app", with a header saying P56 would replace the body
+ * and keep the route. This is that replacement.
  *
- * `EventDraftSchema`'s own header is explicit: *"Not an `events` row. PDD §5.2's
- * `events` table and the whole §8.1 state machine are P43's; a `Draft`-state row
- * written by the feed would be a state P43 has to inherit without having
- * designed it."* So the feed creates a small draft row, and P43 converts one
- * into an event and its themes when the form is submitted — which is the point
- * at which `EVT-2`'s validation runs.
+ * ## Why this screen is two fields
  *
- * The full form — title, date, capacity, cost-share scheme, participants — is
- * P52's on the web and P56's here. What this screen does is show the draft the
- * card produced and say what carried over, so the `HOME-4` journey is complete
- * and visible rather than ending at a spinner. Recorded in PRD §12.
+ * The rest of the form cannot be asked yet. The schemes a cost share may take
+ * are resolved **per event** (`GET /events/:id/cost-share/schemes` runs `can()`
+ * against this organizer and this kind), and the participants are child rows of
+ * an event. So `POST /events` makes the draft from the least that is needed,
+ * and every other section saves itself against the event that now exists —
+ * CLAUDE.md, "Server-backed forms over per-entity rules". A phone that gathered
+ * the whole form first would have to guess both.
  *
- * ## What carried over, and why the phone did not choose it
+ * ## A product-card draft carries its own answers
  *
- * The venue, the theme product, the category and the currency are all on the
- * draft because the *server* decided them: whether the product's business is
- * venue-capable, which category the theme narrows the picker to, and which
- * currency a cost share is expressed in. A client that assembled a draft would
- * produce a different one from the web app's for the same product.
+ * When `draftId` is present, the kind, the venue, the Themes, the category and
+ * the currency were decided by the *server* when the card was tapped — whether
+ * the product's business is venue-capable, which category the theme narrows to.
+ * So the kind is fixed and shown rather than asked, and `POST /events` converts
+ * the draft rather than being handed the pieces back.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { EventDraft } from '@jeiger/contracts';
-import { Badge, Button, Card, useTheme } from '@jeiger/ui-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import type { EventDraft, EventType } from '@jeiger/contracts';
+import { Badge, Button, Card, Input, Radio, useTheme } from '@jeiger/ui-native';
 
-import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
-import { EventDraftSchema } from '@jeiger/contracts';
+import { Screen, ScreenHeader } from '@/components/Screen';
+import { ApiError } from '@/lib/api/client';
+import { describeError, fieldErrorsOf } from '@/lib/api/describe';
+import { createEvent, eventDraft, formRules } from '@/lib/api/events';
 
-import { api } from '@/lib/api/client';
-import { describeError } from '@/lib/api/describe';
+const KINDS: readonly { value: EventType; label: string; hint: string }[] = [
+  { value: 'meetup', label: 'Meetup', hint: 'A group event anybody invited can join' },
+  { value: 'date', label: 'Date Event', hint: 'One invitee, with a cost share' },
+];
 
 export default function NewEventScreen() {
   const theme = useTheme();
-  const { draftId } = useLocalSearchParams<{ draftId: string }>();
+  const { draftId } = useLocalSearchParams<{ draftId?: string }>();
+
   const [draft, setDraft] = useState<EventDraft | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [type, setType] = useState<EventType>('meetup');
+  const [title, setTitle] = useState('');
+  const [titleMax, setTitleMax] = useState<number | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const read = useCallback(async (): Promise<void> => {
+  useEffect(() => {
+    void (async () => {
+      // The limits the form states come from `config` for this caller, never
+      // from a constant here (PDD §21).
+      const rules = await formRules().catch(() => null);
+      if (rules !== null) setTitleMax(rules.titleMaxLength);
+    })();
+  }, []);
+
+  useEffect(() => {
     if (draftId === undefined) return;
-    setError(null);
-
-    try {
-      setDraft(await api({ path: `/events/drafts/${draftId}` }, EventDraftSchema.loose()));
-    } catch (caught) {
-      setError(describeError(caught));
-    }
+    void (async () => {
+      const found = await eventDraft(draftId).catch(() => null);
+      if (found === null) return;
+      setDraft(found);
+      setType(found.type);
+    })();
   }, [draftId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void read();
-    }, [read]),
-  );
-
-  if (error !== null) {
-    return (
-      <Screen testID="new-event-screen">
-        <ScreenHeader title="New event" />
-        <ErrorState message={error} onRetry={() => void read()} />
-      </Screen>
-    );
-  }
-
-  if (draft === null) {
-    return (
-      <Screen testID="new-event-screen">
-        <ScreenHeader title="New event" />
-        <Loading />
-      </Screen>
-    );
-  }
+  const create = useCallback(async (): Promise<void> => {
+    setBusy(true);
+    setFailure(null);
+    setFieldErrors({});
+    try {
+      const created = await createEvent({
+        type,
+        title: title.trim(),
+        ...(draftId === undefined ? {} : { draftId }),
+      });
+      // Replace rather than push: going "back" to a create screen that has
+      // already created something would make a second event.
+      router.replace(`/events/${encodeURIComponent(created.id)}/edit`);
+    } catch (caught) {
+      if (caught instanceof ApiError) setFieldErrors(fieldErrorsOf(caught));
+      setFailure(describeError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }, [draftId, title, type]);
 
   return (
     <Screen scroll insetBottom testID="new-event-screen">
       <ScreenHeader
-        title={draft.type === 'date' ? 'New Date Event' : 'New Meetup Event'}
-        subtitle="Started from a product"
+        title={draft === null ? 'New event' : 'New event from a product'}
+        subtitle="Name it, and the rest comes next"
       />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-        <Card testID="draft-summary">
-          <View style={{ gap: theme.space[2] }}>
-            <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
-              Carried over from the product
-            </Text>
+        {failure === null ? null : (
+          <Text
+            accessibilityLiveRegion="polite"
+            testID="new-event-error"
+            style={{ ...theme.type.bodySm, color: theme.colors.danger }}
+          >
+            {failure}
+          </Text>
+        )}
 
-            <Row label="Type" value={draft.type} />
-            <Row label="Currency" value={draft.currency} />
-            <Row
-              label="Venue"
-              value={
-                draft.venueBusinessId === null
-                  ? // Null means the product's business is not venue-capable —
-                    // which is a listing setting, not a failure.
-                    'Not offered by this business'
-                  : 'The product’s business'
-              }
-            />
-            <Row
-              label="Themes"
-              value={`${String(draft.themeProductIds.length)} product${
-                draft.themeProductIds.length === 1 ? '' : 's'
-              }`}
-            />
-          </View>
-        </Card>
+        {draft === null ? (
+          <Radio<EventType>
+            label="What kind of event?"
+            options={KINDS.map((kind) => ({
+              value: kind.value,
+              label: kind.label,
+              description: kind.hint,
+            }))}
+            value={type}
+            onChange={setType}
+            testID="new-event-type"
+          />
+        ) : (
+          <Card testID="draft-summary">
+            <View style={{ gap: theme.space[2] }}>
+              <Badge tone="ember" size="sm">
+                {draft.type === 'date' ? 'Date Event' : 'Meetup'}
+              </Badge>
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                {draft.venueBusinessId === null
+                  ? 'The product’s business does not host events, so no venue carried over.'
+                  : 'The venue and the Theme carried over from the product.'}
+              </Text>
+            </View>
+          </Card>
+        )}
 
-        <Card variant="outline">
-          <View style={{ gap: theme.space[2] }}>
-            <Badge tone="warning" size="sm">
-              Not finished here yet
-            </Badge>
-            <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
-              The date, the guest list and the cost split are set on jeiger.app. Your draft is saved
-              — open it there and it will be waiting.
-            </Text>
-          </View>
-        </Card>
+        <Input
+          label="Title"
+          placeholder="Dinner at the Anchor"
+          value={title}
+          onChangeText={setTitle}
+          maxLength={titleMax ?? undefined}
+          error={fieldErrors['title']}
+          hint={titleMax === null ? undefined : `Up to ${String(titleMax)} characters`}
+          testID="new-event-title"
+        />
 
-        <Button variant="secondary" fullWidth onPress={() => router.back()} testID="draft-back">
-          Back
+        <Button
+          fullWidth
+          onPress={() => void create()}
+          loading={busy}
+          disabled={busy || title.trim().length === 0}
+          testID="new-event-submit"
+        >
+          Continue
         </Button>
       </View>
     </Screen>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  const theme = useTheme();
-
-  return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[3] }}>
-      <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundSubtle }}>{label}</Text>
-      <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>{value}</Text>
-    </View>
   );
 }
