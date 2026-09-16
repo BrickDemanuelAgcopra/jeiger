@@ -25,6 +25,13 @@ playwright-report/
 !.env.example
 !.env.*.example
 
+# Expo prebuild output. `expo prebuild` regenerates both from `app.config.ts`
+# and the config plugins, so a committed copy is a second source of truth for
+# the native projects that silently wins on the next build. `.detoxrc.cjs`
+# already assumed these were ignored; P56 found they were not.
+apps/mobile/android/
+apps/mobile/ios/
+
 # Locally generated TLS material for infra/local (minted by `pnpm infra:up`)
 infra/local/certs/
 
