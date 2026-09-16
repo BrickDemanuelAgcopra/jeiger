@@ -73,3 +73,9 @@ export * from './event-comments.js';
 export * from './group-discussions.js';
 export * from './organizer-reputation.js';
 export * from './admin-community.js';
+
+/* --- P56 · pure view logic shared by apps/web and apps/mobile ------------- */
+export * from './zoned-time.js';
+export * from './event-form.js';
+export * from './invitation-form.js';
+export * from './group-membership.js';
