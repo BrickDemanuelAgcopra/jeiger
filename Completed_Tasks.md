@@ -5767,7 +5767,7 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
 
 - [x] TASK-055 · 2026-09-16 · PRD GRP-1..GRP-4, EVT-1..EVT-9, CS-1..CS-7, **CS-9** (tables; charts are P89's), RST-4, RSVP-1, CFG-2 · Feature map §40 (Groups, Events, RSVPs & Attendance), §10, §11, §12, §14, §16, §22 · PDD §6, §8.1–§8.5, §21 · ADR-063 (new) · **PRD §12 q220 closed**, q321–q324 (new) · 64 files · **the acceptance criteria executed in Chromium and WebKit against the real API, PostgreSQL, Redis, Cassandra and OpenSearch**: an administrator unticks _Offered_ on a cost-sharing scheme → a **seeded consumer's own** `GET /events/:id/cost-share/schemes` (what `/events/new` renders) stops offering it → re-ticking brings it back; the approval queue shows the policy scan and an Approve writes `approved` to the row; every one of the eighteen new screens renders what only a working read produces; the six unbuilt children name TASK-086/TASK-087 · `turbo run lint typecheck test` **33/33**
 
-  **Prompt:** P55 · **Commits:** on `p20-products` (contracts, api, admin console, tests, docs).
+  **Prompt:** P55 · **Commits:** `8ccd0b0` contracts, `0786c9c` api, `978526d` admin console, `2789d7b` e2e, `29ed31c` docs — on `p20-products`.
 
   **What was built**
 
