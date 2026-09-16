@@ -64,7 +64,7 @@ export class BusinessInboxController {
   @ApiOperation({
     summary: 'Every message thread for this business.',
     description:
-      'Filtered by feature map §24’s lead status and searched over the thread title and the AI lead summary. Message bodies live in Cassandra and are not searched here — that is the OpenSearch index’s job.',
+      'Filtered by feature map §24’s lead status, by what the thread is about (`subjectType`: a venue request, a theme notice, or `none` for a customer’s own message), and searched over the thread title and the AI lead summary. Message bodies live in Cassandra and are not searched here — that is the OpenSearch index’s job.',
   })
   @ApiOkResponse({ type: BusinessInboxResponse })
   async list(
@@ -73,7 +73,7 @@ export class BusinessInboxController {
   ): Promise<BusinessInboxResponse> {
     const result = await this.inbox.list(
       params.businessId,
-      { status: query.status, query: query.q },
+      { status: query.status, query: query.q, subjectType: query.subjectType },
       { limit: query.limit ?? DEFAULT_LIMIT, offset: query.offset ?? 0 },
     );
     return { items: result.items.map(toThreadResponse), total: result.total };

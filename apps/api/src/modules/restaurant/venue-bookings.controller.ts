@@ -53,11 +53,15 @@ import {
   VenueBookingParamDto,
   VenueBookingProposeTimeDto,
   VenueBookingResponse,
+  VenueBookingRoutingResponse,
   VenueBookingsParamDto,
 } from './dto/venue-booking.dto.js';
-import type { VenueBookingRow } from './entities/venue-booking.entity.js';
 import { translateVenueBookingError } from './venue-booking-errors.js';
-import { VenueBookingService, type VenueBookingDecisionInput } from './venue-booking.service.js';
+import {
+  VenueBookingService,
+  type BookingWithEvent,
+  type VenueBookingDecisionInput,
+} from './venue-booking.service.js';
 
 const MANAGE = 'permission.reservation.manage';
 const DEFAULT_LIMIT = 25;
@@ -89,6 +93,27 @@ export class VenueBookingsController {
       { limit: query.limit ?? DEFAULT_LIMIT, offset: query.offset ?? 0 },
     );
     return { items: result.items.map(toVenueBookingResponse), total: result.total };
+  }
+
+  /**
+   * How requests reach this business — the read-only routing panel (P54).
+   *
+   * Declared **before** `:bookingId` so `routing` is matched as a literal
+   * rather than parsed as a booking id and refused as a malformed uuid. It is
+   * `permission.reservation.manage` like the other reads here, and carries no
+   * `@Requires()`: a plan lapse must not hide how a venue's inbox is wired.
+   */
+  @Get('routing')
+  @RequiresPermission(MANAGE, { scopeParam: 'businessId' })
+  @ApiOperation({
+    summary: 'How venue requests and theme notices reach this business’s inbox.',
+    description:
+      'Read-only. Feature map §24 places the routing *rules* in the Super Admin console; this is ' +
+      'the routing in force for this business, resolved rather than restated.',
+  })
+  @ApiOkResponse({ type: VenueBookingRoutingResponse })
+  async routing(@Param() params: VenueBookingsParamDto): Promise<VenueBookingRoutingResponse> {
+    return this.bookings.routingFor(params.businessId);
   }
 
   @Get(':bookingId')
@@ -165,12 +190,14 @@ export class VenueBookingsController {
   ): Promise<VenueBookingResponse> {
     return translateVenueBookingError(async () =>
       toVenueBookingResponse(
-        await this.bookings.decide(
-          params.businessId,
-          params.bookingId,
-          decision,
-          input,
-          principal.id,
+        await this.bookings.withTitle(
+          await this.bookings.decide(
+            params.businessId,
+            params.bookingId,
+            decision,
+            input,
+            principal.id,
+          ),
         ),
       ),
     );
@@ -178,10 +205,12 @@ export class VenueBookingsController {
 }
 
 /** A booking as the API renders it. `decided_by` never leaves: who on a team answered is internal. */
-export function toVenueBookingResponse(row: VenueBookingRow): VenueBookingResponse {
+export function toVenueBookingResponse(booking: BookingWithEvent): VenueBookingResponse {
+  const { row } = booking;
   return {
     id: row.id,
     eventId: row.eventId,
+    eventTitle: booking.eventTitle,
     businessId: row.businessId,
     slotStart: row.slotStart.toISOString(),
     slotEnd: row.slotEnd.toISOString(),

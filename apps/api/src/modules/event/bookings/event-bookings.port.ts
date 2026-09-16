@@ -42,6 +42,17 @@ export interface EventBookingFacts {
 export interface EventBookingsPort {
   /** The facts, or `undefined` for an id that names no event. */
   factsFor(eventId: string): Promise<EventBookingFacts | undefined>;
+
+  /**
+   * Just the titles, for a page of bookings (P54's bookings calendar).
+   *
+   * A second, deliberately smaller question rather than `factsFor` in a loop:
+   * a venue's calendar draws up to a hundred rows and needs one string from
+   * each, while `factsFor` counts participants and reads themes per event. An
+   * id that names no event — or an event with no title — maps to `null`, so a
+   * caller renders "Untitled event" rather than losing the row.
+   */
+  titlesFor(eventIds: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
 }
 
 export const EVENT_BOOKINGS = Symbol.for('jeiger:event:bookings');

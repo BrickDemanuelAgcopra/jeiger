@@ -287,9 +287,21 @@ export interface Harness {
   readonly notifications: { trigger: ReturnType<typeof vi.fn> };
   readonly bus: { publish: ReturnType<typeof vi.fn> };
   readonly config: Record<string, unknown>;
+  readonly rbac: {
+    assignmentsAt: ReturnType<typeof vi.fn>;
+    can: ReturnType<typeof vi.fn>;
+  };
 }
 
-export function harness(options: { requestOnSend?: boolean } = {}): Harness {
+export interface HarnessOptions {
+  readonly requestOnSend?: boolean;
+  /** Who holds a role at the venue — what `RbacService.assignmentsAt` answers. */
+  readonly assignments?: readonly { userId: string }[];
+  /** Which permissions each of them actually resolves to. */
+  readonly grants?: Readonly<Record<string, readonly string[]>>;
+}
+
+export function harness(options: HarnessOptions = {}): Harness {
   const store = new FakeVenueBookingStore();
   const threads = new FakeThreads();
   const eventFacts = new Map<string, EventBookingFacts>([[EVENT, facts()]]);
@@ -314,7 +326,23 @@ export function harness(options: { requestOnSend?: boolean } = {}): Harness {
     'venue.request_on_send': options.requestOnSend ?? false,
   };
 
-  const eventsPort = { factsFor: async (eventId: string) => eventFacts.get(eventId) };
+  const eventsPort = {
+    factsFor: async (eventId: string) => eventFacts.get(eventId),
+    titlesFor: async (eventIds: readonly string[]) =>
+      new Map(eventIds.map((id) => [id, eventFacts.get(id)?.title ?? null])),
+  };
+
+  /**
+   * `RbacService` as the routing panel uses it: who is assigned here, and
+   * whether each of them holds a permission. The tests that care supply their
+   * own grants; the rest get an empty business.
+   */
+  const rbac = {
+    assignmentsAt: vi.fn(async () => options.assignments ?? []),
+    can: vi.fn(async (userId: string, permission: string) =>
+      (options.grants?.[userId] ?? []).includes(permission),
+    ),
+  };
   const venueService = {
     bookingProfile: async (id: string) => {
       const venue = venues.get(id);
@@ -353,6 +381,7 @@ export function harness(options: { requestOnSend?: boolean } = {}): Harness {
     notifications as never,
     configStore as never,
     notices,
+    rbac as never,
   );
 
   return {
@@ -365,6 +394,7 @@ export function harness(options: { requestOnSend?: boolean } = {}): Harness {
     notifications,
     bus,
     config,
+    rbac,
   };
 }
 

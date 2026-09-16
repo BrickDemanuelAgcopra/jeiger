@@ -340,7 +340,7 @@ describe('the organizer’s view', () => {
     store.seed(bookingRow({ status: 'cancelled' }));
     const current = store.seed(bookingRow());
 
-    expect((await service.forOrganizer(EVENT, ORGANIZER)).id).toBe(current.id);
+    expect((await service.forOrganizer(EVENT, ORGANIZER)).row.id).toBe(current.id);
     expect(await reasonOf(() => service.forOrganizer(EVENT, MANAGER))).toBe('not_found');
   });
 

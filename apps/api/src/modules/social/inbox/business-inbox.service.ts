@@ -164,7 +164,11 @@ export class BusinessInboxService {
   /** Feature map §24's inbox listing: by status, with a text search. */
   async list(
     businessId: string,
-    filter: { status?: BusinessThreadStatus | undefined; query?: string | undefined },
+    filter: {
+      status?: BusinessThreadStatus | undefined;
+      query?: string | undefined;
+      subjectType?: string | undefined;
+    },
     page: { limit: number; offset: number },
   ): Promise<{ items: ConversationRow[]; total: number }> {
     return this.store.inbox({ businessId, ...filter }, page.limit, page.offset);

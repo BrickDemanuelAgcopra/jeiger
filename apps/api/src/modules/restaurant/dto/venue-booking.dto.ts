@@ -18,7 +18,14 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { VENUE_BOOKING_STATUSES, type VenueBookingStatus } from '@jeiger/contracts';
+import {
+  BUSINESS_THREAD_SUBJECT_TYPES,
+  VENUE_BOOKING_STATUSES,
+  VENUE_REQUEST_TRIGGERS,
+  type BusinessThreadSubjectType,
+  type VenueBookingStatus,
+  type VenueRequestTrigger,
+} from '@jeiger/contracts';
 
 /* -------------------------------------------------------------- parameters */
 
@@ -122,6 +129,12 @@ export class VenuePreorderItemResponse {
 export class VenueBookingResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) eventId!: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'Resolved through `EVENT_BOOKINGS` at read time; null for an event that has none.',
+  })
+  eventTitle!: string | null;
   @ApiProperty({ format: 'uuid' }) businessId!: string;
   @ApiProperty({ format: 'date-time' }) slotStart!: string;
   @ApiProperty({ format: 'date-time' }) slotEnd!: string;
@@ -141,4 +154,31 @@ export class VenueBookingResponse {
 export class VenueBookingListResponse {
   @ApiProperty({ type: [VenueBookingResponse] }) items!: VenueBookingResponse[];
   @ApiProperty() total!: number;
+}
+
+export class InboxRoutingSubjectResponse {
+  @ApiProperty({ enum: Object.values(BUSINESS_THREAD_SUBJECT_TYPES) })
+  subjectType!: BusinessThreadSubjectType;
+
+  @ApiProperty({ description: 'False for a notice: there is nothing to accept.' })
+  decidable!: boolean;
+}
+
+/** `GET /businesses/:businessId/venue-bookings/routing` — the read-only routing panel. */
+export class VenueBookingRoutingResponse {
+  @ApiProperty({
+    enum: VENUE_REQUEST_TRIGGERS,
+    description: 'Where `venue.request_on_send` lands for this business.',
+  })
+  requestTrigger!: VenueRequestTrigger;
+
+  @ApiProperty({ type: [InboxRoutingSubjectResponse] })
+  subjects!: InboxRoutingSubjectResponse[];
+
+  @ApiProperty({ description: 'The permission that sees a thread.' }) threadPermission!: string;
+  @ApiProperty({ description: 'The permission that may answer one.' }) decisionPermission!: string;
+  @ApiProperty({ description: 'How many accounts hold it here.' }) threadHolders!: number;
+  @ApiProperty({ description: 'How many accounts hold it here.' }) decisionHolders!: number;
+  @ApiProperty() venueCapable!: boolean;
+  @ApiProperty({ nullable: true, type: Number }) capacity!: number | null;
 }

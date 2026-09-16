@@ -32,12 +32,22 @@ the venue's inbox, with capacity blocked on acceptance and the themed products p
   Declared availability is a hint on the venue search, never a refusal.
 - **Everything after a commit is best-effort**: thread line, notification, domain event.
 - **Moving an event withdraws its booking** and requests again if due (PRD §12 q229).
+- **A booking read carries its event's title** (`BookingWithEvent`), resolved through
+  `EVENT_BOOKINGS.titlesFor` one batch per page — not a column, because a corrected title should read
+  as corrected, and because this module may not read `events`. A port failure loses the labels and
+  keeps the rows.
+- **`GET …/venue-bookings/routing`** explains the routing in force to P54's dashboard: the trigger
+  from `venue.request_on_send`, the two subject types, the two permissions and how many accounts hold
+  each (`RbacService`, the same resolution `BusinessInboxService.teamOf` uses). Read-only — feature
+  map §24 puts the _rules_ in the Super Admin console (PRD §12 q317). It is declared **before**
+  `GET :bookingId`, and a test asserts that: a literal route below a parameterised one is never
+  reached.
 
 ## What it depends on
 
 `EVENT_BOOKINGS` (event), `BUSINESS_THREADS` (social), `VenueService` and `ProductService`
-(business), `NotificationsService`, `ConfigStore`, `EventBusPublisher`, `DataRightsRegistry`.
-It reads no other module's table.
+(business), `NotificationsService`, `ConfigStore`, `RbacService`, `EventBusPublisher`,
+`DataRightsRegistry`. It reads no other module's table.
 
 ## Composition roots
 

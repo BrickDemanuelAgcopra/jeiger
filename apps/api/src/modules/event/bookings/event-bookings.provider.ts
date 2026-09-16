@@ -44,4 +44,12 @@ export class EventBookingsProvider implements EventBookingsPort {
       themeProductIds,
     };
   }
+
+  /** One query for the page, through `EventStore.findMany`. */
+  async titlesFor(eventIds: readonly string[]): Promise<ReadonlyMap<string, string | null>> {
+    const unique = [...new Set(eventIds)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.store.findMany(unique);
+    return new Map([...rows].map(([id, row]) => [id, row.title]));
+  }
 }

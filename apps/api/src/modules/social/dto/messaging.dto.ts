@@ -18,11 +18,13 @@ import {
   CONVERSATION_KINDS,
   CONVERSATION_PARTICIPANT_ROLES,
   CREATABLE_CONVERSATION_KINDS,
+  INBOX_SUBJECT_FILTERS,
   MESSAGE_KINDS,
   type BusinessThreadStatus,
   type ConversationKind,
   type ConversationParticipantRole,
   type CreatableConversationKind,
+  type InboxSubjectFilter,
   type MessageKind,
 } from '@jeiger/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -212,6 +214,15 @@ export class BusinessInboxQueryDto {
   @IsOptional()
   @IsIn(BUSINESS_THREAD_STATUSES)
   status?: BusinessThreadStatus;
+
+  @ApiPropertyOptional({
+    enum: INBOX_SUBJECT_FILTERS,
+    description:
+      'What the thread is about. `none` selects threads with no subject — a customer’s own message.',
+  })
+  @IsOptional()
+  @IsIn(INBOX_SUBJECT_FILTERS)
+  subjectType?: InboxSubjectFilter;
 
   @ApiPropertyOptional({
     maxLength: 200,

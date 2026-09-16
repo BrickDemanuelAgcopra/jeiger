@@ -4024,7 +4024,8 @@
         "query:limit?:number",
         "query:offset?:number",
         "query:q?:string",
-        "query:status?:string"
+        "query:status?:string",
+        "query:subjectType?:string"
       ],
       "requestBody": null,
       "responses": {
@@ -4521,6 +4522,23 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/venue-bookings/routing": {
+    "get": {
+      "operationId": "VenueBookingsController_routing_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:VenueBookingRoutingResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },

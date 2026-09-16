@@ -142,7 +142,7 @@ describe('venue bookings', () => {
       dataSource,
       bookings,
       new VenueBookingEvents({ publish: async () => ({}) } as never),
-      { factsFor: async () => undefined },
+      { factsFor: async () => undefined, titlesFor: async () => new Map() },
       {
         openSystemThread: async () => ({ conversationId: 'x', created: false }),
         postSystemLine: async () => undefined,
@@ -153,6 +153,7 @@ describe('venue bookings', () => {
       { trigger: async () => ({}) } as never,
       { get: async () => false } as never,
       { notify: async () => 0 } as never,
+      { assignmentsAt: async () => [], can: async () => false } as never,
     );
   }
 

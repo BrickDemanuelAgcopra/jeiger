@@ -184,7 +184,7 @@ describe('opening the thread in the business inbox', () => {
 });
 
 describe('acting on the request', () => {
-  it.each(['accept', 'decline', 'proposeTime', 'list', 'get'])(
+  it.each(['accept', 'decline', 'proposeTime', 'list', 'get', 'routing'])(
     '%s admits the Manager and refuses Billing Only',
     async (handler) => {
       expect(await admitted(VenueBookingsController, handler, MANAGER)).toBe(true);
@@ -205,7 +205,24 @@ describe('acting on the request', () => {
       'venue.book',
       'venue.book',
     ]);
-    expect(['list', 'get'].map(gateOf)).toEqual([undefined, undefined]);
+    // P54's routing panel is a read like the other two: a plan lapse must not
+    // hide how a venue's inbox is wired.
+    expect(['list', 'get', 'routing'].map(gateOf)).toEqual([undefined, undefined, undefined]);
+  });
+
+  /**
+   * `routing` is declared before `:bookingId`, and it has to stay that way.
+   *
+   * Nest matches in declaration order, so a `routing` handler added below the
+   * parameterised read would never be reached — `GET …/venue-bookings/routing`
+   * would be parsed as a booking id and refused as a malformed uuid. That is a
+   * 400 on a panel that looks like a missing feature, so the ordering is
+   * asserted rather than commented.
+   */
+  it('declares the literal routing route before the parameterised one', () => {
+    const order = Object.getOwnPropertyNames(VenueBookingsController.prototype);
+    expect(order.indexOf('routing')).toBeGreaterThan(-1);
+    expect(order.indexOf('routing')).toBeLessThan(order.indexOf('get'));
   });
 
   it('serves the controller through the service, rendering the booking without its decider', async () => {

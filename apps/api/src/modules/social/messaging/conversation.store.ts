@@ -29,10 +29,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
-import type {
-  BusinessThreadStatus,
-  ConversationKind,
-  ConversationParticipantRole,
+import {
+  NO_THREAD_SUBJECT,
+  type BusinessThreadStatus,
+  type ConversationKind,
+  type ConversationParticipantRole,
 } from '@jeiger/contracts';
 
 import { ConversationParticipantRow } from '../entities/conversation-participant.entity.js';
@@ -58,6 +59,16 @@ export interface InboxFilter {
   readonly businessId: string;
   readonly status?: BusinessThreadStatus | undefined;
   readonly query?: string | undefined;
+  /**
+   * What the thread is *about* (P54): a `BusinessThreadSubjectType`, or
+   * `'none'` for a thread with no subject — a customer's own message.
+   *
+   * A filter rather than something the caller sifts out of a page, because
+   * sifting after pagination returns a page that is short by however many rows
+   * did not match, which is how "no venue requests" gets rendered for a
+   * business that has three on page two.
+   */
+  readonly subjectType?: string | undefined;
 }
 
 @Injectable()
@@ -397,6 +408,13 @@ export class ConversationStore {
 
     if (filter.status !== undefined) {
       query.andWhere('conversation.status = :status', { status: filter.status });
+    }
+    if (filter.subjectType === NO_THREAD_SUBJECT) {
+      query.andWhere('conversation.subject_type IS NULL');
+    } else if (filter.subjectType !== undefined) {
+      query.andWhere('conversation.subject_type = :subjectType', {
+        subjectType: filter.subjectType,
+      });
     }
     if (filter.query !== undefined && filter.query.trim().length > 0) {
       query.andWhere(

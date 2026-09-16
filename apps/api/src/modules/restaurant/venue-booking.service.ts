@@ -46,16 +46,20 @@ import {
   VENUE_BOOKING_DECISION_STATUS,
   VenueBookingProposeTimeSchema,
   canTransitionVenueBooking,
+  type ConfigContext,
   type EventState,
+  type PermissionKey,
   type VenueBookingDecision,
   type VenueBookingStatus,
   type VenuePreorderItem,
+  type VenueRouting,
 } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 
 import { ProductService } from '../business/products/product.service.js';
 import { VenueService } from '../business/venue/venue.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { RbacService } from '../config/rbac/rbac.service.js';
 import {
   EVENT_BOOKINGS,
   type EventBookingFacts,
@@ -74,6 +78,23 @@ import { VenueBookingStore, type VenueBookingFilter } from './venue-booking.stor
 
 const UNIQUE_VIOLATION = '23505';
 const MS_PER_MINUTE = 60_000;
+
+/** Who sees a Venue request thread, and who may answer it — PRD §12 q231. */
+const THREAD_PERMISSION = 'permission.inbox.manage' satisfies PermissionKey;
+const DECISION_PERMISSION = 'permission.reservation.manage' satisfies PermissionKey;
+
+/**
+ * A booking with its event's title (P54).
+ *
+ * The title is not a column: it is resolved through `EVENT_BOOKINGS` when the
+ * row is read, because `modules/restaurant` may not read `events` and because a
+ * corrected title should read as corrected. Kept beside the row rather than
+ * spread into it so nothing can mistake it for something the table holds.
+ */
+export interface BookingWithEvent {
+  readonly row: VenueBookingRow;
+  readonly eventTitle: string | null;
+}
 
 /** What a trigger was: PDD §8.5's two points in the event's life. */
 export type VenueBookingTrigger = 'sent' | 'confirmed';
@@ -116,6 +137,7 @@ export class VenueBookingService {
     private readonly notifications: NotificationsService,
     private readonly config: ConfigStore,
     private readonly notices: ThemeNoticeService,
+    private readonly rbac: RbacService,
   ) {}
 
   /*
@@ -489,20 +511,21 @@ export class VenueBookingService {
   async list(
     filter: VenueBookingFilter,
     page: { limit: number; offset: number },
-  ): Promise<{ items: VenueBookingRow[]; total: number }> {
-    return this.store.list(filter, page);
+  ): Promise<{ items: BookingWithEvent[]; total: number }> {
+    const result = await this.store.list(filter, page);
+    return { items: await this.withEventTitles(result.items), total: result.total };
   }
 
-  async forBusiness(businessId: string, bookingId: string): Promise<VenueBookingRow> {
+  async forBusiness(businessId: string, bookingId: string): Promise<BookingWithEvent> {
     const booking = await this.store.findById(bookingId);
     if (booking === null || booking.businessId !== businessId) {
       throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
     }
-    return booking;
+    return (await this.withEventTitles([booking]))[0] as BookingWithEvent;
   }
 
   /** The organizer's view: the newest booking for their event, or 404. */
-  async forOrganizer(eventId: string, userId: string): Promise<VenueBookingRow> {
+  async forOrganizer(eventId: string, userId: string): Promise<BookingWithEvent> {
     const facts = await this.events.factsFor(eventId);
     if (facts === undefined || facts.organizerUserId !== userId) {
       throw new VenueBookingRejectedError('not_found', 'No such event.');
@@ -511,7 +534,92 @@ export class VenueBookingService {
     if (booking === null) {
       throw new VenueBookingRejectedError('not_found', 'This event has no venue booking.');
     }
-    return booking;
+    // The organizer's own event: the title is already theirs, and `factsFor`
+    // has it — no second read.
+    return { row: booking, eventTitle: facts.title };
+  }
+
+  /**
+   * The rows with their events' titles, in one port call for the whole page.
+   *
+   * A title that cannot be resolved is `null` rather than a missing row: a
+   * bookings calendar that dropped a booking because its event was erased would
+   * hide something the venue has agreed to.
+   */
+  /**
+   * One row's event title, for a decision's response.
+   *
+   * `decide` still answers the row — it is the write path and its tests are
+   * about the row — so the controller pairs it with this rather than the read
+   * path growing a shape the writer does not have.
+   */
+  async withTitle(row: VenueBookingRow): Promise<BookingWithEvent> {
+    return (await this.withEventTitles([row]))[0] as BookingWithEvent;
+  }
+
+  private async withEventTitles(rows: readonly VenueBookingRow[]): Promise<BookingWithEvent[]> {
+    if (rows.length === 0) return [];
+    let titles: ReadonlyMap<string, string | null> = new Map();
+    try {
+      titles = await this.events.titlesFor(rows.map((row) => row.eventId));
+    } catch (error) {
+      this.logger.warn(
+        `could not resolve event titles for ${rows.length} bookings: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+    return rows.map((row) => ({ row, eventTitle: titles.get(row.eventId) ?? null }));
+  }
+
+  /**
+   * How requests reach this business's inbox (P54, feature map §24).
+   *
+   * Read-only, and every figure is resolved rather than restated: the trigger
+   * comes from `venue.request_on_send` through the config ladder, and the two
+   * holder counts are `RbacService` answering the same question the guards ask,
+   * so the panel cannot drift from what actually happens. Feature map §24 puts
+   * the *rules* in the Super Admin column and no document gives a business
+   * editable ones — PRD §12 q317.
+   */
+  async routingFor(businessId: string, context: ConfigContext = {}): Promise<VenueRouting> {
+    const [requestOnSend, venue, threadHolders, decisionHolders] = await Promise.all([
+      this.config.get('venue.request_on_send', context),
+      this.venues.bookingProfile(businessId),
+      this.holdersOf(businessId, THREAD_PERMISSION),
+      this.holdersOf(businessId, DECISION_PERMISSION),
+    ]);
+
+    return {
+      requestTrigger: requestOnSend ? 'sent' : 'confirmed',
+      subjects: [
+        { subjectType: BUSINESS_THREAD_SUBJECT_TYPES.venueBooking, decidable: true },
+        // Nothing to answer on a notice — PRD §12 q230.
+        { subjectType: BUSINESS_THREAD_SUBJECT_TYPES.themeNotice, decidable: false },
+      ],
+      threadPermission: THREAD_PERMISSION,
+      decisionPermission: DECISION_PERMISSION,
+      threadHolders,
+      decisionHolders,
+      venueCapable: venue?.bookable ?? false,
+      capacity: venue?.capacity ?? null,
+    };
+  }
+
+  /**
+   * How many accounts hold one permission at this business.
+   *
+   * The same two steps `BusinessInboxService.teamOf` takes — every assignment at
+   * the scope, then `can()` on each — rather than counting role rows, because a
+   * role's grant is the catalogue's and a count of rows would be a count of a
+   * different thing the day the matrix changes.
+   */
+  private async holdersOf(businessId: string, permission: PermissionKey): Promise<number> {
+    const assignments = await this.rbac.assignmentsAt(businessId);
+    const candidates = [...new Set(assignments.map((assignment) => assignment.userId))];
+    const allowed = await Promise.all(
+      candidates.map(async (userId) => this.rbac.can(userId, permission, businessId)),
+    );
+    return allowed.filter(Boolean).length;
   }
 }
 

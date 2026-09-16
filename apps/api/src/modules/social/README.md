@@ -20,6 +20,7 @@ and the two WebSocket namespaces PDD §14 names.
 | `SOC-4` event comments, group discussions, Talk forum                  | `modules/event`, `modules/group` (Talk: later)    | P50    |
 | `SOC-4` event chat — the `event` conversation                          | `messaging/event-chats.*` + `modules/event/chat`  | P50    |
 | `INB-1` venue and theme-product routing into this inbox                | `inbox/business-threads.*` + `modules/restaurant` | P44    |
+| `INB-1` filtering the inbox by what a thread is about (`subjectType`)  | `inbox/`, `messaging/conversation.store.ts`       | P54    |
 | `INB-1` AI lead summary (`conversations.ai_summary`, already a column) | `modules/ai`                                      | P84    |
 | `SOC-3` voice and video calls                                          | —                                                 | later  |
 
