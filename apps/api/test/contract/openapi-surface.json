@@ -1210,6 +1210,44 @@
       }
     }
   },
+  "/api/v1/admin/cost-share/proposals": {
+    "get": {
+      "operationId": "AdminProposalsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:organizerUserId?:string",
+        "query:state?:string",
+        "query:type?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminProposalListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/cost-share/proposals/{eventId}": {
+    "get": {
+      "operationId": "AdminProposalsController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventResponsesViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/cost-share/schemes": {
     "get": {
       "operationId": "AdminCostShareSchemesController_list_v1",
@@ -1390,6 +1428,65 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/events": {
+    "get": {
+      "operationId": "AdminEventsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:format?:string[]",
+        "query:groupId?:string",
+        "query:isPaid?:boolean",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:organizerUserId?:string",
+        "query:q?:string",
+        "query:recurring?:boolean",
+        "query:state?:string",
+        "query:status?:string[]",
+        "query:type?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminEventListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/events/{eventId}": {
+    "get": {
+      "operationId": "AdminEventsController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminEventResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/events/rules": {
+    "get": {
+      "operationId": "AdminEventsController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminEventRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -1844,7 +1941,8 @@
         "query:limit?:number",
         "query:offset?:number",
         "query:q?:string",
-        "query:status?:string[]"
+        "query:status?:string[]",
+        "query:visibility?:string[]"
       ],
       "requestBody": null,
       "responses": {
@@ -1884,6 +1982,23 @@
       "responses": {
         "200": "application/json:AdminGroupResponse",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/groups/{groupId}/roles": {
+    "get": {
+      "operationId": "AdminGroupsController_roles_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -2587,6 +2702,7 @@
         "bearer"
       ],
       "parameters": [
+        "query:entityType?:string",
         "query:limit?:number",
         "query:offset?:number",
         "query:status?:string"
@@ -2645,6 +2761,27 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:RoleCatalogueResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/rsvps": {
+    "get": {
+      "operationId": "AdminRsvpsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:eventId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string[]",
+        "query:userId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminRsvpListResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -3226,6 +3363,45 @@
       "responses": {
         "201": "application/json:SubscriptionResponse",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/venue-bookings": {
+    "get": {
+      "operationId": "AdminVenueBookingsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:from?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminVenueBookingListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/venue-bookings/{bookingId}": {
+    "get": {
+      "operationId": "AdminVenueBookingsController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:bookingId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminVenueBookingResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

@@ -19,6 +19,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager } from 'typeorm';
+import type { EventFormat, EventState, EventStatus, EventType } from '@jeiger/contracts';
 
 import {
   EventHostRow,
@@ -43,6 +44,28 @@ export interface NewHost {
   readonly userId: string | null;
   readonly name: string;
   readonly role: EventHostRow['role'];
+}
+
+/**
+ * Which events §40's Events console is asking for (P55).
+ *
+ * Every field is a column of `events`. Nothing here is a permission or a
+ * viewer: the route is `@AdminOnly()` and the store answers rows.
+ */
+export interface AdminEventFilter {
+  readonly types?: readonly EventType[];
+  readonly statuses?: readonly EventStatus[];
+  readonly state?: EventState;
+  readonly formats?: readonly EventFormat[];
+  readonly isPaid?: boolean;
+  /** `true` selects occurrences of a series; `false` selects events with none. */
+  readonly recurring?: boolean;
+  readonly groupId?: string;
+  readonly organizerUserId?: string;
+  /** Matched against the title. */
+  readonly query?: string;
+  readonly limit: number;
+  readonly offset: number;
 }
 
 /** Which calendar, and for whom. */
@@ -120,6 +143,129 @@ export class EventStore {
   /** Hard delete. Cascades to themes, participants and hosts. Drafts only — the service checks. */
   async delete(id: string, manager?: EntityManager): Promise<void> {
     await this.manager(manager).getRepository(EventRow).delete({ id });
+  }
+
+  /**
+   * §40's Events console (P55).
+   *
+   * One query builder for the six screens feature map §40 lists, because they
+   * are six *filters* of one list and not six lists: *Meetup Events* is
+   * `type=meetup`, *Community/Elite* is two types, *Online/Hybrid/Recurring* is
+   * two formats or `recurring`, and *All* is no filter at all. Six repositories
+   * would be six places for "and not the ones somebody erased" to be forgotten.
+   *
+   * Newest first, which is the order an operator looking for something that
+   * just happened wants; every other read in this store is chronological
+   * because it is somebody's calendar.
+   */
+  async adminList(
+    filter: AdminEventFilter,
+    manager?: EntityManager,
+  ): Promise<{ items: EventRow[]; total: number }> {
+    const builder = this.manager(manager)
+      .getRepository(EventRow)
+      .createQueryBuilder('e')
+      .orderBy('e.created_at', 'DESC')
+      .addOrderBy('e.id', 'DESC')
+      .skip(filter.offset)
+      .take(filter.limit);
+
+    if (filter.types !== undefined && filter.types.length > 0) {
+      builder.andWhere('e.type IN (:...types)', { types: [...filter.types] });
+    }
+    if (filter.statuses !== undefined && filter.statuses.length > 0) {
+      builder.andWhere('e.status IN (:...statuses)', { statuses: [...filter.statuses] });
+    }
+    if (filter.state !== undefined) {
+      builder.andWhere('e.state = :state', { state: filter.state });
+    }
+    if (filter.formats !== undefined && filter.formats.length > 0) {
+      builder.andWhere('e.format IN (:...formats)', { formats: [...filter.formats] });
+    }
+    if (filter.isPaid !== undefined) {
+      builder.andWhere('e.is_paid = :isPaid', { isPaid: filter.isPaid });
+    }
+    if (filter.recurring !== undefined) {
+      // An occurrence *is* a row with a series (ADR-057); there is no separate
+      // kind to filter on, which is why this is a null test and not a type.
+      builder.andWhere(filter.recurring ? 'e.series_id IS NOT NULL' : 'e.series_id IS NULL');
+    }
+    if (filter.groupId !== undefined) {
+      builder.andWhere('e.group_id = :groupId', { groupId: filter.groupId });
+    }
+    if (filter.organizerUserId !== undefined) {
+      builder.andWhere('e.organizer_user_id = :organizerUserId', {
+        organizerUserId: filter.organizerUserId,
+      });
+    }
+    if (filter.query !== undefined && filter.query.trim().length > 0) {
+      builder.andWhere('e.title ILIKE :q', { q: `%${filter.query.trim()}%` });
+    }
+
+    const [items, total] = await builder.getManyAndCount();
+    return { items, total };
+  }
+
+  /**
+   * A page of negotiations, with each event's participant statuses counted in
+   * one grouped query (P55, `EVENT_NEGOTIATION.listNegotiations`).
+   *
+   * Two queries for a page rather than one per row: the console shows four
+   * counts per event, and a snapshot per row would be twenty-five extra reads
+   * for a table nobody is deciding from.
+   */
+  async negotiationPage(
+    filter: {
+      readonly states?: readonly EventState[];
+      readonly types?: readonly EventType[];
+      readonly organizerUserId?: string;
+      readonly limit: number;
+      readonly offset: number;
+    },
+    manager?: EntityManager,
+  ): Promise<{ items: EventRow[]; counts: Map<string, Map<string, number>>; total: number }> {
+    const entityManager = this.manager(manager);
+    const builder = entityManager
+      .getRepository(EventRow)
+      .createQueryBuilder('e')
+      .orderBy('e.updated_at', 'DESC')
+      .addOrderBy('e.id', 'DESC')
+      .skip(filter.offset)
+      .take(filter.limit);
+
+    if (filter.states !== undefined && filter.states.length > 0) {
+      builder.andWhere('e.state IN (:...states)', { states: [...filter.states] });
+    }
+    if (filter.types !== undefined && filter.types.length > 0) {
+      builder.andWhere('e.type IN (:...types)', { types: [...filter.types] });
+    }
+    if (filter.organizerUserId !== undefined) {
+      builder.andWhere('e.organizer_user_id = :organizerUserId', {
+        organizerUserId: filter.organizerUserId,
+      });
+    }
+
+    const [items, total] = await builder.getManyAndCount();
+    if (items.length === 0) return { items, counts: new Map(), total };
+
+    const rows = await entityManager
+      .getRepository(EventParticipantRow)
+      .createQueryBuilder('p')
+      .select('p.event_id', 'eventId')
+      .addSelect('p.status', 'status')
+      .addSelect('count(*)::int', 'count')
+      .where('p.event_id IN (:...ids)', { ids: items.map((row) => row.id) })
+      .groupBy('p.event_id')
+      .addGroupBy('p.status')
+      .getRawMany<{ eventId: string; status: string; count: number }>();
+
+    const counts = new Map<string, Map<string, number>>();
+    for (const row of rows) {
+      const perEvent = counts.get(row.eventId) ?? new Map<string, number>();
+      perEvent.set(row.status, row.count);
+      counts.set(row.eventId, perEvent);
+    }
+    return { items, counts, total };
   }
 
   /** The indexer's keyset walk. */

@@ -43,6 +43,7 @@ import type {
   InvitationFacts,
   NegotiationParticipant,
   NegotiationPatch,
+  NegotiationListRow,
   NegotiationSnapshot,
 } from '../../../../src/modules/event/negotiation/event-negotiation.port.js';
 
@@ -137,6 +138,47 @@ export class FakeNegotiationPort implements EventNegotiationPort {
 
   async snapshot(eventId: string): Promise<NegotiationSnapshot | undefined> {
     return this.events.get(eventId);
+  }
+
+  /**
+   * P55's admin list. Filters in memory over whatever the test seeded, so a
+   * spec that never calls it needs to know nothing about it — which is the
+   * point of the fake implementing the whole port rather than a cast.
+   */
+  async listNegotiations(filter: {
+    readonly states?: readonly string[];
+    readonly types?: readonly string[];
+    readonly organizerUserId?: string;
+    readonly limit: number;
+    readonly offset: number;
+  }): Promise<{ items: NegotiationListRow[]; total: number }> {
+    const matching = [...this.events.values()].filter(
+      (event) =>
+        (filter.states === undefined || filter.states.includes(event.state)) &&
+        (filter.types === undefined || filter.types.includes(event.type)) &&
+        (filter.organizerUserId === undefined || event.organizerUserId === filter.organizerUserId),
+    );
+
+    const items = matching
+      .slice(filter.offset, filter.offset + filter.limit)
+      .map((event): NegotiationListRow => {
+        const counts = { Invited: 0, Accepted: 0, Rejected: 0, CounterProposed: 0 };
+        for (const entry of event.participants) counts[entry.status] += 1;
+        return {
+          eventId: event.eventId,
+          title: null,
+          type: event.type,
+          state: event.state,
+          organizerUserId: event.organizerUserId,
+          startsAt: event.startsAt,
+          inviteExpiresAt: event.inviteExpiresAt,
+          maxRounds: event.maxRounds,
+          counts,
+          createdAt: new Date(0),
+          updatedAt: new Date(0),
+        };
+      });
+    return { items, total: matching.length };
   }
 
   async lockForNegotiation(eventId: string): Promise<NegotiationSnapshot | undefined> {

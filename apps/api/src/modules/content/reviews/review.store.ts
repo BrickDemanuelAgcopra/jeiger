@@ -194,9 +194,19 @@ export class ReviewStore {
   }
 
   /** The §40 moderation queue: one status, oldest first. */
-  async listByStatus(status: ReviewStatus, limit: number, offset: number): Promise<ReviewRow[]> {
+  async listByStatus(
+    status: ReviewStatus,
+    limit: number,
+    offset: number,
+    /**
+     * P55: §40's *Groups ▸ Group Reviews* is this queue narrowed to one kind of
+     * subject, not a second console. Absent means every kind, which is what the
+     * Content ▸ Reviews screen asks for.
+     */
+    entityType?: ReviewEntityType,
+  ): Promise<ReviewRow[]> {
     return this.repository(ReviewRow).find({
-      where: { status },
+      where: { status, ...(entityType === undefined ? {} : { entityType }) },
       order: { createdAt: 'ASC' },
       skip: offset,
       take: limit,

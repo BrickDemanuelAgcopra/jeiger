@@ -18,7 +18,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -278,9 +278,31 @@ export class GroupDecisionDto {
 export class GroupListQueryDto {
   @ApiPropertyOptional({ enum: GROUP_STATUSES, isArray: true })
   @IsOptional()
+  /*
+   * Repeated query parameters arrive as a **string** when there is one of them
+   * and an array when there are several, so `@IsArray()` alone refuses
+   * `?status=pending` — the single-value case every console filter sends. P55
+   * hit this from a browser; the controller tests had only ever passed arrays.
+   */
+  @Transform(({ value }) =>
+    value === undefined || value === null ? undefined : Array.isArray(value) ? value : [value],
+  )
   @IsArray()
   @IsIn(GROUP_STATUSES, { each: true })
   status?: GroupStatus[];
+
+  @ApiPropertyOptional({
+    enum: GROUP_VISIBILITIES,
+    isArray: true,
+    description: '§40’s *Groups ▸ Private* — a filter of the same list, not a second one.',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === undefined || value === null ? undefined : Array.isArray(value) ? value : [value],
+  )
+  @IsArray()
+  @IsIn(GROUP_VISIBILITIES, { each: true })
+  visibility?: GroupVisibility[];
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -131,11 +131,12 @@ describe('the admin surface', () => {
         // as every non-mutating internal permission, holds neither.
         'AdminAiController',
         'AdminPromptsController',
-        // P42 · §40's Groups section and §10's approval queue. Every route
-        // names `permission.community.manage` — §38's Community Manager key,
-        // and the same one `ENFORCEMENT_PERMISSION` uses for `suspend_group`.
-        // It is `mutating: true`, so the Read-only Auditor holds it for
-        // neither the reads nor the writes; PRD §12 carries that for P55.
+        // P42 · §40's Groups section and §10's approval queue. Its decisions
+        // name `permission.community.manage` — §38's Community Manager key, and
+        // the same one `ENFORCEMENT_PERMISSION` uses for `suspend_group`.
+        // P55 split the reads onto `permission.community.read`, closing PRD §12
+        // q220: the key is non-mutating, so the Read-only Auditor now reaches
+        // the console by derivation and still cannot decide anything on it.
         'AdminGroupsController',
         // P50 · `GRP-4`: §10's organizer reputation console. Reads name
         // `permission.analytics.view`; revoking and restoring a recognition name
@@ -143,6 +144,16 @@ describe('the admin surface', () => {
         'AdminOrganizerReputationController',
         // P45 · `CS-1`, `CS-2`: feature map §12's scheme catalogue.
         'AdminCostShareSchemesController',
+        // P55 · §40's Events and RSVPs & Attendance sections, and the rest of
+        // its Groups section. Every route on all four names
+        // `permission.community.read` and every one of them is a `GET`: §11's
+        // and §14's Super Admin columns ask for *rules*, which are config rows
+        // and flags on their own consoles, and PDD names no admin transition on
+        // an event, a negotiation round, a venue booking or an RSVP.
+        'AdminEventsController',
+        'AdminProposalsController',
+        'AdminVenueBookingsController',
+        'AdminRsvpsController',
       ]),
     );
   });

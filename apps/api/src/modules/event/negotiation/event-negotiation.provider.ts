@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { EVENT_PARTICIPANT_STATUSES, type EventParticipantStatus } from '@jeiger/contracts';
 
 import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
 import { EventAccess } from '../access/event-access.service.js';
@@ -16,6 +17,8 @@ import type {
   EventNegotiationPort,
   InvitationContact,
   InvitationFacts,
+  NegotiationListFilter,
+  NegotiationListRow,
   NegotiationPatch,
   NegotiationSnapshot,
 } from './event-negotiation.port.js';
@@ -51,6 +54,34 @@ export class EventNegotiationProvider implements EventNegotiationPort {
   ): Promise<NegotiationSnapshot | undefined> {
     const row = await this.store.findById(eventId, manager);
     return row === undefined ? undefined : this.build(row, manager);
+  }
+
+  async listNegotiations(
+    filter: NegotiationListFilter,
+  ): Promise<{ items: NegotiationListRow[]; total: number }> {
+    const page = await this.store.negotiationPage(filter);
+    return {
+      items: page.items.map((row) => {
+        const counted = page.counts.get(row.id);
+        const counts = Object.fromEntries(
+          EVENT_PARTICIPANT_STATUSES.map((status) => [status, counted?.get(status) ?? 0]),
+        ) as Record<EventParticipantStatus, number>;
+        return {
+          eventId: row.id,
+          title: row.title,
+          type: row.type,
+          state: row.state,
+          organizerUserId: row.organizerUserId,
+          startsAt: row.startsAt,
+          inviteExpiresAt: row.inviteExpiresAt,
+          maxRounds: row.maxRounds,
+          counts,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        };
+      }),
+      total: page.total,
+    };
   }
 
   async lockForNegotiation(

@@ -214,7 +214,7 @@ describe('the routes ask for the right cell', () => {
     expect(gateOf(GroupsController, 'create').permissions).toEqual([]);
   });
 
-  it.each(['list', 'read', 'decide', 'setStatus', 'transfer'])(
+  it.each(['decide', 'setStatus', 'transfer'])(
     'gates AdminGroupsController.%s on permission.community.manage, platform-wide',
     (handler) => {
       // §38's Community Manager key, and the one `ENFORCEMENT_PERMISSION`
@@ -226,4 +226,31 @@ describe('the routes ask for the right cell', () => {
       });
     },
   );
+
+  it.each(['list', 'read', 'roles'])(
+    'gates AdminGroupsController.%s on permission.community.read, platform-wide',
+    (handler) => {
+      /*
+       * P55, closing PRD §12 q220. The reads are a *different* permission from
+       * the decisions, and the difference is the whole point: it is
+       * non-mutating, so the Read-only Auditor — derived as every internal
+       * permission that is not — reaches this console without gaining any power
+       * to approve, close or transfer a group.
+       */
+      expect(gateOf(AdminGroupsController, handler)).toEqual({
+        permissions: ['permission.community.read'],
+        scopeParam: undefined,
+      });
+    },
+  );
+
+  it('does not let the read permission decide anything', () => {
+    // The assertion that makes the split worth having: nothing that changes a
+    // group may be reachable with the read key alone.
+    for (const handler of ['decide', 'setStatus', 'transfer']) {
+      expect(gateOf(AdminGroupsController, handler).permissions).not.toContain(
+        'permission.community.read',
+      );
+    }
+  });
 });

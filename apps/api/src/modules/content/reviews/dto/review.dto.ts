@@ -262,6 +262,17 @@ export class AdminReviewQueryDto {
   @IsIn(REVIEW_STATUSES)
   status?: ReviewStatus;
 
+  @ApiPropertyOptional({
+    enum: REVIEW_ENTITY_TYPES,
+    description:
+      'P55: §40’s *Groups ▸ Group Reviews* is `entityType=group` on this queue rather than a ' +
+      'console of its own — a reviewer deciding on a group review is doing the same work with ' +
+      'the same permission, and two queues would be two places for a decision to be recorded.',
+  })
+  @IsOptional()
+  @IsIn(REVIEW_ENTITY_TYPES)
+  entityType?: ReviewEntityType;
+
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 50 })
   @IsOptional()
   @Type(() => Number)

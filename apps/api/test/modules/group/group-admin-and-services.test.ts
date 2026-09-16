@@ -137,10 +137,19 @@ function buildAdmin(store: FakeGroupStore) {
     transfer: vi.fn(async () => groupRow({ primaryOrganizerId: MEMBER })),
   };
   const approvals = { decide: vi.fn(async () => groupRow({ status: 'approved' })) };
+  // P55's fourth collaborator: `RbacService`, for `GET :groupId/roles` — the
+  // same `assignmentsAt` the organizers' own route reads.
+  const rbac = { assignmentsAt: vi.fn(async () => []) };
   return {
-    controller: new AdminGroupsController(groups as never, approvals as never, store as never),
+    controller: new AdminGroupsController(
+      groups as never,
+      approvals as never,
+      store as never,
+      rbac as never,
+    ),
     groups,
     approvals,
+    rbac,
   };
 }
 

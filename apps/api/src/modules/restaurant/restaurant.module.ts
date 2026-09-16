@@ -46,13 +46,15 @@ import { VenueBookingTriggerListener } from './venue-booking-trigger.listener.js
 import { VenueBookingEvents } from './venue-booking.events.js';
 import { VenueBookingService } from './venue-booking.service.js';
 import { VenueBookingStore } from './venue-booking.store.js';
+import { AdminVenueBookingsController } from './admin-venue-bookings.controller.js';
 import { VenueBookingsController } from './venue-bookings.controller.js';
 import { VenueOccupancyProvider } from './venue-occupancy.provider.js';
 
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([VenueBookingRow, VenueThemeNoticeRow])],
-  controllers: [VenueBookingsController, EventVenueBookingController],
+  // P55 · §40's Events ▸ Venue Bookings, platform-wide.
+  controllers: [VenueBookingsController, EventVenueBookingController, AdminVenueBookingsController],
   providers: [
     VenueBookingStore,
     VenueBookingEvents,

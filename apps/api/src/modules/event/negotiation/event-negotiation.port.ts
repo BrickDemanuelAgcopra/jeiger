@@ -65,6 +65,47 @@ export interface NegotiationSnapshot {
   readonly themeProductIds: readonly string[];
 }
 
+/**
+ * Which negotiations §40's Cost-Share Proposals console is asking for (P55).
+ *
+ * The filters are columns of `events`, so the module that owns the table does
+ * the filtering and the paging. Cost-share then decorates each row with the
+ * scheme and the rounds, which are *its* tables — the same division of labour
+ * `EVENT_BOOKINGS.titlesFor` makes in the other direction.
+ */
+export interface NegotiationListFilter {
+  /** PDD §8.1's states. Empty or absent means every state. */
+  readonly states?: readonly EventState[];
+  /** Restricts to the kinds a cost share can exist on. */
+  readonly types?: readonly EventType[];
+  readonly organizerUserId?: string;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+/**
+ * One negotiation as the console lists it.
+ *
+ * Deliberately not a {@link NegotiationSnapshot}: a snapshot carries every
+ * participant with their share and their invitation state, and a page of
+ * twenty-five would be twenty-five extra queries for a table that shows four
+ * numbers. The counts are what the list needs, and they come back grouped in
+ * one query.
+ */
+export interface NegotiationListRow {
+  readonly eventId: string;
+  readonly title: string | null;
+  readonly type: EventType;
+  readonly state: EventState;
+  readonly organizerUserId: string | null;
+  readonly startsAt: Date | null;
+  readonly inviteExpiresAt: Date | null;
+  readonly maxRounds: number | null;
+  readonly counts: Readonly<Record<EventParticipantStatus, number>>;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
 export interface NegotiationParticipantPatch {
   readonly id: string;
   readonly status?: EventParticipantStatus;
@@ -124,6 +165,15 @@ export interface EventNegotiationPort {
   ): Promise<void>;
   /** Unlocked, for reads. `undefined` for an id that names no event. */
   snapshot(eventId: string, manager?: EntityManager): Promise<NegotiationSnapshot | undefined>;
+  /**
+   * A page of negotiations for §40's Cost-Share Proposals console (P55).
+   *
+   * Filtering and paging happen here because the columns are here; the caller
+   * adds the scheme and the round history from its own tables.
+   */
+  listNegotiations(
+    filter: NegotiationListFilter,
+  ): Promise<{ items: NegotiationListRow[]; total: number }>;
   /** The same under `FOR UPDATE` on the event row. Call inside a transaction. */
   lockForNegotiation(
     eventId: string,

@@ -63,6 +63,10 @@ export class AdminReviewsController {
   /**
    * The queue. `pending` by default, because that is the one somebody is
    * waiting on; `removed` is the appeal list and `published` is everything.
+   *
+   * P55 adds `?entityType=`, which is what §40's *Groups ▸ Group Reviews* is:
+   * the same queue and the same `permission.review.moderate`, narrowed to one
+   * kind of subject.
    */
   @Get()
   @RequiresPermission('permission.review.moderate')
@@ -74,6 +78,7 @@ export class AdminReviewsController {
       query.status ?? 'pending',
       query.limit ?? 50,
       query.offset ?? 0,
+      query.entityType,
     );
     // No replies, no votes and no threshold: the queue is about the review's
     // own text and rating, and decorating it would be three more queries per

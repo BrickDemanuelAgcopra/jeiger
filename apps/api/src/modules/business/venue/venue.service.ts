@@ -381,6 +381,26 @@ export class VenueService {
    * never a price a client sends (ADR-009 q4: venue and product prices are
    * authoritative). Only a bookable venue has a price the platform will quote.
    */
+  /**
+   * The names of several venues at once — §40's platform-wide bookings console
+   * (P55).
+   *
+   * The same shape and the same reason as P54's `EVENT_BOOKINGS.titlesFor`: one
+   * batch per page, a map so a missing row is visible rather than a silent
+   * shift, and a name that cannot be resolved left absent — a bookings list
+   * that dropped a row because its venue was erased would hide a commitment
+   * somebody made.
+   *
+   * Narrower than {@link bookingProfile} deliberately: a list needs a label,
+   * and resolving capacity, availability and a timezone per row would be four
+   * queries apiece for figures no column shows.
+   */
+  async namesOf(businessIds: readonly string[]): Promise<Map<string, string>> {
+    if (businessIds.length === 0) return new Map();
+    const rows = await this.store.findManyWithPins(businessIds);
+    return new Map([...rows].map(([id, found]) => [id, found.row.name]));
+  }
+
   async pricingOf(businessId: string): Promise<VenuePricing | null> {
     const row = await this.store.findById(businessId);
     if (row?.venuePricing == null) return null;

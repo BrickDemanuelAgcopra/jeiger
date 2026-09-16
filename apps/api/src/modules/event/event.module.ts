@@ -77,6 +77,7 @@ import { EventRow } from './entities/event.entity.js';
 import { EventParticipantsController } from './event-participants.controller.js';
 import { EventEvents } from './event.events.js';
 import { EventStore } from './event.store.js';
+import { AdminEventsController } from './admin-events.controller.js';
 import { EventsController } from './events.controller.js';
 import { EventFormRulesController } from './form-rules.controller.js';
 import { EventCalendarDataRightsContributor } from './calendar/event-calendar-data-rights.contributor.js';
@@ -193,6 +194,10 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     EventCommentController,
     EventCommentReportsController,
     EventChatController,
+    // P55 · §40's Events console. `GET /admin/events/rules` is declared inside
+    // it before `GET /admin/events/:eventId`, for the same reason
+    // `EventFormRulesController` is listed before `EventsController`.
+    AdminEventsController,
   ],
   providers: [
     EventDraftStore,

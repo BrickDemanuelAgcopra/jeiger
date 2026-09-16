@@ -524,6 +524,23 @@ export class VenueBookingService {
     return (await this.withEventTitles([booking]))[0] as BookingWithEvent;
   }
 
+  /**
+   * One booking, whichever venue it belongs to — §40's platform-wide console
+   * (P55).
+   *
+   * {@link forBusiness} with the business check removed and nothing else
+   * changed. Separate rather than an optional argument, because a method whose
+   * ownership check is a parameter is a method somebody eventually calls
+   * without it: the venue console has no way to reach this one.
+   */
+  async anyById(bookingId: string): Promise<BookingWithEvent> {
+    const booking = await this.store.findById(bookingId);
+    if (booking === null) {
+      throw new VenueBookingRejectedError('not_found', 'No such venue booking.');
+    }
+    return (await this.withEventTitles([booking]))[0] as BookingWithEvent;
+  }
+
   /** The organizer's view: the newest booking for their event, or 404. */
   async forOrganizer(eventId: string, userId: string): Promise<BookingWithEvent> {
     const facts = await this.events.factsFor(eventId);

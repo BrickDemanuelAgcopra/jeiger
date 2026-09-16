@@ -45,6 +45,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdminCostShareSchemesController } from './admin-cost-share-schemes.controller.js';
+import { AdminProposalsController } from './admin-proposals.controller.js';
 import { CostShareController } from './cost-share.controller.js';
 import { CostShareDataRightsContributor } from './costshare-data-rights.contributor.js';
 import { CostShareEvents } from './cost-share.events.js';
@@ -97,6 +98,8 @@ export class CostShareModule {
         InvitationsController,
         MyInvitationController,
         ProposalsController,
+        // P55 · §40's Events ▸ Cost-Share Proposals.
+        AdminProposalsController,
       ],
       providers: [
         CostShareStore,

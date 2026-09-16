@@ -43,6 +43,7 @@ import { RsvpNotifier } from './notifications/rsvp-notifier.service.js';
 import { RsvpReminderProcessor } from './reminders/rsvp-reminder.processor.js';
 import { RSVP_REMINDER_QUEUE, RsvpReminders } from './reminders/rsvp-reminders.service.js';
 import { RsvpService } from './responding/rsvp.service.js';
+import { AdminRsvpsController } from './admin-rsvps.controller.js';
 import { AttendeesController, RsvpController, RsvpSettingsController } from './rsvp.controller.js';
 import { RsvpEvents } from './rsvp.events.js';
 import { RsvpStore } from './rsvp.store.js';
@@ -63,7 +64,13 @@ export class RsvpModule {
         TypeOrmModule.forFeature([RsvpSettingsRow, RsvpRow]),
         ...(options.processors ? [BullModule.registerQueue({ name: RSVP_REMINDER_QUEUE })] : []),
       ],
-      controllers: [RsvpSettingsController, RsvpController, AttendeesController],
+      controllers: [
+        RsvpSettingsController,
+        RsvpController,
+        AttendeesController,
+        // P55 · §40's RSVPs & Attendance ▸ RSVPs.
+        AdminRsvpsController,
+      ],
       providers: [
         RsvpStore,
         RsvpEvents,

@@ -496,8 +496,9 @@ describe('the moderation queue', () => {
     await controller.list({} as never);
 
     // `pending` is the one somebody is waiting on, which is why it is the default
-    // rather than "everything".
-    expect(calls[0]).toEqual(['pending', 50, 0]);
+    // rather than "everything". The fourth argument is P55's `entityType`, and
+    // `undefined` is every kind — the Content ▸ Reviews screen's question.
+    expect(calls[0]).toEqual(['pending', 50, 0, undefined]);
   });
 
   it('passes the status, limit and offset it was given', async () => {
@@ -513,8 +514,26 @@ describe('the moderation queue', () => {
 
     const page = await controller.list({ status: 'removed', limit: 5, offset: 10 } as never);
 
-    expect(calls[0]).toEqual(['removed', 5, 10]);
+    expect(calls[0]).toEqual(['removed', 5, 10, undefined]);
     expect(page.total).toBe(1);
+  });
+
+  it('narrows to one kind of subject, which is §40’s Groups ▸ Group Reviews', async () => {
+    const calls: unknown[][] = [];
+    const { controller } = adminHarness({
+      store: {
+        listByStatus: async (...args: unknown[]) => {
+          calls.push(args);
+          return [];
+        },
+      },
+    });
+
+    // P55: the same queue and the same `permission.review.moderate`, filtered —
+    // not a second console, which would be a second place for a decision to be
+    // recorded.
+    await controller.list({ entityType: 'group' } as never);
+    expect(calls[0]).toEqual(['pending', 50, 0, 'group']);
   });
 
   it('says plainly that it loaded no replies, votes or tags', async () => {

@@ -44,7 +44,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager } from 'typeorm';
-import type { GroupMemberStatus, GroupStatus, PolicyFinding } from '@jeiger/contracts';
+import type {
+  GroupMemberStatus,
+  GroupStatus,
+  GroupVisibility,
+  PolicyFinding,
+} from '@jeiger/contracts';
 
 import { GroupMemberRow } from './entities/group-member.entity.js';
 import { GroupQuestionRow } from './entities/group-question.entity.js';
@@ -89,6 +94,11 @@ export interface MemberFilter {
 
 export interface GroupListFilter {
   readonly statuses?: readonly GroupStatus[];
+  /**
+   * §40's *Groups ▸ Private* screen, which is a filter of *All* rather than a
+   * different list — the same shape the events console takes for its six.
+   */
+  readonly visibilities?: readonly GroupVisibility[];
   readonly query?: string | undefined;
   readonly limit: number;
   readonly offset: number;
@@ -186,6 +196,11 @@ export class GroupStore {
 
     if (filter.statuses !== undefined && filter.statuses.length > 0) {
       builder.andWhere('grp.status IN (:...statuses)', { statuses: [...filter.statuses] });
+    }
+    if (filter.visibilities !== undefined && filter.visibilities.length > 0) {
+      builder.andWhere('grp.visibility IN (:...visibilities)', {
+        visibilities: [...filter.visibilities],
+      });
     }
     if (filter.query !== undefined && filter.query.trim().length > 0) {
       builder.andWhere('(grp.name ILIKE :q OR grp.slug ILIKE :q)', {

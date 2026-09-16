@@ -41,7 +41,15 @@ export interface NewVenueBooking {
 }
 
 export interface VenueBookingFilter {
-  readonly businessId: string;
+  /**
+   * One venue's bookings, or — for §40's platform-wide console (P55) —
+   * `undefined` for every venue's.
+   *
+   * Optional rather than a second query builder: the business console's filter
+   * is this one with a business named, and two builders would be two places for
+   * the overlap predicate `occupancyOf` restates to drift.
+   */
+  readonly businessId?: string | undefined;
   readonly status?: VenueBookingStatus | undefined;
   readonly from?: Date | undefined;
   readonly to?: Date | undefined;
@@ -130,10 +138,10 @@ export class VenueBookingStore {
     filter: VenueBookingFilter,
     page: { limit: number; offset: number },
   ): Promise<{ items: VenueBookingRow[]; total: number }> {
-    const query = this.manager()
-      .getRepository(VenueBookingRow)
-      .createQueryBuilder('booking')
-      .where('booking.business_id = :businessId', { businessId: filter.businessId });
+    const query = this.manager().getRepository(VenueBookingRow).createQueryBuilder('booking');
+    if (filter.businessId !== undefined) {
+      query.andWhere('booking.business_id = :businessId', { businessId: filter.businessId });
+    }
     if (filter.status !== undefined) {
       query.andWhere('booking.status = :status', { status: filter.status });
     }

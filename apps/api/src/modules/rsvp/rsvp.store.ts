@@ -153,6 +153,43 @@ export class RsvpStore {
     return rows.toSorted((a, b) => rank(a.status) - rank(b.status));
   }
 
+  /**
+   * A page of RSVPs for §40's *RSVPs & Attendance ▸ RSVPs* console (P55).
+   *
+   * Filtered by event and by status, newest answer first — the order an
+   * operator looking into "somebody says their RSVP vanished" wants, and the
+   * opposite of {@link allFor}'s, which is an attendee list and reads
+   * chronologically.
+   */
+  async adminList(filter: {
+    readonly eventId?: string;
+    readonly userId?: string;
+    readonly statuses?: readonly RsvpStatus[];
+    readonly limit: number;
+    readonly offset: number;
+  }): Promise<{ items: RsvpRow[]; total: number }> {
+    const builder = this.dataSource
+      .getRepository(RsvpRow)
+      .createQueryBuilder('r')
+      .orderBy('r.responded_at', 'DESC')
+      .addOrderBy('r.id', 'DESC')
+      .skip(filter.offset)
+      .take(filter.limit);
+
+    if (filter.eventId !== undefined) {
+      builder.andWhere('r.event_id = :eventId', { eventId: filter.eventId });
+    }
+    if (filter.userId !== undefined) {
+      builder.andWhere('r.user_id = :userId', { userId: filter.userId });
+    }
+    if (filter.statuses !== undefined && filter.statuses.length > 0) {
+      builder.andWhere('r.status IN (:...statuses)', { statuses: [...filter.statuses] });
+    }
+
+    const [items, total] = await builder.getManyAndCount();
+    return { items, total };
+  }
+
   /** Every RSVP on the event, whatever its status — the organizer's view. */
   async allFor(eventId: string): Promise<RsvpRow[]> {
     return this.dataSource

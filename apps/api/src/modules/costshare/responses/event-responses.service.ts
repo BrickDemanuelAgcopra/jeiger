@@ -17,6 +17,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   EVENT_PARTICIPANT_STATUSES,
+  type CostShareEventType,
   type EventParticipantStatus,
   type EventResponsesView,
   type ParticipantResponse,
@@ -25,6 +26,7 @@ import {
 import {
   EVENT_NEGOTIATION,
   type EventNegotiationPort,
+  type NegotiationSnapshot,
 } from '../../event/negotiation/event-negotiation.port.js';
 import { CostShareStore } from '../cost-share.store.js';
 import { InvitationContentService } from '../invitations/invitation-content.service.js';
@@ -47,6 +49,36 @@ export class EventResponsesService {
     ) {
       throw notFound();
     }
+    return this.present(eventId, event);
+  }
+
+  /**
+   * The same view for §40's Cost-Share Proposals console (P55).
+   *
+   * The organizer check is the *only* difference, which is why this is a second
+   * entry point onto one builder rather than a second builder: an administrator
+   * reviewing a disputed negotiation and the organizer living through it should
+   * be reading the same rounds in the same order, and two presenters would be
+   * two chances for one of them to be wrong.
+   *
+   * What it does **not** relax is what the view carries. `decided_by` still
+   * never leaves and a link is still `linkOpen` rather than its hash — an
+   * administrator has more reason to see the history and no more reason to hold
+   * a live invitation credential.
+   *
+   * The caller is `@AdminOnly()` + `permission.community.read`; this method
+   * takes no principal because it applies no rule of its own.
+   */
+  async adminView(eventId: string): Promise<EventResponsesView> {
+    const event = await this.events.snapshot(eventId);
+    if (event === undefined || !isNegotiable(event)) throw notFound();
+    return this.present(eventId, event);
+  }
+
+  private async present(
+    eventId: string,
+    event: NegotiationSnapshot & { readonly type: CostShareEventType },
+  ): Promise<EventResponsesView> {
     const [rounds, terms] = await Promise.all([
       this.store.roundsForEvent(eventId),
       this.store.termsFor(eventId),
