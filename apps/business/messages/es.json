@@ -35,7 +35,8 @@
     "posts": "Publicaciones",
     "money": "Dinero",
     "switcher": "Elige una ubicación",
-    "sections": "Secciones del panel"
+    "sections": "Secciones del panel",
+    "bookings": "Reservas de eventos"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -276,6 +277,16 @@
       "replied": "Respondido",
       "archived": "Archivado",
       "spam": "Spam"
+    },
+    "subjects": {
+      "label": "Sobre",
+      "venue_booking": "Solicitud de espacio",
+      "theme_notice": "Aviso de temática",
+      "none": "Mensaje"
+    },
+    "themeNotice": {
+      "title": "Aviso de temática",
+      "body": "Uno de tus productos es la temática de un evento. Es un aviso: no hay nada que aceptar ni rechazar. Responde en el hilo si quieres hablar con quien lo organiza."
     }
   },
   "reviews": {
@@ -617,6 +628,101 @@
       "title": "Tus grupos",
       "create": "Crear un grupo",
       "empty": "Aún no gestionas ningún grupo."
+    }
+  },
+  "bookings": {
+    "title": "Reservas de eventos",
+    "subtitle": "Solicitudes de espacio para eventos: acéptalas, recházalas o propón otra hora.",
+    "one": "Solicitud de espacio",
+    "oneHint": "La solicitud, las plazas que ocuparía y lo que se ha encargado por adelantado.",
+    "request": "Solicitud de espacio",
+    "queue": "Pendientes de respuesta ({count})",
+    "queueHint": "Solicitudes de la semana que se muestra abajo que nadie ha respondido todavía.",
+    "queueEmpty": "Esta semana no hay nada pendiente.",
+    "calendar": "Calendario de reservas",
+    "calendarHint": "Una semana cada vez, en la zona horaria del propio espacio.",
+    "calendarNav": "Cambiar de semana",
+    "previousWeek": "Semana anterior",
+    "nextWeek": "Semana siguiente",
+    "thisWeek": "Esta semana",
+    "today": "Hoy",
+    "weekOf": "{start} – {end}",
+    "dayEmpty": "Nada reservado.",
+    "open": "Abrir esta solicitud",
+    "decide": "Responder a esta solicitud",
+    "decideHint": "Se avisa a quien organiza en cualquier caso, y aceptar bloquea las plazas de la franja.",
+    "thread": "Conversación",
+    "threadHint": "Donde podéis hablarlo quien organiza y tú.",
+    "openThread": "Abrir el hilo",
+    "untitledEvent": "Evento sin título",
+    "slot": "De {start} a {end}",
+    "party": "Grupo",
+    "people": "{count, plural, one {# persona} other {# personas}}",
+    "capacityHeld": "Ya reservado",
+    "capacityOf": "{held} de {capacity} plazas",
+    "capacityUnknown": "No hay aforo registrado",
+    "fit": "¿Caben?",
+    "fitYes": "Sí: quedan {remaining} plazas libres en esta franja",
+    "fitNo": "Ahora mismo no: este grupo de {party} no cabría",
+    "fitUnknown": "Indica el aforo del espacio para verlo",
+    "proposed": "Propusiste de {start} a {end}. Quien organiza responde modificando el evento.",
+    "lastNote": "Última nota: {note}",
+    "preorder": "Encargado a tu negocio",
+    "preorderCaption": "Productos temáticos encargados para este evento",
+    "preorderEmpty": "No se ha encargado nada de tu catálogo.",
+    "preorderProduct": "Producto",
+    "preorderQuantity": "Cantidad",
+    "preorderPrice": "Precio",
+    "preorderNoPrice": "Sin precio registrado",
+    "needsPermission": "Responder a una solicitud de espacio requiere {permission}, que no tienes aquí. Pídeselo a quien gestione el equipo de esta ficha.",
+    "statuses": {
+      "requested": "Solicitada",
+      "accepted": "Aceptada",
+      "declined": "Rechazada",
+      "proposed_time": "Hora propuesta",
+      "cancelled": "Retirada"
+    },
+    "actions": {
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "proposeTime": "Enviar esta hora",
+      "proposeOpen": "Proponer otra hora",
+      "proposeCancel": "Dejarlo",
+      "note": "Nota para quien organiza (opcional)",
+      "noteHint": "Lo que deba saber.",
+      "date": "Fecha",
+      "time": "Hora de inicio",
+      "duration": "Minutos",
+      "accepted": "Aceptada. Las plazas quedan reservadas y ya se ha avisado a quien organiza.",
+      "declined": "Rechazada. Ya se ha avisado a quien organiza.",
+      "proposed": "Enviada. Quien organiza responde modificando el evento.",
+      "settled": "Esta solicitud ya está respondida; no queda nada por hacer."
+    },
+    "routing": {
+      "title": "Cómo llegan las solicitudes a esta bandeja",
+      "subtitle": "Se configura para toda la plataforma; aquí se muestra lo que está vigente.",
+      "trigger": "Las solicitudes llegan",
+      "triggers": {
+        "sent": "en cuanto quien organiza envía las invitaciones",
+        "confirmed": "cuando se confirma el evento"
+      },
+      "triggerKey": "Ajuste de la plataforma: {key}",
+      "lands": "Qué llega aquí",
+      "subjects": {
+        "venue_booking": "Solicitudes de espacio",
+        "theme_notice": "Avisos de temática"
+      },
+      "decidable": "las aceptas, las rechazas o propones otra hora",
+      "notDecidable": "un aviso, sin nada que responder",
+      "seenBy": "Lo ve",
+      "answeredBy": "Lo responde",
+      "holders": "{count, plural, =0 {nadie aquí tiene {permission}} one {# persona, con {permission}} other {# personas, con {permission}}}",
+      "nobodyCanAnswer": "Aquí nadie puede responder una solicitud. Concede este permiso a alguien en Equipo.",
+      "venue": "Esta ficha",
+      "capableWithCapacity": "acepta reservas de espacio, aforo {capacity}",
+      "capableNoCapacity": "acepta reservas de espacio, pero no ha indicado aforo",
+      "notCapable": "no es ahora mismo un espacio reservable",
+      "platformWide": "Estas reglas las fija JEIGER para toda la plataforma, no negocio a negocio. Escribe a soporte si no encajan con tu espacio."
     }
   }
 }

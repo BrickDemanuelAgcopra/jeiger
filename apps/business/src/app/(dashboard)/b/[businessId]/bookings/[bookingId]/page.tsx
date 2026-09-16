@@ -1,0 +1,120 @@
+/**
+ * One venue booking, with the three decisions (`RST-4`, PDD §8.5; P54).
+ *
+ * The page a calendar cell and a notification link both land on. It is the
+ * *reservation* side of the record — the conversation with the organizer is the
+ * Inbox thread, linked below and only when the viewer may actually open it
+ * (`permission.inbox.manage`); a link to a 403 is worse than no link.
+ *
+ * ## The occupancy page is read around this booking's own slot
+ *
+ * The capacity view needs every accepted booking overlapping this slot, and the
+ * list filter is overlap-shaped — so asking for `[slotStart, slotEnd)` returns
+ * exactly those and nothing else. That is a smaller, more precise window than
+ * the calendar's week, and it is the right one here: this screen is about one
+ * booking.
+ */
+
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { Route } from 'next';
+import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+
+import { BookingActions } from '@/components/bookings/booking-actions';
+import { BookingCard } from '@/components/bookings/booking-card';
+import { CsrfField } from '@/components/csrf-field';
+import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { PermissionRequired } from '@/components/section';
+import { bookingActionCopy } from '@/lib/booking-copy';
+import { can } from '@/lib/membership';
+import { businessPath } from '@/lib/routes';
+import { businessDetail } from '@/lib/server/business';
+import { membership } from '@/lib/server/memberships';
+import { venueBooking, venueBookings } from '@/lib/server/venue-bookings';
+
+const DECIDE = 'permission.reservation.manage';
+const INBOX = 'permission.inbox.manage';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('bookings');
+  return { title: t('one') };
+}
+
+export default async function BookingPage({
+  params,
+}: {
+  readonly params: Promise<{ businessId: string; bookingId: string }>;
+}): Promise<React.JSX.Element> {
+  const [{ businessId, bookingId }, t] = await Promise.all([params, getTranslations('bookings')]);
+
+  const mine = await membership(businessId);
+  if (mine === undefined) notFound();
+  if (!can(mine, DECIDE)) return <PermissionRequired permission={DECIDE} />;
+
+  const [found, detail] = await Promise.all([
+    venueBooking(businessId, bookingId),
+    businessDetail(businessId),
+  ]);
+  if (!found.ok && found.reason === 'not_found') notFound();
+
+  const timezone = detail.ok ? detail.data.timezone : null;
+  const capacity = detail.ok ? (detail.data.venueCapacity ?? null) : null;
+
+  if (!found.ok) {
+    return (
+      <>
+        <PageHeader title={t('one')} />
+        <Panel title={t('one')}>
+          <ReadNotice reason={found.reason} />
+        </Panel>
+      </>
+    );
+  }
+
+  const booking = found.data;
+  // Everything overlapping this slot, which is what the capacity view counts.
+  const overlapping = await venueBookings(businessId, {
+    from: booking.slotStart,
+    to: booking.slotEnd,
+  });
+  const page = overlapping.ok ? overlapping.data.items : [booking];
+
+  return (
+    <>
+      <PageHeader title={booking.eventTitle ?? t('untitledEvent')} description={t('oneHint')} />
+
+      <Panel title={t('request')}>
+        <BookingCard
+          booking={booking}
+          pageBookings={page}
+          capacity={capacity}
+          timezone={timezone}
+          headingLevel="h3"
+        />
+      </Panel>
+
+      <Panel title={t('decide')} description={t('decideHint')}>
+        <BookingActions
+          booking={booking}
+          businessId={businessId}
+          timezone={timezone ?? 'UTC'}
+          csrfField={<CsrfField />}
+          copy={await bookingActionCopy()}
+        />
+      </Panel>
+
+      {booking.conversationId !== null && can(mine, INBOX) ? (
+        <Panel title={t('thread')} description={t('threadHint')}>
+          <Link
+            href={businessPath(businessId, `inbox/${booking.conversationId}`) as Route}
+            className="text-sm text-link underline underline-offset-2"
+            data-testid="booking-thread-link"
+          >
+            {t('openThread')}
+          </Link>
+        </Panel>
+      ) : null}
+    </>
+  );
+}

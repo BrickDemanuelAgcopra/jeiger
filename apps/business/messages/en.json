@@ -35,7 +35,8 @@
     "posts": "Posts",
     "money": "Money",
     "switcher": "Choose a location",
-    "sections": "Dashboard sections"
+    "sections": "Dashboard sections",
+    "bookings": "Bookings"
   },
   "auth": {
     "title": "Sign in",
@@ -276,6 +277,16 @@
       "replied": "Replied",
       "archived": "Archived",
       "spam": "Spam"
+    },
+    "subjects": {
+      "label": "About",
+      "venue_booking": "Venue request",
+      "theme_notice": "Theme notice",
+      "none": "Message"
+    },
+    "themeNotice": {
+      "title": "Theme notice",
+      "body": "One of your products is the theme of an event. This is a notice — there is nothing to accept or decline. Reply in the thread if you want to talk to the organizer."
     }
   },
   "reviews": {
@@ -617,6 +628,101 @@
       "title": "Your groups",
       "create": "Create a group",
       "empty": "You do not run any groups yet."
+    }
+  },
+  "bookings": {
+    "title": "Bookings",
+    "subtitle": "Event venue requests: accept them, decline them, or propose another time.",
+    "one": "Venue request",
+    "oneHint": "The request, what it would hold, and what was pre-ordered.",
+    "request": "Venue request",
+    "queue": "Needs an answer ({count})",
+    "queueHint": "Requests in the week shown below that nobody has answered yet.",
+    "queueEmpty": "Nothing is waiting on you this week.",
+    "calendar": "Bookings calendar",
+    "calendarHint": "One week at a time, in this venue’s own time zone.",
+    "calendarNav": "Change week",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "thisWeek": "This week",
+    "today": "Today",
+    "weekOf": "{start} – {end}",
+    "dayEmpty": "Nothing booked.",
+    "open": "Open this request",
+    "decide": "Answer this request",
+    "decideHint": "The organizer is told either way, and an acceptance holds the places for the slot.",
+    "thread": "Conversation",
+    "threadHint": "Where you and the organizer can talk about it.",
+    "openThread": "Open the thread",
+    "untitledEvent": "Untitled event",
+    "slot": "{start} to {end}",
+    "party": "Party",
+    "people": "{count, plural, one {# person} other {# people}}",
+    "capacityHeld": "Already held",
+    "capacityOf": "{held} of {capacity} places",
+    "capacityUnknown": "No capacity recorded",
+    "fit": "Does it fit?",
+    "fitYes": "Yes — {remaining} places free for this slot",
+    "fitNo": "Not as things stand: this party of {party} would not fit",
+    "fitUnknown": "Set a venue capacity to see this",
+    "proposed": "You proposed {start} to {end}. The organizer answers by changing the event.",
+    "lastNote": "Last note: {note}",
+    "preorder": "Pre-ordered from you",
+    "preorderCaption": "Themed products pre-ordered for this event",
+    "preorderEmpty": "Nothing was pre-ordered from your catalogue.",
+    "preorderProduct": "Product",
+    "preorderQuantity": "Quantity",
+    "preorderPrice": "Price",
+    "preorderNoPrice": "No price recorded",
+    "needsPermission": "Answering a venue request needs {permission}, which you do not hold here. Ask whoever manages this listing’s team.",
+    "statuses": {
+      "requested": "Requested",
+      "accepted": "Accepted",
+      "declined": "Declined",
+      "proposed_time": "Time proposed",
+      "cancelled": "Withdrawn"
+    },
+    "actions": {
+      "accept": "Accept",
+      "decline": "Decline",
+      "proposeTime": "Send this time",
+      "proposeOpen": "Propose another time",
+      "proposeCancel": "Never mind",
+      "note": "Note to the organizer (optional)",
+      "noteHint": "Anything they should know.",
+      "date": "Date",
+      "time": "Start time",
+      "duration": "Minutes",
+      "accepted": "Accepted. The places are held and the organizer has been told.",
+      "declined": "Declined. The organizer has been told.",
+      "proposed": "Sent. The organizer answers by changing the event.",
+      "settled": "This request has been answered; there is nothing left to do."
+    },
+    "routing": {
+      "title": "How requests reach this inbox",
+      "subtitle": "Set for the whole platform, shown here so you can see what is in force.",
+      "trigger": "Requests arrive",
+      "triggers": {
+        "sent": "as soon as the organizer sends the invitations",
+        "confirmed": "when the event is confirmed"
+      },
+      "triggerKey": "Platform setting: {key}",
+      "lands": "What lands here",
+      "subjects": {
+        "venue_booking": "Venue requests",
+        "theme_notice": "Theme notices"
+      },
+      "decidable": "you accept, decline or propose a time",
+      "notDecidable": "a notice, with nothing to answer",
+      "seenBy": "Seen by",
+      "answeredBy": "Answered by",
+      "holders": "{count, plural, =0 {nobody here holds {permission}} one {# person, holding {permission}} other {# people, holding {permission}}}",
+      "nobodyCanAnswer": "Nobody here can answer a request. Grant somebody this permission under Team.",
+      "venue": "This listing",
+      "capableWithCapacity": "takes venue bookings, capacity {capacity}",
+      "capableNoCapacity": "takes venue bookings, but has stated no capacity",
+      "notCapable": "is not currently a bookable venue",
+      "platformWide": "These rules are set for the whole platform by JEIGER, not per business. Contact support if they are wrong for your venue."
     }
   }
 }

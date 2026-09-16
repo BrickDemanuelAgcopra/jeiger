@@ -36,7 +36,7 @@ import type { PermissionKey } from '@jeiger/contracts';
 export type NavTask = `TASK-${string}`;
 
 /** The tasks whose sections render a real screen today. */
-export const BUILT_TASKS: readonly NavTask[] = ['TASK-033'];
+export const BUILT_TASKS: readonly NavTask[] = ['TASK-033', 'TASK-054'];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
 
@@ -119,6 +119,25 @@ const SECTIONS: readonly NavSource[] = [
     segment: 'inbox',
     messageKey: 'nav.inbox',
     permission: 'permission.inbox.manage',
+  },
+  /*
+   * Bookings is `permission.reservation.manage` and Inbox is
+   * `permission.inbox.manage`, and the split is deliberate (PRD §12 q231).
+   * A Restaurant Host runs the booking book without ever opening the inbox;
+   * a Customer Service account reads the thread without being able to answer
+   * it. Two nodes, each named after the permission its screens' API routes
+   * actually ask for, is what keeps both true without either naming a role.
+   *
+   * It is not the Phase-4 `reservations` node below: that is the Restaurant
+   * Suite's own table book (feature map §22 row 1), while this is an event's
+   * venue request (§22's last row).
+   */
+  {
+    label: 'Bookings',
+    segment: 'bookings',
+    messageKey: 'nav.bookings',
+    permission: 'permission.reservation.manage',
+    task: 'TASK-054',
   },
   {
     label: 'Reviews',

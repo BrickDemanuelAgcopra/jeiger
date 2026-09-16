@@ -6,6 +6,19 @@
  * vocabulary, rather than a separate queue per source that somebody has to
  * remember to check.
  *
+ * ## The subject filter is a filter, not a second inbox
+ *
+ * P54 added `?subjectType=`, so "just the venue requests" is a view of this
+ * list rather than a screen of its own — which is the point of §24's "unified".
+ * It is applied at the API: sifting a page here would return a page short by
+ * however many rows did not match. Each row carries a badge naming what it is
+ * about, so the unfiltered list still reads.
+ *
+ * The *decisions* on a venue request are not here. They are on the thread, and
+ * on the Bookings section, both gated on `permission.reservation.manage` —
+ * which a Customer Service account holding only the inbox permission does not
+ * have (PRD §12 q231).
+ *
  * The search is over the thread title and the AI lead summary. Message bodies
  * live in Cassandra and are not searched — that is the OpenSearch index's job,
  * and a `LIKE` over a time-series table would be the wrong query on the wrong
@@ -18,6 +31,7 @@ import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, getFormatter } from 'next-intl/server';
 import { Badge, Input } from '@jeiger/ui';
+import { INBOX_SUBJECT_FILTERS, type InboxSubjectFilter } from '@jeiger/contracts';
 
 import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
@@ -53,7 +67,8 @@ export default async function InboxPage({
 
   const status = typeof query['status'] === 'string' ? query['status'] : undefined;
   const search = typeof query['q'] === 'string' ? query['q'] : undefined;
-  const page = await inbox(businessId, { status, q: search });
+  const subjectType = subjectFilterOf(query['subjectType']);
+  const page = await inbox(businessId, { status, q: search, subjectType });
 
   return (
     <>
@@ -78,6 +93,22 @@ export default async function InboxPage({
               {(['new', 'open', 'replied', 'archived', 'spam'] as const).map((value) => (
                 <option key={value} value={value}>
                   {t(`statuses.${value}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className="type-label block">{t('subjects.label')}</span>
+            <select
+              name="subjectType"
+              defaultValue={subjectType ?? ''}
+              data-testid="inbox-subject-filter"
+              className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+            >
+              <option value="">{t('filterAll')}</option>
+              {INBOX_SUBJECT_FILTERS.map((value) => (
+                <option key={value} value={value}>
+                  {t(`subjects.${value}`)}
                 </option>
               ))}
             </select>
@@ -108,6 +139,9 @@ export default async function InboxPage({
                   {thread.lastMessageAt === null
                     ? null
                     : format.dateTime(new Date(thread.lastMessageAt), 'stamp')}
+                  <Badge size="sm" data-testid="thread-subject">
+                    {t(`subjects.${subjectOf(thread.subjectType)}`)}
+                  </Badge>
                   <Badge size="sm">{t(`statuses.${thread.status ?? 'new'}`)}</Badge>
                 </span>
               </li>
@@ -117,4 +151,26 @@ export default async function InboxPage({
       </Panel>
     </>
   );
+}
+
+/** A `?subjectType=` the catalogue knows, or nothing. A stray value is not an error. */
+function subjectFilterOf(value: string | string[] | undefined): InboxSubjectFilter | undefined {
+  if (typeof value !== 'string') return undefined;
+  return (INBOX_SUBJECT_FILTERS as readonly string[]).includes(value)
+    ? (value as InboxSubjectFilter)
+    : undefined;
+}
+
+/**
+ * Which badge a thread wears.
+ *
+ * A subject type the dashboard does not know — one a later prompt adds at the
+ * API before this app is taught about it — reads as an ordinary message rather
+ * than rendering a raw column value at somebody.
+ */
+function subjectOf(subjectType: string | null): InboxSubjectFilter {
+  if (subjectType === null) return 'none';
+  return (INBOX_SUBJECT_FILTERS as readonly string[]).includes(subjectType)
+    ? (subjectType as InboxSubjectFilter)
+    : 'none';
 }

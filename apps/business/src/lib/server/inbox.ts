@@ -17,6 +17,14 @@ import 'server-only';
  * joined yesterday can answer today. A colleague who has left keeps their rows,
  * because their messages have to stay attributable.
  *
+ * ## Threads carry what they are *about*
+ *
+ * `conversations.subject_type` says whether a thread is a venue request, a
+ * theme-product notice or a customer's own message, and `?subjectType=` filters
+ * on it at the API. Filtering the page here instead would return a page short
+ * by however many rows did not match — which is how "no venue requests" gets
+ * rendered for a business that has three on page two.
+ *
  * ## `replied` is not settable
  *
  * `PATCH /inbox/:id/status` takes `new`, `open`, `archived` or `spam`. The
@@ -25,7 +33,7 @@ import 'server-only';
  * means nothing. The screen therefore offers four buttons and not five.
  */
 
-import type { Conversation, Message } from '@jeiger/contracts';
+import type { Conversation, InboxSubjectFilter, Message } from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
@@ -39,6 +47,8 @@ export async function inbox(
   filter: {
     readonly status?: string | undefined;
     readonly q?: string | undefined;
+    /** `venue_booking`, `theme_notice`, or `none` for a thread about nothing. */
+    readonly subjectType?: InboxSubjectFilter | undefined;
     readonly limit?: number;
     readonly offset?: number;
   } = {},
@@ -46,6 +56,7 @@ export async function inbox(
   const query = queryString({
     status: filter.status,
     q: filter.q,
+    subjectType: filter.subjectType,
     limit: filter.limit ?? 30,
     offset: filter.offset ?? 0,
   });
