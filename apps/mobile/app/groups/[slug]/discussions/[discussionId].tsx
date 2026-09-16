@@ -119,9 +119,7 @@ function Thread({ slug, discussionId }: { slug: string; discussionId: string }) 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[3] }}>
         <Card testID="discussion-body">
           <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
-            {discussion.status === 'published'
-              ? (discussion.body ?? '')
-              : 'This post was removed.'}
+            {discussion.status === 'published' ? (discussion.body ?? '') : 'This post was removed.'}
           </Text>
         </Card>
 

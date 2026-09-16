@@ -14,7 +14,7 @@
 Phase 2 shipped the engine (P42–P50) and both web surfaces (P51–P55). `apps/mobile` stopped at Phase 1,
 and two of its files said so in their own headers: `app/events/new.tsx` showed a product-card draft and
 told the reader the form "is set on jeiger.app", and `app/i/[eventId].tsx` named an invitation and opened
-a browser. Both ended with the same sentence — *P56 replaces this body and keeps the route*.
+a browser. Both ended with the same sentence — _P56 replaces this body and keeps the route_.
 
 The second of those is the one that matters. A `CS-4` invitation is a single-use link mailed to a phone.
 Until this task it bounced its recipient out of the app, which means PDD §12's "the Play button and
@@ -70,7 +70,7 @@ A signed-in **recipient** is redirected to `/events/:eventId/invitation` first, 
 unspent — which matters when an answer fails and they come back to the email. "Is this session the
 recipient?" is asked of the API rather than inferred: `InvitationView` deliberately carries no user id
 (it is served to somebody who may have no account), so the only honest test is whether
-`GET /events/:eventId/invitation`, which answers *for the session*, names the same participant row.
+`GET /events/:eventId/invitation`, which answers _for the session_, names the same participant row.
 
 Reading never spends the token; the answer does. The success state renders inline and carries no token
 onward. Forged (404), spent (409) and expired (410) stay three different sentences, because a recipient

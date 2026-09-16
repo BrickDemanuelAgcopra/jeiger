@@ -103,9 +103,7 @@ export async function BookingsCalendar({
                   {day.bookings.map((booking) => (
                     <li key={booking.id}>
                       <Link
-                        href={
-                          businessPath(businessId, `bookings/${booking.id}`) as Route
-                        }
+                        href={businessPath(businessId, `bookings/${booking.id}`) as Route}
                         data-testid="calendar-booking"
                         data-status={booking.status}
                         className="block rounded border border-border bg-surface p-1.5 text-xs hover:bg-surface-muted"

@@ -114,14 +114,7 @@ export function localOf(startsAt: string | null, zone: string): LocalDateTime | 
   return startsAt === null ? null : (isoToZonedLocal(startsAt, zone) ?? null);
 }
 
-export function DateTimeField({
-  label,
-  value,
-  zone,
-  onChange,
-  error,
-  testID,
-}: DateTimeFieldProps) {
+export function DateTimeField({ label, value, zone, onChange, error, testID }: DateTimeFieldProps) {
   const theme = useTheme();
   const [open, setOpen] = useState<Open>('none');
 

@@ -77,7 +77,11 @@ export function InvitationDetails({ view, now, testID }: InvitationDetailsProps)
             {view.products.map((product) => (
               <View
                 key={product.id}
-                style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[3] }}
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  gap: theme.space[3],
+                }}
               >
                 <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground, flex: 1 }}>
                   {product.name}

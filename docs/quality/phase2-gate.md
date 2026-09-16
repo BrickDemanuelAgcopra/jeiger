@@ -19,11 +19,11 @@ things it found, rather than the things it confirmed.
 local decisions add up to a suite nobody has run for three weeks, and it had three real failures
 in it.
 
-| Failure | Cause |
-| --- | --- |
-| `column "match_id" of relation "event_drafts" does not exist` (×3) | `masonry.integration.test.ts` builds its schema from a **hand-listed subset** of migrations. P43 adds `event_drafts.match_id` at the end of the *event* migration and `EventDraft` declares it; the list was never extended. Every `EventDraftStore.insert()` in that suite has failed since P43. |
-| "refuses to enable a template with an empty body" resolved instead of rejecting | The test enabled `new.event_invitation` and expected the `enabled_has_body` constraint to refuse it. **P46 wrote that template's copy**, so the row has a body and enabling it is legal. The assertion had quietly become a claim about the seed. |
-| `expected [201, 201] to have a length of 1` | "Exactly one of three concurrent retries gets a 201" is a claim about the *scheduler*. A retry arriving after the first request finished is replayed the stored response — status and all — which is a second 201 with the same `chargeId`, and is exactly right. |
+| Failure                                                                         | Cause                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `column "match_id" of relation "event_drafts" does not exist` (×3)              | `masonry.integration.test.ts` builds its schema from a **hand-listed subset** of migrations. P43 adds `event_drafts.match_id` at the end of the _event_ migration and `EventDraft` declares it; the list was never extended. Every `EventDraftStore.insert()` in that suite has failed since P43. |
+| "refuses to enable a template with an empty body" resolved instead of rejecting | The test enabled `new.event_invitation` and expected the `enabled_has_body` constraint to refuse it. **P46 wrote that template's copy**, so the row has a body and enabling it is legal. The assertion had quietly become a claim about the seed.                                                 |
+| `expected [201, 201] to have a length of 1`                                     | "Exactly one of three concurrent retries gets a 201" is a claim about the _scheduler_. A retry arriving after the first request finished is replayed the stored response — status and all — which is a second 201 with the same `chargeId`, and is exactly right.                                 |
 
 Each is fixed, and each fix is described in ADR-065 §§4–6 with the rule it generalises to.
 
@@ -37,12 +37,12 @@ that completes TASK-059 fails this test until the load run it promised exists.
 
 Five scenarios are waived today, each with the task that owns it:
 
-| Scenario | Owner | Why there is nothing to test yet |
-| --- | --- | --- |
-| RPS commit-reveal with forged reveals | TASK-058 | `src/modules/game` holds no TypeScript. |
-| Settlement with Stripe test mode | TASK-077 | Subscriptions settle against Stripe test mode already; the *cost-share* settlement §18 means has no code. |
-| 1,000 concurrent Colyseus rooms | TASK-059 | `apps/game` is still P06's placeholder; `smoke.sh` exempts it by name. |
-| Notification burst on cycle open | TASK-060 | A cycle is an RPS concept, and RPS cycles do not exist yet. |
+| Scenario                                    | Owner    | Why there is nothing to test yet                                                                                           |
+| ------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| RPS commit-reveal with forged reveals       | TASK-058 | `src/modules/game` holds no TypeScript.                                                                                    |
+| Settlement with Stripe test mode            | TASK-077 | Subscriptions settle against Stripe test mode already; the _cost-share_ settlement §18 means has no code.                  |
+| 1,000 concurrent Colyseus rooms             | TASK-059 | `apps/game` is still P06's placeholder; `smoke.sh` exempts it by name.                                                     |
+| Notification burst on cycle open            | TASK-060 | A cycle is an RPS concept, and RPS cycles do not exist yet.                                                                |
 | E2E: product → Date Event → RPS → confirmed | TASK-062 | The journey exists as far as **Sent** with the RPS scheme selected; there is no room, no pick and no result to confirm on. |
 
 ### 3. PRD §7.2 had never been walked

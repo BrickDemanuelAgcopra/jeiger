@@ -68,7 +68,12 @@ export default async function RsvpsPage({
         }
         actions={
           <form className="flex items-end gap-2">
-            <Input name="eventId" label="Event" defaultValue={eventId ?? ''} placeholder="Event id" />
+            <Input
+              name="eventId"
+              label="Event"
+              defaultValue={eventId ?? ''}
+              placeholder="Event id"
+            />
             <Select
               name="status"
               label="Answer"

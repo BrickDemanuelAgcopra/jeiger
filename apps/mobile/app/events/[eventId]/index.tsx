@@ -137,7 +137,9 @@ export default function EventScreen() {
     <Screen scroll insetBottom testID="event-screen">
       <ScreenHeader
         title={event.title ?? 'Untitled event'}
-        subtitle={event.type === 'date' ? 'Date Event' : event.type === 'meetup' ? 'Meetup' : 'Event'}
+        subtitle={
+          event.type === 'date' ? 'Date Event' : event.type === 'meetup' ? 'Meetup' : 'Event'
+        }
         right={organizer ? <Badge state={event.state} size="sm" /> : undefined}
       />
 

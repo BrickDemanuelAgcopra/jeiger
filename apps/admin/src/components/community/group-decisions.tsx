@@ -131,12 +131,7 @@ export function GroupTransferForm({
     <form action={action} className="space-y-3">
       {csrfField}
       <input type="hidden" name="groupId" value={group.id} />
-      <Input
-        name="userId"
-        label="New Primary Organizer"
-        placeholder="Account id"
-        defaultValue=""
-      />
+      <Input name="userId" label="New Primary Organizer" placeholder="Account id" defaultValue="" />
       <Button type="submit" variant="secondary" disabled={pending}>
         Force transfer
       </Button>

@@ -56,9 +56,7 @@ export function GroupTable({
       status: <Badge tone={statusTone(group.status)}>{group.status}</Badge>,
       visibility:
         group.visibility === 'private' ? (
-          <Badge tone="neutral">
-            private{group.privacyLocked ? ' · locked' : ''}
-          </Badge>
+          <Badge tone="neutral">private{group.privacyLocked ? ' · locked' : ''}</Badge>
         ) : (
           'public'
         ),

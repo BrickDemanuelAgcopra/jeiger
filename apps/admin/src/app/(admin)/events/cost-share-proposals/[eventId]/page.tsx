@@ -65,9 +65,7 @@ export default async function ProposalDetailPage({
           <Panel
             title="Where it stands"
             description={`Round ceiling: ${
-              proposal.data.maxRounds === null
-                ? 'none set'
-                : String(proposal.data.maxRounds)
+              proposal.data.maxRounds === null ? 'none set' : String(proposal.data.maxRounds)
             }. Invitations expire ${
               proposal.data.inviteExpiresAt === null
                 ? 'never'

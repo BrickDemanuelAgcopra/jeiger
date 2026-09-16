@@ -180,10 +180,9 @@ export default async function CostShareProposalsPage({
               ))}
               {canEditSchemes ? null : (
                 <p className="mt-4 text-sm text-foreground-muted">
-                  Editing a scheme needs{' '}
-                  <span className="font-mono">permission.config.edit</span>: a scheme row is a
-                  product rule like a config row, which is a different decision from reading the
-                  negotiations above.
+                  Editing a scheme needs <span className="font-mono">permission.config.edit</span>:
+                  a scheme row is a product rule like a config row, which is a different decision
+                  from reading the negotiations above.
                 </p>
               )}
             </div>

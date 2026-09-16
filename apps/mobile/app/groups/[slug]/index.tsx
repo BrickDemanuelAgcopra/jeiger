@@ -130,12 +130,7 @@ export default function GroupScreen() {
       />
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-        <JoinPanel
-          group={group}
-          state={state}
-          questions={questions}
-          onChanged={read}
-        />
+        <JoinPanel group={group} state={state} questions={questions} onChanged={read} />
 
         <Tabs<GroupTab>
           label="Group sections"
@@ -162,7 +157,9 @@ export default function GroupScreen() {
         ) : null}
 
         {tab === 'events' ? <EventsTab group={group} /> : null}
-        {tab === 'members' ? <MembersTab group={group} signedIn={session.status === 'signed-in'} /> : null}
+        {tab === 'members' ? (
+          <MembersTab group={group} signedIn={session.status === 'signed-in'} />
+        ) : null}
         {tab === 'discussions' ? <DiscussionsTab group={group} state={state} /> : null}
       </View>
     </Screen>
@@ -228,11 +225,7 @@ function JoinPanel({
 
   if (state === 'sign_in') {
     return (
-      <Button
-        fullWidth
-        onPress={() => router.push('/(auth)/login')}
-        testID="join-sign-in"
-      >
+      <Button fullWidth onPress={() => router.push('/(auth)/login')} testID="join-sign-in">
         Sign in to join
       </Button>
     );

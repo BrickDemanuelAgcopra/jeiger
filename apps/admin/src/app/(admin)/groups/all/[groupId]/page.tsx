@@ -104,9 +104,8 @@ export default async function GroupDetailPage({
             <div className="mt-4">
               {group.data.policyFindings.length === 0 ? (
                 <EmptyNotice>
-                  The policy scan found nothing. That is not the same as &ldquo;not
-                  scanned&rdquo;: every submission is scanned, and a clean result is recorded as
-                  one.
+                  The policy scan found nothing. That is not the same as &ldquo;not scanned&rdquo;:
+                  every submission is scanned, and a clean result is recorded as one.
                 </EmptyNotice>
               ) : (
                 <DataTable

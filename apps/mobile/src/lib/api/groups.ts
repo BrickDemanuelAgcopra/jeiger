@@ -114,10 +114,7 @@ export async function groupQuestions(
  * Needs a session whatever the group's privacy, so a visitor is told to sign in
  * rather than shown an empty list.
  */
-export async function groupMembers(
-  groupId: string,
-  offset = 0,
-): Promise<GroupMemberList | null> {
+export async function groupMembers(groupId: string, offset = 0): Promise<GroupMemberList | null> {
   return optional(async () =>
     api(
       {

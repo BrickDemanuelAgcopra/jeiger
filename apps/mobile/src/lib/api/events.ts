@@ -136,7 +136,9 @@ export async function myEvents(
 ): Promise<EventPage> {
   const page = await optional(async () =>
     api(
-      { path: `/me/events${query({ list, limit: options.limit ?? 20, offset: options.offset ?? 0 })}` },
+      {
+        path: `/me/events${query({ list, limit: options.limit ?? 20, offset: options.offset ?? 0 })}`,
+      },
       EventPageSchema.loose(),
     ),
   );
@@ -180,9 +182,7 @@ export async function createEvent(input: {
         type: input.type,
         title: input.title,
         ...(input.draftId === undefined ? {} : { draftId: input.draftId }),
-        ...(input.venueBusinessId === undefined
-          ? {}
-          : { venueBusinessId: input.venueBusinessId }),
+        ...(input.venueBusinessId === undefined ? {} : { venueBusinessId: input.venueBusinessId }),
       },
     },
     OrganizerEventSchema.loose(),

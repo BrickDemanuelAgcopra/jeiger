@@ -47,15 +47,7 @@ import {
   type LocalDateTime,
   type ReadinessItem,
 } from '@jeiger/contracts';
-import {
-  Badge,
-  Button,
-  Card,
-  CostShareTable,
-  Input,
-  Radio,
-  useTheme,
-} from '@jeiger/ui-native';
+import { Badge, Button, Card, CostShareTable, Input, Radio, useTheme } from '@jeiger/ui-native';
 
 import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
 import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
@@ -268,7 +260,10 @@ function Section({
   const theme = useTheme();
   return (
     <View style={{ gap: theme.space[3] }} testID={testID}>
-      <Text accessibilityRole="header" style={{ ...theme.type.label, color: theme.colors.foreground }}>
+      <Text
+        accessibilityRole="header"
+        style={{ ...theme.type.label, color: theme.colors.foreground }}
+      >
         {title}
       </Text>
       {children}
@@ -574,9 +569,7 @@ function ParticipantsSection({
     <Section title="Who is invited" testID="section-participants">
       {participants.map((participant) => (
         <Card key={participant.id} testID={`participant-row-${participant.id}`}>
-          <View
-            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}
-          >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
             <View style={{ flex: 1 }}>
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>
                 {participant.name}

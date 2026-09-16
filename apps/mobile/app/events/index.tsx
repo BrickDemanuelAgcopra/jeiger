@@ -197,12 +197,8 @@ export default function MyEventsScreen() {
             >
               <Card>
                 <View style={{ gap: theme.space[1] }}>
-                  <View
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
-                  >
-                    <Text
-                      style={{ ...theme.type.bodySm, color: theme.colors.foreground, flex: 1 }}
-                    >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+                    <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground, flex: 1 }}>
                       {event.title ?? 'Untitled event'}
                     </Text>
                     {event.cancelledAt === null ? null : (

@@ -133,9 +133,7 @@ export function SchemeRow({
           <div>
             <dt className="type-caption text-foreground-muted">Regions</dt>
             <dd>
-              {scheme.enabledRegions.length === 0
-                ? 'everywhere'
-                : scheme.enabledRegions.join(', ')}
+              {scheme.enabledRegions.length === 0 ? 'everywhere' : scheme.enabledRegions.join(', ')}
             </dd>
           </div>
           <div>

@@ -144,8 +144,7 @@ export default async function EventsSectionPage(): Promise<React.JSX.Element> {
             />
 
             <p className="mt-4 text-sm text-foreground-muted">
-              An online, hybrid or paid event needs a capability{' '}
-              <em>on top of</em> its kind’s:{' '}
+              An online, hybrid or paid event needs a capability <em>on top of</em> its kind’s:{' '}
               <span className="font-mono">{rules.data.attributeFeatureKeys.online}</span>,{' '}
               <span className="font-mono">{rules.data.attributeFeatureKeys.hybrid}</span> and{' '}
               <span className="font-mono">{rules.data.attributeFeatureKeys.paid}</span>. Each of
