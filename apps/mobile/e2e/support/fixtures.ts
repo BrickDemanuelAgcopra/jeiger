@@ -23,6 +23,11 @@
  * `LOCAL_HOSTS` rule `db:migrate` enforces.
  */
 
+/* oxlint-disable no-await-in-loop -- the loops below write the entitlement
+   matrix and add participants in order, through one connection and against one
+   event row. Running them in parallel would race the `ON CONFLICT` upserts
+   against each other and lose the participant order the journey then asserts. */
+
 import { createHash, randomBytes } from 'node:crypto';
 import { Client } from 'pg';
 
@@ -88,7 +93,9 @@ async function call<T>(
   });
   const payload: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(`${init.method ?? 'GET'} ${path} → ${String(response.status)}: ${JSON.stringify(payload)}`);
+    throw new Error(
+      `${init.method ?? 'GET'} ${path} → ${String(response.status)}: ${JSON.stringify(payload)}`,
+    );
   }
   return payload as T;
 }
@@ -97,20 +104,29 @@ export interface Organizer {
   readonly email: string;
   readonly password: string;
   readonly accessToken: string;
+  readonly userId: string;
 }
 
-/** A fresh account, registered and verified the way the web specs do it. */
+/**
+ * A fresh account, registered and verified the way the web specs do it.
+ *
+ * **The token is `tokens.accessToken`, not `accessToken`** — P56 wrote the
+ * latter, which is `undefined`, so every authenticated call this file makes
+ * would have gone out as `Bearer undefined` and every one of them would have
+ * been a 401. `AuthSessionResponseSchema` is `{ user, tokens }` and always has
+ * been; nothing caught it because the suite had never run.
+ */
 export async function freshOrganizer(prefix: string): Promise<Organizer> {
   const email = `${prefix}-${randomBytes(6).toString('hex')}@jeiger.local`;
   const password = 'Local-Password-1';
 
   await call('/auth/register', { method: 'POST', body: { email, password } });
   await verifyEmail(email);
-  const session = await call<{ accessToken: string }>('/auth/login', {
-    method: 'POST',
-    body: { email, password },
-  });
-  return { email, password, accessToken: session.accessToken };
+  const session = await call<{
+    user: { id: string };
+    tokens: { accessToken: string };
+  }>('/auth/login', { method: 'POST', body: { email, password } });
+  return { email, password, accessToken: session.tokens.accessToken, userId: session.user.id };
 }
 
 /**
@@ -150,10 +166,7 @@ export interface SentEvent {
  * the same `can()` decisions, the same locks and the same state machine the
  * journey depends on. Only the last line stands in for the mailbox.
  */
-export async function sentDateEvent(
-  organizer: Organizer,
-  inviteeName: string,
-): Promise<SentEvent> {
+export async function sentDateEvent(organizer: Organizer, inviteeName: string): Promise<SentEvent> {
   const token = organizer.accessToken;
 
   const event = await call<{ id: string }>('/events', {
@@ -246,6 +259,170 @@ export async function cleanUpEvent(eventId: string): Promise<void> {
   const client = await connect();
   try {
     await client.query(`DELETE FROM events WHERE id = $1`, [eventId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Grant the default consumer plan the event capabilities, and turn on the two
+ * flags a Date Event needs.
+ *
+ * **`apps/web`'s `allowEventCreation` has always done this and this file did
+ * not**, which is a defect P56 could not see because the Detox suite had never
+ * run: `POST /events` resolves `can('event.create.<type>')` through the whole
+ * PDD §6 pipeline, and an entitlement matrix that grants a default consumer
+ * plan nothing refuses at step 4 with reason `plan`. The fixture would have
+ * failed on its first line.
+ *
+ * It writes the matrix rather than a per-user override because that is what the
+ * matrix is: `entitlements` is keyed by plan, and every seeded consumer is on
+ * the default plan. The entitlement cache is dropped for the account, because a
+ * plan change invalidates on a subscription webhook and there is not one here.
+ */
+export async function allowEventCreation(
+  organizer: Organizer,
+  options: { dateMode: boolean } = { dateMode: false },
+): Promise<void> {
+  const client = await connect();
+  try {
+    for (const [featureKey, value] of [
+      ['event.create.meetup', true],
+      ['event.create.date', true],
+      ['rps.challenge', true],
+      ['events.per_month', { limit: null, period: 'monthly' }],
+    ] as const) {
+      await client.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json)
+         SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'consumer' AND is_default
+         ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+        [featureKey, JSON.stringify(value)],
+      );
+    }
+    if (options.dateMode) {
+      await client.query(
+        `INSERT INTO profiles (user_id, dating_enabled) VALUES ($1, true)
+         ON CONFLICT (user_id) DO UPDATE SET dating_enabled = true`,
+        [organizer.userId],
+      );
+    }
+    // `date_events` and `rps_challenge` ship off (PDD §19 step 1) and a Date
+    // Event is gated on the first of them. A Meetup needs neither: its kind has
+    // no flag at all (`EVENT_TYPE_RULES`).
+    for (const key of ['date_events', 'rps_challenge']) {
+      await client.query(`UPDATE feature_flags SET state = 'enabled' WHERE key = $1`, [key]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+export interface SentMeetup {
+  readonly eventId: string;
+  readonly participants: readonly { readonly name: string; readonly participantId: string }[];
+}
+
+/**
+ * PRD §7.2's event: a Meetup with several participants under **Equal split**,
+ * published and sent — every step through the route a person's tap would call,
+ * so the same `can()` decisions, locks and state machine are exercised.
+ *
+ * No links are planted here: which participant needs one, and when, is the
+ * journey's business — a counter-proposal issues a new link each round, and
+ * planting all of them up front would test a link the API had already replaced.
+ */
+export async function sentMeetupEvent(
+  organizer: Organizer,
+  names: readonly string[],
+): Promise<SentMeetup> {
+  const token = organizer.accessToken;
+
+  const event = await call<{ id: string }>('/events', {
+    method: 'POST',
+    token,
+    body: { type: 'meetup', title: `Detox supper club ${randomBytes(3).toString('hex')}` },
+  });
+
+  await call(`/events/${event.id}`, {
+    method: 'PATCH',
+    token,
+    body: {
+      startsAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
+      durationMin: 120,
+      timezone: 'Europe/London',
+    },
+  });
+
+  for (const name of names) {
+    await call(`/events/${event.id}/participants`, {
+      method: 'POST',
+      token,
+      body: { name, email: `${name.toLowerCase()}-${randomBytes(3).toString('hex')}@jeiger.local` },
+    });
+  }
+
+  await call(`/events/${event.id}/cost-share`, {
+    method: 'PUT',
+    token,
+    body: { eventType: 'meetup', scheme: 'EQUAL' },
+  });
+
+  await call(`/events/${event.id}/publish`, { method: 'POST', token, body: {} });
+  await call(`/events/${event.id}/participants/send`, {
+    method: 'POST',
+    token,
+    body: { eventType: 'meetup' },
+    idempotencyKey: `detox-${randomBytes(8).toString('hex')}`,
+  });
+
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string; name: string }>(
+      `SELECT id, name FROM event_participants WHERE event_id = $1 ORDER BY created_at`,
+      [event.id],
+    );
+    return {
+      eventId: event.id,
+      participants: rows.map((row) => ({ name: row.name, participantId: row.id })),
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Answer an invitation **by link**, as the participant this run has no second
+ * phone for.
+ *
+ * Through the public token route, not SQL: the answer has to go through the
+ * participant state machine and the parent's lock, or the state it produces is
+ * not the state a person would have produced.
+ */
+export async function approveByLink(eventId: string, participantName: string): Promise<void> {
+  const { participantId, token } = await plantInvitationLink(eventId, participantName);
+  await call(`/i/${eventId}/respond`, {
+    method: 'POST',
+    body: { participantId, token, action: 'approve' },
+    idempotencyKey: `detox-${randomBytes(8).toString('hex')}`,
+  });
+}
+
+/** The event's state and each participant's, for the assertions a screen cannot make. */
+export async function eventProgress(
+  eventId: string,
+): Promise<{ readonly state: string; readonly statuses: Record<string, string> }> {
+  const client = await connect();
+  try {
+    const event = await client.query<{ state: string }>(`SELECT state FROM events WHERE id = $1`, [
+      eventId,
+    ]);
+    const participants = await client.query<{ name: string; status: string }>(
+      `SELECT name, status FROM event_participants WHERE event_id = $1`,
+      [eventId],
+    );
+    const statuses: Record<string, string> = {};
+    for (const row of participants.rows) statuses[row.name] = row.status;
+    return { state: event.rows[0]?.state ?? 'missing', statuses };
   } finally {
     await client.end();
   }

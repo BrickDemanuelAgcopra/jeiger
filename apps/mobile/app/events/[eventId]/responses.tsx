@@ -81,7 +81,13 @@ export default function ResponsesScreen() {
       setBusy(roundId);
       setFailure(null);
       try {
-        await decideProposal(eventId, roundId, decision, view.eventType, keyFor(`${decision}:${roundId}`));
+        await decideProposal(
+          eventId,
+          roundId,
+          decision,
+          view.eventType,
+          keyFor(`${decision}:${roundId}`),
+        );
         await read();
       } catch (caught) {
         setFailure(describeError(caught));
@@ -98,7 +104,12 @@ export default function ResponsesScreen() {
       setBusy(participantId);
       setFailure(null);
       try {
-        await resendInvitation(eventId, participantId, view.eventType, keyFor(`resend:${participantId}`));
+        await resendInvitation(
+          eventId,
+          participantId,
+          view.eventType,
+          keyFor(`resend:${participantId}`),
+        );
         await read();
       } catch (caught) {
         setFailure(describeError(caught));
@@ -135,7 +146,11 @@ export default function ResponsesScreen() {
     return (
       <Screen testID="responses-screen">
         <ScreenHeader title="Responses" />
-        {failure === null ? <Loading /> : <ErrorState message={failure} onRetry={() => void read()} />}
+        {failure === null ? (
+          <Loading />
+        ) : (
+          <ErrorState message={failure} onRetry={() => void read()} />
+        )}
       </Screen>
     );
   }
@@ -149,7 +164,7 @@ export default function ResponsesScreen() {
 
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-          <Badge state={view.state} size="sm" />
+          <Badge state={view.state} size="sm" testID="event-state" />
           {view.maxRounds === null ? null : (
             <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
               {`Up to ${String(view.maxRounds)} rounds each`}
@@ -212,7 +227,9 @@ function ParticipantCard({
   return (
     <Card testID={`participant-${participant.participantId}`}>
       <View style={{ gap: theme.space[3] }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[2] }}>
+        <View
+          style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space[2] }}
+        >
           <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>
             {participant.name}
           </Text>
