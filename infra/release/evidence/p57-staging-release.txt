@@ -31,6 +31,12 @@ BEFORE THE TAG (docs/ops/CHECKLIST-release.md)
 
   git tag -a v0.2.0               annotated, local (no remote; deploy.sh driven by hand)
 
+  The tag was cut BEFORE the temporal-polyfill fix below, and moved afterwards.
+  A release tag that predates the commit which makes its own images bootable
+  describes nothing, and the tag is local and unpushed, so moving it is free.
+  It now points at the commit whose code is in the deployed images plus the
+  scripts and documents that are not in any image.
+
 WHAT THE ENVIRONMENT NEEDED FIRST
 ---------------------------------
 api-core had been in CrashLoopBackOff for 2 days 15 hours — 502 restarts —
