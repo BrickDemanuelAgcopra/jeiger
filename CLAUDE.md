@@ -379,7 +379,7 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
 - **A rule two surfaces apply, and a runtime that cannot run it (`packages/contracts`, `apps/mobile`, TASK-056).**
   A **pure rule the web and the phone both apply** moves into `@jeiger/contracts` and the app keeps a thin
   re-export plus what is genuinely its own (typed routes, `FormData` readers) — the bar is whether a second copy
-  could *decide differently*: an eight-line money formatter may have a sibling (`packages/ui-native/src/lib/money.ts`),
+  could _decide differently_: an eight-line money formatter may have a sibling (`packages/ui-native/src/lib/money.ts`),
   a reader of a counter-proposal may not. **Verify a JavaScript builtin against the engine, not the spec**: Hermes
   has no dependable `Intl.DateTimeFormat.prototype.formatToParts`, so a zone offset is read one numeric field per
   `format()` call and a test computes it **both ways** where both exist, rather than trusting that the rewrite
@@ -390,6 +390,26 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   cast** (a bad shape in a recycled list cell is a red screen, not a visibly broken page), and a **404 is a missing
   section while a 403 keeps `can()`'s reason**. A **capability the OS delivers** (a universal link) is proved by a
   unit test of the parse and the absent `Authorization` header, because the e2e that would cover it cannot run.
+- **Gating a phase, and piloting a capability (`apps/api/test/quality`, `infra/release`, TASK-057).**
+  A list a design document states and nothing checks is a list that rots: PDD §18's scenarios and
+  PRD §7's flows are now a **test that reads the documents** — each row's phrase must appear verbatim
+  in the section it cites, subtracting every claimed phrase from a bullet must leave nothing but
+  punctuation, a covering suite must contain the title it claims, and **a waiver names a task that is
+  still open in `Pending_Tasks.md`**, so completing that task fails the gate until the suite it
+  promised exists. Run `test:integration` at a phase gate **even when no prompt needed it**: thirteen
+  correct "nothing I changed needs it" decisions added up to three weeks of silent breakage. A suite
+  that builds its schema from a **hand-listed subset of migrations** will drift the first time another
+  module adds a column to a table it borrows. A test about a **constraint** constructs the state the
+  constraint refuses rather than relying on which seeded rows happen to be in it. A **concurrency test
+  asserts the invariant, not the scheduler** — `Promise.all` makes requests concurrent, not
+  simultaneous, so "exactly one 201" is a claim about the machine while "every success is the same
+  charge" is a claim about the code. **Restricting a capability to a pilot market is one
+  `geo_feature_rules` row**, and three of its properties are invisible from a console: a kind with no
+  flag was never off (so this is a restriction, not an enable), one `allowed: true` row makes the key
+  an **allow-list** that removes it everywhere else, and a caller whose country the edge did not
+  supply is **refused**. Verify a market rule by asking `can()` for a real person **inside, outside
+  and with no country** — a 200 from the admin write proves none of it — and give the reversal the
+  same three probes.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

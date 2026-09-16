@@ -91,7 +91,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 | Search radius & distance | Set | Service areas | Radius values, distance algorithm | Y M B |
 | Timezones, currency, language per region | — | Group currency | Timezone/currency/language config | Y M |
 | Travel Mode (virtual dating location) | Change city (premium) | — | Virtual location manager, city catalog, rules, spoof detection | B |
-| Country-specific feature availability | — | — | Geo feature flags | Y M B |
+| Country-specific feature availability | — | — | Geo feature flags — **P57 uses these for PDD §19 step 2's pilot region** (`docs/ops/PILOT-REGION.md`): one `allowed: true` row makes the key an allow-list, so enabling a pilot restricts the capability everywhere else | Y M B |
 
 ## 5. Search & Discovery (businesses, products, groups, events, people)
 

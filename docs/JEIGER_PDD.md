@@ -514,6 +514,23 @@ Slack, `ticket` to Slack only.
    everybody not logged in while every signed-in check reports success. PRD §12
    question 215.*
 2. Enable Meetup Events and cost sharing for a pilot region; monitor funnel dashboard.
+
+   *P57 took this step against staging with `infra/release/pilot-region.sh`, and
+   three things about the sentence are worth writing down. **There is nothing to
+   enable:** `event.create.meetup` has no flag — `EVENT_TYPE_RULES` gives
+   `standard` and `meetup` a `flagKey` of `null` — so Meetup Events have been on
+   everywhere since P23, and step 2 is a **restriction to one market**, written
+   as one `geo_feature_rules` row. **That row is an allow-list for the whole
+   key** (`evaluateGeoFeatureRules` semantic 3), so enabling the pilot removes
+   the capability from every other country in the same instant; and **a caller
+   whose country the request cannot establish is refused**, which on a
+   deployment behind no edge is everybody. **And the two capabilities this step
+   names are one dial:** every mutating cost-share route is gated by
+   `event.create.<eventType>` and `FEATURE_KEYS` has no `costshare.*` member, so
+   negotiation cannot be piloted apart from the event kind it happens on. The
+   region is `CA` for the reason PRD §12 question 212 already gave. The matrix,
+   the reversal and the live `can()` evidence are `docs/ops/PILOT-REGION.md`;
+   PRD §12 questions 328 and 329.*
 3. Enable Date Events and RPS for verified users in pilot cities; legal sign-off on virtual goods before coins go live.
 4. Expand streams in `fee_schedule` without deploys as partners and regions onboard.
 
