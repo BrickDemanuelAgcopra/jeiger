@@ -39,7 +39,7 @@ import {
   updateGroupAction,
 } from '@/actions/group.actions';
 import { FormMessage } from '@/components/form-message';
-import { ActionForm, Submit } from '@/components/groups/action-form';
+import { ActionForm, Submit } from '@/components/action-form';
 
 /** How many question rows the form offers. The API decides how many may be filled. */
 export const QUESTION_ROWS = 5;

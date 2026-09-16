@@ -41,7 +41,7 @@ import {
   setMemberStatusAction,
   setMemberTitleAction,
 } from '@/actions/group.actions';
-import { ActionForm, Submit } from '@/components/groups/action-form';
+import { ActionForm, Submit } from '@/components/action-form';
 
 function nameOf(member: GroupMember, fallback: string): string {
   return member.displayName ?? fallback;

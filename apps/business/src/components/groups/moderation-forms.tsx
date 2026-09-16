@@ -28,7 +28,7 @@ import {
   setGroupLifecycleAction,
   transferGroupAction,
 } from '@/actions/group.actions';
-import { ActionForm, Submit } from '@/components/groups/action-form';
+import { ActionForm, Submit } from '@/components/action-form';
 import type { DiscussionReportView } from '@/lib/server/groups';
 
 export function ReportDecision({
