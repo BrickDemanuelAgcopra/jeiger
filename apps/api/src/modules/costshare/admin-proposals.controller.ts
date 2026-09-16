@@ -55,7 +55,7 @@ import {
   AdminProposalQueryDto,
   AdminProposalResponse,
 } from './dto/admin-proposal.dto.js';
-import { EventParamDto } from '../event/dto/event.dto.js';
+import { CostShareEventParamDto } from './dto/cost-share.dto.js';
 import { EventResponsesViewResponse } from './dto/proposal.dto.js';
 import { EventResponsesService } from './responses/event-responses.service.js';
 
@@ -135,7 +135,7 @@ export class AdminProposalsController {
       'answer an event that does not exist gets.',
   })
   @ApiOkResponse({ type: EventResponsesViewResponse })
-  async read(@Param() params: EventParamDto): Promise<EventResponsesView> {
+  async read(@Param() params: CostShareEventParamDto): Promise<EventResponsesView> {
     return translateCostShareError(async () => this.responses.adminView(params.eventId));
   }
 }
