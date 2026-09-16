@@ -323,7 +323,7 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 | Guest Manager / front-of-house: table mgmt, floor plans, assignment, statuses, course status, server sections, party mgmt, visit notes, guest profiles/guestbook, email capture, two-way texting, to-go, shifts (copy), calendar/list views, auto-remove, usage analytics, traffic attribution, daily reports | — | Full FOH console | Entitlement (Guest Manager plan), POS integrations | Y |
 | Kiosk: self check-in, language, party size, requests, AI wait, queue position, SMS alert, sync with host | Use | Configure kiosk | Device entitlement, languages | Y |
 | Menu & ordering: menu URL, categories, items, prices, popular dishes, dish photos, Menu Vision, order online, delivery/takeout/catering, dietary attributes | Browse/order | Configure/integrate | Taxonomy, import, currency, AI extraction, ordering integration registry | Y |
-| Venue event bookings from Meetup/Date events (blocks tables/rooms, pre-orders themed products) | Book via event | Accept/decline, manage | Venue booking rules | N |
+| Venue event bookings from Meetup/Date events (blocks tables/rooms, pre-orders themed products) | Book via event | Bookings console: queue, week calendar, Accept / Decline / Propose time, capacity view, pre-order (`permission.reservation.manage`) | Venue booking rules | N |
 
 ## 23. AI Phone Systems (Receptionist / Host)
 
@@ -337,7 +337,7 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
 |---|---|---|---|---|
 | Message business, quote requests, conversation history, project details, AI lead summary, SMS/email/push responses, attachments, lead status, spam report, archive, search, CRM sync | Message | Unified inbox | Messaging config, retention, AI model, providers, file policies, status taxonomy, anti-spam, integrations | Y |
-| Event venue requests & theme-product requests land in same inbox | — | Respond | Routing rules | N |
+| Event venue requests & theme-product requests land in same inbox | — | Subject filter and badge; venue requests answered on the thread, theme notices shown as notices; read-only routing panel | Routing rules | N |
 
 ## 25. Business Page Upgrades, Posts, Portfolio, Branding & Sponsors
 

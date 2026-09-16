@@ -329,6 +329,22 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   with `redirect()` itself** — a client effect waiting for the answer is unmounted by the re-render the answer causes.
   Key a form on what makes it a different form (its parties), not on a value its own save changes. Playwright targets
   `.filter({ visible: true })`: Next keeps the previous route mounted and hidden after a redirect.
+- **Two consoles over one record, and a read model's arithmetic (`apps/business` bookings, TASK-054).**
+  When **two permissions answer two different questions about one row**, build **two entry points named after
+  the permission each one's API routes ask for** - never one screen that hides half its controls
+  (`permission.reservation.manage` decides a venue booking, `permission.inbox.manage` sees its thread), share
+  one card component between them, and for a viewer holding only the weaker one **replace the buttons with a
+  sentence naming the permission** rather than drawing a control that 403s. Assert the split as a property of
+  the shipped RBAC catalogue in a unit test, so nothing ever names a role. A **figure a screen computes about
+  rows it already read** (occupancy) is a **pure function in contracts** restating the owner's SQL predicate and
+  swept against a naive reference - added only when the list's filter already guarantees the rows are present
+  (an overlap-shaped `from`/`to`), never a per-row route; it is a **view**, and the refusal stays the API's
+  under its lock. Dates that belong to a **place** are local dates in that place's IANA zone, resolved with the
+  hours engine's own `localDateOf`/`instantOfZoned` - no second date implementation, `now` a parameter, DST
+  weeks tested. A **rule another surface owns** is **explained, not edited**: resolve every figure through
+  `ConfigStore` and `RbacService` so the panel cannot drift, and record the "should this be editable here?"
+  question rather than inventing the editor. A **literal route beside a parameterised one** (`/routing` next to
+  `/:bookingId`) is declared first **and a test asserts the order**.
 - **Pages opened by a mailed single-use link (`apps/web` invitations, TASK-053).** The link is the identity: the page
   reads the token route **without the session** (a signed-in visitor following a forwarded link is not the
   recipient), and a session that _is_ the recipient is redirected to the in-app page first, leaving the link unspent.
