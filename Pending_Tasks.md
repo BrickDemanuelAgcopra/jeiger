@@ -61,7 +61,6 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 - [x] TASK-050 · GRP-4, EVT-9, SOC-4 · Event photos, reviews, comments, chat; group discussions & statistics (EVT-9 content, SOC-4 event part, GRP-4) · threading/permissions/retention tests; flag off hides review composer; reputation score test.
 - [x] TASK-053 · CS-4, CS-5, CS-6 · `apps/web` — Invitation public form `/i/:eventId`, organizer response console · Playwright: participant counter-proposes → organizer rejects → new round → approve → Confirmed.
 - [x] TASK-054 · RST-4 · `apps/business` — Venue requests inbox, theme-product requests, bookings calendar · Playwright: confirmed Date Event → venue request appears → accept → organizer notified.
-- [ ] TASK-056 · PRD EVT-_, CS-_, GRP-* · CLAUDE.md (Mobile deep links) · `apps/mobile` — Groups, events, invitation forms, deep links · Detox: open invitation link → counter-propose → organizer approves (API-assisted).
 - [ ] TASK-057 · PDD §18 (token expiry, counter-proposal loop), §19 step 2 · Phase 2 quality gate + staging release + pilot-region enable · evidence committed; pilot region flag matrix documented.
 
 ## Part D — Phase 3: RPS Game & Dating

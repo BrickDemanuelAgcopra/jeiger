@@ -376,6 +376,20 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   the hidden binding) and draws its actions and fields from the server's form description. A countdown first paints
   from a server-supplied `now` (identical hydration) and is not a live region. The e2e stands in for the mailbox by
   planting a token of the minted shape on the row (`plantInvitationLink`).
+- **A rule two surfaces apply, and a runtime that cannot run it (`packages/contracts`, `apps/mobile`, TASK-056).**
+  A **pure rule the web and the phone both apply** moves into `@jeiger/contracts` and the app keeps a thin
+  re-export plus what is genuinely its own (typed routes, `FormData` readers) — the bar is whether a second copy
+  could *decide differently*: an eight-line money formatter may have a sibling (`packages/ui-native/src/lib/money.ts`),
+  a reader of a counter-proposal may not. **Verify a JavaScript builtin against the engine, not the spec**: Hermes
+  has no dependable `Intl.DateTimeFormat.prototype.formatToParts`, so a zone offset is read one numeric field per
+  `format()` call and a test computes it **both ways** where both exist, rather than trusting that the rewrite
+  agrees. A **native picker chooses numbers, not instants** — seed it with a local-constructed `Date` and read it
+  back with the local getters, so the device's zone cancels and no `timeZoneName` puts the wall clock in a native
+  implementation's hands. An **idempotency key belongs to the decision**, minted when the person commits and reused
+  on retry; minted inside the sender it is the same as having none. On a phone every response is **parsed, never
+  cast** (a bad shape in a recycled list cell is a red screen, not a visibly broken page), and a **404 is a missing
+  section while a 403 keeps `can()`'s reason**. A **capability the OS delivers** (a universal link) is proved by a
+  unit test of the parse and the absent `Authorization` header, because the e2e that would cover it cannot run.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
