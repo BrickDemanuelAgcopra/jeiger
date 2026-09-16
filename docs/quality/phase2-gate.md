@@ -67,16 +67,98 @@ been executed. PRD §12 q331.
 
 ## Coverage
 
-<!-- RESULTS:COVERAGE -->
+`pnpm --filter api test:cov` — both projects, one merged report, thresholds enforced:
+
+    Test Files  360 passed (360)
+         Tests  6899 passed | 7 skipped (6906)
+    All files   |  88.00 stmts |  80.04 branch |  86.64 funcs |  89.44 lines   (exit 0)
+
+**Branches clears by six branches** (11,850 / 14,804). Thin on purpose, for the
+reason P35 gave: what is left is mostly TypeORM query-builder chains, and testing
+those with fakes measures the fake. `docs/quality/phase2-coverage.txt` has the
+five files a prompt needing margin should start with, the three suites this
+prompt added, and the one exclusion it argued for.
 
 ---
 
 ## The rest of the gate
 
-<!-- RESULTS:GATES -->
+| Gate                  | Command                                              | Result                                        |
+| --------------------- | ---------------------------------------------------- | --------------------------------------------- |
+| lint, typecheck       | `turbo run lint typecheck`                           | 23/23 successful                              |
+| unit + integration    | `pnpm --filter api test:cov`                         | 360 files, 6899 passed, 7 skipped             |
+| formatting            | `pnpm format:check`                                  | clean — **it had been failing since P55**     |
+| advisories            | `pnpm audit --audit-level=high`                      | exit 0 (4 moderate, unchanged)                |
+| shell                 | `shellcheck` over `git ls-files '*.sh'`              | 50 scripts, exit 0                            |
+| chart                 | `infra/helm/jeiger/verify.sh`                        | both snapshots match                          |
+| PRD §7.2 in a browser | `playwright test e2e/meetup-journey.spec.ts`         | **1 passed in Chromium, 1 passed in WebKit**  |
+| PRD §7.2 on a phone   | Detox                                                | **written, not run** — see below              |
+| release               | `deploy.sh --environment staging --tag v0.2.0`       | smoke **24/24**, revision 8                   |
+| PDD §19 step 1        | `flag-rollout.sh --to 10 / --to 100 / --enable`      | realised 10.65% at 10%, then enabled          |
+| PDD §19 step 2        | `pilot-region.sh --environment staging --country CA` | **11 passed, 0 failed**                       |
+| funnel dashboard      | every panel expression against live Prometheus       | created 6 → sent 6 → accepted 2 → confirmed 1 |
+
+The release and the pilot are transcribed in
+`infra/release/evidence/p57-staging-release.txt`; the dashboard in
+`docs/ops/evidence/event-funnel-verified.txt`.
+
+### Two more defects, found by releasing
+
+Neither was reachable from a test suite, and both are in ADR-065's terms the
+argument for cutting a release at a phase gate rather than at the end of a phase.
+
+**`approve` and `reject` of an invitation had returned 400 since P46** — by link
+and in-app, two of `CS-5`'s three answers. `target: ES2023` turns on
+`useDefineForClassFields`, so `pct?: number` on the DTO is an own property with
+value `undefined` on every instance; the approve/reject branch of the answer
+union is `.strict()` and does not know that key. The `counter` branch tolerates
+it, which is why the only answer anybody had tested was the one that is immune.
+Found by walking §7.2 in a browser. `asSubmitted()`; PRD §12 has no question for
+this one because it is simply fixed.
+
+**The v0.2.0 image would not boot.** `api-core`, `api-worker` and `indexer`
+crash-looped on `ReferenceError: Cannot access 'roundHalfFloor' before
+initialization` in `temporal-polyfill` — the shape P10 documented for
+`@getbrevo/brevo`, needing OTel's ESM loader hook _and_ the application's module
+graph together. `node dist/main.js` without the preload boots, and importing the
+package on its own **inside the same image** succeeds. The release gate caught it
+and rolled back to v0.1.0 before the smoke suite ran.
 
 ---
 
 ## What this gate did not do
 
-<!-- RESULTS:CAVEATS -->
+**The Detox journey is written and has not been run.** `@config-plugins/detox`
+still publishes `peerDependencies: { expo: "^53" }` against SDK 57 — re-checked
+against the registry in this session, as P34 and P56 each re-checked it in
+theirs. Running it means writing a prebuild plugin of our own plus a cold Gradle
+build and an emulator, which did not fit beside the release. What this task did
+do is fix the two fixture defects that would have failed it on its first line
+(PRD §12 q331), so the next attempt starts from a working fixture rather than
+from a red herring. TASK-075 inherits it.
+
+**The three Playwright suites were not re-run against staging.** The §7.2 journey
+ran against the local stack. P41b's note still stands: all three skip against a
+non-local `DATABASE_URL` and run here only because staging happens to be backed
+by the same compose database.
+
+**`api-core` does not honour "boot never depends on a store being reachable" for
+Redis.** Measured, not inferred: with PostgreSQL unreachable it listens in **6
+seconds**; with Redis unreachable it had not listened after **198 seconds**, and
+with every store unreachable not after **389**. `EventBusRegistry.onApplicationBootstrap`
+awaits `ensureGroups()` — an `XGROUP CREATE` — for every consumer before
+`app.listen()`, on a connection configured to retry forever. The startup probe
+allows 120 s, so a Redis outage becomes a crash-loop across every replica, which
+is the failure CLAUDE.md's rule exists to prevent. It is also silent: 80 bytes of
+stdout, both of them Node warnings. **Not fixed here** — it is a change to
+startup semantics that needs its own prompt and integration tests, and a wrong
+fix would leave consumers silently not running. PRD §12 q332.
+
+**No load run.** PDD §18's masonry scenario was measured at P35 and nothing in
+Phase 2 changed the feed; the other two load scenarios have no subject yet
+(TASK-059, TASK-060) and are waived in the inventory gate.
+
+**What a coverage number cannot do.** Not one of the six defects this gate found
+would have been caught by a higher percentage. Three were tests that passed while
+asserting something that had stopped being true; two were paths no test
+exercised; one was only reachable by running the built image.

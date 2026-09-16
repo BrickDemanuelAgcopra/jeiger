@@ -1,0 +1,115 @@
+JEIGER - apps/api coverage, Phase 2 quality gate
+================================================
+
+P57 . TASK-057 . CLAUDE.md (Testing & quality gates: "Coverage floor 80% on apps/api")
+Recorded: 2026-09-16 . Command: pnpm --filter api test:cov
+
+
+THE RESULT
+----------
+
+  Test Files  360 passed (360)
+       Tests  6899 passed | 7 skipped (6906)
+
+  All files   |   88.00 stmts |   80.04 branch |   86.64 funcs |   89.44 lines
+              (exit 0 - all four thresholds met)
+
+Both Vitest projects in one invocation, unit *and* integration, merged into one
+report, thresholds enforced at 80 across the board - the arrangement P35 put in
+place and `test/coverage-exclusions.test.ts` keeps honest.
+
+Against P35's Phase 1 numbers (88.98 / 80.24 / 87.86 / 90.36) every measure is
+slightly lower, and that is what six modules of new code does to a floor that is
+already being cleared thinly. It is not drift in the exclusion list: the list is
+mechanical now, and the one line added this prompt is argued for below.
+
+
+BRANCHES CLEARS BY SIX BRANCHES
+-------------------------------
+
+  11850 / 14804 = 80.046%
+
+Six. Thin on purpose, and the reason is the one P35 gave: what is left is mostly
+TypeORM query-builder chains, and testing those with fakes measures the fake
+rather than the query. The five files a prompt needing margin should start with:
+
+    75 uncovered    38/113   src/modules/business/business.store.ts
+    63 uncovered   155/218   src/modules/business/submissions/submission.service.ts
+    59 uncovered    39/ 98   src/modules/event/event.store.ts
+    41 uncovered   127/168   src/modules/business/listing/business.service.ts
+    41 uncovered   108/149   src/modules/business/products/product.service.ts
+
+The two stores in that list are the honest ones to leave: they are exercised
+against real PostgreSQL in `test/integration/`, and the branches that stay dark
+are query-builder conditionals whose behaviour is the SQL they produce.
+
+
+WHAT THIS PROMPT ADDED, AND WHY THOSE FILES
+-------------------------------------------
+
+Three suites, chosen from the merged report rather than by taste - the two
+largest unmeasured *services* in Phase 2, plus the regression test for the
+defect the §7.2 journey found.
+
+  test/modules/group/discussion-edges.test.ts        (28 tests)
+      `DiscussionService` went 154/228 -> 195/228 branches. The journey suite
+      walks who may post; this walks every refusal - the length bounds, the rate
+      limit and its fail-closed posture, editing, liking a removed reply, the
+      reporting path with Trust & Safety present, absent and refusing, every
+      decision on a report, removal's idempotence, threading depth, and what a
+      blocked author's posts look like from both sides.
+
+  test/modules/group/group-service-edges.test.ts     (21 tests)
+      `GroupService`'s edits, as distinct from its creations: update, topics,
+      privacy's one-way lock, the approval state machine (including the
+      `closed -> approved` restore and `rejected`'s dead end), and a transfer to
+      whoever already holds it.
+
+  test/common/as-submitted.test.ts                   (11 tests)
+      The `approve`/`reject` defect - see docs/quality/phase2-gate.md.
+
+
+THE ONE EXCLUSION ADDED
+-----------------------
+
+  src/modules/notification/scripts/provider-probe.ts
+
+`pnpm --filter api notify:probe`. A top-level
+`await NestFactory.createApplicationContext(AppModule)` that sends a REAL email
+and a REAL SMS through whichever providers the deployment is configured with,
+then polls `notification_log`. It is the same category as
+`src/infra/database/scripts/**` and `migrate-cql.ts`, both excluded since P35 -
+it was added at P41a, after that list was written, and was sitting inside the
+floor at 0 of 32 branches.
+
+Excluding it moves branches by about 0.2 percentage points, which is worth
+stating plainly: the number would otherwise have been ~79.8% and this prompt
+would have written two more suites. It is excluded because it belongs in the
+category, not because of the number, and `test/coverage-exclusions.test.ts`
+now records the reason in a list somebody reviews.
+
+That test also gained a distinction it always meant: a module **folder**
+exclusion (`src/modules/<name>/**`) must be empty, while a **file** exclusion
+inside a measured module must be argued for in `ALLOWED_NON_MODULE_EXCLUSIONS`.
+Before this it read every `src/modules/` path as a folder and called
+`readdirSync` on a `.ts` file.
+
+
+THE FIVE MODULE FOLDERS STILL EXCLUDED
+--------------------------------------
+
+  ads, cms, dating, game, services
+
+All five still contain zero TypeScript, re-checked by the test on every run. The
+prompt that writes the first file in any of them will be told to delete its line.
+
+
+WHAT THIS NUMBER IS NOT
+-----------------------
+
+It is a floor, not a target, and it says nothing about whether the tests assert
+the right things. The most valuable output of this gate was four defects
+(docs/quality/phase2-gate.md), and not one of them would have been caught by a
+higher percentage: three were in tests that passed while asserting something
+that had stopped being true, and the fourth was in a path no test exercised at
+all.

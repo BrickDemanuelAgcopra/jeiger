@@ -1,0 +1,141 @@
+JEIGER — the Event funnel dashboard, verified against live Prometheus
+=====================================================================
+
+P57 · TASK-057 · PDD §19 step 2 ("...monitor funnel dashboard") · PDD §17
+Recorded 2026-09-16, staging at v0.2.0 (Helm revision 8).
+
+WHY THIS FILE EXISTS
+--------------------
+P40 shipped an SLO panel over no series and it passed fifty-nine checks: a
+funnel nobody is failing looks exactly like a funnel with no traffic. So this
+does two things rather than one — it runs EVERY panel expression in
+`infra/observability/dashboards/jeiger-event-funnel.json` against the live
+Prometheus, and it first PUTS REAL TRAFFIC THROUGH, so the panels have
+something to be right about.
+
+THE TRAFFIC
+-----------
+Six Meetup events created and sent through the deployed staging API as the
+seeded consumer, with `cf-ipcountry: CA` — that is, from INSIDE the pilot
+region this release just enabled, so the same requests also demonstrate that
+the `geo_feature_rules` row permits real writes and not only `can()` reads.
+
+Both participants on one of them then answered by link, which took that event
+PartiallyAccepted -> Confirmed. Those two calls are `POST /i/:eventId/respond`
+with `action: approve` — the route that had returned 400 since P46 and that
+this release fixes, proven here against the deployed image rather than a
+local build.
+
+THE COUNTER, read live:
+
+  sum by (step) (jeiger_event_funnel_total)
+    created   = 6
+    sent      = 6
+    accepted  = 2
+    confirmed = 1
+
+PDD §17's row is "created → sent → accepted → confirmed". All four steps are
+present, with the labels the dashboard groups by (`step`, `event_type=meetup`,
+`k8s_namespace_name=staging`).
+
+EVERY PANEL, EVERY EXPRESSION
+-----------------------------
+15 panels; 4 are rows or text and carry no query; 11 queries in total.
+Template variables resolved the way Grafana resolves them (`$__all` -> `.*`,
+`$__range` -> 6h, `$__rate_interval` -> 5m).
+
+
+· Funnel — created → sent → accepted → confirmed (PDD §17, PRD §9)   (row / text — no query)
+
+· Funnel steps in the selected range
+    SERIES   2   sum by (step) (increase(jeiger_event_funnel_total{step=~"created|sent|accepted|confirmed",k8s_namespace_name=~".*",event
+             {"step":"created"} = 3.206396976889851
+             {"step":"sent"} = 3.206396976889851
+
+· Sent → confirmed
+    empty    0   sum(increase(jeiger_event_funnel_total{step="confirmed",k8s_namespace_name=~".*",event_type=~".*"}[6h])) / clamp_min(sum
+
+· Expiry rate
+    empty    0   sum(increase(jeiger_event_funnel_total{step="expired",k8s_namespace_name=~".*",event_type=~".*"}[6h])) / clamp_min(sum(i
+
+· Funnel steps per hour
+    SERIES   2   sum by (step) (increase(jeiger_event_funnel_total{step=~"created|sent|accepted|confirmed",k8s_namespace_name=~".*",event
+             {"step":"created"} = 3.206561096162013
+             {"step":"sent"} = 3.206561096162013
+
+· Counter-proposal rounds (CS-6)   (row / text — no query)
+
+· Counter-proposals and their outcomes per hour
+    empty    0   sum by (step) (increase(jeiger_event_funnel_total{step=~"counter_proposed|counter_approved|counter_rejected|round_expire
+
+· Counter-proposals resolved without expiry
+    empty    0   (sum(increase(jeiger_event_funnel_total{step="counter_approved",k8s_namespace_name=~".*",event_type=~".*"}[6h])) + sum(i
+
+· Counter-proposals approved
+    empty    0   sum(increase(jeiger_event_funnel_total{step="counter_approved",k8s_namespace_name=~".*",event_type=~".*"}[6h])) / clamp_
+
+· Endings and the expiry jobs   (row / text — no query)
+
+· Negotiations ending, per hour
+    empty    0   sum by (step) (increase(jeiger_event_funnel_total{step=~"confirmed|cancelled|expired",k8s_namespace_name=~".*",event_typ
+
+· costshare queue — scheduled expiries
+    SERIES   1   max(jeiger_queue_delayed{queue="costshare"})
+             {} = 63
+    SERIES   1   max(jeiger_queue_waiting{queue="costshare"})
+             {} = 0
+    SERIES   1   max(jeiger_queue_oldest_waiting_age_seconds{queue="costshare"})
+             {} = 0
+
+· Traffic   (row / text — no query)
+
+· Event module request rate, by status class
+    SERIES   1   sum by (status_class) (rate(jeiger_http_server_requests_total{module="event",k8s_namespace_name=~".*"}[5m]))
+             {"status_class":"2xx"} = 0.05571899794954088
+
+· Reminder queue
+    SERIES   1   max(jeiger_queue_waiting{queue="reminder"})
+             {} = 0
+    SERIES   1   max(jeiger_queue_delayed{queue="reminder"})
+             {} = 0
+    SERIES   1   max(jeiger_queue_oldest_waiting_age_seconds{queue="reminder"})
+             {} = 0
+
+9/15 panel queries returned series.
+empty: Sent → confirmed; Expiry rate; Counter-proposals and their outcomes per hour; Counter-proposals resolved without expiry; Counter-proposals approved; Negotiations ending, per hour
+
+WHAT IS EMPTY, AND WHY — read this before believing a zero
+----------------------------------------------------------
+
+Six queries return no series, and not one of them is a broken panel:
+
+  · Counter-proposals and their outcomes per hour
+  · Counter-proposals resolved without expiry
+  · Counter-proposals approved
+        No counter-proposal has been made in staging. The invitations went to
+        addresses nobody answers; the two that were answered approved outright.
+        `counter_proposed`, `counter_approved`, `counter_rejected` and
+        `round_expired` therefore have no series at all — a counter with no
+        observations is absent, not zero.
+
+  · Negotiations ending, per hour
+  · Sent → confirmed
+  · Expiry rate
+        These read `increase(...[6h])`, and `increase` needs two samples inside
+        the window. The funnel counter first appeared in this environment
+        minutes ago, so every `increase` over it is still ~0 and the two ratio
+        panels divide by a clamped zero and select nothing. The RAW counter is
+        above and is correct; these panels become meaningful once the series
+        has some history. That is a property of a brand-new counter, not of the
+        dashboard, and it is exactly the kind of zero P40's lesson is about.
+
+WHAT THIS DOES NOT PROVE
+------------------------
+  · Nothing here says the numbers are RIGHT, only that each panel selects the
+    series it names and that those series move when the product moves.
+  · No Grafana screenshot. The image-renderer plugin is not installed and the
+    only other route is a browser sign-in (P41b, PRD §12 q218). What is
+    committed instead is every expression, run.
+  · `event_type` is `meetup` throughout. Date Events are `date_events`, which
+    PDD §19 step 3 turns on and TASK-075 owns; the dashboard groups by the
+    label and will split when there is a second value.

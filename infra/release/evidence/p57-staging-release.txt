@@ -1,0 +1,216 @@
+JEIGER — v0.2.0 to staging
+===========================
+
+P57 · TASK-057 · PDD §19 step 1 (re-driven) and step 2 · docs/ops/CHECKLIST-release.md
+Recorded 2026-09-16. Driven by hand against the local k3s rehearsal cluster;
+infra/release/local/README.md lists the eight deviations from a real cluster.
+
+THE HEADLINE
+------------
+Released, on the second attempt. The first attempt FAILED and rolled itself
+back, which is the more useful half of this transcript: the gate had never
+before refused a real bad release, only a rehearsed one.
+
+  revision 5  v0.1.0   (P41b)
+  revision 6  v0.2.0   upgrade failed — api-core never became healthy
+  revision 7  v0.1.0   Helm rolled back on --rollback-on-failure
+  revision 8  v0.2.0   smoke 24/24
+
+BEFORE THE TAG (docs/ops/CHECKLIST-release.md)
+----------------------------------------------
+  turbo run lint typecheck        23/23 successful
+  pnpm --filter api test:cov      360 files, 6899 passed, 7 skipped
+                                  88.00 stmts / 80.04 branch / 86.64 funcs / 89.44 lines (exit 0)
+  pnpm format:check               All matched files use Prettier code style
+                                  (this gate had been failing since P55 — fixed in its own commit)
+  pnpm audit --audit-level=high   exit 0; 4 moderate, unchanged from P55
+  shellcheck (50 scripts)         exit 0
+  infra/helm/jeiger/verify.sh     both snapshots match
+  migrations backward-compatible  no migration in this release
+  new capability behind a flag    none added
+
+  git tag -a v0.2.0               annotated, local (no remote; deploy.sh driven by hand)
+
+WHAT THE ENVIRONMENT NEEDED FIRST
+---------------------------------
+api-core had been in CrashLoopBackOff for 2 days 15 hours — 502 restarts —
+while every other pod was Running and Helm reported v0.1.0 as deployed.
+Nothing had said so.
+
+The cause was the rehearsal harness, not the product: rehearse.sh aliases the
+compose stack into staging-data with hand-written EndpointSlices that pin
+CONTAINER IP ADDRESSES, and the compose stack had been restarted. Docker
+reassigned four of the five:
+
+  postgres    slice 172.25.0.9  -> actually 172.25.0.10
+  redis       slice 172.25.0.4  ->          172.25.0.7
+  opensearch  slice 172.25.0.2  ->          172.25.0.6
+  minio       slice 172.25.0.3  ->          172.25.0.4
+  cassandra   172.25.0.8 — the only one that still matched
+
+Re-applying the five slices with the current addresses brought all eight
+deployables Ready within a minute.
+
+THE BUILD
+---------
+  infra/release/local/build-fleet.sh v0.2.0
+
+    jeiger/api-core:v0.2.0             jeiger/web-consumer:v0.2.0-staging
+    jeiger/api-worker:v0.2.0           jeiger/web-business:v0.2.0-staging
+    jeiger/notification-worker:v0.2.0  jeiger/web-admin:v0.2.0-staging
+    jeiger/indexer:v0.2.0
+    jeiger/colyseus:v0.2.0
+
+THE FIRST ATTEMPT, AND WHAT IT CAUGHT
+-------------------------------------
+  infra/release/deploy.sh --environment staging --tag v0.2.0 \
+    --values infra/release/local/values-local.yaml \
+    --values infra/release/local/values-fleet.yaml
+
+  ==> current release: revision 5 at v0.1.0
+  ==> helm upgrade --install jeiger -> staging at v0.2.0
+  level=WARN msg="upgrade failed" ... Deployment/staging/api-core not ready
+  Error: UPGRADE FAILED: release jeiger failed, and has been rolled back
+  error: the rollout did not become healthy. Helm has put revision 5 back.
+
+api-core, api-worker and indexer all crash-looped on:
+
+  ReferenceError: Cannot access 'roundHalfFloor' before initialization
+    at temporal-polyfill/chunks/options.js:65
+
+Exactly the shape P10 hit with @getbrevo/brevo and wrote HOOK_EXCLUSIONS for:
+import-in-the-middle re-exports every binding of a module it wraps, so a
+circular ESM package reaches a binding the cycle has not initialised.
+temporal-polyfill arrived with P49 (rrule-temporal expands an RRULE in the
+event's zone) and was never added to the list.
+
+It needs the OTel loader hook AND the application module graph together, which
+is why no local check could have caught it. Both halves executed:
+
+  docker run ... jeiger/api-core:v0.2.0 node -e "import('temporal-polyfill')"
+      node24 import OK                              <- the package alone is fine
+  docker run ... --import ./dist/telemetry/otel.js -e "import(recurrence-engine)"
+      FAILED: Cannot access 'roundHalfFloor' ...    <- under the hook it is not
+  docker run ... (no --import)      -e "import(recurrence-engine)"
+      WITHOUT OTEL: LOADED OK
+
+After adding the exclusion and rebuilding the four api-family images:
+
+  docker run ... --import ./dist/telemetry/otel.js -e "import(recurrence-engine)"
+      UNDER OTEL: LOADED OK
+
+THE SECOND ATTEMPT
+------------------
+  infra/release/deploy.sh --environment staging --tag v0.2.0 (same overlays)
+
+  ==> smoke
+    PASS  api-core 1/1 at v0.2.0
+    PASS  api-worker 1/1 at v0.2.0
+    PASS  colyseus 1/1 at v0.2.0
+    PASS  indexer 1/1 at v0.2.0
+    PASS  notification-worker 1/1 at v0.2.0
+    PASS  web-admin 1/1 at v0.2.0-staging
+    PASS  web-business 1/1 at v0.2.0-staging
+    PASS  web-consumer 1/1 at v0.2.0-staging
+    PASS  GET /health/live → 200
+    PASS  GET /health/ready → 200
+    PASS    readiness covers: cassandra, opensearch, postgres, redis
+    PASS  GET /feed/masonry → 403 refused by can(), reason 'flag'
+    PASS  GET /flags/evaluate → 200
+    PASS    /flags/evaluate returned 24 resolved booleans and nothing else
+    PASS  POST /auth/login → 200
+    PASS    the response carried an access token
+    PASS  GET /me/can (authenticated) → 200
+    PASS  POST /auth/login (admin) → 200
+    PASS  GET /admin/flags → 200
+    PASS  GET web-admin /api/health → 200
+    PASS  GET web-business /api/health → 200
+    PASS  GET web-consumer /api/health → 200
+    PASS  apple-app-site-association: 6L8XT3VQ29.app.jeiger.staging
+    PASS  assetlinks.json: app.jeiger.staging
+  24 passed, 0 failed
+  ==> smoke passed against v0.2.0 in staging
+  ==> released v0.2.0 to staging (revision 8)
+
+PDD §19 STEP 1, RE-DRIVEN
+-------------------------
+The staging seed hook rewrites the four step-1 flags on every release, by
+design — PDD §19 step 1: "a release has to put the environment back to the
+state this step names rather than inherit last week's experiment". So the
+release reset masonry_home_v2 to rollout 0, and the smoke suite recorded
+"GET /feed/masonry -> 403 refused by can(), reason 'flag'" as a PASS. That is
+correct, and it is the state step 1 starts from.
+
+  flag-rollout.sh --to 10     213/2000 = 10.65% against 10% (+/-4.47)
+                              /flags/evaluate agrees for the smoke consumer
+                              GET /feed/masonry -> 200
+  flag-rollout.sh --to 100    2000/2000 = 100.00%
+                              warn: rollout 100% is NOT enabled (P41b, q215)
+  flag-rollout.sh --enable    reads back as enabled — on for everyone,
+                              signed in or not
+
+PDD §19 STEP 2 — THE PILOT REGION
+---------------------------------
+  infra/release/pilot-region.sh --environment staging --country CA
+
+    PASS  signed in as staging-super_admin@example.test
+    PASS  CA is location ef112c2e-90f7-4604-9297-2bffa774336e
+    PASS  PUT /admin/geo-rules event.create.meetup allowed at CA
+    PASS  3 meetup schemes now offered in ["CA"]
+    PASS  event.create.meetup reads back as allowed at CA
+    PASS  it is the only allow rule for event.create.meetup, so the allow-list is exactly the pilot
+        event.create.meetup @ ef112c2e-90f7-4604-9297-2bffa774336e allowed=true — PDD section 19 step 2 pilot region
+        meetup/ORGANIZER_ALL enabled=true regions=CA
+        meetup/EQUAL enabled=true regions=CA
+        meetup/CUSTOM enabled=true regions=CA
+      country header: cf-ipcountry
+    PASS  inside the pilot (CA): can(event.create.meetup) = true
+    PASS  outside the pilot (US): can(event.create.meetup) = false (geo)
+    PASS  country unknown: can(event.create.meetup) = false (geo)
+    PASS  date_events is still disabled — step 3 is TASK-075's
+    PASS  rps_challenge is still disabled — step 3 is TASK-075's
+  11 passed, 0 failed
+  ==> event.create.meetup and the meetup cost-share catalogue are piloting in CA (staging)
+
+The three GET /me/can probes are the half that makes this evidence: a 200 from
+PUT /admin/geo-rules proves a row landed and nothing else. Inside the pilot the
+capability resolves true; outside it, and with no country at all, it resolves
+false with reason `geo`. The second of those is the posture that matters,
+because a deployment behind no edge establishes no country for anybody.
+
+Two defects in the script itself, both found by this first real run and both
+fixed: jq's `//` is the ALTERNATIVE operator and fires on `false` as well as
+`null`, so every denial — the answer the check exists to see — read as a
+missing key; and /admin/locations caps `limit` at 100, so asking for 300 was a
+400 before the script reached its subject.
+
+THE FUNNEL DASHBOARD
+--------------------
+docs/ops/evidence/event-funnel-verified.txt — every panel expression run
+against live Prometheus, over traffic put through the deployed API from inside
+the pilot region:
+
+  created 6 -> sent 6 -> accepted 2 -> confirmed 1
+
+The two acceptances are POST /i/:eventId/respond with action `approve` — the
+route that had returned 400 since P46 — so the fix in this release is proven
+against the deployed image and not only against a local build.
+
+KNOWN AND ACCEPTED
+------------------
+  · The eight rehearsal deviations of infra/release/local/README.md still hold:
+    this is k3s-in-docker over a compose data plane.
+  · The EndpointSlices pin container IPs and will go stale again the next time
+    the compose stack restarts. rehearse.sh is the only thing that writes them.
+    Re-running its alias_store block is the fix; recorded rather than
+    re-engineered here.
+  · colyseus answers nothing — the P06 placeholder, exempted by name in
+    smoke.sh until P59 · TASK-059.
+  · No Grafana screenshot. The image-renderer plugin is not installed and the
+    only other route is a browser sign-in (P41b, PRD §12 q218).
+  · No GitHub Actions run: the tag is local and deploy.sh was driven by hand,
+    so the OIDC path remains unproven — PRD §12 q202, unchanged since P39.
+  · The Playwright suites were NOT re-run against staging in this task. The
+    PRD §7.2 journey ran against the local stack in Chromium and WebKit; P41b's
+    note stands that the three suites skip against a non-local DATABASE_URL and
+    happen to run here only because staging is backed by the compose database.
