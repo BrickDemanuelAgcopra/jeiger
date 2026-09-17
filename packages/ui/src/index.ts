@@ -206,6 +206,7 @@ export { MechGlyph, type MechGlyphProps } from './game/mech-glyph.js';
 export { ArenaFloor, type ArenaFloorProps, type ArenaTone } from './game/arena-floor.js';
 export { RpsHud, type RpsHudProps } from './game/rps-hud.js';
 export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/rps-arena-2d.js';
+export { RpsPickPanel, type RpsPickPanelProps } from './game/rps-pick-panel.js';
 export { RpsChallengeCard, type RpsChallengeCardProps } from './game/rps-challenge-card.js';
 export { RpsResultSheet, type RpsResultSheetProps } from './game/rps-result-sheet.js';
 export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/rps-fallback-notice.js';

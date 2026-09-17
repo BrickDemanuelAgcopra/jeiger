@@ -1,20 +1,18 @@
 'use client';
 
-import type { RpsClientMessage, RpsHandKind, RpsViewState } from '@jeiger/contracts';
+import type { RpsClientMessage, RpsViewState } from '@jeiger/contracts';
 import { RPS_HANDS } from '@jeiger/contracts';
-import { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn.js';
 import { formatMoney } from '../lib/money.js';
 import { Avatar } from '../components/avatar.js';
-import { Button } from '../components/button.js';
-import { Icon } from '../components/icon.js';
 import { ArenaFloor } from './arena-floor.js';
 import { CountdownRing } from './countdown-ring.js';
 import { MechGlyph } from './mech-glyph.js';
 import { RpsHand } from './rps-hand.js';
-import { useRpsSender, type RpsMessageComposer } from './messages.js';
+import { RpsPickPanel, type RpsFeedback } from './rps-pick-panel.js';
+import type { RpsMessageComposer } from './messages.js';
 
-export type RpsFeedback = 'select' | 'commit' | 'reveal';
+export type { RpsFeedback } from './rps-pick-panel.js';
 
 export interface RpsArena2DProps extends Omit<React.ComponentProps<'div'>, 'onSelect'> {
   state: RpsViewState;
@@ -52,19 +50,19 @@ export interface RpsArena2DProps extends Omit<React.ComponentProps<'div'>, 'onSe
  * match are `RpsResultSheet`; an outage or a cancellation is
  * `RpsFallbackNotice`.
  *
- * ## Keyboard
+ * ## The controls are `RpsPickPanel`
  *
- * The three tiles are one choice, so they are a `radiogroup` with roving
- * focus: Left/Up and Right/Down move between them and select as they go, Home
- * and End jump to the ends, and only the selected tile is in the tab order —
- * the ARIA radio-group pattern. Committing stays a separate button press,
- * because arrowing onto a hand must not be able to seal it.
+ * The tiles, Commit, Reveal and the emote row live in `rps-pick-panel.tsx`
+ * (P62), shared with the 3D arena so a pick is made the same way — keyboard,
+ * screen reader and test id alike — whatever is drawn behind it. This file
+ * draws the 2D scene around them: the waiting orbit, the ring, the sealed
+ * pair.
  *
  * ## It decides nothing
  *
- * Selecting a tile is local intent. The commitment is a hash the caller
- * composes, the reveal is verified by the server against that hash, and the
- * outcome arrives on `lastCycleResult`. There is no beats-table in this file.
+ * The commitment is a hash the caller composes, the reveal is verified by the
+ * server against that hash, and the outcome arrives on `lastCycleResult`.
+ * There is no beats-table in this file.
  *
  * The countdown is display only: the deadline lives in Postgres `rps_cycles`
  * with a Redis TTL, and a BullMQ delayed job resolves the forfeit whether or
@@ -82,44 +80,7 @@ export function RpsArena2D({
   className,
   ...props
 }: RpsArena2DProps) {
-  const [pick, setPick] = useState<RpsHandKind | null>(null);
-  const { send, pending } = useRpsSender(compose, onMessage);
-  // Unique per arena: two arenas on one page sharing a radio `name` would be
-  // one group, and picking in either would clear the other.
-  const groupName = `rps-pick-${useId()}`;
-
-  // A new cycle clears the local intent. Without this, cycle 3 would open with
-  // cycle 2's tile still highlighted and a Commit button that looks pre-armed.
-  const cycle = state.cycleNo;
-  const lastCycle = useRef(cycle);
-  useEffect(() => {
-    if (lastCycle.current !== cycle) {
-      lastCycle.current = cycle;
-      setPick(null);
-    }
-  }, [cycle]);
-
   const remaining = secondsUntil(state.closesAt, now);
-  const committed = state.myCommit !== 'none';
-
-  const choose = (hand: RpsHandKind) => {
-    setPick(hand);
-    onSound?.('select');
-    onHaptic?.('select');
-  };
-
-  const commit = () => {
-    if (!pick) return;
-    onSound?.('commit');
-    onHaptic?.('commit');
-    send({ kind: 'commit', pick });
-  };
-
-  const reveal = () => {
-    onSound?.('reveal');
-    onHaptic?.('reveal');
-    send({ kind: 'reveal' });
-  };
 
   return (
     <div
@@ -133,30 +94,13 @@ export function RpsArena2D({
         {state.phase === 'waiting' ? <WaitingOrbit state={state} /> : null}
 
         {state.phase === 'commit' ? (
-          <>
-            <CountdownRing
-              total={cycleSeconds}
-              remaining={remaining ?? 0}
-              label="to commit"
-              announce="left to commit your pick"
-              data-testid="rps-ring"
-            />
-            <fieldset className="m-0 flex gap-3 border-0 p-0">
-              <legend className="sr-only">Pick your signal</legend>
-              {RPS_HANDS.map((hand) => (
-                <RpsHand
-                  key={hand}
-                  kind={hand}
-                  size={TILE}
-                  selected={pick === hand}
-                  locked={committed}
-                  onSelect={choose}
-                  name={groupName}
-                  data-testid={`rps-tile-${hand}`}
-                />
-              ))}
-            </fieldset>
-          </>
+          <CountdownRing
+            total={cycleSeconds}
+            remaining={remaining ?? 0}
+            label="to commit"
+            announce="left to commit your pick"
+            data-testid="rps-ring"
+          />
         ) : null}
 
         {state.phase === 'reveal' ? (
@@ -191,47 +135,15 @@ export function RpsArena2D({
       </div>
 
       <div className="relative flex flex-col items-center gap-2 p-4">
-        {state.phase === 'commit' ? (
-          <>
-            <Button
-              size="xl"
-              fullWidth
-              disabled={!pick || committed}
-              loading={pending}
-              iconLeft={<Icon name="lock" />}
-              onClick={commit}
-            >
-              {committed ? 'Committed' : pick ? `Commit ${pick}` : 'Pick a signal'}
-            </Button>
-            <p className="type-label text-foreground-subtle">
-              hashed on your device · no take-backs
-            </p>
-          </>
-        ) : null}
-
-        {state.phase === 'reveal' ? (
-          state.myCommit === 'revealed' ? (
-            <p className="type-label text-foreground-subtle">
-              waiting for the room to verify both seals
-            </p>
-          ) : (
-            <>
-              <Button
-                size="xl"
-                fullWidth
-                variant="uv"
-                loading={pending}
-                iconLeft={<Icon name="eye" />}
-                onClick={reveal}
-              >
-                Reveal mine
-              </Button>
-              <p className="type-label text-foreground-subtle">
-                both seals verified · nobody can change a pick now
-              </p>
-            </>
-          )
-        ) : null}
+        <RpsPickPanel
+          state={state}
+          compose={compose}
+          onMessage={onMessage}
+          emotes={emotes}
+          onSound={onSound}
+          onHaptic={onHaptic}
+          className="w-full"
+        />
 
         {state.phase === 'waiting' ? (
           <p className="type-label text-foreground-subtle">
@@ -240,29 +152,12 @@ export function RpsArena2D({
               : 'cycle 1 opens when you are both in the room'}
           </p>
         ) : null}
-
-        {emotes && emotes.length > 0 ? (
-          <div className="flex gap-2">
-            {emotes.map((emote) => (
-              <Button
-                key={emote.id}
-                size="sm"
-                variant="ghost"
-                aria-label={`Send ${emote.label}`}
-                onClick={() => send({ kind: 'emote', emote: emote.id })}
-              >
-                {emote.label}
-              </Button>
-            ))}
-          </div>
-        ) : null}
       </div>
     </div>
   );
 }
 
-/** The tile sizes the design draws — a pick grid of three, and the reveal pair. */
-const TILE = 100;
+/** The reveal pair's tile size. The pick grid's is `RpsPickPanel`'s. */
 const REVEAL_TILE = 140;
 const ORBIT_RADIUS = 110;
 const ORBIT_GLYPH = 34;
