@@ -29,6 +29,7 @@
    against each other and lose the participant order the journey then asserts. */
 
 import { createHash, randomBytes } from 'node:crypto';
+import Redis from 'ioredis';
 import { Client } from 'pg';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'host.docker.internal']);
@@ -425,5 +426,234 @@ export async function eventProgress(
     return { state: event.rows[0]?.state ?? 'missing', statuses };
   } finally {
     await client.end();
+  }
+}
+
+/* ------------------------------------------------------------ P63: the RPS challenge */
+
+/**
+ * PRD §7.1's event: a Date Event under the **RPS Challenge**, its one invitee
+ * linked to a real account, published and sent — every step the route a
+ * person's tap would call — then a link planted for that invitee.
+ *
+ * The link is planted rather than read for the reason `plantInvitationLink`
+ * gives, and the participant is linked by SQL because nothing yet links an
+ * address to an account from the form (PRD §12 q247, q348); the web spec makes
+ * the same two stand-ins.
+ */
+export async function sentRpsChallenge(
+  organizer: Organizer,
+  inviteeName: string,
+  inviteeUserId: string,
+): Promise<SentEvent> {
+  const token = organizer.accessToken;
+
+  const event = await call<{ id: string }>('/events', {
+    method: 'POST',
+    token,
+    body: { type: 'date', title: `Detox rps ${randomBytes(3).toString('hex')}` },
+  });
+
+  await call(`/events/${event.id}`, {
+    method: 'PATCH',
+    token,
+    body: {
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      durationMin: 120,
+      timezone: 'Europe/London',
+    },
+  });
+
+  await call(`/events/${event.id}/participants`, {
+    method: 'POST',
+    token,
+    body: {
+      name: inviteeName,
+      email: `${inviteeName.toLowerCase()}-${randomBytes(3).toString('hex')}@jeiger.local`,
+    },
+  });
+  await linkParticipantToAccount(await participantIdByName(event.id, inviteeName), inviteeUserId);
+
+  await call(`/events/${event.id}/cost-share`, {
+    method: 'PUT',
+    token,
+    body: { eventType: 'date', scheme: 'RPS_CHALLENGE' },
+  });
+
+  await call(`/events/${event.id}/publish`, { method: 'POST', token, body: {} });
+  await call(`/events/${event.id}/participants/send`, {
+    method: 'POST',
+    token,
+    body: { eventType: 'date' },
+    idempotencyKey: `detox-${randomBytes(8).toString('hex')}`,
+  });
+
+  const link = await plantInvitationLink(event.id, inviteeName);
+  return { eventId: event.id, ...link };
+}
+
+/** The id of the participant named `name` on this event. */
+export async function participantIdByName(eventId: string, name: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM event_participants WHERE event_id = $1 AND name = $2`,
+      [eventId, name],
+    );
+    const id = rows[0]?.id;
+    if (id === undefined) throw new Error(`No participant named ${name} on ${eventId}`);
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Link a participant row to an account — what the form cannot do yet (q348). */
+export async function linkParticipantToAccount(
+  participantId: string,
+  userId: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE event_participants SET user_id = $2 WHERE id = $1`, [
+      participantId,
+      userId,
+    ]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Accept the challenge by the planted link — the answer that creates the game
+ * through `RpsChallengeListener` on `event.participant.responded`.
+ */
+export async function acceptByLink(sent: SentEvent): Promise<void> {
+  await call(`/i/${sent.eventId}/respond`, {
+    method: 'POST',
+    body: { participantId: sent.participantId, token: sent.token, action: 'approve' },
+    idempotencyKey: `detox-${randomBytes(8).toString('hex')}`,
+  });
+}
+
+/**
+ * The game created for an event, polled: the listener runs on the event bus
+ * after the acceptance commits, and the bus has redelivered once locally after
+ * ~30 s (the web spec's finding), so the wait is generous.
+ */
+export async function gameIdByEvent(eventId: string, timeoutMs = 90_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const client = await connect();
+    try {
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM rps_games WHERE event_id = $1`,
+        [eventId],
+      );
+      const id = rows[0]?.id;
+      if (id !== undefined) return id;
+    } finally {
+      await client.end();
+    }
+    if (Date.now() > deadline) throw new Error(`No game was created for event ${eventId}`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+/** The open cycle's commits and reveals — what the arena must and must not have sent. */
+export async function openCycle(gameId: string): Promise<{
+  readonly cycleNo: number;
+  readonly p1Commit: string | null;
+  readonly p2Commit: string | null;
+  readonly p1Reveal: string | null;
+  readonly p2Reveal: string | null;
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      cycle_no: number;
+      p1_commit: string | null;
+      p2_commit: string | null;
+      p1_reveal: string | null;
+      p2_reveal: string | null;
+    }>(
+      `SELECT cycle_no, p1_commit, p2_commit, p1_reveal, p2_reveal
+         FROM rps_cycles WHERE game_id = $1 ORDER BY cycle_no DESC LIMIT 1`,
+      [gameId],
+    );
+    const row = rows[0];
+    if (row === undefined) return null;
+    return {
+      cycleNo: row.cycle_no,
+      p1Commit: row.p1_commit,
+      p2Commit: row.p2_commit,
+      p1Reveal: row.p1_reveal,
+      p2Reveal: row.p2_reveal,
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Remove a played game with its cycles; the Cassandra log stays (append-only by design). */
+export async function cleanUpGame(eventId: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM rps_games WHERE event_id = $1`, [eventId]);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * `date_event.require_match = false` at the global scope, and its cache
+ * dropped — the rule refuses every Date Event invitee until P67 registers the
+ * match check (PRD §12 q346). The web spec's `allowEventCreation` does the same.
+ */
+export async function allowDateEventWithoutMatch(): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO config (key, scope, value_json, updated_by)
+       VALUES ('date_event.require_match', 'global', 'false'::jsonb, NULL)
+       ON CONFLICT (key, scope) DO UPDATE SET value_json = EXCLUDED.value_json`,
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel(['config:v1:global:date_event.require_match']);
+}
+
+export async function restoreDateEventMatchRule(): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM config WHERE key = 'date_event.require_match' AND scope = 'global'`,
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel(['config:v1:global:date_event.require_match']);
+}
+
+/** Where the local stack's Redis is. The same default `apps/api/.env` carries. */
+function redisUrl(): string {
+  return process.env['REDIS_URL'] ?? 'redis://:local_dev_redis@127.0.0.1:6379';
+}
+
+/**
+ * Drop cache keys, best-effort: a fixture that cannot reach Redis is a slower
+ * fixture (the config cache expires on its own), not a broken one.
+ */
+async function redisDel(keys: readonly string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    await redis.del(...keys);
+  } catch {
+    // See above.
+  } finally {
+    redis.disconnect();
   }
 }

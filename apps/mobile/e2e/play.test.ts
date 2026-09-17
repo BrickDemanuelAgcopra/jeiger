@@ -1,0 +1,192 @@
+/**
+ * PRD §7.1 on the phone — **a simulated challenge push opens Play, joins the
+ * room and commits a pick** (`P63 · TASK-063`; `RPS-2`, `RPS-3`, `RPS-6`;
+ * PDD §9.2, §9.3, §12, §18).
+ *
+ * ## What this proves that a unit test cannot
+ *
+ * The Play link is the one part of the game where the *operating system* is
+ * in the path: a push arrives with `data.deepLink` (`push.processor.ts`), the
+ * tap hands it to the app — cold or running — and the router has to open
+ * `/play/:gameId`, join the Colyseus room with a token the API minted, and
+ * take a pick that is sealed on the device and posted to the API. None of
+ * that is reachable by calling a function; `test/play-arena.test.tsx` covers
+ * the arena's decisions against a fake room, and this covers the parts that
+ * only exist once a phone is running the app.
+ *
+ * ## API-assisted, because the challenge cannot be sent from the app yet
+ *
+ * `e2e/support/fixtures.ts` builds the organizer, the invitee's account, the
+ * Date Event under the RPS Challenge, the link, and the acceptance — all
+ * through the API, so every `can()` decision and lock on the way is the real
+ * one — and then polls for the game `RpsChallengeListener` creates (q341,
+ * q349). The consumer form cannot address a challenge to an account (PRD §12
+ * q348), so the participant is linked to the invitee's account by SQL, the
+ * same stand-in `apps/web/e2e/play.spec.ts` makes.
+ *
+ * ## The push is simulated where the platform allows it
+ *
+ * Detox can hand an iOS simulator a notification at launch
+ * (`launchApp({ userNotification })`), with the `deepLink` under the
+ * payload's custom keys exactly as the API's push processor sends it. Android
+ * has no equivalent in Detox, so there the tap is stood in for by the URL the
+ * tap resolves to (`device.openURL`) — the same path the handler routes, one
+ * step later. Both land on the same screen and the same assertions.
+ *
+ * ## Status: written, not executed
+ *
+ * As with every Detox suite here (`.detoxrc.cjs`): the Android instrumentation
+ * runner needs a config plugin that is still published for `expo@^53`, and no
+ * simulator or emulator is available in this environment. PRD §12 carries the
+ * gap; this spec is what a run will execute.
+ */
+
+import { by, device, element, expect as detoxExpect, waitFor } from 'detox';
+
+import {
+  acceptByLink,
+  allowDateEventWithoutMatch,
+  allowEventCreation,
+  cleanUpEvent,
+  cleanUpGame,
+  freshOrganizer,
+  gameIdByEvent,
+  openCycle,
+  restoreDateEventMatchRule,
+  sentRpsChallenge,
+  stackIsReady,
+  STACK_REQUIRED,
+  type Organizer,
+  type SentEvent,
+} from './support/fixtures';
+
+/** Long enough for a cold start plus a room join on a slow emulator. */
+const TIMEOUT = 30_000;
+
+const INVITEE = 'Riley';
+
+describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
+  let organizer: Organizer;
+  let invitee: Organizer;
+  let sent: SentEvent;
+  let gameId: string;
+  let ready = false;
+
+  beforeAll(async () => {
+    ready = await stackIsReady();
+    if (!ready) return;
+    organizer = await freshOrganizer('detox-rps-organizer');
+    await allowEventCreation(organizer, { dateMode: true });
+    // `date_event.require_match` refuses every Date Event invitee until P67
+    // registers the check (PRD §12 q346); the web spec turns it off the same way.
+    await allowDateEventWithoutMatch();
+    invitee = await freshOrganizer('detox-rps-invitee');
+    sent = await sentRpsChallenge(organizer, INVITEE, invitee.userId);
+    // The invitee accepts by the mailed link; `RpsChallengeListener` creates
+    // the game and opens cycle 1 (q341). The bus can redeliver once locally.
+    await acceptByLink(sent);
+    gameId = await gameIdByEvent(sent.eventId);
+  });
+
+  afterAll(async () => {
+    if (!ready) return;
+    await cleanUpGame(sent.eventId);
+    await cleanUpEvent(sent.eventId);
+    await restoreDateEventMatchRule();
+  });
+
+  const itWhenReady = (name: string, body: () => Promise<void>): void => {
+    it(name, async () => {
+      if (!ready) {
+        console.warn(`Skipped: ${name}\n${STACK_REQUIRED}`);
+        return;
+      }
+      await body();
+    });
+  };
+
+  itWhenReady(
+    'a simulated challenge push opens Play, joins the room and commits a pick',
+    async () => {
+      /* --- The invitee signs in on a fresh install ----------------------------- */
+      await device.launchApp({
+        delete: true,
+        newInstance: true,
+        permissions: { notifications: 'YES' },
+      });
+      await waitFor(element(by.id('login-screen')))
+        .toBeVisible()
+        .withTimeout(TIMEOUT);
+      await element(by.id('login-email')).typeText(invitee.email);
+      await element(by.id('login-password')).typeText(invitee.password);
+      await element(by.id('login-submit')).tap();
+      await waitFor(element(by.id('feed-screen')))
+        .toBeVisible()
+        .withTimeout(TIMEOUT);
+
+      /* --- The push: `new.rps_accepted` carries the Play link (P60) ----------- */
+      const deepLink = `jeiger://play/${gameId}`;
+      if (device.getPlatform() === 'ios') {
+        // The shape `push.processor.ts` sends: the link under `data.deepLink`,
+        // which iOS delivers as the notification's custom `userInfo` keys.
+        await device.launchApp({
+          newInstance: true,
+          userNotification: {
+            trigger: { type: 'push' },
+            title: 'Riley accepted your challenge',
+            body: 'Cycle 1 is open. Pick within 30 minutes.',
+            payload: { deepLink },
+          },
+        });
+      } else {
+        // Android: Detox cannot hand the app a notification, so the tap is stood
+        // in for by the URL the tap resolves to — `pathFromNotification` turns
+        // `data.deepLink` into exactly this open.
+        await device.openURL({ url: deepLink });
+      }
+
+      /* --- Play: the room is joined with the token the API minted ------------- */
+      await waitFor(element(by.id('play-screen')))
+        .toBeVisible()
+        .withTimeout(TIMEOUT);
+      await waitFor(element(by.id('rps-room-connected')))
+        .toExist()
+        .withTimeout(TIMEOUT);
+      // Whatever is drawn behind them, the controls are the shared panel.
+      await detoxExpect(element(by.id('rps-tile-rock'))).toBeVisible();
+
+      /* --- A pick: sealed on the device, the hash on the API (RPS-6) ----------- */
+      await element(by.id('rps-tile-rock')).tap();
+      await element(by.id('rps-commit')).tap();
+      await waitFor(element(by.text('Committed')))
+        .toBeVisible()
+        .withTimeout(TIMEOUT);
+    },
+  );
+
+  itWhenReady(
+    'the API holds the hash and only the hash — the pick stayed on the phone',
+    async () => {
+      const cycle = await openCycle(gameId);
+      if (cycle === null) throw new Error('No open cycle on the game.');
+      // The invitee is the challengee (p2). A 64-hex commit, no reveal yet.
+      if (!/^[0-9a-f]{64}$/u.test(cycle.p2Commit ?? '')) {
+        throw new Error(`Expected a sha256 commit for p2, got ${String(cycle.p2Commit)}`);
+      }
+      if (cycle.p2Reveal !== null) throw new Error('The reveal must wait for both seals.');
+    },
+  );
+
+  itWhenReady(
+    'a cold start on the Play link finds the seal in the keychain — the tile stays locked',
+    async () => {
+      await device.launchApp({ newInstance: true, url: `https://jeiger.app/play/${gameId}` });
+      await waitFor(element(by.id('play-screen')))
+        .toBeVisible()
+        .withTimeout(TIMEOUT);
+      await waitFor(element(by.text('Committed')))
+        .toBeVisible()
+        .withTimeout(TIMEOUT);
+    },
+  );
+});

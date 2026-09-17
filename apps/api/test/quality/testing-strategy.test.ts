@@ -262,10 +262,21 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'E2E',
     phrase: 'Playwright (web) and Detox (mobile) for product → Date Event → RPS → confirmed',
-    covered: {
-      owner: 'TASK-063',
-      why: 'the web half is done: two Playwright browsers send the challenge, accept it, join the room and play a best-of-three to the result sheet that names who pays (`apps/web/e2e/play.spec.ts`, Chromium and WebKit, P62); the phone half — Detox, the Play deep link, the mobile arena — is TASK-063.',
-    },
+    // P62: two Playwright browsers send the challenge, accept it, join the
+    // room and play a best-of-three to the sheet that names who pays. P63: a
+    // Detox phone signs in, is handed the challenge push, opens Play, joins the
+    // room and commits a pick — written against the same stack, and unrun for
+    // the reason `apps/mobile/.detoxrc.cjs` gives (PRD §12).
+    covered: [
+      {
+        file: 'apps/web/e2e/play.spec.ts',
+        title: 'two browsers play a best-of-three to a result; reduced motion draws the 2D arena',
+      },
+      {
+        file: 'apps/mobile/e2e/play.test.ts',
+        title: 'a simulated challenge push opens Play, joins the room and commits a pick',
+      },
+    ],
   },
 
   // ── PRD §7, the key user flows ────────────────────────────────────────────
@@ -280,6 +291,10 @@ const SCENARIOS: readonly Scenario[] = [
       {
         file: 'apps/api/test/integration/rps-challenge.integration.test.ts',
         title: 'PRD §7.1 steps 1–6',
+      },
+      {
+        file: 'apps/mobile/e2e/play.test.ts',
+        title: 'PRD §7.1 on the phone — push → Play → commit (P63)',
       },
     ],
   },
