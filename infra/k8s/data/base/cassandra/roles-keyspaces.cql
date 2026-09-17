@@ -90,6 +90,21 @@ GRANT SELECT ON KEYSPACE jeiger_analytics TO jeiger_api;
 GRANT MODIFY ON KEYSPACE jeiger_analytics TO jeiger_api;
 GRANT CREATE ON KEYSPACE jeiger_analytics TO jeiger_api;
 
+-- The RPS game log (P58, ADR-066). It has always been appended by api-core
+-- (commits, reveals, cycle openings) and by the worker (the deadline job), and
+-- since P59 the room is a view that never touches it (ADR-067). P60's cycle-open
+-- burst run found both roles refused — `db:migrate:cql` could not even create
+-- the table — so every append outside the test suites had failed and been
+-- logged, because the log is best-effort and nothing reads it yet. SELECT and CREATE for the CQL migration
+-- runner, which creates the table and reads its bookkeeping; MODIFY is the
+-- append. Cassandra cannot grant INSERT without DELETE, so "append-only" stays
+-- a property of the code (`rps-game-log.test.ts`), not of the grant.
+GRANT SELECT ON KEYSPACE jeiger_game TO jeiger_api;
+GRANT MODIFY ON KEYSPACE jeiger_game TO jeiger_api;
+GRANT CREATE ON KEYSPACE jeiger_game TO jeiger_api;
+GRANT SELECT ON KEYSPACE jeiger_game TO jeiger_worker;
+GRANT MODIFY ON KEYSPACE jeiger_game TO jeiger_worker;
+
 -- Workers additionally own the analytics roll-ups and the notification log.
 GRANT ALL PERMISSIONS ON KEYSPACE jeiger_core      TO jeiger_worker;
 GRANT ALL PERMISSIONS ON KEYSPACE jeiger_social    TO jeiger_worker;
