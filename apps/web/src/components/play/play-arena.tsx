@@ -41,6 +41,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  chooseRenderMode,
   cycleResultFor,
   RpsRoomEmoteRelaySchema,
   RpsRoomMatchDecidedSchema,
@@ -235,8 +236,12 @@ export function PlayArena({
   const reducedMotion = useReducedMotion();
   const [webglMissing, setWebglMissing] = useState(false);
   const prefer2d = prefer2dPreference.use();
-  const canDraw3d = game.rules.renderMode === '3d' && !reducedMotion && !webglMissing;
-  const renderMode = canDraw3d && !prefer2d ? '3d' : '2d';
+  const { mode: renderMode, canDraw3d } = chooseRenderMode({
+    rule: game.rules.renderMode,
+    reducedMotion,
+    glUnavailable: webglMissing,
+    prefer2d,
+  });
   const onUnavailable = useCallback(() => setWebglMissing(true), []);
 
   /* --------------------------------------------------------- the view */
