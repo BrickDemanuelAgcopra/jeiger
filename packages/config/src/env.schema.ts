@@ -377,12 +377,34 @@ export const gameClientEnv = {
   GAME_SERVICE_TOKEN: secret().optional(),
 } as const;
 
-/** The Colyseus server's own settings. */
+/** The Colyseus server's own settings (P59 · TASK-059, ADR-067). */
 export const gameServerEnv = {
   /** Reconnection window; PDD §9.2 fixes it at 300s. */
   COLYSEUS_RECONNECT_SECONDS: z.coerce.number().int().min(1),
-  /** Colyseus presence/state is shared with the API through Redis. */
-  COLYSEUS_MONITOR_ENABLED: z.stringbool(),
+  /**
+   * Where the room reaches `api-core` — the in-cluster address, never the
+   * public one: the internal routes are not on any Ingress.
+   */
+  API_INTERNAL_URL: z.url(),
+  /**
+   * The shared secret presented on `/internal/game/*`. Required here, unlike
+   * `gameClientEnv`'s optional copy: a game server without it can resolve no
+   * seat and read no state, so it is a deployment that can never work.
+   */
+  GAME_SERVICE_TOKEN: secret(),
+  /**
+   * How often the fleet tells the API it is alive (PDD §9.2's outage clock).
+   * Operational, not a product rule — the product rule is
+   * `rps.outage_grace_minutes`, which this must stay far below.
+   */
+  GAME_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).max(300),
+  /**
+   * The safety poll: how often an open room re-reads its game even when nobody
+   * has nudged it. Deadlines and nudges trigger reads on their own; this only
+   * bounds how stale a view can get when something happened elsewhere (the
+   * outage sweep, a player moving from a second device).
+   */
+  GAME_STATE_POLL_SECONDS: z.coerce.number().int().min(1).max(600),
 } as const;
 
 /**
@@ -540,13 +562,22 @@ export const indexerEnvSchema = z.object({
   ...authEnv,
 });
 
-/** `colyseus` (apps/game): the room is a view, so it needs the stores it logs to. */
+/**
+ * `colyseus` (apps/game): the room is a view, so it reaches **no** store but
+ * Redis (Colyseus presence and the matchmaking driver) and nothing but the API.
+ *
+ * P59 removed what TASK-002 had guessed it would need — PostgreSQL, Cassandra,
+ * the Ed25519 *private* key and the PII key. The truth it shows is read over
+ * `/internal/game/rooms/:gameId/state`, the log is appended by the API, and a
+ * room JWT is verified with the public half alone: holding the private key
+ * would make the process that reports who won able to mint its own seats.
+ */
 export const gameEnvSchema = z.object({
   ...serviceEnv,
-  ...postgresEnv,
-  ...cassandraEnv,
   ...redisEnv,
-  ...authEnv,
+  JWT_ISSUER: authEnv.JWT_ISSUER,
+  JWT_ED25519_PUBLIC_KEY_PATH: authEnv.JWT_ED25519_PUBLIC_KEY_PATH,
+  JWT_ED25519_PREVIOUS_PUBLIC_KEY_PATH: authEnv.JWT_ED25519_PREVIOUS_PUBLIC_KEY_PATH,
   ...gameServerEnv,
 });
 
