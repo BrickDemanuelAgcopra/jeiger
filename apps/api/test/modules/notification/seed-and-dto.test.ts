@@ -507,6 +507,10 @@ describe('the RPS copy', () => {
     challengerName: 'Ada',
     challengeeName: 'Ravi',
     inviteUrl: 'https://jeiger.app/i/x?t=abc',
+    startsAt: '2026-10-02T19:00:00.000Z',
+    venueName: 'Lupa',
+    products: [{ name: 'Tasting menu', priceText: '€40.00', imageUrl: '' }],
+    expiresAt: '2026-10-01T19:00:00.000Z',
     bestOf: 3,
     cycleNo: 2,
     minutesLeft: 30,
@@ -532,14 +536,18 @@ describe('the RPS copy', () => {
     }
   });
 
-  it('links every live-game message to /play/{{gameId}} and the rest to the event', () => {
+  it('links every live-game message to /play/{{gameId}}, the challenge to the in-app form and the rest to the event', () => {
     const live = new Set(['new.rps_accepted', 'new.rps_cycle_opened', 'new.rps_countdown']);
     for (const [key, channels] of Object.entries(RPS_COPY)) {
       for (const [channel, copy] of Object.entries(channels)) {
         if (copy.deepLinkTpl === undefined) continue;
-        expect(copy.deepLinkTpl, `${key}/${channel}`).toBe(
-          live.has(key) ? '/play/{{gameId}}' : '/events/{{eventId}}',
-        );
+        // P61: the challenge is the invitation, so it opens the form a session answers.
+        const expected = live.has(key)
+          ? '/play/{{gameId}}'
+          : key === 'new.rps_challenge'
+            ? '/events/{{eventId}}/invitation'
+            : '/events/{{eventId}}';
+        expect(copy.deepLinkTpl, `${key}/${channel}`).toBe(expected);
       }
     }
   });

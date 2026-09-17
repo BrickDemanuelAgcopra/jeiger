@@ -63,6 +63,8 @@ ${inner}
 
 const PLAY = RPS_PLAY_DEEP_LINK_TEMPLATE;
 const EVENT = '/events/{{eventId}}';
+/** The in-app invitation form, which the session answers (P46). */
+const INVITATION = '/events/{{eventId}}/invitation';
 
 const ACCEPTED_SENTENCE =
   'Your Rock-Paper-Scissors match for {{eventTitle}} has started. It is best of {{bestOf}}, ' +
@@ -82,28 +84,41 @@ const FALLBACK_SENTENCE =
   'is being split evenly between you. The event is going ahead as planned.';
 
 export const RPS_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
+  /*
+   * P61: the challenge **is** the invitation under the RPS Challenge (q347), so
+   * it carries what `new.event_invitation` carries — the time, the venue, the
+   * product pictures (CS-4, PRD §7.1 step 4) and the link's expiry — and no
+   * apportionment table, because nobody's share exists until the game decides.
+   * Push and inbox open the in-app form, never the single-use link, for the
+   * reason `invitation-copy.ts` gives.
+   */
   'new.rps_challenge': {
     email: {
       subject: '{{challengerName}} challenged you to Rock-Paper-Scissors for {{eventTitle}}',
       body: rpsEmail(
         `        <mj-text>{{challengerName}} invited you to {{eventTitle}} and wants a game of Rock-Paper-Scissors to decide who pays: the loser covers the whole cost.</mj-text>
-        <mj-text>Accept to play, or decline and the date is cancelled.</mj-text>`,
+        <mj-text>Starts: {{startsAt}}{{#if venueName}}<br />Venue: {{venueName}}{{/if}}</mj-text>
+{{#each products}}
+        {{#if imageUrl}}<mj-image src="{{imageUrl}}" alt="{{name}}" width="280px" border-radius="8px" />{{/if}}
+        <mj-text align="center" font-size="13px">{{name}}{{#if priceText}} · {{priceText}}{{/if}}</mj-text>
+{{/each}}
+        <mj-text>Accept to play, or decline and the date is cancelled. The link works once and expires {{expiresAt}}.</mj-text>`,
         { label: 'Answer the challenge', href: '{{{inviteUrl}}}' },
       ),
-      deepLinkTpl: EVENT,
+      deepLinkTpl: INVITATION,
     },
     sms: {
-      body: '{{siteName}}: {{challengerName}} challenged you to Rock-Paper-Scissors for {{eventTitle}}, loser pays. Answer here: {{{inviteUrl}}}',
+      body: '{{siteName}}: {{challengerName}} challenged you to Rock-Paper-Scissors for {{eventTitle}} ({{startsAt}}), loser pays. Answer here: {{{inviteUrl}}}',
     },
     push: {
       subject: 'Rock-Paper-Scissors challenge',
       body: '{{challengerName}} challenged you for {{eventTitle}}. Loser pays.',
-      deepLinkTpl: EVENT,
+      deepLinkTpl: INVITATION,
     },
     inbox: {
       subject: '{{challengerName}} challenged you for {{eventTitle}}',
-      body: 'The loser of a Rock-Paper-Scissors match pays for the date. Accept to play, or decline and the date is cancelled.',
-      deepLinkTpl: EVENT,
+      body: '{{eventTitle}} starts {{startsAt}}. The loser of a Rock-Paper-Scissors match pays for the date. Accept to play, or decline and the date is cancelled.',
+      deepLinkTpl: INVITATION,
     },
   },
   'new.rps_accepted': {

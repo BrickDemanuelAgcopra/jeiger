@@ -214,3 +214,45 @@ export async function fillTemplatePlaceholders(
     ],
   );
 }
+
+/**
+ * Replace the copy of a row **no administrator has ever saved** with the copy
+ * that ships now (P61).
+ *
+ * `fillTemplatePlaceholders` reaches only empty placeholders, which is right
+ * for a template getting its first copy and wrong for one whose shipped copy a
+ * later prompt had to change — P61 turned `new.rps_challenge` into the
+ * invitation itself, so a database migrated at P60 would keep a challenge that
+ * shows no time, no venue and no product pictures. This updates a row while it
+ * is still **provably the seeder's own**: `version = 0` and no `updated_by`. The
+ * first administrator save bumps the version and sets `updated_by`, so an edited
+ * row is never overwritten, whatever it says.
+ *
+ * `keys` is required: unlike filling a placeholder, replacing copy is a
+ * decision a migration names template by template.
+ */
+export async function refreshSeededTemplateCopy(
+  executor: ParameterisedQuery,
+  keys: readonly string[],
+): Promise<void> {
+  const rows = templateDefaultRows().filter((row) => row.enabled && keys.includes(row.key));
+  if (rows.length === 0) return;
+
+  await executor.query(
+    `UPDATE notification_templates AS t
+        SET subject = s.subject, body = s.body, deep_link_tpl = s.deep_link_tpl,
+            enabled = true, updated_at = now()
+       FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
+              AS s(key, channel, locale, subject, body, deep_link_tpl)
+      WHERE t.key = s.key AND t.channel = s.channel AND t.locale = s.locale
+        AND t.version = 0 AND t.updated_by IS NULL`,
+    [
+      rows.map((row) => row.key),
+      rows.map((row) => row.channel),
+      rows.map((row) => row.locale),
+      rows.map((row) => row.subject),
+      rows.map((row) => row.body),
+      rows.map((row) => row.deepLinkTpl),
+    ],
+  );
+}
