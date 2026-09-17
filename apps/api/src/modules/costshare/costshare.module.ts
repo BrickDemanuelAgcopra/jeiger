@@ -41,7 +41,7 @@
  */
 
 import { BullModule } from '@nestjs/bullmq';
-import { Module, type DynamicModule } from '@nestjs/common';
+import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdminCostShareSchemesController } from './admin-cost-share-schemes.controller.js';
@@ -67,6 +67,8 @@ import { MyInvitationController } from './invitations/my-invitation.controller.j
 import { ProposalNotifier } from './invitations/proposal-notifier.service.js';
 import { CostShareCancelListener } from './negotiation/cost-share-cancel.listener.js';
 import { InviteExpiryProcessor } from './negotiation/invite-expiry.processor.js';
+import { RPS_BINDING } from './binding/rps-binding.port.js';
+import { RpsBindingProvider } from './binding/rps-binding.provider.js';
 import { COSTSHARE_QUEUE, NegotiationService } from './negotiation/negotiation.service.js';
 import { ProposalDecisionService } from './negotiation/proposal-decision.service.js';
 import { ProposalsController } from './proposals.controller.js';
@@ -78,6 +80,17 @@ export interface CostShareModuleOptions {
   readonly processors: boolean;
 }
 
+/*
+ * `@Global()` since P58, for one export — the arrangement `EventModule` adopted
+ * at P44 and for the same reason stated there.
+ *
+ * `RPS_BINDING` is a narrow write port: `modules/game` decides who lost and
+ * asks this module what that costs (`RPS-5`). Making it global lets the game
+ * module inject a token and import nothing, where importing
+ * `CostShareModule.forRoot(...)` would instantiate this module a second time —
+ * a second `InviteExpiryProcessor` in the worker, and two of everything else.
+ */
+@Global()
 @Module({})
 export class CostShareModule {
   static forRoot(options: CostShareModuleOptions): DynamicModule {
@@ -117,8 +130,13 @@ export class CostShareModule {
         ProposalDecisionService,
         EventResponsesService,
         CostShareDataRightsContributor,
+        // P58 · `RPS-5`: the game decides who lost, this module decides what
+        // that costs. The port is declared here because the shares are here.
+        RpsBindingProvider,
+        { provide: RPS_BINDING, useExisting: RpsBindingProvider },
         ...(options.processors ? [InviteExpiryProcessor] : []),
       ],
+      exports: [RPS_BINDING],
     };
   }
 }

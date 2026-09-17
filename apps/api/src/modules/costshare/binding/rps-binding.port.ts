@@ -1,0 +1,85 @@
+/**
+ * `RPS_BINDING` — what a decided game asks the cost share to record
+ * (`RPS-5`, PDD §9.1's "Result → cost-share binding"; P58, ADR-066).
+ *
+ * The `EVENT_NEGOTIATION` split, one module further along: **the game decides
+ * who lost, cost share decides what that costs.** `modules/game` knows nothing
+ * about apportionment, schemes or the event state machine; it knows a winner
+ * and a loser, and it says so through these two methods.
+ *
+ * The port is declared and implemented **here**, in the module that owns the
+ * columns, for the reason P45 established: a module that must decide what goes
+ * into another module's columns gets a write port *from the owner*, and the
+ * owner keeps the rule. If `modules/game` wrote `event_participants.share_pct`
+ * itself there would be two apportionment engines, and the second one would be
+ * the one charging a card.
+ *
+ * ## Why two methods and not one with a flag
+ *
+ * They are different events with different causes. `bindResult` is a match
+ * somebody won (`RPS-5`: winner 0%, loser 100%). `fallBackToFiftyFifty` is PDD
+ * §9.2's availability rule — nobody won, the game server was unreachable for
+ * `rps.outage_grace_minutes`, and the event confirms anyway on a different
+ * scheme so that "event confirmation never blocks on the game". A single method
+ * taking `winner: string | null` would make those one thing with a null in it,
+ * and the notification, the audit line and the scheme all differ.
+ *
+ * ## Both are idempotent
+ *
+ * A delayed job may be redelivered and the outage sweep may reach a game the
+ * deadline job just decided. Each implementation re-reads the event under its
+ * own lock and returns the state it finds if the binding has already happened,
+ * rather than refusing — the caller's job is done either way.
+ */
+
+import type { EntityManager } from 'typeorm';
+import type { EventState, RpsFallbackReason } from '@jeiger/contracts';
+
+export interface RpsBindingResult {
+  /** The event's state after the binding. `Confirmed` on the happy path. */
+  readonly state: EventState;
+  /** False when the binding had already been applied — a redelivered job. */
+  readonly applied: boolean;
+}
+
+export interface RpsBindingPort {
+  /**
+   * `RPS-5` — winner 0%, loser 100%, then `rps_resolved` → `Confirmed`.
+   *
+   * Runs inside the caller's transaction, which already holds the game row's
+   * lock, so the cost share and the game reach their new states together or
+   * not at all.
+   */
+  bindResult(
+    input: {
+      readonly eventId: string;
+      readonly winnerUserId: string;
+      readonly loserUserId: string;
+    },
+    manager: EntityManager,
+  ): Promise<RpsBindingResult>;
+
+  /**
+   * PDD §9.2 — the game server was unavailable, so the cost falls to
+   * `FIFTY_FIFTY` and the event confirms on that.
+   *
+   * The scheme change is the point: a 50-50 split is a decision anybody can
+   * check, where leaving the shares null would leave an event nobody can
+   * settle.
+   */
+  fallBackToFiftyFifty(
+    input: { readonly eventId: string; readonly reason: RpsFallbackReason },
+    manager: EntityManager,
+  ): Promise<RpsBindingResult>;
+
+  /**
+   * Is this event's cost share actually waiting on a game?
+   *
+   * Asked before a game is created (P61) and before a fallback, so neither can
+   * rewrite the shares of an event whose organizer has since chosen a different
+   * scheme. Cost share answers it because `cost_share_schemes` is its table.
+   */
+  awaitsGame(eventId: string, manager?: EntityManager): Promise<boolean>;
+}
+
+export const RPS_BINDING = Symbol.for('jeiger:costshare:rps-binding');
