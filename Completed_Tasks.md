@@ -5969,8 +5969,9 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
 
   ```
   pnpm --filter api test          326 files, 6226 passed | 1 skipped
-  vitest --project integration    7 passed in rps.integration.test.ts — forged reveal,
-    test/integration/rps...       timer job with no room, superseded job, fallback at
+  pnpm --filter api               39 files, 741 passed | 6 skipped — the whole suite,
+    test:integration              of which 7 are rps.integration.test.ts: forged reveal,
+                                  timer job with no room, superseded job, fallback at
                                   deadline, outage sweep, log read-back, log upsert
   npx turbo run lint typecheck    23 tasks, 0 warnings and 0 errors
   pnpm format:check               all matched files use Prettier code style
