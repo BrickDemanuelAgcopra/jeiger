@@ -3021,6 +3021,16 @@ const securityKeys = [
     description: 'Lifetime of an access token.',
   }),
   define({
+    key: 'security.room_token_ttl_minutes',
+    schema: z.int().positive().max(60),
+    default: 5,
+    scope: 'global',
+    source:
+      'PDD §9.2 ("clients join with a short-lived JWT"); P58 · TASK-058, ADR-066 — the PDD calls it short-lived and names no number',
+    description:
+      'Lifetime of the Colyseus room JWT — long enough to get from a push notification into a room, and no longer.',
+  }),
+  define({
     key: 'security.refresh_token_ttl_days',
     schema: z.int().positive().max(365),
     default: 30,
