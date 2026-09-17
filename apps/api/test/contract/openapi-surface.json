@@ -1881,6 +1881,93 @@
       }
     }
   },
+  "/api/v1/admin/games/cheat-reports": {
+    "get": {
+      "operationId": "AdminGamesController_cheatReports_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:kind?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:userId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/games/leaderboards": {
+    "get": {
+      "operationId": "AdminGamesController_leaderboards_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:period?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/games/leaderboards/rebuild": {
+    "post": {
+      "operationId": "AdminGamesController_rebuild_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RebuildAcceptedResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/games/results": {
+    "get": {
+      "operationId": "AdminGamesController_results_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:filter?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:userId?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/games/rooms": {
+    "get": {
+      "operationId": "AdminGamesController_rooms_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/geo-rules": {
     "get": {
       "operationId": "AdminGeoRulesController_list_v1",
@@ -6728,6 +6815,54 @@
         "200": "application/json:RoomTokenResponse",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/games/history": {
+    "get": {
+      "operationId": "GamesController_history_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RpsHistoryPageResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/games/leaderboard": {
+    "get": {
+      "operationId": "GamesController_leaderboard_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:period?:string",
+        "query:region?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RpsLeaderboardResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/games/me/stats": {
+    "get": {
+      "operationId": "GamesController_stats_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RpsPlayerStatsResponse",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

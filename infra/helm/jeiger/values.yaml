@@ -552,6 +552,8 @@ deployables:
       - erasure
       - event-content-retention
       - event-series
+      # P64 · `RPS-7`: the nightly standings job and the admin rebuild.
+      - game-standings
       - geo-import
       - group-insights
       - invoice
