@@ -82,7 +82,7 @@ const PAGES = [
   ['/account/restore/example-token-value-0123456789', 'restore account'],
   ['/account/email/example-token-value-0123456789', 'confirm email change'],
   ['/i/11111111-2222-4333-8444-555555555555', 'invitation link without a token'],
-  ['/play/11111111-2222-4333-8444-555555555555', 'play placeholder'],
+  ['/play/11111111-2222-4333-8444-555555555555', 'play link, signed out'],
 ] as const;
 
 /** WCAG 2.1 A and AA. Not `best-practice` — see the header. */

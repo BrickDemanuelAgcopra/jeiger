@@ -31,6 +31,33 @@ export const API_REQUIRED =
   `  pnpm --filter api start\n` +
   `Expected the API's readiness probe at ${READY_PROBE}.`;
 
+/**
+ * The game server's liveness probe (P62). `NEXT_PUBLIC_COLYSEUS_URL` is the
+ * socket endpoint; Colyseus answers HTTP on the same port.
+ */
+const GAME_PROBE = `${(process.env['NEXT_PUBLIC_COLYSEUS_URL'] ?? 'ws://localhost:2567')
+  .replace(/^wss:/u, 'https:')
+  .replace(/^ws:/u, 'http:')}/health/live`;
+
+export const GAME_SERVER_REQUIRED =
+  `This spec joins a real Colyseus room. Start the game server with:
+` +
+  `  cp apps/game/.env.example apps/game/.env
+` +
+  `  pnpm --filter @jeiger/game build && pnpm --filter @jeiger/game start
+` +
+  `Expected its liveness probe at ${GAME_PROBE}.`;
+
+/** True when the game server answers its liveness probe. */
+export async function gameServerIsUp(): Promise<boolean> {
+  try {
+    const response = await fetch(GAME_PROBE, { signal: AbortSignal.timeout(3_000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** True when the API answers its readiness probe. */
 export async function apiIsUp(): Promise<boolean> {
   try {

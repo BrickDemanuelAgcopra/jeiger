@@ -492,6 +492,35 @@ async function removeConfig(key: string): Promise<void> {
   await redisDel([`config:v1:global:${key}`]);
 }
 
+/**
+ * The game an accepted challenge became (P62).
+ *
+ * `RpsChallengeListener` creates it from a domain event after the answer
+ * commits (PRD §12 q349), so the row appears a moment after the accept — or,
+ * when the first delivery is reclaimed, after the bus's pending-claim interval
+ * (about thirty seconds locally). This polls rather than assuming it is there,
+ * with a budget that covers one reclaim.
+ */
+export async function gameIdByEvent(eventId: string, timeoutMs = 90_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const client = await connect();
+    try {
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM rps_games WHERE event_id = $1`,
+        [eventId],
+      );
+      const [row] = rows;
+      if (row !== undefined) return row.id;
+    } finally {
+      await client.end();
+    }
+    if (Date.now() > deadline) throw new Error(`no game was created for event ${eventId}`);
+    // oxlint-disable-next-line no-await-in-loop -- polling is the point
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
 /** The id of the participant named `name` on this event (P61). */
 export async function participantIdByName(eventId: string, name: string): Promise<string> {
   const client = await connect();
@@ -536,6 +565,8 @@ export async function cleanUpEvents(prefix: string): Promise<void> {
         'DELETE FROM event_comment_reports WHERE event_id = ANY($1::uuid[])',
         'DELETE FROM event_comments WHERE event_id = ANY($1::uuid[])',
         'DELETE FROM calendar_sync_items WHERE event_id = ANY($1::uuid[])',
+        // P62: a played game; its cycles cascade, its Cassandra log stays.
+        'DELETE FROM rps_games WHERE event_id = ANY($1::uuid[])',
       ]) {
         await client.query(statement, [ids]);
       }

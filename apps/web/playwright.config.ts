@@ -105,6 +105,9 @@ export default defineConfig({
       // as `Origin`. Inlined at build time, which is why it is set on the
       // command that builds rather than only on the one that serves.
       NEXT_PUBLIC_SITE_URL: BASE_URL,
+      // P62: where the Play page's socket goes. Inlined at build time too, and
+      // folded into the CSP's `connect-src`, so it must be set on the build.
+      NEXT_PUBLIC_COLYSEUS_URL: process.env['NEXT_PUBLIC_COLYSEUS_URL'] ?? 'ws://localhost:2567',
     },
   },
 });

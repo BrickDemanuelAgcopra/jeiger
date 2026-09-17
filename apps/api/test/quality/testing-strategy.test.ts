@@ -263,8 +263,8 @@ const SCENARIOS: readonly Scenario[] = [
     group: 'E2E',
     phrase: 'Playwright (web) and Detox (mobile) for product → Date Event → RPS → confirmed',
     covered: {
-      owner: 'TASK-062',
-      why: 'in a browser the journey reaches **Sent** with the RPS Challenge selected (`apps/web/e2e/events.spec.ts`); since P61 the whole of PRD §7.1 steps 1–6 runs against the real stores with the room mocked (`apps/api/test/integration/rps-challenge.integration.test.ts`), but no browser or phone yet plays the match to Confirmed.',
+      owner: 'TASK-063',
+      why: 'the web half is done: two Playwright browsers send the challenge, accept it, join the room and play a best-of-three to the result sheet that names who pays (`apps/web/e2e/play.spec.ts`, Chromium and WebKit, P62); the phone half — Detox, the Play deep link, the mobile arena — is TASK-063.',
     },
   },
 
@@ -272,10 +272,16 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'Key user flows',
     phrase: 'Product → Date Event → RPS → Confirmed',
-    covered: {
-      owner: 'TASK-062',
-      why: 'same as the §18 E2E line above: steps 1–6 are proven at the API (P61), the browser and phone halves are not.',
-    },
+    covered: [
+      {
+        file: 'apps/web/e2e/play.spec.ts',
+        title: 'two browsers play a best-of-three to a result; reduced motion draws the 2D arena',
+      },
+      {
+        file: 'apps/api/test/integration/rps-challenge.integration.test.ts',
+        title: 'PRD §7.1 steps 1–6',
+      },
+    ],
   },
   {
     group: 'Key user flows',

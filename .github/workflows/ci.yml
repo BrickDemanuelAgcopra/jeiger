@@ -295,6 +295,24 @@ jobs:
           tail -50 api-core.log
           exit 1
 
+      - name: Start colyseus
+        # P62: the Play spec joins a real room from two browsers. The game
+        # server reads the API's public key and talks to api-core over the
+        # internal routes; its env example carries every local value it needs.
+        run: |
+          cp apps/game/.env.example apps/game/.env
+          (cd apps/game && node --env-file=.env dist/main.js > ../../colyseus.log 2>&1 &)
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:2567/health/live > /dev/null; then
+              echo "colyseus is live"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::colyseus did not answer /health/live within 60s"
+          tail -50 colyseus.log
+          exit 1
+
       - name: Install browsers
         # Chromium and WebKit: WebKit covers the one class of failure Chromium
         # cannot, which is Safari's cookie handling — and this app's whole
@@ -317,6 +335,7 @@ jobs:
           name: playwright-report
           path: |
             api-core.log
+            colyseus.log
             apps/*/playwright-report/
             apps/*/test-results/
           retention-days: 14
