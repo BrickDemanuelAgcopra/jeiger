@@ -1,31 +1,25 @@
 /**
  * Every instrument `apps/game` emits — PDD §17's Game row (P59).
  *
- * One file, so the Grafana Game dashboard P60 fills in has one place to read
- * names from, and a test that fails when a panel names something the code does
- * not emit (the arrangement `apps/api/src/telemetry/metrics.constants.ts` has).
+ * The declarations (name, kind, unit, attributes) live in
+ * `@jeiger/contracts` (`game-telemetry.ts`) since P60, because `apps/api`'s
+ * dashboard test must derive the same Prometheus names and cannot import this
+ * app's source. This file keeps the short names the instruments are created
+ * from.
  *
  * Prometheus sees these through the collector as `jeiger_game_rooms_active`,
  * `jeiger_game_reconnects_total` and so on.
  */
 
-export const GAME_METER = 'jeiger-game';
+import { GAME_SERVER_METER, GAME_SERVER_METRICS } from '@jeiger/contracts';
+
+export const GAME_METER = GAME_SERVER_METER;
 
 export const GAME_METRICS = {
-  /** Rooms open in this process. An up-down counter, summed across pods. */
-  roomsActive: 'jeiger.game.rooms.active',
-  /** Seats that dropped and either came back (`resumed`) or did not (`expired`). */
-  reconnects: 'jeiger.game.reconnects',
-  /** Cycles the room saw decided by a missing pick — `forfeit` or `match_forfeit`. */
-  forfeits: 'jeiger.game.forfeits',
-  /**
-   * Milliseconds, two stages: `deadline` — a window's `closes_at` to the
-   * resolution the forfeit job wrote; `observe` — that resolution to the room
-   * showing it. The first is the authoritative timer's lag, the second the
-   * room's.
-   */
-  resolutionLatency: 'jeiger.game.resolution.latency',
-  /** Internal API calls that failed, by operation. */
-  apiErrors: 'jeiger.game.api.errors',
-  heartbeatFailures: 'jeiger.game.heartbeat.failures',
+  roomsActive: GAME_SERVER_METRICS.roomsActive.name,
+  reconnects: GAME_SERVER_METRICS.reconnects.name,
+  forfeits: GAME_SERVER_METRICS.forfeits.name,
+  resolutionLatency: GAME_SERVER_METRICS.resolutionLatency.name,
+  apiErrors: GAME_SERVER_METRICS.apiErrors.name,
+  heartbeatFailures: GAME_SERVER_METRICS.heartbeatFailures.name,
 } as const;

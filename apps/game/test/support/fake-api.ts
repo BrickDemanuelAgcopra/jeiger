@@ -130,8 +130,15 @@ export class FakeGameApi {
     await new Promise<void>((resolve) => this.server?.close(() => resolve()));
   }
 
-  /** A game as `GameService.create` leaves it — `Created`, no cycle. */
-  createGame(options: { bestOf?: number; cycleMinutes?: number } = {}): {
+  /**
+   * A game as `GameService.create` leaves it.
+   *
+   * Since P60 that is `InProgress` with cycle 1 open — accepting opens the first
+   * window (PRD §12 q341) — so the room joins a game it never has to start.
+   * `openedAtAccept: false` is P58's shape, `Created` with no cycle, which the
+   * room's `start` still has to handle for a game created before P60.
+   */
+  createGame(options: { bestOf?: number; cycleMinutes?: number; openedAtAccept?: boolean } = {}): {
     gameId: string;
     challenger: string;
     challengee: string;
@@ -150,6 +157,10 @@ export class FakeGameApi {
       decidedAt: null,
     };
     this.games.set(game.id, game);
+    if (options.openedAtAccept !== false) {
+      game.state = 'InProgress';
+      this.openNextCycle(game);
+    }
     return { gameId: game.id, ...game.players };
   }
 

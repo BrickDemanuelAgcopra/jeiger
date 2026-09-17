@@ -112,15 +112,25 @@ async function seat(
   return player;
 }
 
-async function twoPlayers(options: { bestOf?: number } = {}) {
+async function twoPlayers(options: { bestOf?: number; openedAtAccept?: boolean } = {}) {
   const game = api.createGame(options);
   const challenger = await seat(game.gameId, game.challenger);
   const challengee = await seat(game.gameId, game.challengee);
-  // Both seats present → the room asks the API to open the first window.
+  // Since P60 the window opened when the challenge was accepted; a game created
+  // before P60 is opened by the room once both seats are present.
   await eventually(
     () => challenger.state['cycleNo'],
     (cycleNo) => cycleNo === 1,
     { what: 'the first window to open' },
+  );
+  // Waiting for cycle 1 used to imply both seats had been seen, because only
+  // two seats opened it; now it is open from the start, so wait for them too.
+  await eventually(
+    () =>
+      (challenger.state['challenger'] as { connected?: boolean } | undefined)?.connected === true &&
+      (challenger.state['challengee'] as { connected?: boolean } | undefined)?.connected === true,
+    (both) => both,
+    { what: 'both seats to show as connected' },
   );
   return { game, challenger, challengee };
 }
@@ -221,6 +231,21 @@ describe('RpsRoom (P59)', () => {
     // on the player's route, never through an internal one.
     expect(api.counters.commit).toBeGreaterThanOrEqual(6);
     expect(recorded.counts['latency:observe']).toBeGreaterThanOrEqual(3);
+  });
+
+  it('joins a game whose first window opened at accept, and never asks to start it (P60)', async () => {
+    const before = api.counters.start;
+    const { challenger } = await twoPlayers();
+    expect(challenger.state['gameState']).toBe('InProgress');
+    expect(challenger.state['cycleNo']).toBe(1);
+    expect(api.counters.start).toBe(before);
+  });
+
+  it('still opens the first window of a game created before P60', async () => {
+    const before = api.counters.start;
+    const { challenger } = await twoPlayers({ openedAtAccept: false });
+    expect(challenger.state['cycleNo']).toBe(1);
+    expect(api.counters.start).toBeGreaterThan(before);
   });
 
   it('rejects a forged reveal and still accepts the honest one', async () => {

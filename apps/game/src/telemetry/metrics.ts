@@ -9,6 +9,7 @@
  * down. Per-game detail belongs in logs and traces.
  */
 
+import { GAME_SERVER_METRICS } from '@jeiger/contracts';
 import { metrics, type Meter } from '@opentelemetry/api';
 
 import { GAME_METER, GAME_METRICS } from './metrics.constants.js';
@@ -39,7 +40,7 @@ export function createGameMetrics(meter: Meter = metrics.getMeter(GAME_METER)): 
   });
   const latency = meter.createHistogram(GAME_METRICS.resolutionLatency, {
     description: 'Cycle resolution latency.',
-    unit: 'ms',
+    unit: GAME_SERVER_METRICS.resolutionLatency.unit,
   });
   const apiErrors = meter.createCounter(GAME_METRICS.apiErrors, {
     description: 'Internal API calls from the game server that failed.',
