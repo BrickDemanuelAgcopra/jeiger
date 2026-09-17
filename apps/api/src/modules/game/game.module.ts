@@ -17,10 +17,12 @@
  *
  * ## What it exports, and what it does not
  *
- * `GameService` — so P61 can turn an accepted challenge into a game, and P64
- * can read history. Nothing else leaves: the store, the log and the room-token
- * plumbing are this module's, and another module reaching them would be reading
- * this module's tables (CLAUDE.md).
+ * `GameService` — so P64 can read history. P61 turns an accepted challenge into
+ * a game from inside this module (`RpsChallengeListener`), because cost share,
+ * which owns the answer, is a dependency of this module and cannot call it.
+ * Nothing else leaves: the store, the log and the room-token plumbing are this
+ * module's, and another module reaching them would be reading this module's
+ * tables (CLAUDE.md).
  *
  * ## What it depends on
  *
@@ -34,6 +36,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { RpsChallengeListener } from './challenge/rps-challenge.listener.js';
 import { RpsCycleRow, RpsGameRow } from './entities/rps-game.entity.js';
 import { GameEvents } from './game.events.js';
 import { GameMetrics } from './game-metrics.js';
@@ -71,6 +74,8 @@ export class GameModule {
         RpsReminders,
         GameHeartbeatService,
         GameService,
+        // P61: an accepted challenge becomes a game (`event.participant.responded`).
+        RpsChallengeListener,
         ...(options.processors ? [GameForfeitProcessor, OutageSweepScheduler] : []),
       ],
       exports: [GameService],

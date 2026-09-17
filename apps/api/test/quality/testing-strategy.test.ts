@@ -264,7 +264,7 @@ const SCENARIOS: readonly Scenario[] = [
     phrase: 'Playwright (web) and Detox (mobile) for product → Date Event → RPS → confirmed',
     covered: {
       owner: 'TASK-062',
-      why: 'the journey exists as far as a Date Event reaching **Sent** with the RPS Challenge scheme selected (`apps/web/e2e/events.spec.ts`), and stops where the game would begin: there is no room, no pick and therefore no result to confirm on.',
+      why: 'in a browser the journey reaches **Sent** with the RPS Challenge selected (`apps/web/e2e/events.spec.ts`); since P61 the whole of PRD §7.1 steps 1–6 runs against the real stores with the room mocked (`apps/api/test/integration/rps-challenge.integration.test.ts`), but no browser or phone yet plays the match to Confirmed.',
     },
   },
 
@@ -274,7 +274,7 @@ const SCENARIOS: readonly Scenario[] = [
     phrase: 'Product → Date Event → RPS → Confirmed',
     covered: {
       owner: 'TASK-062',
-      why: 'same half-journey as the §18 E2E line above, and the same missing half.',
+      why: 'same as the §18 E2E line above: steps 1–6 are proven at the API (P61), the browser and phone halves are not.',
     },
   },
   {
