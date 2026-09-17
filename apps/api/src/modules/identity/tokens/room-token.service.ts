@@ -23,6 +23,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { importPKCS8, importSPKI, jwtVerify, SignJWT, type CryptoKey } from 'jose';
+import { RPS_ROOM_TOKEN_AUDIENCE, RPS_ROOM_TOKEN_TYPE } from '@jeiger/contracts';
 
 import { EnvService } from '../../../env/env.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -30,11 +31,13 @@ import { KeyMaterial } from '../crypto/key-material.js';
 import { JWT_ALGORITHM } from '../identity.constants.js';
 import type { MintedRoomToken, RoomTokenClaims, RoomTokenPort } from './room-token.port.js';
 
-/** The audience a room token is for, and the only one that accepts it. */
-export const ROOM_TOKEN_AUDIENCE = 'rps-room';
-
-/** `typ`, so a token signed by our key for another purpose is refused. */
-const ROOM_TOKEN_TYPE = 'rps-room+jwt';
+/**
+ * The audience a room token is for, and the only one that accepts it — and its
+ * `typ`, so a token signed by our key for another purpose is refused. Both live
+ * in contracts since P59, because `apps/game` verifies with the same two names.
+ */
+export const ROOM_TOKEN_AUDIENCE = RPS_ROOM_TOKEN_AUDIENCE;
+const ROOM_TOKEN_TYPE = RPS_ROOM_TOKEN_TYPE;
 
 export class RoomTokenInvalidError extends Error {
   constructor(detail: string) {

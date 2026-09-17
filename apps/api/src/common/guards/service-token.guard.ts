@@ -42,6 +42,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { GAME_SERVICE_TOKEN_HEADER } from '@jeiger/contracts';
 
 import { EnvService } from '../../env/env.service.js';
 
@@ -53,8 +54,11 @@ export type ServiceCaller = 'game';
 export const ServiceToken = (caller: ServiceCaller = 'game'): CustomDecorator<string> =>
   SetMetadata(SERVICE_TOKEN_KEY, caller);
 
-/** The header the caller presents. Not `Authorization`: this is not a user. */
-export const SERVICE_TOKEN_HEADER = 'x-jeiger-service-token';
+/**
+ * The header the caller presents. Not `Authorization`: this is not a user.
+ * Spelled once, in contracts, because `apps/game` sends it (P59).
+ */
+export const SERVICE_TOKEN_HEADER = GAME_SERVICE_TOKEN_HEADER;
 
 @Injectable()
 export class ServiceTokenGuard implements CanActivate {
