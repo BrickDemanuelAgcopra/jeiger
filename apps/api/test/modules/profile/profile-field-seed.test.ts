@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { PROFILE_FIELDS } from '@jeiger/contracts';
+import { PREMIUM_FILTER_FIELD_KEYS, PROFILE_FIELDS } from '@jeiger/contracts';
 
 import {
   PROFILE_FIELD_SEED_COUNT,
@@ -135,7 +135,13 @@ describe('the profile field seed', () => {
 
     expect(seeded.column(REQUIRED).filter(Boolean)).toEqual([true]);
     expect(seeded.valueFor('birthdate', REQUIRED)).toBe(true);
-    expect(seeded.column(PREMIUM).filter(Boolean)).toEqual([]);
+    // P65: the nine fields feature map §15 prices are the one premium set a
+    // document states (`PREMIUM_FILTER_FIELD_KEYS`); everything else ships off.
+    expect(seeded.column(PREMIUM).filter(Boolean)).toHaveLength(PREMIUM_FILTER_FIELD_KEYS.length);
+    for (const key of PREMIUM_FILTER_FIELD_KEYS) {
+      expect(seeded.valueFor(key, PREMIUM), key).toBe(true);
+    }
+    expect(seeded.valueFor('ethnicity', PREMIUM)).toBe(false);
   });
 });
 

@@ -81,6 +81,8 @@ import { PEOPLE_DISCOVERY } from './discovery/people-discovery.port.js';
 import { PROFILE_NAMES } from './directory/profile-names.port.js';
 import { PROFILE_ATTRIBUTES } from './directory/profile-attributes.port.js';
 import { ProfileAttributesService } from './directory/profile-attributes.service.js';
+import { DATING_PROFILES } from './directory/dating-profiles.port.js';
+import { DatingProfilesService } from './directory/dating-profiles.service.js';
 import { ProfileNamesService } from './directory/profile-names.service.js';
 import { PeopleDiscoveryService } from './discovery/people-discovery.service.js';
 import { ViewerRelationRegistry } from './privacy/viewer-relation.registry.js';
@@ -162,6 +164,15 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     ProfileAttributesService,
     { provide: PROFILE_ATTRIBUTES, useExisting: ProfileAttributesService },
     /*
+     * P65 · `DATE-2`. What the dating engine may know about a person: Date
+     * Mode, home location, public answers to filterable fields (plus the two
+     * filter inputs), verification. `dating-profiles.port.ts` says why the
+     * candidate document is built there from facts answered here, and why a
+     * non-public answer never reaches it.
+     */
+    DatingProfilesService,
+    { provide: DATING_PROFILES, useExisting: DatingProfilesService },
+    /*
      * P64 · `RPS-7`. Who may be listed on a leaderboard and which country's
      * board they belong to — the opt-out is this module's column, Incognito is
      * P71's contributor into the registry, and the country is `home_location_id`
@@ -192,6 +203,7 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     PROFILE_NAMES,
     EARNED_BADGES,
     PROFILE_ATTRIBUTES,
+    DATING_PROFILES,
     LEADERBOARD_PROFILES,
     LeaderboardVisibilityRegistry,
   ],

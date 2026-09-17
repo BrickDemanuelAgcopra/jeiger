@@ -132,3 +132,13 @@ What may be said about a set of accounts in aggregate: age in years, gender and 
 answers whose visibility is `public` only** (filtered in SQL), plus one account's own interests.
 `modules/rsvp`'s attendee insights read it and apply `rsvp.insights_min_cohort`; this port does no
 aggregation of its own. P48 also registers `rsvp_count` into `ProfileStatRegistry` (ADR-056).
+
+## `DATING_PROFILES` (P65)
+
+What the dating engine's candidate document is built from: Date Mode, display name, home location
+(centroid and ISO country), the last write, verification (`photo_verified` / `id_verified`), and
+answers to **filterable, active** fields — **public ones only**, plus the two filter inputs
+`PEOPLE_FILTER_INPUT_FIELD_KEYS` names (birthdate, `who_i_want_to_date`) whatever their
+visibility, because they are compared and never shown. `viewerFactsOf` is the other direction: the
+viewer's own five facts whatever their visibility. Unlike `PROFILE_ATTRIBUTES` it **throws** on a
+failed read, so an indexer redelivers rather than indexing a hollow document (ADR-073 §2).
