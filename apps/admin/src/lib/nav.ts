@@ -53,10 +53,10 @@ export type NavTask = `TASK-${string}`;
  * P31 could get away with one value; the moment a second task built anything,
  * `built = task === THIS_TASK` would have unbuilt the first task's console.
  */
-export const BUILT_TASKS: readonly NavTask[] = ['TASK-031', 'TASK-032', 'TASK-055'];
+export const BUILT_TASKS: readonly NavTask[] = ['TASK-031', 'TASK-032', 'TASK-055', 'TASK-064'];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-055' satisfies NavTask;
+export const THIS_TASK = 'TASK-064' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -236,7 +236,9 @@ const SECTIONS: readonly SectionSource[] = [
   {
     label: 'Games',
     task: 'TASK-064',
-    permission: 'permission.analytics.view',
+    // P64: the key `/admin/games/*` asks. Non-mutating, so the Read-only
+    // Auditor and Analytics hold it by derivation (PRD §12 q220's rule).
+    permission: 'permission.games.read',
     children: ['RPS Rooms', 'Rules', 'Results & Forfeits', 'Leaderboards', 'Cheat Reports'],
   },
   {

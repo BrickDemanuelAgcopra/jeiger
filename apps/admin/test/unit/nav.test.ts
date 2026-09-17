@@ -114,7 +114,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the twelve sections TASK-032 and TASK-055 add, and P31’s three, and nothing else', () => {
+  it('builds the thirteen sections TASK-032, TASK-055 and TASK-064 add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -131,6 +131,8 @@ describe('the §40 catalogue', () => {
         // P55 · §40's three community sections.
         'Groups',
         'Events',
+        // P64 · §40's Games section.
+        'Games',
         'RSVPs & Attendance',
         'Content',
         'Subscriptions',

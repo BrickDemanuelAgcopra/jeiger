@@ -133,6 +133,17 @@ const PAGES = [
   ['/events/online-hybrid-recurring', 'online, hybrid and recurring events'],
   ['/events/cost-share-proposals', 'cost-share proposals and the scheme editor'],
   ['/events/venue-bookings', 'venue bookings'],
+  /*
+   * P64's Games section: a heartbeat sentence, four tables and the one
+   * `rps.` settings editor. Every screen renders with no seeded game — an
+   * empty table is a sentence, never a dash.
+   */
+  ['/games', 'games'],
+  ['/games/rps-rooms', 'RPS rooms'],
+  ['/games/rules', 'the RPS rules'],
+  ['/games/results-forfeits', 'results and forfeits'],
+  ['/games/leaderboards', 'leaderboards'],
+  ['/games/cheat-reports', 'cheat reports'],
   ['/events/paid', 'a planned Events child'],
   ['/rsvps-attendance', 'RSVPs and attendance'],
   ['/rsvps-attendance/rsvps', 'RSVPs'],
