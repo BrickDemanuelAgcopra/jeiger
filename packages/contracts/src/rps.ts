@@ -378,3 +378,75 @@ export function cycleResultFor(
     reason: cycle.resolution.reason,
   };
 }
+
+/*
+ * ---------------------------------------------------------------- reminders
+ */
+
+/**
+ * The upper bound on one `rps.reminders` offset, in minutes — a day.
+ *
+ * Not a product rule (the offsets themselves are config), but a sanity bound:
+ * an offset larger than any window can never fire, and `rpsReminderSchedule`
+ * drops it anyway. The bound only keeps a job's delay arithmetic honest.
+ */
+export const RPS_REMINDER_MAX_OFFSET_MINUTES = 24 * 60;
+
+/** One countdown reminder: how long before the close, and the instant it fires. */
+export interface RpsReminderSlot {
+  readonly offsetMinutes: number;
+  readonly fireAt: Date;
+}
+
+/**
+ * When a cycle's countdown reminders go out (`RPS-4`; PDD §9.2, §21
+ * `rps.reminders = [10, 1]`).
+ *
+ * A pure function, because three things must agree about it: the service that
+ * schedules the jobs at cycle open, the commit that cancels them, and a test
+ * that sweeps windows and offsets. The rules:
+ *
+ * - an offset fires at `closesAt − offset`;
+ * - an offset whose instant is **not strictly after the window opened** is
+ *   dropped — a T-45 reminder in a 30-minute window would arrive at the same
+ *   moment as the "a window opened" message, saying less;
+ * - an offset whose instant is not strictly after `now` is dropped, so a
+ *   window opened late (a slow transaction, a replayed job) never produces a
+ *   reminder that is already overdue;
+ * - duplicates collapse, non-integers and non-positive values are ignored, and
+ *   the result is ordered earliest first.
+ */
+export function rpsReminderSchedule(input: {
+  readonly opensAt: Date;
+  readonly closesAt: Date;
+  readonly offsetsMinutes: readonly number[];
+  readonly now: Date;
+}): readonly RpsReminderSlot[] {
+  const opens = input.opensAt.getTime();
+  const closes = input.closesAt.getTime();
+  const now = input.now.getTime();
+
+  const offsets = [
+    ...new Set(
+      input.offsetsMinutes.filter(
+        (offset) =>
+          Number.isInteger(offset) && offset > 0 && offset <= RPS_REMINDER_MAX_OFFSET_MINUTES,
+      ),
+    ),
+  ];
+
+  return offsets
+    .map((offsetMinutes) => ({ offsetMinutes, fireAt: closes - offsetMinutes * 60_000 }))
+    .filter((slot) => slot.fireAt > opens && slot.fireAt > now)
+    .toSorted((a, b) => a.fireAt - b.fireAt)
+    .map((slot) => ({ offsetMinutes: slot.offsetMinutes, fireAt: new Date(slot.fireAt) }));
+}
+
+/**
+ * The path a **Play** button opens (PDD §12: `jeiger://play/{gameId}` and
+ * `https://jeiger.app/play/{gameId}`), as a notification `deep_link_tpl`.
+ *
+ * One constant, so the six RPS templates, the web route (P62) and the mobile
+ * router (P63) name the same place.
+ */
+export const RPS_PLAY_DEEP_LINK_TEMPLATE = '/play/{{gameId}}';

@@ -164,8 +164,15 @@ describe('placeholder and transactional flags', () => {
       'new.event_invitation',
       'new.event_counter_proposal',
       'new.event_decision',
-      // P58's outage fallback fires from `modules/game`; the other six RPS keys
-      // belong to P60 and P61 and stay placeholders until those fire them.
+      // P60's RPS family: the game module fires accepted, cycle opened,
+      // countdown and result; P58 the fallback. Challenge and declined carry
+      // copy and a declared payload for P61's accept/reject form (q344).
+      'new.rps_challenge',
+      'new.rps_accepted',
+      'new.rps_declined',
+      'new.rps_cycle_opened',
+      'new.rps_countdown',
+      'new.rps_result',
       'new.rps_fallback',
     ]);
   });

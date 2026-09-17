@@ -766,53 +766,96 @@ const newFamilyTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * The RPS family (P60 · `RPS-1`, `RPS-3`, `RPS-4`, `RPS-5`; PDD §9.1, §9.2, §12).
+   *
+   * Channels are `RPS-4`'s "via email/SMS/push" plus the inbox wherever the
+   * message is still worth reading an hour later. The countdown has no inbox
+   * row: a "one minute left" line found in an inbox afterwards is only noise.
+   *
+   * Every time is a **number of minutes**, never a clock time: the engine does
+   * not know the recipient's zone, and "closes in 30 minutes" is true
+   * everywhere. Every Play button is `RPS_PLAY_DEEP_LINK_TEMPLATE`, which the
+   * engine turns into `https://jeiger.app/play/{gameId}` and
+   * `jeiger://play/{gameId}`.
+   *
+   * `new.rps_challenge` and `new.rps_declined` are fired by P61, which owns the
+   * accept/reject form; their payloads are declared here so that prompt writes
+   * a trigger rather than a template (PRD §12 q344).
+   */
   define({
     key: 'new.rps_challenge',
     category: 'new',
     description: 'You were challenged to Rock-Paper-Scissors for a Date Event.',
-    source: 'PDD §12 (`rps.challenge`); feature map §32 (New); PRD RPS-1',
-    channels: ['push', 'inbox'],
-    ...pending,
+    source: 'PDD §9.1, §12 (`rps.challenge`); feature map §32 (New); PRD RPS-1',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'challengerName', 'inviteUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
+    /*
+     * PDD §9.1: "invitee Accept via form ─▶ game.created ─▶ notify both (Play
+     * deep link)". Sent to both players, because accepting opens the first pick
+     * window at once (PRD §12 q341) — this message is also cycle 1's
+     * `rps.cycle_opened` (q342).
+     */
     key: 'new.rps_accepted',
     category: 'new',
-    description: 'Your challenge was accepted.',
-    source: 'PDD §12 (`rps.accepted`); feature map §32 (New); PRD RPS-1',
-    channels: ['push', 'inbox'],
-    ...pending,
+    description:
+      'A challenge was accepted: the match has started and the first pick window is open.',
+    source: 'PDD §9.1, §12 (`rps.accepted`); feature map §32 (New); PRD RPS-2, RPS-4',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    variables: ['gameId', 'eventId', 'eventTitle', 'bestOf', 'minutesLeft'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'new.rps_declined',
     category: 'new',
-    description: 'Your challenge was declined.',
-    source: 'PDD §12 (`rps.declined`); feature map §32 (New); PRD RPS-1',
-    channels: ['push', 'inbox'],
-    ...pending,
+    description: 'Your challenge was declined, and the Date Event is cancelled.',
+    source: 'PDD §9.1, §12 (`rps.declined`); feature map §32 (New); PRD RPS-1',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle', 'challengeeName'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'new.rps_cycle_opened',
     category: 'new',
     description: 'A pick window opened; the Play button deep-links into the room.',
-    source: 'PDD §12 (`rps.cycle_opened`); feature map §32 (New); PRD RPS-3',
-    channels: ['push', 'inbox'],
-    ...pending,
+    source: 'PDD §9.2, §12 (`rps.cycle_opened`); feature map §32 (New); PRD RPS-3, RPS-4',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    variables: ['gameId', 'eventId', 'eventTitle', 'cycleNo', 'minutesLeft', 'scoreText'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'new.rps_countdown',
     category: 'new',
-    description: 'A pick window is about to close (`rps.reminders` offsets).',
-    source: 'PDD §12 (`rps.countdown`); feature map §32 (New); PRD RPS-4',
-    channels: ['push'],
-    ...pending,
+    description:
+      'A pick window is about to close and you have not picked (`rps.reminders` offsets).',
+    source:
+      'PDD §9.2, §12 (`rps.countdown`), §21 (`rps.reminders`); feature map §32 (New); PRD RPS-4',
+    channels: ['email', 'sms', 'push'],
+    variables: ['gameId', 'eventTitle', 'cycleNo', 'minutesLeft'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
+    /*
+     * One trigger per player, because the sentence differs: `outcomeText` is
+     * composed by the game module ("You won — …" / "You lost — …"), the
+     * `decision` arrangement `new.event_decision` uses (PRD §12 q245).
+     */
     key: 'new.rps_result',
     category: 'new',
     description: 'The match is decided and the loser pays.',
-    source: 'PDD §12 (`rps.result`); feature map §32 (New); PRD RPS-3',
+    source: 'PDD §9.1, §12 (`rps.result`); feature map §32 (New); PRD RPS-3, RPS-5',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: ['gameId', 'eventId', 'eventTitle', 'outcomeText'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     /*
