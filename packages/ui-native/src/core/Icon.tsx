@@ -39,6 +39,8 @@ import {
   Star,
   Sun,
   Users,
+  Volume2,
+  VolumeX,
   WifiOff,
   X,
   type LucideProps,
@@ -109,6 +111,8 @@ const ICONS = {
   star: Star,
   sun: Sun,
   users: Users,
+  'volume-2': Volume2,
+  'volume-x': VolumeX,
   'wifi-off': WifiOff,
   x: X,
 } as const;

@@ -26,16 +26,19 @@ function composer() {
 }
 
 describe('RpsPickPanel', () => {
-  it.each(THEMES)('renders the three tiles and the commit button under the %s theme', async (theme) => {
-    await renderThemed(
-      <RpsPickPanel state={cycleOpen} compose={composer()} onMessage={() => undefined} />,
-      { theme },
-    );
-    expect(screen.getByTestId('rps-tile-rock')).toBeOnTheScreen();
-    expect(screen.getByTestId('rps-tile-paper')).toBeOnTheScreen();
-    expect(screen.getByTestId('rps-tile-scissors')).toBeOnTheScreen();
-    expect(screen.getByTestId('rps-commit')).toBeOnTheScreen();
-  });
+  it.each(THEMES)(
+    'renders the three tiles and the commit button under the %s theme',
+    async (theme) => {
+      await renderThemed(
+        <RpsPickPanel state={cycleOpen} compose={composer()} onMessage={() => undefined} />,
+        { theme },
+      );
+      expect(screen.getByTestId('rps-tile-rock')).toBeOnTheScreen();
+      expect(screen.getByTestId('rps-tile-paper')).toBeOnTheScreen();
+      expect(screen.getByTestId('rps-tile-scissors')).toBeOnTheScreen();
+      expect(screen.getByTestId('rps-commit')).toBeOnTheScreen();
+    },
+  );
 
   it('scopes every id to the caller’s testID, so two panels on one screen stay distinct', async () => {
     await renderThemed(
