@@ -46,6 +46,7 @@ import { RSVP_COPY } from './rsvp-copy.js';
 import { SAVED_EVENT_COPY } from './saved-event-copy.js';
 import { COMMUNITY_COPY } from './community-copy.js';
 import { VENUE_COPY } from './venue-copy.js';
+import { RPS_COPY } from './rps-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -74,6 +75,8 @@ const SEEDED_COPY = {
   ...SAVED_EVENT_COPY,
   // P50 · the comment, like and discussion notices.
   ...COMMUNITY_COPY,
+  // P58 · the RPS outage fallback, the one RPS key this release fires.
+  ...RPS_COPY,
 };
 
 /**

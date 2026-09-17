@@ -55,6 +55,17 @@ const PDD_NEW_FAMILY = [
   'new.wishlist_item_gifted',
 ];
 
+/*
+ * The one key the `new` family has beyond PDD §12's list, and why (P58).
+ *
+ * PDD §9.2 says the outage fallback notifies, but §12's family predates that
+ * sentence and has no trigger for it. The alternative was to send
+ * `new.rps_result` for a match that produced no result, which would have been
+ * a false statement to the two people paying for the date. Recorded as PRD §12
+ * q331 rather than invented silently.
+ */
+const ADDED_NEW_KEYS = ['new.rps_fallback'];
+
 describe('NOTIFICATION_TEMPLATES', () => {
   it('contains no duplicate keys', () => {
     const keys = NOTIFICATION_TEMPLATES.map((definition) => definition.key);
@@ -80,12 +91,19 @@ describe('NOTIFICATION_TEMPLATES', () => {
     );
   });
 
-  it("covers PDD §12's new trigger family verbatim", () => {
+  it("covers PDD §12's new trigger family verbatim, plus the documented additions", () => {
     expect(
       templatesInCategory('new')
         .map((definition) => definition.key)
         .toSorted(),
-    ).toEqual(PDD_NEW_FAMILY.toSorted());
+    ).toEqual([...PDD_NEW_FAMILY, ...ADDED_NEW_KEYS].toSorted());
+  });
+
+  it('cites the open question for every key beyond PDD §12', () => {
+    for (const key of ADDED_NEW_KEYS) {
+      const definition = NOTIFICATION_TEMPLATES.find((candidate) => candidate.key === key);
+      expect(definition?.source).toMatch(/PRD §12 q\d+/u);
+    }
   });
 
   it('gives every template at least one channel, all of them known', () => {
@@ -146,6 +164,9 @@ describe('placeholder and transactional flags', () => {
       'new.event_invitation',
       'new.event_counter_proposal',
       'new.event_decision',
+      // P58's outage fallback fires from `modules/game`; the other six RPS keys
+      // belong to P60 and P61 and stay placeholders until those fire them.
+      'new.rps_fallback',
     ]);
   });
 

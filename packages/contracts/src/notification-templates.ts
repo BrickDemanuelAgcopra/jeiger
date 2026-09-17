@@ -815,6 +815,24 @@ const newFamilyTemplates = [
     ...pending,
   }),
   define({
+    /*
+     * Not in PDD §12's trigger family, and deliberately added (P58, PRD §12
+     * q335). PDD §9.2 requires the outage fallback to notify: the event is
+     * about to confirm on FIFTY_FIFTY terms that neither player agreed to and
+     * no game decided, which is precisely the moment somebody must be told.
+     * `new.rps_result` would be a lie — there is no result.
+     */
+    key: 'new.rps_fallback',
+    category: 'new',
+    description:
+      'The game server was unavailable past `rps.outage_grace_minutes`; the cost falls back to a 50/50 split and the event proceeds.',
+    source: 'PDD §9.2 (outage fallback); PRD RPS-5, RPS-6; PRD §12 q335',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['eventId', 'eventTitle'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
     key: 'new.gift_received',
     category: 'new',
     description: 'Someone sent you a product as a gift.',
