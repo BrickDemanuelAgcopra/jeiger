@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { CONTENT_CATALOGS } from '../src/content-catalogs.js';
 import {
   NO_REGION_RULES,
+  PREMIUM_FILTER_FIELD_KEYS,
   PROFILE_FIELDS,
   PROFILE_FIELD_CATALOGS,
   PROFILE_FIELD_COUNT,
@@ -114,9 +115,17 @@ describe('the catalogue', () => {
     }
   });
 
-  it('ships premium off everywhere, because pricing is an administrator decision', () => {
-    // The `entitlements` precedent: PRD §12 question 33 seeds no cell.
-    expect(PROFILE_FIELDS.filter((entry) => entry.premium)).toEqual([]);
+  it('ships premium off everywhere except the nine fields feature map §15 prices', () => {
+    // The `entitlements` precedent: PRD §12 question 33 seeds no cell — and
+    // the one place a document *does* state the price is §15's "advanced/
+    // premium (height, exercise, education, religion, politics, drinking,
+    // smoking, children, intentions)", seeded as `PREMIUM_FILTER_FIELD_KEYS`
+    // at P65 (rule 4's third exception; PRD §12 q43 narrowed).
+    expect(
+      PROFILE_FIELDS.filter((entry) => entry.premium)
+        .map((entry) => entry.key)
+        .toSorted(),
+    ).toEqual([...PREMIUM_FILTER_FIELD_KEYS].toSorted());
   });
 
   it('requires exactly one field, and it is the one age gating depends on', () => {

@@ -182,7 +182,8 @@ describe('CONFIG_KEYS', () => {
   });
 
   it('leaves undefaulted exactly the values that are product or legal decisions', () => {
-    // Rule 2, enumerated. PRD §12 question 7 covers the three dating entries;
+    // Rule 2, enumerated. PRD §12 question 7 covers the two dating entries
+    // (`dating.weights` left the list at P65 — ADR-073, the ADR-030 argument);
     // ADR-014 covers the rest. A key joining or leaving this list is a product
     // decision and has to be made deliberately, which is what this assertion
     // forces — an added key with no default fails here rather than silently
@@ -206,7 +207,6 @@ describe('CONFIG_KEYS', () => {
       'billing.connect_countries',
       'billing.connect_currencies',
       'dating.daily_like_quota',
-      'dating.weights',
       // P50. Feature map §11 and §19 list comment and chat "retention" and
       // state no period — the `messaging.retention_days` argument (PRD §12 q288).
       'event.chat_retention_days',

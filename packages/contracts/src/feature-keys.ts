@@ -50,6 +50,10 @@ export const FEATURE_KEYS = [
   'dating.liked_you.full',
   'dating.incognito',
   'filters.advanced',
+  // P65. Feature map §15 lists the ethnicity filter beside, not inside, the
+  // advanced tier, and gives it its own region ("US/CA"). Its own key is what
+  // lets the matrix price it and `eligibility_rules` confine it. ADR-073.
+  'filters.ethnicity',
   'geo.travel_mode',
   'photo.insights',
   'fast_track',
@@ -201,6 +205,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   'dating.liked_you.full': { kind: 'boolean', audience: ['consumer'] },
   'dating.incognito': { kind: 'boolean', audience: ['consumer'] },
   'filters.advanced': { kind: 'boolean', audience: ['consumer'] },
+  'filters.ethnicity': { kind: 'boolean', audience: ['consumer'] },
   'geo.travel_mode': { kind: 'boolean', audience: ['consumer'] },
   'photo.insights': { kind: 'boolean', audience: ['consumer'] },
   fast_track: { kind: 'boolean', audience: ['consumer'] },

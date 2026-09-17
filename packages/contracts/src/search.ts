@@ -63,12 +63,28 @@ import {
  * Identical to `apps/api`'s `SearchIndex`, and deliberately so: a client asking
  * for `type=business` and an index called `business_index` being two different
  * vocabularies would need a mapping table that exists only to be got wrong.
- * `people` is `DATE-2`'s candidate index — it is catalogued here because the
- * mapping ships in P21, and it is off by default in `search.index_rules`
- * because a dating profile is not a directory entry (P65 turns it on).
+ * `people` is `DATE-2`'s candidate index — catalogued here because the mapping
+ * ships in P21 and the indexer maintains it like the other four, and absent
+ * from `PUBLIC_SEARCH_TYPES` because a dating profile is not a directory entry.
  */
 export const SEARCH_ENTITY_TYPES = ['business', 'product', 'group', 'event', 'people'] as const;
 export const SearchEntityTypeSchema = z.enum(SEARCH_ENTITY_TYPES);
+
+/**
+ * The four types `/search` may ever return.
+ *
+ * `people` is left out *in code* rather than by a config row (P65, ADR-073):
+ * `search.index_rules.people` decides whether the candidate index is
+ * maintained, and a switch that also decided whether dating profiles answer a
+ * public keyword search would be one administrator click from a privacy
+ * failure. The candidate index is read through `modules/dating` alone.
+ */
+export const PUBLIC_SEARCH_TYPES = [
+  'business',
+  'product',
+  'group',
+  'event',
+] as const satisfies readonly SearchEntityType[];
 
 /**
  * Narrow an arbitrary string to a `SearchEntityType` without throwing.
@@ -750,15 +766,16 @@ export type TypoTolerance = z.infer<typeof TypoToleranceSchema>;
  * `search.index_rules` — feature map §5's "Index rules", the Super Admin half
  * of "search visibility toggles".
  *
- * Which entity types the indexer maintains and search will return. It is a
- * kill switch per index, not a visibility rule per document: whether *one*
- * group is searchable is the group's own setting, and the indexer learns it by
- * being handed no document for it.
+ * Which entity types the indexer maintains — and, for the four in
+ * `PUBLIC_SEARCH_TYPES`, which search will return. It is a kill switch per
+ * index, not a visibility rule per document: whether *one* group is searchable
+ * is the group's own setting, and the indexer learns it by being handed no
+ * document for it.
  *
- * `people` ships **off**. `DATE-2`'s candidate index is not a directory — a
- * dating profile appearing in a public keyword search would be a privacy
- * failure rather than a feature — so P21 ships the mapping and P65 turns it on
- * behind the dating surface that is allowed to read it.
+ * `people` ships **on** since P65 and is never searched: `DATE-2`'s candidate
+ * index is not a directory — a dating profile appearing in a public keyword
+ * search would be a privacy failure rather than a feature — so this row only
+ * says whether the indexer maintains it for the dating engine (ADR-073).
  */
 export const SearchIndexRulesSchema = z
   .object({

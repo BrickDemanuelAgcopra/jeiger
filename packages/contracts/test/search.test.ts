@@ -34,6 +34,7 @@ import {
   MapBoundsSchema,
   normaliseSearchText,
   rankFeaturedSlots,
+  PUBLIC_SEARCH_TYPES,
   SEARCH_ENTITY_TYPES,
   SearchAttributeFiltersSchema,
   SearchFeaturedSlotWriteSchema,
@@ -82,12 +83,19 @@ describe('entity types', () => {
     );
   });
 
-  it('ships `people` off, because a dating profile is not a directory entry', () => {
+  it('maintains `people` by default and never lets search return it', () => {
+    // P65 · ADR-073: the row is a maintenance switch for the dating engine's
+    // index; "not a directory entry" is enforced in code, not by a config row
+    // an administrator could flip.
     const parsed = SearchIndexRulesSchema.parse(
       CONFIG_KEYS.find((key) => key.key === 'search.index_rules')?.default,
     );
-    expect(parsed.people).toBe(false);
+    expect(parsed.people).toBe(true);
     expect(parsed.business).toBe(true);
+    expect(PUBLIC_SEARCH_TYPES).not.toContain('people');
+    expect([...PUBLIC_SEARCH_TYPES, 'people'].toSorted()).toEqual(
+      [...SEARCH_ENTITY_TYPES].toSorted(),
+    );
   });
 });
 

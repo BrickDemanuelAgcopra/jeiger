@@ -30,12 +30,16 @@
  *    administrator writes; both arrive empty. See `ProfileFieldOptionsSchema`.
  *
  * 4. **`premium` and most of `required` are administrator decisions, and they
- *    ship off.** The precedent is `entitlements`, which PRD §12 question 33
- *    settles by seeding nothing: which fields cost money to filter on is a
- *    pricing decision, and a catalogue that guessed would be a price nobody
- *    agreed. The exceptions are the two the documents *do* state — `birthdate`
- *    is required because age gating is enforced server-side (CLAUDE.md), and
- *    `opening_moves` is required in `CA` because feature map §2 says so.
+ *    ship off — except where a document states them.** The precedent is
+ *    `entitlements`, which PRD §12 question 33 settles by seeding nothing:
+ *    which fields cost money to filter on is a pricing decision, and a
+ *    catalogue that guessed would be a price nobody agreed. The exceptions are
+ *    what the documents *do* state — `birthdate` is required because age
+ *    gating is enforced server-side (CLAUDE.md), `opening_moves` is required
+ *    in `CA` because feature map §2 says so, and the nine fields feature map
+ *    §15 lists as "advanced/premium" filters (`PREMIUM_FILTER_FIELD_KEYS`, P65)
+ *    ship `premium: true` because that row *is* the pricing decision, written
+ *    down. An administrator can still change any of them.
  */
 
 import { z } from 'zod';
@@ -372,6 +376,26 @@ const FILTERABLE_TYPES: ReadonlySet<ProfileFieldType> = new Set([
   'multi_select',
 ]);
 
+/**
+ * The fields feature map §15 puts behind `filters.advanced`: "advanced/premium
+ * (height, exercise, education, religion, politics, drinking, smoking,
+ * children, intentions)". Seeded `premium: true` (rule 4's third exception),
+ * and the migration that ships with P65 flips rows an administrator has not
+ * touched. `ethnicity` is deliberately *not* here: §15 lists it beside the
+ * tier with its own region, and it has its own key (`filters.ethnicity`).
+ */
+export const PREMIUM_FILTER_FIELD_KEYS = [
+  'height',
+  'exercise',
+  'education',
+  'religion',
+  'political_views',
+  'drinking',
+  'smoking',
+  'children',
+  'intentions',
+] as const;
+
 function defineField(
   seed: Omit<ProfileFieldSeed, 'filterable' | 'premium' | 'regionRules'> &
     Partial<Pick<ProfileFieldSeed, 'filterable' | 'premium' | 'regionRules'>>,
@@ -380,8 +404,9 @@ function defineField(
 
   return {
     filterable: FILTERABLE_TYPES.has(seed.type),
-    // Rule 4: pricing is an administrator decision and ships off.
-    premium: false,
+    // Rule 4: pricing is an administrator decision and ships off — except for
+    // the nine fields feature map §15 prices itself.
+    premium: (PREMIUM_FILTER_FIELD_KEYS as readonly string[]).includes(seed.key),
     regionRules: NO_REGION_RULES,
     ...seed,
     // The two consequences of `SENSITIVE_PROFILE_FIELD_KEYS` that are facts

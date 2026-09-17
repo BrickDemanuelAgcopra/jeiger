@@ -18,10 +18,16 @@ describe('FEATURE_KEYS', () => {
     expect(new Set(FEATURE_KEYS).size).toBe(FEATURE_KEYS.length);
   });
 
-  it('covers the 53 capabilities named in PDD §6 and feature map §29, plus P43’s six event kinds', () => {
+  it('covers the 53 capabilities named in PDD §6 and feature map §29, plus P43’s six event kinds and P65’s ethnicity filter', () => {
     // P43 · `EVT-1` added `event.create.{standard,network,fundraising,template,
-    // community,elite_only}`; see `EVENT_TYPE_RULES` and ADR-051.
-    expect(FEATURE_KEYS).toHaveLength(59);
+    // community,elite_only}`; see `EVENT_TYPE_RULES` and ADR-051. P65 ·
+    // `DATE-2` added `filters.ethnicity` (feature map §15 "ethnicity (US/CA)").
+    expect(FEATURE_KEYS).toHaveLength(60);
+    expect(FEATURE_KEYS).toContain('filters.ethnicity');
+    expect(FEATURE_KEY_META['filters.ethnicity']).toEqual({
+      kind: 'boolean',
+      audience: ['consumer'],
+    });
   });
 
   it('names the eight keys PDD §6 spells out verbatim', () => {

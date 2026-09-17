@@ -18,7 +18,10 @@
  *    the dating like quota and `match.extend_limit` are listed in
  *    `CONFIG_KEYS_WITHOUT_DEFAULT`; `ConfigStore` refuses to serve them until an
  *    administrator supplies one. Guessing a number there would silently turn an
- *    open product question into shipped behaviour.
+ *    open product question into shipped behaviour. The two weight sets that
+ *    *do* ship a default — `feed.masonry_weights` (ADR-030) and
+ *    `dating.weights` (ADR-073) — do so because a requirement states the
+ *    ordering they encode, and every unstated lever in them ships at zero.
  *
  * `ConfigScopeLevel` here says at which level a key is *meant* to be overridden.
  * The scope of an actual row — `global`, `region:US`, `plan:<id>`, `brand:<id>`
@@ -62,6 +65,7 @@ import {
   GroupSlugRulesSchema,
 } from './group.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
+import { DatingWeightsSchema, DEFAULT_DATING_WEIGHTS } from './dating.js';
 import {
   COMMENT_DEPTH_CEILING,
   COMMUNITY_BODY_CEILING,
@@ -684,11 +688,47 @@ const datingKeys = [
   }),
   define({
     key: 'dating.weights',
-    schema: z.record(z.string(), z.number()),
-    // PDD §10 names the key; no weights are stated anywhere. PRD §12 question 7.
+    schema: DatingWeightsSchema,
+    /*
+     * P65. The two terms PDD §10 *names* — "Premium+ priority and fast-track
+     * likes" — at one, the four levers at zero. The `feed.masonry_weights`
+     * argument (ADR-030): a stated ordering is an honest default, a stated
+     * lever with no stated value ships inert. Inside each priority tier the
+     * order is the viewer's daily seeded tiebreak. PRD §12 q7 (narrowed), q365.
+     */
+    default: DEFAULT_DATING_WEIGHTS,
     scope: 'global',
-    source: 'PDD §10 — no documented default',
-    description: 'Weighted scoring inputs for dating candidate ranking.',
+    source: 'PDD §10 (the two named terms); feature map §15 (the four levers) — ADR-073',
+    description:
+      'Weights of the six candidate ranking terms. Each term is normalised to 0–1 first, so only ' +
+      'the ratios matter. Ships as PDD §10’s "Premium+ priority and fast-track likes" and nothing more.',
+  }),
+  define({
+    key: 'dating.candidate_pool_size',
+    schema: z.int().min(10).max(5_000),
+    /*
+     * P65. PDD §10 says "top-K" and gives no K. Five hundred is the working
+     * default ADR-073 records: a pool a phone will not swipe through in a day,
+     * small enough that ranking it in memory is microseconds and the cached
+     * sequence is a few kilobytes. Retrieval is nearest-first, so a larger K
+     * admits farther people, never nearer ones.
+     */
+    default: 500,
+    scope: 'global',
+    source: 'PDD §10 ("top-K") — ADR-073 working default',
+    description:
+      'How many nearest eligible candidates are retrieved and ranked for one viewer before the ordering is cached.',
+  }),
+  define({
+    key: 'dating.candidate_cache_seconds',
+    schema: z.int().min(1).max(86_400),
+    // P65. The `feed.order_cache_seconds` shape and value; a change to weights,
+    // preferences or the pool becomes visible within this many seconds.
+    default: 300,
+    scope: 'global',
+    source: 'PDD §10 ("Redis-cached page") — ADR-073 working default',
+    description:
+      'How long a viewer’s ranked candidate ordering is cached in Redis before it is recomputed.',
   }),
   define({
     key: 'dating.daily_like_quota',
@@ -1083,16 +1123,18 @@ const searchSettingsKeys = [
     key: 'search.index_rules',
     schema: SearchIndexRulesSchema,
     /*
-     * `people` off, and it is not a placeholder. `DATE-2`'s candidate index is
-     * not a directory: a dating profile answering a public keyword search would
-     * be a privacy failure rather than a missing feature. P21 ships the mapping,
-     * P65 turns it on behind the surface that is allowed to read it.
+     * `people` on since P65, and it is a *maintenance* switch only: `DATE-2`'s
+     * candidate index is not a directory, and `/search` can never return it
+     * whatever this row says — `PUBLIC_SEARCH_TYPES` leaves it out in code.
+     * Off means the indexer stops writing candidate documents, which is how an
+     * operator switches the dating engine's retrieval off without a deploy.
      */
-    default: { business: true, product: true, group: true, event: true, people: false },
+    default: { business: true, product: true, group: true, event: true, people: true },
     scope: 'global',
     source:
-      'Feature map §5 ("Index rules", "Search visibility toggles"); `people` per the P21 prompt',
-    description: 'Which entity types the indexer maintains and search will return.',
+      'Feature map §5 ("Index rules", "Search visibility toggles"); `people` per the P21 prompt, on since P65 (ADR-073)',
+    description:
+      'Which entity types the indexer maintains. The four directory types are also what search will return; `people` is maintained for the dating engine and never searched.',
   }),
   define({
     key: 'search.featured_slots_max',
