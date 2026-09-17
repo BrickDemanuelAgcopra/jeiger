@@ -18,7 +18,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { rpsCommitHash, type RpsDoubleNoPickPolicy } from '@jeiger/contracts';
+import { rpsCommitHash, RpsRoomViewSchema, type RpsDoubleNoPickPolicy } from '@jeiger/contracts';
 
 import { GameEvents } from '../../../src/modules/game/game.events.js';
 import { GameRefusedError, GameService } from '../../../src/modules/game/game.service.js';
@@ -645,5 +645,86 @@ describe('the immutable log records the whole match', () => {
     // The sequence only ever increases, which is what makes a gap visible.
     const seqs = harness.log.entries.map((entry) => entry.seq);
     expect(seqs.toSorted((a, b) => a - b)).toEqual(seqs);
+  });
+});
+
+describe('what the Colyseus room is told (P59, ADR-067)', () => {
+  it('says whether a seat moved in the open cycle, never the hash or the pick', async () => {
+    const harness = build();
+    playing(harness);
+    await harness.service.commit({
+      gameId: GAME_ID,
+      userId: CHALLENGER,
+      commit: rpsCommitHash('rock', NONCE),
+      now: INSIDE,
+    });
+    await harness.service
+      .reveal({
+        gameId: GAME_ID,
+        userId: CHALLENGER,
+        pick: 'rock',
+        nonce: NONCE,
+        now: INSIDE,
+      })
+      .catch(() => undefined);
+
+    const view = await harness.service.roomView(GAME_ID);
+    expect(RpsRoomViewSchema.parse(view)).toEqual(view);
+    expect(view?.openCycle?.challenger).toEqual({ committed: true, revealed: true });
+    expect(view?.openCycle?.challengee).toEqual({ committed: false, revealed: false });
+    expect(view?.cycles).toEqual([]);
+
+    const wire = JSON.stringify(view);
+    expect(wire).not.toContain(rpsCommitHash('rock', NONCE));
+    expect(wire).not.toContain('rock');
+    expect(wire).not.toContain(NONCE);
+  });
+
+  it('shows both picks of a resolved cycle, seat-named, and the score that followed', async () => {
+    const harness = build();
+    playing(harness);
+    await play(harness, CHALLENGER, 'paper');
+    await play(harness, CHALLENGEE, 'rock');
+
+    const view = await harness.service.roomView(GAME_ID);
+    expect(view?.score).toEqual({ challenger: 1, challengee: 0 });
+    expect(view?.cycles).toEqual([
+      expect.objectContaining({
+        cycleNo: 1,
+        challengerPick: 'paper',
+        challengeePick: 'rock',
+        kind: 'played',
+        reason: 'played',
+        winner: 'challenger',
+      }),
+    ]);
+    // The next window opened in the same transaction, and nobody has moved in it.
+    expect(view?.openCycle).toEqual(
+      expect.objectContaining({
+        cycleNo: 2,
+        challenger: { committed: false, revealed: false },
+        challengee: { committed: false, revealed: false },
+      }),
+    );
+  });
+
+  it('names the winner by seat once the match is decided', async () => {
+    const harness = build();
+    playing(harness);
+    await play(harness, CHALLENGER, 'rock');
+    await play(harness, CHALLENGEE, 'paper');
+    await play(harness, CHALLENGER, 'rock');
+    await play(harness, CHALLENGEE, 'paper');
+
+    const view = await harness.service.roomView(GAME_ID);
+    expect(view?.state).toBe('Finished');
+    expect(view?.winner).toBe('challengee');
+    expect(view?.forfeitedBy).toBeNull();
+    expect(view?.openCycle).toBeNull();
+    expect(view?.decidedAt).not.toBeNull();
+  });
+
+  it('is undefined for a game that does not exist', async () => {
+    expect(await build().service.roomView(GAME_ID)).toBeUndefined();
   });
 });

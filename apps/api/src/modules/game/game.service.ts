@@ -43,6 +43,7 @@ import {
   type RpsFallbackReason,
   type RpsGameState,
   type RpsHandKind,
+  type RpsRoomView,
   type RpsScore,
   type RpsSeat,
 } from '@jeiger/contracts';
@@ -56,6 +57,7 @@ import { GameEvents } from './game.events.js';
 import { CYCLE_CLOSE_JOB, GAME_FORFEIT_QUEUE, type CycleCloseJob } from './game.jobs.js';
 import { GameHeartbeatService } from './outage/game-heartbeat.service.js';
 import { RpsGameLogService, type RpsLogEntry } from './rps-game-log.service.js';
+import { toRoomView } from './room-view.js';
 import { RpsGameStore } from './rps-game.store.js';
 
 /** Why a caller was refused. The controller maps these onto statuses. */
@@ -164,6 +166,18 @@ export class GameService {
 
   byEvent(eventId: string): Promise<RpsGameRow | null> {
     return this.store.findByEvent(eventId);
+  }
+
+  /**
+   * What the Colyseus room is told (P59) — see `room-view.ts` for why it is so
+   * little. Read without a lock: the room is a view, and a view one commit
+   * behind is corrected by the next read, whereas a lock taken on every poll
+   * from a thousand rooms would queue behind the decisions it is watching.
+   */
+  async roomView(gameId: string): Promise<RpsRoomView | undefined> {
+    const game = await this.store.findById(gameId);
+    if (game === null) return undefined;
+    return toRoomView(game, await this.store.cyclesOf(game.id));
   }
 
   /**

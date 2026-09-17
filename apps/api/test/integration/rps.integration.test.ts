@@ -47,7 +47,12 @@ import { randomBytes } from 'node:crypto';
 import { Client as CassandraClient } from 'cassandra-driver';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RPS_NONCE_BYTES, rpsCommitHash, type RpsHandKind } from '@jeiger/contracts';
+import {
+  RPS_NONCE_BYTES,
+  rpsCommitHash,
+  RpsRoomViewSchema,
+  type RpsHandKind,
+} from '@jeiger/contracts';
 
 import { CqlMigrationRunner } from '../../src/infra/cassandra/cql-migration.runner.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
@@ -350,6 +355,44 @@ describe('the RPS domain', () => {
       const kinds = (await logOf(game.id)).map((entry) => entry.kind);
       expect(kinds.filter((kind) => kind === 'reveal_rejected')).toHaveLength(3);
       expect(kinds).toContain('reveal');
+    });
+  });
+
+  describe('what the room is told (P59, ADR-067)', () => {
+    it('reads the real rows: progress without picks while open, picks once resolved', async () => {
+      const world = build();
+      const { eventId } = await seedDateEvent();
+      const game = await world.games.create({
+        eventId,
+        challengerId: ORGANIZER,
+        challengeeId: GUEST,
+      });
+      await world.games.start(game.id);
+
+      const organizer = seal('scissors');
+      await world.games.commit({ gameId: game.id, userId: ORGANIZER, commit: organizer.commit });
+      await world.games.reveal({ gameId: game.id, userId: ORGANIZER, ...organizer });
+
+      const open = RpsRoomViewSchema.parse(await world.games.roomView(game.id));
+      expect(open.openCycle?.challenger).toEqual({ committed: true, revealed: true });
+      expect(JSON.stringify(open)).not.toContain('scissors');
+      expect(JSON.stringify(open)).not.toContain(organizer.commit);
+
+      const guest = seal('paper');
+      await world.games.commit({ gameId: game.id, userId: GUEST, commit: guest.commit });
+      await world.games.reveal({ gameId: game.id, userId: GUEST, ...guest });
+
+      const resolved = RpsRoomViewSchema.parse(await world.games.roomView(game.id));
+      expect(resolved.cycles).toEqual([
+        expect.objectContaining({
+          cycleNo: 1,
+          challengerPick: 'scissors',
+          challengeePick: 'paper',
+          winner: 'challenger',
+        }),
+      ]);
+      expect(resolved.score).toEqual({ challenger: 1, challengee: 0 });
+      expect(resolved.openCycle?.cycleNo).toBe(2);
     });
   });
 

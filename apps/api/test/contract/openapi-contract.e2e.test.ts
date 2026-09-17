@@ -168,13 +168,16 @@ const digestOf = (document: OpenAPIObject): SurfaceDigest =>
  * `GAME_SERVICE_TOKEN`. It is one service talking to another inside the cluster,
  * and its contract is P59's source rather than a published tier — so it carries
  * `@ApiExcludeController()` and each of its routes is named here, which is what
- * makes adding a fourth a deliberate act rather than a silent one.
+ * makes adding another a deliberate act rather than a silent one (P59 added the
+ * fourth, `state`).
  */
 const EXCLUDED = new Set([
   'StripeWebhookController.stripe',
   'GameInternalController.beat',
   'GameInternalController.join',
   'GameInternalController.start',
+  // P59: what the room shows. Same door, same token, same reason.
+  'GameInternalController.state',
 ]);
 
 /** `Controller.handler` from a generated operation id. */

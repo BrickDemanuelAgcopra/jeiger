@@ -6,6 +6,7 @@
  * | `POST /internal/game/heartbeat` | the Colyseus fleet, saying it is up |
  * | `POST /internal/game/rooms/:gameId/join` | the room, resolving a room JWT |
  * | `POST /internal/game/rooms/:gameId/start` | the room, opening the first cycle |
+ * | `GET  /internal/game/rooms/:gameId/state` | the room, reading what it shows (P59) |
  *
  * Every one is `@Public()` **and** `@ServiceToken()`, and none carries a
  * `@Requires()`: there is no `Principal` to resolve a capability for, because
@@ -25,7 +26,8 @@
  * most important line in this file.
  */
 
-import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import type { RpsRoomView } from '@jeiger/contracts';
 import { ApiExcludeController, ApiOperation } from '@nestjs/swagger';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
@@ -121,5 +123,21 @@ export class GameInternalController {
     const game = await this.games.start(params.gameId);
     if (game === undefined) throw new NotFoundException('No such game.');
     return { currentCycle: game.currentCycle };
+  }
+
+  /**
+   * What the room shows (P59, ADR-067).
+   *
+   * The room holds no state of its own: it rebuilds from this after a restart,
+   * re-reads it when a player says they have moved, and polls it when a
+   * deadline passes. See `room-view.ts` for why it carries whether a seat
+   * moved but never what it picked.
+   */
+  @Get('rooms/:gameId/state')
+  @ApiOperation({ summary: 'The authoritative state the room is a view over.' })
+  async state(@Param() params: GameIdParamDto): Promise<RpsRoomView> {
+    const view = await this.games.roomView(params.gameId);
+    if (view === undefined) throw new NotFoundException('No such game.');
+    return view;
   }
 }
