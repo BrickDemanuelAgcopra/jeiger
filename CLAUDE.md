@@ -543,6 +543,23 @@ NULL`), never an unconditional UPDATE.
   TS 7 + pnpm does take as a module imported for its side effect — record the probe where the workaround
   lives. **Run `expo export` for both platforms before calling a native dependency bundlable**, and say
   plainly which gate a device would have added.
+- **Read models over another module's truth, and a detector that files (`modules/game`, TASK-064).**
+  A figure derived from rows is **recomputed, never incremented** (`statsFromOutcomes` over every decided
+  game): the domain-event listener and the nightly job then write the same row, and a redelivered
+  envelope is harmless. A ranked set is **replaced whole in one transaction** (delete the board row, let
+  the entries cascade, insert the next set), so no reader sees two builds at once. The arithmetic
+  (`rankStandings` as a total order, ISO-week periods, badge thresholds, the detectors) lives in
+  `@jeiger/contracts` and is property-tested; a service reads rows, asks, writes. **A question about
+  people goes to the module that owns the answer**, through a port that fails toward showing less: an
+  absent port, a failing port and a throwing registry contributor all hide everyone they were asked about,
+  and the viewer is told (`viewer.hidden`) rather than shown an empty section. A rule engine that sets what
+  an administrator also sets calls `EARNED_BADGES` in **both directions** and lets the port refuse. A scan
+  over an append-only log **records its finding first** (a UNIQUE row, so a rescan inserts nothing) and
+  files only an inserted row, through trust's rule-originated intake (`TRUST_DETECTIONS`: no reporter, no
+  reporter rules), so a case is opened once and a failed filing is a row that says "not filed" rather than
+  a finding that vanished. A worker-only module that needs a non-global module's services **imports that
+  module with the same options the worker does** (Nest keys a dynamic module on its metadata), and
+  `test/composition-roots.test.ts` is what proves it.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

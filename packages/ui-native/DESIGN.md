@@ -267,19 +267,19 @@ props. Nothing here assumes best-of-three or a thirty-minute window; they are PD
 
 Nine screens in `RpsMobileApp.jsx`, mapped to PDD §9.1:
 
-| Design screen                  | PDD §9.1 state | `phase`        | Component                                |
-| ------------------------------ | -------------- | -------------- | ---------------------------------------- |
-| Play dashboard · challenge row | Created        | `challenge`    | `RpsChallengeCard`                       |
-| Waiting room                   | Created        | `waiting`      | `RpsArena2D` + `RpsHud`                  |
-| Cycle pick                     | InProgress     | `commit`       | `RpsArena2D` + `CountdownRing`           |
-| Tap-to-reveal                  | InProgress     | `reveal`       | `RpsArena2D`                             |
-| Round result                   | InProgress     | `cycle_result` | `RpsResultSheet`                         |
-| Forfeit · no pick              | InProgress     | `cycle_result` | `RpsResultSheet` (`forfeit`)             |
-| Forfeit · both no-pick         | InProgress     | `cycle_result` | `RpsResultSheet` (`double_no_pick`)      |
-| Match result                   | Finished       | `match_result` | `RpsResultSheet`                         |
-| Forfeit · outage grace         | Fallback       | `fallback`     | `RpsFallbackNotice`                      |
+| Design screen                  | PDD §9.1 state | `phase`        | Component                                                |
+| ------------------------------ | -------------- | -------------- | -------------------------------------------------------- |
+| Play dashboard · challenge row | Created        | `challenge`    | `RpsChallengeCard`                                       |
+| Waiting room                   | Created        | `waiting`      | `RpsArena2D` + `RpsHud`                                  |
+| Cycle pick                     | InProgress     | `commit`       | `RpsArena2D` + `CountdownRing`                           |
+| Tap-to-reveal                  | InProgress     | `reveal`       | `RpsArena2D`                                             |
+| Round result                   | InProgress     | `cycle_result` | `RpsResultSheet`                                         |
+| Forfeit · no pick              | InProgress     | `cycle_result` | `RpsResultSheet` (`forfeit`)                             |
+| Forfeit · both no-pick         | InProgress     | `cycle_result` | `RpsResultSheet` (`double_no_pick`)                      |
+| Match result                   | Finished       | `match_result` | `RpsResultSheet`                                         |
+| Forfeit · outage grace         | Fallback       | `fallback`     | `RpsFallbackNotice`                                      |
 | History & leaderboard          | —              | terminal       | `RpsHistoryRow` `RpsStatsGrid` `RpsLeaderboardRow` (P64) |
-| Arena skins                    | —              | —              | `skins.arena` only; P102 owns the picker |
+| Arena skins                    | —              | —              | `skins.arena` only; P102 owns the picker                 |
 
 Three states the design covers without a screen of their own: the **best-of scoreboard** (the arena
 header, in `RpsHud`), **opponent disconnected / reconnecting** (the player status line and the

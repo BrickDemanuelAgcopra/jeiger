@@ -304,6 +304,14 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
 ### 9.4 Virtual goods
 `virtual_goods(id, kind, sku, price_coins, price_money_json, rarity, drop_rate)`, `user_inventory`, `coin_ledger`. A compliance guard rejects any catalog item with cash-out semantics; coins are non-transferable except cosmetic gifting.
 
+### 9.5 Standings, badges and integrity (`RPS-7`; P64, ADR-072)
+- **Read models, recomputed:** `rps_player_stats` (one row per player, every figure derived from `rps_games` by `statsFromOutcomes` — never incremented, so the `rps.result` listener and the nightly job write the same row), `rps_leaderboards` + `rps_leaderboard_entries` (a board per period × region, replaced whole in one transaction), `rps_cheat_reports` (the feed; `UNIQUE (game_id, user_id, kind)`). All four are `modules/game`'s and are rebuilt by the `game-standings` queue in `api-worker` on `rps.stats_cron`: statistics → boards → badges → scan.
+- **The rules are `@jeiger/contracts`** (`rps-standings.ts`, property-tested): ranking is wins, then win rate, then fewer forfeits given, then who got there first, then id; periods are the ISO week (UTC) and all time; a fallback game counts only as a fallback and a cancelled one not at all; `rpsBadgesEarned` reads `rps.badge_thresholds`; `detectCheats` reads `rps.cheat_rules`; `historyEntryToViewState` is the projection both clients draw `RpsHistoryRow` from.
+- **Who may be listed is profile's answer:** `privacy.hideFromLeaderboard` plus `LeaderboardVisibilityRegistry` (P71 registers Incognito), through `LEADERBOARD_PROFILES`, which also answers the ISO country of `home_location_id` for the regional boards. A contributor that throws, a port that fails, or a port absent from the process hides everyone asked about; the viewer is told (`viewer.hidden`).
+- **Badges** go through `EARNED_BADGES` in both directions (`rps_first_win`, `rps_hot_streak`, `rps_veteran`); an administrator's grant or revocation outranks the engine.
+- **Cheat findings are cases, never actions:** the scan reads `rps_game_log` through `entriesFor` alone, records a finding once, and files it through `TRUST_DETECTIONS` (trust's rule-originated intake: `reporter_id NULL`, routed like a report, evidence appended, no reporter rules). `TS-2` stays the moderator's.
+- **Routes:** `GET /games/history`, `GET /games/me/stats`, `GET /games/leaderboard` (declared before `:gameId`); `/admin/games/{rooms,results,leaderboards,cheat-reports}` under `permission.games.read`, `POST /admin/games/leaderboards/rebuild` under `permission.games.manage` (audited enqueue). Erasure deletes the person's derived rows and keeps `rps_games` (`retained`).
+
 ## 10. Dating Engine (`DATE-*`)
 
 - **Candidate generation:** OpenSearch `people_index` query with geo radius, hard filters (age, gender, verified, Date Mode on, not blocked/passed/matched) → top-K → ranking service applies weighted scoring (`dating.weights` config), Premium+ priority and fast-track likes → Redis-cached page.
@@ -557,6 +565,12 @@ Slack, `ticket` to Slack only.
 | `rps.reminders` | [10, 1] | Countdown reminder offsets (minutes before close) |
 | `rps.double_no_pick` | replay | Resolution when neither player picks |
 | `rps.outage_grace_minutes` | 60 | Fallback trigger when game server unavailable |
+| `rps.stats_cron` | `15 3 * * *` | When statistics, boards, badges and the cheat scan are recomputed (UTC) — P64, ADR-072 |
+| `rps.leaderboard` | `{ size: 100, minGames: 1 }` | Ranks per board; decided games needed to appear (region-scoped) — P64 |
+| `rps.badge_thresholds` | `{ hotStreakWins: 3, veteranGames: 10 }` | What earns `rps_hot_streak` and `rps_veteran`; `rps_first_win` needs one win — P64 |
+| `rps.cheat_rules` | `{ minCommitMs: 500, minFastCycles: 2 }` | What the scan reports as a timing anomaly — P64 |
+| `rps.cheat_report_reason` | `rps_cheating` | The `report_reasons` key a finding is filed under — P64 |
+| `rps.stats_lookback_days` | 2 | How far back the nightly scan reads decided games — P64 |
 | `rps.render_mode` | 3d | Client render mode |
 | `event.max_participants` | 50 | Meetup Event participant cap |
 | `event.counter_proposal_max_rounds` | 3 | Renegotiation bound |

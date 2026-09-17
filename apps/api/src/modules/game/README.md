@@ -1,13 +1,13 @@
 # `game` module
 
-**PRD areas:** `RPS-*` · **Implemented by:** P58 · TASK-058 · **Source of truth:** PDD §4
+**PRD areas:** `RPS-*` · **Implemented by:** P58 · TASK-058, P60 · TASK-060, P61 · TASK-061, P64 · TASK-064 · **Source of truth:** PDD §4, §9
 
 RPS lifecycle, Colyseus integration, cycle timers, forfeits, result binding to cost-share, virtual goods
 
 ## Status
 
-Empty. Scaffolded by **P04 · TASK-004** so the module boundary exists before any code does — a module
-that appears only when someone needs it is a module that gets folded into its neighbour.
+Built. P58 ships the domain (`game.service.ts`, the store, the append-only log), P60 the timers that talk
+to people, P61 the challenge lifecycle, P64 the read models below.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
@@ -26,3 +26,19 @@ accounts. It then calls the idempotent `GameService.create`. It **rethrows** a f
 redelivers it, because a lost game is an event that can never confirm. It is a subscription, not a call,
 because cost share cannot import this module (ADR-069 §1, PRD §12 q349). PRD §7.1 steps 1–6 are
 `test/integration/rps-challenge.integration.test.ts`.
+
+## Standings, badges and the cheat feed (P64, `RPS-7`; ADR-072)
+
+`standings/` holds the read models: `rps_player_stats`, `rps_leaderboards` + `rps_leaderboard_entries`
+and `rps_cheat_reports`, all derived from `rps_games` and the log and **recomputed, never incremented**
+(`RpsStandingsStore` is their only reader and writer; the arithmetic is `rps-standings.ts` in
+`@jeiger/contracts`). `RpsResultListener` recomputes both players on `rps.result`; `game-jobs.module.ts`
+— imported by `api-worker` alone, importing `GameModule.forRoot({ processors: true })` so Nest resolves
+the same instance — runs `rps.stats_cron`: statistics → boards → badges (`EARNED_BADGES`, both ways) →
+the scan. `cheat/rps-cheat-scan.service.ts` reads the log through `entriesFor` only and files a finding
+once through trust's `TRUST_DETECTIONS` (a case with no reporter, never an action). What the boards may
+say about a person — the opt-out, Incognito, a home country — is `LEADERBOARD_PROFILES` (profile),
+injected `@Optional()`, and **absent means hide everyone**. `contributors/game-data-rights.ts` erases the
+derived rows and keeps the games as `retained`. Routes: `GET /games/history|me/stats|leaderboard`
+(declared before `:gameId`), `/admin/games/*` under `permission.games.read`, the rebuild under
+`permission.games.manage`.
