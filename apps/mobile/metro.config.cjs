@@ -18,6 +18,15 @@
  * `unstable_enablePackageExports` is on because `@jeiger/ui-native` publishes
  * `./theme` and `./stories` through `exports`, and without it Metro resolves
  * the subpath as a file path that does not exist.
+ *
+ * 3. **`ws` resolves to nothing** (P63). `@colyseus/sdk`'s WebSocket transport
+ *    does `globalThis.WebSocket || NodeWebSocket`, importing `ws` for Node.
+ *    `ws` publishes `exports` with a `browser` condition, but Metro applies
+ *    only `require`, `import` and `react-native` on a phone, so package
+ *    exports hand it `wrapper.mjs` — the Node build, whose `net`, `tls` and
+ *    `zlib` imports have no resolution here and stop the export at 3,000
+ *    modules in. React Native has a global `WebSocket`, so the fallback is
+ *    never reached; an empty module is what the browser shim would have been.
  */
 
 const { getDefaultConfig } = require('expo/metro-config');
@@ -34,5 +43,14 @@ config.resolver.nodeModulesPaths = [
   path.resolve(workspaceRoot, 'node_modules'),
 ];
 config.resolver.unstable_enablePackageExports = true;
+
+/** Packages whose only purpose is a Node fallback the runtime already covers. */
+const EMPTY_ON_DEVICE = new Set(['ws']);
+
+const defaultResolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (EMPTY_ON_DEVICE.has(moduleName)) return { type: 'empty' };
+  return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform);
+};
 
 module.exports = config;

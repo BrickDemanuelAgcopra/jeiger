@@ -27,7 +27,7 @@
 
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { makeRedirectUri } from 'expo-auth-session';
 import type { OauthProvider } from '@jeiger/contracts';
@@ -37,10 +37,15 @@ import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { completeOauth, login, oauthProviders, startOauth } from '@/lib/api/identity';
 import { resetEntitlements } from '@/lib/can';
+import { returnPath } from '@/lib/return-path';
 import { adoptSession } from '@/lib/session/session-store';
 
 export default function LoginScreen() {
   const theme = useTheme();
+  // Where to go once signed in — a screen a link opened on a signed-out phone
+  // (`/play/:gameId`) sends the visitor here with its own path. Checked
+  // against the deep-link allow-list; anything else is the home screen.
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -86,14 +91,18 @@ export default function LoginScreen() {
         // on its own, so the keychain would be the wrong place for it.
         router.push({
           pathname: '/(auth)/mfa',
-          params: { mfaToken: result.mfaToken, methods: result.methods.join(',') },
+          params: {
+            mfaToken: result.mfaToken,
+            methods: result.methods.join(','),
+            ...(next === undefined ? {} : { next }),
+          },
         });
         return;
       }
 
       resetEntitlements();
       await adoptSession(result);
-      router.replace('/(tabs)');
+      router.replace(returnPath(next) as never);
     } catch (caught) {
       setError(describeError(caught));
     } finally {
@@ -141,14 +150,18 @@ export default function LoginScreen() {
       if ('mfaRequired' in result) {
         router.push({
           pathname: '/(auth)/mfa',
-          params: { mfaToken: result.mfaToken, methods: result.methods.join(',') },
+          params: {
+            mfaToken: result.mfaToken,
+            methods: result.methods.join(','),
+            ...(next === undefined ? {} : { next }),
+          },
         });
         return;
       }
 
       resetEntitlements();
       await adoptSession(result);
-      router.replace('/(tabs)');
+      router.replace(returnPath(next) as never);
     } catch (caught) {
       setError(describeError(caught));
     } finally {

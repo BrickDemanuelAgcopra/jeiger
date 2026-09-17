@@ -42,6 +42,7 @@ import { describeError } from '@/lib/api/describe';
 import { verifyMfa } from '@/lib/api/identity';
 import { resetEntitlements } from '@/lib/can';
 import { adoptSession } from '@/lib/session/session-store';
+import { returnPath } from '@/lib/return-path';
 
 /**
  * The two typed factors, as `MfaVerifyRequest.method` spells them.
@@ -55,7 +56,7 @@ type Factor = 'totp' | 'recovery_code';
 
 export default function MfaScreen() {
   const theme = useTheme();
-  const params = useLocalSearchParams<{ mfaToken?: string; methods?: string }>();
+  const params = useLocalSearchParams<{ mfaToken?: string; methods?: string; next?: string }>();
   const [factor, setFactor] = useState<Factor>('totp');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +84,7 @@ export default function MfaScreen() {
 
       resetEntitlements();
       await adoptSession(result);
-      router.replace('/(tabs)');
+      router.replace(returnPath(params.next) as never);
     } catch (caught) {
       setError(describeError(caught));
       setCode('');

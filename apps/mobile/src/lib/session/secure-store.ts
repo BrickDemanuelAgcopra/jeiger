@@ -20,6 +20,22 @@
  * feed. A device holds credentials; everything else is a request away, and a
  * copy on disk is a copy in a backup.
  *
+ * P63 added two more kinds of entry, both through this module because it is
+ * the one importer:
+ *
+ * - **A sealed Rock-Paper-Scissors pick** (`jeiger.v1.rps.<game>.<cycle>`):
+ *   the pick and nonce behind a commit, which must survive until the reveal —
+ *   up to `rps.cycle_minutes` — and which P12b's design layer refused to hold
+ *   ("it belongs to the client app's secure storage"). Not a credential, but
+ *   the one thing an opponent who could read the phone would want, and the
+ *   keychain is the store this app already audits. `lib/game/nonce-store.ts`
+ *   is its only caller.
+ * - **A viewer preference** (`jeiger.v1.pref.<name>`): mute and the 2D-arena
+ *   choice. Not secret, and small; they live here rather than in a second
+ *   store because the alternative this app allows itself is none (no
+ *   `AsyncStorage`), and a preference that vanished on every cold start would
+ *   be no preference at all.
+ *
  * ## `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, and why both halves matter
  *
  * `WHEN_UNLOCKED` keeps the entry unreadable while the handset is locked, which
@@ -62,6 +78,10 @@ const KEYS = {
   accessToken: 'jeiger.v1.access_token',
   refreshToken: 'jeiger.v1.refresh_token',
   biometricLock: 'jeiger.v1.biometric_lock',
+  /** SecureStore keys allow `[A-Za-z0-9._-]`, which a UUID and an integer satisfy. */
+  sealedPick: (gameId: string, cycleNo: number): string =>
+    `jeiger.v1.rps.${gameId}.${String(cycleNo)}`,
+  preference: (name: string): string => `jeiger.v1.pref.${name}`,
 } as const;
 
 /**
@@ -157,6 +177,46 @@ export async function saveBiometricLock(enabled: boolean): Promise<void> {
     return;
   }
   await remove(KEYS.biometricLock);
+}
+
+/** The sealed pick for one cycle, as the JSON `nonce-store.ts` wrote, or `null`. */
+export async function loadSealedPick(gameId: string, cycleNo: number): Promise<string | null> {
+  return read(KEYS.sealedPick(gameId, cycleNo));
+}
+
+/**
+ * Hold a sealed pick until its reveal.
+ *
+ * Unlike a session write this one is **guarded**: the in-memory copy carries
+ * the normal case, and a keychain that refuses (a locked device mid-cycle)
+ * must not turn a commit that the server already accepted into an error.
+ */
+export async function saveSealedPick(gameId: string, cycleNo: number, json: string): Promise<void> {
+  try {
+    await write(KEYS.sealedPick(gameId, cycleNo), json);
+  } catch {
+    // The memory copy still reveals; only a cold start inside the window is lost.
+  }
+}
+
+/** Drop a sealed pick once the reveal is accepted (or the pick was refused). */
+export async function forgetSealedPick(gameId: string, cycleNo: number): Promise<void> {
+  await remove(KEYS.sealedPick(gameId, cycleNo));
+}
+
+/** A remembered viewer preference, or `null` when never set. */
+export async function loadPreference(name: string): Promise<string | null> {
+  return read(KEYS.preference(name));
+}
+
+/** Remember a viewer preference; `null` forgets it. Best-effort, like a sign-out. */
+export async function savePreference(name: string, value: string | null): Promise<void> {
+  try {
+    if (value === null) await remove(KEYS.preference(name));
+    else await write(KEYS.preference(name), value);
+  } catch {
+    // A preference that did not persist is the default again next time.
+  }
 }
 
 /**
