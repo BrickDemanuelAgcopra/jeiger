@@ -313,6 +313,10 @@ export const COST_SHARE_ERROR_CODES = [
   'venue_unavailable',
   // P47 · an approved counter-proposal whose share cannot be balanced (`CS-6`).
   'share_unbalanced',
+  // P61 · a challenge is played by two accounts (`RPS-1`), and PDD §21's
+  // `date_event.require_match` restricts a Date Event's invitees to matches.
+  'invitee_needs_account',
+  'invitee_not_a_match',
 ] as const;
 export type CostShareErrorCode = (typeof COST_SHARE_ERROR_CODES)[number];
 

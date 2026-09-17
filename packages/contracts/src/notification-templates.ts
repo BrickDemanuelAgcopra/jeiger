@@ -780,16 +780,31 @@ const newFamilyTemplates = [
    * `jeiger://play/{gameId}`.
    *
    * `new.rps_challenge` and `new.rps_declined` are fired by P61, which owns the
-   * accept/reject form; their payloads are declared here so that prompt writes
+   * accept/reject form; their payloads were declared by P60 so that prompt writes
    * a trigger rather than a template (PRD §12 q344).
+   *
+   * P61 made `new.rps_challenge` **the invitation itself** under the RPS
+   * Challenge, sent in place of `new.event_invitation` (PRD §12 q347): PRD §7.1
+   * step 4 wants the event details, the product pictures and the Accept / Reject
+   * form in one message, so the payload gained the invitation's time, venue,
+   * products and expiry.
    */
   define({
     key: 'new.rps_challenge',
     category: 'new',
     description: 'You were challenged to Rock-Paper-Scissors for a Date Event.',
-    source: 'PDD §9.1, §12 (`rps.challenge`); feature map §32 (New); PRD RPS-1',
+    source: 'PDD §9.1, §12 (`rps.challenge`); feature map §32 (New); PRD RPS-1, CS-4; PRD §7.1',
     channels: ['email', 'sms', 'push', 'inbox'],
-    variables: ['eventId', 'eventTitle', 'challengerName', 'inviteUrl'],
+    variables: [
+      'eventId',
+      'eventTitle',
+      'challengerName',
+      'inviteUrl',
+      'startsAt',
+      'venueName',
+      'products',
+      'expiresAt',
+    ],
     transactional: false,
     placeholder: false,
   }),

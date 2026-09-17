@@ -495,6 +495,34 @@ export const EventParticipantWriteSchema = z
 export type EventParticipantWrite = z.infer<typeof EventParticipantWriteSchema>;
 
 /**
+ * Why a Date Event invitee was refused under `date_event.require_match`
+ * (PDD §21, PRD §12.1 question 1; P61).
+ *
+ * - `not_an_account` — a match is between two accounts, so a name with an
+ *   address cannot be one.
+ * - `no_match_check` — nothing in this deployment can answer "are these two a
+ *   match?" (the dating module registers the check at P67). The rule fails
+ *   closed: an unanswerable safety default refuses rather than waves through.
+ * - `not_a_match` — a check answered no, or could not answer.
+ */
+export const DATE_EVENT_INVITEE_REFUSALS = [
+  'not_an_account',
+  'no_match_check',
+  'not_a_match',
+] as const;
+export type DateEventInviteeRefusal = (typeof DATE_EVENT_INVITEE_REFUSALS)[number];
+
+/** One sentence per refusal, shared by the API's error and the form. */
+export const DATE_EVENT_INVITEE_REFUSAL_MESSAGES: Readonly<
+  Record<DateEventInviteeRefusal, string>
+> = {
+  not_an_account: 'A Date Event invitee must be somebody you have matched with on JEIGER.',
+  no_match_check:
+    'Date Event invitations are limited to your matches, which cannot be checked yet.',
+  not_a_match: 'You can only invite somebody you have matched with to a Date Event.',
+};
+
+/**
  * One host or speaker. A host runs the day and needs an account to do it; a
  * speaker may be a name on the page.
  */

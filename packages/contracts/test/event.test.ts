@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   COST_SHARE_SCHEMES,
+  DATE_EVENT_INVITEE_REFUSAL_MESSAGES,
+  DATE_EVENT_INVITEE_REFUSALS,
   EVENT_STATES,
   EVENT_STATE_LABELS,
   PRODUCT_CARD_ACTIONS,
@@ -16,6 +18,7 @@ import {
   productCardActionSchema,
   schemeDefersApportionment,
 } from '../src/event.js';
+import { COST_SHARE_ERROR_CODES } from '../src/cost-share.js';
 import { FEATURE_KEYS } from '../src/feature-keys.js';
 
 describe('event state (PDD §8.1)', () => {
@@ -167,5 +170,26 @@ describe('product card actions (feature map §6)', () => {
   it('leaves the ungated actions out of the map rather than mapping them to nothing', () => {
     expect(PRODUCT_CARD_ACTION_FEATURE_KEYS.open).toBeUndefined();
     expect(PRODUCT_CARD_ACTION_FEATURE_KEYS.share).toBeUndefined();
+  });
+});
+
+describe('Date Event invitee refusals (P61, date_event.require_match)', () => {
+  it('names the three ways the rule refuses, each with its own sentence', () => {
+    expect(DATE_EVENT_INVITEE_REFUSALS).toStrictEqual([
+      'not_an_account',
+      'no_match_check',
+      'not_a_match',
+    ]);
+    expect(Object.keys(DATE_EVENT_INVITEE_REFUSAL_MESSAGES).toSorted()).toStrictEqual(
+      [...DATE_EVENT_INVITEE_REFUSALS].toSorted(),
+    );
+    const sentences = Object.values(DATE_EVENT_INVITEE_REFUSAL_MESSAGES);
+    expect(new Set(sentences).size).toBe(sentences.length);
+  });
+
+  it('gives cost share field codes for the challenge and the match rule', () => {
+    expect(COST_SHARE_ERROR_CODES).toEqual(
+      expect.arrayContaining(['invitee_needs_account', 'invitee_not_a_match']),
+    );
   });
 });
