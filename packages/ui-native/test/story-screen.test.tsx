@@ -112,6 +112,7 @@ describe('package surface', () => {
       'CostShareTable',
       'CountdownRing',
       'RpsHand',
+      'RpsPickPanel',
     ]) {
       expect(barrel).toHaveProperty(name);
     }

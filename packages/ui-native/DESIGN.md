@@ -117,7 +117,7 @@ something** — that is the `can()` Decision from `@jeiger/contracts`, resolved 
 | Forms    | `Input` `Select` `Checkbox` `Radio` `Switch` `Tabs`                                                                                                   |
 | Overlay  | `Sheet` `Toast`                                                                                                                                       |
 | Commerce | `Card` `ProductCard` `MasonryFeed` `CostShareTable`                                                                                                   |
-| Game     | `CountdownRing` `RpsHand` `MechGlyph` `ArenaFloor` `RpsHud` `RpsArena2D` `RpsChallengeCard` `RpsResultSheet` `RpsFallbackNotice` `RpsHistoryRow` — §7 |
+| Game     | `CountdownRing` `RpsHand` `MechGlyph` `ArenaFloor` `RpsHud` `RpsPickPanel` `RpsArena2D` `RpsChallengeCard` `RpsResultSheet` `RpsFallbackNotice` `RpsHistoryRow` — §7 |
 | Theme    | `ThemeProvider` `useTheme` `useThemeScheme`                                                                                                           |
 
 ### Feature-map surfaces
@@ -238,7 +238,10 @@ what these tests assert, the cards it renders are.
 
 Imported from `ui_kits/rps-mobile` in the Claude Design project, read together with `ui_kits/rps-flow`
 (the same nine screens at desktop width) and `ui_kits/rps-game` (the corner-bracket HUD).
-`packages/ui/src/game/` is the web half: same component names, same props.
+`packages/ui/src/game/` is the web half: same component names, same props. `RpsPickPanel` (P63) is the
+controls on their own — the three tiles, Commit, Reveal and the emote row — so the 3D arena in
+`apps/mobile` composes the same tree over its GL view that `RpsArena2D` draws over the floor, and
+`rps.render_mode` changes what is drawn behind a pick, never how a pick is made.
 
 ### The rule the whole folder exists to keep
 

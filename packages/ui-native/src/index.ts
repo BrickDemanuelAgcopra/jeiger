@@ -119,6 +119,7 @@ export { MechGlyph, type MechGlyphProps } from './game/MechGlyph';
 export { ArenaFloor, type ArenaFloorProps, type ArenaTone } from './game/ArenaFloor';
 export { RpsHud, type RpsHudProps } from './game/RpsHud';
 export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/RpsArena2D';
+export { RpsPickPanel, type RpsPickPanelProps } from './game/RpsPickPanel';
 export { RpsChallengeCard, type RpsChallengeCardProps } from './game/RpsChallengeCard';
 export { RpsResultSheet, type RpsResultSheetProps } from './game/RpsResultSheet';
 export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/RpsFallbackNotice';

@@ -1,20 +1,19 @@
-import type { RpsClientMessage, RpsHandKind, RpsViewState } from '@jeiger/contracts';
+import type { RpsClientMessage, RpsViewState } from '@jeiger/contracts';
 import { RPS_HANDS } from '@jeiger/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../ThemeProvider';
 import { Avatar } from '../core/Avatar';
-import { Button } from '../core/Button';
-import { Icon } from '../core/Icon';
 import { formatMoney } from '../lib/money';
 import { ArenaFloor } from './ArenaFloor';
 import { CountdownRing } from './CountdownRing';
 import { MechGlyph } from './MechGlyph';
 import { RpsHand } from './RpsHand';
-import { useRpsSender, type RpsMessageComposer } from './messages';
+import { RpsPickPanel, type RpsFeedback } from './RpsPickPanel';
+import type { RpsMessageComposer } from './messages';
 
-export type RpsFeedback = 'select' | 'commit' | 'reveal';
+export type { RpsFeedback };
 
 export interface RpsArena2DProps {
   state: RpsViewState;
@@ -84,45 +83,12 @@ export function RpsArena2D({
   testID,
 }: RpsArena2DProps) {
   const theme = useTheme();
-  const [pick, setPick] = useState<RpsHandKind | null>(null);
-  const { send, pending } = useRpsSender(compose, onMessage);
 
   // Scoped to the caller's `testID`, because a story shows several arenas at
   // once and duplicate ids make every query in it ambiguous.
   const id = (suffix: string) => `${testID ?? 'rps'}-${suffix}`;
 
-  // A new cycle clears the local intent. Without this, cycle 3 would open with
-  // cycle 2's tile still highlighted and a Lock button that looks pre-armed.
-  const cycle = state.cycleNo;
-  const lastCycle = useRef(cycle);
-  useEffect(() => {
-    if (lastCycle.current !== cycle) {
-      lastCycle.current = cycle;
-      setPick(null);
-    }
-  }, [cycle]);
-
   const remaining = secondsUntil(state.closesAt, now);
-  const committed = state.myCommit !== 'none';
-
-  const choose = (hand: RpsHandKind) => {
-    setPick(hand);
-    onHaptic?.('select');
-    onSound?.('select');
-  };
-
-  const commit = () => {
-    if (!pick) return;
-    onHaptic?.('commit');
-    onSound?.('commit');
-    send({ kind: 'commit', pick });
-  };
-
-  const reveal = () => {
-    onHaptic?.('reveal');
-    onSound?.('reveal');
-    send({ kind: 'reveal' });
-  };
 
   return (
     <View
@@ -145,28 +111,13 @@ export function RpsArena2D({
         ) : null}
 
         {state.phase === 'commit' ? (
-          <>
-            <CountdownRing
-              total={cycleSeconds}
-              remaining={remaining ?? 0}
-              label="to commit"
-              announce="left to commit your pick"
-              testID={id('ring')}
-            />
-            <View style={{ flexDirection: 'row', gap: theme.space[3] }}>
-              {RPS_HANDS.map((hand) => (
-                <RpsHand
-                  key={hand}
-                  kind={hand}
-                  size={TILE}
-                  selected={pick === hand}
-                  locked={committed}
-                  onSelect={choose}
-                  testID={id(`tile-${hand}`)}
-                />
-              ))}
-            </View>
-          </>
+          <CountdownRing
+            total={cycleSeconds}
+            remaining={remaining ?? 0}
+            label="to commit"
+            announce="left to commit your pick"
+            testID={id('ring')}
+          />
         ) : null}
 
         {state.phase === 'reveal' ? (
@@ -201,41 +152,18 @@ export function RpsArena2D({
       </View>
 
       <View style={{ padding: theme.space[4], gap: theme.space[2] }}>
-        {state.phase === 'commit' ? (
-          <>
-            <Button
-              size="xl"
-              fullWidth
-              disabled={!pick || committed}
-              loading={pending}
-              iconLeft={<Icon name="lock" size={18} />}
-              onPress={commit}
-            >
-              {committed ? 'Committed' : pick ? `Commit ${pick}` : 'Pick a signal'}
-            </Button>
-            <Caption>hashed on your device · no take-backs</Caption>
-          </>
-        ) : null}
-
-        {state.phase === 'reveal' ? (
-          state.myCommit === 'revealed' ? (
-            <Caption>waiting for the room to verify both seals</Caption>
-          ) : (
-            <>
-              <Button
-                size="xl"
-                fullWidth
-                variant="uv"
-                loading={pending}
-                iconLeft={<Icon name="eye" size={18} />}
-                onPress={reveal}
-              >
-                Reveal mine
-              </Button>
-              <Caption>both seals verified · nobody can change a pick now</Caption>
-            </>
-          )
-        ) : null}
+        {/* The controls are one component shared with the 3D arena (P63), so
+            `rps.render_mode` changes what is drawn and never how a pick is made. */}
+        <RpsPickPanel
+          state={state}
+          compose={compose}
+          onMessage={onMessage}
+          emotes={emotes}
+          onHaptic={onHaptic}
+          onSound={onSound}
+          tileSize={TILE}
+          testID={testID}
+        />
 
         {state.phase === 'waiting' ? (
           <Caption>
@@ -243,22 +171,6 @@ export function RpsArena2D({
               ? `${formatMoney(state.stake.amount, state.stake.currency)} on the line · cycle 1 opens when you are both in the room`
               : 'cycle 1 opens when you are both in the room'}
           </Caption>
-        ) : null}
-
-        {emotes && emotes.length > 0 ? (
-          <View style={{ flexDirection: 'row', gap: theme.space[2], justifyContent: 'center' }}>
-            {emotes.map((emote) => (
-              <Button
-                key={emote.id}
-                size="sm"
-                variant="ghost"
-                onPress={() => send({ kind: 'emote', emote: emote.id })}
-                accessibilityLabel={`Send ${emote.label}`}
-              >
-                {emote.label}
-              </Button>
-            ))}
-          </View>
         ) : null}
       </View>
     </View>
