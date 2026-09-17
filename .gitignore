@@ -9,6 +9,7 @@ out/
 .next/
 .turbo/
 storybook-static/
+.load-dist/
 *.tsbuildinfo
 
 # Test / coverage

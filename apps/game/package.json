@@ -4,17 +4,37 @@
   "private": true,
   "type": "module",
   "description": "Colyseus authoritative game server for the RPS Challenge.",
-  "main": "./dist/index.js",
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "start": "node --enable-source-maps dist/main.js",
-    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src",
-    "typecheck": "tsc --noEmit",
-    "test": "node -e \"console.log('no tests yet — added in P59')\""
+    "lint": "oxlint --config ../../packages/config/oxlint/node.json --deny-warnings --no-error-on-unmatched-pattern src test load",
+    "typecheck": "tsc --noEmit --project tsconfig.test.json",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "load": "tsc --project tsconfig.load.json && node --enable-source-maps .load-dist/load/rooms.load.js"
   },
   "devDependencies": {
-    "@jeiger/config": "workspace:*",
+    "@colyseus/sdk": "0.18.2",
     "@types/node": "26.5.1",
-    "typescript": "7.0.2"
+    "@types/ws": "8.18.1",
+    "typescript": "7.0.2",
+    "vitest": "5.0.1",
+    "ws": "8.21.3"
+  },
+  "dependencies": {
+    "@colyseus/core": "0.18.14",
+    "@colyseus/redis-driver": "0.18.2",
+    "@colyseus/redis-presence": "0.18.4",
+    "@colyseus/schema": "5.0.32",
+    "@colyseus/ws-transport": "0.18.2",
+    "@jeiger/config": "workspace:*",
+    "@jeiger/contracts": "workspace:*",
+    "@opentelemetry/api": "1.9.1",
+    "@opentelemetry/exporter-metrics-otlp-http": "0.222.0",
+    "@opentelemetry/resources": "2.11.0",
+    "@opentelemetry/sdk-metrics": "2.11.0",
+    "@opentelemetry/semantic-conventions": "1.43.0",
+    "jose": "6.2.12",
+    "zod": "4.6.5"
   }
 }
