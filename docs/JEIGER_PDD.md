@@ -114,6 +114,8 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 ```sql
 users(id, email, phone, status, country, created_at, deleted_at, restore_until)
 profiles(user_id PK, display_name, bio, home_location_id, language, dating_enabled, completion_pct)
+dating_preferences(user_id PK, age_min, age_max, distance_km, verified_only, languages[], similar_interests,
+  show_others_when_exhausted, advanced_json)   -- P65: the §15 filters; gender is the profile's own answer
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -315,6 +317,17 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
 ## 10. Dating Engine (`DATE-*`)
 
 - **Candidate generation:** OpenSearch `people_index` query with geo radius, hard filters (age, gender, verified, Date Mode on, not blocked/passed/matched) → top-K → ranking service applies weighted scoring (`dating.weights` config), Premium+ priority and fast-track likes → Redis-cached page.
+  - **As built (P65, ADR-073).** The document source is `modules/dating`'s `PeopleSearchContributor` over
+    `ProfileModule`'s `DATING_PROFILES` port; every profile-field answer is indexed under
+    `attributes.{terms,number,bool}.<field key>` (public answers only, plus the birthdate as `birth_days` and the
+    candidate's own `who_i_want_to_date` as `seeking`); `search.index_rules.people` is the maintenance switch and
+    `/search` never returns the index (`PUBLIC_SEARCH_TYPES`). The query has three layers — hard (searchable, the
+    distance bound, the viewer's seeking against `gender`, mutual seeking and mutual age band, not the viewer or
+    anybody blocked/passed/matched), basic (`dating_preferences` columns), advanced/ethnicity (`premium` fields and
+    `filters.ethnicity`, handed over only when `can()` allows) — and "show others if I run out" re-runs the hard
+    layer alone. Ranking is `rankCandidates` in `@jeiger/contracts`: six terms, `fast_track` as the priority,
+    ties by a hash of `utcDay:viewerId`, so the order is deterministic for a viewer for a day and the cache
+    (`dating_candidates:{viewer}:{seed}:{fingerprint}`) is a convenience rather than truth.
 - **Swipes:** append to Cassandra `swipe_actions`; like quota is `INCR like_quota:{userId}` with TTL to next reset; mutual like detection via a Postgres `likes` unique pair check → `match.created`.
 - **Match timers:** `matches(expires_at)` + delayed jobs; extend increments `extend_count` up to `match.extend_limit`.
 - **Suggest a Date → Date Event:** `POST /events/drafts { type: 'date', matchId }` seeds both participants; **Share Date** reads the confirmed event to populate a shareable, updatable link with an expiring token.
@@ -582,3 +595,7 @@ Slack, `ticket` to Slack only.
 | `gift.expiry_days` | 90 | Unredeemed gift policy |
 | `masonry_featured_ratio` | 1/6 | Featured interleave in home feed |
 | `venue.request_on_send` | false | Request venue availability at send vs confirm |
+| `dating.weights` | `{ priority: 1, likedYou: 1, proximity: 0, recency: 0, sharedInterests: 0, verified: 0 }` | The six candidate ranking terms; ships as §10's "Premium+ priority and fast-track likes", the levers inert — P65, ADR-073 |
+| `dating.candidate_pool_size` | 500 | Nearest eligible people retrieved and ranked per viewer before the ordering is cached — P65 |
+| `dating.candidate_cache_seconds` | 300 | How long a viewer's ranked ordering is cached in Redis — P65 |
+| `search.index_rules.people` | true | Whether the candidate index is maintained; `/search` never returns it — P65 |

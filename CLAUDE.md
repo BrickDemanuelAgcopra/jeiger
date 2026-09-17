@@ -560,6 +560,29 @@ NULL`), never an unconditional UPDATE.
   a finding that vanished. A worker-only module that needs a non-global module's services **imports that
   module with the same options the worker does** (Nest keys a dynamic module on its metadata), and
   `test/composition-roots.test.ts` is what proves it.
+- **A read model over another module's facts, an index that is maintained but never searched, and a
+  tier that is data (`modules/dating`, TASK-065).** When a document's rows belong to another module, the
+  **owner of the decision** ("what is a candidate") registers the source and the **owner of the rows**
+  answers a narrow facts port (`DATING_PROFILES`) that applies the visibility rule in SQL and **throws** on
+  a failed read — a document built from a hollow read matches nothing, or everything, and a thrown load is
+  redelivered. Two meanings that shared one config row are separated: `search.index_rules.people` says
+  whether the indexer _maintains_ the candidate index, and `PUBLIC_SEARCH_TYPES` keeps `/search` off it
+  **in code**, because a privacy boundary must not be one administrator click away. A shared strict
+  mapping is not a reason to add fields: every catalogue answer rides `attributes.<bucket>.<field key>`,
+  and the engine's own leaves are named once in contracts (`PEOPLE_FIELDS`) so the builder and the query
+  cannot spell them differently; a value that drifts (an age) is stored as what does not (a birthdate as
+  days) and translated at query time by a pure function swept against the reference. **A filter tier is a
+  catalogue flag** (`profile_fields.premium`), not a list in code, so the nine fields a document prices are
+  a seed and a migration on untouched rows; a filter with its own region gets **its own feature key**
+  (`filters.ethnicity`) so `eligibility_rules` confines it and the matrix prices it, and it ships closed.
+  A premium filter is **refused on the write route** (`@Requires`) and **dropped on the read route** — a
+  page is not the place for a 403. Ranking is a pure contracts function of a **recomputable seed**
+  (`utcDay:viewerId`): nothing to mint, a lost cache costs one identical recomputation, a cursor carries
+  its seed. Exclusions are applied **to the query and again to the cached page**, so a block never needs a
+  `SCAN`; a failing exclusion source fails the page, a failing visibility contributor hides. When one
+  process (the indexer) lacks a module another half needs (`SocialModule`), split the module along the
+  deployables (`DatingIndexModule` / `DatingModule`) rather than inject `@Optional()` what the engine
+  requires. And when a `DROP SCHEMA` suite needs PostGIS, it recreates the extension itself.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
