@@ -2,8 +2,7 @@
  * `RPS-7`'s read models — P64 · TASK-064 (feature map §13 "Game history,
  * stats, badges, leaderboard", §16 "RPS badges", §40 Games; ADR-072).
  *
- * Four tables, all `modules/game`'s, and one CHECK rewritten on a table that is
- * not:
+ * Four tables, all `modules/game`'s:
  *
  * - **`rps_player_stats`** — one row per player, every figure *recomputed*
  *   from `rps_games` by `statsFromOutcomes` (never incremented, so the job
@@ -23,32 +22,20 @@
  *   filed to — nullable, because filing can fail and the finding must not be
  *   lost with it. No foreign key reaches `cases` (module boundary).
  *
- * `user_badges_key_check` is rewritten from `BADGE_KEYS`, which now carries
- * the three `rps_*` keys. The original migration interpolated the catalogue
- * at *its* authoring time, so a database created then refuses a key the code
- * now awards; a database created fresh already has all nine. Dropping and
- * re-adding from the catalogue is right in both cases.
+ * The `user_badges` CHECK the three `rps_*` badge keys need is the next
+ * migration (`1789003700000-RpsBadgeKeys`), kept apart so this one depends on
+ * `rps_games` alone and an integration suite over the game module can apply
+ * it without the profile tables.
  *
- * `down()` restores the six-key CHECK and therefore **fails while an RPS badge
- * row exists** — the alternative, deleting the rows, is a decision a
- * migration may not take. The four tables are dropped outright: every row in
- * them is derived and the next job run recreates it.
+ * `down()` drops the four tables outright: every row in them is derived and
+ * the next job run recreates it.
  */
 
 import type { MigrationInterface, QueryRunner } from 'typeorm';
-import {
-  BADGE_KEYS,
-  LEADERBOARD_PERIODS,
-  RPS_BADGE_KEYS,
-  RPS_CHEAT_KINDS,
-} from '@jeiger/contracts';
+import { LEADERBOARD_PERIODS, RPS_CHEAT_KINDS } from '@jeiger/contracts';
 
 /** `'a', 'b'` — written from the catalogue, never by hand. */
 const list = (values: readonly string[]): string => values.map((value) => `'${value}'`).join(', ');
-
-const PRE_P64_BADGE_KEYS = BADGE_KEYS.filter(
-  (key) => !(RPS_BADGE_KEYS as readonly string[]).includes(key),
-);
 
 export class CreateRpsStandings1789003600000 implements MigrationInterface {
   name = 'CreateRpsStandings1789003600000';
@@ -144,20 +131,9 @@ export class CreateRpsStandings1789003600000 implements MigrationInterface {
     await queryRunner.query(
       `CREATE INDEX rps_games_decided_idx ON rps_games (decided_at DESC) WHERE decided_at IS NOT NULL`,
     );
-
-    await queryRunner.query(`ALTER TABLE user_badges DROP CONSTRAINT user_badges_key_check`);
-    await queryRunner.query(
-      `ALTER TABLE user_badges ADD CONSTRAINT user_badges_key_check CHECK (badge_key IN (${list(BADGE_KEYS)}))`,
-    );
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`ALTER TABLE user_badges DROP CONSTRAINT user_badges_key_check`);
-    // Fails while an `rps_*` badge row exists — deliberately. See the header.
-    await queryRunner.query(
-      `ALTER TABLE user_badges ADD CONSTRAINT user_badges_key_check CHECK (badge_key IN (${list(PRE_P64_BADGE_KEYS)}))`,
-    );
-
     await queryRunner.query(`DROP INDEX IF EXISTS rps_games_decided_idx`);
     await queryRunner.query(`DROP TABLE IF EXISTS rps_cheat_reports`);
     await queryRunner.query(`DROP TABLE IF EXISTS rps_leaderboard_entries`);

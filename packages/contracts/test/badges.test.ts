@@ -41,6 +41,10 @@ describe('the badge catalogue', () => {
       'id_verified',
       'meetup_plus',
       'photo_verified',
+      // P64 · `RPS-7`: feature map §16's "RPS badges" (PRD §12 q360).
+      'rps_first_win',
+      'rps_hot_streak',
+      'rps_veteran',
       'super_organizer',
     ]);
   });

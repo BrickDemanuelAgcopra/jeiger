@@ -8,7 +8,7 @@
  * P64; the earlier hand-rolled sweeps (`fees.test.ts`) stay as they are.
  */
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -32,10 +32,20 @@ import {
 
 const NOW = new Date('2026-09-17T12:00:00.000Z');
 const USER = '11111111-1111-4111-8111-111111111111';
+const onDay = (day: number) => new Date(Date.UTC(2026, 8, day));
+const atHour = (hour: number) => new Date(Date.UTC(2026, 8, 17, hour));
+const t = (ms: number) => new Date(NOW.getTime() + ms);
+const line = (partial: Partial<RpsLogLine> & { kind: string }): RpsLogLine => ({
+  cycleNo: null,
+  seat: null,
+  actorId: null,
+  loggedAt: null,
+  ...partial,
+});
 
 const outcomeArb = fc.record({
   gameId: fc.uuid(),
-  decidedAt: fc.date({ min: new Date('2026-01-01T00:00:00.000Z'), max: NOW }),
+  decidedAt: fc.date({ min: new Date('2026-01-01T00:00:00.000Z'), max: NOW, noInvalidDate: true }),
   outcome: fc.constantFrom('win', 'loss', 'fallback' as const),
   byForfeit: fc.boolean(),
 }) as fc.Arbitrary<RpsGameOutcomeRecord>;
@@ -67,15 +77,14 @@ describe('statsFromOutcomes', () => {
   });
 
   it('counts a streak in decided order and resets it on a loss', () => {
-    const at = (day: number) => new Date(Date.UTC(2026, 8, day));
     const stats = statsFromOutcomes(
       USER,
       [
-        { gameId: 'a', decidedAt: at(1), outcome: 'win', byForfeit: false },
-        { gameId: 'b', decidedAt: at(2), outcome: 'win', byForfeit: true },
-        { gameId: 'c', decidedAt: at(3), outcome: 'fallback', byForfeit: false },
-        { gameId: 'd', decidedAt: at(4), outcome: 'loss', byForfeit: true },
-        { gameId: 'e', decidedAt: at(5), outcome: 'win', byForfeit: false },
+        { gameId: 'a', decidedAt: onDay(1), outcome: 'win', byForfeit: false },
+        { gameId: 'b', decidedAt: onDay(2), outcome: 'win', byForfeit: true },
+        { gameId: 'c', decidedAt: onDay(3), outcome: 'fallback', byForfeit: false },
+        { gameId: 'd', decidedAt: onDay(4), outcome: 'loss', byForfeit: true },
+        { gameId: 'e', decidedAt: onDay(5), outcome: 'win', byForfeit: false },
       ],
       NOW,
     );
@@ -88,7 +97,7 @@ describe('statsFromOutcomes', () => {
       fallbacks: 1,
       currentStreak: 1,
       bestStreak: 2,
-      lastPlayedAt: at(5).toISOString(),
+      lastPlayedAt: onDay(5).toISOString(),
     });
   });
 
@@ -108,7 +117,9 @@ const standingArb = fc.record({
   wins: fc.nat({ max: 30 }),
   losses: fc.nat({ max: 30 }),
   forfeitsGiven: fc.nat({ max: 5 }),
-  lastPlayedAt: fc.option(fc.date({ min: new Date(0), max: NOW }), { nil: null }),
+  lastPlayedAt: fc.option(fc.date({ min: new Date(0), max: NOW, noInvalidDate: true }), {
+    nil: null,
+  }),
 }) as fc.Arbitrary<StandingInput>;
 
 describe('rankStandings', () => {
@@ -160,13 +171,12 @@ describe('rankStandings', () => {
   });
 
   it('breaks a tie on win rate, then fewer forfeits, then who got there first', () => {
-    const at = (hour: number) => new Date(Date.UTC(2026, 8, 17, hour));
     const board = rankStandings(
       [
-        { userId: 'late', wins: 3, losses: 0, forfeitsGiven: 0, lastPlayedAt: at(12) },
-        { userId: 'forfeiter', wins: 3, losses: 0, forfeitsGiven: 1, lastPlayedAt: at(9) },
-        { userId: 'early', wins: 3, losses: 0, forfeitsGiven: 0, lastPlayedAt: at(10) },
-        { userId: 'worse-rate', wins: 3, losses: 2, forfeitsGiven: 0, lastPlayedAt: at(8) },
+        { userId: 'late', wins: 3, losses: 0, forfeitsGiven: 0, lastPlayedAt: atHour(12) },
+        { userId: 'forfeiter', wins: 3, losses: 0, forfeitsGiven: 1, lastPlayedAt: atHour(9) },
+        { userId: 'early', wins: 3, losses: 0, forfeitsGiven: 0, lastPlayedAt: atHour(10) },
+        { userId: 'worse-rate', wins: 3, losses: 2, forfeitsGiven: 0, lastPlayedAt: atHour(8) },
       ],
       { size: 10, minGames: 1 },
     );
@@ -244,14 +254,6 @@ describe('rpsBadgesEarned', () => {
 });
 
 describe('detectCheats', () => {
-  const t = (ms: number) => new Date(NOW.getTime() + ms);
-  const line = (partial: Partial<RpsLogLine> & { kind: string }): RpsLogLine => ({
-    cycleNo: null,
-    seat: null,
-    actorId: null,
-    loggedAt: null,
-    ...partial,
-  });
   const rules = { minCommitMs: 500, minFastCycles: 2 };
 
   it('reports a rejected reveal per seat, with the count', () => {

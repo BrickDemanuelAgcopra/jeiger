@@ -44,9 +44,7 @@ import {
   RpsFinalResultSchema,
   RpsGameStateSchema,
   RpsPlayerSchema,
-  RpsRenderModeSchema,
   RpsScoresSchema,
-  RpsSkinsSchema,
   type RpsGameState,
   type RpsPhase,
   type RpsPlayer,
@@ -256,9 +254,17 @@ export function rankStandings(
 ): RankedStanding[] {
   const eligible = rows
     .filter((row) => row.lastPlayedAt !== null && row.wins + row.losses >= rule.minGames)
-    .map((row) => {
+    .map((row): Omit<RankedStanding, 'rank'> => {
       const played = row.wins + row.losses;
-      return { ...row, played, winRate: played === 0 ? 0 : row.wins / played };
+      return {
+        userId: row.userId,
+        wins: row.wins,
+        losses: row.losses,
+        forfeitsGiven: row.forfeitsGiven,
+        lastPlayedAt: row.lastPlayedAt,
+        played,
+        winRate: played === 0 ? 0 : row.wins / played,
+      };
     });
 
   eligible.sort(
@@ -270,7 +276,16 @@ export function rankStandings(
       a.userId.localeCompare(b.userId),
   );
 
-  return eligible.slice(0, rule.size).map((row, index) => ({ ...row, rank: index + 1 }));
+  return eligible.slice(0, rule.size).map((row, index): RankedStanding => ({
+    rank: index + 1,
+    userId: row.userId,
+    wins: row.wins,
+    losses: row.losses,
+    forfeitsGiven: row.forfeitsGiven,
+    lastPlayedAt: row.lastPlayedAt,
+    played: row.played,
+    winRate: row.winRate,
+  }));
 }
 
 /*

@@ -132,14 +132,16 @@ describe('checkDisplayName', () => {
 
 describe('the shipped privacy defaults', () => {
   it('hides what a user has to have written first, and leaves messaging open', () => {
-    // Three of the four ship hiding nothing because they hide *content*; the
-    // fourth ships `anyone` because SOC-1 and the dating surfaces are built on
+    // Four of the five ship hiding nothing because they hide *content* (or, for
+    // P64's leaderboard opt-out, a listing that needs a played game first); the
+    // fifth ships `anyone` because SOC-1 and the dating surfaces are built on
     // a first message being possible.
     expect(DEFAULT_PROFILE_PRIVACY).toEqual({
       hideGroups: false,
       hideInterests: false,
       dmControl: 'anyone',
       hideStats: false,
+      hideFromLeaderboard: false,
     });
     expect(DM_CONTROLS).toContain(DEFAULT_PROFILE_PRIVACY.dmControl);
   });
