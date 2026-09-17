@@ -75,7 +75,7 @@ const SEEDED_COPY = {
   ...SAVED_EVENT_COPY,
   // P50 · the comment, like and discussion notices.
   ...COMMUNITY_COPY,
-  // P58 · the RPS outage fallback, the one RPS key this release fires.
+  // P58 · the RPS outage fallback; P60 · the rest of the RPS family.
   ...RPS_COPY,
 };
 

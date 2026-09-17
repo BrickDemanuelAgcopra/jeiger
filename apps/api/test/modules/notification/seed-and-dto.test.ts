@@ -488,3 +488,67 @@ describe('UnsubscribeBodyDto', () => {
     expect((await errorsOf(UnsubscribeBodyDto, { userId: 'u1' })).join(' ')).toMatch(/userId/u);
   });
 });
+
+/*
+ * P60 · `RPS-1`…`RPS-5`. The RPS family held to the properties every other
+ * family is: MJML on email and nothing else, every declared variable actually
+ * substituted, and every live message carrying the Play path.
+ */
+describe('the RPS copy', () => {
+  const values = {
+    siteName: 'JEIGER',
+    subject: 'Subject',
+    deepLink: 'https://jeiger.app/play/x',
+    deepLinkApp: 'jeiger://play/x',
+    unsubscribeUrl: '',
+    gameId: '77777777-2222-4333-8444-555555555555',
+    eventId: '77777777-2222-4333-8444-666666666666',
+    eventTitle: 'Dinner at Lupa',
+    challengerName: 'Ada',
+    challengeeName: 'Ravi',
+    inviteUrl: 'https://jeiger.app/i/x?t=abc',
+    bestOf: 3,
+    cycleNo: 2,
+    minutesLeft: 30,
+    scoreText: 'You 1, your opponent 0',
+    outcomeText: 'You won, so Ravi pays for Dinner at Lupa.',
+  };
+
+  it('renders every channel of every RPS key with nothing left unsubstituted', async () => {
+    for (const [key, channels] of Object.entries(RPS_COPY)) {
+      const declared = NOTIFICATION_TEMPLATES.find((definition) => definition.key === key);
+      expect(declared, key).toBeDefined();
+      expect(Object.keys(channels).toSorted(), key).toEqual(
+        [...(declared?.channels ?? [])].toSorted(),
+      );
+
+      for (const [channel, copy] of Object.entries(channels)) {
+        expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
+        // oxlint-disable-next-line no-await-in-loop -- a handful of renders, in order.
+        const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
+        expect(result.body.length, `${key}/${channel}`).toBeGreaterThan(0);
+        expect(result.body, `${key}/${channel}`).not.toContain('{{');
+      }
+    }
+  });
+
+  it('links every live-game message to /play/{{gameId}} and the rest to the event', () => {
+    const live = new Set(['new.rps_accepted', 'new.rps_cycle_opened', 'new.rps_countdown']);
+    for (const [key, channels] of Object.entries(RPS_COPY)) {
+      for (const [channel, copy] of Object.entries(channels)) {
+        if (copy.deepLinkTpl === undefined) continue;
+        expect(copy.deepLinkTpl, `${key}/${channel}`).toBe(
+          live.has(key) ? '/play/{{gameId}}' : '/events/{{eventId}}',
+        );
+      }
+    }
+  });
+
+  it('gives an SMS a link it can render: a deep-link row or a raw invite URL', () => {
+    for (const [key, channels] of Object.entries(RPS_COPY)) {
+      const sms = channels['sms'];
+      if (sms === undefined || !sms.body.includes('{{deepLink}}')) continue;
+      expect(sms.deepLinkTpl, key).toBeDefined();
+    }
+  });
+});
