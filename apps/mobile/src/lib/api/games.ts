@@ -28,14 +28,21 @@ import {
   GameViewSchema,
   RevealAcceptedSchema,
   RoomTokenSchema,
+  RpsHistoryPageSchema,
+  RpsLeaderboardSchema,
+  RpsPlayerStatsSchema,
   type CommitAccepted,
   type GameView,
+  type LeaderboardPeriod,
   type RevealAccepted,
   type RoomToken,
   type RpsHandKind,
+  type RpsHistoryPage,
+  type RpsLeaderboard,
+  type RpsPlayerStats,
 } from '@jeiger/contracts';
 
-import { ApiError, api } from './client';
+import { ApiError, api, query } from './client';
 
 const gamePath = (gameId: string): string => `/games/${encodeURIComponent(gameId)}`;
 
@@ -84,5 +91,32 @@ export async function revealPick(
   return api(
     { method: 'POST', path: `${gamePath(gameId)}/reveal`, body: { pick, nonce } },
     RevealAcceptedSchema,
+  );
+}
+
+/*
+ * `RPS-7` (P64): history, the viewer's figures and a board — the three reads
+ * `/games` and `/games/leaderboard` render from, each parsed with the wire
+ * schema like the four above.
+ */
+
+/** `GET /games/history` — finished games, newest first. */
+export async function gameHistory(cursor?: string): Promise<RpsHistoryPage> {
+  return api({ path: `/games/history${query({ cursor })}` }, RpsHistoryPageSchema);
+}
+
+/** `GET /games/me/stats` — wins, losses, forfeits and streaks. */
+export async function myGameStats(): Promise<RpsPlayerStats> {
+  return api({ path: '/games/me/stats' }, RpsPlayerStatsSchema);
+}
+
+/** `GET /games/leaderboard` — a board as last built, with the viewer's own rank. */
+export async function leaderboard(
+  period: LeaderboardPeriod,
+  region: string | null,
+): Promise<RpsLeaderboard> {
+  return api(
+    { path: `/games/leaderboard${query({ period, region: region ?? undefined })}` },
+    RpsLeaderboardSchema,
   );
 }

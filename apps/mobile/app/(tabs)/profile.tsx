@@ -64,6 +64,8 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   { href: '/groups', label: 'Groups', icon: 'users', testID: 'link-groups' },
   { href: '/collections', label: 'Collections', icon: 'bookmark', testID: 'link-collections' },
   { href: '/friends', label: 'Friends', icon: 'users', testID: 'link-friends' },
+  // `RPS-7` (P64): history, record and the leaderboard.
+  { href: '/games', label: 'Your games', icon: 'gamepad-2', testID: 'link-games' },
   { href: '/settings', label: 'Settings', icon: 'sliders-horizontal', testID: 'link-settings' },
 ];
 

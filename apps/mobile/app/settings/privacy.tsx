@@ -126,6 +126,13 @@ export default function PrivacyScreen() {
               onChange={(next) => void write({ hideStats: next })}
               testID="privacy-hide-stats"
             />
+            {/* `RPS-7` (P64): the one setting that hides a name from strangers. */}
+            <Switch
+              label="Keep me off the RPS leaderboards"
+              checked={profile.privacy.hideFromLeaderboard}
+              onChange={(next) => void write({ hideFromLeaderboard: next })}
+              testID="privacy-hide-from-leaderboard"
+            />
           </View>
         </Card>
 
