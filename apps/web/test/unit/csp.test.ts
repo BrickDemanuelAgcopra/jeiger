@@ -20,6 +20,7 @@ import {
   CSP_REQUEST_HEADER,
   CSP_REPORT_PATH,
   CSP_RESPONSE_HEADER,
+  httpTwinOf,
   originOf,
 } from '@/lib/security/csp';
 
@@ -102,11 +103,28 @@ describe('buildCsp', () => {
       cdnOrigin: 'https://cdn.jeiger.app',
     });
 
+    // The socket host twice (P62): the Colyseus SDK match-makes with an HTTPS
+    // POST to the same host before the socket upgrades, and `connect-src`
+    // matches by scheme.
     expect(directive(policy, 'connect-src')).toEqual([
       "'self'",
       'https://api.jeiger.app',
       'wss://rps.jeiger.app',
+      'https://rps.jeiger.app',
       'https://cdn.jeiger.app',
+    ]);
+  });
+
+  it('admits a plain ws:// socket host through its http:// twin, and nothing for no host', () => {
+    expect(httpTwinOf('ws://localhost:2567')).toBe('http://localhost:2567');
+    expect(httpTwinOf('wss://rps.jeiger.app')).toBe('https://rps.jeiger.app');
+    expect(httpTwinOf('https://rps.jeiger.app')).toBeUndefined();
+    expect(httpTwinOf(undefined)).toBeUndefined();
+    const policy = buildCsp('n', { dev: false, socketOrigin: 'ws://localhost:2567' });
+    expect(directive(policy, 'connect-src')).toEqual([
+      "'self'",
+      'ws://localhost:2567',
+      'http://localhost:2567',
     ]);
   });
 

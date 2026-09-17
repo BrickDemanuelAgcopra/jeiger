@@ -53,7 +53,6 @@ import {
   resolveCycle,
   RpsGameStateSchema,
   scoreAfter,
-  verifyRpsReveal,
   type RpsFallbackReason,
   type RpsGameState,
   type RpsHandKind,
@@ -61,6 +60,7 @@ import {
   type RpsScore,
   type RpsSeat,
 } from '@jeiger/contracts';
+import { verifyRpsReveal } from '@jeiger/contracts/crypto';
 
 import type { RedisKeyValue } from '../../infra/redis/redis.types.js';
 import { QueueService } from '../../infra/queue/queue.service.js';

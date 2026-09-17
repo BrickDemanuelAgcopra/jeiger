@@ -16,9 +16,9 @@ import {
   RPS_NONCE_BYTES,
   RPS_ROOM_NAME,
   RPS_ROOM_ROUTING_PARAM,
-  rpsCommitHash,
   type RpsHandKind,
 } from '@jeiger/contracts';
+import { rpsCommitHash } from '@jeiger/contracts/crypto';
 
 export interface PlayerOptions {
   readonly gameServerUrl: string;

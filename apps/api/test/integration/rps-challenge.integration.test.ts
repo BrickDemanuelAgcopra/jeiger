@@ -41,12 +41,12 @@ import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   RPS_NONCE_BYTES,
-  rpsCommitHash,
   RpsRoomViewSchema,
   type DomainEventEnvelope,
   type FeatureKey,
   type RpsHandKind,
 } from '@jeiger/contracts';
+import { rpsCommitHash } from '@jeiger/contracts/crypto';
 
 import { CqlMigrationRunner } from '../../src/infra/cassandra/cql-migration.runner.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';

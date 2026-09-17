@@ -9,6 +9,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./crypto": {
+      "types": "./dist/rps-crypto.d.ts",
+      "default": "./dist/rps-crypto.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

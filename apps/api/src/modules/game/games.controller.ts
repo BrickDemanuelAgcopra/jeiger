@@ -96,9 +96,7 @@ export class GamesController {
     const score = game.score as RpsScore;
     const winner = matchWinner(score, game.bestOf);
     const [cycle, renderMode, reminders, outageGraceMinutes] = await Promise.all([
-      game.currentCycle === 0
-        ? undefined
-        : this.games.cycleView(game, seat, game.currentCycle),
+      game.currentCycle === 0 ? undefined : this.games.cycleView(game, seat, game.currentCycle),
       // P62: the three rows a client renders by, read here so that no client
       // holds them as constants (PDD §21) and no other module reads `rps.*`.
       this.config.get('rps.render_mode', {}),

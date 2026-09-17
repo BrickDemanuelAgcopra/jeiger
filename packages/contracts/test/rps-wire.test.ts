@@ -59,9 +59,7 @@ describe('GameViewSchema — GET /games/:gameId', () => {
   });
 
   it('is closed: an unexpected field fails the parse', () => {
-    expect(GameViewSchema.safeParse({ ...gameView(), commit: 'a'.repeat(64) }).success).toBe(
-      false,
-    );
+    expect(GameViewSchema.safeParse({ ...gameView(), commit: 'a'.repeat(64) }).success).toBe(false);
   });
 
   it('requires the rules the client renders by', () => {
@@ -161,9 +159,7 @@ describe('RpsRoomStateSnapshotSchema — the room as a client reads it', () => {
         cycles: [{ ...snapshot.cycles[0], challengerPick: 'lizard' }],
       }).success,
     ).toBe(false);
-    expect(RpsRoomStateSnapshotSchema.safeParse({ ...snapshot, winner: 'me' }).success).toBe(
-      false,
-    );
+    expect(RpsRoomStateSnapshotSchema.safeParse({ ...snapshot, winner: 'me' }).success).toBe(false);
     expect(RpsRoomStateSnapshotSchema.safeParse({ ...snapshot, gameState: 'Won' }).success).toBe(
       false,
     );

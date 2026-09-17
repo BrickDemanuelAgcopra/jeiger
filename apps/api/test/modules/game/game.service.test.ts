@@ -18,7 +18,8 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { rpsCommitHash, RpsRoomViewSchema, type RpsDoubleNoPickPolicy } from '@jeiger/contracts';
+import { RpsRoomViewSchema, type RpsDoubleNoPickPolicy } from '@jeiger/contracts';
+import { rpsCommitHash } from '@jeiger/contracts/crypto';
 
 import { GameEvents } from '../../../src/modules/game/game.events.js';
 import { GameRefusedError, GameService } from '../../../src/modules/game/game.service.js';

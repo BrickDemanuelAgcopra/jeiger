@@ -30,15 +30,14 @@ import {
   RPS_LOSER_PERCENT,
   RPS_SEATS,
   RPS_WINNER_PERCENT,
-  rpsCommitHash,
   scoreAfter,
-  verifyRpsReveal,
   winsNeeded,
   type RpsCycleResolution,
   type RpsDoubleNoPickPolicy,
   type RpsHandKind,
   type RpsSeat,
 } from '../src/index.js';
+import { rpsCommitHash, verifyRpsReveal } from '../src/rps-crypto.js';
 
 const NONCE = 'a'.repeat(64);
 

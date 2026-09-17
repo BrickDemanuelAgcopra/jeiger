@@ -73,6 +73,14 @@ export interface CspOptions {
   readonly cdnOrigin?: string | undefined;
 }
 
+/** `ws://host` → `http://host`, `wss://host` → `https://host`; anything else unchanged. */
+export function httpTwinOf(origin: string | undefined): string | undefined {
+  if (origin === undefined) return undefined;
+  if (origin.startsWith('wss://')) return `https://${origin.slice('wss://'.length)}`;
+  if (origin.startsWith('ws://')) return `http://${origin.slice('ws://'.length)}`;
+  return undefined;
+}
+
 /** A 128-bit nonce, base64. Fresh per request — a reused nonce is no nonce. */
 export function createNonce(): string {
   const bytes = new Uint8Array(16);
@@ -91,7 +99,12 @@ export function createNonce(): string {
 export function buildCsp(nonce: string, options: CspOptions): string {
   const { dev, apiOrigin, socketOrigin, cdnOrigin } = options;
 
-  const connect = ["'self'", apiOrigin, socketOrigin, cdnOrigin].filter(isPresent);
+  // The socket origin twice: the Colyseus SDK match-makes over HTTP on the
+  // same host before it upgrades, and `connect-src` matches by scheme — a
+  // `wss:` source does not admit the `https:` POST that precedes it (P62).
+  const connect = ["'self'", apiOrigin, socketOrigin, httpTwinOf(socketOrigin), cdnOrigin].filter(
+    isPresent,
+  );
   // Media comes from the CDN and from `blob:`/`data:` for a local preview of a
   // file the user has picked but not yet uploaded.
   const img = ["'self'", 'blob:', 'data:', cdnOrigin].filter(isPresent);

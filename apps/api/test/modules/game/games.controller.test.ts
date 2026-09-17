@@ -86,8 +86,12 @@ describe('GET /games/:gameId', () => {
       currentCycle: 0,
       score: { challenger: 2, challengee: 0 },
     });
-    const winner = GameViewSchema.parse(await controller.view(principal(CHALLENGER), { gameId: GAME }));
-    const loser = GameViewSchema.parse(await controller.view(principal(CHALLENGEE), { gameId: GAME }));
+    const winner = GameViewSchema.parse(
+      await controller.view(principal(CHALLENGER), { gameId: GAME }),
+    );
+    const loser = GameViewSchema.parse(
+      await controller.view(principal(CHALLENGEE), { gameId: GAME }),
+    );
     expect(winner.outcome).toBe('win');
     expect(loser.outcome).toBe('loss');
     expect(winner.currentCycle).toBeUndefined();

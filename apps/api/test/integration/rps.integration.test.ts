@@ -57,12 +57,8 @@ import { Client as CassandraClient } from 'cassandra-driver';
 import { Redis } from 'ioredis';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  RPS_NONCE_BYTES,
-  rpsCommitHash,
-  RpsRoomViewSchema,
-  type RpsHandKind,
-} from '@jeiger/contracts';
+import { RPS_NONCE_BYTES, RpsRoomViewSchema, type RpsHandKind } from '@jeiger/contracts';
+import { rpsCommitHash } from '@jeiger/contracts/crypto';
 
 import { CqlMigrationRunner } from '../../src/infra/cassandra/cql-migration.runner.js';
 import { jobIdFor } from '../../src/infra/queue/job-options.js';

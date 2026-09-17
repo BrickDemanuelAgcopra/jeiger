@@ -39,7 +39,6 @@ import {
   RpsHandSchema,
   RpsNonceSchema,
   scoreAfter,
-  verifyRpsReveal,
   type RpsCycleResolution,
   type RpsGameState,
   type RpsHandKind,
@@ -47,6 +46,7 @@ import {
   type RpsScore,
   type RpsSeat,
 } from '@jeiger/contracts';
+import { verifyRpsReveal } from '@jeiger/contracts/crypto';
 
 export const FAKE_ISSUER = 'http://fake-api.test';
 export const FAKE_SERVICE_TOKEN = 'fake-service-token-for-tests';
