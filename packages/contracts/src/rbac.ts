@@ -742,6 +742,37 @@ const internalPermissions = [
     source: 'Feature map §19, §10; §38 role "Community Manager"',
   }),
   permission({
+    key: 'permission.games.read',
+    label: 'Read the Games console',
+    description:
+      'Open §40’s Games console and read what is in it — live RPS rooms and the game server’s ' +
+      'heartbeat, results and forfeits, the leaderboards as built, and the cheat-report feed. ' +
+      'Reading only; the rules are `permission.config.edit` rows and a cheat report’s decision ' +
+      'is its Trust & Safety case.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    /*
+     * P64 · `RPS-7`. The same read/write split P55 made for the community
+     * consoles, for the same reason: non-mutating, so the Read-only Auditor and
+     * Analytics hold it by derivation, and one key for the whole subject rather
+     * than one per screen. Until P64 the nav node borrowed
+     * `permission.analytics.view`, which no route asked.
+     */
+    source: 'Feature map §40 (Games); §13; PRD RPS-7',
+  }),
+  permission({
+    key: 'permission.games.manage',
+    label: 'Administer games',
+    description:
+      'Rebuild the RPS leaderboards on demand. The one write the Games console offers; ' +
+      'every other figure there is a rule (`permission.config.edit`) or a case (`permission.case.*`).',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §13 ("Gamification config"), §40 (Games ▸ Leaderboards); PRD RPS-7',
+  }),
+  permission({
     key: 'permission.ai.manage',
     label: 'Administer AI',
     description: 'Models, prompts, guardrails, the kill switch and usage or cost review.',
@@ -1263,6 +1294,11 @@ const internalRoles = [
       // Support or Content Moderator because a recognition is awarded, not
       // enforced, and §16 puts its rule engine beside organizer reputation.
       'permission.badge.manage',
+      // §40's Games (P64). §16 files the RPS badges with the recognitions this
+      // role owns, and the leaderboard rebuild is a gamification decision of
+      // the same kind — not enforcement, which stays with Trust & Safety.
+      'permission.games.read',
+      'permission.games.manage',
     ],
     source: 'Feature map §38; §19, §10, §16 (recognitions), §40 (Users ▸ Elite/Recognitions)',
   }),
@@ -1286,6 +1322,9 @@ const internalRoles = [
       // this is the role §38 gives every platform dashboard to. Read-only, so
       // it cannot touch the synonyms the numbers describe.
       'permission.search.read',
+      // §40's Analytics ▸ Events & RPS reads the same figures the Games
+      // console shows (P64); explicit, as `permission.community.read` is above.
+      'permission.games.read',
     ],
     source: 'Feature map §38; §34; §5 (query analytics)',
   }),
@@ -1343,6 +1382,9 @@ const internalRoles = [
       'permission.case.manage',
       'permission.content.moderate',
       'permission.review.moderate',
+      // §40's Games ▸ Cheat Reports (P64): the feed a finding is filed from,
+      // read beside the case it opened. Reading only — the decision is the case.
+      'permission.games.read',
     ],
     source: 'Feature map §38; §31',
   }),

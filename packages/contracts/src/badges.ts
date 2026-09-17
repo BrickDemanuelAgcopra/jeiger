@@ -11,18 +11,19 @@
  * `flag-keys.ts` and `notification-templates.ts`: a badge key exists here or it
  * does not exist. Three rules.
  *
- * 1. **Every key is named by a document.** Six of them, each carrying its
- *    source. Feature map §16 also says "RPS badges" and §13 describes a
- *    virtual-goods economy of cosmetic badges bought with coins — a different
- *    thing on a different table, and naming one here would be inventing it.
+ * 1. **Every key is named by a document.** Nine of them, each carrying its
+ *    source. Feature map §16's "RPS badges" are the three `rps_*` keys P64
+ *    added under `RPS-7` (PRD §12 q360 records the vocabulary as a working
+ *    default); §13's virtual-goods economy of cosmetic badges bought with coins
+ *    is a different thing on a different table and is still not here.
  *
- * 2. **Nothing is awarded automatically yet.** §16's Super Admin column asks
- *    for a "Rule engine, thresholds, approve/revoke" and P18 builds the second
- *    half only: every `user_badges` row is an administrator's decision with a
- *    reason, written to `admin_audit`. `awardedBy` records where each badge is
- *    *expected* to come from once the other halves exist, so the prompt that
- *    builds the rule engine (recognitions) or reads a subscription (Meetup+)
- *    knows which rows it owns.
+ * 2. **Two engines award.** §16's Super Admin column asks for a "Rule engine,
+ *    thresholds, approve/revoke"; P18 built the console half, P50 the Super
+ *    Organizer rule and P64 the RPS rules (`rps.badge_thresholds`), all through
+ *    the `EARNED_BADGES` port, which never overrides an administrator's
+ *    decision. `awardedBy` records where each badge is *expected* to come
+ *    from, so the prompt that builds the recognitions engine (Elite) or reads
+ *    a subscription (Meetup+) knows which rows it owns.
  *
  * 3. **A badge is not an entitlement.** `FEATURE_KEYS` has a `badges` key and
  *    it means something else — whether a *plan* grants its holder badges at
@@ -104,6 +105,33 @@ export const BADGES = [
     description: 'A government identity document has been checked by the provider.',
     awardedBy: 'verification',
     source: 'Feature map §30 ("Government ID … ID badge"); VER-1',
+  }),
+  /*
+   * `RPS-7` (P64). Three keys, each answering one figure of `rps_player_stats`
+   * through `rpsBadgesEarned` in `rps-standings.ts`; the thresholds are the
+   * `rps.badge_thresholds` row. Fewer keys than the feature could carry, on
+   * purpose: a vocabulary is easier to grow than to shrink once granted.
+   */
+  badge({
+    key: 'rps_first_win',
+    label: 'First win',
+    description: 'Won a Rock-Paper-Scissors challenge.',
+    awardedBy: 'earned',
+    source: 'Feature map §16 ("RPS badges"), §13 ("badges"); RPS-7; PRD §12 q360',
+  }),
+  badge({
+    key: 'rps_hot_streak',
+    label: 'Hot streak',
+    description: 'Won several Rock-Paper-Scissors challenges in a row.',
+    awardedBy: 'earned',
+    source: 'Feature map §16 ("RPS badges"); RPS-7; PRD §12 q360',
+  }),
+  badge({
+    key: 'rps_veteran',
+    label: 'RPS veteran',
+    description: 'Played many Rock-Paper-Scissors challenges to a result.',
+    awardedBy: 'earned',
+    source: 'Feature map §16 ("RPS badges"); RPS-7; PRD §12 q360',
   }),
 ] as const satisfies readonly BadgeDefinition[];
 

@@ -159,6 +159,12 @@ export const ProfilePrivacySchema = z
     dmControl: DmControlSchema,
     /** Feature map §2 ("Member-since, RSVP count, review count, stats"). */
     hideStats: z.boolean(),
+    /**
+     * `RPS-7`'s opt-out (P64): never listed on a leaderboard. Own statistics
+     * and history are unaffected — the board is the one surface that names
+     * a person to strangers without their taking part in anything.
+     */
+    hideFromLeaderboard: z.boolean(),
   })
   .strict();
 export type ProfilePrivacy = z.infer<typeof ProfilePrivacySchema>;
@@ -178,6 +184,7 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = Object.freeze({
   hideInterests: false,
   dmControl: 'anyone',
   hideStats: false,
+  hideFromLeaderboard: false,
 });
 
 /**

@@ -29,6 +29,11 @@ import { z } from 'zod';
 import type { ConfigScopeKind } from './config-scope.js';
 import { FLAG_PLATFORMS } from './flags.js';
 import {
+  LeaderboardRuleSchema,
+  RpsBadgeThresholdsSchema,
+  RpsCheatRulesSchema,
+} from './rps-standings.js';
+import {
   CAPTCHA_ACTIONS,
   CaptchaActionSchema,
   CaptchaProviderSchema,
@@ -4323,6 +4328,85 @@ const communityKeys = [
  * ---------------------------------------------------------------------------
  */
 
+/*
+ * ---------------------------------------------------------------------------
+ * `RPS-7` — standings, badges and integrity (P64 · TASK-064; ADR-072)
+ *
+ * Feature map §13 gives the Super Admin "Gamification config" and names no
+ * number; §16 names "RPS badges" and no threshold; nothing names a ranking
+ * rule or a "timing anomaly". Each is a row here with a working default on the
+ * `business.duplicate_thresholds` reasoning: being wrong costs a queue item, a
+ * badge that is granted a game early, or a board that lists one player fewer —
+ * all recoverable by a config write, none a charge (PRD §12 q359–q361).
+ *
+ * Defined after `CronPatternSchema`, which `rps.stats_cron` uses.
+ * ---------------------------------------------------------------------------
+ */
+
+const rpsStandingsKeys = [
+  define({
+    key: 'rps.stats_cron',
+    schema: CronPatternSchema,
+    default: '15 3 * * *',
+    scope: 'global',
+    source: 'Feature map §13 ("Game history, stats"), §38 ("cron jobs") — ADR-072 working default',
+    description:
+      'When every player’s RPS statistics, the leaderboards, the RPS badges and the cheat scan are recomputed (UTC).',
+  }),
+  define({
+    key: 'rps.leaderboard',
+    schema: LeaderboardRuleSchema,
+    default: { size: 100, minGames: 1 },
+    scope: 'region',
+    source: 'Feature map §13 ("leaderboard"); PRD §12 q359 — ADR-072 working default',
+    description:
+      'How many ranks a board publishes and how many decided games a player needs to appear on it.',
+  }),
+  define({
+    key: 'rps.badge_thresholds',
+    schema: RpsBadgeThresholdsSchema,
+    default: { hotStreakWins: 3, veteranGames: 10 },
+    scope: 'global',
+    source: 'Feature map §16 ("RPS badges", "thresholds"); PRD §12 q360 — ADR-072 working default',
+    description:
+      'Consecutive wins that earn rps_hot_streak and decided games that earn rps_veteran; rps_first_win needs one win.',
+  }),
+  define({
+    key: 'rps.cheat_rules',
+    schema: RpsCheatRulesSchema,
+    /*
+     * 500 ms is under the time it takes the arena to draw a new window and a
+     * person to read it; two such cycles in one best-of-three is a pattern
+     * rather than a reflex. Both are reviewable numbers, and the finding is a
+     * case for a person, never an action.
+     */
+    default: { minCommitMs: 500, minFastCycles: 2 },
+    scope: 'global',
+    source:
+      'Feature map §13 ("Cheat detection"), §40 ("Cheat Reports"); PRD §12 q361 — ADR-072 working default',
+    description:
+      'A commit under minCommitMs after a window opened is fast; fast commits in minFastCycles cycles of one game are reported as a timing anomaly.',
+  }),
+  define({
+    key: 'rps.cheat_report_reason',
+    schema: z.string().min(1).max(64),
+    default: 'rps_cheating',
+    scope: 'global',
+    source: 'Feature map §31 ("Report-reason CMS"); PRD §12 q361 — ADR-072 working default',
+    description:
+      'The report_reasons key a cheat finding is filed under. The catalogue ships empty and accepts any key until it is filled.',
+  }),
+  define({
+    key: 'rps.stats_lookback_days',
+    schema: z.int().min(1).max(90),
+    default: 2,
+    scope: 'global',
+    source: 'ADR-072 working default',
+    description:
+      'How many days back the nightly cheat scan reads decided games. Findings are unique per game, player and kind, so an overlap files nothing twice.',
+  }),
+] as const;
+
 const feedKeys = [
   define({
     key: 'feed.masonry_weights',
@@ -4490,6 +4574,7 @@ const feedKeys = [
 /** Every configuration key JEIGER knows about. */
 export const CONFIG_KEYS = [
   ...rpsKeys,
+  ...rpsStandingsKeys,
   ...eventKeys,
   ...costShareKeys,
   ...rsvpKeys,

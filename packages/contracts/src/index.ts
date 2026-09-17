@@ -62,6 +62,7 @@ export * from './rps-view-state.js';
 export * from './rps-room.js';
 export * from './rps-wire.js';
 export * from './rps-projection.js';
+export * from './rps-standings.js';
 export * from './game-telemetry.js';
 export * from './notifications.js';
 export * from './notification-templates.js';
