@@ -283,6 +283,8 @@ export const fakeConfig = (values: Record<string, unknown> = {}) =>
         'event.cancel_cutoff_minutes': 0,
         'event.participant_invites_per_day': 200,
         'event.max_participants': 50,
+        // P61: the catalogued default.
+        'date_event.require_match': true,
         // P49.
         'event.online_providers': ONLINE_PROVIDER_DEFAULTS,
         'event.online_link_policy': 'organizer_choice',

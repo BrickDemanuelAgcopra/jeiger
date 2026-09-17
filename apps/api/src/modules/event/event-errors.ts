@@ -14,6 +14,8 @@
  *   `reason`/`upgradePath`/`resetsAt` in exactly the shape `RequiresGuard`
  *   gives, so a client renders one upgrade prompt for both.
  * - **403** `not_permitted` — a group permission the caller lacks, named.
+ * - **403** `invitee_not_eligible` — P61: `date_event.require_match` refused a
+ *   Date Event invitee; `refusal` says why (`DATE_EVENT_INVITEE_REFUSALS`).
  * - **429** `throttled` — the per-organizer invite ceiling, with `retryAfter`.
  * - **409** `integration_unavailable`, `integration_required` — P49: the Zoom or
  *   Google Calendar connection an action needs is not configured or not made.
@@ -51,7 +53,9 @@ export type EventRejection =
   | 'integration_unavailable'
   | 'integration_required'
   // P49: the provider failed a call JEIGER made for the caller.
-  | 'provider_failed';
+  | 'provider_failed'
+  // P61: `date_event.require_match` refused a Date Event invitee.
+  | 'invitee_not_eligible';
 
 export class EventRejectedError extends Error {
   constructor(
@@ -94,6 +98,9 @@ export async function translateEventError<T>(run: () => Promise<T>): Promise<T> 
       }
       case 'not_permitted': {
         throw new ForbiddenException({ ...body, reason: 'not_permitted' });
+      }
+      case 'invitee_not_eligible': {
+        throw new ForbiddenException({ ...body, reason: 'invitee_not_eligible' });
       }
       case 'throttled': {
         throw new HttpException({ ...body, reason: 'throttled' }, HttpStatus.TOO_MANY_REQUESTS);

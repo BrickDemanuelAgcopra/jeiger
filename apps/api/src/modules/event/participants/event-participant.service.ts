@@ -4,17 +4,20 @@
  * > "Participant list with names, emails, phone numbers; non-members invitable;
  * > admin max participants and anti-spam"
  *
- * ## Four rules, in the order an add meets them
+ * ## Five rules, in the order an add meets them
  *
  * 1. **Only somebody who may change the event may add to it**, and only while
  *    the event is a draft or published. A cancelled event has nobody to invite.
  * 2. **The daily throttle is consumed first** (`event.participant_invites_per_day`,
  *    per organizer, failing closed). First, so that a scripted run of refused
  *    adds is still counted.
- * 3. **The cap is counted inside the transaction, with the event row locked**
+ * 3. **A Date Event invitee must be a match** while `date_event.require_match`
+ *    is on (P61, `DateEventMatchRegistry`) — refused before anything is sealed,
+ *    and asked again at send, because a match can end in between.
+ * 4. **The cap is counted inside the transaction, with the event row locked**
  *    (`event.max_participants`, PDD §21). Counting outside it lets two concurrent
  *    adds both see forty-nine.
- * 4. **The contact is sealed before it touches the store.** `CONTACT_VAULT`
+ * 5. **The contact is sealed before it touches the store.** `CONTACT_VAULT`
  *    returns an envelope and a blind index, and the unique indexes on the index
  *    refuse the same address or number twice on one event — a 409, because the
  *    organizer already has that person.
@@ -36,7 +39,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError } from 'typeorm';
-import type { ConfigContext, EventParticipantWrite, EventState } from '@jeiger/contracts';
+import {
+  DATE_EVENT_INVITEE_REFUSAL_MESSAGES,
+  type ConfigContext,
+  type EventParticipantWrite,
+  type EventState,
+} from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
@@ -47,6 +55,7 @@ import { EventRejectedError } from '../event-errors.js';
 import { EVENT_AUDIT_ACTIONS, EVENT_ENTITY_TYPES } from '../event.constants.js';
 import { EventEvents } from '../event.events.js';
 import { EventStore } from '../event.store.js';
+import { DateEventMatchRegistry } from './date-event-match.registry.js';
 import { InviteThrottle } from './invite-throttle.js';
 
 /** A participant as its organizer sees them: contacts opened, indexes never. */
@@ -74,6 +83,7 @@ export class EventParticipantService {
     private readonly audit: AuditService,
     private readonly events: EventEvents,
     @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
+    private readonly matches: DateEventMatchRegistry,
   ) {}
 
   async add(
@@ -102,6 +112,20 @@ export class EventParticipantService {
         retryAfterSeconds: decision.retryAfterSeconds,
         limit: perDay,
       });
+    }
+
+    if (event.type === 'date') {
+      const eligibility = await this.matches.decide({
+        organizerUserId: event.organizerUserId,
+        inviteeUserId: input.userId ?? null,
+      });
+      if (!eligibility.allowed) {
+        throw new EventRejectedError(
+          'invitee_not_eligible',
+          DATE_EVENT_INVITEE_REFUSAL_MESSAGES[eligibility.reason],
+          { refusal: eligibility.reason },
+        );
+      }
     }
 
     const email =

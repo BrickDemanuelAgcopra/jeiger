@@ -8,12 +8,15 @@
  * - **A duplicate contact** is a 409-shaped refusal, from the unique index.
  * - **A contact is sealed before it is stored and never audited.**
  * - **Only somebody who may change the event** may add, list or remove.
+ * - **A Date Event invitee must be a match** while `date_event.require_match` is
+ *   on (P61) — and with nothing registered to check, nobody is.
  */
 
 import { describe, expect, it, vi } from 'vitest';
 
 import { EventAccess } from '../../../src/modules/event/access/event-access.service.js';
 import { EventRejectedError } from '../../../src/modules/event/event-errors.js';
+import { DateEventMatchRegistry } from '../../../src/modules/event/participants/date-event-match.registry.js';
 import { EventParticipantService } from '../../../src/modules/event/participants/event-participant.service.js';
 import { InviteThrottle } from '../../../src/modules/event/participants/invite-throttle.js';
 import {
@@ -70,18 +73,32 @@ function build(
   };
   const access = new EventAccess(store as never, rbac as never, groups as never);
   const throttle = new InviteThrottle(redis as never);
+  const configStore = fakeConfig(config);
+  const matches = new DateEventMatchRegistry(configStore);
 
   const service = new EventParticipantService(
     fakeDataSource(),
     store as never,
     access,
-    fakeConfig(config),
+    configStore,
     throttle,
     audit as never,
     events as never,
     vault as never,
+    matches,
   );
-  return { service, audit, events, vault, redis, throttle };
+  return { service, audit, events, vault, redis, throttle, matches };
+}
+
+/** The refusal itself, for its `details`. */
+async function refusalOf(run: () => Promise<unknown>): Promise<EventRejectedError> {
+  try {
+    await run();
+  } catch (error) {
+    if (error instanceof EventRejectedError) return error;
+    throw error;
+  }
+  throw new Error('expected a rejection');
 }
 
 async function reasonOf(run: () => Promise<unknown>): Promise<string> {
@@ -312,5 +329,74 @@ describe('who may manage the list', () => {
     );
     expect(await store.participantsFor(EVENT)).toEqual([]);
     expect(await reasonOf(() => service.remove(ORGANIZER, EVENT, added.id))).toBe('not_found');
+  });
+});
+
+describe('a Date Event invitee (P61, date_event.require_match)', () => {
+  const INVITEE = 'aaaaaaaa-0000-4000-8000-0000000000f1';
+  const match = { name: 'Invitee', userId: INVITEE };
+
+  it('is refused while the rule is on and nothing can check a match (the default until P67)', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'date' }));
+    const { service, audit } = build(store);
+
+    const error = await refusalOf(() => service.add(ORGANIZER, EVENT, match));
+    expect(error.reason).toBe('invitee_not_eligible');
+    expect(error.details).toEqual({ refusal: 'no_match_check' });
+    expect(await store.participantsFor(EVENT)).toHaveLength(0);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('refuses a name with an address, which cannot be a match', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'date' }));
+    const { service, matches } = build(store);
+    matches.register({ name: 'dating', isMatch: async () => true });
+
+    expect((await refusalOf(() => service.add(ORGANIZER, EVENT, guest(1)))).details).toEqual({
+      refusal: 'not_an_account',
+    });
+  });
+
+  it('asks the registered check about the organizer and the invitee, and adds a match', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'date' }));
+    const { service, matches } = build(store);
+    const isMatch = vi.fn(async () => true);
+    matches.register({ name: 'dating', isMatch });
+
+    await service.add(ORGANIZER, EVENT, match);
+    expect(isMatch).toHaveBeenCalledWith(ORGANIZER, INVITEE);
+    expect(await store.participantsFor(EVENT)).toHaveLength(1);
+  });
+
+  it('refuses somebody the check says is not a match', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'date' }));
+    const { service, matches } = build(store);
+    matches.register({ name: 'dating', isMatch: async () => false });
+
+    expect((await refusalOf(() => service.add(ORGANIZER, EVENT, match))).details).toEqual({
+      refusal: 'not_a_match',
+    });
+  });
+
+  it('lets anybody reachable in once an administrator turns the rule off', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'date' }));
+    const { service } = build(store, { 'date_event.require_match': false });
+
+    await service.add(ORGANIZER, EVENT, guest(1));
+    expect(await store.participantsFor(EVENT)).toHaveLength(1);
+  });
+
+  it('never asks about a Meetup Event', async () => {
+    const store = new FakeEventStore();
+    store.seed(eventRow({ type: 'meetup' }));
+    const { service } = build(store);
+
+    await service.add(ORGANIZER, EVENT, guest(1));
+    expect(await store.participantsFor(EVENT)).toHaveLength(1);
   });
 });

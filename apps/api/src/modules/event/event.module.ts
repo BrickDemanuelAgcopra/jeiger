@@ -147,6 +147,7 @@ import {
 import { EVENT_RSVPS } from './rsvps/event-rsvps.port.js';
 import { EventRsvpsProvider } from './rsvps/event-rsvps.provider.js';
 import { EventSearchContributor } from './search/event-search.contributor.js';
+import { DateEventMatchRegistry } from './participants/date-event-match.registry.js';
 import { EventGroupSignalContributor } from './signals/event-group-signal.contributor.js';
 
 @Global()
@@ -209,6 +210,8 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     EventService,
     EventParticipantService,
     InviteThrottle,
+    // P61. `date_event.require_match`; the dating module registers its match check (P67).
+    DateEventMatchRegistry,
     EventCalendarService,
     // P48. RSVPs attend events too; `modules/rsvp` registers here.
     EventAttendanceRegistry,
@@ -266,6 +269,8 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     EVENT_NEGOTIATION,
     EVENT_RSVPS,
     EventAttendanceRegistry,
+    // P61: where P67's dating module registers "are these two a match?".
+    DateEventMatchRegistry,
     // P49: what `EventJobsModule`'s workers run.
     EventSeriesService,
     GoogleCalendarSync,

@@ -155,6 +155,15 @@ Rules this adds:
 - **The chat is joined, not assigned**, and only by somebody attending; withdrawing an RSVP takes them out.
 - **Retention has no default**: `event.comment_retention_days`, `event.chat_retention_days`.
 
+## Who may be invited to a Date Event (P61)
+
+`DateEventMatchRegistry` (`participants/date-event-match.registry.ts`, exported) is PDD §21's
+`date_event.require_match`. The dating module registers `{ name, isMatch }` at P67. `decide` allows anybody
+while the rule is off. While it is on, it refuses a person with no account (`not_an_account`), refuses
+everybody when nothing is registered (`no_match_check`), and refuses when any check says no or throws
+(`not_a_match`). It is asked when a Date Event participant is added (403 `invitee_not_eligible`), and cost
+share asks it again at send. ADR-069 §5, PRD §12 q346.
+
 ## Left to later prompts
 
 The UI for all of the above (P52, P55, P56), _Suggest a Date_ `matchId`
