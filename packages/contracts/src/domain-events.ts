@@ -268,6 +268,17 @@ export const DOMAIN_EVENT_NAMES = [
    */
   'rsvp.updated',
 
+  /*
+   * P65 · `DATE-2`. A person changed their dating filters. PDD §14 requires a
+   * domain event from every mutating endpoint, and this one has a consumer:
+   * the candidate's own age band and seeking answer are on their
+   * `people_index` document (the mutual-fit filter reads them), so the search
+   * CDC consumer reindexes the account. Subject `user`; payload `{ userId }`
+   * and nothing else — a filter is a preference, and a preference on a stream
+   * every consumer group can read is a disclosure.
+   */
+  'dating.preferences_updated',
+
   // Commerce, entitlement and flags
   'gift.redeemed',
   'subscription.changed',
