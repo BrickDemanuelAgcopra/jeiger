@@ -367,28 +367,17 @@ metadata:
     app.kubernetes.io/version: "v0.0.0-snapshot"
     jeiger.app/env: prod
 data:
-  CASSANDRA_CONTACT_POINTS: "cassandra.prod-data.svc.cluster.local"
-  CASSANDRA_KEYSPACE_ANALYTICS: "jeiger_analytics"
-  CASSANDRA_KEYSPACE_CORE: "jeiger_core"
-  CASSANDRA_KEYSPACE_GAME: "jeiger_game"
-  CASSANDRA_KEYSPACE_SOCIAL: "jeiger_social"
-  CASSANDRA_LOCAL_DATACENTER: "dc1"
-  CASSANDRA_PORT: "9042"
-  CASSANDRA_USERNAME: "jeiger_game"
-  COLYSEUS_MONITOR_ENABLED: "false"
+  API_INTERNAL_URL: "http://api-core.prod.svc.cluster.local:3001"
   COLYSEUS_RECONNECT_SECONDS: "300"
   CORS_ALLOWED_ORIGINS: "https://jeiger.app,https://business.jeiger.app,https://admin.jeiger.app,https://www.jeiger.app"
-  DATABASE_POOL_MAX: "20"
-  DATABASE_SSL_CA_PATH: "/run/jeiger/certs/postgres-ca.crt"
-  JWT_AUDIENCE: "jeiger"
-  JWT_ED25519_PRIVATE_KEY_PATH: "/run/jeiger/keys/jwt.key"
+  GAME_HEARTBEAT_SECONDS: "15"
+  GAME_STATE_POLL_SECONDS: "20"
   JWT_ED25519_PUBLIC_KEY_PATH: "/run/jeiger/keys/jwt.pub"
   JWT_ISSUER: "https://api.jeiger.app"
   LOG_LEVEL: "info"
   NODE_ENV: "production"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
   OTEL_SERVICE_NAME: "jeiger-colyseus"
-  PII_ENCRYPTION_KEY_PATH: "/run/jeiger/keys/pii.key"
   PORT: "2567"
 
 ---
@@ -1053,7 +1042,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: fd269274029df561b4241baf36ae0d7555a15a71e9c724021860fce29ca4963d
+        checksum/config: e4453c29de90574f5e434d611821d80b3ddc985b4f45cc97dc5506296ed32809
     spec:
       serviceAccountName: colyseus
       automountServiceAccountToken: false
@@ -1082,14 +1071,15 @@ spec:
         - name: key-material
           secret:
             secretName: jeiger-key-material
+            # Only these files are projected. A key the process does not need is a key
+            # it cannot leak (colyseus: the public half alone).
+            items:
+              - key: jwt.pub
+                path: jwt.pub
             # 0440, not 0400: a Secret volume's files are owned by root and the group
             # the kubelet sets from `fsGroup`, so the group read bit is the one the
             # process actually uses. At 0400 the mount is present and unreadable.
             defaultMode: 0440
-        - name: store-ca
-          configMap:
-            name: jeiger-store-ca
-            defaultMode: 0444
       containers:
         - name: colyseus
           image: ghcr.io/jeiger/colyseus:v0.0.0-snapshot
@@ -1142,9 +1132,6 @@ spec:
               mountPath: /tmp
             - name: key-material
               mountPath: /run/jeiger/keys
-              readOnly: true
-            - name: store-ca
-              mountPath: /run/jeiger/certs
               readOnly: true
 
 ---
@@ -2012,7 +1999,15 @@ metadata:
     # cert-manager's ingress-shim reads this and issues into `spec.tls[].secretName`.
     cert-manager.io/cluster-issuer: letsencrypt-prod
     nginx.org/websocket-services: colyseus
-    nginx.org/sticky-cookie-services: "serviceName=colyseus jeiger_room expires=1h path=/ httponly secure"
+    # Both players of one game must reach the pod that holds its room, so the
+    # upstream is chosen by the game, not by the browser: every matchmaking
+    # request and socket carries `?game=<gameId>` (RPS_ROOM_ROUTING_PARAM in
+    # @jeiger/contracts), and a consistent hash sends one game to one pod.
+    # A per-browser sticky cookie cannot do this — two browsers pinned
+    # independently land on different pods half the time — which is why it is
+    # not set here (P59, ADR-067 §4). `hash <key> consistent` is accepted by
+    # the controller's `ParseLBMethod`, variables included.
+    nginx.org/lb-method: "hash $arg_game consistent"
     # A Colyseus room outlives the 60 s proxy default many times over: an idle
     # player between cycles is a connection with nothing on it for minutes.
     nginx.org/proxy-read-timeout: "3600"

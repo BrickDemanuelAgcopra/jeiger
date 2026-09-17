@@ -45,7 +45,7 @@
   },
   {
     "name": "colyseus",
-    "description": "Authoritative RPS game server (PDD §9). Placeholder process until P59.",
+    "description": "RPS game server — Colyseus RpsRoom, a view over api-core (PDD §9, ADR-067).",
     "dockerfile": "infra/docker/colyseus.Dockerfile",
     "target": "colyseus",
     "buildArgs": {},

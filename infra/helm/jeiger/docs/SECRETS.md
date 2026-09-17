@@ -91,7 +91,8 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
   "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
   "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
   "TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID}" \
-  "NOTIFICATION_UNSUBSCRIBE_SECRET=$(openssl rand -hex 32)"
+  "NOTIFICATION_UNSUBSCRIBE_SECRET=$(openssl rand -hex 32)" \
+  "GAME_SERVICE_TOKEN=${GAME_SERVICE_TOKEN}"
 
 # --- api-worker ---------------------------------------------------------
 # The same shape with the worker's roles. `jeiger_api` on OpenSearch, not a
@@ -136,10 +137,11 @@ are sealed whole rather than assembled from a ConfigMap and a Secret.
   "OPENSEARCH_PASSWORD=${OS_INDEXER}"
 
 # --- colyseus -----------------------------------------------------------
+# Two values (P59). The room server reaches Redis and api-core and no database,
+# so it holds no PostgreSQL or Cassandra credential at all.
 ./seal.sh "$NS" jeiger-colyseus \
-  "DATABASE_URL=postgresql://jeiger_game:${PG_GAME}@${PG_HOST}/jeiger" \
-  "CASSANDRA_PASSWORD=${CA_GAME}" \
-  "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}"
+  "REDIS_URL=redis://:${REDIS}@${REDIS_HOST}" \
+  "GAME_SERVICE_TOKEN=${GAME_SERVICE_TOKEN}"
 
 # --- the three web surfaces --------------------------------------------
 # One value each, and a DIFFERENT one each: the CSRF token is scoped to the
@@ -149,6 +151,11 @@ for app in web-consumer web-business web-admin; do
   ./seal.sh "$NS" "jeiger-${app}" "CSRF_SECRET=$(openssl rand -hex 32)"
 done
 ```
+
+`GAME_SERVICE_TOKEN` **must be identical** in `api-core` and `colyseus`: the game
+server presents it and `api-core`'s `@ServiceToken()` compares it. Generate it once
+(`GAME_SERVICE_TOKEN=$(openssl rand -hex 32)`) and use that variable in both.
+Unset in `api-core`, every internal game route refuses — rooms cannot resolve a seat.
 
 `NOTIFICATION_UNSUBSCRIBE_SECRET` **must be identical** in `api-core`,
 `api-worker` and `notification-worker`: the worker signs an unsubscribe link and
@@ -179,9 +186,10 @@ openssl rand -out /tmp/pii.key 32
 shred -u /tmp/jwt.key /tmp/jwt.pub /tmp/pii.key
 ```
 
-Mounted at `/run/jeiger/keys` in `api-core`, `api-worker` and `colyseus` — the
-three deployables whose schemas require `JWT_ED25519_*_PATH` and
-`PII_ENCRYPTION_KEY_PATH`. `notification-worker` and `indexer` get neither, and
+Mounted at `/run/jeiger/keys` in `api-core` and `api-worker` — the deployables
+whose schemas require `JWT_ED25519_*_PATH` and `PII_ENCRYPTION_KEY_PATH` — and,
+**`jwt.pub` alone**, in `colyseus` (P59: `keyMaterialItems`), which verifies room
+tokens and must not be able to mint one. `notification-worker` and `indexer` get neither, and
 must not: demanding a signing key of a process that signs nothing is the
 "validating the wrong contract" mistake `worker-entrypoint.ts` warns about.
 

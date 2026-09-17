@@ -180,8 +180,10 @@ platform:
   game:
     # PDD §9.2: `allowReconnection(client, 300s)`.
     reconnectSeconds: '300'
-    # The Colyseus monitor is an unauthenticated room browser. Off.
-    monitorEnabled: 'false'
+    # Far below `rps.outage_grace_minutes` (60): a missed beat is a blip.
+    heartbeatSeconds: '15'
+    # The safety poll; deadlines and nudges trigger their own reads.
+    statePollSeconds: '20'
 
 # Where mounted material lands inside every container. These are the values of
 # the `*_PATH` environment variables, so they are here rather than repeated in
@@ -487,6 +489,8 @@ deployables:
     secretKeys:
       - CASSANDRA_PASSWORD
       - DATABASE_URL
+      # What apps/game presents on /internal/game/* (P58 guard, P59 caller).
+      - GAME_SERVICE_TOKEN
       - NOTIFICATION_UNSUBSCRIBE_SECRET
       - OPENSEARCH_PASSWORD
       - REDIS_URL
@@ -806,19 +810,24 @@ deployables:
     kind: game
     role: game
     port: 2567
-    # Fixed, and not autoscaled: a room is state bound to one pod, and a
-    # scale-down would end matches that are in progress. P59 · TASK-059 builds
-    # the real server and decides what draining a room means; until then the
-    # process listens on nothing, so this Service has an endpoint that refuses
-    # connections and the Ingress answers 502. That is deliberate — the
-    # annotations and the sticky cookie are wired and reviewable now, and P59
-    # replaces a process rather than a deployment.
+    # Fixed, and not autoscaled: rooms are bound to a pod, and the ingress
+    # hashes each game onto one (below), so changing the pod count moves some
+    # games mid-match. Nothing is lost when that happens — a room is rebuilt
+    # from api-core on the next join (ADR-067) — but it is a reconnect every
+    # player in those games sees, so it is a deliberate act, not an HPA's.
+    # 1,000 rooms fit one pod inside these limits (apps/game/load/RESULTS.md).
     replicas: 2
     labels:
       public: true
+      # Redis only (presence and matchmaking). The room reaches no database.
       dataClient: true
+    # The public half of the signing pair, and nothing else from the Secret: the
+    # server that reports who won must not be able to mint a room token.
     keyMaterial: true
-    storeCa: true
+    keyMaterialItems:
+      - jwt.pub
+    # No PostgreSQL, Cassandra or OpenSearch connection, so no CA to verify one.
+    storeCa: false
     tmpSizeLimit: 64Mi
     resources:
       requests:
@@ -830,9 +839,11 @@ deployables:
     ingress:
       enabled: true
       host: game
-      # `nginx.org/websocket-services` + `nginx.org/sticky-cookie-services`,
-      # both proven against this controller by P36's test Ingress.
+      # `nginx.org/websocket-services`, plus `nginx.org/lb-method` hashing on
+      # the `game` query parameter so both players of a game reach the pod its
+      # room lives on (RPS_ROOM_ROUTING_PARAM; ADR-067 §4). See ingress.yaml.
       websocket: true
+      routeByGame: true
       clientMaxBodySize: ''
       annotations: {}
     pdb:
@@ -842,33 +853,21 @@ deployables:
       mode: none
     queues: []
     configKeys:
-      - CASSANDRA_CONTACT_POINTS
-      - CASSANDRA_KEYSPACE_ANALYTICS
-      - CASSANDRA_KEYSPACE_CORE
-      - CASSANDRA_KEYSPACE_GAME
-      - CASSANDRA_KEYSPACE_SOCIAL
-      - CASSANDRA_LOCAL_DATACENTER
-      - CASSANDRA_PORT
-      - CASSANDRA_USERNAME
-      - COLYSEUS_MONITOR_ENABLED
+      - API_INTERNAL_URL
       - COLYSEUS_RECONNECT_SECONDS
       - CORS_ALLOWED_ORIGINS
-      - DATABASE_POOL_MAX
-      - DATABASE_SSL_CA_PATH
-      - JWT_AUDIENCE
-      - JWT_ED25519_PRIVATE_KEY_PATH
+      - GAME_HEARTBEAT_SECONDS
+      - GAME_STATE_POLL_SECONDS
       - JWT_ED25519_PUBLIC_KEY_PATH
       - JWT_ISSUER
       - LOG_LEVEL
       - NODE_ENV
       - OTEL_EXPORTER_OTLP_ENDPOINT
       - OTEL_SERVICE_NAME
-      - PII_ENCRYPTION_KEY_PATH
       - PORT
     secretName: jeiger-colyseus
     secretKeys:
-      - CASSANDRA_PASSWORD
-      - DATABASE_URL
+      - GAME_SERVICE_TOKEN
       - REDIS_URL
 
   web-consumer:

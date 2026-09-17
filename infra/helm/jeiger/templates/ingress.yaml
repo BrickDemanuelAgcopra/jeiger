@@ -15,6 +15,10 @@ cluster, so a rename upstream breaks a check rather than a room:
   nginx.org/sticky-cookie-services    `serviceName=` then the cookie name then
                                       nginx's own `sticky cookie` parameters.
                                       Works on NGINX OSS; no Plus licence.
+  nginx.org/lb-method                 `hash $arg_game consistent` for
+                                      `routeByGame` (colyseus, P59) — read
+                                      from `ParseLBMethod` at `main`; not yet
+                                      demonstrated on the cluster.
 
 Redirect-to-HTTPS, HSTS and the TLS floor are set once in the controller's own
 ConfigMap (`values/nginx-ingress.values.yaml`), not per Ingress — it is cheaper
@@ -49,7 +53,19 @@ metadata:
     cert-manager.io/cluster-issuer: {{ $.Values.global.clusterIssuer }}
     {{- if $d.ingress.websocket }}
     nginx.org/websocket-services: {{ $name }}
+    {{- if $d.ingress.routeByGame }}
+    # Both players of one game must reach the pod that holds its room, so the
+    # upstream is chosen by the game, not by the browser: every matchmaking
+    # request and socket carries `?game=<gameId>` (RPS_ROOM_ROUTING_PARAM in
+    # @jeiger/contracts), and a consistent hash sends one game to one pod.
+    # A per-browser sticky cookie cannot do this — two browsers pinned
+    # independently land on different pods half the time — which is why it is
+    # not set here (P59, ADR-067 §4). `hash <key> consistent` is accepted by
+    # the controller's `ParseLBMethod`, variables included.
+    nginx.org/lb-method: "hash $arg_game consistent"
+    {{- else }}
     nginx.org/sticky-cookie-services: "serviceName={{ $name }} jeiger_room expires=1h path=/ httponly secure"
+    {{- end }}
     # A Colyseus room outlives the 60 s proxy default many times over: an idle
     # player between cycles is a connection with nothing on it for minutes.
     nginx.org/proxy-read-timeout: "3600"

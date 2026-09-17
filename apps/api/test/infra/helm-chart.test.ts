@@ -36,6 +36,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ENV_SCHEMAS, type Deployable } from '@jeiger/config';
+import { RPS_ROOM_ROUTING_PARAM } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { ZodType } from 'zod';
@@ -499,5 +500,46 @@ describe('helm chart — ports', () => {
     expect(Object.keys(values.deployables).toSorted()).toEqual(
       images.map((image) => image.name).toSorted(),
     );
+  });
+});
+
+/** One rendered document by kind and name. */
+function documentOf(yaml: string, kind: string, name: string): string {
+  const found = yaml
+    .split(/^---$/mu)
+    .find((doc) => doc.includes(`kind: ${kind}\n`) && doc.includes(`\n  name: ${name}\n`));
+  expect(found, `${kind}/${name} is rendered`).toBeDefined();
+  return found ?? '';
+}
+
+describe('helm chart — the RPS room server (P59 · TASK-059)', () => {
+  const rendered = ['prod', 'staging'].map(
+    (env) => [env, readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8')] as const,
+  );
+
+  it.each(rendered)(
+    '%s routes by the query parameter the clients send, not by a per-browser cookie',
+    (_env, yaml) => {
+      // Two players are two browsers; a sticky cookie pins each to *a* pod.
+      // Only a hash on the game puts both on the pod holding the room.
+      const ingress = documentOf(yaml, 'Ingress', 'colyseus');
+      expect(ingress).toContain(
+        `nginx.org/lb-method: "hash $arg_${RPS_ROOM_ROUTING_PARAM} consistent"`,
+      );
+      expect(ingress).not.toContain('sticky-cookie-services');
+    },
+  );
+
+  it.each(rendered)('%s projects the public key alone into the room server', (_env, yaml) => {
+    // The process that reports who won must not be able to mint a seat.
+    const deployment = documentOf(yaml, 'Deployment', 'colyseus');
+    expect(deployment).toMatch(/items:\n\s+- key: jwt\.pub\n\s+path: jwt\.pub\n/u);
+    expect(deployment).not.toContain('jwt.key');
+    expect(deployment).not.toContain('pii.key');
+  });
+
+  it('gives api-core and colyseus the same service-token secret key', () => {
+    expect(values.deployables['api-core']?.secretKeys).toContain('GAME_SERVICE_TOKEN');
+    expect(values.deployables['colyseus']?.secretKeys).toContain('GAME_SERVICE_TOKEN');
   });
 });

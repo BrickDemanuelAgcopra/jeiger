@@ -121,6 +121,7 @@ x-third-party-env: &third-party-env
   AI_DEFAULT_MODEL: claude-opus-5
   MAPS_PROVIDER: google
   COLYSEUS_URL: ws://colyseus:2567
+  GAME_SERVICE_TOKEN: ${GAME_SERVICE_TOKEN:-local_dev_game_service_token}
 
 services:
   # --- api-core ------------------------------------------------------------
@@ -196,7 +197,8 @@ services:
       OTEL_SERVICE_NAME: jeiger-indexer
 
   # --- colyseus ------------------------------------------------------------
-  # Placeholder process until P59 · TASK-059; the image is real, the room is not.
+  # The RPS room server (P59 · TASK-059, ADR-067). Redis and api-core only — no
+  # database credential, and the public key alone from the key material.
   colyseus:
     <<: *hardening
     image: ${IMAGE_REGISTRY:-jeiger}/colyseus:${IMAGE_TAG:-dev}
@@ -209,6 +211,16 @@ services:
       PORT: '2567'
       LOG_LEVEL: ${LOG_LEVEL:-info}
       OTEL_SERVICE_NAME: jeiger-colyseus
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      REDIS_URL: redis://:${REDIS_PASSWORD:-local_dev_redis}@redis:6379
+      JWT_ISSUER: http://localhost:3001
+      JWT_ED25519_PUBLIC_KEY_PATH: /run/secrets/jwt.pub
+      API_INTERNAL_URL: http://api-core:3001
+      GAME_SERVICE_TOKEN: ${GAME_SERVICE_TOKEN:-local_dev_game_service_token}
+      COLYSEUS_RECONNECT_SECONDS: '300'
+      GAME_HEARTBEAT_SECONDS: '15'
+      GAME_STATE_POLL_SECONDS: '20'
     ports:
       - '127.0.0.1:${COLYSEUS_HOST_PORT:-2567}:2567'
 

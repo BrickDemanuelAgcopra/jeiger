@@ -266,7 +266,8 @@ ANDROID_CERT_FINGERPRINTS: {{ $root.Values.platform.mobile.androidCertFingerprin
 
 COLYSEUS_URL: {{ printf "ws://%s:%s" (include "jeiger.appHost" (dict "root" $root "service" "colyseus")) (index $root.Values.deployables "colyseus" "port" | toString) | quote }}
 COLYSEUS_RECONNECT_SECONDS: {{ $root.Values.platform.game.reconnectSeconds | quote }}
-COLYSEUS_MONITOR_ENABLED: {{ $root.Values.platform.game.monitorEnabled | quote }}
+GAME_HEARTBEAT_SECONDS: {{ $root.Values.platform.game.heartbeatSeconds | quote }}
+GAME_STATE_POLL_SECONDS: {{ $root.Values.platform.game.statePollSeconds | quote }}
 
 {{/*
 The Next.js server half. `API_INTERNAL_URL` stays inside the cluster — a web
@@ -369,6 +370,15 @@ OOM-kill it. `sizeLimit` is what stops a runaway transcode filling the node.
 - name: key-material
   secret:
     secretName: {{ .root.Values.secrets.keyMaterial }}
+    {{- with .d.keyMaterialItems }}
+    # Only these files are projected. A key the process does not need is a key
+    # it cannot leak (colyseus: the public half alone).
+    items:
+      {{- range . }}
+      - key: {{ . }}
+        path: {{ . }}
+      {{- end }}
+    {{- end }}
     # 0440, not 0400: a Secret volume's files are owned by root and the group
     # the kubelet sets from `fsGroup`, so the group read bit is the one the
     # process actually uses. At 0400 the mount is present and unreadable.
