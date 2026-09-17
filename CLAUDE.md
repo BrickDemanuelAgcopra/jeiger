@@ -482,6 +482,20 @@ inTransaction`) so they run after commit, and a rolled-back decision announces n
   another app's source and the Prometheus name depends on both; mutation-check the sweep in both
   directions. A load probe that restates names it cannot import (a `.mjs` beside a k6 script) gets a
   **unit test that keeps those names true**, or it will report a fast drain of an empty queue.
+- **A lifecycle across two modules that already depend one way, and a safety default nobody can answer
+  yet (`modules/game`, `modules/event`, TASK-061).** When module A must act on B's decision but A already
+  depends on B through a port (game → cost share via `RPS_BINDING`), A **subscribes to B's domain event**
+  instead of B calling A. The subscriber re-asks every precondition through B's ports, because a message
+  can arrive late. It calls an **idempotent** create and **rethrows** when the effect would otherwise be lost
+  for good (`RpsChallengeListener`). A notification listener, by contrast, logs and acknowledges. Prove
+  at-least-once by delivering the same envelope twice in the integration suite. **A timer on the parent
+  must stop applying once a child process owns the outcome**: `invite_expired` skips an accepted challenge.
+  Otherwise a live match can be expired out from under its own result. A **safety rule whose answer
+  belongs to a later module** is a registry in the module that enforces it (`DateEventMatchRegistry`). With
+  the rule on and nothing registered, it **refuses**. Ask it at the write that creates the row and again at
+  the act that uses it, the second time **before** any row lock. **Copy a later task must change in rows
+  already seeded enabled** goes through `refreshSeededTemplateCopy` (only `version = 0 AND updated_by IS
+NULL`), never an unconditional UPDATE.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
