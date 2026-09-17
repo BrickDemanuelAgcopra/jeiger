@@ -215,10 +215,14 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'Load',
     phrase: '1,000 concurrent Colyseus rooms',
-    covered: {
-      owner: 'TASK-059',
-      why: '`apps/game` is still P06’s placeholder — `smoke.sh` exempts `colyseus` by name — so there is no room to open a thousand of.',
-    },
+    // P59: the harness forks the real room server and plays 1,000 matches at
+    // once; the result it produced is `apps/game/load/RESULTS.md`.
+    covered: [
+      {
+        file: 'apps/game/load/rooms.load.ts',
+        title: 'The 1,000-concurrent-rooms load harness',
+      },
+    ],
   },
   {
     group: 'Load',
