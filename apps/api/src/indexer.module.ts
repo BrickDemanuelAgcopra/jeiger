@@ -34,9 +34,9 @@
  * `AppModule`.** The document-source registry is built from whatever *this
  * process* instantiated: a module that owns an indexable entity and is absent
  * from this list is a module whose rows are never indexed, silently — the
- * entity simply never appears in search, and nothing fails. When P42, P43 and
- * P65 register `group`, `event` and `people` sources, their modules belong in
- * this list too.
+ * entity simply never appears in search, and nothing fails. P42, P43 and P65
+ * register the `group`, `event` and `people` sources, so `GroupModule`,
+ * `EventModule` and `DatingIndexModule` are in this list.
  *
  * It is imported with `processors: false`: `api-worker` drains
  * `product-stats`, and two processes draining one queue would be two workers
@@ -69,6 +69,7 @@ import { ContentModule } from './modules/content/content.module.js';
 import { EntitlementModule } from './modules/entitlement/entitlement.module.js';
 import { FlagsModule } from './modules/flags/flags.module.js';
 import { EventModule } from './modules/event/event.module.js';
+import { DatingIndexModule } from './modules/dating/dating-index.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { GroupModule } from './modules/group/group.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
@@ -111,6 +112,12 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * a module absent from this root is rows that are never indexed.
      */
     EventModule,
+    /*
+     * P65. Here for `PeopleSearchContributor`, the `people` source, and for
+     * nothing else: the engine, the controllers and the block list live in
+     * `DatingModule`, which this process has no `SocialModule` to satisfy.
+     */
+    DatingIndexModule,
     // Last, because everything above registers into the registry it owns.
     SearchModule.forRoot({ indexer: true }),
   ],

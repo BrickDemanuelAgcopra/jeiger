@@ -76,7 +76,8 @@ export class SearchQueryDto {
   @ApiPropertyOptional({
     enum: SEARCH_ENTITY_TYPES,
     isArray: true,
-    description: 'Absent searches every index `search.index_rules` enables.',
+    description:
+      'Absent searches every public index `search.index_rules` enables; `people` is never searched.',
   })
   @IsOptional()
   @QueryArray()

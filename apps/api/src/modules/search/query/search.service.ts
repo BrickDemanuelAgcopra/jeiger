@@ -40,9 +40,11 @@
  * ## `search.index_rules` decides what is searched at all
  *
  * A type the administrator has turned off is removed from `types` before
- * anything else happens — so `people`, which ships off, is not reachable by
- * asking for it. A caller who names *only* disabled types gets an empty page
- * rather than an error: they asked for a place that is closed, not for
+ * anything else happens. `people` is removed *always* (`PUBLIC_SEARCH_TYPES`,
+ * P65): the candidate index is maintained by the same indexer and read only by
+ * `modules/dating`, and no config row may make a dating profile answer a
+ * keyword search. A caller who names *only* unavailable types gets an empty
+ * page rather than an error: they asked for a place that is closed, not for
  * something malformed.
  */
 
@@ -53,7 +55,7 @@ import {
   encodeCursor,
   parseAttributeParam,
   rankFeaturedSlots,
-  SEARCH_ENTITY_TYPES,
+  PUBLIC_SEARCH_TYPES,
   SearchQuerySchema,
   type AttributeFilterMapping,
   type SearchAttributeFilters,
@@ -308,14 +310,22 @@ export class SearchService {
     return filters;
   }
 
-  /** The types actually searched, after `search.index_rules`. */
+  /**
+   * The types actually searched: the public four, after `search.index_rules`.
+   *
+   * `people` is never among them whatever the rule says (P65, ADR-073): the
+   * rule is the candidate index's maintenance switch, and `PUBLIC_SEARCH_TYPES`
+   * is what keeps a dating profile out of a keyword search.
+   */
   private async enabledTypes(
     requested: readonly SearchEntityType[] | undefined,
     configContext: { region?: string },
   ): Promise<SearchEntityType[]> {
     const rules = await this.config.get('search.index_rules', configContext);
-    const candidates = requested ?? SEARCH_ENTITY_TYPES;
-    return candidates.filter((type) => rules[type]);
+    const candidates = requested ?? PUBLIC_SEARCH_TYPES;
+    return candidates.filter(
+      (type) => (PUBLIC_SEARCH_TYPES as readonly SearchEntityType[]).includes(type) && rules[type],
+    );
   }
 
   private async resolveLimit(

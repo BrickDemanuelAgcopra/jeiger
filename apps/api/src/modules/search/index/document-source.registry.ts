@@ -40,12 +40,13 @@
  *
  * ## An index with no source is inert, and says so once
  *
- * `group`, `event` and `people` have no source until P42, P43 and P65. Their
- * mappings and their CDC subscriptions ship now — a consumer group that starts
- * reading on the day groups ship would miss every group created before it — and
- * an event for an index nobody claims is acknowledged and dropped. Silently
- * dropping it would hide a *misregistered* source, so the first such event per
- * index is logged.
+ * `group`, `event` and `people` had no source until P42, P43 and P65 claimed
+ * them (`people` from `modules/dating`, built over `DATING_PROFILES`). Their
+ * mappings and their CDC subscriptions shipped first — a consumer group that
+ * starts reading on the day groups ship would miss every group created before
+ * it — and an event for an index nobody claims is acknowledged and dropped.
+ * Silently dropping it would hide a *misregistered* source, so the first such
+ * event per index is logged.
  */
 
 import { Injectable, Logger } from '@nestjs/common';

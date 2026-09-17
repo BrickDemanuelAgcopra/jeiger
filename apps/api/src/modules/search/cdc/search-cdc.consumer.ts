@@ -119,6 +119,43 @@ export class SearchCdcConsumer {
     await this.reindexSubject('people', envelope);
   }
 
+  /*
+   * P65 · `DATE-2`. Three more things move a candidate document without a
+   * profile write: Date Mode (the document is deleted or restored), a plan
+   * change (`attributes.bool.priority` is `fast_track`, read at index time)
+   * and the person's own dating filters (their age band and seeking answer
+   * are what the mutual-fit filter reads). Each names the account either as
+   * its subject or in its payload; `accountOf` accepts both shapes, the
+   * `SubscriptionChangedListener` reading, so this consumer is not the reason
+   * a publisher's envelope has to be one particular way.
+   */
+  @OnDomainEvent('user.mode_changed')
+  async onModeChanged(envelope: DomainEventEnvelope): Promise<void> {
+    const payload = envelope.payload as { mode?: unknown } | null | undefined;
+    if (payload?.mode !== 'dating') return;
+    await this.reindexAccount(envelope);
+  }
+
+  @OnDomainEvent('subscription.changed')
+  async onSubscriptionChanged(envelope: DomainEventEnvelope): Promise<void> {
+    await this.reindexAccount(envelope);
+  }
+
+  @OnDomainEvent('dating.preferences_updated')
+  async onDatingPreferencesUpdated(envelope: DomainEventEnvelope): Promise<void> {
+    await this.reindexAccount(envelope);
+  }
+
+  /** Reindex the person an account-scoped event is about. */
+  private async reindexAccount(envelope: DomainEventEnvelope): Promise<void> {
+    const userId = accountOf(envelope);
+    if (userId === undefined) {
+      this.logger.warn(`${envelope.name} ${envelope.id} named no account; nothing to reindex`);
+      return;
+    }
+    await this.reindexSubject('people', { ...envelope, subject: { type: 'user', id: userId } });
+  }
+
   /**
    * A new review changed the rating on a card (`REV-1`, `BIZ-6`).
    *
@@ -189,4 +226,15 @@ export class SearchCdcConsumer {
     await this.index.upsert(index, document);
     this.logger.debug(`Indexed ${index} ${id} (${envelope.name})`);
   }
+}
+
+/**
+ * The account an account-scoped event is about: the subject when the subject
+ * *is* the user, the payload's `userId` otherwise.
+ */
+function accountOf(envelope: DomainEventEnvelope): string | undefined {
+  if (envelope.subject.type === 'user') return envelope.subject.id;
+  const payload = envelope.payload as { userId?: unknown } | null | undefined;
+  const userId = payload?.userId;
+  return typeof userId === 'string' && userId.length > 0 ? userId : undefined;
 }

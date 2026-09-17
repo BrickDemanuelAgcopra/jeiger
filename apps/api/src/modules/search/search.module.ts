@@ -65,6 +65,8 @@ import { SearchDocumentRegistry } from './index/document-source.registry.js';
 import { SearchIndexService } from './index/search-index.service.js';
 import { SearchService } from './query/search.service.js';
 import { VENUE_INDEX } from './query/venue-index.port.js';
+import { PEOPLE_INDEX } from './query/people-index.port.js';
+import { PeopleIndexService } from './query/people-index.service.js';
 import { VenueIndexService } from './query/venue-index.service.js';
 import { IndexerProcessor } from './reindex/indexer.processor.js';
 import { IndexerScheduler } from './reindex/indexer.scheduler.js';
@@ -108,9 +110,13 @@ export class SearchModule {
         SearchService,
         VenueIndexService,
         { provide: VENUE_INDEX, useExisting: VenueIndexService },
+        // P65. The dating engine's one read of `people_index`, which `/search`
+        // can never reach; `people-index.port.ts` says why it is a port.
+        PeopleIndexService,
+        { provide: PEOPLE_INDEX, useExisting: PeopleIndexService },
         ...indexerProviders,
       ],
-      exports: [SearchDocumentRegistry, VENUE_INDEX],
+      exports: [SearchDocumentRegistry, VENUE_INDEX, PEOPLE_INDEX],
     };
   }
 }

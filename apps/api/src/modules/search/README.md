@@ -30,22 +30,25 @@ the rows that already exist.
 same class of failure `DataRightsRegistry` has, and the one thing to check when adding a module that
 owns searchable rows. `test/composition-roots.test.ts` catches the wiring half.
 
-One other export, since P44: **`VENUE_INDEX`**, an id-only venue query over `business_index`
+Two other exports. Since P44, **`VENUE_INDEX`**, an id-only venue query over `business_index`
 (venue-capable, capacity, category, radius, the shared typo-tolerant text clause) that
-`modules/business`' venue search hydrates from its own rows (ADR-052). Nothing else is exported.
-There is no `SearchIndexService` for other modules, so none can write a document directly and
-bypass the source that is supposed to build it.
+`modules/business`' venue search hydrates from its own rows (ADR-052). Since P65, **`PEOPLE_INDEX`**,
+one `search(body)` bound to `people_index` for `modules/dating`'s candidate query — the only reader
+that index has, because `/search` never returns `people` whatever `search.index_rules` says
+(`PUBLIC_SEARCH_TYPES`; ADR-073). Nothing else is exported. There is no `SearchIndexService` for
+other modules, so none can write a document directly and bypass the source that is supposed to
+build it.
 
 ## Two deployables
 
 `SearchModule.forRoot({ indexer })` is the split PDD §16 asks for.
 
-|                      | `api-core` (`indexer: false`)  | `indexer` (`indexer: true`)                              |
-| -------------------- | ------------------------------ | -------------------------------------------------------- |
-| Controllers          | `/search`, `/admin/search`     | —                                                        |
-| CDC consumers        | —                              | five `@OnDomainEvent` handlers                           |
-| Reindex + BullMQ     | —                              | `ReindexService`, `IndexerProcessor`, the daily schedule |
-| `SearchIndexService` | yes (queries, index templates) | yes (writes)                                             |
+|                      | `api-core` (`indexer: false`)  | `indexer` (`indexer: true`)                                                                          |
+| -------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Controllers          | `/search`, `/admin/search`     | —                                                                                                    |
+| CDC consumers        | —                              | the `@OnDomainEvent` handlers (entity CDC, reviews, and the three account-scoped routes to `people`) |
+| Reindex + BullMQ     | —                              | `ReindexService`, `IndexerProcessor`, the daily schedule                                             |
+| `SearchIndexService` | yes (queries, index templates) | yes (writes)                                                                                         |
 
 `@OnDomainEvent` handlers are discovered from the container, so an API replica carrying one would
 join the consumer group and start indexing — which is what the separate image exists to prevent.
@@ -93,11 +96,11 @@ that rewrote every document under a renamed category would be an unbounded job o
 
 ## Not here, and where it is
 
-|                                                 |                                                            |
-| ----------------------------------------------- | ---------------------------------------------------------- |
-| Ranking weights, personalization                | `SRCH-4` · P83                                             |
-| Suggestions, trending, semantic/NL/voice search | `SRCH-2` · P83 (`search.vector` is the switch, off)        |
-| The ads auction behind sponsored slots          | `ADS-1` · P79 (editorial slots are here)                   |
-| `rating` / `reviewCount` values                 | `REV-1` · P22 (the fields are indexed, unfilled)           |
-| `group`, `event`, `people` documents            | P42, P43, P65 (mappings and CDC subscriptions are here)    |
-| Analytics ingestion API and rollups             | `ANA-1` · P89 (`analytics_events` and one writer are here) |
+|                                                 |                                                                                                   |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Ranking weights, personalization                | `SRCH-4` · P83                                                                                    |
+| Suggestions, trending, semantic/NL/voice search | `SRCH-2` · P83 (`search.vector` is the switch, off)                                               |
+| The ads auction behind sponsored slots          | `ADS-1` · P79 (editorial slots are here)                                                          |
+| `rating` / `reviewCount` values                 | `REV-1` · P22 (the fields are indexed, unfilled)                                                  |
+| `group`, `event`, `people` documents            | P42, P43, P65 — `people` is maintained here and read only through `PEOPLE_INDEX`, never `/search` |
+| Analytics ingestion API and rollups             | `ANA-1` · P89 (`analytics_events` and one writer are here)                                        |

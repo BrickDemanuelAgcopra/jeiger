@@ -71,7 +71,7 @@ export class SearchController {
   @Get()
   @Public()
   @ApiOperation({
-    summary: 'Search businesses, products, groups, events and people.',
+    summary: 'Search businesses, products, groups and events.',
     description:
       'Keyword, category, location, near-me and map-bounds search with the SRCH-3 filters. ' +
       'Editorial sponsored results are pinned to the first page and carry `sponsored: true`. ' +

@@ -267,9 +267,93 @@ describe('SearchCdcConsumer', () => {
       'onGroupUpdated',
       'onEventPublished',
       'onProfileUpdated',
+      'onModeChanged',
+      'onSubscriptionChanged',
+      'onDatingPreferencesUpdated',
     ] as const) {
       expect(typeof consumer[method]).toBe('function');
     }
+  });
+
+  /*
+   * P65 · `DATE-2`. Three account-scoped events move a candidate document
+   * without a profile write. Each is routed to `people` with the account as
+   * the subject, whether the publisher put it in the subject or the payload.
+   */
+  describe('account-scoped events for people_index', () => {
+    const PERSON = '00000000-0000-4000-8000-0000000000aa';
+    const asUser = (
+      name: DomainEventEnvelope['name'],
+      payload: DomainEventEnvelope['payload'],
+    ): DomainEventEnvelope => ({
+      ...envelope(name, PERSON),
+      subject: { type: 'user', id: PERSON },
+      payload,
+    });
+
+    it('reindexes the person when Date Mode changes', async () => {
+      const source = new FakeDocumentSource('people', [
+        searchDocument({ id: PERSON, entityType: 'people' }),
+      ]);
+      registry.register(source);
+
+      await consumer.onModeChanged(
+        asUser('user.mode_changed', { userId: PERSON, mode: 'dating', enabled: false }),
+      );
+
+      expect(source.loads).toEqual([[PERSON]]);
+      expect(index.upserts[0]?.document.id).toBe(PERSON);
+    });
+
+    it('ignores a mode that is not dating', async () => {
+      const source = new FakeDocumentSource('people', [searchDocument({ id: PERSON })]);
+      registry.register(source);
+
+      await consumer.onModeChanged(
+        asUser('user.mode_changed', { userId: PERSON, mode: 'travel', enabled: true }),
+      );
+
+      expect(source.loads).toEqual([]);
+    });
+
+    it('reindexes the person on a plan change, reading the account from the payload when the subject is not the user', async () => {
+      const source = new FakeDocumentSource('people', [], new Set([PERSON]));
+      registry.register(source);
+
+      await consumer.onSubscriptionChanged({
+        ...envelope('subscription.changed', 'sub-1'),
+        subject: { type: 'subscription', id: '00000000-0000-4000-8000-0000000000bb' },
+        payload: { userId: PERSON },
+      });
+
+      expect(source.loads).toEqual([[PERSON]]);
+      expect(index.removals).toEqual([{ index: 'people', id: PERSON }]);
+    });
+
+    it('reindexes the person when their dating filters change', async () => {
+      const source = new FakeDocumentSource('people', [searchDocument({ id: PERSON })]);
+      registry.register(source);
+
+      await consumer.onDatingPreferencesUpdated(
+        asUser('dating.preferences_updated', { userId: PERSON }),
+      );
+
+      expect(source.loads).toEqual([[PERSON]]);
+    });
+
+    it('does nothing, and does not throw, for an event naming no account', async () => {
+      const source = new FakeDocumentSource('people', [searchDocument({ id: PERSON })]);
+      registry.register(source);
+
+      await expect(
+        consumer.onSubscriptionChanged({
+          ...envelope('subscription.changed', 'sub-1'),
+          subject: { type: 'subscription', id: '00000000-0000-4000-8000-0000000000bb' },
+          payload: { userId: 42 },
+        }),
+      ).resolves.toBeUndefined();
+      expect(source.loads).toEqual([]);
+    });
   });
 
   /*

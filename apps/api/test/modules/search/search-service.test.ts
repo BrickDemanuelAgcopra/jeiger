@@ -158,16 +158,40 @@ const slot = (over: Partial<SearchFeaturedSlot> = {}): SearchFeaturedSlot => ({
 });
 
 describe('which indexes are searched', () => {
-  it('drops a type the administrator turned off', async () => {
-    // `people` ships off, so it is not reachable by asking for it.
-    const { service, index } = harness();
+  it('never searches people, whatever `search.index_rules` says', async () => {
+    // P65: the rule is the candidate index's maintenance switch (it ships on),
+    // and `PUBLIC_SEARCH_TYPES` is what keeps a dating profile out of a
+    // keyword search — not a config row an administrator could flip.
+    const { service, index, config } = harness();
+    config.set('search.index_rules', {
+      business: true,
+      product: true,
+      group: true,
+      event: true,
+      people: true,
+    });
 
     await service.search({ types: ['business', 'people'] }, { now: NOW });
 
     expect(index.searches[0]?.indexes).toEqual(['business']);
   });
 
-  it('answers an empty page when every named type is off', async () => {
+  it('drops a type the administrator turned off', async () => {
+    const { service, index, config } = harness();
+    config.set('search.index_rules', {
+      business: true,
+      product: false,
+      group: true,
+      event: true,
+      people: true,
+    });
+
+    await service.search({ types: ['business', 'product'] }, { now: NOW });
+
+    expect(index.searches[0]?.indexes).toEqual(['business']);
+  });
+
+  it('answers an empty page when every named type is unavailable', async () => {
     // They asked for a place that is closed, not for something malformed.
     const { service, index } = harness();
 
