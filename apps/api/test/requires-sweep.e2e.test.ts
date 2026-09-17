@@ -47,7 +47,7 @@ import {
 /**
  * Why a mutating route carries no capability and no permission.
  *
- * Five reasons, and each one asserts something about the route rather than only
+ * Six reasons, and each one asserts something about the route rather than only
  * labelling it — a waiver that could say anything would be a comment.
  *
  * - `no-principal` — the route *is* authentication. The pipeline's first
@@ -66,9 +66,20 @@ import {
  *   no tier of: collections, reviews, friends, blocks, direct messages,
  *   uploads, reports. A feature key here would be a row every plan grants.
  *   Must be authenticated.
+ * - `service-token` — another JEIGER deployable is calling, not a person
+ *   (P58: `apps/game` tells the API a window closed, or that the fleet is up).
+ *   There is no `Principal` to resolve a capability for, so the route is
+ *   `@Public()` — and the assertion that makes this reason mean something is
+ *   that it must *also* carry `@ServiceToken()`. A route that lost the guard
+ *   while keeping `@Public()` fails here rather than quietly opening.
  */
 type WaiverReason =
-  'no-principal' | 'signed-callback' | 'self-service' | 'acquisition' | 'universal';
+  | 'no-principal'
+  | 'signed-callback'
+  | 'self-service'
+  | 'acquisition'
+  | 'universal'
+  | 'service-token';
 
 interface GateWaiver {
   readonly controller: string;
@@ -264,10 +275,27 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'ProductsController', handlers: 'all', reason: 'universal' },
   { controller: 'ReportsController', handlers: 'all', reason: 'universal' },
   { controller: 'ReviewsController', handlers: 'all', reason: 'universal' },
+  /*
+   * P58 · `RPS-3`, `RPS-6`.
+   *
+   * A pick is made by one of the two people already in a game. Gating it on
+   * `rps.challenge` would refuse the *challengee* — who never chose the scheme
+   * and may be on a plan without the key — trapping them in a game they cannot
+   * play and an event that cannot confirm. An `rps.play` key would be a row
+   * every plan has to grant (TASK-057 q328). The authorisation that matters is
+   * the seat check the controller performs.
+   */
+  { controller: 'GamesController', handlers: 'all', reason: 'universal' },
+  /* The Colyseus server, not a person. See `service-token` above. */
+  { controller: 'GameInternalController', handlers: 'all', reason: 'service-token' },
 ];
 
 /** Reasons that describe an unauthenticated caller. */
-const PUBLIC_REASONS: ReadonlySet<WaiverReason> = new Set(['no-principal', 'signed-callback']);
+const PUBLIC_REASONS: ReadonlySet<WaiverReason> = new Set([
+  'no-principal',
+  'signed-callback',
+  'service-token',
+]);
 
 /** `Controller.handler` keys a waiver applies to, resolved against the sweep. */
 const waivedHandlers = (routes: readonly SweptRoute[]): Map<string, WaiverReason> => {

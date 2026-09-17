@@ -170,6 +170,8 @@ describe('the coverage exclude list', () => {
       'event',
       'feed',
       'flags',
+      // P58 · `RPS-3`, `RPS-5`, `RPS-6`.
+      'game',
       'geo',
       // P42 · `GRP-1`..`GRP-3`.
       'group',

@@ -175,10 +175,24 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'Integration',
     phrase: 'RPS commit-reveal with forged reveals',
-    covered: {
-      owner: 'TASK-058',
-      why: 'there is no `modules/game`: `src/modules/game` holds no TypeScript, which is why the coverage floor may still exclude it.',
-    },
+    covered: [
+      {
+        file: 'apps/api/test/integration/rps.integration.test.ts',
+        title: 'is refused, leaves the column null, is logged, and does not spend the commit',
+      },
+      {
+        file: 'apps/api/test/integration/rps.integration.test.ts',
+        title: 'forfeits the window to the player who picked, and binds the cost share',
+      },
+      {
+        file: 'apps/api/test/integration/rps.integration.test.ts',
+        title: 'confirms the event on FIFTY_FIFTY rather than forfeiting an unplayable window',
+      },
+      {
+        file: 'apps/api/test/integration/rps.integration.test.ts',
+        title: 'reads back a whole match in order, with no gaps',
+      },
+    ],
   },
   {
     group: 'Integration',
@@ -211,7 +225,7 @@ const SCENARIOS: readonly Scenario[] = [
     phrase: 'notification burst on cycle open',
     covered: {
       owner: 'TASK-060',
-      why: 'a cycle is an RPS concept and RPS cycles do not exist until TASK-058; the notification engine itself is loaded by nothing on a schedule yet.',
+      why: 'RPS cycles exist from TASK-058, but nothing opens them on a schedule and `rps.reminders` is unimplemented until TASK-060, so there is no burst to load.',
     },
   },
 

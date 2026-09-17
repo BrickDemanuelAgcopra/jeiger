@@ -158,13 +158,24 @@ const digestOf = (document: OpenAPIObject): SurfaceDigest =>
 /**
  * Routes that are deliberately absent from the schema.
  *
- * `@ApiExcludeEndpoint()`, and for one reason in both cases: the caller is not a
- * client of this API and publishing the route would only tell somebody where to
- * aim. Stripe is handed its URL out of band and verifies its own signature;
- * `/flags/evaluate`'s sibling is the only other candidate and is deliberately
- * published.
+ * `@ApiExcludeEndpoint()` / `@ApiExcludeController()`, and for one reason in
+ * every case: the caller is not a client of this API and publishing the route
+ * would only tell somebody where to aim. Stripe is handed its URL out of band
+ * and verifies its own signature; `/flags/evaluate`'s sibling is the only other
+ * candidate and is deliberately published.
+ *
+ * `GameInternalController` (P58) is the door `apps/game` comes through, holding
+ * `GAME_SERVICE_TOKEN`. It is one service talking to another inside the cluster,
+ * and its contract is P59's source rather than a published tier — so it carries
+ * `@ApiExcludeController()` and each of its routes is named here, which is what
+ * makes adding a fourth a deliberate act rather than a silent one.
  */
-const EXCLUDED = new Set(['StripeWebhookController.stripe']);
+const EXCLUDED = new Set([
+  'StripeWebhookController.stripe',
+  'GameInternalController.beat',
+  'GameInternalController.join',
+  'GameInternalController.start',
+]);
 
 /** `Controller.handler` from a generated operation id. */
 const handlerId = (operation: OperationDigest): string =>

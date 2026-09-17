@@ -6659,6 +6659,78 @@
       }
     }
   },
+  "/api/v1/games/{gameId}": {
+    "get": {
+      "operationId": "GamesController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:gameId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GameViewResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/games/{gameId}/commit": {
+    "post": {
+      "operationId": "GamesController_commit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:gameId!:string"
+      ],
+      "requestBody": "application/json:CommitPickDto!",
+      "responses": {
+        "200": "application/json:CommitAcceptedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/games/{gameId}/reveal": {
+    "post": {
+      "operationId": "GamesController_reveal_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:gameId!:string"
+      ],
+      "requestBody": "application/json:RevealPickDto!",
+      "responses": {
+        "200": "application/json:RevealAcceptedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/games/{gameId}/room-token": {
+    "get": {
+      "operationId": "GamesController_roomToken_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:gameId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RoomTokenResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/geo/geocode": {
     "get": {
       "operationId": "GeoController_geocode_v1",
