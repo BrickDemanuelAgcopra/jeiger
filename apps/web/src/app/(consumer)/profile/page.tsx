@@ -57,6 +57,9 @@ export default async function ProfilePage(): Promise<React.JSX.Element> {
           <Button asChild variant="secondary" size="sm">
             <Link href="/profile/preview">{t('nav.preview')}</Link>
           </Button>
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/games">{t('nav.games')}</Link>
+          </Button>
         </nav>
       </div>
 

@@ -14,7 +14,19 @@ import 'server-only';
  */
 
 import type { z } from 'zod';
-import { GameViewSchema, RoomTokenSchema, type GameView, type RoomToken } from '@jeiger/contracts';
+import {
+  GameViewSchema,
+  RoomTokenSchema,
+  RpsHistoryPageSchema,
+  RpsLeaderboardSchema,
+  RpsPlayerStatsSchema,
+  type GameView,
+  type LeaderboardPeriod,
+  type RoomToken,
+  type RpsHistoryPage,
+  type RpsLeaderboard,
+  type RpsPlayerStats,
+} from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -55,4 +67,31 @@ export async function gameView(gameId: string): Promise<GameView | null> {
 /** `GET /games/:gameId/room-token` — the room JWT for the first join, or `null`. */
 export async function roomToken(gameId: string): Promise<RoomToken | null> {
   return readSignedIn(`${gamePath(gameId)}/room-token`, RoomTokenSchema);
+}
+
+/*
+ * `RPS-7` (P64): the three reads `/games` and `/games/leaderboard` render from.
+ * Each is parsed with the contracts wire schema like the two above; a signed-out
+ * visitor gets `null` and the page redirects to sign in.
+ */
+
+/** `GET /games/history` — finished games, newest first, or `null` signed out. */
+export async function gameHistory(cursor?: string): Promise<RpsHistoryPage | null> {
+  const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
+  return readSignedIn(`/games/history${query}`, RpsHistoryPageSchema);
+}
+
+/** `GET /games/me/stats` — wins, losses, forfeits and streaks, or `null` signed out. */
+export async function myGameStats(): Promise<RpsPlayerStats | null> {
+  return readSignedIn('/games/me/stats', RpsPlayerStatsSchema);
+}
+
+/** `GET /games/leaderboard` — a board as last built, with the viewer's own rank. */
+export async function leaderboard(
+  period: LeaderboardPeriod,
+  region: string | null,
+): Promise<RpsLeaderboard | null> {
+  const params = new URLSearchParams({ period });
+  if (region !== null) params.set('region', region);
+  return readSignedIn(`/games/leaderboard?${params.toString()}`, RpsLeaderboardSchema);
 }

@@ -1106,7 +1106,8 @@
     "nav": {
       "dating": "Dating profile",
       "privacy": "Privacy",
-      "preview": "Preview"
+      "preview": "Preview",
+      "games": "Games"
     },
     "editor": {
       "completion": "Profile completion",
@@ -1180,7 +1181,8 @@
       "fields": {
         "hideGroups": "Hide the groups I belong to",
         "hideInterests": "Hide my interests",
-        "hideStats": "Hide my activity statistics"
+        "hideStats": "Hide my activity statistics",
+        "hideFromLeaderboard": "Keep me off the RPS leaderboards"
       },
       "dm": {
         "anyone": "Anyone",
@@ -1609,6 +1611,57 @@
       "empty": "No groups to show yet.",
       "noMatches": "No groups match “{query}”.",
       "resultsLabel": "Groups"
+    }
+  },
+  "games": {
+    "title": "Your games",
+    "description": "Every Rock-Paper-Scissors challenge you have finished, and how you are doing.",
+    "statsHeading": "Your record",
+    "badgesHeading": "Badges",
+    "noBadges": "No RPS badge yet. The first win earns one.",
+    "historyHeading": "History",
+    "empty": "You have not finished a challenge yet.",
+    "more": "Show older games",
+    "leaderboardLink": "Leaderboard",
+    "stats": {
+      "played": "Played",
+      "wins": "Wins",
+      "losses": "Losses",
+      "forfeitsGiven": "Forfeits given",
+      "forfeitsTaken": "Forfeits taken",
+      "fallbacks": "Split by fallback",
+      "currentStreak": "Current streak",
+      "bestStreak": "Best streak"
+    },
+    "leaderboard": {
+      "title": "Leaderboard",
+      "description": "Ranked by wins, then win rate. Rebuilt nightly.",
+      "periodLabel": "Period",
+      "period": {
+        "weekly": "This week",
+        "all_time": "All time"
+      },
+      "regionLabel": "Board",
+      "region": {
+        "global": "Everywhere",
+        "mine": "My country ({region})"
+      },
+      "apply": "Show",
+      "notBuilt": "This board has not been built yet. Check back after tonight’s update.",
+      "empty": "Nobody is on this board yet.",
+      "hidden": "You have chosen not to appear on leaderboards, so you are not listed here. You can change that in Profile › Privacy.",
+      "yourRank": "Your rank: {rank}",
+      "unranked": "You are not on this board yet.",
+      "computedAt": "Built {when}",
+      "columns": {
+        "rank": "#",
+        "player": "Player",
+        "wins": "Wins",
+        "played": "Played",
+        "winRate": "Win rate",
+        "you": "You"
+      },
+      "backLabel": "Your games"
     }
   }
 }

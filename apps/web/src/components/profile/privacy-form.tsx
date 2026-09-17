@@ -54,19 +54,21 @@ export function PrivacyForm({ privacy, fields, csrf }: PrivacyFormProps): React.
         <fieldset className="flex flex-col gap-2">
           <legend className="type-h3">{t('visibilityHeading')}</legend>
 
-          {(['hideGroups', 'hideInterests', 'hideStats'] as const).map((key) => (
-            <label key={key} className="flex items-center gap-2 type-body-sm text-foreground">
-              {/* An unchecked box submits nothing; the hidden input is the "off". */}
-              <input type="hidden" name={`privacy.${key}`} value="false" />
-              <input
-                type="checkbox"
-                name={`privacy.${key}`}
-                value="true"
-                defaultChecked={current[key]}
-              />
-              {t(`fields.${key}`)}
-            </label>
-          ))}
+          {(['hideGroups', 'hideInterests', 'hideStats', 'hideFromLeaderboard'] as const).map(
+            (key) => (
+              <label key={key} className="flex items-center gap-2 type-body-sm text-foreground">
+                {/* An unchecked box submits nothing; the hidden input is the "off". */}
+                <input type="hidden" name={`privacy.${key}`} value="false" />
+                <input
+                  type="checkbox"
+                  name={`privacy.${key}`}
+                  value="true"
+                  defaultChecked={current[key]}
+                />
+                {t(`fields.${key}`)}
+              </label>
+            ),
+          )}
         </fieldset>
 
         <fieldset className="flex flex-col gap-2">

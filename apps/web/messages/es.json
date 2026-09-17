@@ -1106,7 +1106,8 @@
     "nav": {
       "dating": "Perfil de citas",
       "privacy": "Privacidad",
-      "preview": "Vista previa"
+      "preview": "Vista previa",
+      "games": "Partidas"
     },
     "editor": {
       "completion": "Perfil completado",
@@ -1180,7 +1181,8 @@
       "fields": {
         "hideGroups": "Ocultar los grupos a los que pertenezco",
         "hideInterests": "Ocultar mis intereses",
-        "hideStats": "Ocultar mis estadísticas de actividad"
+        "hideStats": "Ocultar mis estadísticas de actividad",
+        "hideFromLeaderboard": "No mostrarme en las clasificaciones de RPS"
       },
       "dm": {
         "anyone": "Cualquiera",
@@ -1609,6 +1611,57 @@
       "empty": "Aún no hay grupos que mostrar.",
       "noMatches": "Ningún grupo coincide con «{query}».",
       "resultsLabel": "Grupos"
+    }
+  },
+  "games": {
+    "title": "Tus partidas",
+    "description": "Cada desafío de piedra, papel o tijera que has terminado, y cómo te va.",
+    "statsHeading": "Tu historial",
+    "badgesHeading": "Insignias",
+    "noBadges": "Todavía sin insignia de RPS. La primera victoria da una.",
+    "historyHeading": "Historial",
+    "empty": "Todavía no has terminado ningún desafío.",
+    "more": "Ver partidas anteriores",
+    "leaderboardLink": "Clasificación",
+    "stats": {
+      "played": "Jugadas",
+      "wins": "Victorias",
+      "losses": "Derrotas",
+      "forfeitsGiven": "Abandonos propios",
+      "forfeitsTaken": "Abandonos del rival",
+      "fallbacks": "Repartidas por fallo",
+      "currentStreak": "Racha actual",
+      "bestStreak": "Mejor racha"
+    },
+    "leaderboard": {
+      "title": "Clasificación",
+      "description": "Ordenada por victorias y luego por porcentaje. Se recalcula cada noche.",
+      "periodLabel": "Periodo",
+      "period": {
+        "weekly": "Esta semana",
+        "all_time": "Histórica"
+      },
+      "regionLabel": "Tabla",
+      "region": {
+        "global": "Todo el mundo",
+        "mine": "Mi país ({region})"
+      },
+      "apply": "Mostrar",
+      "notBuilt": "Esta tabla aún no se ha construido. Vuelve después de la actualización de esta noche.",
+      "empty": "Todavía no hay nadie en esta tabla.",
+      "hidden": "Has elegido no aparecer en las clasificaciones, así que no figuras aquí. Puedes cambiarlo en Perfil › Privacidad.",
+      "yourRank": "Tu puesto: {rank}",
+      "unranked": "Todavía no estás en esta tabla.",
+      "computedAt": "Construida {when}",
+      "columns": {
+        "rank": "#",
+        "player": "Jugador",
+        "wins": "Victorias",
+        "played": "Jugadas",
+        "winRate": "% victorias",
+        "you": "Tú"
+      },
+      "backLabel": "Tus partidas"
     }
   }
 }
