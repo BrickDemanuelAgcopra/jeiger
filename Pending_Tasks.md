@@ -64,7 +64,6 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 
 ## Part D — Phase 3: RPS Game & Dating
 
-- [ ] TASK-058 · PRD RPS-3/5/6 · PDD §5.2 `rps_games`, `rps_cycles`, §9.1, §9.2, §21 · Feature map §13 · `game` module domain — RPS games/cycles, state machine, commit-reveal, forfeits, result binding, immutable log, outage fallback (RPS-3, RPS-5, RPS-6) · unit tests for every transition and forfeit permutation; forged reveal rejected; timer job resolves with no room; fallback path test; log immutability test.
 - [ ] TASK-059 · RPS-2 · `apps/game` — Colyseus `RpsRoom` server (RPS-2, RPS-6) · two clients complete a best-of-3 with commit-reveal; forged reveal rejected; disconnect/reconnect within 300s keeps state; 1,000-room load result recorded.
 - [ ] TASK-060 · RPS-4, NOT-2 · RPS timers, notifications, countdown reminders, Game dashboard (RPS-3, RPS-4, NOT-2 rps triggers) · T-10/T-1 reminders scheduled at cycle open and cancelled on commit; notification-burst k6 on cycle open.
 - [ ] TASK-061 · RPS-1 · RPS challenge lifecycle from Date Event form (RPS-1) + require-match hook · integration test for PRD §7.1 steps 1–6 with mocked room; reject path.
