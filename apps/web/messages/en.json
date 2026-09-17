@@ -1443,9 +1443,40 @@
   },
   "play": {
     "heading": "Rock, paper, scissors",
-    "comingSoon": "The game arrives with a later release.",
-    "reference": "Game: {id}",
-    "backToFeed": "Back to the feed"
+    "signedOut": "This match is played from your account. Sign in and the game will open.",
+    "signIn": "Sign in to play",
+    "notYours": "This game is not yours to play, or it does not exist.",
+    "backToFeed": "Back to the feed",
+    "you": "Player",
+    "opponent": "Your opponent",
+    "untitledEvent": "Date Event",
+    "hud": {
+      "mute": "Mute sounds",
+      "unmute": "Unmute sounds",
+      "show2d": "2D view",
+      "show3d": "3D view",
+      "event": "Event"
+    },
+    "connection": {
+      "connecting": "Connecting to the room…",
+      "reconnecting": "Reconnecting… your moves still count.",
+      "unavailable": "The room is unreachable. You can still commit; the match is decided by the server."
+    },
+    "scene": {
+      "description": "Cycle {cycle}. Phase: {phase}. Score: you {mine}, {opponent} {theirs}."
+    },
+    "emote": {
+      "received": "{name} sent {emote}"
+    },
+    "sheet": {
+      "nextCycle": "Next cycle",
+      "openEvent": "Open the event"
+    },
+    "errors": {
+      "commitRefused": "Your pick could not be committed.",
+      "revealRefused": "Your pick could not be revealed.",
+      "noSeal": "This browser does not hold your sealed pick, so it cannot reveal it."
+    }
   },
   "groups": {
     "visibility": {

@@ -1,0 +1,85 @@
+/**
+ * `poseFor` — the scene as a table, without a WebGL context (P62 · TASK-062).
+ */
+
+import { describe, expect, it } from 'vitest';
+import { RPS_FIXTURES, RPS_NOW } from '@jeiger/ui/fixtures/rps';
+
+import { poseFor } from '@/lib/game/scene-pose';
+
+const CYCLE_SECONDS = 30 * 60;
+
+describe('poseFor', () => {
+  it('waiting: two idle fists, the ring full in the accent colour, no clock', () => {
+    const pose = poseFor(RPS_FIXTURES.waitingForOpponent, CYCLE_SECONDS, RPS_NOW, null);
+    expect(pose.mood).toBe('waiting');
+    expect(pose.me).toStrictEqual({ kind: null, sealed: false, shown: false, lit: 'none' });
+    expect(pose.opponent).toStrictEqual(pose.me);
+    expect(pose.ring).toBeNull();
+  });
+
+  it('commit: the ring is the fraction of the server’s window left, from `now`', () => {
+    const open = RPS_FIXTURES.cycleOpen;
+    const pose = poseFor(open, CYCLE_SECONDS, RPS_NOW, 'paper');
+    expect(pose.mood).toBe('commit');
+    expect(pose.ring).toBeGreaterThan(0);
+    expect(pose.ring).toBeLessThanOrEqual(1);
+    expect(pose.me).toStrictEqual({ kind: 'paper', sealed: false, shown: false, lit: 'none' });
+
+    const later = poseFor(open, CYCLE_SECONDS, Date.parse(open.closesAt ?? '') + 1, 'paper');
+    expect(later.ring).toBe(0);
+    expect(later.urgent).toBe(true);
+  });
+
+  it('commit: a sealed pick is a seal, and the opponent’s seal is the room’s word', () => {
+    const pose = poseFor(RPS_FIXTURES.committedWaiting, CYCLE_SECONDS, RPS_NOW, 'rock');
+    expect(pose.me.sealed).toBe(true);
+    expect(pose.me.shown).toBe(false);
+    expect(pose.opponent.sealed).toBe(RPS_FIXTURES.committedWaiting.opponentCommitted);
+  });
+
+  it('reveal: both sealed; mine shown only once revealed and held by this tab', () => {
+    const pending = poseFor(RPS_FIXTURES.revealPending, CYCLE_SECONDS, RPS_NOW, 'rock');
+    expect(pending.mood).toBe('reveal');
+    expect(pending.me.sealed).toBe(true);
+    expect(pending.opponent.sealed).toBe(true);
+    expect(pending.opponent.shown).toBe(false);
+
+    const revealed = poseFor(RPS_FIXTURES.revealed, CYCLE_SECONDS, RPS_NOW, 'rock');
+    expect(revealed.me.shown).toBe(true);
+    expect(revealed.me.kind).toBe('rock');
+    const revealedElsewhere = poseFor(RPS_FIXTURES.revealed, CYCLE_SECONDS, RPS_NOW, null);
+    expect(revealedElsewhere.me.shown).toBe(false);
+  });
+
+  it('cycle_result: the lit hand is the outcome’s, never a comparison of picks', () => {
+    const won = poseFor(RPS_FIXTURES.cycleResult, CYCLE_SECONDS, RPS_NOW, null);
+    expect(won.mood).toBe('result');
+    const outcome = RPS_FIXTURES.cycleResult.lastCycleResult?.outcome;
+    expect(won.me.lit).toBe(outcome === 'win' ? 'win' : outcome === 'loss' ? 'loss' : 'none');
+    expect(won.opponent.lit).toBe(outcome === 'win' ? 'loss' : outcome === 'loss' ? 'win' : 'none');
+    expect(won.me.shown).toBe(true);
+    expect(won.me.kind).toBe(RPS_FIXTURES.cycleResult.lastCycleResult?.myPick ?? null);
+  });
+
+  it('cycle_result: a forfeit shows only the hand that was played', () => {
+    const pose = poseFor(RPS_FIXTURES.cycleForfeit, CYCLE_SECONDS, RPS_NOW, null);
+    const result = RPS_FIXTURES.cycleForfeit.lastCycleResult;
+    expect(pose.opponent.shown).toBe(result?.opponentPick != null);
+    expect(pose.me.shown).toBe(result?.myPick != null);
+  });
+
+  it('match_result: the final outcome lights the hands and the mood is over', () => {
+    const lost = poseFor(RPS_FIXTURES.matchLost, CYCLE_SECONDS, RPS_NOW, null);
+    expect(lost.mood).toBe('over');
+    expect(lost.me.lit).toBe('loss');
+    expect(lost.opponent.lit).toBe('win');
+    const won = poseFor(RPS_FIXTURES.matchWon, CYCLE_SECONDS, RPS_NOW, null);
+    expect(won.me.lit).toBe('win');
+  });
+
+  it('carries the skin palette for the state’s arena', () => {
+    const pose = poseFor(RPS_FIXTURES.cycleOpen, CYCLE_SECONDS, RPS_NOW, null);
+    expect(pose.skin.id).toBe(RPS_FIXTURES.cycleOpen.skins.arena);
+  });
+});
