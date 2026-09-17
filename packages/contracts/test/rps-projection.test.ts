@@ -368,7 +368,7 @@ describe('toResolution', () => {
 const NOW = Date.parse('2026-09-17T10:10:00.000Z');
 const CYCLE_SECONDS = 30 * 60;
 
-function view(overrides: Partial<RpsViewState> = {}): RpsViewState {
+function viewState(overrides: Partial<RpsViewState> = {}): RpsViewState {
   return {
     gameId: GAME,
     eventId: EVENT,
@@ -392,7 +392,7 @@ function view(overrides: Partial<RpsViewState> = {}): RpsViewState {
 
 describe('poseFor', () => {
   it('waiting: two idle fists, no clock, the skin id passed through', () => {
-    const pose = poseFor(view({ phase: 'waiting', closesAt: null }), CYCLE_SECONDS, NOW, null);
+    const pose = poseFor(viewState({ phase: 'waiting', closesAt: null }), CYCLE_SECONDS, NOW, null);
     expect(pose.mood).toBe('waiting');
     expect(pose.me).toStrictEqual({ kind: null, sealed: false, shown: false, lit: 'none' });
     expect(pose.opponent).toStrictEqual(pose.me);
@@ -401,7 +401,7 @@ describe('poseFor', () => {
   });
 
   it('commit: the ring is the fraction of the server’s window left, from `now`', () => {
-    const open = view();
+    const open = viewState();
     const pose = poseFor(open, CYCLE_SECONDS, NOW, 'paper');
     expect(pose.mood).toBe('commit');
     expect(pose.ring).toBeCloseTo(20 / 30, 5);
@@ -415,7 +415,7 @@ describe('poseFor', () => {
 
   it('commit: a sealed pick is a seal, and the opponent’s seal is the room’s word', () => {
     const pose = poseFor(
-      view({ myCommit: 'committed', opponentCommitted: true }),
+      viewState({ myCommit: 'committed', opponentCommitted: true }),
       CYCLE_SECONDS,
       NOW,
       'rock',
@@ -427,7 +427,12 @@ describe('poseFor', () => {
 
   it('reveal: both sealed; mine shown only once revealed and held by this device', () => {
     const pending = poseFor(
-      view({ phase: 'reveal', closesAt: null, myCommit: 'committed', opponentCommitted: true }),
+      viewState({
+        phase: 'reveal',
+        closesAt: null,
+        myCommit: 'committed',
+        opponentCommitted: true,
+      }),
       CYCLE_SECONDS,
       NOW,
       'rock',
@@ -437,7 +442,7 @@ describe('poseFor', () => {
     expect(pending.opponent.sealed).toBe(true);
     expect(pending.opponent.shown).toBe(false);
 
-    const revealedState = view({ phase: 'reveal', closesAt: null, myCommit: 'revealed' });
+    const revealedState = viewState({ phase: 'reveal', closesAt: null, myCommit: 'revealed' });
     const revealed = poseFor(revealedState, CYCLE_SECONDS, NOW, 'rock');
     expect(revealed.me.shown).toBe(true);
     expect(revealed.me.kind).toBe('rock');
@@ -454,7 +459,7 @@ describe('poseFor', () => {
       reason: 'played',
     } as const;
     const won = poseFor(
-      view({ phase: 'cycle_result', closesAt: null, lastCycleResult: result }),
+      viewState({ phase: 'cycle_result', closesAt: null, lastCycleResult: result }),
       CYCLE_SECONDS,
       NOW,
       null,
@@ -470,7 +475,7 @@ describe('poseFor', () => {
 
     // The same two picks with the server's opposite word light the other hand.
     const lost = poseFor(
-      view({
+      viewState({
         phase: 'cycle_result',
         closesAt: null,
         lastCycleResult: { ...result, outcome: 'loss' },
@@ -483,7 +488,7 @@ describe('poseFor', () => {
     expect(lost.opponent.lit).toBe('win');
 
     const draw = poseFor(
-      view({
+      viewState({
         phase: 'cycle_result',
         closesAt: null,
         lastCycleResult: { ...result, opponentPick: 'rock', outcome: 'draw' },
@@ -498,7 +503,7 @@ describe('poseFor', () => {
 
   it('match_result: the mood is over and the light follows finalResult', () => {
     const pose = poseFor(
-      view({
+      viewState({
         phase: 'match_result',
         closesAt: null,
         lastCycleResult: {
@@ -522,7 +527,7 @@ describe('poseFor', () => {
 
   it('fallback, cancelled and expired are idle and over', () => {
     for (const phase of ['fallback', 'cancelled', 'expired'] as const) {
-      const pose = poseFor(view({ phase, closesAt: null }), CYCLE_SECONDS, NOW, 'rock');
+      const pose = poseFor(viewState({ phase, closesAt: null }), CYCLE_SECONDS, NOW, 'rock');
       expect(pose.mood).toBe('over');
       expect(pose.me.kind).toBeNull();
       expect(pose.ring).toBeNull();
@@ -545,7 +550,12 @@ describe('ringFraction', () => {
 
 describe('chooseRenderMode', () => {
   it('draws 3D only when the rule, the device and the viewer all allow it', () => {
-    const base = { rule: '3d', reducedMotion: false, glUnavailable: false, prefer2d: false } as const;
+    const base = {
+      rule: '3d',
+      reducedMotion: false,
+      glUnavailable: false,
+      prefer2d: false,
+    } as const;
     expect(chooseRenderMode(base)).toStrictEqual({ mode: '3d', canDraw3d: true });
     expect(chooseRenderMode({ ...base, rule: '2d' })).toStrictEqual({
       mode: '2d',
