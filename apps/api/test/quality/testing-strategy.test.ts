@@ -227,10 +227,19 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'Load',
     phrase: 'notification burst on cycle open',
-    covered: {
-      owner: 'TASK-060',
-      why: 'RPS cycles exist from TASK-058, but nothing opens them on a schedule and `rps.reminders` is unimplemented until TASK-060, so there is no burst to load.',
-    },
+    // P60: every fixture game's first window opened at once through the real
+    // `openNextCycle`, with the notification queues' drain measured beside it;
+    // the run is `docs/perf/rps-cycle-burst.md`.
+    covered: [
+      {
+        file: 'apps/api/test/load/rps-cycle-burst.k6.js',
+        title: 'The notification burst on cycle open',
+      },
+      {
+        file: 'apps/api/test/load/rps-burst-drain.mjs',
+        title: 'The notification half of the cycle-open burst',
+      },
+    ],
   },
 
   // ── §18 Contract ──────────────────────────────────────────────────────────
