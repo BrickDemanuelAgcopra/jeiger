@@ -21,6 +21,20 @@
  * clients have to agree with the server about a result that decides who pays
  * for a date.
  *
+ * ## Nothing leaves the process while the lock is held
+ *
+ * Every announcement a decision causes — the domain events, the notifications,
+ * the countdown reminders, the metrics — is registered with `afterCommit` and runs once the
+ * transaction has committed (`inTransaction`). Two reasons, one found by
+ * measurement: a notification reads the event's title, and a read inside a
+ * transaction that already holds a pooled connection needs a **second**
+ * connection; P60's cycle-open burst put a hundred such transactions against a
+ * twenty-connection pool and every one of them waited sixty seconds for a
+ * connection the others held. And an announcement of a decision that then
+ * rolled back would be a false statement. What stays inside is what must be
+ * atomic with the row — the Redis deadline mirror and the close job, both of
+ * which re-check the row before acting.
+ *
  * ## The clock is a parameter
  *
  * Every method takes `now` from one place (`Date`), and the ones that decide
@@ -56,6 +70,8 @@ import { RpsGameRow } from './entities/rps-game.entity.js';
 import { GameEvents } from './game.events.js';
 import { CYCLE_CLOSE_JOB, GAME_FORFEIT_QUEUE, type CycleCloseJob } from './game.jobs.js';
 import { GameHeartbeatService } from './outage/game-heartbeat.service.js';
+import { GameMetrics } from './game-metrics.js';
+import { RpsReminders } from './reminders/rps-reminders.service.js';
 import { RpsGameLogService, type RpsLogEntry } from './rps-game-log.service.js';
 import { toRoomView } from './room-view.js';
 import { RpsGameStore } from './rps-game.store.js';
@@ -109,45 +125,121 @@ export class GameService {
     private readonly heartbeat: GameHeartbeatService,
     @Inject(RPS_BINDING) private readonly binding: RpsBindingPort,
     @InjectRedis('cache') private readonly redis: RedisKeyValue,
+    private readonly reminders: RpsReminders,
+    private readonly metrics: GameMetrics,
   ) {}
+
+  /** Effects registered by the transaction that owns each manager. */
+  private readonly pending = new WeakMap<EntityManager, (() => Promise<void>)[]>();
+
+  /**
+   * `store.transaction`, then whatever the transaction registered with
+   * `afterCommit`, in order. A transaction that throws runs none of them: a
+   * rolled-back decision announces nothing.
+   */
+  private async inTransaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    const effects: (() => Promise<void>)[] = [];
+    const result = await this.store.transaction(async (manager) => {
+      this.pending.set(manager, effects);
+      try {
+        return await work(manager);
+      } finally {
+        this.pending.delete(manager);
+      }
+    });
+    for (const effect of effects) {
+      try {
+        await effect();
+      } catch (error) {
+        // Each effect already logs its own failures; this is the backstop, so a
+        // throwing effect never turns a committed decision into a 500.
+        this.logger.error(
+          `an after-commit effect failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Run `effect` after the transaction that owns `manager` commits.
+   *
+   * A manager this service did not open (a caller's own transaction) has no
+   * queue, and the effect runs at once — the pre-P60 behaviour, kept for a
+   * caller that owns its transaction boundary.
+   */
+  private async afterCommit(manager: EntityManager, effect: () => Promise<void>): Promise<void> {
+    const queue = this.pending.get(manager);
+    if (queue === undefined) {
+      await effect();
+      return;
+    }
+    queue.push(effect);
+  }
 
   /*
    * ---------------------------------------------------------------- creating
    */
 
   /**
-   * PDD §9.1: an accepted challenge becomes a game.
+   * PDD §9.1: an accepted challenge becomes a game, and its first pick window
+   * opens at once.
    *
    * `best_of` and `cycle_minutes` are frozen onto the row here, for the reason
    * the entity's header gives: an administrator editing the config at noon must
    * not change the rules of a match already being played.
    *
+   * **Cycle 1 opens in the same transaction** (P60, PRD §12 q341, decided with
+   * the product owner). P58 left it to the room, which calls `start` once both
+   * players have joined; but a player who never opens the room then leaves the
+   * game `Created` with no deadline, no reminder and no forfeit, and the event
+   * never confirms — the one thing PRD §8 says game degradation must not do.
+   * Opening it here gives every game a deadline from birth, so a no-show
+   * forfeits under the rules that already exist. The room's `start` becomes an
+   * idempotent no-op for such a game.
+   *
    * P61 owns the accept/reject form that calls this; the game module owns what
    * a game *is*.
    */
-  async create(input: {
-    readonly eventId: string;
-    readonly challengerId: string;
-    readonly challengeeId: string;
-  }): Promise<RpsGameRow> {
+  async create(
+    input: {
+      readonly eventId: string;
+      readonly challengerId: string;
+      readonly challengeeId: string;
+    },
+    now = new Date(),
+  ): Promise<RpsGameRow> {
     const [bestOf, cycleMinutes] = await Promise.all([
       this.config.get('rps.best_of', {}),
       this.config.get('rps.cycle_minutes', {}),
     ]);
 
-    const game = await this.store.transaction(async (manager) => {
+    const { game, created } = await this.inTransaction(async (manager) => {
       const existing = await this.store.findByEvent(input.eventId, manager);
       // One game per event (PDD §9.2 matchmakes by event id). A second accept
-      // is the same game, not a second one.
-      if (existing !== null) return existing;
-      return this.store.insertGame({ ...input, bestOf, cycleMinutes }, manager);
+      // is the same game, not a second one — and opens nothing.
+      if (existing !== null) return { game: existing, created: false };
+      const inserted = await this.store.insertGame({ ...input, bestOf, cycleMinutes }, manager);
+      // The lock every other writer takes, so the room's `start` arriving now
+      // waits for this window rather than opening a second one.
+      const locked = (await this.store.lockGame(inserted.id, manager)) ?? inserted;
+      const opened = await this.openNextCycle(locked, {
+        manager,
+        now,
+        startingGame: true,
+        // `new.rps_accepted`, sent below, says the window is open (q342).
+        announceCycle: false,
+      });
+      return { game: opened, created: true };
     });
+    if (!created) return game;
 
     /*
      * Seq 0 is reserved for this one entry, which is why `rps_games.log_seq`
-     * starts at 0 and `nextSeq` hands out 1 first. It is written after the
-     * commit rather than inside it — there is no lock to allocate under yet,
-     * and a game has exactly one `game_created`.
+     * starts at 0 and `nextSeq` hands out 1 first — to the `cycle_opened` entry
+     * the transaction above already wrote. It is written after the commit: a
+     * game has exactly one `game_created`, and the log's order is its `seq`,
+     * not the moment of the write.
      */
     await this.log.append({
       gameId: game.id,
@@ -230,7 +322,7 @@ export class GameService {
    * between them.
    */
   async start(gameId: string, now = new Date()): Promise<RpsGameRow | undefined> {
-    return this.store.transaction(async (manager) => {
+    return this.inTransaction(async (manager) => {
       const game = await this.store.lockGame(gameId, manager);
       if (game === undefined) return undefined;
 
@@ -242,7 +334,12 @@ export class GameService {
       const next = nextRpsGameState(game.state, 'start');
       if (next === null && game.state !== 'InProgress') return game;
 
-      return this.openNextCycle(game, { manager, now, startingGame: next !== null });
+      return this.openNextCycle(game, {
+        manager,
+        now,
+        startingGame: next !== null,
+        announceCycle: true,
+      });
     });
   }
 
@@ -257,7 +354,7 @@ export class GameService {
     readonly now?: Date;
   }): Promise<{ readonly cycleNo: number; readonly bothCommitted: boolean }> {
     const now = input.now ?? new Date();
-    return this.store.transaction(async (manager) => {
+    const committed = await this.inTransaction(async (manager) => {
       const { game, seat, cycle } = await this.openPosition(
         input.gameId,
         input.userId,
@@ -282,8 +379,22 @@ export class GameService {
       const bothCommitted =
         (seat === 'challenger' ? input.commit : cycle.p1Commit) !== null &&
         (seat === 'challengee' ? input.commit : cycle.p2Commit) !== null;
-      return { cycleNo: cycle.cycleNo, bothCommitted };
+      return { cycleNo: cycle.cycleNo, bothCommitted, seat, closesAt: cycle.closesAt };
     });
+
+    /*
+     * PDD §9.2: "Reminders are cancelled when a pick is committed." After the
+     * commit, so a rolled-back commit cancels nothing, and for this seat only —
+     * the opponent may not have picked. Removal is hygiene;
+     * `RpsReminders.deliver` re-checks the commit under the lock regardless.
+     */
+    await this.reminders.cancelFor({
+      gameId: input.gameId,
+      cycleNo: committed.cycleNo,
+      closesAt: committed.closesAt,
+      seat: committed.seat,
+    });
+    return { cycleNo: committed.cycleNo, bothCommitted: committed.bothCommitted };
   }
 
   /**
@@ -306,7 +417,7 @@ export class GameService {
     readonly now?: Date;
   }): Promise<{ readonly cycleNo: number; readonly resolved: boolean }> {
     const now = input.now ?? new Date();
-    const outcome = await this.store.transaction(async (manager) => {
+    const outcome = await this.inTransaction(async (manager) => {
       const { game, seat, cycle } = await this.openPosition(
         input.gameId,
         input.userId,
@@ -389,7 +500,7 @@ export class GameService {
    * `InviteExpiryProcessor` rule, and the reason the job carries `closesAt`.
    */
   async closeCycle(job: CycleCloseJob, now = new Date()): Promise<void> {
-    await this.store.transaction(async (manager) => {
+    await this.inTransaction(async (manager) => {
       const game = await this.store.lockGame(job.gameId, manager);
       if (game === undefined || game.state !== 'InProgress') return;
 
@@ -409,12 +520,19 @@ export class GameService {
        * longer than the grace, the fallback is the honest answer rather than a
        * forfeit.
        */
+      const lagSeconds = (now.getTime() - cycle.closesAt.getTime()) / 1000;
       if (await this.outageExceedsGrace(game, now)) {
         await this.fallBack(game, 'server_outage', manager, now);
+        await this.afterCommit(manager, async () => {
+          this.metrics.deadlineLag(lagSeconds, 'fell_back');
+        });
         return;
       }
 
       await this.decideCycle(game, cycle.cycleNo, manager, now);
+      await this.afterCommit(manager, async () => {
+        this.metrics.deadlineLag(lagSeconds, 'decided');
+      });
     });
   }
 
@@ -477,11 +595,16 @@ export class GameService {
       detail: `event ${game.eventId} → ${bound.state} on FIFTY_FIFTY`,
     });
     await this.clearDeadlineMirror(game.id);
+    await this.afterCommit(manager, async () => {
+      this.metrics.fellBack(reason);
+    });
 
     this.logger.warn(
       `game ${game.id} fell back (${reason}); event ${game.eventId} → ${bound.state}`,
     );
-    await this.events.fellBack(game, reason);
+    await this.afterCommit(manager, async () => {
+      await this.events.fellBack(game, reason);
+    });
     return true;
   }
 
@@ -491,7 +614,7 @@ export class GameService {
     let fellBack = 0;
     for (const candidate of live) {
       if (!(await this.outageExceedsGrace(candidate, now))) continue;
-      const moved = await this.store.transaction(async (manager) => {
+      const moved = await this.inTransaction(async (manager) => {
         const game = await this.store.lockGame(candidate.id, manager);
         if (game === undefined) return false;
         return this.fallBack(game, 'server_outage', manager, now);
@@ -567,6 +690,9 @@ export class GameService {
     const resolution = resolveCycle({ ...picks, policy, doubleNoPicksSoFar: doubleNoPicks });
 
     await this.store.resolveCycleRow({ gameId: game.id, cycleNo, resolution, at: now }, manager);
+    await this.afterCommit(manager, async () => {
+      this.metrics.cycleResolved(resolution.kind);
+    });
     await this.appendLog(game.id, manager, {
       kind: 'cycle_resolved',
       cycleNo,
@@ -600,7 +726,10 @@ export class GameService {
     // happened.
     await this.store.updateGame(game.id, { score }, manager);
     void isReplayed(resolution);
-    await this.openNextCycle({ ...game, score }, { manager, now, startingGame: false });
+    await this.openNextCycle(
+      { ...game, score },
+      { manager, now, startingGame: false, announceCycle: true },
+    );
   }
 
   /** Open cycle `n + 1`, mirror its deadline and schedule the job that closes it. */
@@ -610,6 +739,8 @@ export class GameService {
       readonly manager: EntityManager;
       readonly now: Date;
       readonly startingGame: boolean;
+      /** `false` only when opening the window is announced by something else (accepting). */
+      readonly announceCycle: boolean;
     },
   ): Promise<RpsGameRow> {
     const { manager, now } = options;
@@ -637,12 +768,22 @@ export class GameService {
       closesAt,
       now,
     );
-    await this.events.cycleOpened(game, cycleNo, closesAt);
+    // `RPS-4`: T-10 / T-1 for both seats, removed per seat on commit — and,
+    // with the announcement, only once this window has really been committed.
+    await this.afterCommit(manager, async () => {
+      await this.reminders.schedule({ game, cycleNo, opensAt: now, closesAt, now });
+    });
+    await this.afterCommit(manager, async () => {
+      await this.events.cycleOpened(game, cycleNo, closesAt, {
+        notify: options.announceCycle,
+        now,
+      });
+    });
 
     return {
       ...game,
       currentCycle: cycleNo,
-      state: options.startingGame ? 'InProgress' : game.state,
+      ...(options.startingGame ? { state: 'InProgress' as RpsGameState, startedAt: now } : {}),
     };
   }
 
@@ -684,9 +825,14 @@ export class GameService {
       detail: `winner=${winnerId} loser=${loserId} event=${game.eventId} → ${bound.state}`,
     });
     await this.clearDeadlineMirror(game.id);
+    await this.afterCommit(manager, async () => {
+      this.metrics.matchEnded(options.forfeit ? 'forfeit' : 'decided');
+    });
 
     this.logger.log(`game ${game.id} decided: ${winnerId} beat ${loserId}; event → ${bound.state}`);
-    await this.events.result(game, { winnerId, loserId, byForfeit: options.forfeit });
+    await this.afterCommit(manager, async () => {
+      await this.events.result(game, { winnerId, loserId, byForfeit: options.forfeit });
+    });
   }
 
   /** The game ends with nothing decided (`rps.double_no_pick = 'cancel'`). */
@@ -702,6 +848,9 @@ export class GameService {
     await this.store.updateGame(game.id, { state: next, decidedAt: now }, manager);
     await this.appendLog(game.id, manager, { kind: 'cancelled', reason });
     await this.clearDeadlineMirror(game.id);
+    await this.afterCommit(manager, async () => {
+      this.metrics.matchEnded('cancelled');
+    });
 
     /*
      * The event is deliberately left where it is.

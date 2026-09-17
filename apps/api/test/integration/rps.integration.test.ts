@@ -37,14 +37,24 @@
  *
  * The real `GameService`, `RpsGameStore`, `RpsGameLogService`,
  * `RpsBindingProvider`, `CostShareStore`, `EventStore` and
- * `EventNegotiationProvider`, over the real migrations. Faked: the queue — it
- * records what was scheduled and the test runs the job itself, because what is
- * under test is the *decision*, and `queue.integration.test.ts` owns BullMQ —
- * plus Redis (a map), the config rows, and the domain-event emitter.
+ * `EventNegotiationProvider`, over the real migrations. The queue is a real
+ * `QueueService` on the real Redis since P60 — the countdown reminders are
+ * *removed* on commit, and only BullMQ can show a job id computed at cancel
+ * time matching the one written at schedule time — but no worker drains it:
+ * the test records what was scheduled and runs each job itself, because what is
+ * under test is the *decision*. Faked: the deadline-mirror Redis (a map), the
+ * config rows, and the domain-event emitter.
+ *
+ * ## 5. Countdown reminders (P60, `RPS-4`)
+ *
+ * Accepting opens cycle 1 and schedules T-10/T-1 for both seats as delayed
+ * BullMQ jobs; a commit removes the committer's and leaves the opponent's; and
+ * a reminder that survives removal is refused at delivery under the row lock.
  */
 
 import { randomBytes } from 'node:crypto';
 import { Client as CassandraClient } from 'cassandra-driver';
+import { Redis } from 'ioredis';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -55,6 +65,10 @@ import {
 } from '@jeiger/contracts';
 
 import { CqlMigrationRunner } from '../../src/infra/cassandra/cql-migration.runner.js';
+import { jobIdFor } from '../../src/infra/queue/job-options.js';
+import { QueueService } from '../../src/infra/queue/queue.service.js';
+import { redisOptionsFor } from '../../src/infra/redis/redis.factory.js';
+import type { RedisConnection } from '../../src/infra/redis/redis.types.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
@@ -69,8 +83,15 @@ import { RpsBindingProvider } from '../../src/modules/costshare/binding/rps-bind
 import { CostShareStore } from '../../src/modules/costshare/cost-share.store.js';
 import { EventStore } from '../../src/modules/event/event.store.js';
 import { EventNegotiationProvider } from '../../src/modules/event/negotiation/event-negotiation.provider.js';
-import type { CycleCloseJob } from '../../src/modules/game/game.jobs.js';
+import {
+  GAME_FORFEIT_QUEUE,
+  reminderKey,
+  type CycleCloseJob,
+  type CycleReminderJob,
+} from '../../src/modules/game/game.jobs.js';
+import { GameMetrics } from '../../src/modules/game/game-metrics.js';
 import { GameService } from '../../src/modules/game/game.service.js';
+import { RpsReminders } from '../../src/modules/game/reminders/rps-reminders.service.js';
 import { RpsGameLogService } from '../../src/modules/game/rps-game-log.service.js';
 import { RpsGameStore } from '../../src/modules/game/rps-game.store.js';
 
@@ -86,6 +107,8 @@ const MINUTE = 60_000;
 
 let dataSource: DataSource;
 let cassandra: CassandraClient;
+let queueConnection: RedisConnection;
+let realQueues: QueueService;
 
 /** The `CassandraService` surface `RpsGameLogService` takes, over the raw client. */
 const cassandraService = () =>
@@ -112,6 +135,8 @@ function redisKv() {
 
 interface World {
   readonly games: GameService;
+  readonly reminders: RpsReminders;
+  readonly countdown: ReturnType<typeof vi.fn>;
   readonly queued: { name: string; data: unknown }[];
   readonly redis: ReturnType<typeof redisKv>;
   readonly heartbeatAt: (at: Date | null) => void;
@@ -123,6 +148,7 @@ function build(config: Record<string, unknown> = {}): World {
     'rps.cycle_minutes': 30,
     'rps.double_no_pick': 'replay',
     'rps.outage_grace_minutes': 60,
+    'rps.reminders': [10, 1],
     ...config,
   };
   const redis = redisKv();
@@ -143,30 +169,44 @@ function build(config: Record<string, unknown> = {}): World {
   let lastSeen: Date | null = null;
   const heartbeat = { lastSeenAt: async () => lastSeen, beat: async () => undefined };
 
+  const store = new RpsGameStore(dataSource);
+  const configStore = { get: async (key: string) => values[key] } as never;
+  // The real queue on the real Redis, recording what was asked of it.
+  const queues = {
+    add: async (queue: string, name: string, data: unknown, options: unknown) => {
+      queued.push({ name, data });
+      return realQueues.add(queue as never, name, data, options as never);
+    },
+    queueFor: (name: string) => realQueues.queueFor(name),
+  } as unknown as QueueService;
+  const countdown = vi.fn(async () => undefined);
+  const events = {
+    created: vi.fn(async () => undefined),
+    cycleOpened: vi.fn(async () => undefined),
+    countdown,
+    result: vi.fn(async () => undefined),
+    fellBack: vi.fn(async () => undefined),
+  } as never;
+  const metrics = new GameMetrics();
+  const reminders = new RpsReminders(store, queues, configStore, events, metrics);
+
   const games = new GameService(
-    new RpsGameStore(dataSource),
+    store,
     new RpsGameLogService(cassandraService()),
-    { get: async (key: string) => values[key] } as never,
-    {
-      add: vi.fn(async (_queue: string, name: string, data: unknown) => {
-        queued.push({ name, data });
-        return {} as never;
-      }),
-      queueFor: vi.fn(() => ({ upsertJobScheduler: vi.fn(async () => undefined) })),
-    } as never,
-    {
-      created: vi.fn(async () => undefined),
-      cycleOpened: vi.fn(async () => undefined),
-      result: vi.fn(async () => undefined),
-      fellBack: vi.fn(async () => undefined),
-    } as never,
+    configStore,
+    queues,
+    events,
     heartbeat as never,
     binding,
     redis as never,
+    reminders,
+    metrics,
   );
 
   return {
     games,
+    reminders,
+    countdown,
     queued,
     redis,
     heartbeatAt: (at) => {
@@ -291,6 +331,12 @@ describe('the RPS domain', () => {
       },
     });
     await cassandra.connect();
+
+    queueConnection = new Redis(
+      process.env['REDIS_URL'] ?? '',
+      redisOptionsFor('queue', 'integration'),
+    );
+    realQueues = new QueueService(queueConnection);
     await new CqlMigrationRunner(cassandra).run(
       process.env['CASSANDRA_KEYSPACE_GAME'] ?? '',
       cqlMigrationsFor('game'),
@@ -300,6 +346,10 @@ describe('the RPS domain', () => {
   afterAll(async () => {
     if (dataSource.isInitialized) await dataSource.destroy();
     await cassandra.shutdown();
+    // Nothing drains this queue here; leave nothing behind for the next suite.
+    await realQueues.queueFor(GAME_FORFEIT_QUEUE).obliterate({ force: true });
+    await realQueues.onApplicationShutdown();
+    await queueConnection.quit();
   });
 
   beforeEach(async () => {
@@ -316,6 +366,7 @@ describe('the RPS domain', () => {
         challengerId: ORGANIZER,
         challengeeId: GUEST,
       });
+      // Since P60 accepting opened cycle 1; the room's start is a no-op.
       await world.games.start(game.id);
 
       const honest = seal('rock');
@@ -367,6 +418,7 @@ describe('the RPS domain', () => {
         challengerId: ORGANIZER,
         challengeeId: GUEST,
       });
+      // Since P60 accepting opened cycle 1; the room's start is a no-op.
       await world.games.start(game.id);
 
       const organizer = seal('scissors');
@@ -405,6 +457,7 @@ describe('the RPS domain', () => {
         challengerId: ORGANIZER,
         challengeeId: GUEST,
       });
+      // Since P60 accepting opened cycle 1; the room's start is a no-op.
       await world.games.start(game.id);
 
       // Only the guest plays. Nothing is connected; nobody is watching.
@@ -463,6 +516,7 @@ describe('the RPS domain', () => {
         challengerId: ORGANIZER,
         challengeeId: GUEST,
       });
+      // Since P60 accepting opened cycle 1; the room's start is a no-op.
       await world.games.start(game.id);
       const job = world.queued[0]!.data as CycleCloseJob;
 
@@ -482,6 +536,78 @@ describe('the RPS domain', () => {
     });
   });
 
+  describe('countdown reminders (P60, RPS-4, PDD §9.2)', () => {
+    it('are scheduled at cycle open, removed per seat on commit, and refused if they survive', async () => {
+      const world = build();
+      const { eventId } = await seedDateEvent();
+      const openedAt = new Date();
+      const game = await world.games.create(
+        { eventId, challengerId: ORGANIZER, challengeeId: GUEST },
+        openedAt,
+      );
+
+      // Accepting opened the window: no start was needed.
+      const [row] = await dataSource.query<{ state: string; current_cycle: number }[]>(
+        `SELECT state, current_cycle FROM rps_games WHERE id = $1`,
+        [game.id],
+      );
+      expect(row).toEqual({ state: 'InProgress', current_cycle: 1 });
+
+      const queue = realQueues.queueFor(GAME_FORFEIT_QUEUE);
+      const reminderJobs = world.queued
+        .filter((entry) => entry.name === 'cycle-reminder')
+        .map((entry) => entry.data as CycleReminderJob);
+      expect(reminderJobs.map((job) => [job.seat, job.offsetMinutes])).toEqual([
+        ['challenger', 10],
+        ['challengee', 10],
+        ['challenger', 1],
+        ['challengee', 1],
+      ]);
+      for (const job of reminderJobs) {
+        const stored = await queue.getJob(jobIdFor(reminderKey(job)));
+        expect(await stored?.getState()).toBe('delayed');
+        // T-10 fires 20 minutes in, T-1 29 minutes in — within a second of scheduling.
+        const expected = (30 - job.offsetMinutes) * MINUTE;
+        expect(Math.abs((stored?.opts.delay ?? 0) - expected)).toBeLessThan(1_000);
+      }
+
+      // The organizer commits: their two reminders are gone, the guest's remain.
+      const organizer = seal('rock');
+      await world.games.commit({ gameId: game.id, userId: ORGANIZER, commit: organizer.commit });
+      for (const job of reminderJobs) {
+        const stored = await queue.getJob(jobIdFor(reminderKey(job)));
+        if (job.seat === 'challenger') expect(stored).toBeUndefined();
+        else expect(await stored?.getState()).toBe('delayed');
+      }
+
+      // A reminder for the organizer that survived removal — an edited offset,
+      // a Redis blink — is refused under the row lock.
+      const ten = new Date(openedAt.getTime() + 20 * MINUTE);
+      const survivor = reminderJobs.find((job) => job.seat === 'challenger')!;
+      await expect(world.reminders.deliver(survivor, ten)).resolves.toBe('skipped_committed');
+      // The guest's is still true, and is sent.
+      const guestReminder = reminderJobs.find((job) => job.seat === 'challengee')!;
+      await expect(world.reminders.deliver(guestReminder, ten)).resolves.toBe('sent');
+      expect(world.countdown).toHaveBeenCalledTimes(1);
+      expect(world.countdown).toHaveBeenCalledWith(
+        expect.objectContaining({ id: game.id }),
+        expect.objectContaining({ seat: 'challengee', cycleNo: 1, minutesLeft: 10 }),
+      );
+
+      // Once the window resolves, even the guest's reminder says nothing.
+      const guest = seal('paper');
+      await world.games.commit({ gameId: game.id, userId: GUEST, commit: guest.commit });
+      await world.games.reveal({ gameId: game.id, userId: ORGANIZER, ...organizer });
+      await world.games.reveal({ gameId: game.id, userId: GUEST, ...guest });
+      const last = reminderJobs.find(
+        (job) => job.seat === 'challengee' && job.offsetMinutes === 1,
+      )!;
+      await expect(
+        world.reminders.deliver(last, new Date(openedAt.getTime() + 29 * MINUTE)),
+      ).resolves.toBe('skipped_stale');
+    });
+  });
+
   describe('the outage fallback (PDD §9.2)', () => {
     it('confirms the event on FIFTY_FIFTY rather than forfeiting an unplayable window', async () => {
       const world = build();
@@ -491,6 +617,7 @@ describe('the RPS domain', () => {
         challengerId: ORGANIZER,
         challengeeId: GUEST,
       });
+      // Since P60 accepting opened cycle 1; the room's start is a no-op.
       await world.games.start(game.id);
       const job = world.queued[0]!.data as CycleCloseJob;
 
@@ -534,6 +661,7 @@ describe('the RPS domain', () => {
         challengerId: ORGANIZER,
         challengeeId: GUEST,
       });
+      // Since P60 accepting opened cycle 1; the room's start is a no-op.
       await world.games.start(game.id);
 
       const now = new Date();
@@ -560,6 +688,7 @@ describe('the RPS domain', () => {
         challengerId: ORGANIZER,
         challengeeId: GUEST,
       });
+      // Since P60 accepting opened cycle 1; the room's start is a no-op.
       await world.games.start(game.id);
 
       const hands: [string, ReturnType<typeof seal>][] = [
@@ -617,18 +746,24 @@ describe('the RPS domain', () => {
         challengeeId: GUEST,
       });
 
+      // Since P60 accepting opens cycle 1, so a new game's log holds two entries.
       const before = await logOf(game.id);
-      expect(before).toHaveLength(1);
-      expect(before[0]?.kind).toBe('game_created');
+      expect(before.map((entry) => [entry.seq, entry.kind])).toEqual([
+        [0, 'game_created'],
+        [1, 'cycle_opened'],
+      ]);
 
       await cassandra.execute(
         `INSERT INTO rps_game_log (game_id, seq, logged_at, kind) VALUES (?, ?, ?, ?)`,
         [game.id, 0, new Date(), 'cancelled'],
         { prepare: true },
       );
+      // Still two rows: the INSERT replaced seq 0 rather than adding a third.
       const after = await logOf(game.id);
-      expect(after).toHaveLength(1);
-      expect(after[0]?.kind).toBe('cancelled');
+      expect(after.map((entry) => [entry.seq, entry.kind])).toEqual([
+        [0, 'cancelled'],
+        [1, 'cycle_opened'],
+      ]);
 
       // And the application never does this: the service that writes the table
       // exposes append, appendAll and entriesFor, and nothing else.

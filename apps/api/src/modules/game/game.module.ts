@@ -36,6 +36,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { RpsCycleRow, RpsGameRow } from './entities/rps-game.entity.js';
 import { GameEvents } from './game.events.js';
+import { GameMetrics } from './game-metrics.js';
 import { GameForfeitProcessor } from './game-forfeit.processor.js';
 import { GAME_FORFEIT_QUEUE } from './game.jobs.js';
 import { GameService } from './game.service.js';
@@ -43,6 +44,7 @@ import { GamesController } from './games.controller.js';
 import { GameInternalController } from './internal/game-internal.controller.js';
 import { GameHeartbeatService } from './outage/game-heartbeat.service.js';
 import { OutageSweepScheduler } from './outage/outage-sweep.scheduler.js';
+import { RpsReminders } from './reminders/rps-reminders.service.js';
 import { RpsGameLogService } from './rps-game-log.service.js';
 import { RpsGameStore } from './rps-game.store.js';
 
@@ -65,6 +67,8 @@ export class GameModule {
         RpsGameStore,
         RpsGameLogService,
         GameEvents,
+        GameMetrics,
+        RpsReminders,
         GameHeartbeatService,
         GameService,
         ...(options.processors ? [GameForfeitProcessor, OutageSweepScheduler] : []),

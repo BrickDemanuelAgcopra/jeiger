@@ -75,6 +75,8 @@ export const METER_NAMES = {
   event: 'jeiger.event',
   /** P09's, restated here so the registry is complete rather than partial. */
   notification: 'jeiger.notification',
+  /** P60: the authoritative half of PDD §17's Game row. `apps/game` meters as `jeiger-game`. */
+  game: 'jeiger.game',
 } as const;
 
 /**
@@ -227,6 +229,62 @@ export const METRICS = {
     kind: 'counter',
     unit: '',
     attributes: ['step', 'event_type'],
+  },
+
+  /*
+   * PDD §17's Game row, the half the API owns (P60 · `RPS-3`, `RPS-4`).
+   *
+   * The room (`apps/game`) sees what players see — rooms, reconnects, how long
+   * a decided cycle took to appear. These are what the **authoritative** side
+   * decided, and they exist whether or not a room was ever open: a cycle closed
+   * by the deadline job with nobody connected is exactly the case the room
+   * cannot count. Every attribute is a closed set from `@jeiger/contracts`; a
+   * game id is never one.
+   */
+  /** `kind` is `RpsCycleResolution['kind']`: played, forfeit, replay, cancel, match_forfeit. */
+  gameCyclesResolved: {
+    name: 'jeiger.game.cycles.resolved',
+    kind: 'counter',
+    unit: '',
+    attributes: ['kind'],
+  },
+  /** How a match ended: `decided`, `forfeit` (a decided match with a forfeited cycle last), `cancelled`, `fallback`. */
+  gameMatchesEnded: {
+    name: 'jeiger.game.matches.ended',
+    kind: 'counter',
+    unit: '',
+    attributes: ['outcome'],
+  },
+  /** PDD §9.2's outage fallback, by `RpsFallbackReason`. The dashboard's "outage fallbacks". */
+  gameFallbacks: {
+    name: 'jeiger.game.fallbacks',
+    kind: 'counter',
+    unit: '',
+    attributes: ['reason'],
+  },
+  /**
+   * `closes_at` to the deadline job's decision, in seconds — how late the
+   * authoritative timer ran. A healthy `game-forfeit` worker keeps this near
+   * zero; a backlog shows here before a player notices. `outcome` is what the
+   * job did with the window: `decided` it by the rules, or `fell_back` because
+   * the game server had been away past the grace.
+   */
+  gameDeadlineLag: {
+    name: 'jeiger.game.deadline.lag',
+    kind: 'histogram',
+    unit: 's',
+    attributes: ['outcome'],
+  },
+  /**
+   * Countdown reminders (`rps.reminders`), one count per job fate:
+   * `scheduled`, `cancelled` (removed on commit), `sent`, `skipped_committed`,
+   * `skipped_stale` (the window closed, resolved or moved before it ran).
+   */
+  gameReminders: {
+    name: 'jeiger.game.reminders',
+    kind: 'counter',
+    unit: '',
+    attributes: ['outcome'],
   },
 
   /*

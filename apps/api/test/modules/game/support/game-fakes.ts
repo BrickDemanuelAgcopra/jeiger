@@ -243,6 +243,7 @@ export function fakeGameConfig(values: Record<string, unknown> = {}) {
     'rps.cycle_minutes': 30,
     'rps.double_no_pick': 'replay',
     'rps.outage_grace_minutes': 60,
+    'rps.reminders': [10, 1],
   };
   return {
     get: vi.fn(async (key: string) => ({ ...defaults, ...values })[key]),
@@ -258,7 +259,35 @@ export class FakeQueues {
     return {} as never;
   });
 
-  queueFor = vi.fn(() => ({ upsertJobScheduler: vi.fn(async () => undefined) }));
+  /** Job ids `Queue.remove` was asked for, in order. */
+  readonly removed: string[] = [];
+
+  queueFor = vi.fn(() => ({
+    upsertJobScheduler: vi.fn(async () => undefined),
+    remove: vi.fn(async (jobId: string) => {
+      this.removed.push(jobId);
+      return 1;
+    }),
+  }));
+}
+
+/** `GameMetrics`, as a record of what was counted. */
+export class FakeGameMetrics {
+  readonly counted: { name: string; value: unknown; count?: number }[] = [];
+
+  cycleResolved = vi.fn((kind: string) => this.counted.push({ name: 'cycle', value: kind }));
+  matchEnded = vi.fn((outcome: string) => this.counted.push({ name: 'match', value: outcome }));
+  fellBack = vi.fn((reason: string) => this.counted.push({ name: 'fallback', value: reason }));
+  deadlineLag = vi.fn((seconds: number, outcome: string) =>
+    this.counted.push({ name: 'lag', value: [seconds, outcome] }),
+  );
+  reminder = vi.fn((outcome: string, count = 1) =>
+    this.counted.push({ name: 'reminder', value: outcome, count }),
+  );
+
+  values(name: string): unknown[] {
+    return this.counted.filter((entry) => entry.name === name).map((entry) => entry.value);
+  }
 }
 
 /** Redis as a map, plus the option to make every call throw. */
@@ -306,6 +335,7 @@ export class FakeRpsBinding {
 export class FakeGameEvents {
   created = vi.fn(async () => undefined);
   cycleOpened = vi.fn(async () => undefined);
+  countdown = vi.fn(async () => undefined);
   result = vi.fn(async () => undefined);
   fellBack = vi.fn(async () => undefined);
 }

@@ -25,11 +25,14 @@ import { GameRefusedError, GameService } from '../../../src/modules/game/game.se
 import { RpsGameLogService } from '../../../src/modules/game/rps-game-log.service.js';
 import { RpsGameStore } from '../../../src/modules/game/rps-game.store.js';
 import { GameHeartbeatService } from '../../../src/modules/game/outage/game-heartbeat.service.js';
+import { RpsReminders } from '../../../src/modules/game/reminders/rps-reminders.service.js';
+import { jobIdFor } from '../../../src/infra/queue/job-options.js';
 import {
   CHALLENGEE,
   CHALLENGER,
   EVENT_ID,
   FakeGameEvents,
+  FakeGameMetrics,
   FakeHeartbeat,
   FakeQueues,
   FakeRpsBinding,
@@ -63,19 +66,32 @@ function build(
   const heartbeat = new FakeHeartbeat();
   heartbeat.lastSeen = options.lastHeartbeat ?? null;
   const redis = fakeRedisKv({ broken: options.brokenRedis === true });
+  const config = fakeGameConfig(options.config);
+  const metrics = new FakeGameMetrics();
+  // The real reminders service over the same fakes: scheduling and cancelling
+  // are decisions this suite should see, not stubs of them.
+  const reminders = new RpsReminders(
+    store as unknown as RpsGameStore,
+    queues as never,
+    config as never,
+    events as unknown as GameEvents,
+    metrics as never,
+  );
 
   const service = new GameService(
     store as unknown as RpsGameStore,
     log as unknown as RpsGameLogService,
-    fakeGameConfig(options.config) as never,
+    config as never,
     queues as never,
     events as unknown as GameEvents,
     heartbeat as unknown as GameHeartbeatService,
     binding as never,
     redis as never,
+    reminders,
+    metrics as never,
   );
 
-  return { service, store, log, queues, events, binding, heartbeat, redis };
+  return { service, store, log, queues, events, binding, heartbeat, redis, reminders, metrics };
 }
 
 /** A game already in progress with one open cycle. */
@@ -123,9 +139,87 @@ describe('creating and starting a game (PDD §9.1)', () => {
 
     expect(game.bestOf).toBe(5);
     expect(game.cycleMinutes).toBe(10);
-    expect(game.state).toBe('Created');
     expect(harness.log.kinds()).toContain('game_created');
     expect(harness.events.created).toHaveBeenCalled();
+  });
+
+  /*
+   * P60 · PRD §12 q341: accepting opens the first window, so a player who never
+   * opens the room still has a deadline, still gets reminded and still forfeits.
+   */
+  it('opens cycle 1 when the game is created, with its close job, mirror and reminders', async () => {
+    const harness = build();
+    const game = await harness.service.create(
+      { eventId: EVENT_ID, challengerId: CHALLENGER, challengeeId: CHALLENGEE },
+      T0,
+    );
+
+    expect(game.state).toBe('InProgress');
+    expect(game.currentCycle).toBe(1);
+    expect(game.startedAt).toEqual(T0);
+    const cycle = await harness.store.cycle(GAME_ID, 1);
+    expect(cycle?.closesAt.toISOString()).toBe('2026-09-17T09:30:00.000Z');
+    expect(harness.redis.values.get(`rps:deadline:${GAME_ID}`)).toBe('2026-09-17T09:30:00.000Z');
+
+    expect(harness.queues.added.map((job) => job.name)).toEqual([
+      'cycle-close',
+      'cycle-reminder',
+      'cycle-reminder',
+      'cycle-reminder',
+      'cycle-reminder',
+    ]);
+    // `rps.reminders = [10, 1]`, both seats, T-10 before T-1.
+    const reminders = harness.queues.added.filter((job) => job.name === 'cycle-reminder');
+    expect(reminders.map((job) => job.data)).toEqual([
+      expect.objectContaining({ seat: 'challenger', offsetMinutes: 10, cycleNo: 1 }),
+      expect.objectContaining({ seat: 'challengee', offsetMinutes: 10, cycleNo: 1 }),
+      expect.objectContaining({ seat: 'challenger', offsetMinutes: 1, cycleNo: 1 }),
+      expect.objectContaining({ seat: 'challengee', offsetMinutes: 1, cycleNo: 1 }),
+    ]);
+    expect(reminders.map((job) => (job.options as { delay: number }).delay)).toEqual([
+      20 * 60_000,
+      20 * 60_000,
+      29 * 60_000,
+      29 * 60_000,
+    ]);
+
+    // Announced once, by `accepted`: the cycle's own event is published but
+    // not notified (q342).
+    expect(harness.events.created).toHaveBeenCalledTimes(1);
+    expect(harness.events.cycleOpened).toHaveBeenCalledWith(
+      expect.objectContaining({ id: GAME_ID }),
+      1,
+      new Date('2026-09-17T09:30:00.000Z'),
+      { notify: false, now: T0 },
+    );
+    // The log keeps its order by seq: game_created is 0, the window 1.
+    const bySeq = harness.log.entries.toSorted((a, b) => a.seq - b.seq).map((e) => e.kind);
+    expect(bySeq).toEqual(['game_created', 'cycle_opened']);
+  });
+
+  it('a second accept opens nothing and announces nothing', async () => {
+    const harness = build();
+    const input = { eventId: EVENT_ID, challengerId: CHALLENGER, challengeeId: CHALLENGEE };
+    await harness.service.create(input, T0);
+    const scheduled = harness.queues.added.length;
+
+    await harness.service.create(input, INSIDE);
+
+    expect(harness.store.cycles).toHaveLength(1);
+    expect(harness.queues.added).toHaveLength(scheduled);
+    expect(harness.events.created).toHaveBeenCalledTimes(1);
+  });
+
+  it('the room joining afterwards is a no-op: one window, not two', async () => {
+    const harness = build();
+    await harness.service.create(
+      { eventId: EVENT_ID, challengerId: CHALLENGER, challengeeId: CHALLENGEE },
+      T0,
+    );
+
+    await harness.service.start(GAME_ID, INSIDE);
+
+    expect(harness.store.cycles).toHaveLength(1);
   });
 
   it('is one game per event — a second accept returns the first', async () => {
@@ -155,14 +249,20 @@ describe('creating and starting a game (PDD §9.1)', () => {
     expect(harness.store.games.get(GAME_ID)?.currentCycle).toBe(1);
     const cycle = await harness.store.cycle(GAME_ID, 1);
     expect(cycle?.closesAt.toISOString()).toBe('2026-09-17T09:30:00.000Z');
-    // PDD §9.2's delayed job, carrying the deadline it was scheduled for.
-    expect(harness.queues.added).toHaveLength(1);
+    // PDD §9.2's delayed job, carrying the deadline it was scheduled for —
+    // first, before the four reminders.
+    expect(harness.queues.added[0]?.name).toBe('cycle-close');
     expect(harness.queues.added[0]?.data).toMatchObject({
       cycleNo: 1,
       closesAt: cycle?.closesAt.toISOString(),
     });
     // …and the Redis TTL mirror beside it.
     expect(harness.redis.values.get(`rps:deadline:${GAME_ID}`)).toBe(cycle?.closesAt.toISOString());
+    // A window the room opened is announced as a cycle, not an acceptance.
+    expect(harness.events.cycleOpened).toHaveBeenCalledWith(expect.anything(), 1, cycle?.closesAt, {
+      notify: true,
+      now: T0,
+    });
   });
 
   it('is idempotent: two players joining at once open one window', async () => {
@@ -726,5 +826,196 @@ describe('what the Colyseus room is told (P59, ADR-067)', () => {
 
   it('is undefined for a game that does not exist', async () => {
     expect(await build().service.roomView(GAME_ID)).toBeUndefined();
+  });
+});
+
+describe('countdown reminders are cancelled on commit (RPS-4, PDD §9.2)', () => {
+  it("a commit removes that seat's reminders and leaves the opponent's", async () => {
+    const harness = build();
+    await harness.service.create(
+      { eventId: EVENT_ID, challengerId: CHALLENGER, challengeeId: CHALLENGEE },
+      T0,
+    );
+
+    await harness.service.commit({
+      gameId: GAME_ID,
+      userId: CHALLENGER,
+      commit: rpsCommitHash('rock', NONCE),
+      now: INSIDE,
+    });
+
+    const scheduled = harness.queues.added.filter((job) => job.name === 'cycle-reminder');
+    const ids = (seat: string) =>
+      scheduled
+        .filter((job) => (job.data as { seat: string }).seat === seat)
+        .map((job) => jobIdFor((job.options as { idempotencyKey: string }).idempotencyKey))
+        .toSorted();
+
+    expect(harness.queues.removed.toSorted()).toEqual(ids('challenger'));
+    for (const id of ids('challengee')) expect(harness.queues.removed).not.toContain(id);
+    expect(harness.metrics.values('reminder')).toContain('cancelled');
+  });
+
+  it('a refused commit cancels nothing', async () => {
+    const harness = build();
+    playing(harness);
+
+    await expect(
+      harness.service.commit({
+        gameId: GAME_ID,
+        userId: CHALLENGER,
+        commit: rpsCommitHash('rock', NONCE),
+        now: AFTER,
+      }),
+    ).rejects.toBeInstanceOf(GameRefusedError);
+    expect(harness.queues.removed).toEqual([]);
+  });
+
+  it('a removal that fails does not fail the commit', async () => {
+    const harness = build();
+    playing(harness);
+    harness.queues.queueFor.mockImplementation(() => {
+      throw new Error('redis down');
+    });
+
+    await expect(
+      harness.service.commit({
+        gameId: GAME_ID,
+        userId: CHALLENGER,
+        commit: rpsCommitHash('rock', NONCE),
+        now: INSIDE,
+      }),
+    ).resolves.toEqual({ cycleNo: 1, bothCommitted: false });
+  });
+
+  it('the next window schedules its own reminders and is announced', async () => {
+    const harness = build();
+    playing(harness);
+    await play(harness, CHALLENGER, 'rock');
+    await play(harness, CHALLENGEE, 'scissors');
+
+    const second = harness.queues.added.filter(
+      (job) => job.name === 'cycle-reminder' && (job.data as { cycleNo: number }).cycleNo === 2,
+    );
+    expect(second).toHaveLength(4);
+    expect(harness.events.cycleOpened).toHaveBeenLastCalledWith(
+      expect.objectContaining({ score: { challenger: 1, challengee: 0 } }),
+      2,
+      expect.any(Date),
+      { notify: true, now: INSIDE },
+    );
+  });
+});
+
+describe('what the game module counts (PDD §17 Game row)', () => {
+  it('a played cycle, a decided match', async () => {
+    const harness = build();
+    playing(harness, { score: { challenger: 1, challengee: 0 } });
+    await play(harness, CHALLENGER, 'rock');
+    await play(harness, CHALLENGEE, 'scissors');
+
+    expect(harness.metrics.values('cycle')).toEqual(['played']);
+    expect(harness.metrics.values('match')).toEqual(['decided']);
+  });
+
+  it('the deadline job records how late it ran, and a forfeit ending', async () => {
+    const harness = build({ lastHeartbeat: INSIDE });
+    playing(harness, { score: { challenger: 1, challengee: 0 } });
+    await harness.service.commit({
+      gameId: GAME_ID,
+      userId: CHALLENGER,
+      commit: rpsCommitHash('rock', NONCE),
+      now: INSIDE,
+    });
+    await harness.service.reveal({
+      gameId: GAME_ID,
+      userId: CHALLENGER,
+      pick: 'rock',
+      nonce: NONCE,
+      now: INSIDE,
+    });
+
+    await harness.service.closeCycle(
+      { gameId: GAME_ID, cycleNo: 1, closesAt: AFTER.toISOString() },
+      new Date(AFTER.getTime() + 4_000),
+    );
+
+    expect(harness.metrics.values('cycle')).toEqual(['forfeit']);
+    expect(harness.metrics.values('match')).toEqual(['forfeit']);
+    expect(harness.metrics.values('lag')).toEqual([[4, 'decided']]);
+  });
+
+  it('a fallback', async () => {
+    const harness = build({ lastHeartbeat: null });
+    playing(harness, { startedAt: new Date('2026-09-17T07:00:00.000Z') });
+
+    await harness.service.sweepOutages(INSIDE);
+
+    expect(harness.metrics.values('fallback')).toEqual(['server_outage']);
+  });
+});
+
+/*
+ * P60's burst run: a notification composed inside a transaction reads the
+ * event's title through a second pooled connection, and a hundred such
+ * transactions starved a twenty-connection pool. So nothing is announced, and
+ * no reminder scheduled, while the game's transaction is open.
+ */
+describe('announcements run after the transaction commits (ADR-068 §2)', () => {
+  function instrumented() {
+    const harness = build();
+    let open = false;
+    const original = harness.store.transaction.bind(harness.store);
+    harness.store.transaction = async (work) => {
+      open = true;
+      try {
+        return await original(work);
+      } finally {
+        open = false;
+      }
+    };
+    const seen: { what: string; inside: boolean }[] = [];
+    const note = (what: string) => async (): Promise<undefined> => {
+      seen.push({ what, inside: open });
+      return undefined;
+    };
+    harness.events.cycleOpened.mockImplementation(note('cycleOpened'));
+    harness.events.result.mockImplementation(note('result'));
+    harness.events.fellBack.mockImplementation(note('fellBack'));
+    harness.events.created.mockImplementation(note('created'));
+    const add = harness.queues.add.getMockImplementation();
+    harness.queues.add.mockImplementation(async (queue, name, data, options) => {
+      if (name === 'cycle-reminder') seen.push({ what: 'reminder', inside: open });
+      return add?.(queue, name, data, options) as never;
+    });
+    return { harness, seen };
+  }
+
+  it('opening, deciding and falling back announce nothing inside the transaction', async () => {
+    const { harness, seen } = instrumented();
+    await harness.service.create(
+      { eventId: EVENT_ID, challengerId: CHALLENGER, challengeeId: CHALLENGEE },
+      T0,
+    );
+    await play(harness, CHALLENGER, 'rock');
+    await play(harness, CHALLENGEE, 'scissors');
+    harness.heartbeat.lastSeen = null;
+    await harness.service.sweepOutages(new Date('2026-09-17T11:00:00.000Z'));
+
+    expect(seen.map((entry) => entry.what)).toEqual(
+      expect.arrayContaining(['cycleOpened', 'reminder', 'created', 'fellBack']),
+    );
+    expect(seen.filter((entry) => entry.inside)).toEqual([]);
+  });
+
+  it('a transaction that throws announces nothing at all', async () => {
+    const { harness, seen } = instrumented();
+    harness.store.seed(gameRow());
+    harness.store.insertCycle = async () => {
+      throw new Error('constraint violated');
+    };
+
+    await expect(harness.service.start(GAME_ID, T0)).rejects.toThrow('constraint violated');
+    expect(seen).toEqual([]);
   });
 });

@@ -28,5 +28,38 @@ export interface CycleCloseJob {
   readonly closesAt: string;
 }
 
+/**
+ * A countdown reminder is due (`RPS-4`; PDD §9.2, §21 `rps.reminders`).
+ *
+ * One job per **seat** per offset, so a commit can remove the committer's
+ * reminders and leave the opponent's (`RpsReminders.cancelFor`).
+ */
+export const CYCLE_REMINDER_JOB = 'cycle-reminder';
+
+export interface CycleReminderJob {
+  readonly gameId: string;
+  readonly cycleNo: number;
+  /**
+   * ISO 8601 — the deadline this reminder counts down to. The handler compares
+   * it with the row under the game's lock, so a reminder for a window that has
+   * since resolved or been replaced sends nothing.
+   */
+  readonly closesAt: string;
+  readonly offsetMinutes: number;
+  readonly seat: 'challenger' | 'challengee';
+}
+
+/**
+ * The idempotency key of one reminder, and therefore its BullMQ job id.
+ *
+ * One function, because the scheduler writes it and the commit that cancels
+ * must compute exactly the same string — a key that differed by one character
+ * would leave every reminder standing, and only the delivery re-check would
+ * notice.
+ */
+export function reminderKey(job: CycleReminderJob): string {
+  return `rps-reminder:${job.gameId}:${String(job.cycleNo)}:${job.closesAt}:${job.seat}:${String(job.offsetMinutes)}`;
+}
+
 /** The periodic sweep that catches a game whose deadline is still far away. */
 export const OUTAGE_SWEEP_JOB = 'rps-outage-sweep';

@@ -16,6 +16,8 @@
  *
  * The outage sweep shares the queue rather than taking one of its own: both
  * jobs move a game's state, both are rare, and neither can hold the other up.
+ * P60's countdown reminders share it too — they are timers on the same row,
+ * scheduled and re-checked under the same lock as the close they precede.
  */
 
 import { Processor } from '@nestjs/bullmq';
@@ -27,27 +29,41 @@ import { QueueService } from '../../infra/queue/queue.service.js';
 import { GameService } from './game.service.js';
 import {
   CYCLE_CLOSE_JOB,
+  CYCLE_REMINDER_JOB,
   GAME_FORFEIT_QUEUE,
   OUTAGE_SWEEP_JOB,
   type CycleCloseJob,
+  type CycleReminderJob,
 } from './game.jobs.js';
+import { RpsReminders } from './reminders/rps-reminders.service.js';
 
 @Injectable()
 @Processor(GAME_FORFEIT_QUEUE)
-export class GameForfeitProcessor extends JeigerWorkerHost<CycleCloseJob | undefined> {
+export class GameForfeitProcessor extends JeigerWorkerHost<
+  CycleCloseJob | CycleReminderJob | undefined
+> {
   protected readonly queue = GAME_FORFEIT_QUEUE;
   private readonly log = new Logger(GameForfeitProcessor.name);
 
   constructor(
     queues: QueueService,
     private readonly games: GameService,
+    private readonly reminders: RpsReminders,
   ) {
     super(queues);
   }
 
-  protected async handle(job: Job<CycleCloseJob | undefined>): Promise<void> {
+  protected async handle(job: Job<CycleCloseJob | CycleReminderJob | undefined>): Promise<void> {
     if (job.name === CYCLE_CLOSE_JOB && job.data !== undefined) {
       await this.games.closeCycle(job.data);
+      return;
+    }
+
+    // `RPS-4`: re-checked under the game's lock; a stale or answered reminder
+    // completes having sent nothing, which is success, not failure.
+    if (job.name === CYCLE_REMINDER_JOB && job.data !== undefined) {
+      const outcome = await this.reminders.deliver(job.data as CycleReminderJob);
+      this.log.debug(`reminder ${job.id ?? '?'}: ${outcome}`);
       return;
     }
 
