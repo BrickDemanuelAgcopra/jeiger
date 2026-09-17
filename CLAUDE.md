@@ -496,6 +496,33 @@ inTransaction`) so they run after commit, and a rolled-back decision announces n
   the act that uses it, the second time **before** any row lock. **Copy a later task must change in rows
   already seeded enabled** goes through `refreshSeededTemplateCopy` (only `version = 0 AND updated_by IS
 NULL`), never an unconditional UPDATE.
+- **A real-time client over a view, and a package two runtimes import (`apps/web` play, TASK-062).**
+  A **browser-consumed package exports no node builtin from its barrel**: `@jeiger/contracts` pulled
+  `node:crypto` into every route's shared chunk through `rpsCommitHash`, and Next's polyfill for it
+  `eval`s — the node-only helpers are a subpath (`@jeiger/contracts/crypto`) and the browser twin
+  (`lib/game/commitment.ts`) is tested **both ways** against it. A **client that shows a server's truth
+  decides nothing**: the room's absolute state is parsed (`RpsRoomStateSnapshotSchema`, `''` → `null`)
+  and projected for one seat by a pure function (`toViewState`, using `cycleResultFor` on the room's
+  `winner`), and `test/unit/rps-purity.test.ts` greps the client for `beats|resolveCycle|matchWinner…`.
+  A move is **API first, room second**: `compose` posts to a named BFF route and returns the message only
+  on success (a refusal is the panel's alert and the seal is forgotten), `onMessage` nudges the room with
+  `{ cycleNo }`; and a commit that completes a cycle is followed by reveals, a resolution and the next
+  window inside two seconds, so nothing assumes the cycle it committed to is the cycle on screen.
+  **"Reveal on request"** is the phase flipping to `reveal`, answered once per cycle when this tab holds
+  the seal, with the button as the hand-driven path. The seal waits in memory mirrored to
+  `sessionStorage` (`nonce-store.ts`, PRD §12 q352), never `localStorage`. A **3D scene in a React tree
+  without R3F** (its stable release refuses this React, PRD §12 q351) keeps R3F's shape — a pure
+  `poseFor(state)` table-tested without WebGL, a hook that only applies a pose — and composes the **same
+  DOM controls as the 2D arena** (`RpsPickPanel`), so keyboard, screen reader and Playwright do not
+  depend on `rps.render_mode`; the e2e picks a tile by focus + Space, because the painted face sits over
+  the radio. The 2D fallback is the config row, reduced motion, a `null` WebGL 2 context or a remembered
+  preference — never `deviceMemory` (q353); preferences and mute are `useSyncExternalStore` stores over
+  `localStorage` so both sides hydrate alike. The SDK's room JWT goes on `client.http.authToken`, never
+  through its `signIn…` helpers (they write `localStorage`), every request carries `?game=`, and the hook
+  reads its callbacks through a ref so a caller's inline function cannot re-join the room. `connect-src`
+  admits the socket host's **HTTP twin** (the SDK match-makes over HTTP first; schemes do not cross).
+  A **client rule is a read on the owner** (`GET /games/:gameId` `rules`), and the e2e that needs a
+  second deployable skips with its commands and CI starts it beside `api-core`.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

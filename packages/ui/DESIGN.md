@@ -269,6 +269,17 @@ Every component takes an `RpsViewState` from `@jeiger/contracts` and emits only 
 any map from one hand to another, and any comparison of the two picks — the `RPS-6` rule, which no
 type and no per-component test can express. `now` is a prop and nothing here starts a timer.
 
+### The controls are `RpsPickPanel` (P62 · TASK-062)
+
+The three tiles, Commit, Reveal and the emote row were extracted from `RpsArena2D` into
+`src/game/rps-pick-panel.tsx`, and `RpsArena2D` composes it. The web's 3D arena
+(`apps/web/src/components/play/rps-arena-3d.tsx`) composes the same panel over an `aria-hidden`
+canvas, so `rps.render_mode` decides what is drawn behind a pick and never how a pick is made:
+the roving radio focus, the Commit button's name and the `rps-tile-*` test ids are one DOM in both
+modes. The panel also renders the sender's refusal as an alert (`rps-send-error`) — a commit that
+silently failed would leave the player believing they had picked. There is no native twin yet;
+P63 decides whether `RpsArena2D`'s native half gets the same split.
+
 ### Three web-specific choices
 
 - **The pick tiles are real radios.** `<input type="radio" class="sr-only">` inside a `<fieldset>`,

@@ -298,6 +298,7 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
 ### 9.3 Client (React Three Fiber / RN)
 - Shared game-state hook consumes Colyseus schema; 3D scene renders hands, arena, countdown ring; skins resolved from the virtual-goods catalog.
 - Mobile uses `expo-gl` / RN R3F; low-end devices get a 2D fallback flag (`rps.render_mode = '3d' | '2d'`).
+- Web (P62): the scene is `three` driven from one hook with R3F's shape — a pure `poseFor(state)` and a scene that only applies it — until a stable R3F accepts the app's React (PRD §12 q351); the pick controls (`RpsPickPanel`) are one DOM shared by the 3D and 2D arenas, so keyboard and screen-reader paths do not depend on `rps.render_mode`; the 2D fallback is the config row, reduced motion, missing WebGL 2, or the viewer's choice (q353); the sealed pick waits in memory and `sessionStorage` (q352); the client rules (`rps.render_mode`, `rps.reminders`, `rps.outage_grace_minutes`) are read from `GET /games/:gameId`.
 
 ### 9.4 Virtual goods
 `virtual_goods(id, kind, sku, price_coins, price_money_json, rarity, drop_rate)`, `user_inventory`, `coin_ledger`. A compliance guard rejects any catalog item with cash-out semantics; coins are non-transferable except cosmetic gifting.

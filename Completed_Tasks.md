@@ -6182,3 +6182,61 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   - **The consumer form cannot send a challenge by itself** (q348). It takes a name and an address, and nothing links an address to an account (q247). With the rule on it cannot add a Date Event invitee at all, until P67 or a config write.
   - **No sweep for an accepted challenge whose game creation dead-lettered** (q349), and **a declined challenge still publishes no `event.cancelled`** (q350, true of every `all_rejected` since P45).
   - **Environment:** `jeiger-k3s` was stopped for the integration and turbo runs with the product owner's agreement and restarted afterwards. No config rows or local data were changed.
+
+- [x] TASK-062 · 2026-09-17 · PRD RPS-2 (touching RPS-3, RPS-5, RPS-6) · PDD §9.2, §9.3, §21 (`rps.render_mode`, `rps.reminders`, `rps.outage_grace_minutes`) · Feature map §13 · files listed below · `turbo run typecheck` **13/13**, `pnpm lint` **10/10 + infra clean**, unit **api 333 files 6,335 passed + 1 skipped · contracts 65 files 1,352 · web 33 files · ui 14 files · game 42 · ui-native 309 · mobile 68 · admin 14 files · business 8 files · config 3 files**; Playwright **`play.spec.ts` 2/2 in Chromium (28 s) and 2/2 in WebKit, `csp.spec.ts` 20/20 in both engines** against real api-core + colyseus + PostgreSQL/Redis/Cassandra; api integration **not run here — Testcontainers' OpenSearch failed its 120 s readiness wait on three attempts while `jeiger-k3s` (3.3 GiB) and the local stack shared the 15.5 GiB Docker VM, the constraint P61 met and resolved by stopping k3s with the product owner; the two RPS suites changed only an import path (`@jeiger/contracts/crypto`), which `pnpm --filter api typecheck` and `vitest list --project integration` resolve**; `test:bundle` 7/7; purity gate mutation-checked (adding `beats(` fails it); `format:check` clean; `pnpm audit --audit-level=high` 4 moderate, 0 high, 0 critical
+
+  **Prompt:** P62 · **ADR:** `docs/adr/ADR-070-web-rps-arena.md` · **PRD §12:** q351–q354 added; q340's "should P12b's schema narrow" closed (it does).
+
+  **Two decisions the plan put first.** (1) **`three` directly, not React Three Fiber.** R3F's latest stable (9.7.0) peers `react >=19 <19.3`; the app runs React 19.3 on `scheduler@0.28` and R3F ships its own reconciler on `scheduler@0.27` — real coupling, and the only R3F that takes 19.3 is an alpha. CLAUDE.md allows neither an alpha nor a peer override (the override P56 refused for Detox), so the scene is `three@0.186.0` from one hook that keeps R3F's shape: a pure `poseFor(state)` and a scene that only applies a pose (q351). (2) **Moves go through named BFF routes; the room is joined from the browser.** The browser never holds the session token, so `POST /api/games/:id/commit|reveal` and `GET /api/games/:id/room-token` are `guarded()`/`unguarded()` handlers that mirror the API's status; the room JWT is the credential designed for the browser and goes on the SDK's bearer, never through its `signIn…` helpers (they write `localStorage`). The socket URL is `NEXT_PUBLIC_COLYSEUS_URL`, never `RoomTokenResponse.url` (q339).
+
+  **What shipped**
+
+  - **`/play/{gameId}`.** Public for the deep link: a visitor without a session gets a sentence and a sign-in that comes back; a signed-in stranger gets the API's 404 as a sentence. Presentation (names, title, stake) is composed from reads the viewer already has — the organizer's event, cost share and participants; the invitee's invitation — and nothing the game decides by. `now` is the server's clock (P53).
+  - **The client rules are a read.** `GET /games/:gameId` gained `rules` (`rps.render_mode`, `rps.reminders`, `rps.outage_grace_minutes`) read from `ConfigStore` in the game module; the browser holds no product rule. `@jeiger/contracts` gained `rps-wire.ts` (`GameViewSchema`, `RoomTokenSchema`, `CommitAcceptedSchema`, `RevealAcceptedSchema`), the room snapshot and message payload schemas (`''` on the wire → `null`), and one emote-id rule shared by the component and room contracts.
+  - **`useRpsRoom`** — the Colyseus client as a view: `joinOrCreate('rps', { gameId })` with `?game=` on every request, state parsed with `RpsRoomStateSnapshotSchema` on every patch, `onMessage('*')` relayed, the SDK's own reconnection kept on, and a closed room joined again with a fresh token behind a backoff. Callbacks are read through a ref, so a caller's inline function cannot re-join the room (the first run of the hook test caught exactly that).
+  - **`toViewState`** — the room's absolute state projected for one seat, pure and table-tested for every phase and both seats; outcomes come from the room's `winner` through `cycleResultFor` and the 0 %/100 % from `RPS_WINNER_PERCENT`/`RPS_LOSER_PERCENT`. `rps-purity.test.ts` greps the client for `beats|resolveCycle|matchWinner|scoreAfter|winsNeeded|verifyRpsReveal|rpsCommitHash` and any hand-to-hand table.
+  - **A move.** `compose` seals with WebCrypto (`commitment.ts`, tested both ways against the contracts' node implementation), posts the hash, and returns the message only on success — a refusal is the panel's new alert and the seal is forgotten; `onMessage` nudges the room with `{ cycleNo }`. The seal waits in memory mirrored to `sessionStorage` (`nonce-store.ts`, q352). **Reveal on request** is the phase flipping to `reveal`, answered once per cycle when this tab holds the seal.
+  - **Two arenas, one set of controls.** `RpsPickPanel` (new in `packages/ui`, extracted from `RpsArena2D`) is the radio group, Commit, Reveal and the emote row; the 3D arena composes it over an `aria-hidden` canvas, so keyboard, screen reader and Playwright do not depend on `rps.render_mode`. 2D is drawn for the config row, reduced motion, a `null` WebGL 2 context or a remembered preference — never `deviceMemory` (q353). Preferences and mute are `useSyncExternalStore` stores over `localStorage`.
+  - **The scene.** Floor and grid in the skin's palette, a glow ring whose arc is the server's `closesAt`, two primitive hands (no model, no loader), a translucent seal, the winner lit and raised; idle and tween only without reduced motion; RAF paused when hidden; everything disposed on unmount. Sounds are synthesised (no media file, no CSP change). Emotes and skins come from `virtual-goods-stub.ts` for P102 to replace.
+  - **Found by the CSP sweep, fixed here.** `@jeiger/contracts` exported `rpsCommitHash` from its barrel over `node:crypto`; a browser bundle importing the barrel carried Next's `crypto` polyfill, whose `util` dependency `eval`s — on every route, in a shared chunk. The node-only helpers are now `@jeiger/contracts/crypto`. And `connect-src` admitted the socket host as `wss://` only while the SDK match-makes over `https://` first; `buildCsp` adds the HTTP twin. `csp.spec.ts` is 20/20 in both engines again. Left open: Radix's scroll lock injects a `<style>` without the nonce on every Sheet (q354).
+  - **The e2e.** `play.spec.ts`: two accounts, the challenge sent under the RPS scheme to a linked account, accepted in-app, the game found by polling (`gameIdByEvent`, 90 s — the bus redelivered once locally after ~30 s), both contexts join, cycle 1 rock v scissors and cycle 2 paper v rock to the sheets that name who pays, a reduced-motion context draws 2D with no canvas, and the signed-out Play link asks to sign in. Picks are made by focus + Space (the painted face sits over the radio). The spec skips with the commands when the game server is down; CI starts `apps/game` beside `api-core` and keeps its log. `cleanUpEvents` now removes a played game with its event.
+  - **The PDD §18 gate.** The web half of "Playwright (web) and Detox (mobile)" is discharged by the spec's title; the phone half now names TASK-063.
+
+  **Files touched** (commits `b62a1df` contracts + API, `fc62494` ui panel, `8c380b6` crypto split + CSP, `5d68b16` web arena, `8642ca8` e2e + CI + gate, and the docs commit)
+
+  - Contracts (new): `src/rps-wire.ts`, `src/rps-crypto.ts`; amended `src/rps.ts`, `src/rps-room.ts`, `src/rps-view-state.ts`, `src/index.ts`, `package.json` (`./crypto` export); tests `test/rps-wire.test.ts` (new), `test/rps.test.ts`.
+  - API: `modules/game/dto/game.dto.ts` (`RpsClientRulesResponse`, `rules`), `games.controller.ts`, `game.service.ts` (import); tests `test/modules/game/games.controller.test.ts` (new), `game.service.test.ts`, `test/integration/rps*.integration.test.ts` (import), `test/quality/testing-strategy.test.ts`.
+  - Game server: `test/support/player.ts`, `fake-api.ts` (import).
+  - UI: `src/game/rps-pick-panel.tsx` (new), `rps-arena-2d.tsx`, `src/index.ts`, `src/components/icon.tsx` (`volume-2`, `volume-x`); tests `test/rps-pick-panel.test.tsx` (new), story snapshots; `DESIGN.md` §7.
+  - Web (new): `app/(consumer)/play/[gameId]/page.tsx` (rewritten), `app/api/games/[gameId]/{room-token,commit,reveal}/route.ts`, `components/play/{play-arena.tsx,rps-arena-3d.tsx,use-rps-room.ts,use-three-scene.ts}`, `lib/game/{commitment,nonce-store,view-state,scene-pose,sound,virtual-goods-stub}.ts`, `lib/client/{preference,use-reduced-motion}.ts`, `lib/server/games.ts`; amended `lib/security/csp.ts`, `messages/{en,es}.json`, `package.json` (`three`, `@types/three`, `@colyseus/sdk`), `playwright.config.ts`; tests (new) `test/unit/{commitment,view-state,scene-pose,rps-purity,nonce-store,virtual-goods-stub,sound,games-bff}.test.ts`, `{use-rps-room,play-arena}.test.tsx`; amended `csp.test.ts`; e2e `e2e/play.spec.ts` (new), `e2e/support/{api,fixtures}.ts`, `e2e/a11y.spec.ts`.
+  - CI: `.github/workflows/ci.yml` (start colyseus, keep its log).
+  - Docs: `docs/adr/ADR-070-web-rps-arena.md`, `docs/adr/README.md`, `docs/JEIGER_PRD.md` §12 q351–q354, `docs/JEIGER_PDD.md` §9.3, `docs/jeiger-feature-map.md` §13, `CLAUDE.md`, `Pending_Tasks.md`.
+  - Dependencies: `three@0.186.0`, `@types/three@0.186.0`, `@colyseus/sdk@0.18.2` (exact pins; the SDK's `@colyseus/core` peer is optional and not installed for the web). `pnpm outdated` showed only the Expo/RN SDK 57 group (pinned by design) and `jsdom` 30.1.0, which was tried and reverted: it breaks `packages/ui`'s Radix menu tests, as P59 found.
+
+  **Verification**
+
+  ```
+  pnpm typecheck                              13/13
+  pnpm lint                                   turbo 10/10 + infra oxlint clean
+  pnpm test (per package)                     api 333 files 6335 passed | 1 skipped · contracts 1352 · web 33 files
+                                              ui 14 files · game 42 · ui-native 309 · mobile 68 · admin 14 files
+                                              business 8 files · config 3 files
+  playwright play.spec.ts --project=chromium   2 passed (28.2s)
+  playwright play.spec.ts csp.spec.ts --project=webkit   22 passed (1.8m)
+  playwright csp.spec.ts --project=chromium    20 passed
+  api integration (rps, rps-challenge)   NOT RUN: OpenSearch testcontainer "URL / not accessible after
+                                              120000ms" ×3 with jeiger-k3s + the local stack up (see P61's note);
+                                              suites changed only an import; typecheck + vitest list resolve it
+  pnpm --filter @jeiger/web test:bundle        7 passed
+  purity mutation: append `beats(` to scene-pose.ts → 1 failed | restore → 12 passed
+  pnpm format:check                            All matched files use Prettier code style!
+  pnpm audit --audit-level=high                4 moderate, 0 high, 0 critical
+  ```
+
+  **Open / not done**
+
+  - **R3F is not used** (q351). The scene is `three` behind an R3F-shaped seam; the swap is `use-three-scene.ts` alone.
+  - **A tab closed mid-window forfeits its seal** and a second device cannot reveal what the first sealed (q352).
+  - **Radix's scroll-lock `<style>` lacks the nonce** on every Sheet in the app (q354, report-only today).
+  - **The invitee sees the organizer as the invitation names them** — the content service answered "The organizer" for a fresh test account, and a profile without a display name renders as "Player"; both are upstream of this page.
+  - **No load run and no manual outage drill**: ADR-067's room rebuild is covered by the hook's re-join test and the server's own suite, not by a browser watching a pod die.
