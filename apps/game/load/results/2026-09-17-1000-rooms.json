@@ -1,0 +1,77 @@
+{
+  "configuration": {
+    "rooms": 1000,
+    "clients": 2000,
+    "joinBatch": 100,
+    "holdSeconds": 30,
+    "apiLatencyMs": 5,
+    "node": "v22.20.0",
+    "platform": "win32 x64"
+  },
+  "join": {
+    "wallMs": 5526,
+    "perClientMs": {
+      "count": 2000,
+      "p50": 225,
+      "p95": 390,
+      "p99": 429,
+      "max": 438
+    }
+  },
+  "hold": {
+    "roomsOpenAtOnce": 1000,
+    "serverRssMb": {
+      "baseline": 113,
+      "allRoomsOpen": 301,
+      "peak": 311
+    },
+    "serverHeapMb": {
+      "baseline": 38,
+      "allRoomsOpen": 182
+    },
+    "serverCpuMsDuringHold": 3219
+  },
+  "play": {
+    "wallMs": 4466,
+    "matchesFinished": 1000,
+    "cycleVisibleInRoomMs": {
+      "count": 2000,
+      "p50": 230,
+      "p95": 732,
+      "p99": 827,
+      "max": 836
+    },
+    "matchMs": {
+      "count": 1000,
+      "p50": 3773,
+      "p95": 4092,
+      "p99": 4131,
+      "max": 4153
+    },
+    "serverObserveLatencyMs": {
+      "count": 2000,
+      "p50": 455,
+      "p95": 555,
+      "p99": 578,
+      "max": 589
+    }
+  },
+  "server": {
+    "counts": {
+      "roomOpened": 1000
+    },
+    "api": {
+      "join": 2000,
+      "start": 1000,
+      "state": 10879,
+      "heartbeat": 0,
+      "commit": 4000,
+      "reveal": 4000,
+      "forgedReveals": 0
+    }
+  },
+  "errors": {
+    "count": 0,
+    "first": []
+  }
+}
