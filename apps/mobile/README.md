@@ -98,6 +98,36 @@ to the app chooser and iOS opens Safari. Recorded under PRD §12.
 
 ---
 
+## Play — the Rock-Paper-Scissors arena (P63)
+
+`app/play/[gameId].tsx` is where the **Play** link lands (`jeiger://play/{gameId}`,
+`https://jeiger.app/play/{gameId}`, or a push's `data.deepLink`). A signed-out phone gets a sign-in that
+returns through `next` (checked against the deep-link allow-list, `src/lib/return-path.ts`); a signed-in
+stranger gets a sentence; a player gets the arena.
+
+| Piece                             | Where                                                     | Note                                                                                                                           |
+| --------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| The room (Colyseus SDK as a view) | `src/components/play/use-rps-room.ts`                     | Joins with the API's room JWT on `client.http.authToken`, `?game=` on every request, re-joins a closed room with a fresh token |
+| The projection and the pose       | `@jeiger/contracts` `rps-projection.ts`                   | `toViewState`, `poseFor`, `chooseRenderMode` — shared with the web so both clients show one game                               |
+| The 3D scene                      | `src/components/play/RpsScene.tsx`, `RpsArena3D.tsx`      | React Three Fiber on `expo-gl`; the GL view is hidden from the accessibility tree and the native `RpsPickPanel` sits under it  |
+| The 2D arena                      | `@jeiger/ui-native` `RpsArena2D`                          | Drawn for `rps.render_mode = '2d'`, reduced motion, a GL failure, or the viewer's remembered choice                            |
+| The moves                         | `src/lib/api/games.ts`                                    | `POST /games/:id/commit` carries the hash only; `/reveal` the pick and nonce — the phone holds the session, so no BFF          |
+| The commitment                    | `src/lib/game/commitment.ts`                              | `expo-crypto` SHA-256, proved byte for byte against `@jeiger/contracts/crypto` in `test/commitment.test.ts`                    |
+| The sealed pick                   | `src/lib/game/nonce-store.ts` → `session/secure-store.ts` | Memory first, the keychain as the mirror, one entry per game and cycle, removed once revealed                                  |
+| Haptics and sound                 | `src/lib/game/feedback.ts`, `assets/sounds/*.wav`         | Assets rendered by `scripts/synthesise-sounds.mjs` from the web's cue table; `test/sounds.test.ts` compares bytes              |
+
+**Two build facts** are recorded where they bit: `metro.config.cjs` resolves `ws` (the Colyseus SDK's Node
+fallback) to an empty module, because Metro applies no `browser` condition on a phone; and
+`src/components/play/three-jsx.ts` restates R3F's JSX augmentation as a module the scene imports, because
+the library's own did not apply under TypeScript 7 with pnpm's layout.
+
+`e2e/play.test.ts` is the Detox journey: sign in, receive the challenge push (simulated on iOS with
+`userNotification`; on Android the URL the tap resolves to), open Play, join the room, commit a pick — and
+the database is checked for a 64-hex commit and no reveal. Written and unrun, like every suite here (see
+[Detox](#detox)).
+
+---
+
 ## Certificate pinning
 
 `plugins/with-tls-pinning.js` is a local config plugin. It writes iOS
@@ -188,7 +218,9 @@ written against `testID`s only. Two things block executing it:
    published for `expo@^53`, three majors behind SDK 57, and installing it fails this workspace's
    `strict-peer-dependencies`. `.detoxrc.cjs` carries the detail.
 
-`TASK-035` (the Phase-1 quality gate) owns running it. Recorded under PRD §12.
+`TASK-035` (the Phase-1 quality gate) owns running it. Recorded under PRD §12. The P63 arena journey
+(`e2e/play.test.ts`) is in the same position, with one more unknown a run will settle: whether
+expo-notifications delivers a Detox `userNotification`'s custom keys as `content.data` (PRD §12 q358).
 
 ### Push delivery
 

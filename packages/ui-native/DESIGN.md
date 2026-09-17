@@ -111,14 +111,14 @@ is a platform expression of the same intent; its _colours_ still come from token
 Every component is presentation and accessibility only. **None decides whether the user may do
 something** — that is the `can()` Decision from `@jeiger/contracts`, resolved by the caller.
 
-| Group    | Components                                                                                                                                            |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Core     | `Icon` `Wordmark` `Button` `IconButton` `Badge` `Tag` `Avatar`                                                                                        |
-| Forms    | `Input` `Select` `Checkbox` `Radio` `Switch` `Tabs`                                                                                                   |
-| Overlay  | `Sheet` `Toast`                                                                                                                                       |
-| Commerce | `Card` `ProductCard` `MasonryFeed` `CostShareTable`                                                                                                   |
+| Group    | Components                                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core     | `Icon` `Wordmark` `Button` `IconButton` `Badge` `Tag` `Avatar`                                                                                                       |
+| Forms    | `Input` `Select` `Checkbox` `Radio` `Switch` `Tabs`                                                                                                                  |
+| Overlay  | `Sheet` `Toast`                                                                                                                                                      |
+| Commerce | `Card` `ProductCard` `MasonryFeed` `CostShareTable`                                                                                                                  |
 | Game     | `CountdownRing` `RpsHand` `MechGlyph` `ArenaFloor` `RpsHud` `RpsPickPanel` `RpsArena2D` `RpsChallengeCard` `RpsResultSheet` `RpsFallbackNotice` `RpsHistoryRow` — §7 |
-| Theme    | `ThemeProvider` `useTheme` `useThemeScheme`                                                                                                           |
+| Theme    | `ThemeProvider` `useTheme` `useThemeScheme`                                                                                                                          |
 
 ### Feature-map surfaces
 
