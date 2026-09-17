@@ -212,6 +212,15 @@ export { RpsResultSheet, type RpsResultSheetProps } from './game/rps-result-shee
 export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/rps-fallback-notice.js';
 export { RpsHistoryRow, type RpsHistoryRowProps } from './game/rps-history-row.js';
 export {
+  RpsStatsGrid,
+  RpsLeaderboardTable,
+  RPS_STAT_KEYS,
+  type RpsStatsGridProps,
+  type RpsLeaderboardTableProps,
+  type RpsStatLabels,
+  type RpsLeaderboardLabels,
+} from './game/rps-standings.js';
+export {
   useRpsSender,
   type RpsIntent,
   type RpsMessageComposer,

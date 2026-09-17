@@ -278,7 +278,7 @@ Nine screens in `RpsMobileApp.jsx`, mapped to PDD §9.1:
 | Forfeit · both no-pick         | InProgress     | `cycle_result` | `RpsResultSheet` (`double_no_pick`)      |
 | Match result                   | Finished       | `match_result` | `RpsResultSheet`                         |
 | Forfeit · outage grace         | Fallback       | `fallback`     | `RpsFallbackNotice`                      |
-| History & leaderboard          | —              | terminal       | `RpsHistoryRow`                          |
+| History & leaderboard          | —              | terminal       | `RpsHistoryRow` `RpsStatsGrid` `RpsLeaderboardRow` (P64) |
 | Arena skins                    | —              | —              | `skins.arena` only; P102 owns the picker |
 
 Three states the design covers without a screen of their own: the **best-of scoreboard** (the arena

@@ -125,6 +125,14 @@ export { RpsResultSheet, type RpsResultSheetProps } from './game/RpsResultSheet'
 export { RpsFallbackNotice, type RpsFallbackNoticeProps } from './game/RpsFallbackNotice';
 export { RpsHistoryRow, type RpsHistoryRowProps } from './game/RpsHistoryRow';
 export {
+  RpsStatsGrid,
+  RpsLeaderboardRow,
+  RPS_STAT_KEYS,
+  type RpsStatsGridProps,
+  type RpsLeaderboardRowProps,
+  type RpsStatLabels,
+} from './game/RpsStandings';
+export {
   useRpsSender,
   type RpsIntent,
   type RpsMessageComposer,
