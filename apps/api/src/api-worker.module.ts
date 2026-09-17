@@ -79,6 +79,7 @@ import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { GameModule } from './modules/game/game.module.js';
 import { GameJobsModule } from './modules/game/game-jobs.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
+import { DatingModule } from './modules/dating/dating.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
@@ -245,6 +246,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * consumer shares the consumer group with `api-core`'s.
      */
     RsvpModule.forRoot({ processors: true }),
+    /*
+     * P65 · `DATE-2`. Here for the reason `ProfileModule` is:
+     * `DatingDataRightsContributor` answers for `dating_preferences`, and a
+     * module absent from this list is a module whose rows survive an erasure.
+     * It drains no queue.
+     */
+    DatingModule,
     /*
      * P58 · `RPS-3`, `RPS-5`, `RPS-6`. This process is the one PDD §9.2's
      * promise rests on: the `game-forfeit` queue's delayed jobs resolve a

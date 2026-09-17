@@ -124,6 +124,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   // An account acting on itself.
   { controller: 'MeAccountController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeAppealsController', handlers: 'all', reason: 'self-service' },
+  /*
+   * P65 · `DATE-2`. The basic filters — age, distance, verified, languages,
+   * similar interests — are a self-service preference with no catalogued key;
+   * the advanced route beside it carries `@Requires('filters.advanced')`.
+   */
+  { controller: 'MeDatingFiltersController', handlers: ['updateBasic'], reason: 'self-service' },
   { controller: 'MeDatingModeController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeDevicesController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeImpersonationController', handlers: 'all', reason: 'self-service' },

@@ -139,6 +139,7 @@ import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { GameModule } from './modules/game/game.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
+import { DatingModule } from './modules/dating/dating.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 import { ThrottlingModule } from './security/throttling.module.js';
 
@@ -287,6 +288,14 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * are scheduled here and drained by `api-worker`.
      */
     RsvpModule.forRoot({ processors: false }),
+    /*
+     * P65 · `DATE-2`. After `ProfileModule` (`DATING_PROFILES`,
+     * `ProfileFieldService`), `SocialModule` (`SOCIAL_GRAPH`) and
+     * `SearchModule` (`PEOPLE_INDEX`), all of which it injects as ports; it
+     * imports none of them. The `people` document source is
+     * `DatingIndexModule`, which only the indexer imports.
+     */
+    DatingModule,
     /*
      * P58 · `RPS-3`, `RPS-5`, `RPS-6`. `api-core` schedules the cycle deadlines
      * and serves the players' commit/reveal routes; `api-worker` drains them.

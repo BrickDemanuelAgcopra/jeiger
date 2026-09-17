@@ -153,6 +153,7 @@ import { UserIdentity } from '../../modules/identity/entities/user-identity.enti
 import { UserSession } from '../../modules/identity/entities/user-session.entity.js';
 import { UserToken } from '../../modules/identity/entities/user-token.entity.js';
 import { User } from '../../modules/identity/entities/user.entity.js';
+import { DatingPreferencesRow } from '../../modules/dating/preferences/dating-preferences.entity.js';
 import { DeviceTokenRow } from '../../modules/notification/devices/device-token.entity.js';
 import { InboxItemRow } from '../../modules/notification/entities/inbox-item.entity.js';
 import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
@@ -208,6 +209,8 @@ export const ENTITIES = [
   ProfileFieldRow,
   ProfileFieldValueRow,
   UserBadgeRow,
+  // P65 · `DATE-2`.
+  DatingPreferencesRow,
   CategoryRow,
   TopicRow,
   TopicAssignmentRow,

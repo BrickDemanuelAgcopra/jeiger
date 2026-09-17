@@ -8199,6 +8199,68 @@
       }
     }
   },
+  "/api/v1/me/dating/candidates": {
+    "get": {
+      "operationId": "MeDatingCandidatesController_page_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingCandidatePageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/filters": {
+    "get": {
+      "operationId": "MeDatingFiltersController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingFiltersViewResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "MeDatingFiltersController_updateBasic_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:DatingBasicFiltersDto!",
+      "responses": {
+        "200": "application/json:DatingFiltersViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/filters/advanced": {
+    "put": {
+      "operationId": "MeDatingFiltersController_updateAdvanced_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:DatingAdvancedFiltersDto!",
+      "responses": {
+        "200": "application/json:DatingFiltersViewResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/devices": {
     "get": {
       "operationId": "MeDevicesController_list_v1",
