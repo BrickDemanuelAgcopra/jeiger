@@ -438,6 +438,27 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   other service can verify but not mint, and a shared service secret that **refuses every call when
   it is unset** rather than treating unconfigured as unguarded — and the player's own actions stay on
   the player's authenticated routes, so a compromised service cannot act for somebody.
+- **A real-time view over another deployable's truth (`apps/game`, TASK-059).** A process that
+  shows state it does not own **moves nothing and holds nothing it could not rebuild**: the RPS room
+  re-reads one narrow service-token route (`GET /internal/game/rooms/:gameId/state`, a `.strict()`
+  contracts schema carrying _whether_ a seat moved, never _what_) and broadcasts the difference, while
+  the player moves on their own authenticated route and sends the room a `{ cycleNo }` nudge — so a
+  compromised or restarted room can neither pick for anybody nor lose a match. Reads are
+  **single-flight** (nudges during a read share one follow-up), a deadline is looked at `closes_at` +
+  slack then backed off until the owner's job has resolved it, and a failed read retries in seconds.
+  An outbound client to a shared service is **concurrency-bounded with the body read inside the slot**:
+  the 1,000-room load run found that every room re-reading at once refused a third of its connections.
+  **Run the image with each dependency absent before calling boot safe** — Colyseus' `listen()` binds
+  only after Redis answers and ioredis' default `maxRetriesPerRequest` turned the outage into an
+  unhandled rejection and an exit; `startGameServer` listens first and hands the socket to
+  `serverless()`. A framework default is a decision someone else made: check CORS (Colyseus reflects
+  any Origin with credentials), which RPC methods are exposed, whether invalid input **drops the
+  connection** (a seat held five minutes over an unknown emote), and whether bodies are buffered
+  unbounded. Two users of one stateful room need **routing by the shared key** (ingress
+  `hash $arg_game consistent`), not a per-browser sticky cookie. A payload one user relays to another
+  is an **id, never free text**, or it is an unmoderated chat channel. A deployable's env and Secret
+  projection are **cut to what it reaches** (`keyMaterialItems: [jwt.pub]`), and a mutation test —
+  break the guard, watch the test fail — is what shows a green suite is testing the guard.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
