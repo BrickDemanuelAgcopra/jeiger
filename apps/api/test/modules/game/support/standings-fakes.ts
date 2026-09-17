@@ -150,6 +150,26 @@ export class FakeStandingsStore {
     },
   );
 
+  async deleteBoardsNotIn(
+    period: LeaderboardPeriod,
+    periodKey: string,
+    regionKeys: readonly string[],
+  ): Promise<number> {
+    let removed = 0;
+    for (const [id, entry] of this.boards) {
+      const { board } = entry;
+      if (
+        board.period === period &&
+        board.periodKey === periodKey &&
+        !regionKeys.includes(board.regionKey)
+      ) {
+        this.boards.delete(id);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
   async board(key: BoardKey) {
     return this.boards.get(boardKey(key)) ?? null;
   }

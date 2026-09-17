@@ -92,7 +92,9 @@ resolves to nobody (q364). Export is the person's games from their seat, with th
 - The nightly job is sequential per player on purpose (`oxlint-disable no-await-in-loop` with the P60
   reason) — a `Promise.all` over every player is the burst that waited 64 s each.
 - A board older than its period stays in the table; nothing reads it and nothing deletes it. Housekeeping
-  is a later decision.
+  is a later decision. Within the current period, a build deletes every board it did not just write
+  (`deleteBoardsNotIn`), because a region whose last listed player opted out would otherwise keep serving
+  the previous build's board, stale and naming them — the integration suite found exactly that.
 - `history` carries no stake: the event's cost is the cost share's, and the row's money column stays
   empty until a read port answers it (q359, still open).
 - Detox and the admin and web smoke specs are written and unrun where the stack was absent; the session's

@@ -288,6 +288,28 @@ export class RpsStandingsStore {
       .find({ where: { period, periodKey }, order: { regionKey: 'ASC' } });
   }
 
+  /**
+   * Every board of this period key the build did not just write — a region
+   * whose last listed player opted out would otherwise keep serving the board
+   * from the previous build, stale and naming them.
+   */
+  async deleteBoardsNotIn(
+    period: LeaderboardPeriod,
+    periodKey: string,
+    regionKeys: readonly string[],
+  ): Promise<number> {
+    const query = this.dataSource
+      .getRepository(RpsLeaderboardRow)
+      .createQueryBuilder()
+      .delete()
+      .where('period = :period AND period_key = :periodKey', { period, periodKey });
+    if (regionKeys.length > 0) {
+      query.andWhere('region_key NOT IN (:...regionKeys)', { regionKeys });
+    }
+    const result = await query.execute();
+    return result.affected ?? 0;
+  }
+
   /** Boards older than `before` on a period that is no longer current — housekeeping. */
   async deleteBoardsBefore(period: LeaderboardPeriod, before: Date): Promise<number> {
     const result = await this.dataSource

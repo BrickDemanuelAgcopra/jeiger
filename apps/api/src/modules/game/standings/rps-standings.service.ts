@@ -75,7 +75,12 @@ import type { RpsCheatReportRow, RpsPlayerStatsRow } from '../entities/rps-stand
 import { GameHeartbeatService } from '../outage/game-heartbeat.service.js';
 import { toRoomView } from '../room-view.js';
 import { RpsGameStore } from '../rps-game.store.js';
-import { regionOfKey, RpsStandingsStore, type BoardKey } from './rps-standings.store.js';
+import {
+  regionKeyOf,
+  regionOfKey,
+  RpsStandingsStore,
+  type BoardKey,
+} from './rps-standings.store.js';
 
 /** When a name or a title cannot be read — the row still renders, and still makes sense. */
 const UNNAMED_OPPONENT = 'Your opponent';
@@ -268,6 +273,12 @@ export class RpsStandingsService {
         );
         boards += 1;
       }
+      // A region that lost its last listed player must lose its board too.
+      await this.store.deleteBoardsNotIn(
+        period,
+        periodKey,
+        [...groups.keys()].map((region) => regionKeyOf(region)),
+      );
     }
 
     this.logger.log(

@@ -299,11 +299,12 @@ describe('RPS standings over the real stores', () => {
       limit: 2,
       cursor: second.nextCursor ?? undefined,
     });
-    expect(third.items).toHaveLength(2);
-    expect(third.items[1]?.decidedAt).toBe('2026-09-01T10:00:00.000Z');
+    // Five ended games carry a `decided_at`; the cancelled one never started.
+    expect(third.items).toHaveLength(1);
+    expect(third.items[0]?.decidedAt).toBe('2026-09-01T10:00:00.000Z');
     expect(third.hasMore).toBe(false);
     const all = [...first.items, ...second.items, ...third.items].map((item) => item.gameId);
-    expect(new Set(all).size).toBe(6);
+    expect(new Set(all).size).toBe(5);
   });
 
   it('replaces a board whole and lists nobody who is hidden', async () => {
@@ -329,9 +330,10 @@ describe('RPS standings over the real stores', () => {
       RAVI,
       NOW,
     );
-    expect(before.entries.map((row) => row.userId)).toEqual([ADA, KIM, RAVI]);
+    // Ada and Kim tie on one win from one game; Kim's was decided first and ranks first.
+    expect(before.entries.map((row) => row.userId)).toEqual([KIM, ADA, RAVI]);
     const us = await open.standings.leaderboard({ period: 'all_time', region: 'US' }, RAVI, NOW);
-    expect(us.entries.map((row) => row.userId)).toEqual([ADA, KIM]);
+    expect(us.entries.map((row) => row.userId)).toEqual([KIM, ADA]);
 
     const hidden = build({ hidden: [ADA] });
     await hidden.standings.rebuildLeaderboards(NOW);

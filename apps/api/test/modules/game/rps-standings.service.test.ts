@@ -263,6 +263,23 @@ describe('leaderboard exclusion (TASK-064 acceptance)', () => {
     expect(ca.viewer.rank).toBeNull();
   });
 
+  it('drops a regional board whose last listed player is now hidden', async () => {
+    const { service, games, profiles, store } = build();
+    seedThree(games);
+    profiles.regions.set(THIRD, 'CA');
+    await service.rebuildLeaderboards(NOW);
+    expect(
+      await store.board({ period: 'all_time', periodKey: 'all', region: 'CA' }),
+    ).not.toBeNull();
+
+    profiles.hidden.add(THIRD);
+    await service.rebuildLeaderboards(NOW);
+    expect(await store.board({ period: 'all_time', periodKey: 'all', region: 'CA' })).toBeNull();
+    const ca = await service.leaderboard({ period: 'all_time', region: 'CA' }, THIRD, NOW);
+    expect(ca.computedAt).toBeNull();
+    expect(ca.entries).toEqual([]);
+  });
+
   it('respects minGames and leaves a never-listed board as null computedAt', async () => {
     const { service, games } = build({ config: { 'rps.leaderboard': { size: 100, minGames: 3 } } });
     seedThree(games);
