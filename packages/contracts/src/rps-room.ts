@@ -38,6 +38,8 @@ import {
   RpsGameStateSchema,
   RpsHandSchema,
   type RpsCyclePhase,
+  RpsCyclePhaseSchema,
+  RpsEmoteIdSchema,
 } from './rps-view-state.js';
 
 /*
@@ -181,9 +183,7 @@ export type RpsRoomNudge = z.infer<typeof RpsRoomNudgeSchema>;
  * virtual goods (P102); until it exists a client renders the ids it knows and
  * ignores the rest.
  */
-export const RpsRoomEmoteSchema = z
-  .object({ emote: z.string().regex(/^[a-z0-9_]{1,32}$/u, 'Expected an emote id') })
-  .strict();
+export const RpsRoomEmoteSchema = z.object({ emote: RpsEmoteIdSchema }).strict();
 export type RpsRoomEmote = z.infer<typeof RpsRoomEmoteSchema>;
 
 /** The three message types a client may send. Anything else is ignored. */
@@ -203,3 +203,77 @@ export const RPS_ROOM_SERVER_MESSAGES = [
   'emote',
 ] as const;
 export type RpsRoomServerMessage = (typeof RPS_ROOM_SERVER_MESSAGES)[number];
+
+/*
+ * ---------------------------------------------------------------------------
+ * What a client receives (P62 · TASK-062)
+ * ---------------------------------------------------------------------------
+ *
+ * The room's synced state is `apps/game/src/rooms/rps-state.ts`. A client
+ * reads it as a plain snapshot (`JSON.parse(JSON.stringify(room.state))`) and
+ * parses it here before drawing anything, so a field the room renames fails a
+ * parse rather than a 3D scene. Absent values are `''` on the wire, as that
+ * file documents, and are turned into `null` here. These schemas strip unknown
+ * keys rather than refusing them: a snapshot is decoded by reflection on the
+ * client and an extra key is a decoder detail, not a contract change.
+ */
+
+const emptyOr = <T extends z.ZodType>(schema: T) =>
+  z.union([z.literal(''), schema]).transform((value) => (value === '' ? null : value));
+
+export const RpsRoomSeatSnapshotSchema = z.object({
+  connected: z.boolean(),
+  committed: z.boolean(),
+  revealed: z.boolean(),
+  arenaSkin: z.string(),
+});
+export type RpsRoomSeatSnapshot = z.infer<typeof RpsRoomSeatSnapshotSchema>;
+
+export const RpsRoomCycleSnapshotSchema = z.object({
+  cycleNo: z.int().positive(),
+  challengerPick: emptyOr(RpsHandSchema),
+  challengeePick: emptyOr(RpsHandSchema),
+  kind: emptyOr(RpsCycleResolutionKindSchema),
+  reason: emptyOr(RpsCycleReasonSchema),
+  winner: emptyOr(RpsSeatSchema),
+  resolvedAt: z.string(),
+});
+export type RpsRoomCycleSnapshot = z.infer<typeof RpsRoomCycleSnapshotSchema>;
+
+export const RpsRoomStateSnapshotSchema = z.object({
+  gameId: z.string(),
+  gameState: emptyOr(RpsGameStateSchema),
+  phase: RpsCyclePhaseSchema,
+  cycleNo: z.int().nonnegative(),
+  bestOf: z.int().nonnegative(),
+  opensAt: emptyOr(IsoDateTimeSchema),
+  closesAt: emptyOr(IsoDateTimeSchema),
+  challengerScore: z.int().nonnegative(),
+  challengeeScore: z.int().nonnegative(),
+  challenger: RpsRoomSeatSnapshotSchema,
+  challengee: RpsRoomSeatSnapshotSchema,
+  cycles: z.array(RpsRoomCycleSnapshotSchema).readonly(),
+  winner: emptyOr(RpsSeatSchema),
+  forfeitedBy: emptyOr(RpsSeatSchema),
+  fallbackReason: emptyOr(RpsFallbackReasonSchema),
+  syncedAt: z.string(),
+});
+export type RpsRoomStateSnapshot = z.infer<typeof RpsRoomStateSnapshotSchema>;
+
+/** `match_decided`. */
+export const RpsRoomMatchDecidedSchema = z
+  .object({ winner: RpsSeatSchema.nullable(), forfeitedBy: RpsSeatSchema.nullable() })
+  .strict();
+export type RpsRoomMatchDecided = z.infer<typeof RpsRoomMatchDecidedSchema>;
+
+/** `fallback`. `reason` is `null` while the grace period is still running. */
+export const RpsRoomFallbackMessageSchema = z
+  .object({ reason: RpsFallbackReasonSchema.nullable() })
+  .strict();
+export type RpsRoomFallbackMessage = z.infer<typeof RpsRoomFallbackMessageSchema>;
+
+/** `emote`, as relayed to the opponent. */
+export const RpsRoomEmoteRelaySchema = z
+  .object({ seat: RpsSeatSchema, emote: RpsRoomEmoteSchema.shape.emote })
+  .strict();
+export type RpsRoomEmoteRelay = z.infer<typeof RpsRoomEmoteRelaySchema>;

@@ -53,6 +53,7 @@ import {
 import { matchWinner, type RpsScore } from '@jeiger/contracts';
 
 import { EnvService } from '../../env/env.service.js';
+import { ConfigStore } from '../config/config-store.service.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import { ROOM_TOKENS, type RoomTokenPort } from '../identity/tokens/room-token.port.js';
@@ -76,6 +77,7 @@ export class GamesController {
   constructor(
     private readonly games: GameService,
     private readonly env: EnvService,
+    private readonly config: ConfigStore,
     @Inject(ROOM_TOKENS) private readonly roomTokens: RoomTokenPort,
   ) {}
 
@@ -93,10 +95,16 @@ export class GamesController {
 
     const score = game.score as RpsScore;
     const winner = matchWinner(score, game.bestOf);
-    const cycle =
+    const [cycle, renderMode, reminders, outageGraceMinutes] = await Promise.all([
       game.currentCycle === 0
         ? undefined
-        : await this.games.cycleView(game, seat, game.currentCycle);
+        : this.games.cycleView(game, seat, game.currentCycle),
+      // P62: the three rows a client renders by, read here so that no client
+      // holds them as constants (PDD §21) and no other module reads `rps.*`.
+      this.config.get('rps.render_mode', {}),
+      this.config.get('rps.reminders', {}),
+      this.config.get('rps.outage_grace_minutes', {}),
+    ]);
 
     return {
       id: game.id,
@@ -110,6 +118,7 @@ export class GamesController {
       ...(winner === null
         ? {}
         : { outcome: winner === seat ? ('win' as const) : ('loss' as const) }),
+      rules: { renderMode, reminders, outageGraceMinutes },
     };
   }
 

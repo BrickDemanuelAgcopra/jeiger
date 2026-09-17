@@ -388,6 +388,9 @@ export const RpsNonceSchema = z
   .max(128)
   .regex(/^[0-9a-f]+$/u, 'Expected a lower-case hex nonce');
 
+/** The shape of an emote id, shared with `RpsRoomEmoteSchema`. */
+export const RpsEmoteIdSchema = z.string().regex(/^[a-z0-9_]{1,32}$/u, 'Expected an emote id');
+
 /**
  * Everything a game component is allowed to emit.
  *
@@ -399,7 +402,13 @@ export const RpsNonceSchema = z
 export const RpsClientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('commit'), hash: RpsCommitHashSchema }).strict(),
   z.object({ type: z.literal('reveal'), pick: RpsHandSchema, nonce: RpsNonceSchema }).strict(),
-  z.object({ type: z.literal('emote'), emote: z.string().min(1).max(64) }).strict(),
+  /**
+   * An emote **id** — `^[a-z0-9_]{1,32}$`, the same rule the room applies
+   * (`RpsRoomEmoteSchema`, PRD §12 q340). P12b allowed any short string; a
+   * component that could emit free text would be a chat channel outside every
+   * moderation step, so the two schemas now agree.
+   */
+  z.object({ type: z.literal('emote'), emote: RpsEmoteIdSchema }).strict(),
 ]);
 export type RpsClientMessage = z.infer<typeof RpsClientMessageSchema>;
 

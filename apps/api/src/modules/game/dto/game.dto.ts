@@ -9,7 +9,12 @@
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsString, Matches } from 'class-validator';
-import { RPS_HANDS, type RpsHandKind } from '@jeiger/contracts';
+import {
+  RPS_HANDS,
+  RPS_RENDER_MODES,
+  type RpsHandKind,
+  type RpsRenderMode,
+} from '@jeiger/contracts';
 
 /** 64 lower-case hex — a SHA-256 digest. */
 const HEX_64 = /^[0-9a-f]{64}$/u;
@@ -63,6 +68,23 @@ export class GameCycleResponse {
   result?: unknown;
 }
 
+/**
+ * The `rps.*` rows a client renders by (P62 · TASK-062; PDD §9.3, §21).
+ *
+ * A narrow read on the module that owns the keys, so the browser and the app
+ * hold no product rule as a constant and no other module reads `rps.*`.
+ */
+export class RpsClientRulesResponse {
+  @ApiProperty({ enum: RPS_RENDER_MODES, description: '`rps.render_mode`.' })
+  renderMode!: RpsRenderMode;
+
+  @ApiProperty({ type: [Number], description: '`rps.reminders`, minutes before close.' })
+  reminders!: readonly number[];
+
+  @ApiProperty({ description: '`rps.outage_grace_minutes`.' })
+  outageGraceMinutes!: number;
+}
+
 export class GameViewResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) eventId!: string;
@@ -74,6 +96,7 @@ export class GameViewResponse {
   @ApiPropertyOptional({ type: GameCycleResponse }) currentCycle?: GameCycleResponse;
   @ApiPropertyOptional({ description: 'Set once the match is decided.' })
   outcome?: 'win' | 'loss';
+  @ApiProperty({ type: RpsClientRulesResponse }) rules!: RpsClientRulesResponse;
 }
 
 export class CommitAcceptedResponse {
