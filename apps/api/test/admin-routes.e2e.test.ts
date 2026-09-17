@@ -154,6 +154,10 @@ describe('the admin surface', () => {
         'AdminProposalsController',
         'AdminVenueBookingsController',
         'AdminRsvpsController',
+        // P64 · `RPS-7`: §40's Games section. Four reads name
+        // `permission.games.read`; the one write, the leaderboard rebuild,
+        // names `permission.games.manage` and is an audited enqueue.
+        'AdminGamesController',
       ]),
     );
   });

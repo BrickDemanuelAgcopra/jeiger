@@ -15,6 +15,7 @@ import type { GameService } from '../../../src/modules/game/game.service.js';
 import type { EnvService } from '../../../src/env/env.service.js';
 import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
 import type { RoomTokenPort } from '../../../src/modules/identity/tokens/room-token.port.js';
+import type { RpsStandingsService } from '../../../src/modules/game/standings/rps-standings.service.js';
 import type { Principal } from '../../../src/modules/identity/identity.types.js';
 
 const GAME = '0b7c3a52-7d4e-4d1c-9f7a-2d7b1c0e5a11';
@@ -63,7 +64,8 @@ function build(overrides: { state?: string; currentCycle?: number; score?: objec
   const tokens = {
     mint: async () => ({ token: 'jwt', expiresAt: new Date('2026-09-17T10:05:00.000Z') }),
   } as unknown as RoomTokenPort;
-  return new GamesController(games, env, config, tokens);
+  const standings = {} as unknown as RpsStandingsService;
+  return new GamesController(games, env, config, standings, tokens);
 }
 
 describe('GET /games/:gameId', () => {
@@ -101,5 +103,21 @@ describe('GET /games/:gameId', () => {
     await expect(
       build().view(principal('33333333-3333-4333-8333-333333333333'), { gameId: GAME }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('route order (RPS-7, P64)', () => {
+  it('declares GET history, me/stats and leaderboard before GET :gameId', () => {
+    /*
+     * P54's defect, asserted rather than remembered: Nest registers routes in
+     * declaration order, so a literal segment beside a parameterised one is
+     * only reachable if it comes first. With `:gameId` first, `/games/history`
+     * would be a lookup of a game called "history" and 404 forever.
+     */
+    const methods = Object.getOwnPropertyNames(GamesController.prototype);
+    for (const literal of ['history', 'stats', 'leaderboard']) {
+      expect(methods.indexOf(literal)).toBeGreaterThanOrEqual(0);
+      expect(methods.indexOf(literal)).toBeLessThan(methods.indexOf('view'));
+    }
   });
 });

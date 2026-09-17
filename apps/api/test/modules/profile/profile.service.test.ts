@@ -80,6 +80,7 @@ describe('reading a profile nobody has written', () => {
       hideInterests: false,
       dmControl: 'anyone',
       hideStats: false,
+      hideFromLeaderboard: false,
     });
   });
 });
@@ -167,12 +168,13 @@ describe('the privacy block', () => {
     const own = await profiles.update(actor, { privacy: { dmControl: 'matches' } });
 
     // Both changes survive: a client sending one switch must not silently reset
-    // the other three to the platform defaults.
+    // the other four to the platform defaults.
     expect(own.privacy).toEqual({
       hideGroups: false,
       hideInterests: false,
       dmControl: 'matches',
       hideStats: true,
+      hideFromLeaderboard: false,
     });
   });
 });
