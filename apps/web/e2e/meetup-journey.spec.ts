@@ -71,6 +71,7 @@ import {
   enableFlag,
   makeVenue,
   plantInvitationLink,
+  restoreDateEventMatchRule,
   seedListing,
   userIdByDisplayName,
   type SeededListing,
@@ -146,6 +147,7 @@ test.describe('PRD §7.2 — product → Meetup Event → counter-proposal loop 
     await cleanUpEvents(PREFIX);
     await cleanUp(PREFIX);
     await cleanUpAccounts(PREFIX);
+    await restoreDateEventMatchRule();
   });
 
   test('product card → Meetup Event → two participants → approve, counter, reject, counter, approve → Confirmed', async ({

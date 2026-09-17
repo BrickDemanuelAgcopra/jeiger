@@ -45,7 +45,10 @@ import {
   databaseIsLocal,
   disableFlag,
   enableFlag,
+  linkParticipantToAccount,
   makeVenue,
+  participantIdByName,
+  restoreDateEventMatchRule,
   seedListing,
   userIdByDisplayName,
   type SeededListing,
@@ -141,13 +144,22 @@ test.describe('event creation, the event page and my events (P52)', () => {
     await cleanUpAccounts(PREFIX);
     await disableFlag('date_events');
     await disableFlag('rps_challenge');
+    await restoreDateEventMatchRule();
   });
 
   test('product card → Date Event → RPS Challenge hides the cost inputs → send → Sent', async ({
     page,
+    browser,
   }) => {
     test.setTimeout(180_000);
     await signUp(page, true);
+    // P61: a challenge is played by two accounts, so the invitee has one.
+    const inviteeContext = await browser.newContext();
+    const invitee = freshAccount();
+    invitee.displayName = `${PREFIX} ${invitee.displayName}`;
+    await registerThroughForm(await inviteeContext.newPage(), invitee);
+    const inviteeUserId = await userIdByDisplayName(invitee.displayName);
+    await inviteeContext.close();
 
     /* --- HOME-4: the card opens the form with the product as the Theme --- */
     await createFromCard(page, 'Date Event');
@@ -174,6 +186,9 @@ test.describe('event creation, the event page and my events (P52)', () => {
     /* --- EVT-6: the invitee — a Date Event is two people ------------------- */
     await addParticipant(page, 'Riley', `p52-riley-${Date.now()}@example.test`);
     await expect(page.getByRole('form', { name: 'Add a participant' })).toHaveCount(0);
+    // The form takes a name and an address; no identity port links an address to
+    // an account yet (PRD §12 q247), so the spec makes that link (q348).
+    await linkParticipantToAccount(await participantIdByName(eventId, 'Riley'), inviteeUserId);
 
     /* --- CS-2: the RPS Challenge hides the other cost inputs --------------- */
     const costShare = page.getByRole('form', { name: 'Cost sharing' });

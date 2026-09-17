@@ -49,6 +49,7 @@ import {
   databaseIsLocal,
   disableFlag,
   linkParticipantToAccount,
+  restoreDateEventMatchRule,
   plantInvitationLink,
   userIdByDisplayName,
 } from './support/fixtures';
@@ -149,6 +150,7 @@ test.describe('invitations and the response console (P53)', () => {
     await cleanUpAccounts(PREFIX);
     await disableFlag('date_events');
     await disableFlag('rps_challenge');
+    await restoreDateEventMatchRule();
   });
 
   test('counter-propose → reject → new round → counter in-app → approve → Confirmed', async ({

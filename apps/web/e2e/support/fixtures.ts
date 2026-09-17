@@ -415,6 +415,10 @@ const REINDEX_SCRIPT = 'dist/modules/search/scripts/reindex.js';
  * - **Date Mode on** for the account — `profiles.dating_enabled`, which PDD §6
  *   step 3 asks for both Date keys. The toggle itself needs a verified phone,
  *   which is `AUTH-5`'s subject and not this spec's.
+ * - **`date_event.require_match` off** (P61). The rule ships on and fails closed
+ *   until P67 registers a match check, so with the default no Date Event
+ *   invitee can be added at all — the posture an administrator changes with one
+ *   config write, which is what this is. `restoreDateEventMatchRule` puts it back.
  */
 export async function allowEventCreation(
   userId: string,
@@ -448,7 +452,60 @@ export async function allowEventCreation(
 
   await setFlagState('date_events', 'enabled');
   await setFlagState('rps_challenge', 'enabled');
+  await writeConfig('date_event.require_match', false);
   await redisDel([`entitlement:v1:${userId}`]);
+}
+
+/** Return `date_event.require_match` to its catalogued default (P61). */
+export async function restoreDateEventMatchRule(): Promise<void> {
+  await removeConfig('date_event.require_match');
+}
+
+/**
+ * Write a config row at the global scope, and bust its cache.
+ *
+ * `config-store.service.ts`'s `config:v1:<scope>:<key>`, named here for the
+ * reason `setFlagState` gives. `apps/admin`'s fixtures carry the same pair.
+ */
+async function writeConfig(key: string, value: unknown): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO config (key, scope, value_json, updated_by)
+       VALUES ($1, 'global', $2::jsonb, NULL)
+       ON CONFLICT (key, scope) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [key, JSON.stringify(value)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`config:v1:global:${key}`]);
+}
+
+async function removeConfig(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM config WHERE key = $1 AND scope = 'global'`, [key]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([`config:v1:global:${key}`]);
+}
+
+/** The id of the participant named `name` on this event (P61). */
+export async function participantIdByName(eventId: string, name: string): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM event_participants WHERE event_id = $1 AND name = $2`,
+      [eventId, name],
+    );
+    const [row] = rows;
+    if (row === undefined) throw new Error(`no participant named ${name} on ${eventId}`);
+    return row.id;
+  } finally {
+    await client.end();
+  }
 }
 
 /**
