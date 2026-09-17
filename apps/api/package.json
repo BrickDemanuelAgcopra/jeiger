@@ -29,9 +29,9 @@
     "test:cov:unit": "vitest run --project unit --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.125.0",
-    "@aws-sdk/client-s3": "3.1133.0",
-    "@aws-sdk/s3-request-presigner": "3.1133.0",
+    "@anthropic-ai/sdk": "0.126.0",
+    "@aws-sdk/client-s3": "3.1134.0",
+    "@aws-sdk/s3-request-presigner": "3.1134.0",
     "@getbrevo/brevo": "6.0.3",
     "@google/genai": "2.22.0",
     "@jeiger/config": "workspace:*",
@@ -78,7 +78,7 @@
     "mjml": "5.4.1",
     "nestjs-pino": "5.2.0",
     "nodemailer": "10.0.10",
-    "openai": "7.15.0",
+    "openai": "7.17.0",
     "openid-client": "6.8.8",
     "otpauth": "9.5.2",
     "pg": "8.23.0",
