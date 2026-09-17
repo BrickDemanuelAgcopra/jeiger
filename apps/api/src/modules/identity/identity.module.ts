@@ -93,6 +93,8 @@ import { AuthenticationService } from './authentication.service.js';
 import { BlindIndex } from './crypto/blind-index.js';
 import { CONTACT_VAULT } from './crypto/contact-vault.port.js';
 import { CREDENTIAL_VAULT } from './crypto/credential-vault.port.js';
+import { ROOM_TOKENS } from './tokens/room-token.port.js';
+import { RoomTokenService } from './tokens/room-token.service.js';
 import { CredentialVaultService } from './crypto/credential-vault.service.js';
 import { ContactVaultService } from './crypto/contact-vault.service.js';
 import { KeyMaterial } from './crypto/key-material.js';
@@ -218,6 +220,10 @@ export class IdentityModule {
         // P49 · `EVT-8`, `EVT-9`. Zoom and Google Calendar OAuth tokens, closed over their columns.
         CredentialVaultService,
         { provide: CREDENTIAL_VAULT, useExisting: CredentialVaultService },
+        // P58 · PDD §9.2's room JWT. A port, because no module injects an
+        // identity service and the signing key is this module's.
+        RoomTokenService,
+        { provide: ROOM_TOKENS, useExisting: RoomTokenService },
         RequestFingerprint,
         PasswordHasher,
         AccessTokenService,
@@ -302,7 +308,7 @@ export class IdentityModule {
 
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [IdentityService, CaptchaService, CONTACT_VAULT, CREDENTIAL_VAULT],
+      exports: [IdentityService, CaptchaService, CONTACT_VAULT, CREDENTIAL_VAULT, ROOM_TOKENS],
     };
   }
 }

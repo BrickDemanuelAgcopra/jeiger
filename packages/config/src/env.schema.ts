@@ -365,6 +365,16 @@ export const conferencingEnv = {
 /** How a service reaches the Colyseus RPS server (PDD §9). */
 export const gameClientEnv = {
   COLYSEUS_URL: z.url(),
+  /**
+   * The shared secret `apps/game` presents on the API's internal game routes
+   * (P58, `ServiceTokenGuard`).
+   *
+   * Optional, and that is deliberate: until P59 there is no game server, and a
+   * required value would make every developer's `.env` carry a credential for a
+   * deployable that does not exist. Absent, the guard refuses **every** service
+   * call rather than allowing any — a closed door, not an open one.
+   */
+  GAME_SERVICE_TOKEN: secret().optional(),
 } as const;
 
 /** The Colyseus server's own settings. */
