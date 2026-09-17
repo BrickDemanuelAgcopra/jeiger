@@ -100,6 +100,18 @@ preview and the engine agree to the cent and to the word; `engine/apportion.ts` 
 registers `CostShareDataRightsContributor` — which reaches the erasure sweep because the module
 is in `api-worker.module.ts`.
 
+## The RPS Challenge (P61)
+
+- **A challenge goes only to accounts**: `challengeAccountErrors` (`invitee_needs_account`) at `setTerms`,
+  in the draft view and at send.
+- **`date_event.require_match` is asked at send**, through the event module's `DateEventMatchRegistry`,
+  **before** the row lock (`invitee_not_a_match` per row).
+- **The invitation is `new.rps_challenge`** under the scheme (`InvitationDispatcher`), and a decline reaches
+  the organizer as `new.rps_declined` (`InvitationRespondedListener`).
+- **An accepted challenge is not expired by `invite_expired`**: the game's own windows decide from then on.
+- The game itself is created by `modules/game`'s `RpsChallengeListener` on `event.participant.responded`.
+  This module knows nothing about games beyond `RPS_BINDING`. ADR-069, PRD §12 q346–q350.
+
 ## Left to later prompts
 
 `rps_resolved` is fired by P58; settlement is P77. The web form at `/i/:eventId`, the in-app form and the

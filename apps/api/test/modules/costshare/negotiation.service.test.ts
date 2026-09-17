@@ -577,7 +577,7 @@ describe('respond — answers move the participant and the event (PDD §8.1, §8
   });
 
   it('holds an accepted RPS Challenge at PartiallyAccepted for the game (q236)', async () => {
-    await sent([participant(PARTICIPANT_A)], 'RPS_CHALLENGE', 'date');
+    await sent([participant(PARTICIPANT_A, { userId: GUEST_USER })], 'RPS_CHALLENGE', 'date');
     expect(await h.service.respond(PARTICIPANT_A, { action: 'approve' })).toEqual({
       eventId: EVENT,
       participantId: PARTICIPANT_A,
@@ -760,5 +760,99 @@ describe('view — who sees the table', () => {
     await h.service.respond(PARTICIPANT_B, { action: 'reject' });
     const view = await h.service.view(ACTOR.userId, EVENT);
     expect(view.rows.map((row) => row.party)).toEqual(['organizer', PARTICIPANT_A]);
+  });
+});
+
+/*
+ * ------------------------------------------------ P61: challenges and matches
+ */
+
+describe('a challenge is two accounts, and a Date Event invitee is a match (P61, RPS-1)', () => {
+  it('refuses the RPS Challenge for an invitee with no account — at setTerms, in the view and at send', async () => {
+    h.port.seed(snapshot({ type: 'date', participants: [participant(PARTICIPANT_A)] }));
+    const error = await refusal(() =>
+      h.service.setTerms(ACTOR, EVENT, { eventType: 'date', scheme: 'RPS_CHALLENGE' }),
+    );
+    expect(codes(error)).toEqual(['participants:invitee_needs_account']);
+    expect(error.details?.errors?.[0]?.party).toBe(PARTICIPANT_A);
+
+    // Saved while the invitee was an account, then the row changed: the draft
+    // view says so, and send refuses it.
+    h.port.seed(snapshot({ type: 'date' }));
+    await h.service.setTerms(ACTOR, EVENT, { eventType: 'date', scheme: 'RPS_CHALLENGE' });
+    h.port.seed(snapshot({ type: 'date', participants: [participant(PARTICIPANT_A)] }));
+    expect((await h.service.view(ACTOR.userId, EVENT)).errors.map((entry) => entry.code)).toEqual([
+      'invitee_needs_account',
+    ]);
+    expect(codes(await refusal(() => h.service.send(ACTOR, EVENT, { eventType: 'date' })))).toEqual(
+      ['participants:invitee_needs_account'],
+    );
+    expect(h.port.get().state).toBe('Draft');
+  });
+
+  it('lets a 50-50 Date Event go to a name with an address when the rule is off', async () => {
+    h.port.seed(snapshot({ type: 'date', participants: [participant(PARTICIPANT_A)] }));
+    await h.service.setTerms(ACTOR, EVENT, { eventType: 'date', scheme: 'FIFTY_FIFTY' });
+    await expect(h.service.send(ACTOR, EVENT, { eventType: 'date' })).resolves.toMatchObject({
+      state: 'Sent',
+    });
+  });
+
+  it('asks date_event.require_match again at send, before taking the lock', async () => {
+    h.port.seed(snapshot({ type: 'date' }));
+    await h.service.setTerms(ACTOR, EVENT, { eventType: 'date', scheme: 'RPS_CHALLENGE' });
+    h.config['date_event.require_match'] = true;
+    const locksBefore = h.port.locks;
+
+    const error = await refusal(() => h.service.send(ACTOR, EVENT, { eventType: 'date' }));
+    expect(codes(error)).toEqual(['participants:invitee_not_a_match']);
+    expect(error.details?.errors?.[0]).toMatchObject({
+      party: PARTICIPANT_A,
+      message: expect.stringContaining('cannot be checked yet'),
+    });
+    expect(h.port.locks).toBe(locksBefore);
+    expect(h.port.get().state).toBe('Draft');
+    expect(h.dispatcher.dispatch).not.toHaveBeenCalled();
+
+    const isMatch = vi.fn(async () => true);
+    h.matches.register({ name: 'dating', isMatch });
+    await expect(h.service.send(ACTOR, EVENT, { eventType: 'date' })).resolves.toMatchObject({
+      state: 'Sent',
+    });
+    expect(isMatch).toHaveBeenCalledWith(ACTOR.userId, GUEST_USER);
+  });
+
+  it('never asks about a Meetup Event', async () => {
+    h.port.seed(snapshot({ participants: [participant(PARTICIPANT_A)] }));
+    h.config['date_event.require_match'] = true;
+    await h.service.setTerms(ACTOR, EVENT, { eventType: 'meetup', scheme: 'EQUAL' });
+    await expect(h.service.send(ACTOR, EVENT, { eventType: 'meetup' })).resolves.toMatchObject({
+      state: 'Sent',
+    });
+  });
+
+  it('does not expire an accepted challenge: the event waits on its game', async () => {
+    await sent([participant(PARTICIPANT_A, { userId: GUEST_USER })], 'RPS_CHALLENGE', 'date');
+    await h.service.respond(PARTICIPANT_A, { action: 'approve' });
+    expect(h.port.get().state).toBe('PartiallyAccepted');
+
+    const expiresAt = new Date(NOW.getTime() - 1_000);
+    h.port.seed({ ...h.port.get(), inviteExpiresAt: expiresAt });
+    h.store.transitions.length = 0;
+    expect(await h.service.expire({ eventId: EVENT, expiresAt: expiresAt.toISOString() })).toBe(
+      false,
+    );
+    expect(h.port.get().state).toBe('PartiallyAccepted');
+    expect(h.store.transitions).toEqual([]);
+  });
+
+  it('still expires a challenge nobody answered', async () => {
+    await sent([participant(PARTICIPANT_A, { userId: GUEST_USER })], 'RPS_CHALLENGE', 'date');
+    const expiresAt = new Date(NOW.getTime() - 1_000);
+    h.port.seed({ ...h.port.get(), inviteExpiresAt: expiresAt });
+    expect(await h.service.expire({ eventId: EVENT, expiresAt: expiresAt.toISOString() })).toBe(
+      true,
+    );
+    expect(h.port.get().state).toBe('Expired');
   });
 });

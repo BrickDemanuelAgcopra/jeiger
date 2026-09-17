@@ -26,6 +26,7 @@ import { BadRequestException, ConflictException, GoneException } from '@nestjs/c
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   InvitationTokenSchema,
+  NOTIFICATION_TEMPLATES,
   type CostShareView,
   type DomainEventEnvelope,
   type MediaView,
@@ -64,6 +65,7 @@ import { MyInvitationController } from '../../../src/modules/costshare/invitatio
 import { buildRenderValues } from '../../../src/modules/notification/pipeline/render-context.js';
 import { renderBody } from '../../../src/modules/notification/pipeline/renderer.js';
 import { INVITATION_COPY } from '../../../src/modules/notification/seed/invitation-copy.js';
+import { RPS_COPY } from '../../../src/modules/notification/seed/rps-copy.js';
 import {
   ACTOR,
   CAKE,
@@ -363,6 +365,49 @@ describe('InvitationDispatcher (CS-4, NOT-2)', () => {
     });
   });
 
+  it('sends new.rps_challenge in place of the invitation under the RPS Challenge (P61, q347)', async () => {
+    const minted = mintInvitationToken();
+    w.h.port.seed(snapshot({ type: 'date', state: 'Sent', venueBusinessId: VENUE }));
+    w.h.port.contacts.set(PARTICIPANT_A, {
+      participantId: PARTICIPANT_A,
+      userId: GUEST_USER,
+      name: 'Ana',
+      email: 'ana@example.org',
+      phone: '+491701234567',
+    });
+    const view = {
+      scheme: 'RPS_CHALLENGE',
+      estimate: { currency: 'EUR', effectiveMinor: 0 },
+      rows: [],
+      inviteExpiresAt: new Date(NOW.getTime() + 72 * HOUR).toISOString(),
+    };
+
+    expect(
+      await w.dispatcher.dispatch(w.h.port.get(), view as never, [
+        { participantId: PARTICIPANT_A, ...minted },
+      ]),
+    ).toBe(1);
+    expect(w.notifications.trigger).toHaveBeenCalledTimes(1);
+    const trigger = w.notifications.trigger.mock.calls[0]?.[0];
+    expect(trigger).toMatchObject({
+      templateKey: 'new.rps_challenge',
+      recipients: [{ userId: GUEST_USER, email: 'ana@example.org', phone: '+491701234567' }],
+      variables: {
+        eventId: EVENT,
+        eventTitle: 'Wine night',
+        challengerName: 'Olivia',
+        venueName: 'Weinbar',
+        products: [{ name: 'Riesling', priceText: '€40.00', imageUrl: CDN }],
+        inviteUrl: `${WEB}/i/${EVENT}?t=${minted.token}`,
+      },
+    });
+    // Every variable the catalogue declares is supplied, or the engine refuses the send.
+    const declared = NOTIFICATION_TEMPLATES.find((entry) => entry.key === 'new.rps_challenge');
+    for (const name of declared?.variables ?? []) {
+      expect(trigger.variables[name], name).toBeDefined();
+    }
+  });
+
   it('shows no products on a Meetup Event, and says the game decides under RPS', async () => {
     w.h.port.seed(snapshot({ type: 'meetup', state: 'Sent' }));
     const minted = mintInvitationToken();
@@ -547,6 +592,36 @@ describe('the invitation copy renders (NOT-2)', () => {
       stateText: 'Everyone is in: the event is confirmed.',
     });
     expect(decision.body).toContain('Everyone is in');
+  });
+
+  it('renders the challenge with the time, venue, pictures and the raw link, and no token outside email and SMS (P61)', async () => {
+    const challenge = { ...variables, challengerName: 'Olivia' };
+    const renderRps = async (channel: string) => {
+      const copy = RPS_COPY['new.rps_challenge']?.[channel];
+      if (copy === undefined) throw new Error(channel);
+      return renderBody(
+        `new.rps_challenge:${channel}:test`,
+        copy.body,
+        buildRenderValues(challenge, engine, {}),
+        channel,
+      );
+    };
+
+    const email = await renderRps('email');
+    expect(email.body).toContain(`src="${CDN}"`);
+    expect(email.body).toContain('Riesling');
+    expect(email.body).toContain('Weinbar');
+    expect(email.body).toContain('2026-10-02T19:00:00.000Z');
+    expect(email.body).toContain(`href="${inviteUrl}"`);
+    expect(email.body).not.toContain('{{');
+    expect((await renderRps('sms')).body).toContain(inviteUrl);
+    for (const channel of ['push', 'inbox']) {
+      expect(RPS_COPY['new.rps_challenge']?.[channel]?.deepLinkTpl).toBe(
+        '/events/{{eventId}}/invitation',
+      );
+      // oxlint-disable-next-line no-await-in-loop
+      expect((await renderRps(channel)).body).not.toContain(token);
+    }
   });
 });
 
@@ -767,7 +842,7 @@ describe('a counter-proposal (CS-5: new %, date, venue)', () => {
   ) {
     const tokens =
       scheme === 'RPS_CHALLENGE'
-        ? await send([participant(PARTICIPANT_A)], 'RPS_CHALLENGE', 'date')
+        ? await send([participant(PARTICIPANT_A, { userId: GUEST_USER })], 'RPS_CHALLENGE', 'date')
         : await send();
     try {
       await w.invitations.respondByToken(
@@ -981,6 +1056,39 @@ describe('event.participant.responded → organizer notification (PDD §8.4)', (
     expect(w.notifications.trigger.mock.calls[1]?.[0].variables.decision).toBe(
       'declined the invitation',
     );
+  });
+
+  it('tells the organizer a declined challenge with new.rps_declined, and an accepted one as usual (P61, RPS-1)', async () => {
+    w.h.port.seed(
+      snapshot({
+        type: 'date',
+        participants: [participant(PARTICIPANT_A, { name: 'Ana', userId: GUEST_USER })],
+      }),
+    );
+    await w.h.service.setTerms(ACTOR, EVENT, { eventType: 'date', scheme: 'RPS_CHALLENGE' });
+
+    await listener().onResponded(
+      envelope({ participantId: PARTICIPANT_A, status: 'Rejected', state: 'Cancelled' }),
+    );
+    expect(w.notifications.trigger).toHaveBeenCalledWith({
+      templateKey: 'new.rps_declined',
+      recipients: [{ userId: ACTOR.userId }],
+      variables: { eventId: EVENT, eventTitle: 'Wine night', challengeeName: 'Ana' },
+      idempotencyKey: 'responded:env-1',
+    });
+
+    await listener().onResponded(
+      envelope(
+        { participantId: PARTICIPANT_A, status: 'Accepted', state: 'PartiallyAccepted' },
+        'env-2',
+      ),
+    );
+    expect(w.notifications.trigger.mock.calls[1]?.[0]).toMatchObject({
+      templateKey: 'new.event_decision',
+      variables: {
+        stateText: 'The challenge is accepted: the Rock-Paper-Scissors match decides who pays.',
+      },
+    });
   });
 
   it('sends new.event_counter_proposal with what the round proposes', async () => {

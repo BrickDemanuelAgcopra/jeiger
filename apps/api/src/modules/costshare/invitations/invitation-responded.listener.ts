@@ -7,6 +7,14 @@
  * | `Accepted` | `new.event_decision` | "Sam accepted the invitation" + where the event stands |
  * | `Rejected` | `new.event_decision` | "Sam declined the invitation" + where the event stands |
  * | `CounterProposed` | `new.event_counter_proposal` | what the round proposes |
+ * | `Rejected`, RPS Challenge | `new.rps_declined` | "Sam declined your challenge: the date is cancelled" |
+ *
+ * P61 (`RPS-1`): a declined **challenge** is told with its own copy, because
+ * PDD §9.1 draws "invitee Reject ─▶ event.cancelled ─▶ notify organizer" and a
+ * Date Event has one invitee, so the decline *is* the cancellation. The scheme
+ * is read from `event_cost_shares`, this module's own table. An accepted
+ * challenge still sends `new.event_decision`: the game module tells both players
+ * the match has started (`new.rps_accepted`) once it exists.
  *
  * The domain event carries ids and the new state only (`CostShareEvents`), so
  * the facts are asked for here: the event and the participant's name through
@@ -42,6 +50,10 @@ export const STATE_TEXT: Readonly<Record<EventState, string>> = {
   Cancelled: 'Nobody accepted, so the event is cancelled.',
   Expired: 'The invitations have expired.',
 };
+
+/** P61: `PartiallyAccepted` under the RPS Challenge means the match decides the rest. */
+export const CHALLENGE_ACCEPTED_TEXT =
+  'The challenge is accepted: the Rock-Paper-Scissors match decides who pays.';
 
 @Injectable()
 export class InvitationRespondedListener {
@@ -123,6 +135,16 @@ export class InvitationRespondedListener {
     }
 
     if (status !== 'Accepted' && status !== 'Rejected') return;
+    const challenge = (await this.store.termsFor(eventId))?.schemeCode === 'RPS_CHALLENGE';
+    if (challenge && status === 'Rejected') {
+      await this.notifications.trigger({
+        templateKey: 'new.rps_declined',
+        recipients,
+        variables: { eventId, eventTitle, challengeeName: participant.name },
+        idempotencyKey,
+      });
+      return;
+    }
     await this.notifications.trigger({
       templateKey: 'new.event_decision',
       recipients,
@@ -131,7 +153,9 @@ export class InvitationRespondedListener {
         eventTitle,
         actorName: participant.name,
         decision: status === 'Accepted' ? 'accepted the invitation' : 'declined the invitation',
-        stateText: STATE_TEXT[state] ?? '',
+        // An accepted challenge is not "waiting for the rest": it waits for the match.
+        stateText:
+          challenge && status === 'Accepted' ? CHALLENGE_ACCEPTED_TEXT : (STATE_TEXT[state] ?? ''),
       },
       idempotencyKey,
     });

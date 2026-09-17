@@ -29,6 +29,7 @@ import { HttpException } from '@nestjs/common';
 import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DateEventMatchRegistry } from '../../src/modules/event/participants/date-event-match.registry.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
@@ -189,6 +190,7 @@ describe('invitations', () => {
       'event.invite_expiry_hours': 72,
       'event.counter_proposal_max_rounds': 3,
       'notification.web_base_url': WEB,
+      'date_event.require_match': false,
     };
     const configStore = { get: async (key: string) => config[key] };
     const products = {
@@ -255,6 +257,7 @@ describe('invitations', () => {
         roundExpired: vi.fn(async () => undefined),
         eventExpired: vi.fn(async () => undefined),
       } as never,
+      new DateEventMatchRegistry({ get: async (key: string) => config[key] } as never),
     );
     const invitations = new InvitationService(
       port,

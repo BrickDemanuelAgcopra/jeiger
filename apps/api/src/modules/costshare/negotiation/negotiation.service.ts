@@ -35,12 +35,28 @@
  * to `InvitationDispatcher` after commit and nowhere else. An answer through a
  * link re-checks that the link is unspent under the lock, and every answer
  * spends it (ADR-054).
+ *
+ * **7. A challenge is between two accounts, and a Date Event invitee must be a
+ * match (P61).** Under the RPS Challenge an invitee with no account is a field
+ * error at `setTerms`, in the draft view and at send — the game's seats are
+ * accounts, so a name with an address could accept a challenge nobody can
+ * play. `date_event.require_match` is asked at send through
+ * `DateEventMatchRegistry` (the event module's), **before** the row lock,
+ * because a match check reads another store and nothing that needs a
+ * connection runs while `FOR UPDATE` is held (P60's pool deadlock).
+ *
+ * **8. An accepted challenge is not expired by its invitations (P61).** Once
+ * every remaining invitee has accepted under a deferred scheme, the event waits
+ * on the game — its windows, forfeits and outage fallback — and `expire` leaves
+ * it alone; otherwise a match still being played could end in `Expired` and
+ * the result would bind to nothing.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
+  DATE_EVENT_INVITEE_REFUSAL_MESSAGES,
   isCostShareEventType,
   isTerminalEventState,
   ORGANIZER_PARTY,
@@ -52,6 +68,7 @@ import {
   type CostShareEventType,
   type CostShareFieldError,
   type CostShareParty,
+  type CostShareScheme,
   type CostShareSchemeOption,
   type CostShareSend,
   type CostShareView,
@@ -66,6 +83,7 @@ import { QueueService } from '../../../infra/queue/queue.service.js';
 import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
+import { DateEventMatchRegistry } from '../../event/participants/date-event-match.registry.js';
 import {
   EVENT_NEGOTIATION,
   type EventNegotiationPort,
@@ -170,6 +188,7 @@ export class NegotiationService {
     private readonly invitations: InvitationDispatcher,
     private readonly funnel: EventFunnelRecorder,
     private readonly notifier: ProposalNotifier,
+    private readonly matches: DateEventMatchRegistry,
   ) {}
 
   /*
@@ -231,6 +250,8 @@ export class NegotiationService {
         steps,
       });
       if (!result.ok) throw invalid(result.errors);
+      const accountErrors = challengeAccountErrors(input.scheme, event);
+      if (accountErrors.length > 0) throw invalid(accountErrors);
 
       const estimate = await this.estimates.estimate(event, overrideMinor);
       const terms = await this.writeTerms(
@@ -280,6 +301,9 @@ export class NegotiationService {
       this.config.get('event.invite_expiry_hours', context),
       this.config.get('event.counter_proposal_max_rounds', context),
     ]);
+    // Rule 7: before the lock — a match check reads another module's store.
+    const matchErrors = await this.inviteeMatchErrors(unlocked);
+    if (matchErrors.length > 0) throw invalid(matchErrors);
 
     const outcome = await this.dataSource.transaction(async (manager) => {
       const event = await this.lock(eventId, manager);
@@ -295,7 +319,11 @@ export class NegotiationService {
         steps,
       });
       const estimate = await this.estimates.estimate(event, toNumber(previous.overrideCostMinor));
-      const errors = [...(result.ok ? [] : result.errors), ...sendableCost(previous, estimate)];
+      const errors = [
+        ...(result.ok ? [] : result.errors),
+        ...sendableCost(previous, estimate),
+        ...challengeAccountErrors(previous.schemeCode, event),
+      ];
       if (!result.ok || errors.length > 0) throw invalid(errors);
 
       const now = new Date();
@@ -564,6 +592,8 @@ export class NegotiationService {
       if (expiresAt?.toISOString() !== job.expiresAt) return null;
       const now = new Date();
       if (expiresAt.getTime() > now.getTime()) return null;
+      // Rule 8: an accepted challenge waits on its game, not on its invitations.
+      if (await this.awaitsGameResult(locked, manager)) return null;
       let event = locked;
 
       const lapsed: LapsedRound[] = [];
@@ -828,7 +858,10 @@ export class NegotiationService {
         });
         if (result.ok) {
           pctOf = new Map(result.shares.map((share) => [share.party, share.pct]));
-          errors = sendableCost(terms, estimate);
+          errors = [
+            ...sendableCost(terms, estimate),
+            ...challengeAccountErrors(terms.schemeCode, event),
+          ];
         } else {
           errors = [...result.errors];
         }
@@ -881,6 +914,51 @@ export class NegotiationService {
       maxRounds: event.maxRounds,
       pctSteps: [...steps],
     };
+  }
+
+  /**
+   * `date_event.require_match` over everybody still on a Date Event's list, as
+   * field errors on each row (rule 7). A Meetup Event is not asked.
+   */
+  private async inviteeMatchErrors(
+    event: NegotiationSnapshot & { readonly type: CostShareEventType },
+  ): Promise<CostShareFieldError[]> {
+    if (event.type !== 'date') return [];
+    const errors: CostShareFieldError[] = [];
+    for (const participant of invitees(event)) {
+      // Sequential: a Date Event is two people, so this is one question.
+      // oxlint-disable-next-line no-await-in-loop
+      const decision = await this.matches.decide({
+        organizerUserId: event.organizerUserId,
+        inviteeUserId: participant.userId,
+      });
+      if (!decision.allowed) {
+        errors.push({
+          field: 'participants',
+          code: 'invitee_not_a_match',
+          message: DATE_EVENT_INVITEE_REFUSAL_MESSAGES[decision.reason],
+          party: participant.id,
+        });
+      }
+    }
+    return errors;
+  }
+
+  /**
+   * Rule 8: every remaining invitee accepted under a scheme whose shares a game
+   * decides. Read under the caller's lock.
+   */
+  private async awaitsGameResult(
+    event: NegotiationSnapshot,
+    manager: EntityManager,
+  ): Promise<boolean> {
+    if (event.state !== 'PartiallyAccepted') return false;
+    const terms = await this.store.termsFor(event.eventId, manager);
+    if (terms === undefined || !schemeDefersApportionment(terms.schemeCode)) return false;
+    const remaining = invitees(event);
+    return (
+      remaining.length > 0 && remaining.every((participant) => participant.status === 'Accepted')
+    );
   }
 
   private async enqueue(
@@ -945,16 +1023,36 @@ export function isNegotiable(
 
 /** The organizer, then every participant who has not rejected, in list order. */
 export function partiesOf(event: NegotiationSnapshot): CostShareParty[] {
-  return [
-    ORGANIZER_PARTY,
-    ...event.participants
-      .filter(
-        (participant) =>
-          participant.status !== 'Rejected' &&
-          (participant.userId === null || participant.userId !== event.organizerUserId),
-      )
-      .map((participant) => participant.id),
-  ];
+  return [ORGANIZER_PARTY, ...invitees(event).map((participant) => participant.id)];
+}
+
+/** Everybody on the list who is not the organizer and has not rejected. */
+function invitees(event: NegotiationSnapshot): NegotiationSnapshot['participants'] {
+  return event.participants.filter(
+    (participant) =>
+      participant.status !== 'Rejected' &&
+      (participant.userId === null || participant.userId !== event.organizerUserId),
+  );
+}
+
+/**
+ * Rule 7's first half: under the RPS Challenge every invitee is an account,
+ * because the game's two seats are accounts (`RPS-1`, PDD §9.1).
+ */
+export function challengeAccountErrors(
+  scheme: CostShareScheme,
+  event: NegotiationSnapshot,
+): CostShareFieldError[] {
+  if (scheme !== 'RPS_CHALLENGE') return [];
+  return invitees(event)
+    .filter((participant) => participant.userId === null)
+    .map((participant) => ({
+      field: 'participants',
+      code: 'invitee_needs_account' as const,
+      message:
+        'A Rock-Paper-Scissors challenge can only be sent to somebody with a JEIGER account.',
+      party: participant.id,
+    }));
 }
 
 /**

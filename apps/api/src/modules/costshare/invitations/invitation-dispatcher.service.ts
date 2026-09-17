@@ -19,6 +19,12 @@
  * `Sent`, and a 500 for a committed move is a retry into an illegal transition.
  * The organizer still sees every participant as `Invited` on the table.
  *
+ * **Under the RPS Challenge the invitation is `new.rps_challenge`** (P61, PRD
+ * §12 q347): the same link, the same event details and product pictures (PRD
+ * §7.1 step 4), with the challenger named and copy about who pays. One message,
+ * not two — an invitee sent both would get two emails and two texts carrying
+ * one single-use link.
+ *
  * Addresses are opened from `CONTACT_VAULT` by the event module for this call
  * and are never logged here; a failure names the participant id only.
  */
@@ -43,6 +49,8 @@ export interface IssuedInvitation {
 }
 
 export const INVITATION_TEMPLATE = 'new.event_invitation';
+/** P61: what an invitee receives instead when the scheme is the RPS Challenge. */
+export const CHALLENGE_TEMPLATE = 'new.rps_challenge';
 
 @Injectable()
 export class InvitationDispatcher {
@@ -94,6 +102,10 @@ export class InvitationDispatcher {
         expiresAt: view.inviteExpiresAt ?? 'when the organizer closes it',
       };
 
+      const challenge = view.scheme === 'RPS_CHALLENGE';
+      const templateKey = challenge ? CHALLENGE_TEMPLATE : INVITATION_TEMPLATE;
+      const extra = challenge ? { challengerName: content.organizerName } : {};
+
       let sent = 0;
       for (const invitation of issued) {
         const contact = byId.get(invitation.participantId);
@@ -103,7 +115,7 @@ export class InvitationDispatcher {
           // most `event.max_participants` long.
           // oxlint-disable-next-line no-await-in-loop
           await this.notifications.trigger({
-            templateKey: INVITATION_TEMPLATE,
+            templateKey,
             recipients: [
               {
                 ...(contact.userId === null ? {} : { userId: contact.userId }),
@@ -114,6 +126,7 @@ export class InvitationDispatcher {
             ],
             variables: {
               ...shared,
+              ...extra,
               inviteUrl: buildInviteUrl(webBaseUrl, event.eventId, invitation.token),
             },
             idempotencyKey: `event:${event.eventId}:invitation:${invitation.participantId}:${invitation.hash.slice(0, 16)}`,

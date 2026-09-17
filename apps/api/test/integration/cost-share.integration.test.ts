@@ -24,6 +24,7 @@
 import { DataSource, QueryFailedError, type EntityManager } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DateEventMatchRegistry } from '../../src/modules/event/participants/date-event-match.registry.js';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
@@ -146,6 +147,7 @@ describe('cost share', () => {
       'costshare.pct_steps': [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
       'event.invite_expiry_hours': 72,
       'event.counter_proposal_max_rounds': 3,
+      'date_event.require_match': false,
     };
     const service = new NegotiationService(
       dataSource,
@@ -173,6 +175,7 @@ describe('cost share', () => {
         roundExpired: vi.fn(async () => undefined),
         eventExpired: vi.fn(async () => undefined),
       } as never,
+      new DateEventMatchRegistry({ get: async (key: string) => config[key] } as never),
     );
     return { service, store };
   }

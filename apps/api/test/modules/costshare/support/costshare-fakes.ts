@@ -21,6 +21,7 @@ import {
   type FeatureKey,
 } from '@jeiger/contracts';
 
+import { DateEventMatchRegistry } from '../../../../src/modules/event/participants/date-event-match.registry.js';
 import type {
   CostShareSchemeRow,
   EventCostShareRow,
@@ -90,7 +91,11 @@ export function snapshot(overrides: Partial<NegotiationSnapshot> = {}): Negotiat
     estimatedCostMinor: null,
     inviteExpiresAt: null,
     maxRounds: null,
-    participants: [participant(PARTICIPANT_A)],
+    // A Date Event's invitee is an account: an RPS Challenge cannot be sent to
+    // anybody else (P61, `invitee_needs_account`).
+    participants: [
+      participant(PARTICIPANT_A, overrides.type === 'date' ? { userId: GUEST_USER } : {}),
+    ],
     themeProductIds: [WINE],
     ...overrides,
   };
@@ -455,6 +460,8 @@ export interface Harness {
   };
   /** Venues the decision service may bind: id → bookable, categories. */
   readonly venues: Map<string, { bookable: boolean; categoryIds: string[] }>;
+  /** P61: `date_event.require_match`, off in `config` unless a test turns it on. */
+  readonly matches: DateEventMatchRegistry;
 }
 
 export function harness(): Harness {
@@ -465,6 +472,8 @@ export function harness(): Harness {
     'event.invite_expiry_hours': 72,
     'event.counter_proposal_max_rounds': 3,
     'event.counter.auto_reverify_venue': false,
+    // P61: the rule has its own tests; these ones are about the negotiation.
+    'date_event.require_match': false,
   };
   const denied = new Map<FeatureKey, Decision>();
   const prices = new Map<string, { priceMinor: string | null; currency: string }>([
@@ -517,6 +526,7 @@ export function harness(): Harness {
     resolver as never,
     audit as never,
   );
+  const matches = new DateEventMatchRegistry(configStore as never);
   const service = new NegotiationService(
     dataSource as never,
     port,
@@ -529,6 +539,7 @@ export function harness(): Harness {
     dispatcher as never,
     funnel as never,
     notifier as never,
+    matches,
   );
   const decisions = new ProposalDecisionService(
     dataSource as never,
@@ -561,6 +572,7 @@ export function harness(): Harness {
     funnel,
     notifier,
     venues: venueRows,
+    matches,
   };
 }
 
