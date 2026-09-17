@@ -65,7 +65,7 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 ## Part D — Phase 3: RPS Game & Dating
 
 - [x] TASK-059 · RPS-2 · `apps/game` — Colyseus `RpsRoom` server (RPS-2, RPS-6) · two clients complete a best-of-3 with commit-reveal; forged reveal rejected; disconnect/reconnect within 300s keeps state; 1,000-room load result recorded.
-- [ ] TASK-060 · RPS-4, NOT-2 · RPS timers, notifications, countdown reminders, Game dashboard (RPS-3, RPS-4, NOT-2 rps triggers) · T-10/T-1 reminders scheduled at cycle open and cancelled on commit; notification-burst k6 on cycle open.
+- [x] TASK-060 · RPS-4, NOT-2 · RPS timers, notifications, countdown reminders, Game dashboard (RPS-3, RPS-4, NOT-2 rps triggers) · T-10/T-1 reminders scheduled at cycle open and cancelled on commit; notification-burst k6 on cycle open.
 - [ ] TASK-061 · RPS-1 · RPS challenge lifecycle from Date Event form (RPS-1) + require-match hook · integration test for PRD §7.1 steps 1–6 with mocked room; reject path.
 - [ ] TASK-062 · RPS-2 · `apps/web` — 3D RPS client (React Three Fiber) + 2D fallback · Playwright two contexts complete a match; reduced-motion renders 2D; code-review note confirms no client-side result computation.
 - [ ] TASK-063 · RPS-2 · `apps/mobile` — RPS client (expo-gl R3F + 2D) and Play deep link · Detox: simulated challenge push → Play → commit pick.

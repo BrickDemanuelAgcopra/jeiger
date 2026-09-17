@@ -459,6 +459,29 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   is an **id, never free text**, or it is an unmoderated chat channel. A deployable's env and Secret
   projection are **cut to what it reaches** (`keyMaterialItems: [jwt.pub]`), and a mutation test —
   break the guard, watch the test fail — is what shows a green suite is testing the guard.
+- **Timers that talk to people, and a dashboard over two deployables (`modules/game`, TASK-060).** A
+  thing that must end must **have its deadline from the moment it exists**: a clock that starts only when
+  both parties show up cannot express the one who never does (accepting a challenge now opens cycle 1,
+  PRD §12 q341). A **reminder that a person's action cancels is a delayed job per person** keyed by a
+  function both the scheduler and the canceller call (`reminderKey`), **removed after the action commits**
+  and never failing it — and removal is hygiene, not the guarantee: **delivery locks the parent and
+  re-checks** the state, the child, the instant the job carries and whether that person already acted, so a
+  removal that missed (Redis blink, active job, an edited offset) sends nothing. Which offsets fit a
+  window is a **pure contracts rule** swept exhaustively (`rpsReminderSchedule`). A message whose sentence
+  differs per recipient is **one trigger per recipient** with the recipient in the idempotency key, each
+  enqueued on its own so one failure cannot silence the other; two messages about one instant are one
+  message (q342). Time in copy is **minutes, never a clock time** — the engine does not know the
+  recipient's zone. **Nothing that needs a connection runs while a row lock is held**: a notification
+  composed inside a `FOR UPDATE` transaction reads through a _second_ pooled connection, and a hundred
+  concurrent cycle opens against a twenty-connection pool waited 64 s each until P60's burst run found it —
+  register announcements, domain events and follow-up scheduling with `afterCommit` (`GameService.
+inTransaction`) so they run after commit, and a rolled-back decision announces nothing. A `{ userId }`
+  recipient gets **push and inbox only** until PRD §12 q247 lets the engine resolve an account's address.
+  A metric emitted by another deployable that a dashboard test must check goes in
+  `@jeiger/contracts` **with its kind and unit** (`game-telemetry.ts`), because an app's test cannot import
+  another app's source and the Prometheus name depends on both; mutation-check the sweep in both
+  directions. A load probe that restates names it cannot import (a `.mjs` beside a k6 script) gets a
+  **unit test that keeps those names true**, or it will report a fast drain of an empty queue.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
