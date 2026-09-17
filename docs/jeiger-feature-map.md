@@ -209,12 +209,12 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 |---|---|---|---|
 | Challenge issued from Date Event form; invitee accepts/rejects via email/SMS form; reject → organizer notified & event cancelled | Accept/reject | Challenge templates, expiry | N |
 | Accept → both notified (email/SMS) with **Play** button deep-linking to 3D game room | Tap | Deep-link config | N |
-| Colyseus room per game; matchmaking by event ID; reconnect; spectator off | Play | Server config, room limits, region | N |
-| Best-of-3; each cycle has a 30-minute pick window; no pick → forfeit that game/match to opponent | Pick R/P/S | `rps.cycle_minutes = 30`, `rps.best_of = 3`, forfeit rules | N |
+| Colyseus room per game; matchmaking by event ID; reconnect; spectator off | Play | Server config, room limits, region — **P58 ships the room's credentials and its API: a short-TTL Ed25519 room JWT (`security.room_token_ttl_minutes`) the server can verify but not mint, and `@ServiceToken()` internal endpoints that refuse every call while `GAME_SERVICE_TOKEN` is unset. `apps/game` itself is P59** | N |
+| Best-of-3; each cycle has a 30-minute pick window; no pick → forfeit that game/match to opponent | Pick R/P/S — **the domain ships at P58 (`POST /games/:id/commit`, `/reveal`); the 3D room is P59** | `rps.cycle_minutes = 30`, `rps.best_of = 3`, forfeit rules — **all `config` rows; `closes_at` lives in `rps_cycles` with a Redis TTL mirror and a BullMQ delayed job, so a window resolves with no client connected (PDD §9.2)** | N |
 | Timer notifications: at challenge acceptance and at the start of every cycle (email/SMS + push) | Receive | Reminder templates, schedule (e.g., T-10, T-1) | N |
-| Result: winner gets free treat; loser's share set to 100%; event confirmed; both notified | View | Result → cost-share binding rule | N |
+| Result: winner gets free treat; loser's share set to 100%; event confirmed; both notified | View | Result → cost-share binding rule — **P58: `RPS_BINDING` is cost share's port, so the game supplies only who lost; the scheme stays `RPS_CHALLENGE`. A game-server outage past `rps.outage_grace_minutes` falls back to `FIFTY_FIFTY` and notifies `new.rps_fallback` (PRD §12 q335), so confirmation never blocks** | N |
 | 3D scene, animations, sound, theme skins | Play | Asset/skin manager | N |
-| Anti-cheat (server-authoritative picks, commit-reveal), audit | — | Cheat detection, game logs | N |
+| Anti-cheat (server-authoritative picks, commit-reveal), audit | — | Cheat detection, game logs — **P58: `sha256(pick‖nonce)` verified server-side with `timingSafeEqual`; every commit, every reveal *including a refused one*, and every resolution is appended to Cassandra `rps_game_log`, append-only by the absence of any code path that could rewrite it (ADR-066)** | N |
 | Game history, stats, badges, leaderboard | View | Gamification config, visualization | N |
 | Virtual-goods economy (non-gambling): cosmetic skins, hand/arena themes, victory animations, emotes, badges, non-cash engagement rewards; earn or buy with coins | Buy/earn/equip | Virtual-goods catalog, coin economy, pricing, drop rates, gifting of cosmetics, revenue reports | N |
 | Future game modes (extensible) | — | Game catalog | N |

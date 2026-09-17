@@ -410,6 +410,34 @@ transform: true })`. Schemas shared with web/mobile live in `packages/contracts`
   supply is **refused**. Verify a market rule by asking `can()` for a real person **inside, outside
   and with no country** — a 200 from the admin write proves none of it — and give the reversal the
   same three probes.
+- **A sequence in a store with no constraints, and a log that must not lose an entry
+  (`modules/game`, TASK-058).** In Cassandra an INSERT at an existing primary key is an **upsert**:
+  two writers that pick the same key do not collide, one silently replaces the other. So an
+  append-only table there is append-only by **the absence of a code path** — three methods, no
+  UPDATE/DELETE/TRUNCATE anywhere in the module (a grep test), and a sequence that cannot repeat —
+  not by a database guarantee, and the difference is worth writing down where somebody reads
+  "immutable". The sequence is a **column on the parent row, bumped with `UPDATE … RETURNING` under
+  the lock every writer already takes**, because nothing derivable is safe: counting children means
+  guessing how many entries one child can hold, and the unbounded case is always the adversarial one
+  (every _refused_ reveal is an entry, and making the server refuse is what an attacker does). Two
+  further traps sit on that path — an `UPDATE … RETURNING` through `manager.query` returns
+  `[rows, affected]`, so wrap it in a CTE (P50's rule) or every caller gets `undefined`; and **a
+  refusal that must be recorded cannot `throw` from inside the transaction that recorded it**, since
+  the rollback undoes the allocation but not the write in the other store — record, commit, and
+  raise the refusal outside. A rule **three processes must agree about** (the API, the game server,
+  the clients) lives in `@jeiger/contracts` as pure functions and nowhere else; the service locks,
+  re-reads, asks the function, writes, logs. A **deadline is a column**; Redis TTLs and BullMQ jobs
+  are mirrors of it, each job carrying the instant it was scheduled for and re-checking it under the
+  parent lock. A **scheme or status code that means "not decided yet" must stop saying so once
+  something decides** — `(scheme_code = 'RPS_CHALLENGE') = (organizer_share_pct IS NULL)` is the
+  database refusing a row that would claim to be waiting for a finished game; what decided it belongs
+  in the append-only transition log, where it cannot be overwritten. A grace period measured from a
+  heartbeat runs from **the later of the heartbeat and the thing's own start**, so "that server has
+  never existed" is the same case as "it died" rather than an instant fallback on every deployment
+  before it ships. Two credentials, two mechanisms: an **asymmetrically signed** short-TTL token the
+  other service can verify but not mint, and a shared service secret that **refuses every call when
+  it is unset** rather than treating unconfigured as unguarded — and the player's own actions stay on
+  the player's authenticated routes, so a compromised service cannot act for somebody.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
