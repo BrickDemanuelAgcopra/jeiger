@@ -76,6 +76,7 @@ import { MonetizationModule } from './modules/monetization/monetization.module.j
 import { TrustModule } from './modules/trust/trust.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
+import { GameModule } from './modules/game/game.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
@@ -243,6 +244,17 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * consumer shares the consumer group with `api-core`'s.
      */
     RsvpModule.forRoot({ processors: true }),
+    /*
+     * P58 · `RPS-3`, `RPS-5`, `RPS-6`. This process is the one PDD §9.2's
+     * promise rests on: the `game-forfeit` queue's delayed jobs resolve a
+     * closed pick window "even if no client is connected", and the outage
+     * sweep — registered here and only here, the `QuotaScheduler` rule — is
+     * what stops an unreachable game server holding an event unconfirmed.
+     *
+     * `rps_games` also names two people, so `RPS-7`'s history and an erasure
+     * both start here; P64 adds the data-rights contributor over these rows.
+     */
+    GameModule.forRoot({ processors: true }),
     /*
      * P49 · `EVT-8`, `EVT-9`. The `event-series` and `calendar-sync` workers and
      * their nightly schedules, which must run in exactly this process. Their
