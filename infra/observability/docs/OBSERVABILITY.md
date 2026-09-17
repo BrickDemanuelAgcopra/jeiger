@@ -236,9 +236,10 @@ and `JeigerCassandraMetricsAbsent` are that pattern.
 
 In this order, because each step rules out the ones below it.
 
-1. **Is it _supposed_ to be empty?** Game is a placeholder, and its panel
-   description says which prompt fills it. Event funnel is empty until an event
-   is sent in the selected range.
+1. **Is it _supposed_ to be empty?** Game is empty until a match is played in the
+   selected range — and its room panels stay empty while no `colyseus` pod exports
+   metrics, even when its authoritative panels (cycles, reminders) are not.
+   Event funnel is empty until an event is sent in the selected range.
 2. **Is the series there at all?** Prometheus → the metric name. If it is missing,
    the problem is upstream of Grafana.
 3. **Is the bridge being scraped?** Prometheus → Status → Targets →

@@ -1,30 +1,621 @@
 {
   "uid": "jeiger-game",
   "title": "JEIGER / Game (RPS)",
-  "description": "PDD §17 Game row: active rooms, reconnects, forfeits, cycle resolution latency, outage fallbacks. The Colyseus server that produces four of those five is a placeholder until P59, so this dashboard ships with the one signal that IS live — the forfeit queue, which is what resolves a cycle when no client is connected — and a note naming the prompt that fills in the rest.",
-  "tags": ["jeiger", "pdd-17", "game", "placeholder"],
+  "description": "PDD §17 Game row: active rooms, reconnects, forfeits, cycle resolution latency, outage fallbacks, plus RPS-4's reminders and notifications. Two sources: `apps/game` (`jeiger-game` meter) reports what rooms saw, and `apps/api`'s game module (`jeiger.game` meter) reports what was decided, whether or not a room was open. Filled by P60.",
+  "tags": ["jeiger", "pdd-17", "game"],
   "timezone": "utc",
   "schemaVersion": 41,
-  "version": 1,
+  "version": 2,
   "id": null,
   "editable": true,
   "refresh": "1m",
-  "time": { "from": "now-6h", "to": "now" },
-  "templating": { "list": [] },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
   "panels": [
     {
       "type": "row",
-      "title": "Live today",
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "title": "Rooms (apps/game)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Active rooms",
+      "description": "PDD §17 Game row: \"active rooms\". `RpsRoom`s open across every `colyseus` pod right now (an up-down counter per process, summed). A room is a view (ADR-067): zero rooms during a live match is normal when both players have closed the app, because the deadline job decides the window without them.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(jeiger_game_rooms_active)",
+          "legendFormat": "Active rooms"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Active rooms over time",
+      "description": "The same series as a line. A step down across every pod at once is a rollout or a crash, not players leaving; compare with the reconnect panel beside it.",
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 6,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(jeiger_game_rooms_active)",
+          "legendFormat": "rooms"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Reconnects",
+      "description": "PDD §17: \"reconnects\". A seat that dropped and came back inside `allowReconnection(client, 300s)` is `resumed`; one that did not is `expired`. A rise in `expired` without a rollout means players are losing their session, and those seats forfeit when the window closes.",
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 15,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (rate(jeiger_game_reconnects_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Cycles, forfeits and match endings (authoritative)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
       "collapsed": false,
       "panels": []
     },
     {
       "type": "timeseries",
-      "title": "Forfeit resolution queue",
-      "description": "PDD §9.2: cycle deadlines live in PostgreSQL and Redis, and \"a BullMQ delayed job resolves forfeits with no client connected — the room is a view, not truth\". So this queue is the authoritative half of the game and it already exists, which is why it is the one panel here with data.\n\nA `game-forfeit` job that does not run is an RPS match that never resolves, and PRD §8 requires that game degradation \"must never block event confirmation\" — a stuck forfeit queue is exactly that block. `JeigerGameTimerJobsFailing` pages on it.",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "title": "Cycles resolved, by kind",
+      "description": "What `GameService` decided, whether or not a room was open (`jeiger.game.cycles.resolved`). `played` both picked; `forfeit` one did not; `replay` neither did and a replay was left; `cancel` neither did and none was; `match_forfeit` is `rps.double_no_pick = challengee_wins`. A growing share of forfeits usually means players are not being reached, which is what the reminder row below is for.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind) (increase(jeiger_game_cycles_resolved_total[$__rate_interval]))",
+          "legendFormat": "{{kind}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 30,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Match endings",
+      "description": "How matches ended (`jeiger.game.matches.ended`): `decided` on played cycles, `forfeit` when the deciding cycle was a forfeit, `cancelled` by the double-no-pick policy (the event is left as it stands, PRD §12 q333), `fallback` by the outage rule. Every ending except `cancelled` confirms an event.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(jeiger_game_matches_ended_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 30,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Forfeits the rooms showed",
+      "description": "PDD §17: \"forfeits\", as the room saw them (`jeiger.game.forfeits`). Lower than the authoritative forfeit count by design: a forfeit decided while nobody had the room open is counted on the left and never here. The difference is how often players were not watching when a window closed.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind) (increase(jeiger_game_forfeits_total[$__rate_interval]))",
+          "legendFormat": "{{kind}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 30,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Cycle latency",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Deadline lag (closes_at → decided)",
+      "description": "PDD §17: \"cycle resolution latency\", the authoritative half (`jeiger.game.deadline.lag`). Seconds between a window's `closes_at` and the `game-forfeit` job deciding it. A healthy worker keeps p95 within a few seconds; minutes here means players are waiting on a result the rules already decided, and `JeigerGameTimerJobsFailing` is about to page. Split by `outcome`: `decided` by the rules, or `fell_back` because the game server was away past the grace.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 19
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, outcome) (rate(jeiger_game_deadline_lag_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p50 {{outcome}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, outcome) (rate(jeiger_game_deadline_lag_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p95 {{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Room resolution latency",
+      "description": "The room's half (`jeiger.game.resolution.latency`): `deadline` is closes_at to the resolution the room read; `observe` is that resolution to the room showing it. `observe` is the one players feel after both reveal; P59's 1,000-room run measured p95 732 ms (apps/game/load/RESULTS.md).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 19
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate(jeiger_game_resolution_latency_milliseconds_bucket[$__rate_interval])))",
+          "legendFormat": "p95 {{stage}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Outage fallbacks",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Outage fallbacks",
+      "description": "PDD §17: \"outage fallbacks\". Games that fell back to FIFTY_FIFTY because the game server was unreachable for longer than `rps.outage_grace_minutes` (PDD §9.2), by reason. Each one is two people paying half for a date a game was supposed to decide, and both were told by `new.rps_fallback`. Any non-zero value is worth a look at the heartbeat panel beside it.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (reason) (increase(jeiger_game_fallbacks_total[$__rate_interval]))",
+          "legendFormat": "{{reason}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Game server → API health",
+      "description": "Why a fallback happens. `heartbeat failures` are heartbeats the API did not accept: the outage clock starts running from the last accepted one. `api errors` are the room's internal calls that failed, by operation. Heartbeats failing for longer than the grace is exactly the condition that falls every live game back.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(jeiger_game_heartbeat_failures_total[$__rate_interval]))",
+          "legendFormat": "heartbeat failures"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (operation) (rate(jeiger_game_api_errors_total[$__rate_interval]))",
+          "legendFormat": "api errors: {{operation}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Reminders and notifications (RPS-4)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 36
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Countdown reminders",
+      "description": "`rps.reminders` (T-10, T-1) per seat per window (`jeiger.game.reminders`). `scheduled` at cycle open; `cancelled` removed because that player committed (PDD §9.2); `sent`; `skipped_committed` survived removal but the player had picked; `skipped_stale` the window resolved, moved or closed first. `sent` rising while `cancelled` stays flat means nobody is picking before the reminder.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(jeiger_game_reminders_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "RPS notifications triggered",
+      "description": "Every `new.rps_*` trigger the game module enqueued, by template (`jeiger.notification.triggers`). A cycle opening is two `new.rps_cycle_opened` triggers at once, and many cycles opening together is the burst PDD §18 load-tests (docs/perf/rps-cycle-burst.md).",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (template) (rate(jeiger_notification_triggers_total{template=~\"new.rps_.*\"}[$__rate_interval]))",
+          "legendFormat": "{{template}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "RPS deliveries by channel and outcome",
+      "description": "What became of those triggers per channel (`jeiger.notification.deliveries`). `RPS-4` promises email, SMS and push; a player who is never reached forfeits. Suppressed, opted-out and no-address outcomes are refusals the engine logged, and the Notifications dashboard breaks them down by provider.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (channel, outcome) (rate(jeiger_notification_deliveries_total{template=~\"new.rps_.*\"}[$__rate_interval]))",
+          "legendFormat": "{{channel}} {{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Timers (game-forfeit queue)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 45
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Timer queue",
+      "description": "PDD §9.2: cycle deadlines live in PostgreSQL and Redis, and a BullMQ delayed job resolves forfeits with no client connected: the room is a view, not truth. Since P60 the same `game-forfeit` queue also carries the countdown reminders, so `delayed` is deadlines plus reminders still to come (about five jobs per open window with the default `rps.reminders`).\n\nA `game-forfeit` job that does not run is an RPS match that never resolves, and PRD §8 requires that game degradation \"must never block event confirmation\". `JeigerGameTimerJobsFailing` pages on it.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
           "refId": "A",
@@ -34,7 +625,7 @@
         {
           "refId": "B",
           "expr": "max(jeiger_queue_delayed{queue=\"game-forfeit\"})",
-          "legendFormat": "delayed (cycle deadlines pending)"
+          "legendFormat": "delayed (deadlines and reminders pending)"
         },
         {
           "refId": "C",
@@ -43,22 +634,52 @@
         }
       ],
       "fieldConfig": {
-        "defaults": { "unit": "short", "custom": { "fillOpacity": 15, "lineWidth": 2 } },
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2
+          }
+        },
         "overrides": [
           {
-            "matcher": { "id": "byName", "options": "failed" },
-            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
           }
         ]
       },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
     },
     {
       "type": "timeseries",
       "title": "Forfeit job age",
       "description": "How long the next due forfeit has been overdue. `delayed` above being large is normal — those are cycle deadlines that have not arrived yet — so this is the panel that distinguishes \"deadlines scheduled\" from \"deadlines missed\". The alert threshold is two minutes, tighter than the platform-wide five, because an unresolved cycle holds up a date.",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 1 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
       "targets": [
         {
           "refId": "A",
@@ -69,34 +690,34 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "custom": { "fillOpacity": 10, "lineWidth": 2, "thresholdsStyle": { "mode": "dashed" } },
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
-              { "color": "red", "value": 120 }
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 120
+              }
             ]
           }
         },
         "overrides": []
       },
-      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
-    },
-    {
-      "type": "row",
-      "title": "Filled by P58 and P59",
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "type": "text",
-      "title": "Active rooms, reconnects, cycle latency, outage fallbacks",
-      "description": "A deliberate placeholder.",
-      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 10 },
       "options": {
-        "mode": "markdown",
-        "content": "### Not yet instrumented, and deliberately empty\n\n`apps/game/src/main.ts` is a placeholder that starts, says what it is, and idles. Its own header explains why it does not guess: *\"Colyseus, its transport and the room JWT verification are P59's to choose; guessing at them here would put a design in the repository that no document sanctions.\"* The same reasoning applies to its metrics.\n\n| PDD §17 signal | Arrives with |\n|---|---|\n| Active rooms | **P59 · TASK-059** — `RpsRoom`, `maxClients = 2`, keyed by `gameId` |\n| Reconnects | **P59** — `allowReconnection(client, 300s)` |\n| Forfeits | **P58 · TASK-058** — the state machine; the *queue* is live above |\n| Cycle resolution latency | **P58** — `rps_cycles` deadlines |\n| Outage fallbacks | **P58** — the `FIFTY_FIFTY` path past `rps.outage_grace_minutes` |\n\n#### What P40 left ready, so P59 does not have to design this again\n\n**The trace attributes.** `apps/api/src/telemetry/span-attributes.ts` exports `setTraceGameId`, and `jeiger.game_id` is already searchable in Tempo — `{ .jeiger.game_id = \"…\" }` works today, it just returns nothing because nothing calls it. P58/P59 calling it is the whole of PDD §17's \"end-to-end debugging of invitation → game → settlement\" for the middle term.\n\n**The metric registry.** A new instrument goes in `apps/api/src/telemetry/metrics.constants.ts` (or the equivalent for `apps/game`), and `test/infra/observability.test.ts` then fails if a panel here names a metric the code does not emit. That is what stops this dashboard from quietly drawing nothing after P59 renames something.\n\n**The collector endpoint.** `apps/game`'s Helm deployable already carries `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME`, so a Colyseus process that adds `--import ./dist/telemetry/otel.js` is traced and measured with no infrastructure change at all."
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
       }
     }
   ]

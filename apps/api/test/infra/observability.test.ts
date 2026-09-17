@@ -33,6 +33,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { GAME_SERVER_METRICS } from '@jeiger/contracts';
 
 import {
   allPrometheusNames,
@@ -216,8 +217,23 @@ const EXTERNAL_METRICS = [
   'loki_write_sent_entries_total',
 ] as const;
 
+/**
+ * What `apps/game` emits (P59), derived through the same translation.
+ *
+ * The declarations live in `@jeiger/contracts` because this test cannot import
+ * another app's source; the Game dashboard (P60) plots both halves of PDD §17's
+ * Game row, the room's and the API's.
+ */
+const gameServerPrometheusNames: readonly string[] = Object.values(GAME_SERVER_METRICS).flatMap(
+  (metric) =>
+    metric.kind === 'histogram'
+      ? (['bucket', 'sum', 'count'] as const).map((suffix) => prometheusName(metric, suffix))
+      : [prometheusName(metric)],
+);
+
 const knownMetrics = new Set<string>([
   ...allPrometheusNames(),
+  ...gameServerPrometheusNames,
   ...recordedNames,
   ...EXTERNAL_METRICS,
 ]);
@@ -419,7 +435,7 @@ describe('dashboards — every metric a panel names is one something emits', () 
       for (const metric of metricsIn(rule.expr ?? '')) referenced.add(metric);
     }
 
-    const orphans = allPrometheusNames().filter(
+    const orphans = [...allPrometheusNames(), ...gameServerPrometheusNames].filter(
       (name) =>
         !referenced.has(name) &&
         // A histogram is plotted through its `_bucket`; `_sum` and `_count`

@@ -477,7 +477,7 @@ log '7. do the panels return data? (PDD §17, "dashboards render with live data"
 # nothing about whether the dashboards do, which is the whole question.
 #
 # A panel with no series is NOT a failure on its own: half of them are supposed to
-# be empty on a cluster with no traffic (`game`, and `event-funnel` until an event is sent), and the placeholder
+# be empty on a cluster with no traffic (`game` until a match is played, and `event-funnel` until an event is sent), and the placeholder
 # rows say so. What is reported is the count, so a human reading this output can see
 # which parts of PDD §17's table are live — and `--burst` below makes the API ones
 # non-empty on purpose.
@@ -490,6 +490,8 @@ readonly PANEL_PROBES=(
   'jeiger_notification_deliveries_total|Notifications: delivery by provider'
   'jeiger_commerce_webhooks_total|Commerce: webhook outcomes'
   'jeiger_event_funnel_total|Event funnel: steps (P47)'
+  'jeiger_game_reminders_total|Game: countdown reminders (P60, apps/api)'
+  'jeiger_game_rooms_active|Game: active rooms (P59, apps/game)'
   'node_filesystem_avail_bytes|Data stores: free space per filesystem'
   'kube_pod_container_status_restarts_total|Cluster: kube-state-metrics'
 )
