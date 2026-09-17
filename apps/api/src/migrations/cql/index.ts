@@ -23,6 +23,7 @@ import { conversationTimelineMigration } from './conversation-timeline.js';
 import { messagesMigration } from './messages.js';
 import { notificationLogMigration } from './notification-log.js';
 import { productActionLogMigration } from './product-action-log.js';
+import { rpsGameLogMigration } from './rps-game-log.js';
 import { userAuditTrailMigration } from './user-audit-trail.js';
 
 /** The sources, per keyspace, in the order they were written. */
@@ -53,6 +54,17 @@ export const CQL_MIGRATION_SOURCES: Readonly<
    * argument, and nowhere does it apply more directly than here.
    */
   social: [messagesMigration, conversationTimelineMigration],
+  /*
+   * The fourth and last of ADR-002's keyspaces, filled by P58.
+   *
+   * `jeiger_game` has existed unused since P05 for exactly one table, and PDD
+   * §9.2 names it: the commit/reveal log. Its own keyspace for the reason the
+   * other three have theirs — the credentials that append a game log should not
+   * be the credentials that can read a private message — and with an extra
+   * edge here, because `RPS-6` calls this log *immutable* and the smaller the
+   * set of roles that can reach it, the more that word is worth.
+   */
+  game: [rpsGameLogMigration],
 };
 
 /** The same thing, split into statements — what `CqlMigrationRunner.run` takes. */

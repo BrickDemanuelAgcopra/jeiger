@@ -43,9 +43,19 @@ describe('CQL_MIGRATION_SOURCES', () => {
     // credentials that read a notification log. P21 ships the table because
     // `SRCH-5` needs somewhere to put search analytics; P89 builds the
     // ingestion API and the rollups over it.
-    expect(keyspacesWithCqlMigrations()).toEqual(['core', 'analytics', 'social']);
+    expect(keyspacesWithCqlMigrations()).toEqual(['core', 'analytics', 'social', 'game']);
     expect(cqlMigrationsFor('analytics').map((migration) => migration.id)).toEqual([
       '0001-analytics-events',
+    ]);
+  });
+
+  it('registers the immutable game log against game, the last of ADR-002 four', () => {
+    // P58. `RPS-6` calls this log immutable and Cassandra has no triggers to
+    // make that a database guarantee, so the role-scoped keyspace is part of
+    // how the word is earned: the fewer credentials that can reach the table,
+    // the more "nothing modifies it" is worth.
+    expect(cqlMigrationsFor('game').map((migration) => migration.id)).toEqual([
+      '0001-rps-game-log',
     ]);
   });
 

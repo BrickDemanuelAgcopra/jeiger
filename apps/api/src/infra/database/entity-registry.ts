@@ -50,6 +50,7 @@ import {
   EventStateTransitionRow,
   ProposalRoundRow,
 } from '../../modules/costshare/entities/cost-share.entity.js';
+import { RpsCycleRow, RpsGameRow } from '../../modules/game/entities/rps-game.entity.js';
 import { RsvpRow, RsvpSettingsRow } from '../../modules/rsvp/entities/rsvp.entity.js';
 import {
   VenueBookingRow,
@@ -257,6 +258,9 @@ export const ENTITIES = [
   // P48 · `RSVP-1`.
   RsvpSettingsRow,
   RsvpRow,
+  // P58 · `RPS-3`, `RPS-5`, `RPS-6`.
+  RpsGameRow,
+  RpsCycleRow,
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,
