@@ -27,15 +27,14 @@ export class LeaderboardProfilesService implements LeaderboardProfilesPort {
     const distinct = [...new Set(userIds)];
     if (distinct.length === 0) return new Set();
 
+    // Only a decision hides. An account with no profile row yet (nothing has
+    // been edited) has made none: it is listed under the name fallback, which
+    // names nobody, and told "not on this board yet" rather than "you chose".
     const hidden = new Set<string>();
     const rows = await this.dataSource.getRepository(Profile).find({
       where: { userId: In(distinct) },
       select: { userId: true, privacy: true },
     });
-    const seen = new Set(rows.map((row) => row.userId));
-    for (const id of distinct) {
-      if (!seen.has(id)) hidden.add(id);
-    }
     for (const row of rows) {
       if (this.privacy.settingsOf(row.privacy).hideFromLeaderboard) hidden.add(row.userId);
     }

@@ -7,9 +7,10 @@
  *
  * - **`hiddenAmong`** — who must not be listed. The opt-out
  *   (`privacy.hideFromLeaderboard`) unioned with every
- *   `LeaderboardVisibilityRegistry` contributor (P71's Incognito). An account
- *   with no profile row is hidden too: a board names people, and an id with
- *   nothing behind it is not a person the platform can name.
+ *   `LeaderboardVisibilityRegistry` contributor (P71's Incognito). Only a
+ *   decision hides: an account with no profile row yet has made none, is
+ *   listed under the display-name fallback (which names nobody), and is told
+ *   "not on this board yet" rather than "you chose not to appear".
  * - **`regionsOf`** — the ISO country of each account's home location, for
  *   the regional boards (PRD §12 q362). An account with no home location, or
  *   one whose location has no country above it, is absent from the map and

@@ -41,9 +41,10 @@ the admin console and both clients draw what arrives. q359 and q361 record the r
 ### 3. Who may be listed is profile's answer, through one port and one registry
 
 `privacy.hideFromLeaderboard` is a fifth `ProfilePrivacySchema` key (the privacy service's "a contracts
-change and nothing else"). `LEADERBOARD_PROFILES` answers `hiddenAmong` — the opt-out, an account with no
-profile row, and every contributor of `LeaderboardVisibilityRegistry`, where P71 registers Incognito
-(q363) — and `regionsOf`, the ISO country above `home_location_id` through geo (q362). A contributor that
+change and nothing else"). `LEADERBOARD_PROFILES` answers `hiddenAmong` — the opt-out and every contributor of
+`LeaderboardVisibilityRegistry`, where P71 registers Incognito (q363); only a decision hides, so an account
+with no profile row yet is listed under the name fallback and told "not on this board yet" (the web smoke
+found the sentence saying "you chose" to somebody who had chosen nothing) — and `regionsOf`, the ISO country above `home_location_id` through geo (q362). A contributor that
 throws hides everyone it was asked about; the port absent from a process hides everyone; the port failing
 hides everyone. The failure direction that shows less is the only acceptable one for a privacy decision,
 and the cost — one board built short — is repaired by the next run. The viewer is told (`viewer.hidden`),

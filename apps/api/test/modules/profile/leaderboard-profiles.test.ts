@@ -2,9 +2,9 @@
  * `LEADERBOARD_PROFILES` and `LeaderboardVisibilityRegistry` (`RPS-7`; P64).
  *
  * The port answers two things about people, and both must fail toward showing
- * less: an account with no profile row is hidden, a contributor that throws
- * hides everyone it was asked about, and a home location with no country
- * above it puts the player on the global board only.
+ * less: a contributor that throws hides everyone it was asked about, and a
+ * home location with no country above it puts the player on the global board
+ * only. Only a decision hides — an account with no profile row has made none.
  */
 
 import { DEFAULT_PROFILE_PRIVACY } from '@jeiger/contracts';
@@ -83,9 +83,9 @@ function build() {
 }
 
 describe('hiddenAmong', () => {
-  it('hides the opt-out and an account with no profile, and lets the rest through', async () => {
+  it('hides the opt-out only — an account with no profile row has decided nothing', async () => {
     const { service } = build();
-    expect(await service.hiddenAmong([A, B, C, GHOST])).toEqual(new Set([B, GHOST]));
+    expect(await service.hiddenAmong([A, B, C, GHOST])).toEqual(new Set([B]));
     expect(await service.hiddenAmong([])).toEqual(new Set());
   });
 

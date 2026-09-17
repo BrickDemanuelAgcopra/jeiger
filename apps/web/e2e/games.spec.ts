@@ -38,7 +38,8 @@ test.describe('games', () => {
 
     await page.goto('/games');
     await expect(page.getByRole('heading', { level: 1, name: /your games/iu })).toBeVisible();
-    await expect(page.getByRole('term', { name: /played/iu })).toBeVisible();
+    // A `<dt>` takes no name from its contents (HTML-AAM), so the label is matched as text.
+    await expect(page.getByText('Played', { exact: true })).toBeVisible();
     await expect(page.getByText(/have not finished a challenge yet/iu)).toBeVisible();
     await expect(page.getByText(/no rps badge yet/iu)).toBeVisible();
 
