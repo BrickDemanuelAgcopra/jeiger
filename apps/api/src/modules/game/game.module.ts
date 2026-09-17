@@ -50,6 +50,18 @@ import { OutageSweepScheduler } from './outage/outage-sweep.scheduler.js';
 import { RpsReminders } from './reminders/rps-reminders.service.js';
 import { RpsGameLogService } from './rps-game-log.service.js';
 import { RpsGameStore } from './rps-game.store.js';
+import { AdminGamesController } from './admin/admin-games.controller.js';
+import { RpsCheatScanService } from './cheat/rps-cheat-scan.service.js';
+import { GameDataRightsContributor } from './contributors/game-data-rights.js';
+import {
+  RpsCheatReportRow,
+  RpsLeaderboardEntryRow,
+  RpsLeaderboardRow,
+  RpsPlayerStatsRow,
+} from './entities/rps-standings.entity.js';
+import { RpsResultListener } from './standings/rps-result.listener.js';
+import { RpsStandingsService } from './standings/rps-standings.service.js';
+import { RpsStandingsStore } from './standings/rps-standings.store.js';
 
 export interface GameModuleOptions {
   /** Whether this process drains `game-forfeit`. `true` only in `api-worker`. */
@@ -62,10 +74,17 @@ export class GameModule {
     return {
       module: GameModule,
       imports: [
-        TypeOrmModule.forFeature([RpsGameRow, RpsCycleRow]),
+        TypeOrmModule.forFeature([
+          RpsGameRow,
+          RpsCycleRow,
+          RpsPlayerStatsRow,
+          RpsLeaderboardRow,
+          RpsLeaderboardEntryRow,
+          RpsCheatReportRow,
+        ]),
         ...(options.processors ? [BullModule.registerQueue({ name: GAME_FORFEIT_QUEUE })] : []),
       ],
-      controllers: [GamesController, GameInternalController],
+      controllers: [GamesController, GameInternalController, AdminGamesController],
       providers: [
         RpsGameStore,
         RpsGameLogService,
@@ -76,9 +95,21 @@ export class GameModule {
         GameService,
         // P61: an accepted challenge becomes a game (`event.participant.responded`).
         RpsChallengeListener,
+        /*
+         * P64 · `RPS-7`. The read models and the scan's service; the worker
+         * that runs them nightly is `GameJobsModule`, imported by `api-worker`
+         * alone. `RpsResultListener` is in every process (the bus shares one
+         * consumer group), and `GameDataRightsContributor` reaches the erasure
+         * sweep because `api-worker` imports this module.
+         */
+        RpsStandingsStore,
+        RpsStandingsService,
+        RpsCheatScanService,
+        RpsResultListener,
+        GameDataRightsContributor,
         ...(options.processors ? [GameForfeitProcessor, OutageSweepScheduler] : []),
       ],
-      exports: [GameService],
+      exports: [GameService, RpsStandingsService, RpsCheatScanService],
     };
   }
 }

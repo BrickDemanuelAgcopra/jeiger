@@ -77,6 +77,7 @@ import { TrustModule } from './modules/trust/trust.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { GameModule } from './modules/game/game.module.js';
+import { GameJobsModule } from './modules/game/game-jobs.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
@@ -252,9 +253,15 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * what stops an unreachable game server holding an event unconfirmed.
      *
      * `rps_games` also names two people, so `RPS-7`'s history and an erasure
-     * both start here; P64 adds the data-rights contributor over these rows.
+     * both start here; P64's `GameDataRightsContributor` is in the module.
      */
     GameModule.forRoot({ processors: true }),
+    /*
+     * P64 · `RPS-7`. The `game-standings` worker and its `rps.stats_cron`
+     * schedule — statistics, leaderboards, badges and the cheat scan — which
+     * must run in exactly this process (the `GroupJobsModule` arrangement).
+     */
+    GameJobsModule,
     /*
      * P49 · `EVT-8`, `EVT-9`. The `event-series` and `calendar-sync` workers and
      * their nightly schedules, which must run in exactly this process. Their

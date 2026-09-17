@@ -40,6 +40,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -50,7 +51,13 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { matchWinner, type RpsScore } from '@jeiger/contracts';
+import {
+  matchWinner,
+  type RpsHistoryPage,
+  type RpsLeaderboard,
+  type RpsPlayerStats,
+  type RpsScore,
+} from '@jeiger/contracts';
 
 import { EnvService } from '../../env/env.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
@@ -66,7 +73,15 @@ import {
   RevealPickDto,
   RoomTokenResponse,
 } from './dto/game.dto.js';
+import {
+  HistoryQueryDto,
+  LeaderboardQueryDto,
+  RpsHistoryPageResponse,
+  RpsLeaderboardResponse,
+  RpsPlayerStatsResponse,
+} from './dto/standings.dto.js';
 import { GameService } from './game.service.js';
+import { RpsStandingsService } from './standings/rps-standings.service.js';
 import { translateGameError } from './game-errors.js';
 import { RpsGameStore } from './rps-game.store.js';
 
@@ -78,8 +93,54 @@ export class GamesController {
     private readonly games: GameService,
     private readonly env: EnvService,
     private readonly config: ConfigStore,
+    private readonly standings: RpsStandingsService,
     @Inject(ROOM_TOKENS) private readonly roomTokens: RoomTokenPort,
   ) {}
+
+  /*
+   * `RPS-7` (P64). Three literal routes, declared **before** `:gameId` — the
+   * P54 rule, asserted by `test/modules/game/games.controller.test.ts`: with
+   * `:gameId` first, `GET /games/history` would be a lookup of a game called
+   * "history" and answer 404 forever.
+   */
+
+  @Get('history')
+  @ApiOperation({ summary: 'This player’s finished games, newest first.' })
+  @ApiOkResponse({ type: RpsHistoryPageResponse })
+  history(
+    @CurrentUser() principal: Principal,
+    @Query() query: HistoryQueryDto,
+  ): Promise<RpsHistoryPage> {
+    return this.standings.historyFor(principal.id, {
+      cursor: query.cursor,
+      limit: query.limit ?? 20,
+    });
+  }
+
+  @Get('me/stats')
+  @ApiOperation({ summary: 'This player’s wins, losses, forfeits and streaks.' })
+  @ApiOkResponse({ type: RpsPlayerStatsResponse })
+  stats(@CurrentUser() principal: Principal): Promise<RpsPlayerStats> {
+    return this.standings.statsFor(principal.id);
+  }
+
+  @Get('leaderboard')
+  @ApiOperation({
+    summary: 'A board as last built, with this player’s own rank.',
+    description:
+      'Weekly (ISO week, UTC) or all-time; the global board, or one country’s with `region`. ' +
+      'A player who opted out (`privacy.hideFromLeaderboard`) is on no board and is told so.',
+  })
+  @ApiOkResponse({ type: RpsLeaderboardResponse })
+  leaderboard(
+    @CurrentUser() principal: Principal,
+    @Query() query: LeaderboardQueryDto,
+  ): Promise<RpsLeaderboard> {
+    return this.standings.leaderboard(
+      { period: query.period ?? 'weekly', region: query.region ?? null },
+      principal.id,
+    );
+  }
 
   @Get(':gameId')
   @ApiOperation({ summary: 'The game, from this player’s side.' })

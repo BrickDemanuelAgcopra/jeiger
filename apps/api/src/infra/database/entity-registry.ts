@@ -51,6 +51,12 @@ import {
   ProposalRoundRow,
 } from '../../modules/costshare/entities/cost-share.entity.js';
 import { RpsCycleRow, RpsGameRow } from '../../modules/game/entities/rps-game.entity.js';
+import {
+  RpsCheatReportRow,
+  RpsLeaderboardEntryRow,
+  RpsLeaderboardRow,
+  RpsPlayerStatsRow,
+} from '../../modules/game/entities/rps-standings.entity.js';
 import { RsvpRow, RsvpSettingsRow } from '../../modules/rsvp/entities/rsvp.entity.js';
 import {
   VenueBookingRow,
@@ -261,6 +267,11 @@ export const ENTITIES = [
   // P58 · `RPS-3`, `RPS-5`, `RPS-6`.
   RpsGameRow,
   RpsCycleRow,
+  // P64 · `RPS-7`: the derived standings, boards and the cheat feed.
+  RpsPlayerStatsRow,
+  RpsLeaderboardRow,
+  RpsLeaderboardEntryRow,
+  RpsCheatReportRow,
   GroupRow,
   GroupQuestionRow,
   GroupMemberRow,

@@ -84,6 +84,9 @@ import { ProfileAttributesService } from './directory/profile-attributes.service
 import { ProfileNamesService } from './directory/profile-names.service.js';
 import { PeopleDiscoveryService } from './discovery/people-discovery.service.js';
 import { ViewerRelationRegistry } from './privacy/viewer-relation.registry.js';
+import { LEADERBOARD_PROFILES } from './privacy/leaderboard-profiles.port.js';
+import { LeaderboardProfilesService } from './privacy/leaderboard-profiles.service.js';
+import { LeaderboardVisibilityRegistry } from './privacy/leaderboard-visibility.registry.js';
 import { ProfileDataRightsContributor } from './profile-data-rights.contributor.js';
 import { ProfileEvents } from './profile.events.js';
 import { ProfileService } from './profile.service.js';
@@ -158,6 +161,16 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     // P48. Public age, gender and interests for RSVP insights.
     ProfileAttributesService,
     { provide: PROFILE_ATTRIBUTES, useExisting: ProfileAttributesService },
+    /*
+     * P64 · `RPS-7`. Who may be listed on a leaderboard and which country's
+     * board they belong to — the opt-out is this module's column, Incognito is
+     * P71's contributor into the registry, and the country is `home_location_id`
+     * resolved through geo. `leaderboard-profiles.port.ts` says why a game
+     * module must never read any of the three itself.
+     */
+    LeaderboardVisibilityRegistry,
+    LeaderboardProfilesService,
+    { provide: LEADERBOARD_PROFILES, useExisting: LeaderboardProfilesService },
     // The three registrations this module makes into other modules' registries.
     // Each is a provider that does its work in `onModuleInit` and is injected by
     // nothing, which is the point of the pattern.
@@ -179,6 +192,8 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     PROFILE_NAMES,
     EARNED_BADGES,
     PROFILE_ATTRIBUTES,
+    LEADERBOARD_PROFILES,
+    LeaderboardVisibilityRegistry,
   ],
 })
 export class ProfileModule {}

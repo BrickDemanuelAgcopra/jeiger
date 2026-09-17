@@ -43,6 +43,11 @@ export const QUEUE_NAMES = [
   'reminder',
   /** RPS cycle deadlines resolved with no client connected (PDD §9.2). */
   'game-forfeit',
+  /**
+   * `RPS-7`'s nightly aggregation (P64): player statistics, the leaderboards,
+   * the RPS badges and the cheat scan. Drained by `api-worker` alone.
+   */
+  'game-standings',
   /** CDC into OpenSearch (PDD §11). */
   'indexer',
   /** Media transcode and the moderation pipeline (MED-1). */

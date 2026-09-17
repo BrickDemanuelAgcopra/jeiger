@@ -58,6 +58,11 @@ export class ProfilePrivacyDto {
   @IsOptional()
   @IsBoolean()
   hideStats?: boolean;
+
+  @ApiPropertyOptional({ description: 'Never list this account on an RPS leaderboard (RPS-7).' })
+  @IsOptional()
+  @IsBoolean()
+  hideFromLeaderboard?: boolean;
 }
 
 export class ProfileUpdateDto {

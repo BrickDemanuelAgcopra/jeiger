@@ -63,3 +63,14 @@ export function reminderKey(job: CycleReminderJob): string {
 
 /** The periodic sweep that catches a game whose deadline is still far away. */
 export const OUTAGE_SWEEP_JOB = 'rps-outage-sweep';
+
+/*
+ * `RPS-7`'s aggregation (P64). The queue is drained by `GameJobsModule` in
+ * `api-worker` alone; the names live here so `api-core`'s admin route can
+ * enqueue a rebuild without importing the worker module.
+ */
+export const GAME_STANDINGS_QUEUE = 'game-standings' as const;
+/** `rps.stats_cron`: statistics, boards, badges and the cheat scan, in that order. */
+export const STANDINGS_NIGHTLY_JOB = 'nightly';
+/** The admin's on-demand rebuild of every board (`permission.games.manage`). */
+export const STANDINGS_LEADERBOARDS_JOB = 'leaderboards';

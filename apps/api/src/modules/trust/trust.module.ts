@@ -87,6 +87,8 @@ import { ModerationQueueRegistry } from './queues/moderation-queue.registry.js';
 import { ReportReasonService } from './reasons/report-reason.service.js';
 import { ReportService } from './reports/report.service.js';
 import { TrustReportsProvider } from './reports/trust-reports.provider.js';
+import { TRUST_DETECTIONS } from './detections/trust-detections.port.js';
+import { TrustDetectionsProvider } from './detections/trust-detections.provider.js';
 import { TRUST_REPORTS } from './reports/trust-reports.port.js';
 import { ReportStore } from './reports/report.store.js';
 import { ReportsController } from './reports/reports.controller.js';
@@ -143,11 +145,15 @@ import { TrustEvents } from './trust.events.js';
     // P50. Event comments and group discussions file here and keep their own queue.
     TrustReportsProvider,
     { provide: TRUST_REPORTS, useExisting: TrustReportsProvider },
+    // P64. A case opened by a rule: `RPS-7`'s cheat scan files here with no reporter.
+    TrustDetectionsProvider,
+    { provide: TRUST_DETECTIONS, useExisting: TrustDetectionsProvider },
   ],
   exports: [
     // The four seams P25 shipped, and P50's fifth.
     RESTRICTIONS,
     TRUST_REPORTS,
+    TRUST_DETECTIONS,
     POLICY_SCAN,
     ModerationQueueRegistry,
     SupportConsoleRegistry,
