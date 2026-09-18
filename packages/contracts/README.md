@@ -29,9 +29,12 @@ A change here is a change to the wire contract.
 3. **`CONFIG_KEYS` invents nothing.** Every key and default cites PDD §21 or feature map §38 in its
    `source`. A key the documents give no value for carries `default: undefined` and appears in
    `CONFIG_KEYS_WITHOUT_DEFAULT`, so the config module must have an administrator supply one rather
-   than a guess shipping as behaviour. Currently: `match.extend_limit`, `dating.daily_like_quota`
+   than a guess shipping as behaviour. Currently: `match.extend_limit` (P67 refuses extends while it is
+   unset), `match.expiring_notice_hours` (P67 sends no notice while it is unset), `dating.daily_like_quota`
    (PRD §12 question 7; P66 refuses likes while it is unset rather than read a number). `dating.weights` left the list at P65: PDD §10 states the ordering its
-   default encodes, the `feed.masonry_weights` argument (ADR-073).
+   default encodes, the `feed.masonry_weights` argument (ADR-073). `match.first_move_rules` ships with
+   no rule (either party may move first) because the gender and orientation option lists it is written
+   against ship empty (q370, q381).
 
 ## Scripts
 

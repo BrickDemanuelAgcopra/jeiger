@@ -751,3 +751,451 @@ export const AdminDatingFeedRulesSchema = z
   })
   .strict();
 export type AdminDatingFeedRules = z.infer<typeof AdminDatingFeedRulesSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Matches — P67 · `DATE-4` (PDD §10 "Match timers"; feature map §15 row 5)
+ *
+ * Everything three processes must agree about lives here as pure functions:
+ * who moves first (`firstMoveDecision`), whether an Opening Move lifts that
+ * (`firstMoveBypass`), whether a message may go into the chat right now
+ * (`matchChatDecision`), whether an extend or a rematch is possible
+ * (`extendDecision`, `rematchDecision`) and the timer arithmetic. The API
+ * locks, re-reads, asks, writes; the clients draw the answer they are sent.
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * A match is `active` (the timer runs, or the first move was made), `expired`
+ * (nobody moved in time — rematch reopens it) or `unmatched` (terminal).
+ */
+export const MATCH_STATUSES = ['active', 'expired', 'unmatched'] as const;
+export const MatchStatusSchema = z.enum(MATCH_STATUSES);
+export type MatchStatus = z.infer<typeof MatchStatusSchema>;
+
+/**
+ * The profile answers the first-move rule reads, whatever their visibility —
+ * rule *inputs*, never displayed, the `PEOPLE_FILTER_INPUT_FIELD_KEYS`
+ * argument. `orientation` is a sensitive field; it leaves the profile module
+ * only as the input to a boolean decision.
+ */
+export const MATCH_RULE_INPUT_FIELD_KEYS = ['gender', 'orientation', 'opening_moves'] as const;
+
+/** The two sides of a pair in one order, so `UNIQUE (user_a, user_b)` holds. */
+export function matchPairOf(
+  a: string,
+  b: string,
+): { readonly userA: string; readonly userB: string } {
+  if (a === b) throw new Error('a match needs two different people');
+  return a < b ? { userA: a, userB: b } : { userA: b, userB: a };
+}
+
+/*
+ * ------------------------------------------------------- first-move rules
+ */
+
+const OptionKeySchema = z.string().trim().min(1).max(200);
+
+/**
+ * Who a side of a rule is: a party matches when its gender is one of
+ * `genders` (when given) *and* one of its orientations is in `orientations`
+ * (when given). A selector must name at least one list — one that named
+ * neither would match everyone and turn every match into a one-way rule.
+ */
+export const MatchPartySelectorSchema = z
+  .object({
+    genders: z.array(OptionKeySchema).min(1).max(50).optional(),
+    orientations: z.array(OptionKeySchema).min(1).max(50).optional(),
+  })
+  .strict()
+  .refine((selector) => selector.genders !== undefined || selector.orientations !== undefined, {
+    message: 'a party selector names genders, orientations or both',
+  });
+export type MatchPartySelector = z.infer<typeof MatchPartySelectorSchema>;
+
+/** "When `mover` matches one person and `other` the other, `mover` moves first." */
+export const MatchFirstMoveRuleSchema = z
+  .object({ mover: MatchPartySelectorSchema, other: MatchPartySelectorSchema })
+  .strict();
+export type MatchFirstMoveRule = z.infer<typeof MatchFirstMoveRuleSchema>;
+
+/**
+ * `match.first_move_rules`. Ships **empty** — either party may move first —
+ * because the `gender` and `orientation` option lists ship empty for an
+ * administrator to write (PRD §12 q41, q370), and a rule written here against
+ * keys nobody has chosen yet would match nobody. Feature map §15 names the
+ * dimensions ("gender/orientation/nonbinary") and no rule; nonbinary is the
+ * case no rule lists, which is why an unlisted gender falls through to
+ * "either" rather than to a refusal.
+ */
+export const MatchFirstMoveRulesSchema = z
+  .object({ rules: z.array(MatchFirstMoveRuleSchema).max(50) })
+  .strict();
+export type MatchFirstMoveRules = z.infer<typeof MatchFirstMoveRulesSchema>;
+
+export const DEFAULT_MATCH_FIRST_MOVE_RULES: MatchFirstMoveRules = Object.freeze({ rules: [] });
+
+/** What the rule reads about one person. */
+export interface MatchPartyFacts {
+  readonly gender: string | undefined;
+  readonly orientations: readonly string[];
+}
+
+export function partyMatchesSelector(
+  party: MatchPartyFacts,
+  selector: MatchPartySelector,
+): boolean {
+  if (
+    selector.genders !== undefined &&
+    (party.gender === undefined || !selector.genders.includes(party.gender))
+  ) {
+    return false;
+  }
+  if (selector.orientations !== undefined) {
+    const wanted: readonly string[] = selector.orientations;
+    if (!party.orientations.some((key) => wanted.includes(key))) return false;
+  }
+  return true;
+}
+
+/**
+ * Who moves first: `'a'`, `'b'`, or `null` for either.
+ *
+ * A rule fires in both directions; when the rules make *both* people the
+ * mover (a symmetric pair, or two rules that disagree) the answer is `null`,
+ * because a rule that names both sides has named nobody. No rule, or a person
+ * of an unlisted gender (nonbinary under a binary rule), is `null` too.
+ */
+export function firstMoveDecision(
+  a: MatchPartyFacts,
+  b: MatchPartyFacts,
+  rules: MatchFirstMoveRules,
+): 'a' | 'b' | null {
+  let aMoves = false;
+  let bMoves = false;
+  for (const rule of rules.rules) {
+    if (partyMatchesSelector(a, rule.mover) && partyMatchesSelector(b, rule.other)) aMoves = true;
+    if (partyMatchesSelector(b, rule.mover) && partyMatchesSelector(a, rule.other)) bMoves = true;
+  }
+  if (aMoves === bMoves) return null;
+  return aMoves ? 'a' : 'b';
+}
+
+/**
+ * The Opening-Move bypass (feature map §15): when the person who must move
+ * first has set an Opening Move on their profile, the other person may answer
+ * it — so either may write. The timer is untouched. `openingMovesOn` is the
+ * `opening_moves` flag resolved for the mover, because a region where the
+ * feature is off has no Opening Moves to answer.
+ */
+export function firstMoveBypass(input: {
+  readonly mover: 'a' | 'b' | null;
+  readonly moverHasOpeningMove: boolean;
+  readonly openingMovesOn: boolean;
+}): boolean {
+  return input.mover !== null && input.openingMovesOn && input.moverHasOpeningMove;
+}
+
+/*
+ * ------------------------------------------------- the row as rules read it
+ */
+
+/** The match row, as every decision table below reads it. Instants are ISO strings. */
+export interface MatchRelation {
+  readonly status: MatchStatus;
+  readonly userA: string;
+  readonly userB: string;
+  /** Who must write first, or `null` for either. Fixed at creation. */
+  readonly firstMover: string | null;
+  readonly firstMoveBypass: boolean;
+  readonly firstMessageAt: string | null;
+  readonly expiresAt: string;
+  /** Set while a party's Date Mode is off and `dating.mode_off_effects.pauseMatchTimers` holds. */
+  readonly pausedAt: string | null;
+  readonly extendCount: number;
+}
+
+/** Is the first-move window open — nobody has written, the clock runs, and it has not run out? */
+export function matchTimerRunning(match: MatchRelation, now: Date): boolean {
+  return (
+    match.status === 'active' &&
+    match.firstMessageAt === null &&
+    match.pausedAt === null &&
+    now.getTime() < Date.parse(match.expiresAt)
+  );
+}
+
+/** A deadline the job has not yet acted on: the column decides, the job is a mirror (P58). */
+export function matchTimerLapsed(match: MatchRelation, now: Date): boolean {
+  return (
+    match.status === 'active' &&
+    match.firstMessageAt === null &&
+    match.pausedAt === null &&
+    now.getTime() >= Date.parse(match.expiresAt)
+  );
+}
+
+/*
+ * ------------------------------------------------------------ the chat gate
+ */
+
+export const MATCH_CHAT_LOCK_REASONS = ['first_move', 'expired', 'unmatched', 'mode_off'] as const;
+export const MatchChatLockReasonSchema = z.enum(MATCH_CHAT_LOCK_REASONS);
+export type MatchChatLockReason = z.infer<typeof MatchChatLockReasonSchema>;
+
+export type MatchChatDecision =
+  { readonly allowed: true } | { readonly allowed: false; readonly reason: MatchChatLockReason };
+
+/**
+ * May `senderId` write into this match's conversation right now?
+ *
+ * In order: an unmatched or expired match is closed; a deadline that has
+ * passed is `expired` even before the job flips the row; a paused match is
+ * `mode_off` unless `dating.mode_off_effects.chatsWritable`; and while nobody
+ * has written, only the mover may — unless the Opening-Move bypass holds or
+ * there is no mover. Once the first message exists, both may write.
+ */
+export function matchChatDecision(
+  match: MatchRelation,
+  senderId: string,
+  now: Date,
+  effects: { readonly chatsWritable: boolean },
+): MatchChatDecision {
+  if (match.status === 'unmatched') return { allowed: false, reason: 'unmatched' };
+  if (match.status === 'expired' || matchTimerLapsed(match, now)) {
+    return { allowed: false, reason: 'expired' };
+  }
+  if (match.pausedAt !== null && !effects.chatsWritable) {
+    return { allowed: false, reason: 'mode_off' };
+  }
+  if (
+    match.firstMessageAt === null &&
+    match.firstMover !== null &&
+    !match.firstMoveBypass &&
+    senderId !== match.firstMover
+  ) {
+    return { allowed: false, reason: 'first_move' };
+  }
+  return { allowed: true };
+}
+
+/*
+ * ------------------------------------------------------- extend and rematch
+ */
+
+export const MATCH_EXTEND_REFUSALS = [
+  'not_active',
+  'already_moved',
+  'expired',
+  'paused',
+  'limit_reached',
+] as const;
+export const MatchExtendRefusalSchema = z.enum(MATCH_EXTEND_REFUSALS);
+export type MatchExtendRefusal = z.infer<typeof MatchExtendRefusalSchema>;
+export type ExtendDecision = 'extend' | MatchExtendRefusal;
+
+/**
+ * Feature map §15: "extend (+72h, limit)". An extend adds `hours` to a
+ * running first-move window, at most `limit` times per match. A match that
+ * has been written to has nothing to extend; a paused one waits for Date Mode.
+ */
+export function extendDecision(match: MatchRelation, limit: number, now: Date): ExtendDecision {
+  if (match.status !== 'active') return 'not_active';
+  if (match.firstMessageAt !== null) return 'already_moved';
+  if (match.pausedAt !== null) return 'paused';
+  if (now.getTime() >= Date.parse(match.expiresAt)) return 'expired';
+  if (match.extendCount >= limit) return 'limit_reached';
+  return 'extend';
+}
+
+export const MATCH_REMATCH_REFUSALS = ['not_expired', 'unmatched'] as const;
+export const MatchRematchRefusalSchema = z.enum(MATCH_REMATCH_REFUSALS);
+export type MatchRematchRefusal = z.infer<typeof MatchRematchRefusalSchema>;
+export type RematchDecision = 'rematch' | MatchRematchRefusal;
+
+/** Rematch reopens an **expired** match with a fresh window. An unmatched pair is closed for good. */
+export function rematchDecision(match: MatchRelation): RematchDecision {
+  if (match.status === 'unmatched') return 'unmatched';
+  if (match.status !== 'expired') return 'not_expired';
+  return 'rematch';
+}
+
+/*
+ * ---------------------------------------------------------- timer arithmetic
+ */
+
+const MS_PER_HOUR = 60 * 60 * 1_000;
+
+/** `from + hours` — the first-move window, from creation or a rematch. */
+export function matchExpiresAt(from: Date, hours: number): Date {
+  return new Date(from.getTime() + hours * MS_PER_HOUR);
+}
+
+/** An extend adds to the deadline itself (+72h), not to "now". */
+export function extendedExpiresAt(expiresAt: Date, hours: number): Date {
+  return new Date(expiresAt.getTime() + hours * MS_PER_HOUR);
+}
+
+/** Resuming shifts the deadline by exactly the time it stood still. */
+export function resumedExpiresAt(expiresAt: Date, pausedAt: Date, now: Date): Date {
+  return new Date(expiresAt.getTime() + Math.max(0, now.getTime() - pausedAt.getTime()));
+}
+
+/**
+ * When the "expiring match" notice fires: `noticeHours` before the deadline,
+ * or `null` when that instant is already behind `now` (a short window after a
+ * long notice sends nothing rather than something instantly stale).
+ */
+export function matchExpiringNoticeAt(
+  expiresAt: Date,
+  noticeHours: number,
+  now: Date,
+): Date | null {
+  const fireAt = new Date(expiresAt.getTime() - noticeHours * MS_PER_HOUR);
+  return fireAt.getTime() > now.getTime() ? fireAt : null;
+}
+
+/*
+ * --------------------------------------------------------------- wire shapes
+ */
+
+export const MATCH_FIRST_MOVERS = ['you', 'them', 'either'] as const;
+export const MatchFirstMoverSchema = z.enum(MATCH_FIRST_MOVERS);
+export type MatchFirstMover = z.infer<typeof MatchFirstMoverSchema>;
+
+/** One match as the viewer sees it — never the other person's rule inputs. */
+export const DatingMatchSchema = z
+  .object({
+    id: IdSchema,
+    otherUserId: IdSchema,
+    status: MatchStatusSchema,
+    conversationId: IdSchema.nullable(),
+    firstMove: z
+      .object({
+        mover: MatchFirstMoverSchema,
+        /** The Opening-Move bypass: either may write although `mover` names somebody. */
+        bypass: z.boolean(),
+        madeAt: IsoDateTimeSchema.nullable(),
+      })
+      .strict(),
+    expiresAt: IsoDateTimeSchema,
+    pausedAt: IsoDateTimeSchema.nullable(),
+    extend: z
+      .object({
+        count: z.int().min(0),
+        /** `match.extend_limit`, or `null` while no administrator has set it (extends are refused). */
+        limit: z.int().positive().nullable(),
+        hours: z.int().positive(),
+        /** `can('dating.extend')` without spending, and the decision table. */
+        allowed: z.boolean(),
+        reason: z.string().optional(),
+      })
+      .strict(),
+    rematch: z
+      .object({
+        count: z.int().min(0),
+        allowed: z.boolean(),
+        reason: z.string().optional(),
+      })
+      .strict(),
+    chat: z
+      .object({
+        writable: z.boolean(),
+        lock: MatchChatLockReasonSchema.nullable(),
+      })
+      .strict(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type DatingMatch = z.infer<typeof DatingMatchSchema>;
+
+export const DatingMatchPageSchema = z
+  .object({
+    items: z.array(DatingMatchSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+export type DatingMatchPage = z.infer<typeof DatingMatchPageSchema>;
+
+/** Unmatch, optionally filing a report on the other person in the same act (feature map §15 "unmatch"). */
+export const DatingUnmatchRequestSchema = z
+  .object({
+    report: z
+      .object({
+        /** A `report_reasons` catalogue key. */
+        reason: z.string().trim().min(1).max(120),
+        note: z.string().trim().max(2000).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type DatingUnmatchRequest = z.infer<typeof DatingUnmatchRequestSchema>;
+
+export const DatingUnmatchResultSchema = z
+  .object({
+    matchId: IdSchema,
+    unmatchedAt: IsoDateTimeSchema,
+    /** Whether the report was filed; `false` with a `report` means trust could not take it and the unmatch stands. */
+    reported: z.boolean(),
+  })
+  .strict();
+export type DatingUnmatchResult = z.infer<typeof DatingUnmatchResultSchema>;
+
+/**
+ * `GET /admin/dating/match-rules` — feature map §15's "Rules engine,
+ * `match.default_expiry_hours`, `match.extend_hours`, `match.extend_limit`,
+ * entitlements" as one explained view; nothing is edited here.
+ */
+export const AdminDatingMatchRulesSchema = z
+  .object({
+    timers: z
+      .object({
+        defaultExpiryHours: z.int().positive(),
+        extendHours: z.int().positive(),
+        extendLimit: z
+          .object({
+            key: z.literal('match.extend_limit'),
+            configured: z.boolean(),
+            rows: z.array(AdminDatingConfigRowSchema),
+          })
+          .strict(),
+        expiringNoticeHours: z
+          .object({
+            key: z.literal('match.expiring_notice_hours'),
+            configured: z.boolean(),
+            rows: z.array(AdminDatingConfigRowSchema),
+          })
+          .strict(),
+        pausedWhenModeOff: z.boolean(),
+        chatsWritableWhenModeOff: z.boolean(),
+        editor: z.literal('/admin/config'),
+      })
+      .strict(),
+    firstMove: z
+      .object({
+        key: z.literal('match.first_move_rules'),
+        rules: MatchFirstMoveRulesSchema,
+        inputs: z.array(z.enum(MATCH_RULE_INPUT_FIELD_KEYS)),
+        openingMovesFlag: z.literal('opening_moves'),
+        editor: z.literal('/admin/config'),
+        flagEditor: z.literal('/admin/flags'),
+      })
+      .strict(),
+    grants: z
+      .object({
+        extend: z.literal('dating.extend'),
+        rematch: z.literal('dating.rematch'),
+        editor: z.literal('/admin/plans'),
+      })
+      .strict(),
+  })
+  .strict();
+export type AdminDatingMatchRules = z.infer<typeof AdminDatingMatchRulesSchema>;
+
+/**
+ * Where a dating notification lands (P67): the match chat. One template,
+ * so the copy in `apps/api` and the routes in the two clients cannot spell
+ * it differently — the `RPS_PLAY_DEEP_LINK_TEMPLATE` arrangement.
+ */
+export const MATCH_CHAT_DEEP_LINK_TEMPLATE = '/messages/{{conversationId}}';

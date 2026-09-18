@@ -50,8 +50,9 @@ import { IdSchema, IsoDateTimeSchema } from './primitives.js';
  *   talking to whoever runs it, so the participants change as the role does.
  * - `user_business` — §24's business inbox thread. The one kind that carries a
  *   `business_id`, and the only one with a status taxonomy.
- * - `match` — P67's dating chat, which unlocks on a match and is governed by
- *   `DATE-4`'s first-move rules. Catalogued, not creatable.
+ * - `match` — the dating chat (P67), opened by `modules/dating` through the
+ *   `MATCH_CHATS` port when a match is created and governed by `DATE-4`'s
+ *   first-move rules through `GATED_CONVERSATION_KINDS`. Not creatable over HTTP.
  * - `event` — P50's event chat. Catalogued, not creatable.
  */
 export const CONVERSATION_KINDS = [
@@ -80,6 +81,19 @@ export const CREATABLE_CONVERSATION_KINDS = [
   'user_business',
 ] as const;
 export const CreatableConversationKindSchema = z.enum(CREATABLE_CONVERSATION_KINDS);
+
+/**
+ * The kinds whose every send needs the owning module's decision (P67 ·
+ * `DATE-4`): a `match` chat is locked until the first-move rule, the timer,
+ * Date Mode and the match's own status say otherwise. `modules/social` asks
+ * `ConversationRulesRegistry` for these kinds and **refuses when nobody has
+ * registered** — a locked kind with no lock would be the DATE-4 bypass the
+ * "catalogued, not creatable" note above exists to prevent.
+ */
+export const GATED_CONVERSATION_KINDS = ['match'] as const satisfies readonly ConversationKind[];
+
+/** Where a match chat is filed: `subject_type 'match'`, `subject_id` the match id. */
+export const MATCH_CHAT_SUBJECT = 'match';
 export type CreatableConversationKind = z.infer<typeof CreatableConversationKindSchema>;
 
 /** The kind that carries a `business_id`, stated once so the `CHECK` and the service agree. */

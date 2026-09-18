@@ -211,6 +211,9 @@ describe('CONFIG_KEYS', () => {
       // state no period — the `messaging.retention_days` argument (PRD §12 q288).
       'event.chat_retention_days',
       'event.comment_retention_days',
+      // P67. Feature map §32 names the "expiring match" notice and no offset;
+      // an unset key sends no notice rather than one at an invented hour.
+      'match.expiring_notice_hours',
       'match.extend_limit',
       // P24. Feature map §19 and §24 both list "retention" as an administrator
       // control and neither states a period; a default here would start

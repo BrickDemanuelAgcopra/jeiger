@@ -160,6 +160,11 @@ describe('placeholder and transactional flags', () => {
       // P49's saved-event notice fires from `modules/event`.
       'events.saved_event_updated',
       'events.venue_booking_decision',
+      // P67's match, message and expiring-match notices fire from `modules/dating`
+      // and `modules/social` (catalogue order: the dating family precedes `new.*`).
+      'dating.new_match',
+      'dating.message',
+      'dating.match_expiring',
       // P46's invitation, counter-proposal and decision fire from `modules/costshare`.
       'new.event_invitation',
       'new.event_counter_proposal',

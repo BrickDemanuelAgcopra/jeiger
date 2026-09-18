@@ -65,7 +65,12 @@ import {
   GroupSlugRulesSchema,
 } from './group.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
-import { DatingWeightsSchema, DEFAULT_DATING_WEIGHTS } from './dating.js';
+import {
+  DatingWeightsSchema,
+  DEFAULT_DATING_WEIGHTS,
+  DEFAULT_MATCH_FIRST_MOVE_RULES,
+  MatchFirstMoveRulesSchema,
+} from './dating.js';
 import {
   COMMENT_DEPTH_CEILING,
   COMMUNITY_BODY_CEILING,
@@ -677,6 +682,35 @@ const datingKeys = [
     scope: 'global',
     source: 'Feature map §38, §15 — no documented default',
     description: 'Maximum number of extends per match.',
+  }),
+  define({
+    key: 'match.first_move_rules',
+    schema: MatchFirstMoveRulesSchema,
+    /*
+     * P67. Feature map §15 names the dimensions — "first-move rules by
+     * gender/orientation/nonbinary" — and no rule, and the `gender` and
+     * `orientation` option lists ship empty for an administrator to write
+     * (PRD §12 q41, q370). A rule written against keys nobody has chosen
+     * would match nobody, so the engine ships with no rule: either party may
+     * move first until the rows are written. PRD §12 q381.
+     */
+    default: DEFAULT_MATCH_FIRST_MOVE_RULES,
+    scope: 'global',
+    source:
+      'Feature map §15 ("first-move rules by gender/orientation/nonbinary") — no documented rule',
+    description:
+      'Who must make the first move in a match: each rule names the mover and the other party by ' +
+      'gender and/or orientation keys. No matching rule, or both sides matching, means either may.',
+  }),
+  define({
+    key: 'match.expiring_notice_hours',
+    schema: z.int().positive(),
+    // Feature map §32 names the "expiring match" notice and no offset; PRD §12 q383.
+    scope: 'global',
+    source: 'Feature map §32 (Dating: "expiring match") — no documented offset',
+    description:
+      'How many hours before a first-move window closes the "expiring match" notice is sent. ' +
+      'Unset: no notice is sent.',
   }),
   define({
     key: 'discover.recommended_count',

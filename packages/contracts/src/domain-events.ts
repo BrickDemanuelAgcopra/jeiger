@@ -25,6 +25,7 @@
  * | `rps.cycle_opened`             | PDD §9.2        |
  * | `rps.result`                   | PDD §9.1        |
  * | `match.created`                | PDD §10         |
+ * | `match.updated`                | PDD §10, §14; `docs/IMPLEMENTATION_PLAN.md` P67 |
  * | `dating.swiped`                | PDD §10, §14; `docs/IMPLEMENTATION_PLAN.md` P66 |
  * | `gift.redeemed`                | PDD §12         |
  * | `subscription.changed`         | PDD §6 (cache invalidation) |
@@ -121,6 +122,14 @@ export const DOMAIN_EVENT_NAMES = [
 
   // Dating (PDD §10)
   'match.created',
+  /*
+   * P67 · `DATE-4`. Everything that happens to a match after it exists — the
+   * first move, an extend, the expiry, a rematch, an unmatch, a pause and a
+   * resume of the timer — under one name with `payload.change` saying which
+   * (the `event.updated` shape). Payload `{ matchId, userIds, change,
+   * expiresAt }`: ids and the instant, never a name, never a rule input.
+   */
+  'match.updated',
 
   /*
    * The vocabulary changed (`TAX-1`..`TAX-4`, `PROF-3`).

@@ -656,7 +656,16 @@ const datingTemplates = [
     description: 'You and someone else liked each other.',
     source: 'Feature map §32 (Dating: "new match"); PRD DATE-4',
     channels: ['push', 'inbox'],
-    ...pending,
+    /*
+     * P67. One trigger per recipient, because the sentence differs by seat:
+     * `youMoveFirst` is whether this recipient must write first, and
+     * `hoursLeft` the window in hours — never a clock time, the engine does
+     * not know the recipient's zone (P60). Ids only; the other person's name
+     * is rendered by the client from the match it reads.
+     */
+    variables: ['matchId', 'conversationId', 'hoursLeft', 'youMoveFirst'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'dating.message',
@@ -664,7 +673,11 @@ const datingTemplates = [
     description: 'A new message from a match.',
     source: 'Feature map §32 (Dating: "message"); PRD DATE-4',
     channels: ['push', 'inbox'],
-    ...pending,
+    // P67. The id, never the text: a notification job is persisted in Redis
+    // and logged in Cassandra, and neither is a place for private correspondence.
+    variables: ['conversationId'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'dating.new_like',
@@ -680,7 +693,10 @@ const datingTemplates = [
     description: 'A match is about to expire under the first-move rule.',
     source: 'Feature map §32 (Dating: "expiring match"); PRD DATE-4',
     channels: ['push', 'inbox'],
-    ...pending,
+    // P67. Sent `match.expiring_notice_hours` before the deadline, per recipient.
+    variables: ['matchId', 'conversationId', 'hoursLeft', 'youMoveFirst'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'dating.profile_activity',
