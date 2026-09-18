@@ -12,7 +12,17 @@
  * rule inputs never leave the service.
  */
 
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -95,7 +105,8 @@ export class MeDatingMatchesController {
   @HttpCode(HttpStatus.OK)
   @Requires('dating.extend')
   @ApiOperation({
-    summary: 'Extend the first-move window (+`match.extend_hours`), up to `match.extend_limit` (DATE-4).',
+    summary:
+      'Extend the first-move window (+`match.extend_hours`), up to `match.extend_limit` (DATE-4).',
     description:
       'Spends one `dating.extend` unit. Only a running window can be extended: a match that ' +
       'has been written to, is paused, has expired or has reached the limit is refused with the ' +
@@ -105,7 +116,8 @@ export class MeDatingMatchesController {
   @ApiForbiddenResponse({ description: 'The `can()` pipeline refused `dating.extend`.' })
   @ApiNotFoundResponse({ description: 'No such match of yours.' })
   @ApiConflictResponse({
-    description: 'Nothing to extend (`reason`: not_active, already_moved, expired, paused, limit_reached).',
+    description:
+      'Nothing to extend (`reason`: not_active, already_moved, expired, paused, limit_reached).',
   })
   @ApiServiceUnavailableResponse({ description: '`match.extend_limit` is not configured.' })
   async extend(

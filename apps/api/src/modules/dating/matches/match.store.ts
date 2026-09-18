@@ -87,7 +87,9 @@ export class MatchStore {
 
   findByPair(a: string, b: string, manager?: EntityManager): Promise<MatchRow | null> {
     const [userA, userB] = a < b ? [a, b] : [b, a];
-    return (manager ?? this.dataSource).getRepository(MatchRow).findOne({ where: { userA, userB } });
+    return (manager ?? this.dataSource)
+      .getRepository(MatchRow)
+      .findOne({ where: { userA, userB } });
   }
 
   findByConversation(conversationId: string): Promise<MatchRow | null> {

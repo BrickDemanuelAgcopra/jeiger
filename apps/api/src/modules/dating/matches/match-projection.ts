@@ -86,8 +86,7 @@ export function toDatingMatch(
     status,
     conversationId: row.conversationId,
     firstMove: {
-      mover:
-        row.firstMover === null ? 'either' : row.firstMover === viewerId ? 'you' : 'them',
+      mover: row.firstMover === null ? 'either' : row.firstMover === viewerId ? 'you' : 'them',
       bypass: row.firstMoveBypass,
       madeAt: row.firstMessageAt === null ? null : row.firstMessageAt.toISOString(),
     },

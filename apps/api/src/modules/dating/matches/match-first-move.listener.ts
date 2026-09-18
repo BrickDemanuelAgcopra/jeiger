@@ -43,7 +43,8 @@ export class MatchFirstMoveListener {
       payload.senderId,
       new Date(envelope.occurredAt),
     );
-    if (recorded) this.logger.debug(`first move recorded for conversation ${payload.conversationId}`);
+    if (recorded)
+      this.logger.debug(`first move recorded for conversation ${payload.conversationId}`);
     return recorded ? 'recorded' : 'already';
   }
 }

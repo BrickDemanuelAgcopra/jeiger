@@ -68,10 +68,7 @@ import {
   type MatchProfileFacts,
 } from '../../profile/directory/dating-profiles.port.js';
 import { MATCH_CHATS, type MatchChatsPort } from '../../social/messaging/match-chats.port.js';
-import {
-  TRUST_REPORTS,
-  type TrustReportsPort,
-} from '../../trust/reports/trust-reports.port.js';
+import { TRUST_REPORTS, type TrustReportsPort } from '../../trust/reports/trust-reports.port.js';
 import {
   extendRefused,
   extendUnconfigured,
@@ -97,8 +94,7 @@ import { encodeCursor, MatchStore } from './match.store.js';
 export type MatchCreationSkip = 'not_mutual' | 'no_profile' | 'mode_off';
 
 export type MatchCreation =
-  | { readonly match: MatchRow; readonly created: boolean }
-  | { readonly skipped: MatchCreationSkip };
+  { readonly match: MatchRow; readonly created: boolean } | { readonly skipped: MatchCreationSkip };
 
 /** What a due job did. */
 export type MatchJobOutcome = 'done' | 'skipped_stale' | 'skipped_missing' | 'sent';
@@ -326,7 +322,9 @@ export class MatchService {
         } catch (error) {
           // The row is active and the gate lets both write; a chat that stayed
           // hidden reappears with the first message's timeline bump.
-          this.logger.error(`could not reopen the chat of match ${updated.id}: ${messageOf(error)}`);
+          this.logger.error(
+            `could not reopen the chat of match ${updated.id}: ${messageOf(error)}`,
+          );
         }
         await this.scheduleTimers(updated, now);
         await this.events.matchUpdated({
@@ -434,7 +432,11 @@ export class MatchService {
 
   async list(
     actor: DatingActor,
-    query: { readonly status?: DatingMatch['status'] | undefined; readonly cursor?: string | null; readonly limit: number },
+    query: {
+      readonly status?: DatingMatch['status'] | undefined;
+      readonly cursor?: string | null;
+      readonly limit: number;
+    },
     now = new Date(),
   ): Promise<DatingMatchPage> {
     const rows = await this.store.listFor(actor.userId, {
@@ -502,7 +504,10 @@ export class MatchService {
     return this.inTransaction(async (manager) => {
       const row = await this.store.lockRow(manager, job.matchId);
       if (row === null) return 'skipped_missing';
-      if (row.expiresAt.toISOString() !== job.expiresAt || !matchTimerLapsed(toRelation(row), now)) {
+      if (
+        row.expiresAt.toISOString() !== job.expiresAt ||
+        !matchTimerLapsed(toRelation(row), now)
+      ) {
         return 'skipped_stale';
       }
       await this.expireLocked(manager, row, now);
@@ -529,7 +534,13 @@ export class MatchService {
         return 'skipped_stale';
       }
       await this.afterCommit(manager, () =>
-        this.notify('dating.match_expiring', row, job.userId, now, `dating-match-expiring:${matchJobKey({ name: MATCH_EXPIRING_JOB, ...job })}`),
+        this.notify(
+          'dating.match_expiring',
+          row,
+          job.userId,
+          now,
+          `dating-match-expiring:${matchJobKey({ name: MATCH_EXPIRING_JOB, ...job })}`,
+        ),
       );
       return 'sent';
     });
@@ -574,7 +585,12 @@ export class MatchService {
       // oxlint-disable-next-line no-await-in-loop -- one row lock at a time.
       const done = await this.inTransaction(async (manager) => {
         const row = await this.store.lockRow(manager, candidate.id);
-        if (row === null || row.status !== 'active' || row.firstMessageAt !== null || row.pausedAt !== null) {
+        if (
+          row === null ||
+          row.status !== 'active' ||
+          row.firstMessageAt !== null ||
+          row.pausedAt !== null
+        ) {
           return false;
         }
         const updated = await this.store.update(manager, row.id, { pausedAt: now });

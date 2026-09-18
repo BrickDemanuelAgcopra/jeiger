@@ -29,7 +29,11 @@ export class MatchModeListener {
 
   async handle(
     envelope: DomainEventEnvelope,
-  ): Promise<{ readonly paused: number } | { readonly resumed: number } | { readonly skipped: 'not_dating' | 'malformed' }> {
+  ): Promise<
+    | { readonly paused: number }
+    | { readonly resumed: number }
+    | { readonly skipped: 'not_dating' | 'malformed' }
+  > {
     const payload = (envelope.payload ?? {}) as {
       userId?: unknown;
       mode?: unknown;

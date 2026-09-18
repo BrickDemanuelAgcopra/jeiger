@@ -33,7 +33,9 @@ export class MatchCreatedListener {
 
   async handle(
     envelope: DomainEventEnvelope,
-  ): Promise<{ readonly matchId: string; readonly created: boolean } | { readonly skipped: MatchCreatedSkip }> {
+  ): Promise<
+    { readonly matchId: string; readonly created: boolean } | { readonly skipped: MatchCreatedSkip }
+  > {
     const payload = (envelope.payload ?? {}) as {
       actorId?: unknown;
       targetId?: unknown;
