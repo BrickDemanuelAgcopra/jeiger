@@ -34,6 +34,7 @@ import {
   MessageService,
   nextBusinessStatus,
 } from '../../../src/modules/social/messaging/message.service.js';
+import { ConversationRulesRegistry } from '../../../src/modules/social/messaging/conversation-rules.registry.js';
 import { MessagingRulesService } from '../../../src/modules/social/messaging/messaging-rules.service.js';
 import { BusinessInboxService } from '../../../src/modules/social/inbox/business-inbox.service.js';
 import {
@@ -115,6 +116,9 @@ function build(config: Record<string, unknown> = {}) {
     // fail-closed semantics.
     { isRestricted: async () => false, liveKinds: async () => [] } as never,
     broadcaster as never,
+    // P67. Nothing governs a kind here; the gated-kind path is
+    // `test/modules/social/conversation-rules.test.ts`.
+    new ConversationRulesRegistry(),
   );
 
   return {

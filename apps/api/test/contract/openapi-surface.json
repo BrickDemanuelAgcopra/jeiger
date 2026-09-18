@@ -1382,6 +1382,21 @@
       }
     }
   },
+  "/api/v1/admin/dating/match-rules": {
+    "get": {
+      "operationId": "AdminDatingController_matchRules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminDatingMatchRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/eligibility-rules": {
     "get": {
       "operationId": "AdminEligibilityController_list_v1",
@@ -8273,6 +8288,98 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/matches": {
+    "get": {
+      "operationId": "MeDatingMatchesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:cursor?:string",
+        "query:limit?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingMatchPageResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/matches/{matchId}": {
+    "get": {
+      "operationId": "MeDatingMatchesController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:matchId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingMatchResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/matches/{matchId}/extend": {
+    "post": {
+      "operationId": "MeDatingMatchesController_extend_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:matchId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingMatchResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/matches/{matchId}/rematch": {
+    "post": {
+      "operationId": "MeDatingMatchesController_rematch_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:matchId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingMatchResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/matches/{matchId}/unmatch": {
+    "post": {
+      "operationId": "MeDatingMatchesController_unmatch_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:matchId!:string"
+      ],
+      "requestBody": "application/json:DatingUnmatchDto!",
+      "responses": {
+        "200": "application/json:DatingUnmatchResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },

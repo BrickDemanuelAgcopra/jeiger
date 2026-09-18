@@ -138,6 +138,13 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * one is metered. `backtrack` beside it carries `@Requires('dating.backtrack')`.
    */
   { controller: 'MeDatingSwipesController', handlers: ['swipe'], reason: 'universal' },
+  /*
+   * P67 · `DATE-4`. Ending a match: feature map §29 sells no tier of leaving
+   * a relation, and a person who could not unmatch would be held in one.
+   * `extend` and `rematch` beside it carry `@Requires('dating.extend')` and
+   * `@Requires('dating.rematch')`.
+   */
+  { controller: 'MeDatingMatchesController', handlers: ['unmatch'], reason: 'universal' },
   { controller: 'MeDatingModeController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeDevicesController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeImpersonationController', handlers: 'all', reason: 'self-service' },

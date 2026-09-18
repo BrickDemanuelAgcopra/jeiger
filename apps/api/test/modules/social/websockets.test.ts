@@ -22,6 +22,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ChatGateway } from '../../../src/modules/social/gateways/chat.gateway.js';
+import { ConversationRulesRegistry } from '../../../src/modules/social/messaging/conversation-rules.registry.js';
 import { NotificationsGateway } from '../../../src/modules/social/gateways/notifications.gateway.js';
 import {
   authenticateSocket,
@@ -30,7 +31,7 @@ import {
   tokenFrom,
   userRoom,
 } from '../../../src/modules/social/gateways/ws-principal.js';
-import { ALICE, BOB, CONVERSATION } from './support/social-fakes.js';
+import { ALICE, BOB, CONVERSATION, conversationRow } from './support/social-fakes.js';
 
 /** A socket with only what the code under test reads. */
 function fakeSocket(handshake: Record<string, unknown> = {}, rooms: string[] = []) {
@@ -149,7 +150,12 @@ describe('/ws/chat', () => {
       }),
       activeParticipants: vi.fn(async () => [{ userId: ALICE }, { userId: BOB }]),
     };
-    const gateway = new ChatGateway(fakeIdentity('ok') as never, conversations as never);
+    const gateway = new ChatGateway(
+      fakeIdentity('ok') as never,
+      conversations as never,
+      { find: async () => conversationRow() } as never,
+      new ConversationRulesRegistry(),
+    );
     return { gateway, conversations };
   }
 
@@ -163,7 +169,12 @@ describe('/ws/chat', () => {
 
   it('never joins a room when authentication fails', async () => {
     const conversations = { requireParticipant: vi.fn(), activeParticipants: vi.fn() };
-    const gateway = new ChatGateway(fakeIdentity('reject') as never, conversations as never);
+    const gateway = new ChatGateway(
+      fakeIdentity('reject') as never,
+      conversations as never,
+      { find: async () => conversationRow() } as never,
+      new ConversationRulesRegistry(),
+    );
     const socket = fakeSocket({ auth: { token: 'forged' } });
 
     await gateway.handleConnection(socket as never);
@@ -215,14 +226,14 @@ describe('/ws/chat', () => {
     const socket = fakeSocket({ auth: { token: 'good' } });
     await gateway.handleConnection(socket as never);
 
-    gateway.handleTyping(socket as never, { conversationId: CONVERSATION, typing: true });
+    await gateway.handleTyping(socket as never, { conversationId: CONVERSATION, typing: true });
     expect(socket.emitted.at(-1)).toEqual({
       event: 'error',
       payload: { code: 'forbidden', event: 'conversation:typing' },
     });
 
     await gateway.join(socket as never, { conversationId: CONVERSATION });
-    gateway.handleTyping(socket as never, { conversationId: CONVERSATION, typing: true });
+    await gateway.handleTyping(socket as never, { conversationId: CONVERSATION, typing: true });
     expect(socket.emitted.at(-1)).toMatchObject({
       event: 'conversation:typing',
       payload: { room: conversationRoom(CONVERSATION), payload: { userId: ALICE, typing: true } },
@@ -256,7 +267,12 @@ describe('/ws/chat', () => {
         throw new Error('postgres is down');
       }),
     };
-    const gateway = new ChatGateway(fakeIdentity('ok') as never, conversations as never);
+    const gateway = new ChatGateway(
+      fakeIdentity('ok') as never,
+      conversations as never,
+      { find: async () => conversationRow() } as never,
+      new ConversationRulesRegistry(),
+    );
     const emit = vi.fn();
     Object.defineProperty(gateway, 'server', { value: { to: () => ({ emit }) }, writable: true });
 

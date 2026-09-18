@@ -17,7 +17,12 @@ describe('DatingStagingSeedContributor', () => {
 
     const outcome = await contributor.seed();
     expect(outcome.written).toEqual({ config: 0 });
-    expect(Object.keys(outcome.deferred ?? {})).toEqual(['dating.daily_like_quota']);
+    expect(Object.keys(outcome.deferred ?? {})).toEqual([
+      'dating.daily_like_quota',
+      // P67.
+      'match.extend_limit',
+      'match.expiring_notice_hours',
+    ]);
     expect(outcome.deferred?.['dating.daily_like_quota']).toContain('dating.likes.unlimited');
   });
 });

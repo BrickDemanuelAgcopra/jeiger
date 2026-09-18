@@ -493,6 +493,11 @@ export class FakeConversationStore {
     if (row !== null) row.leftAt = new Date();
   }
 
+  async rejoin(conversationId: string, userId: string): Promise<void> {
+    const row = await this.participantOf(conversationId, userId);
+    if (row !== null) row.leftAt = null;
+  }
+
   async addParticipants(
     conversationId: string,
     people: { userId: string; role: ConversationParticipantRow['role'] }[],

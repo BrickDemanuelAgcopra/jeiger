@@ -41,6 +41,7 @@ import { CreateMediaTables1789001000000 } from '../../src/migrations/17890010000
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
+import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { DatingDataRightsContributor } from '../../src/modules/dating/dating-data-rights.contributor.js';
 import { LikeQuotaService } from '../../src/modules/dating/swipes/like-quota.service.js';
@@ -48,6 +49,7 @@ import { SwipeLikesReader } from '../../src/modules/dating/swipes/swipe-likes.re
 import { SwipeLogService } from '../../src/modules/dating/swipes/swipe-log.service.js';
 import { SwipeService } from '../../src/modules/dating/swipes/swipe.service.js';
 import { SwipeStore } from '../../src/modules/dating/swipes/swipe.store.js';
+import { MatchStore } from '../../src/modules/dating/matches/match.store.js';
 import { QuotaService } from '../../src/modules/entitlement/quota/quota.service.js';
 import { FakeConfigStore } from '../modules/entitlement/support/fakes.js';
 import {
@@ -148,6 +150,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       await new CreateProfileTables1789001100000().up(runner);
       await new CreateDatingPreferences1789003800000().up(runner);
       await new CreateDatingSwipes1789004000000().up(runner);
+      await new CreateMatches1789004100000().up(runner);
     } finally {
       await runner.release();
     }
@@ -175,6 +178,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       registry,
       store,
       log,
+      new MatchStore(dataSource),
     );
     contributor.onModuleInit();
   }, 240_000);

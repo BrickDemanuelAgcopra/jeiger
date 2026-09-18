@@ -10,6 +10,7 @@ import type {
   DatingProfileFacts,
   DatingProfiles,
   ViewerDatingFacts,
+  MatchProfileFacts,
 } from '../../../../src/modules/profile/directory/dating-profiles.port.js';
 import type { ProfileFieldForCountry } from '../../../../src/modules/profile/fields/profile-field.service.js';
 import type {
@@ -80,6 +81,20 @@ export class FakeDatingProfiles implements DatingProfiles {
 
   async viewerFactsOf(): Promise<ViewerDatingFacts | null> {
     return this.viewer;
+  }
+
+  /** P67. The first-move rule's inputs; an id not seeded here has no profile row. */
+  readonly matchFacts = new Map<string, MatchProfileFacts>();
+  matchFactsThrow = false;
+
+  async matchFactsOf(userIds: readonly string[]): Promise<ReadonlyMap<string, MatchProfileFacts>> {
+    if (this.matchFactsThrow) throw new Error('profiles are down');
+    const facts = new Map<string, MatchProfileFacts>();
+    for (const id of userIds) {
+      const fact = this.matchFacts.get(id);
+      if (fact !== undefined) facts.set(id, fact);
+    }
+    return facts;
   }
 
   async scanDatingEnabled(cursor: string | null, size: number): Promise<readonly string[]> {

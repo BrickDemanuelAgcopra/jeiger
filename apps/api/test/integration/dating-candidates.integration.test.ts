@@ -53,6 +53,7 @@ import { CreateMediaTables1789001000000 } from '../../src/migrations/17890010000
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
+import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { EligibilityRuleRow } from '../../src/modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { EligibilityHook } from '../../src/modules/config/eligibility/eligibility.hook.js';
@@ -67,6 +68,7 @@ import {
 import { SwipeLikesReader } from '../../src/modules/dating/swipes/swipe-likes.reader.js';
 import { SwipeLogService } from '../../src/modules/dating/swipes/swipe-log.service.js';
 import { SwipeStore } from '../../src/modules/dating/swipes/swipe.store.js';
+import { MatchStore } from '../../src/modules/dating/matches/match.store.js';
 import { DatingDataRightsContributor } from '../../src/modules/dating/dating-data-rights.contributor.js';
 import { CandidateVisibilityRegistry } from '../../src/modules/dating/index/candidate-visibility.registry.js';
 import { PeopleSearchContributor } from '../../src/modules/dating/index/people-search.contributor.js';
@@ -352,6 +354,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       await new CreateProfileTables1789001100000().up(runner);
       await new CreateDatingPreferences1789003800000().up(runner);
       await new CreateDatingSwipes1789004000000().up(runner);
+      await new CreateMatches1789004100000().up(runner);
     } finally {
       await runner.release();
     }
@@ -913,6 +916,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
         registry,
         new SwipeStore(dataSource),
         new SwipeLogService(noHistory as never),
+        new MatchStore(dataSource),
       ).onModuleInit();
 
       const exported = await registry.exportAll(VIEWER);
