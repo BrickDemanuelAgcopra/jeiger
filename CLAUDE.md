@@ -583,6 +583,23 @@ NULL`), never an unconditional UPDATE.
   process (the indexer) lacks a module another half needs (`SocialModule`), split the module along the
   deployables (`DatingIndexModule` / `DatingModule`) rather than inject `@Optional()` what the engine
   requires. And when a `DROP SCHEMA` suite needs PostGIS, it recreates the extension itself.
+- **Swipes, a quota that already exists, and a rule two surfaces apply (`modules/dating`, TASK-066).** A
+  **relation the feed excludes on and a pair check decides** is one PostgreSQL row per pair with the rule in
+  its CHECKs (`dating_swipes`: two actions, an undone row is a pass); the **time series beneath it** is
+  Cassandra, written **after commit** through an `afterCommit` queue, best-effort, append-only by the absence
+  of a code path (a grep test allows DELETE in the data-rights contributor alone), keyed a second time by the
+  other person so `AUTH-6` can find the rows — and the log, not the state, is where an undo is a row. **Do not
+  write a second counter**: a daily like quota is `QuotaService.consume` under one exported counter name
+  (`LIKE_QUOTA_COUNTER_KEY`), period `daily`, the boundary in `quota.reset_timezone`; a **plan-scoped config
+  row** is resolved as the highest value across `EntitlementResolver.planIdsOf(context)`, and a key with no
+  default **refuses** (503 `unconfigured`) rather than invents, with the staging seed reporting it `deferred`
+  rather than writing a number. Consume **before** the transaction, release whenever the write did not
+  happen, and mirror the guard's refusal shape (403 `{reason:'quota', resetsAt}`). A **decision a client also
+  draws** (`swipeDecision`, `backtrackDecision`) is a pure contracts table; the service takes the **actor
+  advisory lock** for every write and the **pair lock** before reading the reverse row, so a race cannot lose
+  a mutual like or undo a row that stopped being the latest. A mutation another module reacts to is **one
+  event with the payload saying which** (`dating.swiped`) plus a **read port** the subscriber re-verifies
+  through (`DATING_LIKES`); an admin console over rules it does not own **explains and names the editor**.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

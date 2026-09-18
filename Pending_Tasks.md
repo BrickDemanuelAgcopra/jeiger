@@ -69,7 +69,7 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 - [x] TASK-061 · RPS-1 · RPS challenge lifecycle from Date Event form (RPS-1) + require-match hook · integration test for PRD §7.1 steps 1–6 with mocked room; reject path.
 - [x] TASK-063 · RPS-2 · `apps/mobile` — RPS client (expo-gl R3F + 2D) and Play deep link · Detox: simulated challenge push → Play → commit pick.
 - [x] TASK-065 · DATE-2 · `dating` — people_index, candidate generation, ranking weights, filters (DATE-2) · OpenSearch filter-combo tests; premium deny for Free; ranking determinism. **Done 2026-09-17 — see Completed_Tasks.md.**
-- [ ] TASK-066 · DATE-1 · `dating` — swipe feed, daily quota, unlimited likes, Backtrack (DATE-1) · quota reset with fake timers; backtrack only reverts a pass; ordering test.
+- [x] TASK-066 · DATE-1 · `dating` — swipe feed, daily quota, unlimited likes, Backtrack (DATE-1) · quota reset with fake timers; backtrack only reverts a pass; ordering test. **Done 2026-09-17 — see Completed_Tasks.md.**
 - [ ] TASK-067 · DATE-4 · Matching rules, first-move timers, extend/rematch/unmatch, chat unlock (DATE-4) · rule matrix tests; expiry/extend tests; first-move enforcement in chat gateway.
 - [ ] TASK-068 · DATE-3, DATE-5, PAY-2 · Consumables wallet + Liked You, Notes, SuperSwipe, Spotlight, Discover (PAY-2, DATE-5, DATE-3) · ledger invariants; weekly grant + expiry; blurred vs full response shape.
 - [ ] TASK-069 · DATE-6 · Suggest a Date → Date Event; Share Date (DATE-6) · non-matched invitee denied when config true; share link reflects venue change; revoke works.

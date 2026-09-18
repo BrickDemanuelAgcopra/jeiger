@@ -116,6 +116,9 @@ users(id, email, phone, status, country, created_at, deleted_at, restore_until)
 profiles(user_id PK, display_name, bio, home_location_id, language, dating_enabled, completion_pct)
 dating_preferences(user_id PK, age_min, age_max, distance_km, verified_only, languages[], similar_interests,
   show_others_when_exhausted, advanced_json)   -- P65: the §15 filters; gender is the profile's own answer
+dating_swipes(actor_id, target_id, action like|pass, created_at, undone_at NULL, PK(actor_id, target_id))
+  -- P66: §10's `likes` pair table generalised to both swipes; a backtrack is `undone_at`, never a delete;
+  --      history (incl. backtracks) is Cassandra `swipe_actions` + `swipes_by_target`
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -329,6 +332,17 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
     ties by a hash of `utcDay:viewerId`, so the order is deterministic for a viewer for a day and the cache
     (`dating_candidates:{viewer}:{seed}:{fingerprint}`) is a convenience rather than truth.
 - **Swipes:** append to Cassandra `swipe_actions`; like quota is `INCR like_quota:{userId}` with TTL to next reset; mutual like detection via a Postgres `likes` unique pair check → `match.created`.
+  - **As built (P66, ADR-074).** The current relation is PostgreSQL `dating_swipes` (one row per pair, two
+    CHECKs: two actions, an undone row is a pass); the history is `swipe_actions` + `swipes_by_target` in the
+    `core` keyspace, written after commit, append-only by the absence of a code path, and the only record of a
+    backtrack. The like quota is `QuotaService` under `dating.likes` (`quota:v1:{user}:dating.likes:d<day>`),
+    the ceiling the highest `dating.daily_like_quota` across the account's plans (`EntitlementResolver.planIdsOf`),
+    "24h reset" the daily boundary in `quota.reset_timezone`, unset refusing likes, `dating.likes.unlimited`
+    the bypass. `swipeDecision` (idempotent / `already_swiped`) and `backtrackDecision` (a live pass only, no
+    chaining) are contracts tables; every write takes the actor advisory lock and a like the pair lock, under
+    which `mutual` is read. `dating.swiped {actorId, targetId, action, mutual}` is published after commit;
+    `DATING_LIKES` is the read port P67 verifies through before `match.created`. The `'swipes'` exclusion covers
+    every live swipe, like or pass.
 - **Match timers:** `matches(expires_at)` + delayed jobs; extend increments `extend_count` up to `match.extend_limit`.
 - **Suggest a Date → Date Event:** `POST /events/drafts { type: 'date', matchId }` seeds both participants; **Share Date** reads the confirmed event to populate a shareable, updatable link with an expiring token.
 
@@ -598,4 +612,5 @@ Slack, `ticket` to Slack only.
 | `dating.weights` | `{ priority: 1, likedYou: 1, proximity: 0, recency: 0, sharedInterests: 0, verified: 0 }` | The six candidate ranking terms; ships as §10's "Premium+ priority and fast-track likes", the levers inert — P65, ADR-073 |
 | `dating.candidate_pool_size` | 500 | Nearest eligible people retrieved and ranked per viewer before the ordering is cached — P65 |
 | `dating.candidate_cache_seconds` | 300 | How long a viewer's ranked ordering is cached in Redis — P65 |
+| `dating.daily_like_quota` | — (no default; likes refused until set) | Likes per day for an account without `dating.likes.unlimited`; plan-scoped, the highest across the account's plans; resets at the daily boundary in `quota.reset_timezone` — P66, ADR-074 (PRD §12 q7, q372) |
 | `search.index_rules.people` | true | Whether the candidate index is maintained; `/search` never returns it — P65 |
