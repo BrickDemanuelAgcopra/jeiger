@@ -80,9 +80,31 @@ export interface ViewerDatingFacts {
   readonly country: string | null;
 }
 
+/**
+ * What the first-move rule reads about one person (P67 · `DATE-4`).
+ *
+ * The three `MATCH_RULE_INPUT_FIELD_KEYS` answers **whatever their
+ * visibility** — like the birthdate, they are rule inputs, never displayed;
+ * `orientation` is a sensitive field and leaves this port only as the input
+ * to a boolean decision that the dating module stores as "who moves first".
+ * `openingMoves` is a count, never the text: the bypass asks whether one
+ * exists, and the profile page is where it is read.
+ */
+export interface MatchProfileFacts {
+  readonly userId: string;
+  readonly datingEnabled: boolean;
+  readonly gender: string | undefined;
+  readonly orientations: readonly string[];
+  readonly openingMoves: number;
+  /** ISO alpha-2 above the home location, or `null`. */
+  readonly country: string | null;
+}
+
 export interface DatingProfiles {
   /** Facts keyed by user id; an id with no profile row is absent. Throws on failure. */
   candidateFactsOf(userIds: readonly string[]): Promise<ReadonlyMap<string, DatingProfileFacts>>;
+  /** The first-move rule's inputs, keyed by user id; an id with no profile row is absent. Throws on failure. */
+  matchFactsOf(userIds: readonly string[]): Promise<ReadonlyMap<string, MatchProfileFacts>>;
   /** The viewer's own facts, or `null` when they have no profile row. Throws on failure. */
   viewerFactsOf(userId: string, now?: Date): Promise<ViewerDatingFacts | null>;
   /**

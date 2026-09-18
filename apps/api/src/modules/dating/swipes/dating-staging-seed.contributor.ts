@@ -38,6 +38,13 @@ export class DatingStagingSeedContributor implements StagingSeedContributor, OnM
         'dating.daily_like_quota':
           'no documented value (PRD §12 q7); staging daters hold dating.likes.unlimited from the ' +
           'entitlement seed, so the ceiling is never read — write a /admin/config row to exercise it',
+        // P67.
+        'match.extend_limit':
+          'no documented value (PRD §12 q7); extends are refused 503 unconfigured until a ' +
+          '/admin/config row exists',
+        'match.expiring_notice_hours':
+          'no documented offset (PRD §12 q383); no "expiring match" notice is sent until a ' +
+          '/admin/config row exists',
       },
     };
   }

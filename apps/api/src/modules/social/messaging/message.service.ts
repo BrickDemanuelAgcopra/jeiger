@@ -60,6 +60,14 @@
  * families contain no template for one and inventing copy for an uncatalogued
  * key is exactly what CLAUDE.md forbids. PRD §12 records the question; the
  * `/ws/notifications` push and the unread count carry the feature meanwhile.
+ * The one exception since P67 is a **match** chat, whose `dating.message`
+ * template §32 does catalogue (`notifyMatch`).
+ *
+ * ## A kind another module governs (P67)
+ *
+ * `GATED_CONVERSATION_KINDS` (`match`) are asked about on every send through
+ * `ConversationRulesRegistry`, which fails closed; the refusal is `locked`
+ * with the owner's reason. See the registry's header.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -68,6 +76,7 @@ import { DataSource } from 'typeorm';
 import {
   BUSINESS_CONVERSATION_KIND,
   type BusinessThreadStatus,
+  type MatchChatLockReason,
   type Message,
   type MessageKind,
 } from '@jeiger/contracts';
@@ -81,6 +90,7 @@ import { CHAT_BROADCASTER, type ChatBroadcaster } from '../gateways/chat-broadca
 import type { SocialContext } from '../friends/friend.service.js';
 import { SocialEvents } from '../social.events.js';
 import { RESTRICTIONS, type RestrictionsPort } from '../../trust/enforcement/restriction.port.js';
+import { ConversationRulesRegistry } from './conversation-rules.registry.js';
 import { ConversationService } from './conversation.service.js';
 import { ConversationStore } from './conversation.store.js';
 import { MessageStore, type StoredMessage } from './message.store.js';
@@ -99,12 +109,31 @@ export class MessageRejectedError extends Error {
       | 'bad_attachment'
       | 'rate_limited'
       | 'restricted'
+      | 'locked'
       | 'empty',
     message: string,
     readonly retryAfterMs?: number,
+    /** `locked` only: the owning module's closed reason, or `null` when it could not answer. */
+    readonly lock?: MatchChatLockReason | null,
   ) {
     super(message);
     this.name = 'MessageRejectedError';
+  }
+}
+
+/** The sentence a locked chat answers with, per reason (P67 · `DATE-4`). */
+export function lockedMessage(reason: MatchChatLockReason | null): string {
+  switch (reason) {
+    case 'first_move':
+      return 'Your match makes the first move. You can reply once they have written.';
+    case 'expired':
+      return 'This match has expired.';
+    case 'unmatched':
+      return 'This conversation is no longer available.';
+    case 'mode_off':
+      return 'Turn Date Mode on to write to your matches.';
+    case null:
+      return 'This conversation cannot take messages right now.';
   }
 }
 
@@ -132,6 +161,7 @@ export class MessageService {
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
     @Inject(RESTRICTIONS) private readonly restrictions: RestrictionsPort,
     @Inject(CHAT_BROADCASTER) private readonly broadcaster: ChatBroadcaster,
+    private readonly gates: ConversationRulesRegistry,
   ) {}
 
   async send(
@@ -163,6 +193,19 @@ export class MessageService {
     const participants = await this.conversations.activeParticipants(conversationId);
     const others = participants.map((row) => row.userId).filter((id) => id !== senderId);
     await this.assertNotBlocked(senderId, others);
+
+    /*
+     * Step 4b — P67 · `DATE-4`. A kind another module governs (`match`) is
+     * asked about on every send: the first-move rule, the timer, Date Mode
+     * and the match's status are that module's columns. The registry fails
+     * closed — nobody registered, or a throw, is `locked` with no reason —
+     * and it comes before the shape and the allowances so a locked chat
+     * consumes nothing.
+     */
+    const gate = await this.gates.maySend(conversation, senderId);
+    if (!gate.allowed) {
+      throw new MessageRejectedError('locked', lockedMessage(gate.reason), undefined, gate.reason);
+    }
 
     const body = command.body?.trim() ?? '';
     const attachmentIds = [...new Set(command.attachmentIds ?? [])];
@@ -272,6 +315,12 @@ export class MessageService {
 
     await this.bumpTimelines(conversation, stored, participantIds, lastMessageAt);
     if (options.notifyBusiness) await this.notifyBusinessInbox(conversation, stored);
+    // P67. The owner of a gated kind learns a message landed (the first move
+    // stops a match's timer); it also subscribes to `message.sent` below.
+    if (stored.senderId !== null) {
+      await this.gates.afterSent(conversation, stored.senderId, stored.sentAt);
+    }
+    await this.notifyMatch(conversation, stored, participantIds);
 
     await this.events.messageSent({
       conversationId: conversation.id,
@@ -367,6 +416,42 @@ export class MessageService {
     } catch (error) {
       this.logger.warn(
         `Could not trigger business.message for ${conversation.id}: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
+
+  /**
+   * `dating.message` for a message in a match chat (P67 · `DATE-4`; feature
+   * map §32 "Dating: message").
+   *
+   * The one consumer-to-consumer kind with a catalogued template, so the
+   * "a consumer DM fires nothing" rule in the header now reads "…except a
+   * match". To the other person only, the conversation id only (the same
+   * argument as `business.message`), keyed on the message id so a redelivery
+   * enqueues once.
+   */
+  private async notifyMatch(
+    conversation: ConversationRow,
+    stored: StoredMessage,
+    participantIds: readonly string[],
+  ): Promise<void> {
+    if (conversation.kind !== 'match' || stored.senderId === null) return;
+    const recipients = participantIds
+      .filter((id) => id !== stored.senderId)
+      .map((userId) => ({ userId }));
+    if (recipients.length === 0) return;
+
+    try {
+      await this.notifications.trigger({
+        templateKey: 'dating.message',
+        recipients,
+        variables: { conversationId: conversation.id },
+        idempotencyKey: `dating-message:${stored.id}`,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not trigger dating.message for ${conversation.id}: ` +
           (error instanceof Error ? error.message : String(error)),
       );
     }

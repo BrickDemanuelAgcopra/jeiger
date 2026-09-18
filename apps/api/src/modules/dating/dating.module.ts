@@ -39,6 +39,18 @@ import { MeDatingCandidatesController } from './candidates/me-dating-candidates.
 import { DatingDataRightsContributor } from './dating-data-rights.contributor.js';
 import { DatingPreferencesModule } from './dating-preferences.module.js';
 import { DatingEvents } from './dating.events.js';
+import { MatchChatGate } from './matches/match-chat.gate.js';
+import {
+  MatchExclusionContributor,
+  MatchRelationContributor,
+} from './matches/match-contributors.js';
+import { MatchCreatedListener } from './matches/match-created.listener.js';
+import { MatchFirstMoveListener } from './matches/match-first-move.listener.js';
+import { MatchModeListener } from './matches/match-mode.listener.js';
+import { MatchRow } from './matches/match.entity.js';
+import { MatchService } from './matches/match.service.js';
+import { MatchStore } from './matches/match.store.js';
+import { MeDatingMatchesController } from './matches/me-dating-matches.controller.js';
 import { DatingFiltersService } from './preferences/dating-filters.service.js';
 import { MeDatingFiltersController } from './preferences/me-dating-filters.controller.js';
 import { AdminDatingController } from './swipes/admin-dating.controller.js';
@@ -54,11 +66,12 @@ import { SwipeService } from './swipes/swipe.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
 
 @Module({
-  imports: [DatingPreferencesModule, TypeOrmModule.forFeature([DatingSwipeRow])],
+  imports: [DatingPreferencesModule, TypeOrmModule.forFeature([DatingSwipeRow, MatchRow])],
   controllers: [
     MeDatingFiltersController,
     MeDatingCandidatesController,
     MeDatingSwipesController,
+    MeDatingMatchesController,
     AdminDatingController,
   ],
   providers: [
@@ -76,9 +89,27 @@ import { SwipeStore } from './swipes/swipe.store.js';
     LikeQuotaService,
     SwipeService,
     CandidateEngine,
+    /*
+     * P67: the match. The store and the service; the three listeners
+     * (`dating.swiped` → a match, `message.sent` → the first move,
+     * `user.mode_changed` → pause/resume); the chat gate registered into
+     * social's `ConversationRulesRegistry`; and the two contributors that
+     * bind the seams P65 and P61 left (`'matches'` in the exclusion registry,
+     * `isMatch` in profile's `ViewerRelationRegistry` and event's
+     * `DateEventMatchRegistry`). `MatchService` is exported for
+     * `DatingMatchJobsModule` alone.
+     */
+    MatchStore,
+    MatchService,
+    MatchCreatedListener,
+    MatchFirstMoveListener,
+    MatchModeListener,
+    MatchChatGate,
+    MatchExclusionContributor,
+    MatchRelationContributor,
     DatingDataRightsContributor,
     DatingStagingSeedContributor,
   ],
-  exports: [CandidateExclusionRegistry, CandidateEngine, DATING_LIKES],
+  exports: [CandidateExclusionRegistry, CandidateEngine, DATING_LIKES, MatchService],
 })
 export class DatingModule {}

@@ -67,7 +67,9 @@ import {
 } from '@jeiger/contracts';
 
 import { IdentityService } from '../../identity/identity.service.js';
+import { ConversationRulesRegistry } from '../messaging/conversation-rules.registry.js';
 import { ConversationService } from '../messaging/conversation.service.js';
+import { ConversationStore } from '../messaging/conversation.store.js';
 import type { ChatBroadcaster } from './chat-broadcaster.port.js';
 import { authenticateSocket, conversationRoom, principalOf, userRoom } from './ws-principal.js';
 
@@ -82,6 +84,8 @@ export class ChatGateway implements OnGatewayConnection, ChatBroadcaster {
   constructor(
     private readonly identity: IdentityService,
     private readonly conversations: ConversationService,
+    private readonly store: ConversationStore,
+    private readonly gates: ConversationRulesRegistry,
   ) {}
 
   async handleConnection(client: Socket): Promise<void> {
@@ -138,7 +142,10 @@ export class ChatGateway implements OnGatewayConnection, ChatBroadcaster {
    * does not belong to think somebody is typing.
    */
   @SubscribeMessage(CHAT_CLIENT_EVENTS.typing)
-  handleTyping(@ConnectedSocket() client: Socket, @MessageBody() payload: unknown): void {
+  async handleTyping(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: unknown,
+  ): Promise<void> {
     const principal = principalOf(client);
     if (principal === null) {
       client.disconnect(true);
@@ -150,6 +157,18 @@ export class ChatGateway implements OnGatewayConnection, ChatBroadcaster {
 
     const room = conversationRoom(parsed.data.conversationId);
     if (!client.rooms.has(room)) {
+      this.refuse(client, 'forbidden', CHAT_CLIENT_EVENTS.typing);
+      return;
+    }
+
+    /*
+     * P67 · `DATE-4`. A kind another module governs (`match`) is asked about
+     * here too: a person who may not write — the first move is the other
+     * person's, the match expired, Date Mode is off — is not shown typing
+     * either, or the lock would leak through the one channel that bypasses
+     * the write path. One primary-key read; the registry fails closed.
+     */
+    if (!(await this.mayType(parsed.data.conversationId, principal.id))) {
       this.refuse(client, 'forbidden', CHAT_CLIENT_EVENTS.typing);
       return;
     }
@@ -218,6 +237,23 @@ export class ChatGateway implements OnGatewayConnection, ChatBroadcaster {
    */
   async typing(event: TypingEvent): Promise<void> {
     this.server.to(conversationRoom(event.conversationId)).emit(CHAT_SERVER_EVENTS.typing, event);
+  }
+
+  /** The typing half of P67's gate: an ungated kind is always yes; a gated one asks its owner. */
+  private async mayType(conversationId: string, userId: string): Promise<boolean> {
+    let conversation;
+    try {
+      conversation = await this.store.find(conversationId);
+    } catch (error) {
+      this.logger.warn(
+        `Could not read ${conversationId} for a typing event; refusing: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+      return false;
+    }
+    if (conversation === null) return false;
+    if (!this.gates.isGated(conversation.kind)) return true;
+    return (await this.gates.maySend(conversation, userId)).allowed;
   }
 
   private refuse(client: Socket, code: WsError['code'], event: string): void {

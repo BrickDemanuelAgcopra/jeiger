@@ -10,7 +10,11 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { DatingBacktrackRefusal } from '@jeiger/contracts';
+import type {
+  DatingBacktrackRefusal,
+  MatchExtendRefusal,
+  MatchRematchRefusal,
+} from '@jeiger/contracts';
 
 export type DatingErrorCode =
   'mode' | 'capability' | 'invalid' | 'unavailable' | 'not_found' | 'conflict' | 'quota';
@@ -76,6 +80,42 @@ export const backtrackRefused = (reason: DatingBacktrackRefusal): DatingRejected
       : 'There is no pass to undo.',
     { reason },
   );
+
+/* --------------------------------------------------------- matches (P67) */
+
+/** Not this person's match, or no such match — the same sentence for both. */
+export const matchNotFound = (): DatingRejectedError =>
+  new DatingRejectedError('not_found', 'No such match.');
+
+export const extendRefused = (reason: MatchExtendRefusal): DatingRejectedError =>
+  new DatingRejectedError(
+    'conflict',
+    reason === 'limit_reached'
+      ? 'This match has been extended as many times as it can be.'
+      : reason === 'already_moved'
+        ? 'The first move has been made; there is nothing to extend.'
+        : reason === 'paused'
+          ? 'This match is paused while Date Mode is off.'
+          : reason === 'expired'
+            ? 'This match has expired. Rematch to reopen it.'
+            : 'Only an active match can be extended.',
+    { reason },
+  );
+
+export const rematchRefused = (reason: MatchRematchRefusal): DatingRejectedError =>
+  new DatingRejectedError(
+    'conflict',
+    reason === 'unmatched'
+      ? 'This match was ended and cannot be reopened.'
+      : 'Only an expired match can be rematched.',
+    { reason },
+  );
+
+/** `match.extend_limit` has no row at any scope (PRD §12 q7). */
+export const extendUnconfigured = (): DatingRejectedError =>
+  new DatingRejectedError('unavailable', 'Extending a match is not available right now.', {
+    reason: 'unconfigured',
+  });
 
 /** Run a service call and turn its refusal into the right status. */
 export async function translateDatingError<T>(run: () => Promise<T>): Promise<T> {

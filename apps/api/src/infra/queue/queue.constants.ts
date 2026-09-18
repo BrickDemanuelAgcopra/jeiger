@@ -48,6 +48,16 @@ export const QUEUE_NAMES = [
    * the RPS badges and the cheat scan. Drained by `api-worker` alone.
    */
   'game-standings',
+  /**
+   * Match first-move deadlines and the "expiring match" notice (`DATE-4`,
+   * PDD §10 "`matches(expires_at)` + delayed jobs"), P67.
+   *
+   * Its own queue rather than a job name on `reminder`, for the reason
+   * `costshare` has one: an expiry *moves state* — it turns an unanswered
+   * match into `expired` — while a reminder only tells somebody something.
+   * Its normal state is full of delayed jobs that are not due yet.
+   */
+  'dating-match',
   /** CDC into OpenSearch (PDD §11). */
   'indexer',
   /** Media transcode and the moderation pipeline (MED-1). */

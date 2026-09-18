@@ -120,6 +120,9 @@ import { SocialDataRightsContributor } from './social-data-rights.contributor.js
 import { SUPPORT_CONVERSATIONS } from '../trust/support/support-conversations.port.js';
 import { BUSINESS_THREADS } from './inbox/business-threads.port.js';
 import { EVENT_CHATS } from './messaging/event-chats.port.js';
+import { ConversationRulesRegistry } from './messaging/conversation-rules.registry.js';
+import { MATCH_CHATS } from './messaging/match-chats.port.js';
+import { MatchChatsService } from './messaging/match-chats.service.js';
 import { EventChatsService } from './messaging/event-chats.service.js';
 import { BusinessThreadsService } from './inbox/business-threads.service.js';
 import { SupportConversationsService } from './support/support-conversations.service.js';
@@ -234,6 +237,15 @@ export class SocialModule {
         // P50. The event chat: the event module decides who is in it.
         EventChatsService,
         { provide: EVENT_CHATS, useExisting: EventChatsService },
+        /*
+         * P67 · `DATE-4`. The match chat: the dating module decides that there
+         * is a match and who is in it (`MATCH_CHATS`), and on every send
+         * whether the sender may write (`ConversationRulesRegistry`, which
+         * refuses a gated kind nobody governs).
+         */
+        ConversationRulesRegistry,
+        MatchChatsService,
+        { provide: MATCH_CHATS, useExisting: MatchChatsService },
 
         /*
          * The two broadcaster tokens. Bound to the gateways where there is an
@@ -254,7 +266,8 @@ export class SocialModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The six seams, and nothing else (P50 added EVENT_CHATS). A module that wants to send a
+        // The eight seams, and nothing else (P50 added EVENT_CHATS; P67 added
+        // MATCH_CHATS and the rules registry). A module that wants to send a
         // message does it over HTTP.
         SOCIAL_GRAPH,
         FollowTargetRegistry,
@@ -262,6 +275,8 @@ export class SocialModule {
         SUPPORT_CONVERSATIONS,
         BUSINESS_THREADS,
         EVENT_CHATS,
+        MATCH_CHATS,
+        ConversationRulesRegistry,
       ],
     };
   }

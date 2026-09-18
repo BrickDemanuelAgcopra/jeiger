@@ -549,6 +549,8 @@ deployables:
       - calendar-sync
       - costshare
       - data-export
+      # P67 · `DATE-4`: match first-move deadlines and the expiring-match notice.
+      - dating-match
       - erasure
       - event-content-retention
       - event-series

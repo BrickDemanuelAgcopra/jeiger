@@ -80,6 +80,7 @@ import { GameModule } from './modules/game/game.module.js';
 import { GameJobsModule } from './modules/game/game-jobs.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
 import { DatingModule } from './modules/dating/dating.module.js';
+import { DatingMatchJobsModule } from './modules/dating/matches/dating-match-jobs.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
 @Module({
@@ -250,9 +251,15 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * P65 · `DATE-2`. Here for the reason `ProfileModule` is:
      * `DatingDataRightsContributor` answers for `dating_preferences`, and a
      * module absent from this list is a module whose rows survive an erasure.
-     * It drains no queue.
+     * It drains no queue itself; P67's `DatingMatchJobsModule` below does.
      */
     DatingModule,
+    /*
+     * P67 · `DATE-4`. The `dating-match` worker: first-move deadlines and the
+     * "expiring match" notice, which must run in exactly this process (the
+     * `EventJobsModule` arrangement). Its service comes from `DatingModule`.
+     */
+    DatingMatchJobsModule,
     /*
      * P58 · `RPS-3`, `RPS-5`, `RPS-6`. This process is the one PDD §9.2's
      * promise rests on: the `game-forfeit` queue's delayed jobs resolve a

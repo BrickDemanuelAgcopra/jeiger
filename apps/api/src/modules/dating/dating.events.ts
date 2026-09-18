@@ -20,6 +20,10 @@ import type { SwipeLogKind } from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 
+/** What `match.updated` says happened (P67). */
+export type MatchChange =
+  'first_move' | 'extended' | 'expired' | 'rematched' | 'unmatched' | 'paused' | 'resumed';
+
 export interface SwipedEvent {
   readonly actorId: string;
   readonly targetId: string;
@@ -44,6 +48,60 @@ export class DatingEvents {
     } catch (error) {
       this.logger.error(
         `failed to publish dating.swiped for ${event.actorId} → ${event.targetId}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+
+  /** P67. A match exists: the pair and the window, nothing about who moves first. */
+  async matchCreated(event: {
+    readonly matchId: string;
+    readonly userIds: readonly [string, string];
+    readonly expiresAt: Date;
+  }): Promise<void> {
+    try {
+      await this.events.publish({
+        name: 'match.created',
+        actor: { type: 'system' },
+        subject: { type: 'match', id: event.matchId },
+        payload: {
+          matchId: event.matchId,
+          userIds: [...event.userIds],
+          expiresAt: event.expiresAt.toISOString(),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `failed to publish match.created for ${event.matchId}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+
+  /** P67. Everything after creation, `change` saying which (the `event.updated` shape). */
+  async matchUpdated(event: {
+    readonly matchId: string;
+    readonly userIds: readonly [string, string];
+    readonly change: MatchChange;
+    readonly expiresAt: Date;
+    /** The person whose act it was, or the platform (a timer, a toggle). */
+    readonly actorId: string | null;
+  }): Promise<void> {
+    try {
+      await this.events.publish({
+        name: 'match.updated',
+        actor: event.actorId === null ? { type: 'system' } : { type: 'user', id: event.actorId },
+        subject: { type: 'match', id: event.matchId },
+        payload: {
+          matchId: event.matchId,
+          userIds: [...event.userIds],
+          change: event.change,
+          expiresAt: event.expiresAt.toISOString(),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `failed to publish match.updated (${event.change}) for ${event.matchId}: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }

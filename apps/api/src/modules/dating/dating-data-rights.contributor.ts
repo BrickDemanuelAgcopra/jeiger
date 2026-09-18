@@ -34,6 +34,7 @@ import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { DatingPreferencesRow } from './preferences/dating-preferences.entity.js';
 import { toPreferences } from './preferences/dating-preferences.store.js';
+import { MatchStore } from './matches/match.store.js';
 import { SwipeLogService } from './swipes/swipe-log.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
 
@@ -48,6 +49,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
     private readonly registry: DataRightsRegistry,
     private readonly swipes: SwipeStore,
     private readonly history: SwipeLogService,
+    private readonly matches: MatchStore,
   ) {}
 
   onModuleInit(): void {
@@ -62,6 +64,9 @@ export class DatingDataRightsContributor implements OnModuleInit {
     const history = await this.eraseHistory(userId);
 
     const swipes = await this.swipes.eraseFor(userId);
+    // P67. The match is both people's relation, and an id whose `users` row is
+    // gone resolves to nobody; the chat is `modules/social`'s to erase.
+    const matches = await this.matches.eraseFor(userId);
     const preferences = await this.dataSource
       .getRepository(DatingPreferencesRow)
       .delete({ userId });
@@ -70,6 +75,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
       removed: {
         ...history,
         dating_swipes: swipes.asActor + swipes.asTarget,
+        matches,
         dating_preferences: preferences.affected ?? 0,
       },
     };
@@ -130,10 +136,11 @@ export class DatingDataRightsContributor implements OnModuleInit {
 
   /** The saved filters (or `null`), the person's own swipes, and their own history. */
   private async exportFor(userId: string): Promise<unknown> {
-    const [row, swipes, history] = await Promise.all([
+    const [row, swipes, history, matches] = await Promise.all([
       this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
       this.swipes.exportFor(userId),
       this.history.historyOf(userId),
+      this.matches.exportFor(userId),
     ]);
     return {
       preferences:
@@ -145,6 +152,20 @@ export class DatingDataRightsContributor implements OnModuleInit {
         undoneAt: swipe.undoneAt === null ? null : swipe.undoneAt.toISOString(),
       })),
       history,
+      // P67. The person's own side of each match: ids, status and instants —
+      // never the other person's rule inputs, which are theirs.
+      matches: matches.map((match) => ({
+        id: match.id,
+        otherUserId: match.userA === userId ? match.userB : match.userA,
+        status: match.status,
+        youMoveFirst: match.firstMover === userId,
+        firstMessageAt: match.firstMessageAt === null ? null : match.firstMessageAt.toISOString(),
+        expiresAt: match.expiresAt.toISOString(),
+        extendCount: match.extendCount,
+        rematchCount: match.rematchCount,
+        unmatchedByYou: match.unmatchedBy === userId,
+        createdAt: match.createdAt.toISOString(),
+      })),
     };
   }
 }

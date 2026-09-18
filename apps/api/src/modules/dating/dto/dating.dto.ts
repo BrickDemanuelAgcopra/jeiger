@@ -18,6 +18,8 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MinLength,
+  ValidateNested,
   Max,
   MaxLength,
   Min,
@@ -29,12 +31,20 @@ import {
   DATING_FILTER_TIERS,
   DENY_REASONS,
   LIKE_QUOTA_COUNTER_KEY,
+  MATCH_CHAT_LOCK_REASONS,
+  MATCH_FIRST_MOVERS,
+  MATCH_RULE_INPUT_FIELD_KEYS,
+  MATCH_STATUSES,
   MAX_PAGE_SIZE,
   SWIPE_ACTIONS,
   type DatingAdvancedFilters,
   type DatingFilterTier,
   type DatingWeights,
   type DenyReason,
+  type MatchChatLockReason,
+  type MatchFirstMover,
+  type MatchFirstMoveRules,
+  type MatchStatus,
   type SwipeAction,
 } from '@jeiger/contracts';
 
@@ -285,4 +295,161 @@ export class AdminDatingFeedRulesResponse {
   @ApiProperty({ type: () => AdminDatingGrantsResponse }) grants!: AdminDatingGrantsResponse;
   @ApiProperty({ type: () => AdminDatingEngineRulesResponse })
   engine!: AdminDatingEngineRulesResponse;
+}
+
+/* ---------------------------------------------------------- matches (P67) */
+
+export class DatingMatchesQueryDto {
+  @ApiPropertyOptional({ enum: MATCH_STATUSES })
+  @IsOptional()
+  @IsIn([...MATCH_STATUSES])
+  status?: MatchStatus;
+
+  @ApiPropertyOptional({ description: '`nextCursor` from the previous page.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  cursor?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: MAX_PAGE_SIZE, default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_SIZE)
+  limit?: number;
+}
+
+export class DatingMatchIdParams {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  matchId!: string;
+}
+
+export class DatingUnmatchReportDto {
+  @ApiProperty({ description: 'A `report_reasons` catalogue key.', maxLength: 120 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  reason!: string;
+
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
+}
+
+export class DatingUnmatchDto {
+  @ApiPropertyOptional({ type: () => DatingUnmatchReportDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DatingUnmatchReportDto)
+  report?: DatingUnmatchReportDto;
+}
+
+export class DatingMatchFirstMoveResponse {
+  @ApiProperty({ enum: MATCH_FIRST_MOVERS }) mover!: MatchFirstMover;
+  @ApiProperty({
+    description: 'The Opening-Move bypass: either may write although `mover` names somebody.',
+  })
+  bypass!: boolean;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' }) madeAt!: string | null;
+}
+
+export class DatingMatchExtendResponse {
+  @ApiProperty() count!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: '`match.extend_limit`; `null` while unset.',
+  })
+  limit!: number | null;
+  @ApiProperty({ description: '`match.extend_hours`.' }) hours!: number;
+  @ApiProperty() allowed!: boolean;
+  @ApiPropertyOptional() reason?: string;
+}
+
+export class DatingMatchRematchResponse {
+  @ApiProperty() count!: number;
+  @ApiProperty() allowed!: boolean;
+  @ApiPropertyOptional() reason?: string;
+}
+
+export class DatingMatchChatResponse {
+  @ApiProperty({ description: 'Whether you may write into the chat right now.' })
+  writable!: boolean;
+  @ApiProperty({ enum: MATCH_CHAT_LOCK_REASONS, nullable: true }) lock!: MatchChatLockReason | null;
+}
+
+export class DatingMatchResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) otherUserId!: string;
+  @ApiProperty({ enum: MATCH_STATUSES }) status!: MatchStatus;
+  @ApiProperty({ type: String, nullable: true, format: 'uuid' }) conversationId!: string | null;
+  @ApiProperty({ type: () => DatingMatchFirstMoveResponse })
+  firstMove!: DatingMatchFirstMoveResponse;
+  @ApiProperty({ format: 'date-time' }) expiresAt!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' }) pausedAt!: string | null;
+  @ApiProperty({ type: () => DatingMatchExtendResponse }) extend!: DatingMatchExtendResponse;
+  @ApiProperty({ type: () => DatingMatchRematchResponse }) rematch!: DatingMatchRematchResponse;
+  @ApiProperty({ type: () => DatingMatchChatResponse }) chat!: DatingMatchChatResponse;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+}
+
+export class DatingMatchPageResponse {
+  @ApiProperty({ type: () => [DatingMatchResponse] }) items!: DatingMatchResponse[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor!: string | null;
+}
+
+export class DatingUnmatchResponse {
+  @ApiProperty({ format: 'uuid' }) matchId!: string;
+  @ApiProperty({ format: 'date-time' }) unmatchedAt!: string;
+  @ApiProperty({ description: 'Whether the report was filed; the unmatch stands either way.' })
+  reported!: boolean;
+}
+
+/* ------------------------------------------------- admin match rules (P67) */
+
+export class AdminDatingConfiguredKeyResponse {
+  @ApiProperty() key!: string;
+  @ApiProperty({ description: 'False until a row exists at any scope.' }) configured!: boolean;
+  @ApiProperty({ type: () => [AdminDatingConfigRowResponse] })
+  rows!: AdminDatingConfigRowResponse[];
+}
+
+export class AdminDatingMatchTimersResponse {
+  @ApiProperty() defaultExpiryHours!: number;
+  @ApiProperty() extendHours!: number;
+  @ApiProperty({ type: () => AdminDatingConfiguredKeyResponse })
+  extendLimit!: AdminDatingConfiguredKeyResponse;
+  @ApiProperty({ type: () => AdminDatingConfiguredKeyResponse })
+  expiringNoticeHours!: AdminDatingConfiguredKeyResponse;
+  @ApiProperty() pausedWhenModeOff!: boolean;
+  @ApiProperty() chatsWritableWhenModeOff!: boolean;
+  @ApiProperty({ enum: ['/admin/config'] }) editor!: '/admin/config';
+}
+
+export class AdminDatingFirstMoveRulesResponse {
+  @ApiProperty({ enum: ['match.first_move_rules'] }) key!: 'match.first_move_rules';
+  @ApiProperty({ type: 'object', additionalProperties: true }) rules!: MatchFirstMoveRules;
+  @ApiProperty({ enum: MATCH_RULE_INPUT_FIELD_KEYS, isArray: true }) inputs!: string[];
+  @ApiProperty({ enum: ['opening_moves'] }) openingMovesFlag!: 'opening_moves';
+  @ApiProperty({ enum: ['/admin/config'] }) editor!: '/admin/config';
+  @ApiProperty({ enum: ['/admin/flags'] }) flagEditor!: '/admin/flags';
+}
+
+export class AdminDatingMatchGrantsResponse {
+  @ApiProperty({ enum: ['dating.extend'] }) extend!: 'dating.extend';
+  @ApiProperty({ enum: ['dating.rematch'] }) rematch!: 'dating.rematch';
+  @ApiProperty({ enum: ['/admin/plans'] }) editor!: '/admin/plans';
+}
+
+export class AdminDatingMatchRulesResponse {
+  @ApiProperty({ type: () => AdminDatingMatchTimersResponse })
+  timers!: AdminDatingMatchTimersResponse;
+  @ApiProperty({ type: () => AdminDatingFirstMoveRulesResponse })
+  firstMove!: AdminDatingFirstMoveRulesResponse;
+  @ApiProperty({ type: () => AdminDatingMatchGrantsResponse })
+  grants!: AdminDatingMatchGrantsResponse;
 }

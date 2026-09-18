@@ -400,6 +400,17 @@ export class ConversationsController {
           // a client that retried on a 429 would retry for ever.
           case 'restricted':
             throw new ForbiddenException(error.message);
+          // P67 · `DATE-4`. A gated kind whose owner said no: the closed
+          // reason travels so a client draws the right sentence, and a 403
+          // rather than a 409 because nothing the sender does with this
+          // request changes the answer — the other person, the clock or an
+          // administrator does.
+          case 'locked':
+            throw new ForbiddenException({
+              message: error.message,
+              reason: 'locked',
+              lock: error.lock ?? null,
+            });
           case 'too_long':
           case 'too_many_attachments':
           case 'bad_attachment':

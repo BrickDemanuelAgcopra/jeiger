@@ -47,6 +47,7 @@ import { SAVED_EVENT_COPY } from './saved-event-copy.js';
 import { COMMUNITY_COPY } from './community-copy.js';
 import { VENUE_COPY } from './venue-copy.js';
 import { RPS_COPY } from './rps-copy.js';
+import { DATING_COPY } from './dating-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -77,6 +78,8 @@ const SEEDED_COPY = {
   ...COMMUNITY_COPY,
   // P58 · the RPS outage fallback; P60 · the rest of the RPS family.
   ...RPS_COPY,
+  // P67 · the match, the match message and the expiring-match notice.
+  ...DATING_COPY,
 };
 
 /**

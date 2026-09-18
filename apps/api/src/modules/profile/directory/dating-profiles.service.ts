@@ -13,6 +13,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  MATCH_RULE_INPUT_FIELD_KEYS,
   PEOPLE_FILTER_INPUT_FIELD_KEYS,
   PEOPLE_VERIFIED_BADGE_KEYS,
   type ProfileFieldType,
@@ -24,10 +25,13 @@ import type {
   DatingProfileAnswer,
   DatingProfileFacts,
   DatingProfiles,
+  MatchProfileFacts,
   ViewerDatingFacts,
 } from './dating-profiles.port.js';
 
 const GENDER_FIELD_KEY = 'gender';
+const ORIENTATION_FIELD_KEY = 'orientation';
+const OPENING_MOVES_FIELD_KEY = 'opening_moves';
 const SEEKING_FIELD_KEY = 'who_i_want_to_date';
 const INTERESTS_FIELD_KEY = 'interests';
 const LANGUAGES_FIELD_KEY = 'languages';
@@ -128,6 +132,33 @@ export class DatingProfilesService implements DatingProfiles {
         : await this.countriesOf([profile.home_location_id]);
 
     return collectViewer(profile, answers, countries, now);
+  }
+
+  /**
+   * P67. The rule inputs whatever their visibility — see the port. One
+   * statement over the three keys, no visibility clause, and the profile rows
+   * for Date Mode and the country.
+   */
+  async matchFactsOf(userIds: readonly string[]): Promise<ReadonlyMap<string, MatchProfileFacts>> {
+    const distinct = [...new Set(userIds)];
+    if (distinct.length === 0) return new Map();
+
+    const [profiles, answers] = await Promise.all([
+      this.profileRows(distinct),
+      this.dataSource.query<AnswerFactRow[]>(
+        `SELECT v.user_id, f.key, f.type, v.value_json AS value
+           FROM profile_field_values v
+           JOIN profile_fields f ON f.id = v.field_id
+          WHERE v.user_id = ANY($1::uuid[])
+            AND f.status = 'active'
+            AND f.key = ANY($2::text[])`,
+        [distinct, [...MATCH_RULE_INPUT_FIELD_KEYS]],
+      ),
+    ]);
+    const countries = await this.countriesOf(
+      profiles.map((row) => row.home_location_id).filter((id): id is string => id !== null),
+    );
+    return collectMatchFacts(profiles, answers, countries);
   }
 
   async scanDatingEnabled(cursor: string | null, size: number): Promise<readonly string[]> {
@@ -255,6 +286,46 @@ export function collectViewer(
     country:
       profile.home_location_id === null ? null : (countries.get(profile.home_location_id) ?? null),
   };
+}
+
+export function collectMatchFacts(
+  profiles: readonly ProfileFactRow[],
+  answers: readonly AnswerFactRow[],
+  countries: ReadonlyMap<string, string | null>,
+): Map<string, MatchProfileFacts> {
+  const byUser = new Map<
+    string,
+    { gender: string | undefined; orientations: readonly string[]; openingMoves: number }
+  >();
+  for (const row of answers) {
+    const current = byUser.get(row.user_id) ?? {
+      gender: undefined,
+      orientations: [],
+      openingMoves: 0,
+    };
+    if (row.key === GENDER_FIELD_KEY && typeof row.value === 'string') {
+      current.gender = row.value;
+    } else if (row.key === ORIENTATION_FIELD_KEY) {
+      current.orientations = stringsOf(row.value);
+    } else if (row.key === OPENING_MOVES_FIELD_KEY && Array.isArray(row.value)) {
+      current.openingMoves = row.value.length;
+    }
+    byUser.set(row.user_id, current);
+  }
+
+  const facts = new Map<string, MatchProfileFacts>();
+  for (const row of profiles) {
+    const answered = byUser.get(row.user_id);
+    facts.set(row.user_id, {
+      userId: row.user_id,
+      datingEnabled: row.dating_enabled,
+      gender: answered?.gender,
+      orientations: answered?.orientations ?? [],
+      openingMoves: answered?.openingMoves ?? 0,
+      country: row.home_location_id === null ? null : (countries.get(row.home_location_id) ?? null),
+    });
+  }
+  return facts;
 }
 
 function pointOf(row: ProfileFactRow): { lat: number; lon: number; locationId: string } | null {

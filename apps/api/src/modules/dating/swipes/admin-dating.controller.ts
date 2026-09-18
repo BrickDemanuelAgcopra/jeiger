@@ -16,13 +16,22 @@
 
 import { Controller, Get } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { LIKE_QUOTA_COUNTER_KEY, type AdminDatingFeedRules } from '@jeiger/contracts';
+import {
+  LIKE_QUOTA_COUNTER_KEY,
+  MATCH_RULE_INPUT_FIELD_KEYS,
+  type AdminDatingFeedRules,
+  type AdminDatingMatchRules,
+} from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
-import { AdminDatingFeedRulesResponse } from '../dto/dating.dto.js';
+import { AdminDatingFeedRulesResponse, AdminDatingMatchRulesResponse } from '../dto/dating.dto.js';
 
 const READ = 'permission.dating.read';
+
+/** The stored rows of a key, as the two views list them. */
+const rowsOf = (rows: readonly { scope: string; value: unknown; updatedAt: string }[]) =>
+  rows.map((row) => ({ scope: row.scope, value: row.value, updatedAt: row.updatedAt }));
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -77,6 +86,58 @@ export class AdminDatingController {
         hiddenWhenModeOff: offEffects.hiddenFromCandidates,
         editor: '/admin/config',
       },
+    };
+  }
+
+  @Get('match-rules')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'The matching rules as resolved: timers, first-move rules, grants (DATE-4).',
+    description:
+      'P67. `timers` are the four `match.*` rows — `extendLimit` and `expiringNoticeHours` carry ' +
+      '`configured`, false until an administrator writes a row (extends are refused, no notice ' +
+      'is sent) — and the two Date Mode effects that bear on a match. `firstMove` is the rule ' +
+      'table and the three profile answers it reads; `grants` the two plan cells. Each block ' +
+      'names where it is edited; nothing is edited here.',
+  })
+  @ApiOkResponse({ type: AdminDatingMatchRulesResponse })
+  async matchRules(): Promise<AdminDatingMatchRules> {
+    const [defaultExpiryHours, extendHours, limitRows, noticeRows, rules, offEffects] =
+      await Promise.all([
+        this.config.get('match.default_expiry_hours'),
+        this.config.get('match.extend_hours'),
+        this.config.rowsFor('match.extend_limit'),
+        this.config.rowsFor('match.expiring_notice_hours'),
+        this.config.get('match.first_move_rules'),
+        this.config.get('dating.mode_off_effects'),
+      ]);
+    return {
+      timers: {
+        defaultExpiryHours,
+        extendHours,
+        extendLimit: {
+          key: 'match.extend_limit',
+          configured: limitRows.length > 0,
+          rows: rowsOf(limitRows),
+        },
+        expiringNoticeHours: {
+          key: 'match.expiring_notice_hours',
+          configured: noticeRows.length > 0,
+          rows: rowsOf(noticeRows),
+        },
+        pausedWhenModeOff: offEffects.pauseMatchTimers,
+        chatsWritableWhenModeOff: offEffects.chatsWritable,
+        editor: '/admin/config',
+      },
+      firstMove: {
+        key: 'match.first_move_rules',
+        rules,
+        inputs: [...MATCH_RULE_INPUT_FIELD_KEYS],
+        openingMovesFlag: 'opening_moves',
+        editor: '/admin/config',
+        flagEditor: '/admin/flags',
+      },
+      grants: { extend: 'dating.extend', rematch: 'dating.rematch', editor: '/admin/plans' },
     };
   }
 }
