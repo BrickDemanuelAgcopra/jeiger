@@ -40,6 +40,8 @@ import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
 import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
+import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
+import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
 import { DateShareStore } from '../../src/modules/dating/share-date/date-share.store.js';
 import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { DatingMatchNotificationCopy1789004200000 } from '../../src/migrations/1789004200000-DatingMatchNotificationCopy.js';
@@ -138,6 +140,9 @@ describe('matches against PostgreSQL and Redis', () => {
       await new CreateMatches1789004100000().up(runner);
       await new CreateDatingConsumables1789004400000().up(runner);
       await new CreateDateShares1789004700000().up(runner);
+      // P70: the dating location reads `profile_travel`; the dating export reads the requests.
+      await new CreateProfileTravel1789005100000().up(runner);
+      await new CreateMatchVerificationRequests1789005200000().up(runner);
       await new DatingMatchNotificationCopy1789004200000().up(runner);
     } finally {
       await runner.release();

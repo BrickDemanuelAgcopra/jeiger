@@ -173,6 +173,8 @@ const digestOf = (document: OpenAPIObject): SurfaceDigest =>
  */
 const EXCLUDED = new Set([
   'StripeWebhookController.stripe',
+  // P70: the ID provider's signed decision. No client calls it; publishing it helps a prober.
+  'VeriffWebhookController.veriff',
   'GameInternalController.beat',
   'GameInternalController.join',
   'GameInternalController.start',

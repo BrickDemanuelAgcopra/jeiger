@@ -316,6 +316,8 @@ describe('identity', () => {
       dataSource.getRepository(Profile),
       config as never,
       { publish: async () => ({ envelope: {}, streamId: '1-0' }) } as never,
+      // P70: no region requires a photo verification here.
+      { blocks: async () => false } as never,
     );
     new DatingModeHook(modes, datingMode).onModuleInit();
 

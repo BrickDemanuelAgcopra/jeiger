@@ -122,6 +122,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   // Signed callbacks: a Stripe signature and a mailed unsubscribe token.
   { controller: 'StripeWebhookController', handlers: 'all', reason: 'signed-callback' },
   { controller: 'UnsubscribeController', handlers: 'all', reason: 'signed-callback' },
+  // P70 · `VER-1`. The ID provider's decision, verified by its HMAC over the raw body.
+  { controller: 'VeriffWebhookController', handlers: 'all', reason: 'signed-callback' },
   /*
    * P46 · `CS-5`. The invitation link: the caller may have no account, and
    * what authorises the answer is the mailed single-use token (hashed at rest,
@@ -131,6 +133,9 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
 
   // An account acting on itself.
   { controller: 'MeAccountController', handlers: 'all', reason: 'self-service' },
+  // P70 · `GEO-3`. Coming home from Travel Mode: never gated, so a lapsed plan
+  // cannot strand anybody in a city they left. `PUT` carries `@Requires('geo.travel_mode')`.
+  { controller: 'MeDatingTravelController', handlers: ['clear'], reason: 'self-service' },
   { controller: 'MeAppealsController', handlers: 'all', reason: 'self-service' },
   /*
    * P65 · `DATE-2`. The basic filters — age, distance, verified, languages,
@@ -152,7 +157,15 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * `extend` and `rematch` beside it carry `@Requires('dating.extend')` and
    * `@Requires('dating.rematch')`.
    */
-  { controller: 'MeDatingMatchesController', handlers: ['unmatch'], reason: 'universal' },
+  /*
+   * P70 · `VER-1`. "Ask match to verify" is a safety request no plan sells;
+   * once per match, only while the match is active.
+   */
+  {
+    controller: 'MeDatingMatchesController',
+    handlers: ['unmatch', 'requestVerification'],
+    reason: 'universal',
+  },
   /*
    * P68 · `DATE-5`. SuperSwipe, Note and Spotlight spend a wallet credit —
    * this week's allowance or a purchased pack — through `WALLET.spend`, which
@@ -196,6 +209,9 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeSubscriptionsController', handlers: 'all', reason: 'acquisition' },
   // P68 · `PAY-2`. Buying a consumable pack is how an account acquires credits.
   { controller: 'MeWalletController', handlers: 'all', reason: 'acquisition' },
+  // P70 · `VER-2`. Being verified as an organizer is standing an account
+  // acquires, like claiming a listing — a plan cannot sell the door to itself.
+  { controller: 'MeOrganizerVerificationController', handlers: ['submit'], reason: 'acquisition' },
   {
     controller: 'BusinessSubmissionsController',
     handlers: ['submit', 'resend', 'withdraw'],
@@ -323,6 +339,17 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * both asked by `DateShareService`; revoking is never gated at all.
    */
   { controller: 'ShareDateController', handlers: ['create', 'revoke'], reason: 'universal' },
+  /*
+   * P70 · `VER-1`, `GEO-3`. Selfie and ID verification are safety features
+   * §29 sells no tier of — each kind is behind its flag, asked by the service —
+   * and reporting the device's position is not a capability at all.
+   */
+  {
+    controller: 'MeVerificationController',
+    handlers: ['startPhoto', 'startId'],
+    reason: 'universal',
+  },
+  { controller: 'MeLocationController', handlers: ['report'], reason: 'universal' },
   /*
    * P58 · `RPS-3`, `RPS-6`.
    *

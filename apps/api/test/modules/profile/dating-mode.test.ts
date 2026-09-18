@@ -22,6 +22,10 @@ import {
   DatingModeHook,
 } from '../../../src/modules/profile/mode/dating-mode.hook.js';
 import { FakeConfig } from '../identity/support/fakes.js';
+import { FLAG_DEFAULT_RECORD, type FlagContext } from '@jeiger/contracts';
+import { evaluateFlag } from '../../../src/modules/flags/flag-evaluator.js';
+import { DateModeVerificationRule } from '../../../src/modules/profile/mode/date-mode-verification.rule.js';
+import { VerificationModeHook } from '../../../src/modules/profile/mode/verification-mode.hook.js';
 
 const USER = '11111111-2222-4333-8444-555555555555';
 
@@ -57,7 +61,9 @@ class FakeProfiles {
   }
 }
 
-function build(options: { enabled?: boolean; publishFails?: boolean } = {}) {
+function build(
+  options: { enabled?: boolean; publishFails?: boolean; selfieBlocked?: boolean } = {},
+) {
   const profiles = new FakeProfiles();
   if (options.enabled !== undefined) {
     profiles.row = { userId: USER, datingEnabled: options.enabled, datingChangedAt: new Date() };
@@ -69,12 +75,18 @@ function build(options: { enabled?: boolean; publishFails?: boolean } = {}) {
       : Promise.resolve({ envelope: {}, streamId: '1-0' }),
   );
 
+  // P70: the region's photo-verification rule, answered by a stub here and
+  // exercised for real (flag targeting and badges) further down.
+  const blocks = vi.fn(
+    async (_userId: string, _context: unknown) => options.selfieBlocked ?? false,
+  );
   const service = new DatingModeService(
     profiles as never,
     new FakeConfig() as never,
     { publish } as never,
+    { blocks } as never,
   );
-  return { service, profiles, publish };
+  return { service, profiles, publish, blocks };
 }
 
 const verified = { userId: USER, phoneVerified: true };
@@ -245,7 +257,7 @@ describe('the /me/mode/dating controller', () => {
 
   it('maps the domain refusal to a 403 rather than leaking a 500', async () => {
     const controller = new MeDatingModeController(build().service);
-    await expect(controller.update(principal(false), { enabled: true })).rejects.toBeInstanceOf(
+    await expect(controller.update(principal(false), {}, { enabled: true })).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });
@@ -253,7 +265,135 @@ describe('the /me/mode/dating controller', () => {
   it('reads the precondition off the principal, never out of `users`', async () => {
     // The `profile` module must not read identity's tables (CLAUDE.md).
     const controller = new MeDatingModeController(build().service);
-    expect(await controller.read(principal(true))).toMatchObject({ canEnable: true });
-    expect(await controller.read(principal(false))).toMatchObject({ canEnable: false });
+    expect(await controller.read(principal(true), {})).toMatchObject({ canEnable: true });
+    expect(await controller.read(principal(false), {})).toMatchObject({ canEnable: false });
+  });
+});
+
+/*
+ * P70 · `VER-1` — the acceptance line "mandatory-region gate". PRD §12.1 #5:
+ * mandatory selfie verification is a per-region flag, default off. The rule is
+ * exercised with the real flag evaluator over `countries` targeting and the
+ * real badge read, so "in the region", "outside it" and "no country" are three
+ * answers of the rule the service and the `can()` hook both ask.
+ */
+/** `photo_verification_required` targeted at Germany, as an operator would opt a region in. */
+const inGermany = {
+  state: 'enabled' as const,
+  rolloutPct: 100,
+  targeting: { countries: ['DE'] },
+};
+
+/** The real rule over the real flag evaluator, with the badge read stubbed. */
+function rule(badge: 'active' | 'revoked' | null, record = inGermany): DateModeVerificationRule {
+  const flags = {
+    isOn: async (key: string, context: FlagContext) =>
+      key === 'photo_verification_required' && evaluateFlag(key, record, context),
+  };
+  const store = { badge: async () => (badge === null ? null : { status: badge }) };
+  return new DateModeVerificationRule(flags as never, store as never);
+}
+
+describe('the region’s mandatory photo verification (VER-1)', () => {
+  it('refuses to enable Date Mode with selfie_unverified, after the phone', async () => {
+    const { service, profiles } = build({ selfieBlocked: true });
+
+    const refused = await service.set(verified, true).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(ModeUnavailableError);
+    expect((refused as ModeUnavailableError).blockedReason).toBe('selfie_unverified');
+    expect(profiles.writes).toEqual([]);
+
+    // The phone is the precondition everywhere, so it is named first.
+    const phoneFirst = await service.set(unverified, true).catch((error: unknown) => error);
+    expect((phoneFirst as ModeUnavailableError).blockedReason).toBe('phone_unverified');
+  });
+
+  it('says so before anybody tries, and becomes a 403 naming the reason', async () => {
+    const { service } = build({ selfieBlocked: true });
+    expect(await service.describe(verified)).toMatchObject({
+      canEnable: false,
+      blockedReason: 'selfie_unverified',
+    });
+
+    const response = toHttpException(
+      new ModeUnavailableError(
+        'dating',
+        'selfie_unverified',
+        'Date Mode needs a photo verification.',
+      ),
+    );
+    expect(response?.getStatus()).toBe(403);
+    expect(response?.getResponse()).toMatchObject({
+      reason: 'mode',
+      blockedReason: 'selfie_unverified',
+    });
+  });
+
+  it('never blocks turning the mode off', async () => {
+    const { service, profiles } = build({ enabled: true, selfieBlocked: true });
+    await service.set(verified, false);
+    expect(profiles.writes).toEqual([{ datingEnabled: false }]);
+  });
+
+  it('asks the rule with the country the edge gave the request, not one the caller sent', async () => {
+    const { service, blocks } = build();
+    const controller = new MeDatingModeController(service);
+    await controller.read({ id: USER, userType: 'consumer', phoneVerified: true } as never, {
+      geo: { country: 'DE', city: 'Berlin' },
+    });
+    expect(blocks).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({
+        userId: USER,
+        country: 'DE',
+        city: 'Berlin',
+        userType: 'consumer',
+      }),
+    );
+  });
+
+  describe('DateModeVerificationRule over real flag targeting', () => {
+    it('requires a photo verification inside the opted-in region only', async () => {
+      expect(await rule(null).blocks(USER, { country: 'DE' })).toBe(true);
+      expect(await rule(null).blocks(USER, { country: 'FR' })).toBe(false);
+    });
+
+    it('treats a request with no country as outside every region (PRD §12 q411)', async () => {
+      expect(await rule(null).blocks(USER, {})).toBe(false);
+    });
+
+    it('is satisfied by an active photo_verified badge, and not by a revoked one', async () => {
+      expect(await rule('active').blocks(USER, { country: 'DE' })).toBe(false);
+      expect(await rule('revoked').blocks(USER, { country: 'DE' })).toBe(true);
+    });
+
+    it('ships off: with the flag’s default record nobody is required to verify', async () => {
+      expect(await rule(null, FLAG_DEFAULT_RECORD as never).blocks(USER, { country: 'DE' })).toBe(
+        false,
+      );
+    });
+
+    it('refuses every Date Mode capability at can() step 3, naming the verification mode', async () => {
+      const registry = new ModeEligibilityRegistry();
+      new VerificationModeHook(registry, rule(null)).onModuleInit();
+
+      const inRegion = await Promise.all(
+        DATE_MODE_GATED_KEYS.map(async (key) =>
+          registry.eligible(key, { userId: USER, country: 'DE' }),
+        ),
+      );
+      const outside = await Promise.all(
+        DATE_MODE_GATED_KEYS.map(async (key) =>
+          registry.eligible(key, { userId: USER, country: 'FR' }),
+        ),
+      );
+      expect(new Set(inRegion.map((decision) => JSON.stringify(decision)))).toEqual(
+        new Set([JSON.stringify({ eligible: false, mode: 'verification' })]),
+      );
+      expect(outside.every((decision) => decision.eligible)).toBe(true);
+      expect(registry.modesGating('event.create.date')).toContain('verification');
+      // A capability Date Mode does not gate is not this rule's business.
+      expect(registry.modesGating('event.create.meetup')).not.toContain('verification');
+    });
   });
 });

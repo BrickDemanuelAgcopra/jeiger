@@ -208,7 +208,13 @@ function build(options: { failAnswers?: boolean } = {}) {
     throw new LocationNotFoundError(id);
   });
   const locations = { ancestors } as unknown as LocationService;
-  return { service: new DatingProfilesService(dataSource, locations), query, ancestors };
+  return {
+    service: new DatingProfilesService(dataSource, locations, {
+      offered: async () => null,
+    } as never),
+    query,
+    ancestors,
+  };
 }
 
 describe('DatingProfilesService.candidateFactsOf', () => {

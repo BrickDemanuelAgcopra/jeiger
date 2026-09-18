@@ -66,6 +66,7 @@ function build() {
     store as never,
     audit as never,
     events,
+    { mediaIdsFor: async () => [] } as never,
   );
 
   const reports = new BusinessReportService(

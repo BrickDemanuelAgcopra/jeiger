@@ -34,6 +34,7 @@ import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1
 import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
+import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { ProfileDataRightsContributor } from '../../src/modules/profile/profile-data-rights.contributor.js';
 import { ProfileStore } from '../../src/modules/profile/profile.store.js';
 
@@ -77,6 +78,8 @@ describe('the profile module', () => {
       await new CreateGeoHierarchy1789000800000().up(runner);
       await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
       await new CreateProfileTables1789001100000().up(runner);
+      // P70 · `GEO-3`: the profile contributor erases the Travel Mode destination too.
+      await new CreateProfileTravel1789005100000().up(runner);
     } finally {
       await runner.release();
     }

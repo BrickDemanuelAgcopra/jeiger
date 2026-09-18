@@ -29,6 +29,8 @@ import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
+import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
+import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
 import { MatchRelationContributor } from '../../src/modules/dating/matches/match-contributors.js';
 import { MatchStore } from '../../src/modules/dating/matches/match.store.js';
 import { AdminShareDateController } from '../../src/modules/dating/share-date/admin-share-date.controller.js';
@@ -92,6 +94,9 @@ describe('Suggest a Date and Share Date over PostgreSQL', () => {
       await new CreateMatches1789004100000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new CreateDateShares1789004700000().up(runner);
+      // P70: the dating location reads `profile_travel`; the dating export reads the requests.
+      await new CreateProfileTravel1789005100000().up(runner);
+      await new CreateMatchVerificationRequests1789005200000().up(runner);
     } finally {
       await runner.release();
     }

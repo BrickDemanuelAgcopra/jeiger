@@ -48,6 +48,7 @@ import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1
 import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
+import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
 import { CreateDeviceTokens1789002300000 } from '../../src/migrations/1789002300000-CreateDeviceTokens.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
@@ -245,6 +246,9 @@ describe('account erasure across every store (AUTH-6)', () => {
        * failure is loud only as long as the contributor is registered.
        */
       await new CreateDeviceTokens1789002300000().up(runner);
+      // P70 · `GEO-3`: the profile contributor erases a dater's Travel Mode
+      // destination — the same lesson, the next table.
+      await new CreateProfileTravel1789005100000().up(runner);
     } finally {
       await runner.release();
     }
