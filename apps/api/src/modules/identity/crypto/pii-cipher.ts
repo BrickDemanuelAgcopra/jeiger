@@ -70,6 +70,14 @@ export type PiiField =
   | 'event_participants.email'
   | 'event_participants.phone'
   /**
+   * P69, `DATE-6`. A Share Date trusted contact: somebody a dater named to be
+   * sent the link, who has no reason to be an account. Sealed through
+   * `CONTACT_VAULT`, with AADs of their own for the reason the participant
+   * columns give.
+   */
+  | 'date_share_contacts.email'
+  | 'date_share_contacts.phone'
+  /**
    * P49, `EVT-8`/`EVT-9`. A Zoom or Google Calendar OAuth token a person
    * connected, sealed through `CREDENTIAL_VAULT`. One AAD per token kind, so an
    * access token can never be replayed as a refresh token by moving bytes.

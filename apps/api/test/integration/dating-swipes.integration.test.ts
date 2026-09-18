@@ -43,6 +43,8 @@ import { CreateDatingPreferences1789003800000 } from '../../src/migrations/17890
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
 import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
+import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
+import { DateShareStore } from '../../src/modules/dating/share-date/date-share.store.js';
 import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { DatingDataRightsContributor } from '../../src/modules/dating/dating-data-rights.contributor.js';
@@ -154,6 +156,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       await new CreateDatingSwipes1789004000000().up(runner);
       await new CreateMatches1789004100000().up(runner);
       await new CreateDatingConsumables1789004400000().up(runner);
+      await new CreateDateShares1789004700000().up(runner);
     } finally {
       await runner.release();
     }
@@ -183,6 +186,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       log,
       new MatchStore(dataSource),
       new DatingConsumablesStore(dataSource),
+      new DateShareStore(dataSource),
     );
     contributor.onModuleInit();
   }, 240_000);

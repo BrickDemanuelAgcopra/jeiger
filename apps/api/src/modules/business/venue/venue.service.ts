@@ -65,6 +65,7 @@ import { DataSource } from 'typeorm';
 import {
   evaluateVenueAvailability,
   VenueCapabilityWriteSchema,
+  type BusinessAddress,
   type ConfigContext,
   type VenueAvailability,
   type VenueAvailabilityHint,
@@ -399,6 +400,20 @@ export class VenueService {
     if (businessIds.length === 0) return new Map();
     const rows = await this.store.findManyWithPins(businessIds);
     return new Map([...rows].map(([id, found]) => [id, found.row.name]));
+  }
+
+  /**
+   * A venue's name and street address, or `undefined` for an id that names no
+   * listing — P69's Share Date, where a friend keeping watch needs to know
+   * *where*. The listing's own public address (`address_json`), nothing a
+   * person typed about themselves.
+   */
+  async placeOf(
+    businessId: string,
+  ): Promise<{ name: string; address: BusinessAddress | null } | undefined> {
+    const row = await this.store.findById(businessId);
+    if (row === undefined) return undefined;
+    return { name: row.name, address: row.address };
   }
 
   async pricingOf(businessId: string): Promise<VenuePricing | null> {

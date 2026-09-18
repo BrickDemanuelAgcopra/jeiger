@@ -29,6 +29,7 @@ import { CreateEventDrafts1789001600000 } from '../../src/migrations/17890016000
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
+import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { EventDraftStore } from '../../src/modules/event/drafts/event-draft.store.js';
 import type { EventRow } from '../../src/modules/event/entities/event.entity.js';
@@ -96,6 +97,8 @@ describe('events', () => {
       await new CreateNotificationTables1789000200000().up(runner);
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
       await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
+      // P69 · `invitee_user_id`, which `EventDraftRow` maps.
+      await new SuggestADate1789004600000().up(runner);
     } finally {
       await runner.release();
     }

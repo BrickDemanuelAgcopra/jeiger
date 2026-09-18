@@ -165,6 +165,8 @@ describe('the admin surface', () => {
         // P66 · `DATE-1`: §40's Dating ▸ People Feed, read-only, on
         // `permission.dating.read`.
         'AdminDatingController',
+        // P69 · Dating ▸ Share Date: rules, the list, and link revocation.
+        'AdminShareDateController',
       ]),
     );
   });

@@ -56,6 +56,7 @@ import type { RedisConnection } from '../../src/infra/redis/redis.types.js';
 import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789000200000-CreateNotificationTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { ProposalRoundDecisions1789002900000 } from '../../src/migrations/1789002900000-ProposalRoundDecisions.js';
@@ -365,6 +366,7 @@ describe('the RPS challenge lifecycle (PRD §7.1, RPS-1)', () => {
         CreateNotificationTables1789000200000,
         CreateEventDrafts1789001600000,
         CreateEventTables1789002500000,
+        SuggestADate1789004600000,
         CreateCostShareTables1789002700000,
         CreateInvitationsAndProposalRounds1789002800000,
         ProposalRoundDecisions1789002900000,

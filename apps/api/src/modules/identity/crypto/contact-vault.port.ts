@@ -28,7 +28,12 @@
  */
 
 /** The columns this vault may seal. One per `PiiField` entry it is allowed to use. */
-export type ContactField = 'event_participants.email' | 'event_participants.phone';
+export type ContactField =
+  | 'event_participants.email'
+  | 'event_participants.phone'
+  // P69 · Share Date's trusted contacts: typed in by a dater, never accounts.
+  | 'date_share_contacts.email'
+  | 'date_share_contacts.phone';
 
 /** What a sealed value is stored as. */
 export interface SealedContact {

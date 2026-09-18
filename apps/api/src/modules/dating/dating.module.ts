@@ -72,11 +72,25 @@ import { SwipeLikesReader } from './swipes/swipe-likes.reader.js';
 import { SwipeLogService } from './swipes/swipe-log.service.js';
 import { SwipeService } from './swipes/swipe.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
+import { AdminShareDateController } from './share-date/admin-share-date.controller.js';
+import { DATE_SHARE_ENTITIES } from './share-date/date-share.entity.js';
+import { DateShareService } from './share-date/date-share.service.js';
+import { DateShareStore } from './share-date/date-share.store.js';
+import { ShareDateChangeListener } from './share-date/share-date-change.listener.js';
+import {
+  ShareDateController,
+  ShareDateLinkController,
+} from './share-date/share-date.controller.js';
 
 @Module({
   imports: [
     DatingPreferencesModule,
-    TypeOrmModule.forFeature([DatingSwipeRow, MatchRow, ...DATING_CONSUMABLE_ENTITIES]),
+    TypeOrmModule.forFeature([
+      DatingSwipeRow,
+      MatchRow,
+      ...DATING_CONSUMABLE_ENTITIES,
+      ...DATE_SHARE_ENTITIES,
+    ]),
   ],
   controllers: [
     MeDatingFiltersController,
@@ -85,6 +99,10 @@ import { SwipeStore } from './swipes/swipe.store.js';
     MeDatingMatchesController,
     MeDatingConsumablesController,
     AdminDatingController,
+    // P69 · Share Date: the dater's routes, the public link, the manager.
+    ShareDateController,
+    ShareDateLinkController,
+    AdminShareDateController,
   ],
   providers: [
     DatingEvents,
@@ -131,6 +149,14 @@ import { SwipeStore } from './swipes/swipe.store.js';
     SpotlightService,
     LikedYouService,
     DiscoverService,
+    /*
+     * P69: Share Date. Event facts come from `EVENT_DATE_FACTS` (the event
+     * module, global); contacts are sealed through identity's `CONTACT_VAULT`;
+     * the listener tells a share's contacts when its date changes.
+     */
+    DateShareStore,
+    DateShareService,
+    ShareDateChangeListener,
     DatingDataRightsContributor,
     DatingStagingSeedContributor,
   ],

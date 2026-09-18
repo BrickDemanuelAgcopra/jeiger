@@ -317,6 +317,13 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'ReportsController', handlers: 'all', reason: 'universal' },
   { controller: 'ReviewsController', handlers: 'all', reason: 'universal' },
   /*
+   * P69 · `DATE-6`. Share Date is a safety feature feature map §29 sells no tier
+   * of: minting a link and taking it back. The gate is the `share_date` flag
+   * (its targeting is the "geo flag") and "a dater of a confirmed Date Event",
+   * both asked by `DateShareService`; revoking is never gated at all.
+   */
+  { controller: 'ShareDateController', handlers: ['create', 'revoke'], reason: 'universal' },
+  /*
    * P58 · `RPS-3`, `RPS-6`.
    *
    * A pick is made by one of the two people already in a game. Gating it on

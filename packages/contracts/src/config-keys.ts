@@ -253,6 +253,37 @@ const eventKeys = [
     source: 'PDD §21; PRD §12.1 question 1',
     description: 'Restrict Date Event invitees to existing matches.',
   }),
+  /*
+   * P69 · `DATE-6`. Share Date's link is "expiring" (PDD §10, feature map §15)
+   * and no document says for how long. It is measured from the date's end —
+   * start plus duration, recomputed on every read, so a rescheduled date moves
+   * it — because a friend keeping watch needs the link through the evening,
+   * and not a week later. 24 hours is a working default (PRD §12 q399).
+   */
+  define({
+    key: 'share_date.expiry_hours_after_end',
+    schema: z.int().min(1).max(720),
+    default: 24,
+    scope: 'global',
+    source: 'PDD §10, feature map §15 ("expiring token") — working default, PRD §12 q399',
+    description:
+      'How long a Share Date link keeps working after the date ends (start plus duration), in hours.',
+  }),
+  /*
+   * P69. How many trusted contacts one Share Date may notify. Feature map §15
+   * says "trusted contact" without a number; each contact is an email or SMS
+   * JEIGER sends to somebody who is not an account, so it is bounded like any
+   * other outbound fan-out. Working default (PRD §12 q400).
+   */
+  define({
+    key: 'share_date.max_contacts',
+    schema: z.int().min(0).max(20),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §15 ("trusted contact") — working default, PRD §12 q400',
+    description:
+      'How many trusted contacts one Share Date may name for JEIGER to send the link to. 0: link only.',
+  }),
   define({
     key: 'venue.request_on_send',
     schema: z.boolean(),

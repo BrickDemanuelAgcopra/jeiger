@@ -39,6 +39,8 @@ const P08_FLAG_KEYS = [
 const P43_FLAG_KEYS = ['network_events', 'event_templates', 'community_events', 'elite_events'];
 /** P68: feature map §15 gives Liked You and Discover a feature flag in the Super Admin column. */
 const P68_FLAG_KEYS = ['liked_you', 'discover'];
+/** P69: feature map §15 gives Share Date a feature manager and a geo flag. */
+const P69_FLAG_KEYS = ['share_date'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -46,11 +48,11 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds and P68’s two, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two and P69’s one, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
-      [...P08_FLAG_KEYS, ...P43_FLAG_KEYS, ...P68_FLAG_KEYS].toSorted(),
+      [...P08_FLAG_KEYS, ...P43_FLAG_KEYS, ...P68_FLAG_KEYS, ...P69_FLAG_KEYS].toSorted(),
     );
   });
 

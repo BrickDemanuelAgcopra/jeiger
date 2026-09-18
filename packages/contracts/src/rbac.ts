@@ -782,6 +782,26 @@ const internalPermissions = [
     source: 'Feature map §40 (Dating); §15; PRD DATE-1',
   }),
   permission({
+    key: 'permission.dating.manage',
+    label: 'Administer Share Date links',
+    description:
+      'Revoke a Share Date link — feature map §15’s "link security" for the Share Date manager. ' +
+      'The one decision the Dating consoles offer; every rule there is a `permission.config.edit` ' +
+      'row and the flag a `/admin/flags` state. Audited with a reason.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    /*
+     * P69 · `DATE-6`. P66 recorded "no `permission.dating.manage` yet: no document
+     * names a decision an operator takes in this console". Feature map §15's
+     * Share Date row names one — "link security" — and a link to where somebody
+     * will be tonight is the thing Trust & Safety must be able to turn off
+     * (PRD §12 q403).
+     */
+    source:
+      'Feature map §15 (Share Date: "feature manager, link security"), §40 (Dating ▸ Share Date)',
+  }),
+  permission({
     key: 'permission.games.manage',
     label: 'Administer games',
     description:
@@ -1418,6 +1438,8 @@ const internalRoles = [
       // §40's Dating consoles (P66): a report about a dater is read beside
       // the feed rules that governed them. Reading only.
       'permission.dating.read',
+      // P69: revoke a Share Date link — the link-security half of §15's manager.
+      'permission.dating.manage',
     ],
     source: 'Feature map §38; §31',
   }),

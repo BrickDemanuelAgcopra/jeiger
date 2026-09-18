@@ -230,6 +230,20 @@ const sectionGatedKeys = [
     source: 'Feature map §15, §37 (A/B tests & cohorts row); PRD DATE-6',
     gates: [],
   }),
+  /*
+   * P69. Feature map §15 gives Share Date "feature manager, link security, geo
+   * flag". It has no feature key — §29 sells no tier of a safety feature — so,
+   * like `liked_you`, it gates nothing in the pipeline and the route asks
+   * `isOn()`; "geo" is this flag's `countries` targeting. Seeded off.
+   */
+  define({
+    key: 'share_date',
+    description:
+      'Share Date: a revocable, expiring link to a confirmed Date Event’s time, place and match, ' +
+      'for trusted contacts. Feature map §15 lists a feature manager and a geo flag.',
+    source: 'Feature map §15 (Share Date row); PRD DATE-6',
+    gates: [],
+  }),
   define({
     key: 'bee_pilot',
     description:

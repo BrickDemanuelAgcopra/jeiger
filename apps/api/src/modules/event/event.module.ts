@@ -60,6 +60,8 @@ import { EventAccess } from './access/event-access.service.js';
 import { EVENT_AI_DRAFTER, UnavailableEventAiDrafter } from './ai/event-ai-drafter.js';
 import { EVENT_BOOKINGS } from './bookings/event-bookings.port.js';
 import { EventBookingsProvider } from './bookings/event-bookings.provider.js';
+import { EVENT_DATE_FACTS } from './share/event-date-facts.port.js';
+import { EventDateFactsProvider } from './share/event-date-facts.provider.js';
 import { EventAttendanceRegistry } from './calendar/event-attendance.registry.js';
 import { EventCalendarService } from './calendar/event-calendar.service.js';
 import { EventDraftDataRightsContributor } from './drafts/event-draft-data-rights.contributor.js';
@@ -217,6 +219,9 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     EventAttendanceRegistry,
     EventBookingsProvider,
     { provide: EVENT_BOOKINGS, useExisting: EventBookingsProvider },
+    // P69. Share Date (modules/dating) reads a Date Event's slot, place and people.
+    EventDateFactsProvider,
+    { provide: EVENT_DATE_FACTS, useExisting: EventDateFactsProvider },
     // P45. Cost-share decides the negotiation columns; this module stores them.
     EventNegotiationProvider,
     { provide: EVENT_NEGOTIATION, useExisting: EventNegotiationProvider },
@@ -266,6 +271,7 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
   ],
   exports: [
     EVENT_BOOKINGS,
+    EVENT_DATE_FACTS,
     EVENT_NEGOTIATION,
     EVENT_RSVPS,
     EventAttendanceRegistry,

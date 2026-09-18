@@ -721,6 +721,37 @@ const datingTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P69 · `DATE-6`. Share Date, to a trusted contact the dater named — an
+   * address or a number, never an account, so email and SMS only. The first
+   * carries `shareUrl`, the link itself, built by the API from the configured
+   * origin and a minted token (emitted raw, `{{{shareUrl}}}`, for the reason
+   * `new.event_invitation` records). The second tells the same contact the
+   * date changed and carries **no** link: only the token's hash is stored, so
+   * the link cannot be sent again, and the page it points at is live anyway.
+   * `changeText` is a sentence the trigger composes (the q245 arrangement).
+   */
+  define({
+    key: 'dating.share_date',
+    category: 'dating',
+    description: 'A dater shared the time and place of a confirmed date with you.',
+    source:
+      'Feature map §15 (Share Date: "send time/location/match to trusted contact"); PRD DATE-6',
+    channels: ['email', 'sms'],
+    variables: ['sharerName', 'shareUrl', 'expiresAt'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'dating.share_date_updated',
+    category: 'dating',
+    description: 'A date somebody shared with you changed or was cancelled.',
+    source: 'Feature map §15 (Share Date: "updatable link"); PRD DATE-6',
+    channels: ['email', 'sms'],
+    variables: ['sharerName', 'changeText'],
+    transactional: false,
+    placeholder: false,
+  }),
 ] as const;
 
 /*

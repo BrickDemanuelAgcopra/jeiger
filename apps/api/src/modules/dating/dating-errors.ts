@@ -7,6 +7,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -17,7 +18,15 @@ import type {
 } from '@jeiger/contracts';
 
 export type DatingErrorCode =
-  'mode' | 'capability' | 'invalid' | 'unavailable' | 'not_found' | 'conflict' | 'quota';
+  | 'mode'
+  | 'capability'
+  | 'invalid'
+  | 'unavailable'
+  | 'not_found'
+  | 'conflict'
+  | 'quota'
+  // P69. A Share Date link that was revoked or has expired.
+  | 'gone';
 
 export class DatingRejectedError extends Error {
   constructor(
@@ -203,6 +212,9 @@ export async function translateDatingError<T>(run: () => Promise<T>): Promise<T>
       }
       case 'unavailable': {
         throw new ServiceUnavailableException({ message: error.message, ...error.details });
+      }
+      case 'gone': {
+        throw new GoneException({ message: error.message, ...error.details });
       }
     }
   }

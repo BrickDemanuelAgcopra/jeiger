@@ -45,6 +45,7 @@ import { CreateBusinessTables1789001200000 } from '../../src/migrations/17890012
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { ProductFeedSource } from '../../src/modules/business/products/product-feed.source.js';
 import { EventDraftStore } from '../../src/modules/event/drafts/event-draft.store.js';
 import { FeedOrderCache } from '../../src/modules/feed/feed-order.cache.js';
@@ -116,6 +117,7 @@ describe('the masonry feed', () => {
       // between P43 and this gate; the event tables have no foreign keys out of
       // their own group, so adding it here costs nothing but the DDL.
       await new CreateEventTables1789002500000().up(runner);
+      await new SuggestADate1789004600000().up(runner);
     } finally {
       await runner.release();
     }
@@ -683,7 +685,7 @@ describe('the masonry feed', () => {
            VALUES ($1, 'meetup', gen_random_uuid(), '{}'::uuid[], 'GBP')`,
           [USER],
         ),
-      ).rejects.toThrow(/event_drafts_themes_check/u);
+      ).rejects.toThrow(/event_drafts_source_check/u);
     });
 
     it('refuses a type outside the catalogue’s two', async () => {

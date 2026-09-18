@@ -32,6 +32,7 @@ import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/178
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateGroupTables1789002400000 } from '../../src/migrations/1789002400000-CreateGroupTables.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { CommunityContentAndReputation1789003200000 } from '../../src/migrations/1789003200000-CommunityContentAndReputation.js';
@@ -91,6 +92,7 @@ describe('P50 community content and reputation', () => {
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateGroupTables1789002400000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
+      await new SuggestADate1789004600000().up(runner);
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
       await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
       await new CommunityContentAndReputation1789003200000().up(runner);

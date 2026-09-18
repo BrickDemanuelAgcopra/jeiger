@@ -38,6 +38,7 @@ import { MatchStore } from './matches/match.store.js';
 import { SwipeLogService } from './swipes/swipe-log.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
 import { DatingConsumablesStore } from './consumables/dating-consumables.store.js';
+import { DateShareStore } from './share-date/date-share.store.js';
 
 /** Rows deleted per statement batch. Bounded so one batch cannot time out. */
 const DELETE_BATCH = 50;
@@ -52,6 +53,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
     private readonly history: SwipeLogService,
     private readonly matches: MatchStore,
     private readonly consumables: DatingConsumablesStore,
+    private readonly shares: DateShareStore,
   ) {}
 
   onModuleInit(): void {
@@ -72,6 +74,8 @@ export class DatingDataRightsContributor implements OnModuleInit {
     // P68. A Note or SuperSwipe names two people like the swipe it rode on:
     // both seats go, with the person's Spotlight windows and Discover sets.
     const consumables = await this.consumables.eraseFor(userId);
+    // P69. The Share Date links the person minted, and the contacts they named.
+    const shares = await this.shares.eraseFor(userId);
     const preferences = await this.dataSource
       .getRepository(DatingPreferencesRow)
       .delete({ userId });
@@ -82,6 +86,8 @@ export class DatingDataRightsContributor implements OnModuleInit {
         dating_swipes: swipes.asActor + swipes.asTarget,
         matches,
         ...consumables,
+        date_shares: shares.shares,
+        date_share_contacts: shares.contacts,
         dating_preferences: preferences.affected ?? 0,
       },
     };
@@ -142,12 +148,13 @@ export class DatingDataRightsContributor implements OnModuleInit {
 
   /** The saved filters (or `null`), the person's own swipes, and their own history. */
   private async exportFor(userId: string): Promise<unknown> {
-    const [row, swipes, history, matches, consumables] = await Promise.all([
+    const [row, swipes, history, matches, consumables, shares] = await Promise.all([
       this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
       this.swipes.exportFor(userId),
       this.history.historyOf(userId),
       this.matches.exportFor(userId),
       this.consumables.exportFor(userId),
+      this.shares.exportFor(userId),
     ]);
     return {
       preferences:
@@ -175,6 +182,19 @@ export class DatingDataRightsContributor implements OnModuleInit {
       })),
       // P68. The SuperSwipes and Notes the person sent, and their Spotlights.
       ...consumables,
+      // P69. Share Date links: never the hash (it is a credential's fingerprint),
+      // and each contact by name and channel.
+      dateShares: shares.map(({ share, contacts }) => ({
+        id: share.id,
+        eventId: share.eventId,
+        createdAt: share.createdAt.toISOString(),
+        revokedAt: share.revokedAt === null ? null : share.revokedAt.toISOString(),
+        viewCount: share.viewCount,
+        contacts: contacts.map((contact) => ({
+          name: contact.name,
+          channel: contact.emailEncrypted === null ? 'sms' : 'email',
+        })),
+      })),
     };
   }
 }

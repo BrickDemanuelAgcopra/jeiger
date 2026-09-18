@@ -1185,6 +1185,47 @@
       }
     }
   },
+  "/api/v1/admin/dating/share-date-rules": {
+    "get": {
+      "operationId": "AdminShareDateController_rules_v1",
+      "security": ["bearer"],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminShareDateRulesResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/share-dates": {
+    "get": {
+      "operationId": "AdminShareDateController_list_v1",
+      "security": ["bearer"],
+      "parameters": ["query:cursor?:string", "query:limit?:number"],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminDateSharePageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/dating/share-dates/{shareId}/revoke": {
+    "post": {
+      "operationId": "AdminShareDateController_revoke_v1",
+      "security": ["bearer"],
+      "parameters": ["path:shareId!:string"],
+      "requestBody": "application/json:AdminDateShareRevokeDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/eligibility-rules": {
     "get": {
       "operationId": "AdminEligibilityController_list_v1",
@@ -5171,6 +5212,43 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/share-date": {
+    "get": {
+      "operationId": "ShareDateController_mine_v1",
+      "security": ["bearer"],
+      "parameters": ["path:eventId!:string"],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DateShareResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "ShareDateController_create_v1",
+      "security": ["bearer"],
+      "parameters": ["path:eventId!:string"],
+      "requestBody": "application/json:CreateDateShareDto!",
+      "responses": {
+        "201": "application/json:DateShareCreatedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "ShareDateController_revoke_v1",
+      "security": ["bearer"],
+      "parameters": ["path:eventId!:string"],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/venue-booking": {
     "get": {
       "operationId": "EventVenueBookingController_get_v1",
@@ -7974,6 +8052,19 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:SearchFilterPanelDto"
+      }
+    }
+  },
+  "/api/v1/share-date": {
+    "get": {
+      "operationId": "ShareDateLinkController_view_v1",
+      "security": [],
+      "parameters": ["query:t!:string"],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DateShareViewResponse",
+        "404": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
       }
     }
   },
