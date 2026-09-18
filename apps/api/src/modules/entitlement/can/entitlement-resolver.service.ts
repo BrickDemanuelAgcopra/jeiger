@@ -287,6 +287,23 @@ export class EntitlementResolver {
     await this.quotas.release(request);
   }
 
+  /**
+   * The plans this account holds right now — the audience default plus every
+   * entitling subscription — as the cached matrix answers it (P66).
+   *
+   * The one narrow read another module needs from step 4: a **plan-scoped
+   * config row** (`dating.daily_like_quota`) can only be resolved with a plan
+   * id in its `ConfigContext`, and only this module knows which plans an
+   * account holds. Exposed here rather than by exporting
+   * `EntitlementMatrixService`, so a caller gets the ids and nothing that would
+   * let it re-implement the pipeline. An anonymous caller holds none.
+   */
+  async planIdsOf(context: EntitlementContext): Promise<readonly string[]> {
+    if (context.userId === undefined || context.audience === undefined) return [];
+    const matrix = await this.matrix.resolve(context.userId, context.audience);
+    return matrix.planIds;
+  }
+
   /** Run one boolean step; a throw is a refusal, attributed and logged. */
   private async step(reason: DenyReason, run: () => Promise<boolean>): Promise<boolean> {
     return (await this.stepOr(reason, false, run)) ?? false;

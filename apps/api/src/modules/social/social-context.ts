@@ -26,6 +26,11 @@
  * scope until a prompt that owns plan resolution wires it through. Recorded in
  * the module README rather than papered over with a lookup that would be a
  * second, divergent copy of the pipeline's plan resolution.
+ *
+ * P66 wired it through: `EntitlementResolver.planIdsOf(context)` answers the
+ * account's active plan ids from the cached matrix, and `LikeQuotaService`
+ * resolves `dating.daily_like_quota` as the highest value across them. The
+ * DM ceiling could take the same path when a prompt needs it to.
  */
 
 import type { ConfigContext, FlagContext } from '@jeiger/contracts';

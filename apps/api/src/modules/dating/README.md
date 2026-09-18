@@ -1,9 +1,10 @@
 # `dating` module
 
-**PRD areas:** `DATE-*` · **Opened by:** P65 · TASK-065 (`DATE-2`) · **Source of truth:** PDD §4, §10 · ADR-073
+**PRD areas:** `DATE-*` · **Opened by:** P65 · TASK-065 (`DATE-2`) · **Extended by:** P66 · TASK-066 (`DATE-1`) ·
+**Source of truth:** PDD §4, §10 · ADR-073 · ADR-074
 
-Swipe feed (P66), candidate ranking (**here**), matching rules (P67), Liked You, Notes, SuperSwipe,
-Spotlight, Discover (P68), Snooze and Incognito (P71).
+Swipe feed (**here**, P66), candidate ranking (**here**, P65), matching rules (P67), Liked You, Notes,
+SuperSwipe, Spotlight, Discover (P68), Snooze and Incognito (P71).
 
 ## What P65 built
 
@@ -22,6 +23,21 @@ candidates/incoming-likes.port.ts   INCOMING_LIKES — the `likedYou` term; NoIn
 preferences/                        dating_preferences (entity, store), the filters service and its controller
 ```
 
+## What P66 built
+
+```
+swipes/dating-swipe.entity.ts        dating_swipes: one row per pair, two CHECKs, a backtrack is undone_at
+swipes/swipe.store.ts                every write under the actor advisory lock; a like under the pair lock too
+swipes/swipe-log.service.ts          swipe_actions + swipes_by_target (core keyspace): append, historyOf — nothing else
+swipes/like-quota.service.ts         QuotaService under LIKE_QUOTA_COUNTER_KEY; the ceiling across planIdsOf; unset refuses
+swipes/swipe.service.ts              mode → target → block → quota → transaction → afterCommit (log, dating.swiped)
+swipes/swipe-likes.reader.ts         one reader behind INCOMING_LIKES (the likedYou term) and DATING_LIKES (P67)
+swipes/swipe-exclusion.contributor.ts   'swipes' in CandidateExclusionRegistry: every live swipe, like or pass
+swipes/me-dating-swipes.controller.ts   POST /me/dating/swipes (waived universal), POST …/backtrack (dating.backtrack), GET
+swipes/admin-dating.controller.ts    GET /admin/dating/feed-rules (permission.dating.read): explained, not edited
+swipes/dating-staging-seed.contributor.ts   writes nothing; reports dating.daily_like_quota deferred
+```
+
 ## The rules, in one place each
 
 - **What enters the index** is decided by `DATING_PROFILES` (public answers, plus the birthdate and the
@@ -35,7 +51,15 @@ preferences/                        dating_preferences (entity, store), the filt
   `filters.ethnicity`, confined by an `eligibility_rules` row. Both are asked through `can()` — on the
   advanced route as a refusal, at read time as a degradation.
 - **Who may never be shown** is `SOCIAL_GRAPH.blockedIdsFor` plus `CandidateExclusionRegistry`, applied to
-  the query and again to the cached page.
+  the query and again to the cached page. The `'swipes'` contributor is every live swipe target.
+- **What a swipe does to a pair** is `swipeDecision` (contracts): write, idempotent, or `already_swiped`.
+- **What Backtrack undoes** is `backtrackDecision` (contracts): the latest swipe, iff a live pass; no chaining.
+- **How many likes** is `LikeQuotaService`: `dating.likes.unlimited` bypasses; otherwise `dating.daily_like_quota`
+  (highest across the account's plans) spent through `QuotaService` at the daily boundary in
+  `quota.reset_timezone`; unset refuses. The card it was spent on comes back (`release`) whenever the write did
+  not happen.
+- **A backtracked card returns** through the cache (`dating.candidate_cache_seconds`); the response carries the
+  `targetId` so the client puts it back on top now.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
@@ -44,7 +68,11 @@ preferences/                        dating_preferences (entity, store), the filt
 - This module reads no other module's table: `profiles`, `profile_field_values` and `user_badges` come through
   `DATING_PROFILES`; the catalogue through `ProfileFieldService`; blocks through `SOCIAL_GRAPH`; the index
   through `PEOPLE_INDEX`.
-- Every mutating endpoint carries `@Requires('<feature.key>')` or is a documented self-service waiver, and
-  emits a domain event (`dating.preferences_updated`).
+- Every mutating endpoint carries `@Requires('<feature.key>')` or is a documented waiver (`updateBasic`
+  self-service, `swipe` universal — the quota is asked service-side), and emits a domain event
+  (`dating.preferences_updated`, `dating.swiped`).
 - Product rules are config rows — `dating.weights`, `dating.candidate_pool_size`,
-  `dating.candidate_cache_seconds` — never constants here.
+  `dating.candidate_cache_seconds`, `dating.daily_like_quota`, `dating.mode_off_effects` — never constants here.
+- `swipe_actions` and `swipes_by_target` see no UPDATE, DELETE or TRUNCATE outside `AUTH-6` erasure in
+  `dating-data-rights.contributor.ts`; `test/modules/dating/swipe-log.test.ts` greps for it.
+- Other modules ask about likes through `DATING_LIKES`, never `dating_swipes`.

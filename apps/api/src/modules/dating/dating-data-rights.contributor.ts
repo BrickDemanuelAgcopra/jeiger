@@ -1,24 +1,53 @@
 /**
- * `AUTH-6` for this module's one table: erase `dating_preferences`, export it.
- * Registered in `onModuleInit`, in every process that imports `DatingModule` —
- * a module absent from `api-worker.module.ts` is a module whose rows survive
- * an erasure, silently.
+ * `AUTH-6` for this module's tables: erase and export `dating_preferences`
+ * (P65) and `dating_swipes` with its Cassandra history (P66). Registered in
+ * `onModuleInit`, in every process that imports `DatingModule` — a module
+ * absent from `api-worker.module.ts` is a module whose rows survive an
+ * erasure, silently.
+ *
+ * ## Erasure is two-sided, and Cassandra goes first
+ *
+ * A swipe names two people, so the rows that mention an erased account sit in
+ * *other* people's partitions. Cassandra deletes only by full primary key, and
+ * `swipes_by_target` is what makes those rows findable (the migration's
+ * argument, the `product_actions_by_user` precedent). The order, from
+ * `ProductDataRightsContributor`: the twin rows in other partitions first, in
+ * bounded batches; the person's own two partitions last, so a half-failed run
+ * retries against rows that are still indexed rather than orphaned. Cassandra
+ * before PostgreSQL, the `ErasureService` order: a failure leaves an account
+ * that is still findable.
+ *
+ * ## Export is one-sided
+ *
+ * The person's own swipes and their own history — never who swiped on them.
+ * "Who liked me" is Liked You, which feature map §15 sells blurred to Free
+ * (`dating.liked_you.full`), and a data export that listed it would be the
+ * paywall's back door.
  */
 
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
+import { CassandraService } from '../../infra/cassandra/cassandra.service.js';
 import { DataRightsRegistry } from '../../infra/data-rights/data-rights.registry.js';
 import type { ErasureOutcome } from '../../infra/data-rights/data-rights.types.js';
 import { DatingPreferencesRow } from './preferences/dating-preferences.entity.js';
 import { toPreferences } from './preferences/dating-preferences.store.js';
+import { SwipeLogService } from './swipes/swipe-log.service.js';
+import { SwipeStore } from './swipes/swipe.store.js';
+
+/** Rows deleted per statement batch. Bounded so one batch cannot time out. */
+const DELETE_BATCH = 50;
 
 @Injectable()
 export class DatingDataRightsContributor implements OnModuleInit {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly cassandra: CassandraService,
     private readonly registry: DataRightsRegistry,
+    private readonly swipes: SwipeStore,
+    private readonly history: SwipeLogService,
   ) {}
 
   onModuleInit(): void {
@@ -30,18 +59,92 @@ export class DatingDataRightsContributor implements OnModuleInit {
   }
 
   private async erase(userId: string): Promise<ErasureOutcome> {
+    const history = await this.eraseHistory(userId);
+
+    const swipes = await this.swipes.eraseFor(userId);
     const preferences = await this.dataSource
       .getRepository(DatingPreferencesRow)
       .delete({ userId });
-    return { removed: { dating_preferences: preferences.affected ?? 0 } };
+
+    return {
+      removed: {
+        ...history,
+        dating_swipes: swipes.asActor + swipes.asTarget,
+        dating_preferences: preferences.affected ?? 0,
+      },
+    };
   }
 
-  /** The saved filters, or `null` when none were ever saved. */
+  /**
+   * The Cassandra half. Four steps, in this order: the rows in *other*
+   * people's `swipe_actions` partitions that name this person (found through
+   * `swipes_by_target`); the rows in other people's `swipes_by_target`
+   * partitions that this person wrote (found through `swipe_actions`); then
+   * the person's own two partitions. Counted first, because a Cassandra
+   * `DELETE` reports nothing and the receipt must say a number.
+   */
+  private async eraseHistory(
+    userId: string,
+  ): Promise<{ swipe_actions: number; swipes_by_target: number }> {
+    const core = this.cassandra.for('core');
+
+    const namingMe = await core.rows(
+      `SELECT ts, action_id, actor_id FROM swipes_by_target WHERE target_id = ?`,
+      [userId],
+    );
+    for (let index = 0; index < namingMe.length; index += DELETE_BATCH) {
+      const slice = namingMe.slice(index, index + DELETE_BATCH);
+      // oxlint-disable-next-line no-await-in-loop -- batches are deliberately sequential
+      await core.batch(
+        slice.map((entry) => ({
+          query: `DELETE FROM swipe_actions WHERE actor_id = ? AND ts = ? AND action_id = ?`,
+          params: [entry.get('actor_id'), entry.get('ts'), entry.get('action_id')],
+        })),
+      );
+    }
+
+    const mine = await core.rows(
+      `SELECT ts, action_id, target_id FROM swipe_actions WHERE actor_id = ?`,
+      [userId],
+    );
+    for (let index = 0; index < mine.length; index += DELETE_BATCH) {
+      const slice = mine.slice(index, index + DELETE_BATCH);
+      // oxlint-disable-next-line no-await-in-loop -- batches are deliberately sequential
+      await core.batch(
+        slice.map((entry) => ({
+          query: `DELETE FROM swipes_by_target WHERE target_id = ? AND ts = ? AND action_id = ?`,
+          params: [entry.get('target_id'), entry.get('ts'), entry.get('action_id')],
+        })),
+      );
+    }
+
+    // The person's own partitions last — see the header.
+    await core.execute(`DELETE FROM swipe_actions WHERE actor_id = ?`, [userId]);
+    await core.execute(`DELETE FROM swipes_by_target WHERE target_id = ?`, [userId]);
+
+    return {
+      swipe_actions: mine.length + namingMe.length,
+      swipes_by_target: mine.length + namingMe.length,
+    };
+  }
+
+  /** The saved filters (or `null`), the person's own swipes, and their own history. */
   private async exportFor(userId: string): Promise<unknown> {
-    const row = await this.dataSource.getRepository(DatingPreferencesRow).findOne({
-      where: { userId },
-    });
-    if (row === null) return null;
-    return { ...toPreferences(row), updatedAt: row.updatedAt.toISOString() };
+    const [row, swipes, history] = await Promise.all([
+      this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
+      this.swipes.exportFor(userId),
+      this.history.historyOf(userId),
+    ]);
+    return {
+      preferences:
+        row === null ? null : { ...toPreferences(row), updatedAt: row.updatedAt.toISOString() },
+      swipes: swipes.map((swipe) => ({
+        targetId: swipe.targetId,
+        action: swipe.action,
+        at: swipe.createdAt.toISOString(),
+        undoneAt: swipe.undoneAt === null ? null : swipe.undoneAt.toISOString(),
+      })),
+      history,
+    };
   }
 }

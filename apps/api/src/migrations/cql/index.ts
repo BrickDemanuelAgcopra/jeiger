@@ -24,13 +24,25 @@ import { messagesMigration } from './messages.js';
 import { notificationLogMigration } from './notification-log.js';
 import { productActionLogMigration } from './product-action-log.js';
 import { rpsGameLogMigration } from './rps-game-log.js';
+import { swipeActionsMigration } from './swipe-actions.js';
 import { userAuditTrailMigration } from './user-audit-trail.js';
 
 /** The sources, per keyspace, in the order they were written. */
 export const CQL_MIGRATION_SOURCES: Readonly<
   Partial<Record<CassandraKeyspace, readonly CqlMigrationSource[]>>
 > = {
-  core: [notificationLogMigration, userAuditTrailMigration, productActionLogMigration],
+  /*
+   * `swipe_actions` (P66) joins `core` rather than `social`: it is engagement
+   * history of the `product_action_log` class, and `jeiger_social` exists so
+   * that the credentials which write a metric cannot read a private message —
+   * an argument that cuts against putting the dating write path there.
+   */
+  core: [
+    notificationLogMigration,
+    userAuditTrailMigration,
+    productActionLogMigration,
+    swipeActionsMigration,
+  ],
   /*
    * The second keyspace to gain a table, and the first outside `core`.
    *

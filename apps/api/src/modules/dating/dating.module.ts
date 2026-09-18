@@ -1,53 +1,84 @@
 /**
- * `modules/dating` — the candidate engine and the filters (P65 · `DATE-2`;
- * PDD §4 `dating`, §10). Swipes (P66), matches (P67), Liked You, Notes,
- * SuperSwipe, Spotlight, Discover (P68), Snooze and Incognito (P71) arrive in
- * this folder later and register into the two registries this task leaves
- * for them.
+ * `modules/dating` — the candidate engine and the filters (P65 · `DATE-2`),
+ * the swipe feed's writes, the like quota and Backtrack (P66 · `DATE-1`;
+ * PDD §4 `dating`, §10). Matches (P67), Liked You, Notes, SuperSwipe,
+ * Spotlight, Discover (P68), Snooze and Incognito (P71) arrive in this folder
+ * later and register into the registries these two tasks leave for them.
  *
  * ## Two modules
  *
  * This one — controllers, the engine, the filters, the cache, the exclusion
- * registry, the incoming-likes port and the data-rights contributor — is what
- * `api-core` serves and `api-worker` needs for an erasure. The document
- * source is `DatingIndexModule`, imported by the indexer alone; the two share
- * `DatingPreferencesModule`.
+ * registry, the swipe store and log, the likes reader behind both tokens, and
+ * the data-rights contributor — is what `api-core` serves and `api-worker`
+ * needs for an erasure. The document source is `DatingIndexModule`, imported
+ * by the indexer alone; the two share `DatingPreferencesModule`.
  *
  * ## What it imports: nothing but its own
  *
  * Every dependency crosses the boundary as an exported port of a `@Global()`
  * module: `DATING_PROFILES` and `ProfileFieldService` (`ProfileModule`),
  * `SOCIAL_GRAPH` (`SocialModule`), `PEOPLE_INDEX` (`SearchModule`),
- * `EntitlementResolver`, `ConfigStore`, `DataRightsRegistry`,
- * `EventBusPublisher`, the `cache` Redis. It reads no other module's table.
+ * `EntitlementResolver` and `QuotaService`, `ConfigStore`, `DataRightsRegistry`,
+ * `StagingSeedRegistry`, `EventBusPublisher`, `CassandraService`, the `cache`
+ * Redis. It reads no other module's table.
+ *
+ * ## What it exports
+ *
+ * `CandidateExclusionRegistry` and `CandidateEngine` (P65), and `DATING_LIKES`
+ * (P66) — the read port P67 asks before it creates a match.
  */
 
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { CandidateCache } from './candidates/candidate-cache.js';
 import { CandidateEngine } from './candidates/candidate-engine.service.js';
 import { CandidateExclusionRegistry } from './candidates/candidate-exclusion.registry.js';
-import { INCOMING_LIKES, NoIncomingLikes } from './candidates/incoming-likes.port.js';
+import { INCOMING_LIKES } from './candidates/incoming-likes.port.js';
 import { MeDatingCandidatesController } from './candidates/me-dating-candidates.controller.js';
 import { DatingDataRightsContributor } from './dating-data-rights.contributor.js';
 import { DatingPreferencesModule } from './dating-preferences.module.js';
 import { DatingEvents } from './dating.events.js';
 import { DatingFiltersService } from './preferences/dating-filters.service.js';
 import { MeDatingFiltersController } from './preferences/me-dating-filters.controller.js';
+import { AdminDatingController } from './swipes/admin-dating.controller.js';
+import { DatingStagingSeedContributor } from './swipes/dating-staging-seed.contributor.js';
+import { DatingSwipeRow } from './swipes/dating-swipe.entity.js';
+import { DATING_LIKES } from './swipes/dating-likes.port.js';
+import { LikeQuotaService } from './swipes/like-quota.service.js';
+import { MeDatingSwipesController } from './swipes/me-dating-swipes.controller.js';
+import { SwipeExclusionContributor } from './swipes/swipe-exclusion.contributor.js';
+import { SwipeLikesReader } from './swipes/swipe-likes.reader.js';
+import { SwipeLogService } from './swipes/swipe-log.service.js';
+import { SwipeService } from './swipes/swipe.service.js';
+import { SwipeStore } from './swipes/swipe.store.js';
 
 @Module({
-  imports: [DatingPreferencesModule],
-  controllers: [MeDatingFiltersController, MeDatingCandidatesController],
+  imports: [DatingPreferencesModule, TypeOrmModule.forFeature([DatingSwipeRow])],
+  controllers: [
+    MeDatingFiltersController,
+    MeDatingCandidatesController,
+    MeDatingSwipesController,
+    AdminDatingController,
+  ],
   providers: [
     DatingEvents,
     DatingFiltersService,
     CandidateCache,
     CandidateExclusionRegistry,
-    // P66 replaces the class; the token stays.
-    { provide: INCOMING_LIKES, useClass: NoIncomingLikes },
+    // P66: the swipes are the answer. One reader behind both tokens.
+    SwipeStore,
+    SwipeLogService,
+    SwipeLikesReader,
+    { provide: INCOMING_LIKES, useExisting: SwipeLikesReader },
+    { provide: DATING_LIKES, useExisting: SwipeLikesReader },
+    SwipeExclusionContributor,
+    LikeQuotaService,
+    SwipeService,
     CandidateEngine,
     DatingDataRightsContributor,
+    DatingStagingSeedContributor,
   ],
-  exports: [CandidateExclusionRegistry, CandidateEngine],
+  exports: [CandidateExclusionRegistry, CandidateEngine, DATING_LIKES],
 })
 export class DatingModule {}
