@@ -105,6 +105,14 @@ export default async function NewEventPage({
         </output>
       ) : null}
 
+      {draft?.match == null ? null : (
+        // P69/P72 · `DATE-6`: a Suggest a Date draft names the match it is for;
+        // that person becomes the Date Event's participant when it is created.
+        <p className="text-sm" data-testid="draft-match">
+          {t('dateWith', { name: draft.match.displayName ?? t('yourMatch') })}
+        </p>
+      )}
+
       {theme.length === 0 ? null : (
         <section aria-labelledby="theme-heading" className="flex flex-col gap-2">
           <h2 id="theme-heading" className="type-h3">

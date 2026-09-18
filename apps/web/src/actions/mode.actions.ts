@@ -95,9 +95,12 @@ export async function setDatingModeAction(
        * precondition, and telling somebody "add a phone number" is actionable
        * in a way that "forbidden" is not.
        */
-      return failure('Add and verify a phone number to turn on Date Mode.', {
-        code: 'forbidden',
-      });
+      // P72: the region may make a photo verification the precondition instead
+      // (`blockedReason: "selfie_unverified"`, P70), and the sentence has to
+      // name the one that is actually missing.
+      return error.envelope.details?.['blockedReason'] === 'selfie_unverified'
+        ? failure('Verify your photo to turn on Date Mode here.', { code: 'forbidden' })
+        : failure('Add and verify a phone number to turn on Date Mode.', { code: 'forbidden' });
     }
     if (error instanceof ApiError) {
       return failure(error.envelope.message, { code: error.code });

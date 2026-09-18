@@ -29,7 +29,7 @@ import { useActionState, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Button, Switch } from '@jeiger/ui';
-import type { DatingModeResponse } from '@jeiger/contracts';
+import { VERIFICATION_DEEP_LINK, type DatingModeResponse } from '@jeiger/contracts';
 
 import { setDatingModeAction } from '@/actions/mode.actions';
 import type { ActionResult } from '@/actions/action-result';
@@ -96,6 +96,20 @@ export function DateModeToggle({ csrf, initial }: DateModeToggleProps): React.JS
             {t('needsPhone')}{' '}
             <Link href="/settings/phone" className="text-foreground underline underline-offset-2">
               {t('addPhone')}
+            </Link>
+          </p>
+        ) : null}
+
+        {current.blockedReason === 'selfie_unverified' && !current.enabled ? (
+          // P70 · `VER-1`: where the region makes photo verification Date
+          // Mode's precondition (`photo_verification_required`).
+          <p className="text-sm text-foreground-muted" data-testid="needs-selfie">
+            {t('needsSelfie')}{' '}
+            <Link
+              href={VERIFICATION_DEEP_LINK}
+              className="text-foreground underline underline-offset-2"
+            >
+              {t('verify')}
             </Link>
           </p>
         ) : null}

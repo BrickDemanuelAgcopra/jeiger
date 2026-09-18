@@ -22,6 +22,7 @@ import { RETURN_TO_PARAM, SIGN_IN_PATH } from '@/lib/routes';
 const SECTIONS = [
   { href: '/settings/account', key: 'account' },
   { href: '/settings/security', key: 'security' },
+  { href: '/settings/verification', key: 'verification' },
   { href: '/settings/notifications', key: 'notifications' },
   { href: '/settings/privacy', key: 'privacy' },
   { href: '/profile/privacy', key: 'profilePrivacy' },

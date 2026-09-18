@@ -50,6 +50,7 @@ import {
   SaveButton,
 } from '@/components/events/event-page-actions';
 import { OrganizerActions } from '@/components/events/organizer-actions';
+import { ShareDatePanel } from '@/components/events/share-date-panel';
 import { PhotoGallery } from '@/components/business/photo-gallery';
 import { RichText } from '@/components/rich-text';
 import { ReviewComposer } from '@/components/reviews/review-composer';
@@ -59,6 +60,7 @@ import { myInvitationHref, responsesHref } from '@/lib/invitation-form';
 import { business, gallery } from '@/lib/server/business';
 import { myReview, reportReasons, reviewSummary, reviews } from '@/lib/server/content';
 import { csrfToken } from '@/lib/server/csrf';
+import { dateShare, isRefused } from '@/lib/server/dating';
 import {
   commentReplies,
   eventComments,
@@ -166,6 +168,18 @@ export default async function EventPage({
   const reviewImages = await cachedImages(reviewPage.items.flatMap((review) => review.mediaIds));
 
   const state: EventState | null = organizer ? event.state : (costShare?.state ?? null);
+  /*
+   * P72 · `DATE-6` Share Date: offered to the two daters of a confirmed Date
+   * Event (the organizer, or an invitee with a cost-share view). The API
+   * re-checks `shareDateEligibility` and the `share_date` flag on the write.
+   */
+  const shareable =
+    signedIn &&
+    event.type === 'date' &&
+    state === 'Confirmed' &&
+    event.startsAt !== null &&
+    (organizer || costShare !== null);
+  const share = shareable ? await dateShare(event.id) : null;
   const when = formatEventWhen(event, locale);
   const topicNames = topicList.filter((topic) => event.topicIds.includes(topic.id));
   const pagePath = `/events/${event.id}`;
@@ -289,6 +303,14 @@ export default async function EventPage({
             status={event.status}
           />
         </section>
+      ) : null}
+
+      {shareable ? (
+        <ShareDatePanel
+          eventId={event.id}
+          share={share === null || isRefused(share) ? null : share}
+          csrf={csrf}
+        />
       ) : null}
 
       {event.description === null || event.description.trim().length === 0 ? null : (
