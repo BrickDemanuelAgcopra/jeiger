@@ -90,61 +90,68 @@ export class WalletService implements WalletPort {
       };
     }
 
-    return this.store.transaction(async (manager) => {
-      await this.store.lock(manager, request.userId);
+    // A refusal decided after the settlement is returned and raised outside
+    // the transaction: thrown inside, it would roll back the `expire` rows the
+    // settlement just wrote (the P58/P67 rule).
+    const outcome = await this.store.transaction(
+      async (manager): Promise<WalletReceipt | 'insufficient'> => {
+        await this.store.lock(manager, request.userId);
 
-      const replay = await this.store.ledgerByKey(manager, request.idempotencyKey);
-      if (replay !== null) {
-        const source = (await this.store.lotSource(manager, replay.lotId)) ?? 'purchase';
+        const replay = await this.store.ledgerByKey(manager, request.idempotencyKey);
+        if (replay !== null) {
+          const source = (await this.store.lotSource(manager, replay.lotId)) ?? 'purchase';
+          const lots = await this.store.lotsWithCredit(manager, request.userId, request.kind);
+          return {
+            userId: request.userId,
+            kind: request.kind,
+            from: source,
+            available: availableCredits(lots, now),
+            lotId: replay.lotId,
+            idempotencyKey: request.idempotencyKey,
+          };
+        }
+
+        await this.settle(manager, request.userId, now);
+        await this.grant(manager, request.userId, request.kind, allowance, now);
+
         const lots = await this.store.lotsWithCredit(manager, request.userId, request.kind);
+        const lot = spendOrder(lots, now)[0];
+        if (lot === undefined) return 'insufficient';
+
+        await this.store.moveLot(manager, lot.id, -1);
+        const balanceAfter = await this.store.moveBalance(
+          manager,
+          request.userId,
+          request.kind,
+          -1,
+          now,
+        );
+        await this.store.appendLedger(manager, {
+          userId: request.userId,
+          kind: request.kind,
+          lotId: lot.id,
+          reason: 'spend',
+          delta: -1,
+          balanceAfter,
+          reference: request.reference,
+          idempotencyKey: request.idempotencyKey,
+          at: now,
+        });
+
         return {
           userId: request.userId,
           kind: request.kind,
-          from: source,
-          available: availableCredits(lots, now),
-          lotId: replay.lotId,
+          from: lot.source,
+          available: availableCredits(lots, now) - 1,
+          lotId: lot.id,
           idempotencyKey: request.idempotencyKey,
         };
-      }
-
-      await this.settle(manager, request.userId, now);
-      await this.grant(manager, request.userId, request.kind, allowance, now);
-
-      const lots = await this.store.lotsWithCredit(manager, request.userId, request.kind);
-      const lot = spendOrder(lots, now)[0];
-      if (lot === undefined) {
-        throw new WalletRefusedError({ kind: 'insufficient', resetsAt: allowance.resetsAt });
-      }
-
-      await this.store.moveLot(manager, lot.id, -1);
-      const balanceAfter = await this.store.moveBalance(
-        manager,
-        request.userId,
-        request.kind,
-        -1,
-        now,
-      );
-      await this.store.appendLedger(manager, {
-        userId: request.userId,
-        kind: request.kind,
-        lotId: lot.id,
-        reason: 'spend',
-        delta: -1,
-        balanceAfter,
-        reference: request.reference,
-        idempotencyKey: request.idempotencyKey,
-        at: now,
-      });
-
-      return {
-        userId: request.userId,
-        kind: request.kind,
-        from: lot.source,
-        available: availableCredits(lots, now) - 1,
-        lotId: lot.id,
-        idempotencyKey: request.idempotencyKey,
-      };
-    });
+      },
+    );
+    if (outcome === 'insufficient') {
+      throw new WalletRefusedError({ kind: 'insufficient', resetsAt: allowance.resetsAt });
+    }
+    return outcome;
   }
 
   async release(receipt: WalletReceipt | null, now = new Date()): Promise<void> {

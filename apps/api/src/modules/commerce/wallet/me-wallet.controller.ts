@@ -8,10 +8,11 @@
  *   period's weekly grant and settles expiry first, so the figures are the
  *   ones a spend would see (ADR-076 §3).
  * - `GET /me/wallet/skus` — the packs on sale, priced where the caller is.
- * - `POST /me/wallet/purchases` — buy one. `@RequiresIdempotencyKey()`, and
- *   the sweep waives it `acquisition`: buying credits is how an account
- *   acquires a capability, and gating it on a plan locks the door to the
- *   purchase. Spending is `modules/dating`'s, through `WALLET`.
+ * - `POST /me/wallet/purchases` — buy one. `@RequiresIdempotencyKey()` and
+ *   no `@Requires()`: the sweep waives it `acquisition`, because buying
+ *   credits is how an account acquires a capability, and gating it on a plan
+ *   locks the door to the purchase. Spending is `modules/dating`'s, through
+ *   `WALLET`.
  */
 
 import {
