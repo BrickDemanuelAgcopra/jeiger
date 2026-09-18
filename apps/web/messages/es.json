@@ -20,7 +20,8 @@
     "addBusiness": "Añadir un negocio",
     "notifications": "Notificaciones",
     "friends": "Amigos",
-    "profile": "Perfil"
+    "profile": "Perfil",
+    "dating": "Citas"
   },
   "home": {
     "title": "Descubre lo que hay cerca",
@@ -149,7 +150,9 @@
       "addPhone": "Añadir un número de teléfono",
       "saving": "Guardando…",
       "effectsTitle": "Qué ocurre al desactivarlo",
-      "effect": "Tu perfil de citas se oculta y dejas de aparecer en Descubrir."
+      "effect": "Tu perfil de citas se oculta y dejas de aparecer en Descubrir.",
+      "needsSelfie": "Verifica tu foto para activar aquí el Modo Cita.",
+      "verify": "Verificar tu foto"
     },
     "sectionsLabel": "Secciones de ajustes",
     "backToSettings": "Volver a ajustes",
@@ -177,6 +180,10 @@
       "danger": {
         "title": "Eliminar tu cuenta",
         "detail": "Con 28 días para cambiar de opinión."
+      },
+      "verification": {
+        "title": "Verificación",
+        "detail": "Verificación de foto e identidad."
       }
     },
     "account": {
@@ -284,6 +291,56 @@
         "events": "Eventos",
         "dating": "Citas",
         "new": "Invitaciones, juegos y regalos"
+      }
+    },
+    "verification": {
+      "title": "Verificación",
+      "intro": "Demuestra a tus matches que eres quien dicen tus fotos.",
+      "unreadable": "Tu verificación no se puede mostrar ahora.",
+      "back": "Volver a ajustes",
+      "sending": "Enviando…",
+      "unavailable": "No disponible donde estás.",
+      "verified": "Verificado.",
+      "status": {
+        "processing": "Estamos revisando tu envío.",
+        "provider_pending": "Esperando al proveedor de verificación.",
+        "review": "Una persona lo está revisando.",
+        "approved": "Aprobado.",
+        "rejected": "No aprobado.",
+        "resubmit": "Inténtalo de nuevo.",
+        "expired": "El último intento caducó.",
+        "revoked": "Se retiró tu verificación; vuelve a verificarte."
+      },
+      "blocked": {
+        "unavailable": "La verificación no está disponible ahora.",
+        "in_progress": "Ya hay un intento en curso.",
+        "retry_limit": "Has agotado tus intentos por ahora.",
+        "retryAt": "Podrás volver a intentarlo el {at, date, medium} {at, time, short}."
+      },
+      "photo": {
+        "heading": "Verificación de foto",
+        "explain": "Hazte un selfie. Una persona lo compara con las fotos de tu perfil.",
+        "required": "El Modo Cita requiere verificación de foto donde estás.",
+        "label": "Tu selfie",
+        "pick": "Primero hazte o elige un selfie.",
+        "uploadFailed": "No se pudo subir tu selfie.",
+        "submit": "Enviar selfie",
+        "submitted": "Gracias: tu selfie se está revisando."
+      },
+      "id": {
+        "heading": "Verificación de identidad",
+        "explain": "Verifica un documento oficial con nuestro socio de verificación.",
+        "continue": "Continúa con nuestro socio de verificación:",
+        "open": "Abrir verificación",
+        "document": "Documento",
+        "choose": "Elige…",
+        "start": "Iniciar verificación de identidad",
+        "documents": {
+          "PASSPORT": "Pasaporte",
+          "ID_CARD": "Documento de identidad",
+          "DRIVERS_LICENSE": "Permiso de conducir",
+          "RESIDENCE_PERMIT": "Permiso de residencia"
+        }
       }
     }
   },
@@ -703,7 +760,9 @@
         "date": "Dos personas. Elige quién paga, o juégatelo."
       },
       "titleLabel": "Título",
-      "create": "Continuar"
+      "create": "Continuar",
+      "dateWith": "Una cita con {name}",
+      "yourMatch": "tu match"
     },
     "edit": {
       "heading": "Editar evento",
@@ -1046,6 +1105,24 @@
         "issue": "Crear un enlace",
         "revoke": "Desactivar"
       }
+    },
+    "shareDate": {
+      "heading": "Compartir cita",
+      "explain": "Envía la hora y el lugar de esta cita a alguien de confianza. El enlace muestra siempre la cita actualizada.",
+      "link": "Tu enlace",
+      "onlyOnce": "Cópialo ahora: no se volverá a mostrar.",
+      "liveNoExpiry": "Tu enlace está activo.",
+      "live": "Tu enlace está activo hasta el {at, date, medium} {at, time, short}.",
+      "sentTo": "Enviado a {names}.",
+      "views": "{count, plural, =0 {Aún no se ha abierto.} one {Abierto una vez.} other {Abierto # veces.}}",
+      "revoke": "Desactivar el enlace",
+      "revoked": "El enlace está desactivado.",
+      "contacts": "Contactos de confianza (opcional)",
+      "contactName": "Nombre",
+      "contactValue": "Correo o teléfono",
+      "addContact": "Añadir otro contacto",
+      "create": "Crear enlace",
+      "replace": "Crear un enlace nuevo"
     }
   },
   "messages": {
@@ -1077,7 +1154,9 @@
       "deleted": "Este mensaje se ha eliminado",
       "typing": "{names} está escribiendo…",
       "announce": "Nuevo mensaje de {name}",
-      "reconnecting": "Reconectando…"
+      "reconnecting": "Reconectando…",
+      "sendAnyway": "Enviar de todos modos",
+      "editFirst": "Editarlo primero"
     },
     "actions": {
       "archive": "Archivar",
@@ -1096,6 +1175,37 @@
         "underage": "Menor de edad",
         "other": "Otra cosa"
       }
+    },
+    "extras": {
+      "gifAlt": "GIF",
+      "poweredByGiphy": "Con la tecnología de GIPHY",
+      "questionLabel": "Juego de preguntas",
+      "verificationAsked": "Pediste a tu match que verificara su perfil.",
+      "verificationRequest": "Tu match te pidió que verificaras tu perfil.",
+      "verifyNow": "Verificar ahora",
+      "voicePlay": "Reproducir nota de voz",
+      "voiceRetry": "Reintentar",
+      "voiceProcessing": "Aún se está procesando; inténtalo en un momento.",
+      "voiceFailed": "Esta nota de voz no se puede reproducir.",
+      "gif": "GIF",
+      "question": "Juego de preguntas",
+      "voice": "Nota de voz",
+      "gifFailed": "No se pudieron cargar los GIF.",
+      "gifSearch": "Buscar GIF",
+      "search": "Buscar",
+      "gifResults": "Resultados de GIF",
+      "sendGif": "Enviar GIF: {title}",
+      "showQuestions": "Ver preguntas",
+      "noQuestions": "Aún no hay preguntas: haz la tuya.",
+      "ownQuestion": "Haz tu propia pregunta",
+      "ask": "Preguntar",
+      "micDenied": "No se pudo usar el micrófono.",
+      "voiceUploadFailed": "No se pudo subir la nota de voz.",
+      "voiceUnsupported": "Este navegador no puede grabar notas de voz.",
+      "stopAndSend": "Detener y enviar",
+      "uploading": "Enviando…",
+      "record": "Grabar",
+      "recording": "Grabando…"
     }
   },
   "profile": {
@@ -1691,6 +1801,274 @@
       "expired": {
         "heading": "Este enlace ha caducado",
         "body": "La cita ha terminado y el enlace dejó de funcionar con ella."
+      }
+    }
+  },
+  "dating": {
+    "modeOff": "Activa el Modo Cita para ver personas y matches.",
+    "modeOffLink": "Ir a ajustes",
+    "nav": {
+      "label": "Citas",
+      "people": "Personas",
+      "discover": "Descubrir",
+      "likedYou": "Te dieron like",
+      "matches": "Matches",
+      "filters": "Filtros",
+      "settings": "Viaje, pausa e incógnito",
+      "safety": "Seguridad"
+    },
+    "upgrade": {
+      "plan": "{feature} forma parte de un plan de pago.",
+      "flag": "{feature} todavía no está disponible.",
+      "geo": "{feature} no está disponible donde estás.",
+      "mode": "{feature} necesita el Modo Cita activado.",
+      "role": "{feature} no está disponible para esta cuenta.",
+      "quota": "Has usado tu {feature} por ahora.",
+      "other": "{feature} no está disponible ahora mismo.",
+      "modeLink": "Activar Modo Cita"
+    },
+    "card": {
+      "noName": "Alguien",
+      "noPhoto": "Aún sin foto",
+      "photoOf": "Foto de {name}",
+      "verified": "Verificado",
+      "distance": "a {km} km",
+      "relaxed": "Fuera de tus filtros: se muestra porque pediste ver a otras personas al agotarse.",
+      "badges": "Insignias"
+    },
+    "outcome": {
+      "match": "¡Es un match con {name}!",
+      "toMatches": "Ver tus matches",
+      "liked": "Le diste like a {name}.",
+      "passed": "Pasaste de {name}.",
+      "backtracked": "Se deshizo tu último pase.",
+      "quota": "{message} Los likes vuelven el {at, date, medium} {at, time, short}."
+    },
+    "actions": {
+      "pass": "Pasar de {name}",
+      "notForMe": "No es para mí",
+      "like": "Like a {name}",
+      "likeBack": "Devolver like a {name}",
+      "superswipe": "SuperSwipe a {name}",
+      "noteSummary": "Enviar una nota a {name}",
+      "noteLabel": "Tu nota",
+      "noteSend": "Enviar nota",
+      "credits": "{count, plural, =0 {no te quedan} one {te queda #} other {te quedan #}}",
+      "creditsUnknown": "saldo no disponible",
+      "creditsUnlimited": "ilimitado"
+    },
+    "deck": {
+      "title": "Personas",
+      "intro": "Da like o pasa, de una persona en una.",
+      "unavailable": "Ahora mismo no se pueden mostrar personas.",
+      "someone": "Alguien",
+      "likesUnlimited": "Likes ilimitados.",
+      "likesUnconfigured": "Los likes no están disponibles ahora; aún puedes pasar.",
+      "likesLeft": "{count, plural, =0 {No te quedan likes hoy.} one {Te queda # like hoy.} other {Te quedan # likes hoy.}}",
+      "likesLeftUntil": "{count, plural, =0 {No te quedan likes} one {Te queda # like} other {Te quedan # likes}} hasta el {at, date, medium} {at, time, short}.",
+      "noLocation": "Indica tu ubicación en tu perfil para ver personas cerca.",
+      "empty": "Ya has visto a todo el mundo por ahora. Prueba a ampliar tus filtros.",
+      "behind": "{count, plural, one {# persona más} other {# personas más}} después de esta.",
+      "backtrack": "Deshacer",
+      "nothingToUndo": "Deshacer anula tu último pase. No hay ninguno."
+    },
+    "spotlight": {
+      "heading": "Spotlight",
+      "running": "Estás en el Spotlight hasta el {at, date, medium} {at, time, short}.",
+      "idle": "Hazte ver por más personas durante un rato.",
+      "queue": "Añadir otro Spotlight",
+      "start": "Iniciar Spotlight",
+      "credits": "{count, plural, =0 {No te quedan Spotlights} one {Te queda # Spotlight} other {Te quedan # Spotlights}}",
+      "creditsUnknown": "Saldo no disponible",
+      "creditsUnlimited": "Spotlights ilimitados"
+    },
+    "discover": {
+      "title": "Descubrir",
+      "intro": "Recomendados para ti hoy.",
+      "unavailable": "Descubrir no se puede mostrar ahora.",
+      "refreshes": "Nuevas recomendaciones el {at, date, medium} {at, time, short}.",
+      "noLocation": "Indica tu ubicación en tu perfil para recibir recomendaciones.",
+      "empty": "Hoy no hay recomendaciones.",
+      "listLabel": "Recomendados para ti",
+      "someone": "Alguien",
+      "done": "Ya has respondido."
+    },
+    "likedYou": {
+      "title": "Te dieron like",
+      "intro": "Personas que ya te dieron like. Devuélveselo para hacer match.",
+      "unavailable": "Esta lista no se puede mostrar ahora.",
+      "count": "{count, plural, =0 {Nadie nuevo todavía.} one {Le gustas a # persona.} other {Le gustas a # personas.}}",
+      "blurredLabel": "Personas que te dieron like, ocultas",
+      "like": "Like",
+      "signal": {
+        "superswipe": "SuperSwipe",
+        "note": "Te envió una nota"
+      },
+      "filters": "Filtrar",
+      "minAge": "Edad mín.",
+      "maxAge": "Edad máx.",
+      "maxDistance": "Distancia máx. (km)",
+      "verifiedOnly": "Solo verificados",
+      "apply": "Aplicar",
+      "empty": "Nadie coincide con estos filtros.",
+      "listLabel": "Personas que te dieron like",
+      "someone": "Alguien"
+    },
+    "matches": {
+      "title": "Matches",
+      "intro": "Todas tus coincidencias y quién escribe primero.",
+      "unavailable": "Tus matches no se pueden mostrar ahora.",
+      "none": "Aún no hay matches.",
+      "listLabel": "Tus matches",
+      "someone": "tu match",
+      "status": {
+        "active": "Activo",
+        "expired": "Caducado",
+        "unmatched": "Terminado"
+      },
+      "firstMove": {
+        "made": "Ya se ha hecho el primer movimiento.",
+        "you": "Tú haces el primer movimiento.",
+        "them": "{name} hace el primer movimiento.",
+        "either": "Cualquiera de los dos puede escribir primero.",
+        "bypass": "Cualquiera puede escribir primero: un Opening Move abre este chat.",
+        "expired": "Este match caducó antes de que nadie escribiera.",
+        "unmatched": "Este match ha terminado.",
+        "mode_off": "Este match está en pausa mientras el Modo Cita está desactivado."
+      },
+      "lock": {
+        "first_move": "{name} hace el primer movimiento. Podrás responder cuando escriba.",
+        "expired": "Este match caducó. Vuelve a hacer match desde tus matches para reabrirlo.",
+        "unmatched": "Este match ha terminado, así que el chat está cerrado.",
+        "mode_off": "El chat está en pausa mientras el Modo Cita está desactivado."
+      },
+      "paused": "El temporizador está en pausa.",
+      "away": "{name} está ausente.",
+      "awayStatus": "{name} está ausente: {status}",
+      "awayUntil": "Vuelve el {at, date, medium} {at, time, short}.",
+      "openChat": "Abrir chat",
+      "suggestDate": "Proponer una cita",
+      "extend": "Ampliar {hours} h",
+      "rematch": "Volver a hacer match",
+      "askVerify": "Pedir verificación",
+      "verifyAsked": "Verificación solicitada",
+      "extendFeature": "Ampliar",
+      "extendLimit": "Este match no se puede ampliar más.",
+      "rematchFeature": "Volver a hacer match",
+      "unmatch": "Deshacer match o denunciar",
+      "unmatchExplain": "Termina el match y cierra el chat con {name}. También puedes denunciarle.",
+      "reportReason": "Motivo de la denuncia (opcional)",
+      "noReport": "No denunciar",
+      "reportNote": "Algo que nuestro equipo deba saber (opcional)",
+      "unmatched": "Match deshecho.",
+      "unmatchedReported": "Match deshecho y denunciado. Gracias.",
+      "unmatchConfirm": "Deshacer match",
+      "timeLeft": "Quedan {hours} h {minutes} min para escribir primero.",
+      "panelLabel": "Tu match con {name}",
+      "openingMoves": "Opening Moves de {name}"
+    },
+    "filters": {
+      "title": "Filtros",
+      "intro": "A quién ves en Personas y Descubrir.",
+      "unavailable": "Tus filtros no se pueden mostrar ahora.",
+      "basic": "Básicos",
+      "ageMin": "Edad mín.",
+      "ageMax": "Edad máx.",
+      "distance": "Distancia (km)",
+      "distanceDefault": "Predeterminada",
+      "verifiedOnly": "Solo personas verificadas",
+      "similarInterests": "Al menos un interés en común",
+      "showOthers": "Mostrar otras personas si se agotan",
+      "seekingNote": "Con quién quieres salir se indica en tu perfil de citas.",
+      "saved": "Guardado.",
+      "saving": "Guardando…",
+      "save": "Guardar filtros",
+      "advanced": "Avanzados",
+      "tier": {
+        "advanced": "Los filtros avanzados",
+        "ethnicity": "El filtro de etnia"
+      },
+      "min": "Mín.",
+      "max": "Máx.",
+      "noOptions": "Todavía no hay opciones."
+    },
+    "settings": {
+      "title": "Viaje, pausa e incógnito",
+      "intro": "Dónde apareces y quién puede verte.",
+      "snooze": {
+        "heading": "Pausa",
+        "explain": "Ocúltate de Personas y Descubrir un tiempo. Tus chats siguen abiertos y tus matches ven que estás ausente.",
+        "duration": "Durante cuánto tiempo",
+        "choose": "Elige…",
+        "indefinite": "Hasta que la desactive",
+        "hours": "{count, plural, one {# hora} other {# horas}}",
+        "status": "Estado de ausencia",
+        "noStatus": "Ninguno",
+        "saving": "Guardando…",
+        "start": "Pausar",
+        "onIndefinite": "Estás en pausa hasta que la desactives.",
+        "onUntil": "Estás en pausa hasta el {at, date, medium} {at, time, short}.",
+        "wake": "Reactivar ahora"
+      },
+      "incognito": {
+        "heading": "Incógnito",
+        "explain": "Solo te ven las personas a las que das like.",
+        "on": "El modo incógnito está activado.",
+        "saving": "Guardando…",
+        "turnOff": "Desactivar incógnito",
+        "turnOn": "Activar incógnito"
+      },
+      "travel": {
+        "heading": "Modo viaje",
+        "explain": "Conoce gente de otra ciudad antes de llegar. Se siguen aplicando las normas de tu región.",
+        "in": "Apareces en {city}.",
+        "saving": "Guardando…",
+        "comeHome": "Volver a casa",
+        "noCities": "Todavía no hay destinos disponibles.",
+        "city": "Destino",
+        "choose": "Elige…",
+        "go": "Viajar"
+      }
+    },
+    "safety": {
+      "title": "Seguridad",
+      "intro": "Las herramientas que hacen seguras las citas en JEIGER, en un solo lugar.",
+      "verify": {
+        "heading": "Verifícate",
+        "explain": "Una insignia de verificación indica a tus matches que eres quien dicen tus fotos.",
+        "verified": "Estás verificado.",
+        "unverified": "Todavía no estás verificado.",
+        "link": "Verificación de foto e identidad"
+      },
+      "shareDate": {
+        "heading": "Compartir cita",
+        "explain": "Envía la hora y el lugar de una cita confirmada a alguien de confianza. El enlace muestra siempre la cita actualizada y puedes desactivarlo.",
+        "link": "Tus eventos"
+      },
+      "snooze": {
+        "heading": "Pausa",
+        "explain": "Tómate un descanso sin perder tus chats.",
+        "link": "Ajustes de pausa"
+      },
+      "incognito": {
+        "heading": "Incógnito",
+        "explain": "Que solo te vean las personas a las que das like.",
+        "link": "Ajustes de incógnito"
+      },
+      "unmatch": {
+        "heading": "Deshacer match y denunciar",
+        "explain": "Termina un match cuando quieras y avisa a nuestro equipo si algo iba mal.",
+        "link": "Tus matches"
+      },
+      "block": {
+        "heading": "Bloquear y denunciar",
+        "explain": "Bloquea a cualquiera desde una conversación; no podrá volver a escribirte.",
+        "link": "Tus mensajes"
+      },
+      "review": {
+        "heading": "Revisar antes de enviar",
+        "explain": "Donde está activado, un mensaje que puede herir se señala antes de enviarse.",
+        "link": "Tus mensajes"
       }
     }
   }

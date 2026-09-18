@@ -20,7 +20,8 @@
     "addBusiness": "Add a business",
     "notifications": "Notifications",
     "friends": "Friends",
-    "profile": "Profile"
+    "profile": "Profile",
+    "dating": "Dating"
   },
   "home": {
     "title": "Discover what's around you",
@@ -149,7 +150,9 @@
       "addPhone": "Add a phone number",
       "saving": "Saving…",
       "effectsTitle": "What happens when you turn it off",
-      "effect": "Your dating profile is hidden and you stop appearing in Discover."
+      "effect": "Your dating profile is hidden and you stop appearing in Discover.",
+      "needsSelfie": "Verify your photo to turn on Date Mode here.",
+      "verify": "Verify your photo"
     },
     "sectionsLabel": "Settings sections",
     "backToSettings": "Back to settings",
@@ -177,6 +180,10 @@
       "danger": {
         "title": "Delete your account",
         "detail": "With 28 days to change your mind."
+      },
+      "verification": {
+        "title": "Verification",
+        "detail": "Photo and ID verification."
       }
     },
     "account": {
@@ -284,6 +291,56 @@
         "events": "Events",
         "dating": "Dating",
         "new": "Invitations, games and gifts"
+      }
+    },
+    "verification": {
+      "title": "Verification",
+      "intro": "Show matches you are who your photos say.",
+      "unreadable": "Your verification cannot be shown right now.",
+      "back": "Back to settings",
+      "sending": "Sending…",
+      "unavailable": "Not available where you are.",
+      "verified": "Verified.",
+      "status": {
+        "processing": "We are checking your submission.",
+        "provider_pending": "Waiting for the verification provider.",
+        "review": "A person is reviewing it.",
+        "approved": "Approved.",
+        "rejected": "Not approved.",
+        "resubmit": "Please try again.",
+        "expired": "The last attempt expired.",
+        "revoked": "Your verification was withdrawn; please verify again."
+      },
+      "blocked": {
+        "unavailable": "Verification is not available right now.",
+        "in_progress": "An attempt is already in progress.",
+        "retry_limit": "You have used your attempts for now.",
+        "retryAt": "You can try again {at, date, medium} {at, time, short}."
+      },
+      "photo": {
+        "heading": "Photo verification",
+        "explain": "Take a selfie. A person compares it with the photos on your profile.",
+        "required": "Date Mode needs a photo verification where you are.",
+        "label": "Your selfie",
+        "pick": "Take or choose a selfie first.",
+        "uploadFailed": "Your selfie could not be uploaded.",
+        "submit": "Submit selfie",
+        "submitted": "Thank you — your selfie is being reviewed."
+      },
+      "id": {
+        "heading": "ID verification",
+        "explain": "Verify a government ID with our verification partner.",
+        "continue": "Continue with our verification partner:",
+        "open": "Open verification",
+        "document": "Document",
+        "choose": "Choose…",
+        "start": "Start ID verification",
+        "documents": {
+          "PASSPORT": "Passport",
+          "ID_CARD": "ID card",
+          "DRIVERS_LICENSE": "Driver's licence",
+          "RESIDENCE_PERMIT": "Residence permit"
+        }
       }
     }
   },
@@ -703,7 +760,9 @@
         "date": "Two people. Choose who pays, or play for it."
       },
       "titleLabel": "Title",
-      "create": "Continue"
+      "create": "Continue",
+      "dateWith": "A date with {name}",
+      "yourMatch": "your match"
     },
     "edit": {
       "heading": "Edit event",
@@ -1046,6 +1105,24 @@
         "issue": "Make a link",
         "revoke": "Turn off"
       }
+    },
+    "shareDate": {
+      "heading": "Share Date",
+      "explain": "Send the time and place of this date to someone you trust. The link always shows the date as it is now.",
+      "link": "Your link",
+      "onlyOnce": "Copy it now — it will not be shown again.",
+      "liveNoExpiry": "Your link is on.",
+      "live": "Your link is on until {at, date, medium} {at, time, short}.",
+      "sentTo": "Sent to {names}.",
+      "views": "{count, plural, =0 {Not opened yet.} one {Opened once.} other {Opened # times.}}",
+      "revoke": "Turn the link off",
+      "revoked": "The link is off.",
+      "contacts": "Trusted contacts (optional)",
+      "contactName": "Name",
+      "contactValue": "Email or phone",
+      "addContact": "Add another contact",
+      "create": "Create link",
+      "replace": "Create a new link"
     }
   },
   "messages": {
@@ -1077,7 +1154,9 @@
       "deleted": "This message was deleted",
       "typing": "{names} is typing…",
       "announce": "New message from {name}",
-      "reconnecting": "Reconnecting…"
+      "reconnecting": "Reconnecting…",
+      "sendAnyway": "Send anyway",
+      "editFirst": "Edit it first"
     },
     "actions": {
       "archive": "Archive",
@@ -1096,6 +1175,37 @@
         "underage": "Under age",
         "other": "Something else"
       }
+    },
+    "extras": {
+      "gifAlt": "GIF",
+      "poweredByGiphy": "Powered by GIPHY",
+      "questionLabel": "Question Game",
+      "verificationAsked": "You asked your match to verify their profile.",
+      "verificationRequest": "Your match asked you to verify your profile.",
+      "verifyNow": "Verify now",
+      "voicePlay": "Play voice note",
+      "voiceRetry": "Try again",
+      "voiceProcessing": "Still processing — try again in a moment.",
+      "voiceFailed": "This voice note cannot be played.",
+      "gif": "GIF",
+      "question": "Question Game",
+      "voice": "Voice note",
+      "gifFailed": "GIFs could not be loaded.",
+      "gifSearch": "Search GIFs",
+      "search": "Search",
+      "gifResults": "GIF results",
+      "sendGif": "Send GIF: {title}",
+      "showQuestions": "Show questions",
+      "noQuestions": "No questions yet — ask your own.",
+      "ownQuestion": "Ask your own question",
+      "ask": "Ask",
+      "micDenied": "The microphone could not be used.",
+      "voiceUploadFailed": "The voice note could not be uploaded.",
+      "voiceUnsupported": "This browser cannot record voice notes.",
+      "stopAndSend": "Stop and send",
+      "uploading": "Sending…",
+      "record": "Record",
+      "recording": "Recording…"
     }
   },
   "profile": {
@@ -1691,6 +1801,274 @@
       "expired": {
         "heading": "This link has expired",
         "body": "The date is over, and the link stopped working with it."
+      }
+    }
+  },
+  "dating": {
+    "modeOff": "Turn on Date Mode to see people and matches.",
+    "modeOffLink": "Go to settings",
+    "nav": {
+      "label": "Dating",
+      "people": "People",
+      "discover": "Discover",
+      "likedYou": "Liked You",
+      "matches": "Matches",
+      "filters": "Filters",
+      "settings": "Travel, Snooze & Incognito",
+      "safety": "Safety"
+    },
+    "upgrade": {
+      "plan": "{feature} is part of a paid plan.",
+      "flag": "{feature} is not available yet.",
+      "geo": "{feature} is not available where you are.",
+      "mode": "{feature} needs Date Mode on.",
+      "role": "{feature} is not available to this account.",
+      "quota": "You have used your {feature} for now.",
+      "other": "{feature} is not available right now.",
+      "modeLink": "Turn on Date Mode"
+    },
+    "card": {
+      "noName": "Someone",
+      "noPhoto": "No photo yet",
+      "photoOf": "Photo of {name}",
+      "verified": "Verified",
+      "distance": "{km} km away",
+      "relaxed": "Outside your filters — shown because you asked to see others when you run out.",
+      "badges": "Badges"
+    },
+    "outcome": {
+      "match": "It's a match with {name}!",
+      "toMatches": "See your matches",
+      "liked": "You liked {name}.",
+      "passed": "You passed on {name}.",
+      "backtracked": "Your last pass was undone.",
+      "quota": "{message} Likes come back {at, date, medium} {at, time, short}."
+    },
+    "actions": {
+      "pass": "Pass on {name}",
+      "notForMe": "Not for me",
+      "like": "Like {name}",
+      "likeBack": "Like {name} back",
+      "superswipe": "SuperSwipe {name}",
+      "noteSummary": "Send {name} a Note",
+      "noteLabel": "Your Note",
+      "noteSend": "Send Note",
+      "credits": "{count, plural, =0 {none left} one {# left} other {# left}}",
+      "creditsUnknown": "balance unavailable",
+      "creditsUnlimited": "unlimited"
+    },
+    "deck": {
+      "title": "People",
+      "intro": "Like or pass, one person at a time.",
+      "unavailable": "People cannot be shown right now.",
+      "someone": "Someone",
+      "likesUnlimited": "Unlimited likes.",
+      "likesUnconfigured": "Likes are not available right now; you can still pass.",
+      "likesLeft": "{count, plural, =0 {No likes left today.} one {# like left today.} other {# likes left today.}}",
+      "likesLeftUntil": "{count, plural, =0 {No likes left} one {# like left} other {# likes left}} until {at, date, medium} {at, time, short}.",
+      "noLocation": "Set your home location on your profile to see people near you.",
+      "empty": "You've seen everyone for now. Try widening your filters.",
+      "behind": "{count, plural, one {# more person} other {# more people}} after this one.",
+      "backtrack": "Backtrack",
+      "nothingToUndo": "Backtrack undoes your last pass. There is none to undo."
+    },
+    "spotlight": {
+      "heading": "Spotlight",
+      "running": "You are in the Spotlight until {at, date, medium} {at, time, short}.",
+      "idle": "Be seen by more people for a while.",
+      "queue": "Add another Spotlight",
+      "start": "Start Spotlight",
+      "credits": "{count, plural, =0 {No Spotlights left} one {# Spotlight left} other {# Spotlights left}}",
+      "creditsUnknown": "Balance unavailable",
+      "creditsUnlimited": "Unlimited Spotlights"
+    },
+    "discover": {
+      "title": "Discover",
+      "intro": "Recommended for you today.",
+      "unavailable": "Discover cannot be shown right now.",
+      "refreshes": "New recommendations {at, date, medium} {at, time, short}.",
+      "noLocation": "Set your home location on your profile to get recommendations.",
+      "empty": "No recommendations today.",
+      "listLabel": "Recommended for you",
+      "someone": "Someone",
+      "done": "You have already answered."
+    },
+    "likedYou": {
+      "title": "Liked You",
+      "intro": "People who already liked you. Like them back to match.",
+      "unavailable": "This list cannot be shown right now.",
+      "count": "{count, plural, =0 {Nobody new yet.} one {# person likes you.} other {# people like you.}}",
+      "blurredLabel": "People who liked you, hidden",
+      "like": "Like",
+      "signal": {
+        "superswipe": "SuperSwipe",
+        "note": "Sent you a Note"
+      },
+      "filters": "Filter",
+      "minAge": "Min age",
+      "maxAge": "Max age",
+      "maxDistance": "Max distance (km)",
+      "verifiedOnly": "Verified only",
+      "apply": "Apply",
+      "empty": "Nobody matches these filters.",
+      "listLabel": "People who liked you",
+      "someone": "Someone"
+    },
+    "matches": {
+      "title": "Matches",
+      "intro": "Everyone you matched with, and who writes first.",
+      "unavailable": "Your matches cannot be shown right now.",
+      "none": "No matches yet.",
+      "listLabel": "Your matches",
+      "someone": "your match",
+      "status": {
+        "active": "Active",
+        "expired": "Expired",
+        "unmatched": "Ended"
+      },
+      "firstMove": {
+        "made": "The first move has been made.",
+        "you": "You make the first move.",
+        "them": "{name} makes the first move.",
+        "either": "Either of you can write first.",
+        "bypass": "Either of you can write first — an Opening Move opens this chat.",
+        "expired": "This match expired before anyone wrote.",
+        "unmatched": "This match has ended.",
+        "mode_off": "This match is paused while Date Mode is off."
+      },
+      "lock": {
+        "first_move": "{name} makes the first move. You can reply once they have written.",
+        "expired": "This match expired. Rematch from your matches to reopen it.",
+        "unmatched": "This match has ended, so the chat is closed.",
+        "mode_off": "The chat is paused while Date Mode is off."
+      },
+      "paused": "The timer is paused.",
+      "away": "{name} is away.",
+      "awayStatus": "{name} is away: {status}",
+      "awayUntil": "Back {at, date, medium} {at, time, short}.",
+      "openChat": "Open chat",
+      "suggestDate": "Suggest a Date",
+      "extend": "Extend by {hours} h",
+      "rematch": "Rematch",
+      "askVerify": "Ask to verify",
+      "verifyAsked": "Verification requested",
+      "extendFeature": "Extend",
+      "extendLimit": "This match cannot be extended again.",
+      "rematchFeature": "Rematch",
+      "unmatch": "Unmatch or report",
+      "unmatchExplain": "Ends the match and closes the chat with {name}. You can also report them.",
+      "reportReason": "Report reason (optional)",
+      "noReport": "Do not report",
+      "reportNote": "Anything our team should know (optional)",
+      "unmatched": "Unmatched.",
+      "unmatchedReported": "Unmatched and reported. Thank you.",
+      "unmatchConfirm": "Unmatch",
+      "timeLeft": "{hours} h {minutes} min left to write first.",
+      "panelLabel": "Your match with {name}",
+      "openingMoves": "{name}'s Opening Moves"
+    },
+    "filters": {
+      "title": "Filters",
+      "intro": "Who you see in People and Discover.",
+      "unavailable": "Your filters cannot be shown right now.",
+      "basic": "Basic",
+      "ageMin": "Min age",
+      "ageMax": "Max age",
+      "distance": "Distance (km)",
+      "distanceDefault": "Default",
+      "verifiedOnly": "Verified people only",
+      "similarInterests": "At least one interest in common",
+      "showOthers": "Show others if I run out",
+      "seekingNote": "Who you want to date is set on your dating profile.",
+      "saved": "Saved.",
+      "saving": "Saving…",
+      "save": "Save filters",
+      "advanced": "Advanced",
+      "tier": {
+        "advanced": "Advanced filters",
+        "ethnicity": "The ethnicity filter"
+      },
+      "min": "Min",
+      "max": "Max",
+      "noOptions": "No options to choose from yet."
+    },
+    "settings": {
+      "title": "Travel, Snooze & Incognito",
+      "intro": "Where you appear, and who can see you.",
+      "snooze": {
+        "heading": "Snooze",
+        "explain": "Hide from People and Discover for a while. Your chats stay open and your matches see that you are away.",
+        "duration": "For how long",
+        "choose": "Choose…",
+        "indefinite": "Until I turn it off",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "status": "Away status",
+        "noStatus": "None",
+        "saving": "Saving…",
+        "start": "Snooze",
+        "onIndefinite": "You are snoozed until you turn it off.",
+        "onUntil": "You are snoozed until {at, date, medium} {at, time, short}.",
+        "wake": "Wake up now"
+      },
+      "incognito": {
+        "heading": "Incognito",
+        "explain": "Only people you like can see you.",
+        "on": "Incognito is on.",
+        "saving": "Saving…",
+        "turnOff": "Turn off Incognito",
+        "turnOn": "Turn on Incognito"
+      },
+      "travel": {
+        "heading": "Travel Mode",
+        "explain": "Meet people in another city before you get there. Your home region’s rules still apply.",
+        "in": "You appear in {city}.",
+        "saving": "Saving…",
+        "comeHome": "Come home",
+        "noCities": "No destinations are available yet.",
+        "city": "Destination",
+        "choose": "Choose…",
+        "go": "Travel"
+      }
+    },
+    "safety": {
+      "title": "Safety",
+      "intro": "The tools that keep dating on JEIGER safe, in one place.",
+      "verify": {
+        "heading": "Verify yourself",
+        "explain": "A verified badge tells matches you are who your photos say.",
+        "verified": "You are verified.",
+        "unverified": "You are not verified yet.",
+        "link": "Photo and ID verification"
+      },
+      "shareDate": {
+        "heading": "Share Date",
+        "explain": "Send the time and place of a confirmed Date Event to someone you trust. The link always shows the date as it is now, and you can turn it off.",
+        "link": "Your events"
+      },
+      "snooze": {
+        "heading": "Snooze",
+        "explain": "Take a break without losing your chats.",
+        "link": "Snooze settings"
+      },
+      "incognito": {
+        "heading": "Incognito",
+        "explain": "Be seen only by the people you like.",
+        "link": "Incognito settings"
+      },
+      "unmatch": {
+        "heading": "Unmatch and report",
+        "explain": "End a match at any time, and tell our team if something was wrong.",
+        "link": "Your matches"
+      },
+      "block": {
+        "heading": "Block and report",
+        "explain": "Block anyone from a conversation; they cannot message you again.",
+        "link": "Your messages"
+      },
+      "review": {
+        "heading": "Review Before You Send",
+        "explain": "Where it is switched on, a message that may hurt is flagged before it is sent.",
+        "link": "Your messages"
       }
     }
   }
