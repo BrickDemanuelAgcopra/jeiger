@@ -176,14 +176,6 @@ export const VerificationRetryRulesSchema = z
   .strict();
 export type VerificationRetryRules = z.infer<typeof VerificationRetryRulesSchema>;
 
-/** `verification.veriff` — the editable half; the API key and shared secret are environment values. */
-export const VeriffSettingsSchema = z
-  .object({
-    baseUrl: z.url({ protocol: /^https$/u }),
-  })
-  .strict();
-export type VeriffSettings = z.infer<typeof VeriffSettingsSchema>;
-
 /* ------------------------------------------------------------- the rules */
 
 /** What a face-compare provider answers. `available: false` is "could not compare". */

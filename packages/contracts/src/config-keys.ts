@@ -89,7 +89,6 @@ import {
   IdDocumentTypeSchema,
   IdVerificationProviderSchema,
   PhotoVerificationRulesSchema,
-  VeriffSettingsSchema,
   VerificationRetryRulesSchema,
 } from './verification.js';
 import { DEFAULT_LOCATION_SPOOF_RULES, LocationSpoofRulesSchema } from './location-spoof.js';
@@ -4893,16 +4892,6 @@ const verificationKeys = [
     source: 'Feature map §30 ("third-party provider (e.g., Veriff)", "provider config"); PRD VER-1',
     description:
       'Which provider verifies a government ID. none: ID verification is unavailable everywhere.',
-  }),
-  define({
-    key: 'verification.veriff',
-    schema: VeriffSettingsSchema,
-    default: { baseUrl: 'https://stationapi.veriff.com' },
-    scope: 'global',
-    source:
-      'Feature map §30 ("provider config"); Veriff API reference (`POST /v1/sessions` on stationapi.veriff.com)',
-    description:
-      'Veriff’s API base URL. The API key and the webhook shared secret are environment values, never rows.',
   }),
   define({
     key: 'verification.id_accepted_documents',
