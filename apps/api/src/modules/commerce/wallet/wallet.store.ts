@@ -181,7 +181,17 @@ export class WalletStore {
     return moved.remaining;
   }
 
-  /** Move the snapshot by `delta` and answer the balance after it. */
+  /**
+   * Move the snapshot by `delta` and answer the balance after it.
+   *
+   * An UPDATE, then an INSERT when there was no row — not one
+   * `INSERT … ON CONFLICT DO UPDATE`: PostgreSQL checks `balance >= 0` on the
+   * row the INSERT *proposes* before it looks for the conflict, so a debit
+   * written that way fails its CHECK even though the row it would update holds
+   * enough (found by the integration suite). Both run under the wallet lock,
+   * so nothing can insert the row between them; a debit on a wallet with no
+   * row still fails the CHECK, which is right.
+   */
   async moveBalance(
     manager: EntityManager,
     userId: string,
@@ -189,17 +199,27 @@ export class WalletStore {
     delta: number,
     at: Date,
   ): Promise<number> {
-    const rows = await manager.query<{ balance: number }[]>(
+    const updated = await manager.query<{ balance: number }[]>(
+      `WITH moved AS (
+         UPDATE wallet_balances SET balance = balance + $3, updated_at = $4
+          WHERE user_id = $1 AND kind = $2
+          RETURNING balance
+       )
+       SELECT balance FROM moved`,
+      [userId, kind, delta, at],
+    );
+    const existing = updated[0];
+    if (existing !== undefined) return existing.balance;
+
+    const inserted = await manager.query<{ balance: number }[]>(
       `INSERT INTO wallet_balances (user_id, kind, balance, updated_at)
        VALUES ($1, $2, $3, $4)
-       ON CONFLICT (user_id, kind) DO UPDATE
-         SET balance = wallet_balances.balance + EXCLUDED.balance, updated_at = EXCLUDED.updated_at
        RETURNING balance`,
       [userId, kind, delta, at],
     );
-    const moved = rows[0];
-    if (moved === undefined) throw new Error('wallet_balances upsert returned no row');
-    return moved.balance;
+    const created = inserted[0];
+    if (created === undefined) throw new Error('wallet_balances insert returned no row');
+    return created.balance;
   }
 
   async appendLedger(manager: EntityManager, row: NewLedgerRow): Promise<StoredLedgerRow> {
