@@ -206,14 +206,14 @@ describe('EventBusRegistry lifecycle', () => {
     // TASK-069. Each loop parks the one connection on XREADGROUP … BLOCK; waiting
     // them out in turn made `app.close()` grow with the number of consumers.
     const redis = new FakeRedisStreams();
-    let release: () => void = () => undefined;
+    let release: (() => void) | undefined;
     const parked = new Promise<never>((_resolve, reject) => {
       release = () => reject(new Error('Connection is closed.'));
     });
     const order: string[] = [];
     const disconnect = vi.fn(() => {
       order.push('disconnect');
-      release();
+      release?.();
     });
     Object.assign(redis, { disconnect });
 
