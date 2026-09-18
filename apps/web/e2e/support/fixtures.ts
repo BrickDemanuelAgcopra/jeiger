@@ -920,3 +920,137 @@ async function insertMedia(
 
   return rows[0]?.id ?? '';
 }
+
+/* ------------------------------------------------------------------ dating */
+
+/**
+ * Two daters the People deck can show each other (P72 · `DATE-1`, `DATE-4`).
+ *
+ * What the candidate engine needs, written the way the P65 integration suite
+ * writes it: **Date Mode on**, a **home location with a centroid** (the engine
+ * reads `ST_Y/ST_X(locations.centroid)`, and a city with none is "no location"),
+ * a **birthdate** (the geo step carries age, so a dater with none is refused),
+ * and a **gender** — read at match creation by `match.first_move_rules`. No
+ * `who_i_want_to_date` answer: with none, the query filters on nothing, so the
+ * gender option lists that ship empty (q41) do not decide the run.
+ *
+ * Then the operator's own rebuild of `people_index` (`search:reindex people`):
+ * rows written by SQL emit no `user.mode_changed` for the indexer to hear.
+ */
+export async function seedDaters(
+  prefix: string,
+  daters: readonly { readonly userId: string; readonly gender: string }[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    const countryId = await upsertLocation(client, {
+      id: idFor(prefix, 'country'),
+      kind: 'country',
+      name: 'United Kingdom',
+      slug: `${prefix}-united-kingdom`,
+      code: 'GB',
+      parentId: null,
+    });
+    const cityId = idFor(prefix, 'city');
+    await client.query(
+      `INSERT INTO locations (id, kind, parent_id, name, slug, code, centroid)
+       VALUES ($1, 'city', $2, 'London', $3, NULL, ST_SetSRID(ST_MakePoint($4, $5), 4326))
+       ON CONFLICT (id) DO NOTHING`,
+      [cityId, countryId, `${prefix}-london`, LONDON.longitude, LONDON.latitude],
+    );
+
+    const fieldId = async (key: string): Promise<string> => {
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM profile_fields WHERE key = $1`,
+        [key],
+      );
+      const id = rows[0]?.id;
+      if (id === undefined) throw new Error(`No profile field ${key}; run db:seed.`);
+      return id;
+    };
+    const [birthdate, gender] = [await fieldId('birthdate'), await fieldId('gender')];
+
+    for (const dater of daters) {
+      // The registration form names the account (`users.display_name`); the
+      // profile's own name is what a card shows, and a profile row made here
+      // would otherwise be nameless ("Someone").
+      await client.query(
+        `INSERT INTO profiles (user_id, display_name, dating_enabled, home_location_id)
+         SELECT id, display_name, true, $2 FROM users WHERE id = $1
+         ON CONFLICT (user_id) DO UPDATE
+            SET dating_enabled = true,
+                home_location_id = $2,
+                display_name = COALESCE(profiles.display_name, EXCLUDED.display_name)`,
+        [dater.userId, cityId],
+      );
+      for (const [field, value] of [
+        [birthdate, '1995-03-01'],
+        [gender, dater.gender],
+      ] as const) {
+        await client.query(
+          `INSERT INTO profile_field_values (user_id, field_id, value_json, visibility)
+           VALUES ($1, $2, $3::jsonb, 'public')
+           ON CONFLICT (user_id, field_id) DO UPDATE SET value_json = EXCLUDED.value_json`,
+          [dater.userId, field, JSON.stringify(value)],
+        );
+      }
+    }
+  } finally {
+    await client.end();
+  }
+
+  await redisDel(daters.map((dater) => `entitlement:v1:${dater.userId}`));
+  execFileSync(process.execPath, ['--env-file-if-exists=.env', REINDEX_SCRIPT, 'people'], {
+    cwd: API_DIR,
+    stdio: 'pipe',
+    timeout: 120_000,
+  });
+}
+
+/**
+ * The three rules a fresh database ships without, each written the way an
+ * administrator would (P72):
+ *
+ * - `dating.daily_like_quota` ships with **no default** and a like is refused
+ *   503 `unconfigured` until one is set (P66, q378) — 25 at the global scope;
+ * - `match.first_move_rules` ships empty (either may move first, q370) — here
+ *   the rule "a woman moves first with a man", so the journey has a rule to see;
+ * - the `suggest_a_date` flag ships off (q406).
+ *
+ * `restoreDatingRules` puts all three back.
+ */
+export async function allowDating(): Promise<void> {
+  await writeConfig('dating.daily_like_quota', 25);
+  await writeConfig('match.first_move_rules', {
+    rules: [{ mover: { genders: ['woman'] }, other: { genders: ['man'] } }],
+  });
+  await setFlagState('suggest_a_date', 'enabled');
+  // A plan-scoped key is also cached per plan scope (`config:v1:plan:<id>:…`),
+  // and an earlier miss there would outlive the global row for a TTL.
+  await redisDelMatching('config:v1:*dating.daily_like_quota');
+  await redisDelMatching('config:v1:*match.first_move_rules');
+}
+
+export async function restoreDatingRules(): Promise<void> {
+  await removeConfig('dating.daily_like_quota');
+  await removeConfig('match.first_move_rules');
+  await setFlagState('suggest_a_date', 'disabled');
+}
+
+/** Remove the run's locations; the daters themselves go with `cleanUpAccounts`. */
+export async function cleanUpDaters(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE profiles SET home_location_id = NULL
+        WHERE home_location_id IN (SELECT id FROM locations WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1 AND kind = 'city'`, [
+      `${prefix}%`,
+    ]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}

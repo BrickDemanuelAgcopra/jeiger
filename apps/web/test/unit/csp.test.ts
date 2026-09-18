@@ -20,6 +20,7 @@ import {
   CSP_REQUEST_HEADER,
   CSP_REPORT_PATH,
   CSP_RESPONSE_HEADER,
+  GIPHY_MEDIA,
   httpTwinOf,
   originOf,
 } from '@/lib/security/csp';
@@ -126,6 +127,23 @@ describe('buildCsp', () => {
       'ws://localhost:2567',
       'http://localhost:2567',
     ]);
+  });
+
+  it('admits GIPHY to `img-src` only, by its subdomain wildcard (P72, q422)', () => {
+    const policy = buildCsp('n', PROD);
+
+    expect(directive(policy, 'img-src')).toContain(GIPHY_MEDIA);
+    expect(GIPHY_MEDIA).toBe('https://*.giphy.com');
+    // A GIF is an image. Nothing else from that host may load or connect.
+    for (const name of ['script-src', 'connect-src', 'media-src', 'default-src']) {
+      expect(directive(policy, name).some((value) => value.includes('giphy'))).toBe(false);
+    }
+  });
+
+  it('plays a recorded-but-unsent voice note from `blob:`, and media from the CDN', () => {
+    const policy = buildCsp('n', { ...PROD, cdnOrigin: 'https://cdn.example.com' });
+
+    expect(directive(policy, 'media-src')).toEqual(["'self'", 'blob:', 'https://cdn.example.com']);
   });
 
   it('omits an origin that is not configured rather than emitting an empty token', () => {
