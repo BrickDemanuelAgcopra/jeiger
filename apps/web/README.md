@@ -77,6 +77,28 @@ There is no `app/loading.tsx`: Next 16.3.4 emits the loading boundary's chunk
 without a nonce. Use `<Suspense fallback={<PageSkeleton />}>` inside a page
 instead. ADR-035.
 
+## Dating (P72 · TASK-072, ADR-080)
+
+`/dating/*` is the consumer half of feature map §15, over P65–P71's API:
+
+| Route                    | Reads                                                    | Writes (`actions/dating.actions.ts`)                              |
+| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `/dating`                | candidates, swipes (quota, Backtrack), wallet, spotlight | swipe, SuperSwipe, Note, Backtrack, Spotlight                     |
+| `/dating/discover`       | discover                                                 | the same per-person actions                                       |
+| `/dating/liked-you`      | liked-you (full or blurred)                              | like back                                                         |
+| `/dating/matches`        | matches, `snooze_statuses`, report reasons               | extend, rematch, unmatch (+report), ask to verify, Suggest a Date |
+| `/dating/filters`        | filters                                                  | basic, advanced                                                   |
+| `/dating/settings`       | travel, travel cities, visibility                        | travel, snooze/wake, incognito                                    |
+| `/dating/safety`         | verification                                             | — (links only, PRD §12 q431)                                      |
+| `/settings/verification` | `/me/verification`                                       | selfie via `/api/media` then photo; ID session                    |
+
+`lib/server/dating.ts` parses every answer with the contracts schema; a refusal comes back as `Refused` with
+its `can()` step, which a page turns into `RefusedSection`/`UpgradeNotice`. The match chat
+(`/messages/:id` for a `match` conversation) reads the match and shows its lock; the composer's GIF, voice and
+Question Game extras appear only where `myFlagsOf()` says their flag is on. The Playwright journey is
+`e2e/dating.spec.ts` (needs api-core; the match appears only after the event bus delivers `dating.swiped`,
+which takes minutes locally — q432).
+
 ## Testing
 
 `test` and `test:bundle` are separate Vitest projects because the second reads

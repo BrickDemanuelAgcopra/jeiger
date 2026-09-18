@@ -700,6 +700,21 @@ NULL`), never an unconditional UPDATE.
   the entitlement cache TTL**, because the listener that invalidates that cache runs in no guaranteed order. A
   consumer a publisher's payload never fed is a bug the unit test's hand-built envelope hides — assert the
   **published** payload (`message.sent` never carried `senderId`; P67's backstop was dead).
+- **A consumer surface over a dozen gated routes (`apps/web` dating, TASK-072).** Reads live in one
+  `lib/server/<area>.ts` whose `read()` **parses with the contracts wire schema** and answers `T`, `null`
+  (404/400: a missing section) or a `Refused` that **keeps the pipeline's step** (403/409/503) — so a page draws
+  "turn Date Mode on" for `mode` and `UpgradeNotice` (worded by the step, never by a plan; a denial's
+  `upgradePath` is a plan id, not a page) for the rest. Actions return the step as `code` and scalar facts in
+  `ActionFailure.details` (a quota's `resetsAt`). **An outcome that must survive the re-render that removes its
+  card** ("It's a match") is published to a provider in the section's **layout**, which revalidation does not
+  remount. **A signed-in control gated by a flag** reads `myFlagsOf()` (`lib/server/flags.ts`: session + edge
+  headers, per request) — `cachedPublicFlags()` is the anonymous answer and resolves a country-targeted or beta
+  flag off. **A conversation whose rules another module owns** shows that module's decision as a lock sentence
+  instead of a composer that would 403; extras go through the **one** send action as ids and keys, and a
+  review warning's "send anyway" resends **the same attempt** (words and `clientToken`). An assertion after a
+  send checks the message **after a reload** — an optimistic bubble is on screen whether or not it was stored
+  (P72 found a missing CQL migration that way). A spec that waits on a domain-event listener polls for
+  minutes locally (PRD §12 q432), and `pnpm --filter api db:migrate:cql` is a separate step from `db:migrate`.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
