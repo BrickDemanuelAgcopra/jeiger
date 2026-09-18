@@ -29,7 +29,7 @@
  */
 
 import { NextResponse } from 'next/server';
-import type { MediaOwnerType } from '@jeiger/contracts';
+import { MEDIA_UPLOAD_PURPOSES, type MediaOwnerType } from '@jeiger/contracts';
 
 import { ApiError, rawApiFetch } from '@/lib/server/api-client';
 import { errorResponse, forwardedFrom, guarded } from '@/lib/server/bff';
@@ -49,7 +49,15 @@ const ALLOWED_OWNER_TYPES: ReadonlySet<MediaOwnerType> = new Set<MediaOwnerType>
   'business',
   'profile',
   'event',
+  // P72: a voice note belongs to its conversation (P71), and a verification
+  // selfie to the person themselves (P70). The API's owner registry decides
+  // whether the caller is in that conversation or is that person.
+  'conversation',
+  'verification',
 ]);
+
+/** Upload purposes a consumer surface names (P71: `voice` picks the audio allow-list). */
+const ALLOWED_PURPOSES: ReadonlySet<string> = new Set(MEDIA_UPLOAD_PURPOSES);
 
 /** An upload is slower than a read and a timeout mid-transfer loses the file. */
 const UPLOAD_TIMEOUT_MS = 60_000;
@@ -107,7 +115,7 @@ export async function POST(request: Request): Promise<NextResponse> {
      * Rebuilt rather than forwarded whole. The browser's form may carry
      * anything — a stray field, a second file — and `ValidationPipe` runs with
      * `forbidNonWhitelisted`, so an extra field would turn every upload into a
-     * 400 that looks like a rejected file. Copying the four fields the API
+     * 400 that looks like a rejected file. Copying the fields the API
      * declares is what keeps the failure mode "this file was refused" rather
      * than "uploads stopped working".
      */
@@ -118,6 +126,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const caption = incoming.get('caption');
     if (typeof caption === 'string' && caption.length > 0) outgoing.set('caption', caption);
+
+    const purpose = incoming.get('purpose');
+    if (typeof purpose === 'string' && ALLOWED_PURPOSES.has(purpose)) {
+      outgoing.set('purpose', purpose);
+    }
 
     const response = await rawApiFetch({
       method: 'POST',

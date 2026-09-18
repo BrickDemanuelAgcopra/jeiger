@@ -88,6 +88,9 @@ export function createNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
+/** Where GIPHY serves the GIFs `GET /chat-extras/gifs` resolves (P71 · q422). */
+export const GIPHY_MEDIA = 'https://*.giphy.com';
+
 /**
  * Build the policy for one request.
  *
@@ -107,7 +110,12 @@ export function buildCsp(nonce: string, options: CspOptions): string {
   );
   // Media comes from the CDN and from `blob:`/`data:` for a local preview of a
   // file the user has picked but not yet uploaded.
-  const img = ["'self'", 'blob:', 'data:', cdnOrigin].filter(isPresent);
+  //
+  // GIPHY (P72, PRD §12 q422): a chat GIF is an `<img>` whose URL the API
+  // resolved from the provider's id — `media.giphy.com`, `media0-4.giphy.com`
+  // and `i.giphy.com` all serve them, so the subdomain wildcard and nothing
+  // wider. `img-src` only: a GIF cannot run script.
+  const img = ["'self'", 'blob:', 'data:', cdnOrigin, GIPHY_MEDIA].filter(isPresent);
 
   const directives: Record<string, readonly string[]> = {
     'default-src': ["'self'"],
@@ -149,7 +157,9 @@ export function buildCsp(nonce: string, options: CspOptions): string {
     // `next/font` self-hosts every face, so no external font origin is needed.
     'font-src': ["'self'"],
     'connect-src': connect,
-    'media-src': ["'self'", ...(cdnOrigin === undefined ? [] : [cdnOrigin])],
+    // `blob:` plays back a voice note the person has recorded but not yet sent
+    // (P72); a sent one plays from its signed storage URL on the CDN origin.
+    'media-src': ["'self'", 'blob:', ...(cdnOrigin === undefined ? [] : [cdnOrigin])],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
     'object-src': ["'none'"],

@@ -29,8 +29,10 @@
 import { revalidatePath } from 'next/cache';
 import {
   CreateConversationInputSchema,
+  SendMessageExtraSchema,
   SendMessageInputSchema,
   type Conversation,
+  type SendMessageExtra,
   type Message,
 } from '@jeiger/contracts';
 
@@ -73,9 +75,12 @@ function field(form: FormData, name: string): string | undefined {
 
 function fromApi(error: unknown, fallback: string): ActionFailure {
   if (error instanceof ApiError) {
+    // A rule's own reason wins over the envelope's code: Review Before You Send
+    // answers 422 with `details.reason` `review_warn`, and the composer branches
+    // on that, not on `unprocessable_entity`.
     return failure(error.envelope.message || fallback, {
       fieldErrors: error.fieldErrors,
-      code: error.code,
+      code: error.denyReason ?? error.code,
     });
   }
   return failure(fallback);
@@ -97,11 +102,16 @@ export async function sendMessage(
     .getAll('attachmentIds')
     .filter((value): value is string => typeof value === 'string' && value.length > 0);
   const clientToken = field(form, 'clientToken');
+  const extra = extraOf(field(form, 'extra'));
+  if (extra === INVALID) return failure('That message could not be sent.');
 
   const parsed = SendMessageInputSchema.safeParse({
     ...(body === undefined ? {} : { body }),
     ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
     ...(clientToken === undefined ? {} : { clientToken }),
+    ...(extra === undefined ? {} : { extra }),
+    // P71 · Review Before You Send: the sender saw the warning and sends anyway.
+    ...(form.get('reviewAcknowledged') === 'true' ? { reviewAcknowledged: true } : {}),
   });
   if (!parsed.success) return fromZod(parsed.error, 'That message could not be sent.');
 
@@ -119,6 +129,25 @@ export async function sendMessage(
     // message distinguishes them; the client branches on the code, not the text.
     return fromApi(error, 'That message could not be sent.');
   }
+}
+
+const INVALID = Symbol('invalid');
+
+/**
+ * A chat extra (P71 · `SOC-2`) as the composer posts it: one JSON field, parsed
+ * with the contracts schema so the action forwards ids and keys only — never a
+ * URL a client built. `SendMessageInputSchema` validates it again as a whole.
+ */
+function extraOf(raw: string | undefined): SendMessageExtra | undefined | typeof INVALID {
+  if (raw === undefined) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return INVALID;
+  }
+  const parsed = SendMessageExtraSchema.safeParse(value);
+  return parsed.success ? parsed.data : INVALID;
 }
 
 /** `POST /conversations` — open one, optionally with its first message. */

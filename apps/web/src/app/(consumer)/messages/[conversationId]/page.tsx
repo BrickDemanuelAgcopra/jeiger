@@ -24,8 +24,11 @@ import { getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
 import { ConversationActions } from '@/components/messaging/conversation-actions';
+import { MatchChatPanel } from '@/components/messaging/match-chat-panel';
 import { MessageThread } from '@/components/messaging/message-thread';
 import { csrfToken } from '@/lib/server/csrf';
+import { isRefused, match, personCards, snoozeStatusLabels } from '@/lib/server/dating';
+import { myFlagsOf } from '@/lib/server/flags';
 import { conversation, messages, profilesById } from '@/lib/server/messaging';
 import { myProfile } from '@/lib/server/profile';
 import { hasSessionCookie } from '@/lib/server/session';
@@ -40,9 +43,10 @@ export default async function ConversationPage({
 }: {
   readonly params: Promise<{ conversationId: string }>;
 }): Promise<React.JSX.Element> {
-  const [{ conversationId }, t, signedIn, csrf] = await Promise.all([
+  const [{ conversationId }, t, tDating, signedIn, csrf] = await Promise.all([
     params,
     getTranslations('messages'),
+    getTranslations('dating.matches'),
     hasSessionCookie(),
     csrfToken(),
   ]);
@@ -73,6 +77,30 @@ export default async function ConversationPage({
 
   const viewerId = me?.userId ?? '';
 
+  /*
+   * P72 · a match chat. Its rules are the dating module's, so the thread asks
+   * `GET /me/dating/matches/:id` (the conversation's `subjectId`) for the same
+   * decision the send route makes, and draws the lock instead of a composer
+   * that would refuse. The composer's extras follow this person's flags.
+   */
+  const [matchRead, flags] = await Promise.all([
+    thread.kind === 'match' && thread.subjectId !== null
+      ? match(thread.subjectId)
+      : Promise.resolve(null),
+    myFlagsOf(['chat_gifs', 'question_game', 'voice_notes', 'suggest_a_date']),
+  ]);
+  const datingMatch = matchRead === null || isRefused(matchRead) ? null : matchRead;
+  const [counterpart] =
+    datingMatch === null ? [] : await personCards([{ userId: datingMatch.otherUserId }]);
+  const awayKey = datingMatch?.counterpartAway?.statusKey ?? null;
+  const awayLabel = awayKey === null ? null : ((await snoozeStatusLabels()).get(awayKey) ?? null);
+  const lock =
+    datingMatch === null || datingMatch.chat.writable || datingMatch.chat.lock === null
+      ? undefined
+      : tDating(`lock.${datingMatch.chat.lock}`, {
+          name: counterpart?.name ?? tDating('someone'),
+        });
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -91,7 +119,24 @@ export default async function ConversationPage({
           .filter((id) => id !== viewerId)}
       />
 
+      {datingMatch === null ? null : (
+        <MatchChatPanel
+          match={datingMatch}
+          person={counterpart ?? null}
+          awayLabel={awayLabel}
+          csrf={csrf}
+          now={new Date().toISOString()}
+          suggestable={flags.suggest_a_date}
+        />
+      )}
+
       <MessageThread
+        lock={lock}
+        extras={{
+          gifs: flags.chat_gifs,
+          questions: flags.question_game,
+          voice: flags.voice_notes,
+        }}
         conversationId={conversationId}
         viewerId={viewerId}
         initial={page}
