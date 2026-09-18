@@ -61,7 +61,7 @@ live share is listed without it afterwards. The safety centre (q431) explains an
 
 ## Consequences
 
-- The acceptance journey (`e2e/dating.spec.ts`) waits for the match for up to eight minutes locally: the event
-  bus's shared connection delays `dating.swiped` by minutes (q432, a pre-existing infra property now measured).
+- The acceptance journey found that the event bus's shared connection delayed `dating.swiped` by 3.5–6 minutes
+  (q432); the bus now gives each consumer its own connection (ADR-003, amended) and the journey runs in ~13 s.
 - Inbox previews of extras wait for the conversation list to carry a last message (q434); organizer
   verification's screen moves to TASK-094 (q436).

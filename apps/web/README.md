@@ -96,8 +96,8 @@ instead. ADR-035.
 its `can()` step, which a page turns into `RefusedSection`/`UpgradeNotice`. The match chat
 (`/messages/:id` for a `match` conversation) reads the match and shows its lock; the composer's GIF, voice and
 Question Game extras appear only where `myFlagsOf()` says their flag is on. The Playwright journey is
-`e2e/dating.spec.ts` (needs api-core; the match appears only after the event bus delivers `dating.swiped`,
-which takes minutes locally — q432).
+`e2e/dating.spec.ts` (needs api-core; the match appears once the event bus delivers `dating.swiped`, about a
+tenth of a second — q432).
 
 ## Testing
 

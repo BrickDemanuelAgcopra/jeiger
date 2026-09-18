@@ -713,8 +713,15 @@ NULL`), never an unconditional UPDATE.
   instead of a composer that would 403; extras go through the **one** send action as ids and keys, and a
   review warning's "send anyway" resends **the same attempt** (words and `clientToken`). An assertion after a
   send checks the message **after a reload** — an optimistic bubble is on screen whether or not it was stored
-  (P72 found a missing CQL migration that way). A spec that waits on a domain-event listener polls for
-  minutes locally (PRD §12 q432), and `pnpm --filter api db:migrate:cql` is a separate step from `db:migrate`.
+  (P72 found a missing CQL migration that way). `pnpm --filter api db:migrate:cql` is a separate step from
+  `db:migrate`.
+- **A blocking read owns its connection (`infra/event-bus`, TASK-072 follow-up, PRD §12 q432).** Redis serves one
+  connection's commands strictly in order, so anything parked on `BLOCK` delays every command queued behind it.
+  `EventBusRegistry` gives **each consumer a `duplicate()` of the `streams` connection** (the publisher already had
+  one): 23 consumers sharing one socket had made a domain event wait 3.5–6 min for its listener; now it is
+  milliseconds (`match.created` 98 ms after the like). Shutdown halts every loop, **disconnects each consumer
+  connection**, then awaits the loops. Anything new that blocks on Redis (`BLPOP`, `XREAD … BLOCK`, a BullMQ-style
+  worker) gets its own duplicate with the same `error` listener — never a shared role connection.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
