@@ -62,6 +62,10 @@ import { InvoiceStore, toInvoice } from './invoices/invoice.store.js';
 import { toContract } from './ledger/ledger.store.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from './stripe/stripe.gateway.js';
 import { SubscriptionStore, toBillingSubscription } from './subscriptions/subscription.store.js';
+import { WalletStore } from './wallet/wallet.store.js';
+
+/** Wallet rows an export carries, newest first (P68). Beyond this it is a dump, not a record. */
+const WALLET_EXPORT_LIMIT = 5_000;
 
 @Injectable()
 export class CommerceDataRightsContributor implements OnModuleInit {
@@ -74,6 +78,7 @@ export class CommerceDataRightsContributor implements OnModuleInit {
     private readonly invoices: InvoiceStore,
     private readonly coupons: CouponStore,
     private readonly connect: ConnectStore,
+    private readonly wallet: WalletStore,
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
   ) {}
@@ -102,6 +107,13 @@ export class CommerceDataRightsContributor implements OnModuleInit {
     // Retained and detached: the financial record. See the header.
     retained['invoices'] = await this.invoices.detachFrom(userId);
     retained['transactions'] = await this.detachLedger(userId);
+
+    // P68: the wallet ledger is append-only and the lots it points at stay with
+    // it, both detached; the balance snapshot is only ever a derived figure.
+    const wallet = await this.wallet.detach(userId);
+    retained['wallet_ledger'] = wallet.ledger;
+    retained['wallet_lots'] = wallet.lots;
+    removed['wallet_balances'] = wallet.balances;
 
     return { removed, retained };
   }
@@ -153,12 +165,16 @@ export class CommerceDataRightsContributor implements OnModuleInit {
   }
 
   private async exportFor(userId: string): Promise<Record<string, unknown>> {
-    const [profile, methods, subscriptions, invoices] = await Promise.all([
-      this.billing.findProfile(userId),
-      this.billing.listMethods(userId),
-      this.subscriptions.listFor(userId),
-      this.invoices.listFor(userId, 1_000),
-    ]);
+    const [profile, methods, subscriptions, invoices, walletLots, walletLedger] = await Promise.all(
+      [
+        this.billing.findProfile(userId),
+        this.billing.listMethods(userId),
+        this.subscriptions.listFor(userId),
+        this.invoices.listFor(userId, 1_000),
+        this.wallet.lotsForExport(userId, WALLET_EXPORT_LIMIT),
+        this.wallet.recentLedger(userId, WALLET_EXPORT_LIMIT),
+      ],
+    );
 
     const transactions = await this.dataSource
       .getRepository(TransactionRow)
@@ -191,6 +207,17 @@ export class CommerceDataRightsContributor implements OnModuleInit {
       subscriptions: subscriptions.map(toBillingSubscription),
       invoices: invoices.map(toInvoice),
       transactions: transactions.map(toContract),
+      wallet: {
+        lots: walletLots.map(({ userId: _owner, ...lot }) => lot),
+        ledger: walletLedger.map((row) => ({
+          kind: row.kind,
+          reason: row.reason,
+          delta: row.delta,
+          balanceAfter: row.balanceAfter,
+          reference: row.reference,
+          createdAt: row.createdAt.toISOString(),
+        })),
+      },
     };
   }
 }

@@ -452,8 +452,8 @@ export type WalletSpendSummary = z.infer<typeof WalletSpendSummarySchema>;
 export const WalletPurchaseRequestSchema = z
   .object({
     sku: ConsumableSkuCodeSchema,
-    /** A saved method (`pm_…`); omitted, the client confirms with Stripe Elements. */
-    paymentMethodId: z.string().trim().min(3).max(255).optional(),
+    /** A saved method's JEIGER id (`/me/billing/methods`); omitted, the client confirms with Stripe Elements. */
+    paymentMethodId: IdSchema.nullish(),
   })
   .strict();
 export type WalletPurchaseRequest = z.infer<typeof WalletPurchaseRequestSchema>;

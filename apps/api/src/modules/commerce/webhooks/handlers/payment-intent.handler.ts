@@ -17,22 +17,27 @@
  * stream is worse than no row, because it lands in a revenue report as
  * something it is not. The reconciliation report counts these instead.
  *
- * As of P26 the only producer of PaymentIntents is Stripe's own subscription
- * billing, whose intents belong to invoices, so this handler's ordinary state
- * is "nothing to advance" — and it logs at `debug` rather than `warn` for
- * exactly that reason.
+ * P68's consumable packs are the first PaymentIntents JEIGER raises itself;
+ * before them the only producer was Stripe's own subscription billing, whose
+ * intents belong to invoices — which is why an intent with no row is logged at
+ * `debug` rather than `warn`.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
+import type { Transaction } from '@jeiger/contracts';
 
 import { LedgerService } from '../../ledger/ledger.service.js';
+import { ConsumablePurchaseService } from '../../wallet/consumable-purchase.service.js';
 import { idOf, nested, objectOf, str } from '../stripe-events.js';
 
 @Injectable()
 export class PaymentIntentWebhookHandler {
   private readonly logger = new Logger(PaymentIntentWebhookHandler.name);
 
-  constructor(private readonly ledger: LedgerService) {}
+  constructor(
+    private readonly ledger: LedgerService,
+    private readonly purchases: ConsumablePurchaseService,
+  ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
     const intent = objectOf(payload);
@@ -43,7 +48,9 @@ export class PaymentIntentWebhookHandler {
     // here as well would be two writers on one row.
     if (idOf(intent, 'invoice') !== null) return;
 
-    const existing = await this.ledger.findByProviderRef('stripe', intentId);
+    const existing =
+      (await this.ledger.findByProviderRef('stripe', intentId)) ??
+      (await this.claimByMetadata(intent, intentId));
     if (existing === null) {
       this.logger.debug(`${type} for ${intentId}, which has no ledger row here`);
       return;
@@ -51,6 +58,11 @@ export class PaymentIntentWebhookHandler {
 
     if (type === 'payment_intent.succeeded') {
       await this.ledger.advance(existing.id, 'succeeded');
+      // P68: a consumable pack is credited when, and only when, the money has
+      // arrived. `fulfil` is idempotent on the transaction, so a redelivery —
+      // or an intent the checkout already fulfilled synchronously — credits
+      // once.
+      if (existing.type === 'consumable') await this.purchases.fulfil(existing.id);
       return;
     }
     if (type === 'payment_intent.payment_failed') {
@@ -67,5 +79,24 @@ export class PaymentIntentWebhookHandler {
     if (type === 'payment_intent.requires_action') {
       await this.ledger.advance(existing.id, 'requires_action');
     }
+  }
+
+  /**
+   * The race P68 opens: the checkout records the row, creates the intent and
+   * *then* cites the intent on the row, and a fast `payment_intent.succeeded`
+   * can arrive in between. The intent carries the row's id in metadata JEIGER
+   * set itself (the payload is signature-verified), so an uncited `pending`
+   * consumable row with that id is claimed here rather than the delivery being
+   * dropped — which would leave a paid pack uncredited for good.
+   */
+  private async claimByMetadata(
+    intent: Record<string, unknown>,
+    intentId: string,
+  ): Promise<Transaction | null> {
+    const transactionId = str(nested(intent, 'metadata'), 'jeiger_transaction_id');
+    if (transactionId === null) return null;
+    const row = await this.ledger.findById(transactionId).catch(() => null);
+    if (row === null || row.type !== 'consumable' || row.providerRef !== null) return null;
+    return this.ledger.attachProviderRef(row.id, intentId);
   }
 }

@@ -156,6 +156,7 @@ import { User } from '../../modules/identity/entities/user.entity.js';
 import { DatingPreferencesRow } from '../../modules/dating/preferences/dating-preferences.entity.js';
 import { DatingSwipeRow } from '../../modules/dating/swipes/dating-swipe.entity.js';
 import { MatchRow } from '../../modules/dating/matches/match.entity.js';
+import { WALLET_ENTITIES } from '../../modules/commerce/wallet/wallet.entity.js';
 import { DeviceTokenRow } from '../../modules/notification/devices/device-token.entity.js';
 import { InboxItemRow } from '../../modules/notification/entities/inbox-item.entity.js';
 import { NotificationPreferenceRow } from '../../modules/notification/entities/notification-preference.entity.js';
@@ -217,6 +218,7 @@ export const ENTITIES = [
   DatingSwipeRow,
   // P67 · `DATE-4`.
   MatchRow,
+  ...WALLET_ENTITIES,
   CategoryRow,
   TopicRow,
   TopicAssignmentRow,

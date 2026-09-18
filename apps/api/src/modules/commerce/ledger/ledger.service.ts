@@ -192,6 +192,28 @@ export class LedgerService implements LedgerPort {
     return this.store.findById(id);
   }
 
+  /**
+   * Cite the processor's id on a row recorded before the processor was asked
+   * (P68: a consumable purchase is recorded `pending`, *then* the
+   * PaymentIntent is created). Only a row that has none yet: a reference is
+   * what `payment_intent.*` finds the row by, and re-pointing one would let
+   * a second intent settle the first's purchase.
+   */
+  async attachProviderRef(id: string, providerRef: string): Promise<Transaction | null> {
+    const existing = await this.store.findById(id);
+    if (existing === null) return null;
+    if (existing.providerRef === providerRef) return existing;
+    if (existing.providerRef !== null) {
+      throw new Error(`transaction ${id} already cites ${existing.providerRef}`);
+    }
+    await this.store.setStatus(id, existing.status, { providerRef });
+    return this.store.findById(id);
+  }
+
+  findById(id: string): Promise<Transaction | null> {
+    return this.store.findById(id);
+  }
+
   findByProviderRef(
     provider: LedgerEntryInput['provider'],
     ref: string,

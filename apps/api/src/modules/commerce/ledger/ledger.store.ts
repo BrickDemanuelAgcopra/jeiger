@@ -97,6 +97,19 @@ export class LedgerStore {
     return found === null ? null : toContract(found);
   }
 
+  /**
+   * A row's `metadata`, which the contract shape leaves out. Commerce-internal:
+   * P68's purchase fulfilment reads the terms it recorded at checkout (kind,
+   * quantity, expiry) from here rather than from a webhook payload or a SKU
+   * that may have been edited since.
+   */
+  async metadataOf(id: string): Promise<Readonly<Record<string, string>> | null> {
+    const found = await this.dataSource.manager
+      .getRepository(TransactionRow)
+      .findOne({ where: { id }, select: { id: true, metadata: true } });
+    return found === null ? null : found.metadata;
+  }
+
   /** Locks the parent, so two concurrent reversals serialise rather than both passing. */
   async findForUpdate(id: string, manager: EntityManager): Promise<Transaction | null> {
     const found = await manager.findOne(TransactionRow, {

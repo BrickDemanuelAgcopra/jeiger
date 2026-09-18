@@ -58,6 +58,18 @@ export const QUEUE_NAMES = [
    * Its normal state is full of delayed jobs that are not due yet.
    */
   'dating-match',
+  /**
+   * The Discover warm-up (`DATE-3`, feature map §15 "scheduler"), P68. Builds
+   * the next day's Recommended set for recent Discover users; bookkeeping,
+   * never correctness — a set missing at read time is built by the read.
+   */
+  'dating-discover',
+  /**
+   * The consumables wallet's expiry sweep (`PAY-2`, feature map §29 "credit
+   * expiry"), P68. Expiry is settled lazily under the wallet lock on every
+   * touch; this writes the `expire` rows for wallets nobody touched.
+   */
+  'wallet',
   /** CDC into OpenSearch (PDD §11). */
   'indexer',
   /** Media transcode and the moderation pipeline (MED-1). */

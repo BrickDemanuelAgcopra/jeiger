@@ -55,9 +55,11 @@ import {
   StripeCallError,
   StripeNotConfiguredError,
   type ChangeSubscriptionArgs,
+  type CreatePaymentIntentArgs,
   type CreateSubscriptionArgs,
   type GatewayConnectAccount,
   type GatewayInvoice,
+  type GatewayPaymentIntent,
   type GatewayPaymentMethod,
   type GatewayPrice,
   type GatewayRefund,
@@ -356,6 +358,27 @@ export class StripeClient implements StripeGatewayPort {
       );
     }
     return Buffer.from(await response.arrayBuffer());
+  }
+
+  async createPaymentIntent(args: CreatePaymentIntentArgs): Promise<GatewayPaymentIntent> {
+    return this.call('paymentIntents.create', async () => {
+      const intent = await this.client().paymentIntents.create(
+        {
+          amount: args.amount,
+          currency: args.currency.toLowerCase(),
+          customer: args.customerId,
+          // Redirect-based methods would need a `return_url` this API has no
+          // page for; a card or wallet confirms in place.
+          automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
+          ...(args.paymentMethodId === undefined
+            ? {}
+            : { payment_method: args.paymentMethodId, confirm: true }),
+          ...(args.metadata === undefined ? {} : { metadata: { ...args.metadata } }),
+        },
+        args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey },
+      );
+      return { id: intent.id, status: intent.status, clientSecret: intent.client_secret };
+    });
   }
 
   async refund(args: {

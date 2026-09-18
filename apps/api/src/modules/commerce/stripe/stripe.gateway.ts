@@ -86,6 +86,25 @@ export interface GatewayRefund {
   readonly status: string;
 }
 
+/** A one-off charge (P68 consumable packs), as this module reads it. */
+export interface GatewayPaymentIntent {
+  readonly id: string;
+  /** Stripe's own status word — `requires_payment_method`, `requires_action`, `succeeded`, … */
+  readonly status: string;
+  /** For Stripe Elements to confirm. Returned to the payer and never logged. */
+  readonly clientSecret: string | null;
+}
+
+export interface CreatePaymentIntentArgs {
+  readonly customerId: string;
+  readonly amount: number;
+  readonly currency: CurrencyCode;
+  /** A saved method: the intent is confirmed at once. Absent, the client confirms. */
+  readonly paymentMethodId?: string | undefined;
+  readonly idempotencyKey?: string | undefined;
+  readonly metadata?: Readonly<Record<string, string>> | undefined;
+}
+
 export interface GatewayConnectAccount {
   readonly id: string;
   readonly country: string;
@@ -187,6 +206,13 @@ export interface StripeGatewayPort {
   fetchInvoice(invoiceId: string): Promise<GatewayInvoice>;
   /** Streams the hosted PDF. Used by the worker only. */
   fetchInvoicePdf(url: string): Promise<Buffer>;
+
+  /**
+   * A one-off charge — the first JEIGER raises outside a subscription (P68).
+   * `payment_intent.*` webhooks advance its ledger row; the caller records the
+   * row as `pending` *before* calling this, the LEDGER rule.
+   */
+  createPaymentIntent(args: CreatePaymentIntentArgs): Promise<GatewayPaymentIntent>;
 
   refund(args: {
     readonly paymentIntentId: string;

@@ -15,12 +15,13 @@
  * and seven later prompts move money. A port they can inject without importing
  * this module is the `RESTRICTIONS` argument exactly.
  *
- * ## Two things are exported and no more
+ * ## Three things are exported and no more
  *
  * | Export | Asked by | Answers |
  * | --- | --- | --- |
  * | `LEDGER` | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
  * | `STRIPE_GATEWAY` | mobile billing (P78) for receipt validation, settlements (P77) for transfers | talk to Stripe through a narrow port |
+ * | `WALLET` | dating (P68) for SuperSwipes, Spotlights and Notes | spend a consumable credit, or hand one back |
  *
  * No store is exported and no service is. A module that wants to charge
  * somebody records a ledger row and calls the gateway; a module that wants to
@@ -110,11 +111,26 @@ import { StripeWebhookController } from './webhooks/stripe-webhook.controller.js
 import { CommerceMetrics } from './webhooks/commerce-metrics.js';
 import { WebhookDispatcherService } from './webhooks/webhook-dispatcher.service.js';
 import { WebhookLogStore } from './webhooks/webhook-log.store.js';
+import { AdminConsumablesController } from './wallet/admin-consumables.controller.js';
+import { ConsumableCatalogService } from './wallet/consumable-catalog.service.js';
+import { ConsumablePurchaseService } from './wallet/consumable-purchase.service.js';
+import { MeWalletController } from './wallet/me-wallet.controller.js';
+import { WALLET_ENTITIES } from './wallet/wallet.entity.js';
+import { WalletSweepProcessor, WalletSweepScheduler } from './wallet/wallet.jobs.js';
+import { WALLET } from './wallet/wallet.port.js';
+import { WalletService } from './wallet/wallet.service.js';
+import { WalletStore } from './wallet/wallet.store.js';
 
 /** The queues this module drains. Must match the `@Processor()` names below. */
-export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice'] as const;
+export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet'] as const;
 
-const PROCESSORS = [DunningProcessor, InvoicePdfProcessor];
+/** P68 adds the wallet sweep and the scheduler that registers it — both worker-only. */
+const PROCESSORS = [
+  DunningProcessor,
+  InvoicePdfProcessor,
+  WalletSweepProcessor,
+  WalletSweepScheduler,
+];
 
 const ENTITIES = [
   TransactionRow,
@@ -128,11 +144,12 @@ const ENTITIES = [
   PayoutRow,
   DisputeRow,
   WebhookEventRow,
+  ...WALLET_ENTITIES,
 ];
 
 export interface CommerceModuleOptions {
   /**
-   * Whether this process drains the `billing` and `invoice` queues.
+   * Whether this process drains the `billing`, `invoice` and `wallet` queues.
    *
    * `false` in `api-core`, which enqueues and returns; `true` in `api-worker`.
    * A dunning retry is deliberately delayed by hours, so this queue's normal
@@ -165,6 +182,8 @@ export class CommerceModule {
         StripeWebhookController,
         AdminFinanceController,
         AdminCouponsController,
+        MeWalletController,
+        AdminConsumablesController,
       ],
       providers: [
         // Stores — none of them exported.
@@ -191,6 +210,13 @@ export class CommerceModule {
         RefundService,
         FinanceReadModelService,
 
+        // P68 · `PAY-2`: the consumables wallet, and the port dating spends through.
+        WalletStore,
+        WalletService,
+        { provide: WALLET, useExisting: WalletService },
+        ConsumableCatalogService,
+        ConsumablePurchaseService,
+
         // The webhook pipeline.
         InvoiceWebhookHandler,
         SubscriptionWebhookHandler,
@@ -213,9 +239,11 @@ export class CommerceModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The two seams, and nothing else.
+        // The three seams, and nothing else.
         LEDGER,
         STRIPE_GATEWAY,
+        // P68: what `modules/dating` spends SuperSwipes, Spotlights and Notes through.
+        WALLET,
       ],
     };
   }

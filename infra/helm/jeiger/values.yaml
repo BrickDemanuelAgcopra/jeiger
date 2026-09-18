@@ -549,6 +549,8 @@ deployables:
       - calendar-sync
       - costshare
       - data-export
+      # P68 · `DATE-3`: the Discover warm-up.
+      - dating-discover
       # P67 · `DATE-4`: match first-move deadlines and the expiring-match notice.
       - dating-match
       - erasure
@@ -563,6 +565,8 @@ deployables:
       - messaging-retention
       - product-stats
       - quota
+      # P68 · `PAY-2`: the consumables wallet's expiry sweep.
+      - wallet
     configKeys:
       - AI_DEFAULT_MODEL
       - AI_PROVIDER

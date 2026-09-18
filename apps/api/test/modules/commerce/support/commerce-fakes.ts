@@ -33,9 +33,11 @@ import type { CurrencyCode, ProviderSubscriptionState, PlanInterval } from '@jei
 
 import type {
   ChangeSubscriptionArgs,
+  CreatePaymentIntentArgs,
   CreateSubscriptionArgs,
   GatewayConnectAccount,
   GatewayInvoice,
+  GatewayPaymentIntent,
   GatewayPaymentMethod,
   GatewayPrice,
   GatewayRefund,
@@ -307,6 +309,36 @@ export class FakeStripeGateway implements StripeGatewayPort {
   async fetchInvoicePdf(url: string): Promise<Buffer> {
     this.record('fetchInvoicePdf', url);
     return Buffer.from('%PDF-1.4 fake');
+  }
+
+  /** Intents created, keyed by id — a test settles one by replaying its webhook. */
+  readonly paymentIntents = new Map<string, GatewayPaymentIntent>();
+  private readonly intentsByKey = new Map<string, GatewayPaymentIntent>();
+
+  async createPaymentIntent(args: CreatePaymentIntentArgs): Promise<GatewayPaymentIntent> {
+    this.record('createPaymentIntent', args);
+    if (args.idempotencyKey !== undefined) {
+      const seen = this.intentsByKey.get(args.idempotencyKey);
+      if (seen !== undefined) return seen;
+    }
+    if (this.declining) {
+      this.declining = false;
+      throw new StripeCallError(
+        'paymentIntents.create',
+        'Your card was declined.',
+        'card_declined',
+        'generic_decline',
+      );
+    }
+    const id = `pi_${this.next()}`;
+    const intent: GatewayPaymentIntent = {
+      id,
+      status: args.paymentMethodId === undefined ? 'requires_payment_method' : 'processing',
+      clientSecret: `${id}_secret_test`,
+    };
+    this.paymentIntents.set(id, intent);
+    if (args.idempotencyKey !== undefined) this.intentsByKey.set(args.idempotencyKey, intent);
+    return intent;
   }
 
   async refund(args: {
