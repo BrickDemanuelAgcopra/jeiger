@@ -4,7 +4,7 @@
  * the request was made — country from the edge, audience from the principal.
  */
 
-import type { ConfigContext } from '@jeiger/contracts';
+import type { ConfigContext, FlagContext } from '@jeiger/contracts';
 
 import type { EntitlementContext } from '../entitlement/can/entitlement-context.js';
 
@@ -17,4 +17,19 @@ export interface DatingActor {
 export function configContextOf(actor: DatingActor): ConfigContext {
   const region = actor.entitlement.country;
   return region === undefined ? {} : { region };
+}
+
+/**
+ * The flag context a request resolves a dating surface flag at (P68:
+ * `liked_you`, `discover`) — the same server-side facts `buildFlagContext`
+ * reads, taken from the entitlement context the actor already carries.
+ */
+export function flagContextOf(actor: DatingActor): FlagContext {
+  const { audience, country, city } = actor.entitlement;
+  return {
+    userId: actor.userId,
+    ...(audience === undefined ? {} : { userType: audience }),
+    ...(country === undefined ? {} : { country }),
+    ...(city === undefined ? {} : { city }),
+  };
 }

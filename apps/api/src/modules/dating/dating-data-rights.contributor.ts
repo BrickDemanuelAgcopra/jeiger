@@ -37,6 +37,7 @@ import { toPreferences } from './preferences/dating-preferences.store.js';
 import { MatchStore } from './matches/match.store.js';
 import { SwipeLogService } from './swipes/swipe-log.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
+import { DatingConsumablesStore } from './consumables/dating-consumables.store.js';
 
 /** Rows deleted per statement batch. Bounded so one batch cannot time out. */
 const DELETE_BATCH = 50;
@@ -50,6 +51,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
     private readonly swipes: SwipeStore,
     private readonly history: SwipeLogService,
     private readonly matches: MatchStore,
+    private readonly consumables: DatingConsumablesStore,
   ) {}
 
   onModuleInit(): void {
@@ -67,6 +69,9 @@ export class DatingDataRightsContributor implements OnModuleInit {
     // P67. The match is both people's relation, and an id whose `users` row is
     // gone resolves to nobody; the chat is `modules/social`'s to erase.
     const matches = await this.matches.eraseFor(userId);
+    // P68. A Note or SuperSwipe names two people like the swipe it rode on:
+    // both seats go, with the person's Spotlight windows and Discover sets.
+    const consumables = await this.consumables.eraseFor(userId);
     const preferences = await this.dataSource
       .getRepository(DatingPreferencesRow)
       .delete({ userId });
@@ -76,6 +81,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
         ...history,
         dating_swipes: swipes.asActor + swipes.asTarget,
         matches,
+        ...consumables,
         dating_preferences: preferences.affected ?? 0,
       },
     };
@@ -136,11 +142,12 @@ export class DatingDataRightsContributor implements OnModuleInit {
 
   /** The saved filters (or `null`), the person's own swipes, and their own history. */
   private async exportFor(userId: string): Promise<unknown> {
-    const [row, swipes, history, matches] = await Promise.all([
+    const [row, swipes, history, matches, consumables] = await Promise.all([
       this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
       this.swipes.exportFor(userId),
       this.history.historyOf(userId),
       this.matches.exportFor(userId),
+      this.consumables.exportFor(userId),
     ]);
     return {
       preferences:
@@ -166,6 +173,8 @@ export class DatingDataRightsContributor implements OnModuleInit {
         unmatchedByYou: match.unmatchedBy === userId,
         createdAt: match.createdAt.toISOString(),
       })),
+      // P68. The SuperSwipes and Notes the person sent, and their Spotlights.
+      ...consumables,
     };
   }
 }

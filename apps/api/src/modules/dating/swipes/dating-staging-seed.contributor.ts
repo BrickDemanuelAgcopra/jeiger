@@ -45,6 +45,13 @@ export class DatingStagingSeedContributor implements StagingSeedContributor, OnM
         'match.expiring_notice_hours':
           'no documented offset (PRD §12 q383); no "expiring match" notice is sent until a ' +
           '/admin/config row exists',
+        // P68.
+        'dating.spotlight_minutes':
+          'no documented duration (PRD §12 q390); Spotlights are refused 503 unconfigured until ' +
+          'both Spotlight rows exist',
+        'dating.spotlight_multiplier':
+          'no documented multiplier (PRD §12 q390); Spotlights are refused 503 unconfigured until ' +
+          'both Spotlight rows exist',
       },
     };
   }

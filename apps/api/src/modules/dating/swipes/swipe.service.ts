@@ -83,11 +83,7 @@ export class SwipeService {
   private readonly pending = new WeakMap<EntityManager, (() => Promise<void>)[]>();
 
   async swipe(actor: DatingActor, input: SwipeInput, now = new Date()): Promise<DatingSwipeResult> {
-    if (input.targetId === actor.userId) {
-      throw new DatingRejectedError('invalid', 'You cannot swipe on yourself.');
-    }
-    await this.assertViewerInMode(actor, now);
-    await this.assertTargetAvailable(actor, input.targetId);
+    await this.assertSwipeable(actor, input.targetId, now);
 
     // Step 2 — the quota, outside the transaction. A pass costs nothing.
     const receipt =
@@ -228,6 +224,19 @@ export class SwipeService {
         undoable,
       },
     };
+  }
+
+  /**
+   * Step 1 of every like-shaped write — the viewer in Date Mode, the target
+   * available to them. Public for P68's SuperSwipe and Note, which are likes
+   * with something attached and must refuse exactly what a like refuses.
+   */
+  async assertSwipeable(actor: DatingActor, targetId: string, now = new Date()): Promise<void> {
+    if (targetId === actor.userId) {
+      throw new DatingRejectedError('invalid', 'You cannot swipe on yourself.');
+    }
+    await this.assertViewerInMode(actor, now);
+    await this.assertTargetAvailable(actor, targetId);
   }
 
   /* ---------------------------------------------------------------- private */

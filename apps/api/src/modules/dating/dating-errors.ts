@@ -117,6 +117,65 @@ export const extendUnconfigured = (): DatingRejectedError =>
     reason: 'unconfigured',
   });
 
+/* ------------------------------------ Liked You, Notes, SuperSwipe, Spotlight, Discover (P68) */
+
+/**
+ * A wallet refusal, in the guard's own shapes: a capability the pipeline
+ * refuses is 403 `{reason}` (`flag`/`geo`/`mode`/`role`), an empty wallet is
+ * 403 `{reason: 'quota', resetsAt?, purchasable: true}` — the like-quota
+ * sentence with the one addition a pack makes possible.
+ */
+export const consumableDenied = (reason: 'flag' | 'geo' | 'mode' | 'role'): DatingRejectedError =>
+  new DatingRejectedError('capability', 'That is not available to you.', { reason });
+
+export const consumableExhausted = (
+  kind: 'superswipe' | 'spotlight' | 'note',
+  resetsAt: string | null,
+): DatingRejectedError =>
+  new DatingRejectedError(
+    'quota',
+    kind === 'superswipe'
+      ? 'You have no SuperSwipes left.'
+      : kind === 'note'
+        ? 'You have no Notes left.'
+        : 'You have no Spotlights left.',
+    { reason: 'quota', kind, purchasable: true, ...(resetsAt === null ? {} : { resetsAt }) },
+  );
+
+/** The pair already holds a like that carried something else, or nothing. */
+export const alreadyLiked = (): DatingRejectedError =>
+  new DatingRejectedError('conflict', 'You have already liked this person.', {
+    reason: 'already_liked',
+  });
+
+/** Over `messaging.note_max_length`. */
+export const noteTooLong = (max: number): DatingRejectedError =>
+  new DatingRejectedError('invalid', `A Note can be at most ${String(max)} characters.`, {
+    fieldErrors: [
+      { field: 'text', code: 'too_long', message: `At most ${String(max)} characters.` },
+    ],
+  });
+
+/** The Note review hook (P71's Review Before You Send) asked for a change or refused. */
+export const noteRefused = (
+  outcome: 'block' | 'require_edit',
+  message: string,
+): DatingRejectedError =>
+  new DatingRejectedError('invalid', message, {
+    reason: outcome === 'block' ? 'note_blocked' : 'note_requires_edit',
+    fieldErrors: [{ field: 'text', code: outcome, message }],
+  });
+
+/** `dating.spotlight_minutes` / `dating.spotlight_multiplier` have no row (PRD §12 q390). */
+export const spotlightUnconfigured = (): DatingRejectedError =>
+  new DatingRejectedError('unavailable', 'Spotlight is not available right now.', {
+    reason: 'unconfigured',
+  });
+
+/** A surface behind a flag that is off here (`liked_you`, `discover`). */
+export const surfaceOff = (): DatingRejectedError =>
+  new DatingRejectedError('capability', 'That is not available to you.', { reason: 'flag' });
+
 /** Run a service call and turn its refusal into the right status. */
 export async function translateDatingError<T>(run: () => Promise<T>): Promise<T> {
   try {

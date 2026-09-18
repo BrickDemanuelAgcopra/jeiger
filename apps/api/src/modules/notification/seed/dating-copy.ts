@@ -11,7 +11,7 @@
  * `business.message` argument).
  */
 
-import { MATCH_CHAT_DEEP_LINK_TEMPLATE } from '@jeiger/contracts';
+import { LIKED_YOU_DEEP_LINK, MATCH_CHAT_DEEP_LINK_TEMPLATE } from '@jeiger/contracts';
 
 import type { AccountCopy } from './account-copy.js';
 
@@ -31,6 +31,23 @@ export const DATING_COPY: Readonly<Record<string, Readonly<Record<string, Accoun
   'dating.message': {
     push: { subject: 'New message', body: 'A match sent you a message.', deepLinkTpl: CHAT },
     inbox: { subject: 'New message', body: 'A match sent you a message.', deepLinkTpl: CHAT },
+  },
+  /*
+   * P68. To the target, after the SuperSwipe commits. It says that somebody
+   * did and deep-links to Liked You, which decides — blurred or full — what the
+   * recipient may see of who (PRD §12 q396).
+   */
+  'dating.superswipe_received': {
+    push: {
+      subject: 'Someone SuperSwiped you',
+      body: 'Someone really likes you — see who in Liked You.',
+      deepLinkTpl: LIKED_YOU_DEEP_LINK,
+    },
+    inbox: {
+      subject: 'Someone SuperSwiped you',
+      body: 'Someone really likes you — see who in Liked You.',
+      deepLinkTpl: LIKED_YOU_DEEP_LINK,
+    },
   },
   'dating.match_expiring': {
     push: { subject: 'A match is expiring', body: EXPIRING_BODY, deepLinkTpl: CHAT },

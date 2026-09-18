@@ -36,6 +36,14 @@ import { CandidateEngine } from './candidates/candidate-engine.service.js';
 import { CandidateExclusionRegistry } from './candidates/candidate-exclusion.registry.js';
 import { INCOMING_LIKES } from './candidates/incoming-likes.port.js';
 import { MeDatingCandidatesController } from './candidates/me-dating-candidates.controller.js';
+import { DATING_CONSUMABLE_ENTITIES } from './consumables/dating-consumables.entity.js';
+import { DatingConsumablesStore } from './consumables/dating-consumables.store.js';
+import { DiscoverService } from './consumables/discover.service.js';
+import { LikedYouService } from './consumables/liked-you.service.js';
+import { MeDatingConsumablesController } from './consumables/me-dating-consumables.controller.js';
+import { NoteReviewRegistry } from './consumables/note-review.registry.js';
+import { SignalService } from './consumables/signal.service.js';
+import { SpotlightService } from './consumables/spotlight.service.js';
 import { DatingDataRightsContributor } from './dating-data-rights.contributor.js';
 import { DatingPreferencesModule } from './dating-preferences.module.js';
 import { DatingEvents } from './dating.events.js';
@@ -66,12 +74,16 @@ import { SwipeService } from './swipes/swipe.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
 
 @Module({
-  imports: [DatingPreferencesModule, TypeOrmModule.forFeature([DatingSwipeRow, MatchRow])],
+  imports: [
+    DatingPreferencesModule,
+    TypeOrmModule.forFeature([DatingSwipeRow, MatchRow, ...DATING_CONSUMABLE_ENTITIES]),
+  ],
   controllers: [
     MeDatingFiltersController,
     MeDatingCandidatesController,
     MeDatingSwipesController,
     MeDatingMatchesController,
+    MeDatingConsumablesController,
     AdminDatingController,
   ],
   providers: [
@@ -107,9 +119,29 @@ import { SwipeStore } from './swipes/swipe.store.js';
     MatchChatGate,
     MatchExclusionContributor,
     MatchRelationContributor,
+    /*
+     * P68: Liked You, Notes, SuperSwipe, Spotlight, Discover. Credits are
+     * spent through commerce's `WALLET` port (global); `NoteReviewRegistry` is
+     * exported for P71's Review Before You Send; `DiscoverService` and the
+     * store for `DatingDiscoverJobsModule` alone.
+     */
+    DatingConsumablesStore,
+    NoteReviewRegistry,
+    SignalService,
+    SpotlightService,
+    LikedYouService,
+    DiscoverService,
     DatingDataRightsContributor,
     DatingStagingSeedContributor,
   ],
-  exports: [CandidateExclusionRegistry, CandidateEngine, DATING_LIKES, MatchService],
+  exports: [
+    CandidateExclusionRegistry,
+    CandidateEngine,
+    DATING_LIKES,
+    MatchService,
+    NoteReviewRegistry,
+    DiscoverService,
+    DatingConsumablesStore,
+  ],
 })
 export class DatingModule {}

@@ -42,6 +42,7 @@ import {
   encodeCursor,
   PEOPLE_FIELDS,
   rankCandidates,
+  type ConfigContext,
   type DatingAdvancedFilters,
   type DatingCandidate,
   type DatingCandidatePage,
@@ -62,6 +63,8 @@ import type { SearchHit } from '../../search/index/search-index.service.js';
 import { SOCIAL_GRAPH, type SocialGraph } from '../../social/blocks/social-graph.port.js';
 import { DatingRejectedError, modeOff } from '../dating-errors.js';
 import { configContextOf, type DatingActor } from '../dating.types.js';
+import { DatingConsumablesStore } from '../consumables/dating-consumables.store.js';
+import { ConfigValueUnavailableError } from '../../config/config-store.types.js';
 import {
   DatingPreferencesStore,
   type DatingPreferences,
@@ -105,16 +108,88 @@ export class CandidateEngine {
     private readonly cache: CandidateCache,
     private readonly config: ConfigStore,
     private readonly resolver: EntitlementResolver,
+    private readonly consumables: DatingConsumablesStore,
   ) {}
 
   async page(actor: DatingActor, request: CandidatePageRequest): Promise<DatingCandidatePage> {
     const now = request.now ?? new Date();
-    const viewer = await this.profiles.viewerFactsOf(actor.userId, now);
-    if (viewer === null || !viewer.datingEnabled) throw modeOff();
-    if (viewer.location === null) return { items: [], nextCursor: null, reason: 'no_location' };
+    const prepared = await this.prepare(actor, now);
+    if (prepared === null) return { items: [], nextCursor: null, reason: 'no_location' };
+    const { viewer, base, excluded, configContext, weights, ttl } = prepared;
 
     const cursor = decodeCursor(DatingCandidateCursorSchema, request.cursor);
     const seed = cursor?.seed ?? candidateSeed(actor.userId, utcDay(now));
+    const fingerprint = fingerprintOf(base, weights);
+    const key = { viewerId: actor.userId, seed, fingerprint };
+
+    const order =
+      (await this.cache.read(key)) ??
+      (await this.build(base, viewer, weights, seed, [...excluded], ttl, key, configContext));
+
+    const visible = order.filter((item) => !excluded.has(item.userId));
+    const start = cursor === null ? 0 : positionAfter(visible, cursor.after);
+    const items = visible.slice(start, start + request.limit);
+    const last = items.at(-1);
+    const nextCursor =
+      last !== undefined && start + request.limit < visible.length
+        ? encodeCursor({ seed, after: last.userId })
+        : null;
+
+    return { items, nextCursor, reason: null };
+  }
+
+  /**
+   * P68 · `DATE-3`: the Discover tab's Recommended set — the same eligible
+   * pool the feed draws from (every hard, basic and allowed advanced filter,
+   * every exclusion), ranked by a caller-supplied weight set
+   * (`discover.compatibility_weights`) under a caller-supplied seed, and cut
+   * to `count`. Uncached: Discover stores the set it draws for the whole day.
+   */
+  async recommend(
+    actor: DatingActor,
+    request: {
+      readonly weights: DatingWeights;
+      readonly seed: string;
+      readonly count: number;
+      readonly now: Date;
+    },
+  ): Promise<{ items: DatingCandidate[]; reason: 'no_location' | null }> {
+    const prepared = await this.prepare(actor, request.now);
+    if (prepared === null) return { items: [], reason: 'no_location' };
+    const { viewer, base, excluded, configContext } = prepared;
+
+    const boost = await this.spotlightMultiplier(configContext);
+    const hits = await this.retrieve({ ...base, excludeIds: [...excluded], relaxed: false });
+    const ranked = await this.rank(
+      hits,
+      viewer,
+      request.weights,
+      request.seed,
+      false,
+      request.now,
+      boost,
+    );
+    return {
+      items: ranked.filter((item) => !excluded.has(item.userId)).slice(0, request.count),
+      reason: null,
+    };
+  }
+
+  /** Everything a page or a recommendation needs before retrieval. `null`: no location. */
+  private async prepare(
+    actor: DatingActor,
+    now: Date,
+  ): Promise<{
+    viewer: ViewerDatingFacts;
+    base: Omit<PeopleQueryInput, 'excludeIds' | 'relaxed'>;
+    excluded: Set<string>;
+    configContext: ConfigContext;
+    weights: DatingWeights;
+    ttl: number;
+  } | null> {
+    const viewer = await this.profiles.viewerFactsOf(actor.userId, now);
+    if (viewer === null || !viewer.datingEnabled) throw modeOff();
+    if (viewer.location === null) return null;
 
     const [preferences, access, excluded] = await Promise.all([
       this.preferences.find(actor.userId),
@@ -150,23 +225,7 @@ export class CandidateEngine {
       size: poolSize,
       now,
     };
-    const fingerprint = fingerprintOf(base, weights);
-    const key = { viewerId: actor.userId, seed, fingerprint };
-
-    const order =
-      (await this.cache.read(key)) ??
-      (await this.build(base, viewer, weights, seed, [...excluded], ttl, key));
-
-    const visible = order.filter((item) => !excluded.has(item.userId));
-    const start = cursor === null ? 0 : positionAfter(visible, cursor.after);
-    const items = visible.slice(start, start + request.limit);
-    const last = items.at(-1);
-    const nextCursor =
-      last !== undefined && start + request.limit < visible.length
-        ? encodeCursor({ seed, after: last.userId })
-        : null;
-
-    return { items, nextCursor, reason: null };
+    return { viewer, base, excluded, configContext, weights, ttl };
   }
 
   /** What the viewer may filter on, asked without consuming anything. */
@@ -188,9 +247,11 @@ export class CandidateEngine {
     excludeIds: readonly string[],
     ttl: number,
     key: { viewerId: string; seed: string; fingerprint: string },
+    configContext: ConfigContext,
   ): Promise<DatingCandidate[]> {
+    const boost = await this.spotlightMultiplier(configContext);
     const strict = await this.retrieve({ ...base, excludeIds, relaxed: false });
-    const ranked = await this.rank(strict, viewer, weights, seed, false);
+    const ranked = await this.rank(strict, viewer, weights, seed, false, base.now, boost);
 
     let relaxed: DatingCandidate[] = [];
     if (base.basic.showOthersWhenExhausted && strict.length < base.size) {
@@ -200,7 +261,7 @@ export class CandidateEngine {
         excludeIds: [...excludeIds, ...found],
         relaxed: true,
       });
-      relaxed = await this.rank(more, viewer, weights, seed, true);
+      relaxed = await this.rank(more, viewer, weights, seed, true, base.now, boost);
     }
 
     const order = [...ranked, ...relaxed];
@@ -227,18 +288,68 @@ export class CandidateEngine {
     weights: DatingWeights,
     seed: string,
     relaxed: boolean,
+    now: Date,
+    spotlightMultiplier: number,
   ): Promise<DatingCandidate[]> {
     if (hits.length === 0) return [];
-    const liked = await this.likes.likedBy(
-      viewer.userId,
-      hits.map((hit) => hit.id),
-    );
-    const pool: RankableCandidate[] = hits.map((hit) => toRankable(hit, liked.has(hit.id)));
-    return rankCandidates(pool, weights, seed, { interests: viewer.interests }).map((entry) => ({
+    const ids = hits.map((hit) => hit.id);
+    const [liked, spotlit] = await Promise.all([
+      this.likes.likedBy(viewer.userId, ids),
+      spotlightMultiplier === 1 ? new Set<string>() : this.spotlitAmong(ids, now),
+    ]);
+    const pool: RankableCandidate[] = hits.map((hit) => ({
+      ...toRankable(hit, liked.has(hit.id)),
+      spotlight: spotlit.has(hit.id),
+    }));
+    return rankCandidates(
+      pool,
+      weights,
+      seed,
+      { interests: viewer.interests },
+      {
+        spotlightMultiplier,
+      },
+    ).map((entry) => ({
       userId: entry.userId,
       distanceKm: entry.distanceKm,
       relaxed,
     }));
+  }
+
+  /**
+   * `dating.spotlight_multiplier` at the viewer's region (P68), or 1 — no
+   * boost — while it has no row. A Spotlight cannot be bought then anyway.
+   */
+  private async spotlightMultiplier(context: ConfigContext): Promise<number> {
+    try {
+      return await this.config.get('dating.spotlight_multiplier', context);
+    } catch (error) {
+      // Unset is the shipped state and says nothing; anything else is logged.
+      // Either way the page ranks without the boost rather than failing.
+      if (!(error instanceof ConfigValueUnavailableError)) {
+        this.logger.warn(
+          `could not read dating.spotlight_multiplier; ranking without Spotlight: ` +
+            (error instanceof Error ? error.message : 'unknown error'),
+        );
+      }
+      return 1;
+    }
+  }
+
+  /**
+   * Who in the pool is inside a Spotlight window. A boost is an addition to
+   * the page, never a condition of it: a failed read ranks without it.
+   */
+  private async spotlitAmong(ids: readonly string[], now: Date): Promise<Set<string>> {
+    try {
+      return await this.consumables.spotlightedAmong(ids, now);
+    } catch (error) {
+      this.logger.warn(
+        `could not read Spotlight windows; ranking without them: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return new Set();
+    }
   }
 
   /** Blocks, plus whatever P66/P67 registered. Throws rather than shows. */

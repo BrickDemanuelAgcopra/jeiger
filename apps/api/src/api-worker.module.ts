@@ -80,6 +80,7 @@ import { GameModule } from './modules/game/game.module.js';
 import { GameJobsModule } from './modules/game/game-jobs.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
 import { DatingModule } from './modules/dating/dating.module.js';
+import { DatingDiscoverJobsModule } from './modules/dating/consumables/dating-discover-jobs.module.js';
 import { DatingMatchJobsModule } from './modules/dating/matches/dating-match-jobs.module.js';
 import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
 
@@ -260,6 +261,8 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `EventJobsModule` arrangement). Its service comes from `DatingModule`.
      */
     DatingMatchJobsModule,
+    // P68 · `DATE-3`: the Discover warm-up, worker-only for the same reason.
+    DatingDiscoverJobsModule,
     /*
      * P58 · `RPS-3`, `RPS-5`, `RPS-6`. This process is the one PDD §9.2's
      * promise rests on: the `game-forfeit` queue's delayed jobs resolve a

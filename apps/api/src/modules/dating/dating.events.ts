@@ -29,6 +29,12 @@ export interface SwipedEvent {
   readonly targetId: string;
   readonly action: SwipeLogKind;
   readonly mutual: boolean;
+  /**
+   * P68: what the like carried. A SuperSwipe or a Note is published with
+   * `action: 'like'` — the relation it wrote — so P67's listener matches on it
+   * unchanged, and the signal rides beside it for anybody who cares.
+   */
+  readonly signal?: 'superswipe' | 'note';
 }
 
 @Injectable()

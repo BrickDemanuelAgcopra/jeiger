@@ -19,15 +19,28 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 import {
   LIKE_QUOTA_COUNTER_KEY,
   MATCH_RULE_INPUT_FIELD_KEYS,
+  type AdminDatingConsumableRules,
   type AdminDatingFeedRules,
   type AdminDatingMatchRules,
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
+import { ConfigValueUnavailableError } from '../../config/config-store.types.js';
+import { AdminDatingConsumableRulesResponse } from '../dto/dating-consumables.dto.js';
 import { AdminDatingFeedRulesResponse, AdminDatingMatchRulesResponse } from '../dto/dating.dto.js';
 
 const READ = 'permission.dating.read';
+
+/** A key's resolved value, or `null` while it has no row at any scope (P68). */
+async function optional<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof ConfigValueUnavailableError) return null;
+    throw error;
+  }
+}
 
 /** The stored rows of a key, as the two views list them. */
 const rowsOf = (rows: readonly { scope: string; value: unknown; updatedAt: string }[]) =>
@@ -86,6 +99,53 @@ export class AdminDatingController {
         hiddenWhenModeOff: offEffects.hiddenFromCandidates,
         editor: '/admin/config',
       },
+    };
+  }
+
+  @Get('consumable-rules')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'Notes, SuperSwipe, Spotlight, Liked You and Discover as resolved (DATE-5, DATE-3).',
+    description:
+      'P68. The global values of every key the five features read — Spotlight’s two carry ' +
+      '`configured`, false until both have a row (Spotlights are refused until then) — the two ' +
+      'surface flags, and the three weekly grants. Packs and prices are `/admin/consumables`; each ' +
+      'block names where it is edited; nothing is edited here.',
+  })
+  @ApiOkResponse({ type: AdminDatingConsumableRulesResponse })
+  async consumableRules(): Promise<AdminDatingConsumableRules> {
+    const [maxLength, minutes, multiplier, recommendedCount, refreshTime, refreshCron, weights] =
+      await Promise.all([
+        this.config.get('messaging.note_max_length'),
+        optional(async () => this.config.get('dating.spotlight_minutes')),
+        optional(async () => this.config.get('dating.spotlight_multiplier')),
+        this.config.get('discover.recommended_count'),
+        this.config.get('discover.refresh_time'),
+        this.config.get('discover.refresh_cron'),
+        this.config.get('discover.compatibility_weights'),
+      ]);
+    return {
+      notes: { maxLength, grant: 'dating.note', editor: '/admin/config' },
+      superswipe: { grant: 'dating.superswipe' },
+      spotlight: {
+        grant: 'dating.spotlight',
+        minutes,
+        multiplier,
+        configured: minutes !== null && multiplier !== null,
+        editor: '/admin/config',
+      },
+      likedYou: { flag: 'liked_you', full: 'dating.liked_you.full' },
+      discover: {
+        flag: 'discover',
+        recommendedCount,
+        refreshTime,
+        refreshCron,
+        weights,
+        editor: '/admin/config',
+      },
+      grantsEditor: '/admin/plans',
+      catalogueEditor: '/admin/consumables',
+      flagsEditor: '/admin/flags',
     };
   }
 
