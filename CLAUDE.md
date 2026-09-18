@@ -677,6 +677,29 @@ NULL`), never an unconditional UPDATE.
   **ordinary media with a private owner type** the public-types schema refuses, shown to a reviewer through a narrow
   signed-URL port. A lockfile change can move which of two vitest peer instances jest-dom links to — the
   `expect.extend` + restated-types fix is per package (`apps/web` P69, `@jeiger/ui` P70).
+- **A safety model before persist, a structured message, and a mode read per viewer (`modules/social`,
+  `modules/dating/visibility`, TASK-071).** A **machine judgement about a person's words** is one service behind a
+  port (`MESSAGE_REVIEW`) that every surface carrying those words asks — the chat send path and the Note hook — so
+  two surfaces cannot judge by two rules. It runs **after the shape and the dedupe and before any allowance or
+  write**, so a refusal costs nothing and leaves no row. Its thresholds are false-positive rates and **ship
+  `null`**, and with none set the model is **never asked** (a fresh deployment sends no private text to a vendor);
+  a model that cannot answer (no prompt, refusal, timeout, prose) is a **config decision** (`onUnavailable`), and
+  a synchronous caller bounds the wait itself (`ai.timeout_ms` is a generation bound). Log the outcome and score,
+  **never the text**. A **message with structure** is a kind plus a `payload` the server builds from **ids and keys
+  only** (a GIF re-resolved by provider id at the configured rating, a voice note that must be an `audio` item on
+  that conversation, a catalogue question frozen in the sender's locale) — one JSON column parsed on every read,
+  unreadable reads as `null`, cleared by the tombstone. A **line the platform writes on somebody's behalf** is not a
+  move: no gate, no allowance, and the domain event names the message kind so a timer's listener can skip it. A
+  **Cassandra column added to a live table** is `ALTER TABLE … ADD IF NOT EXISTS` in its own migration (5.0's no-op
+  form keeps the "every statement idempotent" rule). A **visibility rule that depends on the viewer** (Incognito:
+  seen by the people you liked) cannot be an index field — decide it **at read time on every page, cached or
+  fresh**, beside the index hide for the rule that does not depend on the viewer (Snooze), and fail the page when
+  it cannot be read. **Two reasons to pause one window** are one resume condition over both people's state (in
+  Date Mode _and_ unsnoozed), so whichever reason lifts last resumes; which reason holds it is derived, not stored.
+  A **plan-granted mode that must end with the plan** re-asks `can()` on `subscription.changed` **and again after
+  the entitlement cache TTL**, because the listener that invalidates that cache runs in no guaranteed order. A
+  consumer a publisher's payload never fed is a bug the unit test's hand-built envelope hides — assert the
+  **published** payload (`message.sent` never carried `senderId`; P67's backstop was dead).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

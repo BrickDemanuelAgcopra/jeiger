@@ -105,7 +105,7 @@ PostgreSQL  Cassandra    Redis     OpenSearch    Object Store   External APIs
 | Store | Entities |
 |---|---|
 | PostgreSQL | users, profiles, profile_fields, businesses, products, venues, groups, memberships, events, event_participants, cost_share_proposals, proposal_rounds, rps_games, rsvps, tickets, matches, reviews, collections, gifts, plans, entitlements, fee_schedule, transactions, cases, flags, config, admin_audit |
-| Cassandra | swipe_actions, feed_impressions, product_action_log (likes/wishlists/rates by time), messages, conversation_timeline, notification_log, rps_game_log (commit/reveal), user_audit_trail, analytics_events |
+| Cassandra | swipe_actions, feed_impressions, product_action_log (likes/wishlists/rates by time), messages (P71: + `payload`, a chat extra's JSON), conversation_timeline, notification_log, rps_game_log (commit/reveal), user_audit_trail, analytics_events |
 | Redis | sessions, otp_codes, like_quota:{userId}, rate_limit:*, masonry_seed:{region}:{date}, entitlement_cache:{userId}, rps_cycle_timer:{gameId}, queues |
 | OpenSearch | business_index, product_index, group_index, event_index, people_index (dating candidates), with geo_point and dense_vector fields |
 
@@ -149,6 +149,10 @@ travel_cities(location_id PK → locations CASCADE, enabled, created_by)   -- P7
 profile_travel(user_id PK, location_id, started_at)   -- P70 (`profile`): a dater's destination; no FK across modules
 match_verification_requests(match_id → matches CASCADE, requester_id, target_id, PK(match_id, requester_id))
   -- P70 (`dating`): "ask match to verify", once per match and asker
+dating_visibility(user_id PK, snoozed_at NULL, snooze_until NULL, snooze_status_key NULL, incognito)
+  -- P71 (`dating`, ADR-079): Snooze (snooze_until NULL = indefinite, after snoozed_at; a status only on a
+  --      snooze) and Incognito; read by the engine at read time and by the indexer's `'snooze'` contributor
+media.kind image|video|audio   -- P71: a voice note is an `audio` item (one AAC variant, no dimensions)
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -414,6 +418,16 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
   Discover day (`discoverDayOf`, `discover.refresh_time` in `locale.default_timezone`), drawn from the feed's
   pool by `discover.compatibility_weights` and cut to `discover.recommended_count`; the `dating-discover` job
   only warms it. Liked You and Discover sit behind the `liked_you` and `discover` flags, seeded off.
+- **Snooze and Incognito (as built, P71, ADR-079).** One `dating_visibility` row per dater. A snooze (one of
+  `snooze.durations`, an optional `snooze_statuses` Away status, behind `snooze_mode`) hides the person twice —
+  the indexer's `'snooze'` contributor makes the document `searchable: false` on `dating.visibility_changed`, and
+  `CandidateEngine.hiddenFrom` filters every page, cached or fresh, and the stored Discover set — pauses their
+  running windows (`pauseFor(…, 'snooze')`, whatever `dating.mode_off_effects` says), keeps the chats writable (a
+  pause whose two people are in Date Mode is a snooze pause), and shows matches `counterpartAway`. `resumeFor`
+  needs both people in Date Mode and unsnoozed; the `snooze-end` job carries the instant and re-checks it under
+  the row lock. **Incognito** (`@Requires('dating.incognito')`) shows the person only to people they liked —
+  decided at read time from `INCOMING_LIKES`, never an index hide — and keeps them off the RPS leaderboards; a
+  plan change re-asks `can()` now and after the entitlement cache TTL (`incognito-recheck`).
 - **Suggest a Date → Date Event:** `POST /events/drafts { type: 'date', matchId }` seeds both participants; **Share Date** reads the confirmed event to populate a shareable, updatable link with an expiring token.
 - **Suggest a Date and Share Date (as built, P69, ADR-077).** `POST /events/drafts { type: 'date', matchId }`
   (optionally with `fromProductId`) asks the `suggest_a_date` flag — its targeting is the geo experiment, its
@@ -730,4 +744,15 @@ Slack, `ticket` to Slack only.
 | `verification.face_compare_provider` | `none` | Which vendor compares a selfie; none sends it to review — P70 (q408) |
 | `verification.id_provider` | `none` | `none` or `veriff`; Veriff needs `VERIFF_API_KEY` and `VERIFF_SHARED_SECRET` — P70 |
 | `verification.id_accepted_documents` (region) | `PASSPORT, DRIVERS_LICENSE, RESIDENCE_PERMIT` | Documents accepted at the caller's region — P70, feature map §30 |
+| `messaging.review_rules` (region) | `{ warnAt: null, requireEditAt: null, blockAt: null, timeoutMs: 2000, onUnavailable: 'allow' }` | Review Before You Send: harm-score thresholds (null never fires; all null asks no model), the send's wait, the fail direction — P71, ADR-079 (q420) |
+| `messaging.review_prompt_key` | `safety.message_review` | The `ai_prompts` key the review runs; must answer `{"score": 0..1}` — P71 |
+| `messaging.gif_provider` | `none` | `none` or `giphy` (needs `GIPHY_API_KEY`) — P71 (q422) |
+| `messaging.gif_rating` (region) | `pg-13` | Highest GIF rating searched or sent — P71 (q422, working default) |
+| `messaging.gif_search_limit` | 24 | GIFs per search — P71 |
+| `messaging.question_max_length` | 300 | Longest custom Question Game question — P71 (q424) |
+| `upload.allowed_audio_mime_types` | recorder formats (incl. `video/webm`, `video/mp4` containers) | What a `voice` upload may be, by its bytes — P71 (q423) |
+| `upload.max_audio_bytes` | 10 MB | Largest voice-note upload — P71 |
+| `media.max_voice_note_seconds` | 120 | Longest voice note; longer is rejected by the worker — P71 (q423) |
+| `media.max_audio_per_entity` | 5,000 | Voice notes one conversation may hold — P71 |
+| `media.audio_bitrate_kbps` | 64 | Mono AAC bitrate a voice note is transcoded to — P71 |
 | `trust.location_spoof_rules` | `{ maxSpeedKmh: 1000, velocityMinDistanceKm: 50, ipDistanceKm: 500, weights: { impossibleVelocity: 2, ipCountryMismatch: 1, ipDistance: 1 }, flagAt: 2, fixRetentionHours: 24 }` | GPS vs IP vs velocity; a flag opens a T&S case — P70, ADR-078 (q412, working default) |
