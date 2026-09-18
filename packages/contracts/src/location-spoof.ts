@@ -56,6 +56,12 @@ export const LocationSpoofRulesSchema = z
       .strict(),
     /** A fix whose signals weigh this much or more is flagged. */
     flagAt: z.int().min(1).max(30),
+    /**
+     * How long the device's last fix is kept for the next velocity check —
+     * and only where `privacy.location_history_lawful_basis` allows keeping
+     * it at all. One point, overwritten by the next, gone after this.
+     */
+    fixRetentionHours: z.int().min(1).max(168),
   })
   .strict();
 export type LocationSpoofRules = z.infer<typeof LocationSpoofRulesSchema>;
@@ -67,6 +73,8 @@ export const DEFAULT_LOCATION_SPOOF_RULES: LocationSpoofRules = {
   ipDistanceKm: 500,
   weights: { impossibleVelocity: 2, ipCountryMismatch: 1, ipDistance: 1 },
   flagAt: 2,
+  // A day covers the longest flight; nothing older can say anything about speed.
+  fixRetentionHours: 24,
 };
 
 /** What the device reported, as the phone's GPS gives it. */

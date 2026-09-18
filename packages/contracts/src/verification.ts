@@ -112,6 +112,23 @@ export const VerificationRejectionCodeSchema = z.enum(VERIFICATION_REJECTION_COD
 export type VerificationRejectionCode = z.infer<typeof VerificationRejectionCodeSchema>;
 
 /**
+ * The sentence each code becomes — in the notice (`reasonText`) and on the
+ * verification screen, from one table so the two cannot disagree.
+ */
+export const VERIFICATION_REJECTION_MESSAGES: Readonly<Record<VerificationRejectionCode, string>> =
+  {
+    face_mismatch: 'The selfie did not match the photos on your profile.',
+    no_face: 'We could not see a face in the selfie.',
+    multiple_faces: 'The selfie showed more than one person.',
+    poor_quality: 'The image was too blurred or too dark to check.',
+    not_live: 'The selfie has to be taken live, not of another photo or screen.',
+    underage: 'You have to be an adult to use JEIGER.',
+    document_not_accepted: 'That document is not accepted where you are.',
+    provider_declined: 'The document could not be verified.',
+    other: 'The verification could not be completed.',
+  };
+
+/**
  * The identity documents the provider port can ask for. Veriff's own
  * vocabulary (`POST /v1/sessions`, `verification.document.type`), because a
  * translation table between two spellings of "passport" is a bug nobody needs.
@@ -524,3 +541,11 @@ export const ReverificationRequestSchema = z
   })
   .strict();
 export type ReverificationRequest = z.infer<typeof ReverificationRequestSchema>;
+
+/**
+ * Where every verification notice lands: the person's own verification
+ * screen (web and phone, TASK-072/073). One constant so the copy in `apps/api`
+ * and the two clients' routes cannot spell it differently — the
+ * `LIKED_YOU_DEEP_LINK` arrangement.
+ */
+export const VERIFICATION_DEEP_LINK = '/settings/verification';

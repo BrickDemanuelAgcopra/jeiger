@@ -507,6 +507,15 @@ export const ProfileExportSectionSchema = z
         })
         .strict(),
     ),
+    /**
+     * P70 · `GEO-3`. The Travel Mode destination, when there is one. Optional
+     * so an export built before P70 still reads; every export since carries it.
+     */
+    travel: z
+      .object({ locationId: z.string(), startedAt: IsoDateTimeSchema })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict()
   .nullable();
