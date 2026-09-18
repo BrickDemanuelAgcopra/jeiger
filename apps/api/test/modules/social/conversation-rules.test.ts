@@ -46,6 +46,8 @@ import {
   fakeConfig,
   fakeDataSource,
   participantRow,
+  FakeChatExtras,
+  FakeMessageReview,
 } from './support/social-fakes.js';
 
 const MATCH_ID = '99999999-0000-4000-8000-000000000001';
@@ -171,6 +173,8 @@ function buildSendPath() {
     { isRestricted: async () => false, liveKinds: async () => [] } as never,
     new FakeChatBroadcaster() as never,
     registry,
+    new FakeChatExtras() as never,
+    new FakeMessageReview() as never,
   );
   store.seed(matchConversation(), [
     participantRow({ userId: ALICE }),
@@ -356,6 +360,7 @@ function buildMatchChats() {
     store as never,
     conversations as never,
     events as never,
+    { appendOnBehalf: async () => ({ id: 'line-1' }) } as never,
   );
   return { store, events, conversations, service };
 }

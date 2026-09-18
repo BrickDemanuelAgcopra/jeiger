@@ -18,6 +18,7 @@ import { SocialEvents } from '../social.events.js';
 import { ConversationService } from './conversation.service.js';
 import { ConversationStore } from './conversation.store.js';
 import type { MatchChatsPort } from './match-chats.port.js';
+import { MessageService } from './message.service.js';
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -28,7 +29,23 @@ export class MatchChatsService implements MatchChatsPort {
     private readonly store: ConversationStore,
     private readonly conversations: ConversationService,
     private readonly events: SocialEvents,
+    private readonly messages: MessageService,
   ) {}
+
+  async postVerificationRequest(
+    matchId: string,
+    requesterId: string,
+  ): Promise<{ readonly messageId: string } | null> {
+    const chat = await this.store.findBySubject(MATCH_CHAT_SUBJECT, matchId);
+    if (chat === null) return null;
+    const message = await this.messages.appendOnBehalf(
+      chat.id,
+      requesterId,
+      'verification_request',
+      { type: 'verification_request' },
+    );
+    return { messageId: message.id };
+  }
 
   async open(input: {
     readonly matchId: string;

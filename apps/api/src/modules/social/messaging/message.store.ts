@@ -45,7 +45,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import type { MessageKind } from '@jeiger/contracts';
+import { MessagePayloadSchema, type MessageKind, type MessagePayload } from '@jeiger/contracts';
 
 import { CassandraService } from '../../../infra/cassandra/cassandra.service.js';
 import type { CassandraKeyspaceClient } from '../../../infra/cassandra/cassandra-keyspace.client.js';
@@ -67,6 +67,8 @@ export interface StoredMessage {
   readonly sentAt: Date;
   readonly editedAt: Date | null;
   readonly deletedAt: Date | null;
+  /** P71: a chat extra's structured half; `null` for text, media and system lines. */
+  readonly payload: MessagePayload | null;
 }
 
 export interface NewMessage {
@@ -77,6 +79,7 @@ export interface NewMessage {
   readonly attachmentIds: readonly string[];
   readonly sentAt: Date;
   readonly clientToken: string | null;
+  readonly payload?: MessagePayload | null | undefined;
 }
 
 /** One line of somebody's inbox, straight from their timeline partition. */
@@ -106,8 +109,8 @@ export interface TimelineUpdate {
 
 const INSERT_MESSAGE = `
   INSERT INTO messages
-    (conversation_id, bucket, sent_at, message_id, sender_id, kind, body, attachment_ids)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+    (conversation_id, bucket, sent_at, message_id, sender_id, kind, body, attachment_ids, payload)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 const INSERT_BY_USER = `
   INSERT INTO messages_by_user (sender_id, sent_at, message_id, conversation_id, bucket)
@@ -169,6 +172,9 @@ export class MessageStore {
           message.kind,
           message.body,
           attachments,
+          message.payload === undefined || message.payload === null
+            ? null
+            : JSON.stringify(message.payload),
         ],
       },
       // Only when there is a sender: a `system` message belongs to nobody, and a
@@ -209,6 +215,7 @@ export class MessageStore {
       sentAt: message.sentAt,
       editedAt: null,
       deletedAt: null,
+      payload: message.payload ?? null,
     };
   }
 
@@ -340,7 +347,7 @@ export class MessageStore {
     at: Date,
   ): Promise<void> {
     await this.cql.execute(
-      `UPDATE messages SET body = '', attachment_ids = null, deleted_at = ?
+      `UPDATE messages SET body = '', attachment_ids = null, payload = null, deleted_at = ?
         WHERE conversation_id = ? AND bucket = ? AND sent_at = ? AND message_id = ?`,
       [at, conversationId, bucket, sentAt, messageId],
     );
@@ -589,7 +596,23 @@ function toMessage(row: CassandraRow): StoredMessage {
     sentAt: row.sent_at as Date,
     editedAt: (row.edited_at as Date | null) ?? null,
     deletedAt: (row.deleted_at as Date | null) ?? null,
+    payload: payloadOf(row.payload),
   };
+}
+
+/**
+ * The stored JSON, parsed against the wire schema. A row written before the
+ * column existed, or one whose JSON no longer parses, reads as `null` — one
+ * unreadable extra must not fail a whole page of a thread.
+ */
+export function payloadOf(raw: unknown): MessagePayload | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  try {
+    const parsed = MessagePayloadSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 function toTimelineEntry(row: CassandraRow): TimelineEntry {

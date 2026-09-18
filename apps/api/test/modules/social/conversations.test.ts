@@ -60,6 +60,8 @@ import {
   fakeConfig,
   fakeDataSource,
   participantRow,
+  FakeChatExtras,
+  FakeMessageReview,
 } from './support/social-fakes.js';
 
 function build(config: Record<string, unknown> = {}) {
@@ -97,6 +99,9 @@ function build(config: Record<string, unknown> = {}) {
   const entitlements = new FakeEntitlements();
   const notifications = new FakeNotifications();
   const media = new FakeMediaLookup();
+  // P71 · `SOC-2`.
+  const extras = new FakeChatExtras();
+  const review = new FakeMessageReview();
   const broadcaster = new FakeChatBroadcaster();
 
   const messageService = new MessageService(
@@ -119,9 +124,13 @@ function build(config: Record<string, unknown> = {}) {
     // P67. Nothing governs a kind here; the gated-kind path is
     // `test/modules/social/conversation-rules.test.ts`.
     new ConversationRulesRegistry(),
+    extras as never,
+    review as never,
   );
 
   return {
+    extras,
+    review,
     store,
     messages,
     blocks,
@@ -248,6 +257,93 @@ describe('opening a conversation', () => {
     const harness = build();
     await harness.conversations.open(ALICE, { kind: 'direct', participantIds: [BOB] }, CONTEXT);
     expect(harness.events.published.at(-1)).toMatchObject({ name: 'conversation.updated' });
+  });
+});
+
+/*
+ * P71 · `SOC-2`. Review Before You Send runs before persist — before any
+ * allowance is consumed and before anything is written — and an extra is
+ * stored as the kind and payload the server resolved.
+ */
+describe('sending a message: Review Before You Send and chat extras', () => {
+  it('refuses a blocked message before any allowance is consumed or anything is written', async () => {
+    const harness = build();
+    seedDirect(harness);
+    harness.review.outcome = 'block';
+
+    await expect(
+      harness.messageService.send(CONVERSATION, ALICE, { body: 'nasty' }, SEND_CONTEXT),
+    ).rejects.toMatchObject({ reason: 'review', review: 'block' });
+    expect(harness.review.asked).toEqual([{ text: 'nasty', senderId: ALICE, surface: 'chat' }]);
+    expect(harness.limiter.consumed).toEqual([]);
+    expect(harness.messages.messages).toHaveLength(0);
+  });
+
+  it('sends a warned message only when the sender acknowledged it, and never an edit request', async () => {
+    const harness = build();
+    seedDirect(harness);
+    harness.review.outcome = 'warn';
+    await expect(
+      harness.messageService.send(CONVERSATION, ALICE, { body: 'hmm' }, SEND_CONTEXT),
+    ).rejects.toMatchObject({ reason: 'review', review: 'warn' });
+
+    const sent = await harness.messageService.send(
+      CONVERSATION,
+      ALICE,
+      { body: 'hmm', reviewAcknowledged: true },
+      SEND_CONTEXT,
+    );
+    expect(sent.body).toBe('hmm');
+
+    harness.review.outcome = 'require_edit';
+    await expect(
+      harness.messageService.send(
+        CONVERSATION,
+        ALICE,
+        { body: 'worse', reviewAcknowledged: true },
+        SEND_CONTEXT,
+      ),
+    ).rejects.toMatchObject({ reason: 'review', review: 'require_edit' });
+  });
+
+  it('stores an extra as the resolved kind and payload, reviewing only the sender’s own words', async () => {
+    const harness = build();
+    seedDirect(harness);
+
+    const voice = await harness.messageService.send(
+      CONVERSATION,
+      ALICE,
+      { extra: { type: 'voice', mediaId: '99999999-0000-4000-8000-000000000001' } },
+      SEND_CONTEXT,
+    );
+    expect(voice.kind).toBe('voice');
+    expect(voice.payload).toEqual({
+      type: 'voice',
+      mediaId: '99999999-0000-4000-8000-000000000001',
+    });
+    expect(harness.review.asked).toHaveLength(0);
+
+    const custom = await harness.messageService.send(
+      CONVERSATION,
+      ALICE,
+      { extra: { type: 'question', text: 'Cats or dogs?' } },
+      SEND_CONTEXT,
+    );
+    expect(custom).toMatchObject({ kind: 'question', body: 'Cats or dogs?' });
+    expect(harness.review.asked.map((entry) => entry.text)).toEqual(['Cats or dogs?']);
+  });
+
+  it('announces the message kind on message.sent', async () => {
+    const harness = build();
+    seedDirect(harness);
+    await harness.messageService.send(
+      CONVERSATION,
+      ALICE,
+      { extra: { type: 'question', key: 'q1' } },
+      SEND_CONTEXT,
+    );
+    const sent = harness.events.published.find((entry) => entry.name === 'message.sent');
+    expect(sent?.payload).toMatchObject({ messageKind: 'question', kind: 'direct' });
   });
 });
 

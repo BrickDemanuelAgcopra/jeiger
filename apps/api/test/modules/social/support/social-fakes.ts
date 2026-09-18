@@ -619,6 +619,7 @@ export class FakeMessageStore {
     attachmentIds: readonly string[];
     sentAt: Date;
     clientToken: string | null;
+    payload?: StoredMessage['payload'] | undefined;
   }): Promise<StoredMessage> {
     this.sequence += 1;
     const stored: StoredMessage = {
@@ -631,6 +632,7 @@ export class FakeMessageStore {
       sentAt: input.sentAt,
       editedAt: null,
       deletedAt: null,
+      payload: input.payload ?? null,
     };
     this.messages.push(stored);
     if (input.clientToken !== null) this.tokens.set(tokenKey(input), stored);
@@ -893,5 +895,51 @@ export class FakeRedisCounter {
   }
   async scard(): Promise<number> {
     return 0;
+  }
+}
+
+/**
+ * P71 · `SOC-2`. Review Before You Send answering a fixed outcome, recording
+ * what it was asked — for the send path's ordering tests. The real service,
+ * over a mocked model, is `message-review.test.ts`.
+ */
+export class FakeMessageReview {
+  outcome: 'allow' | 'warn' | 'require_edit' | 'block' = 'allow';
+  readonly asked: { text: string; senderId: string; surface: string }[] = [];
+
+  async review(input: { text: string; senderId: string; surface: string }) {
+    this.asked.push({ text: input.text, senderId: input.senderId, surface: input.surface });
+    return { outcome: this.outcome, skipped: null, score: null };
+  }
+}
+
+/** P71. The chat extras resolver: a fixed answer per extra type, or a throw. */
+export class FakeChatExtras {
+  readonly resolved: unknown[] = [];
+  failWith: Error | null = null;
+
+  async resolve(_conversationId: string, extra: { type: string; text?: string }) {
+    this.resolved.push(extra);
+    if (this.failWith !== null) throw this.failWith;
+    if (extra.type === 'question') {
+      const text = extra.text ?? 'Catalogue question?';
+      return {
+        kind: 'question' as const,
+        payload: {
+          type: 'question' as const,
+          source: extra.text === undefined ? ('catalog' as const) : ('custom' as const),
+          key: extra.text === undefined ? 'q1' : null,
+          text,
+        },
+        reviewText: extra.text ?? null,
+        body: text,
+      };
+    }
+    return {
+      kind: 'voice' as const,
+      payload: { type: 'voice' as const, mediaId: '99999999-0000-4000-8000-000000000001' },
+      reviewText: null,
+      body: '',
+    };
   }
 }

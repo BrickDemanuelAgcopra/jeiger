@@ -59,6 +59,7 @@ describe('message.sent', () => {
       messageId: 'm1',
       senderId: ALICE,
       kind: 'user_business',
+      messageKind: 'text',
       businessId: BUSINESS,
       recipientIds: [BOB],
     });
@@ -68,10 +69,36 @@ describe('message.sent', () => {
       conversationId: CONVERSATION,
       messageId: 'm1',
       kind: 'user_business',
+      messageKind: 'text',
+      senderId: ALICE,
       businessId: BUSINESS,
       recipientIds: [BOB],
     });
     expect(Object.keys(envelope?.payload ?? {})).not.toContain('body');
+  });
+
+  /*
+   * P71. The author travels, which P67's first-move backstop reads (it never
+   * did before — the listener answered "not a match" for every real
+   * envelope); a `system` line names nobody.
+   */
+  it('names the author, and nobody for a system line', async () => {
+    const { publish, events } = build();
+    await events.messageSent({
+      conversationId: CONVERSATION,
+      messageId: 'm2',
+      senderId: ALICE,
+      kind: 'match',
+      messageKind: 'system',
+      businessId: null,
+      recipientIds: [BOB],
+    });
+    const payload = publish.mock.calls[0]?.[0]?.payload as {
+      senderId: unknown;
+      messageKind: unknown;
+    };
+    expect(payload.senderId).toBeNull();
+    expect(payload.messageKind).toBe('system');
   });
 });
 
@@ -109,6 +136,7 @@ describe('when the bus is unreachable', () => {
         messageId: 'm1',
         senderId: ALICE,
         kind: 'direct',
+        messageKind: 'text',
         businessId: null,
         recipientIds: [BOB],
       }),

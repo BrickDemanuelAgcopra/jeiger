@@ -111,6 +111,11 @@ import { ConversationService } from './messaging/conversation.service.js';
 import { ConversationStore } from './messaging/conversation.store.js';
 import { ConversationsController } from './messaging/conversations.controller.js';
 import { MessageService } from './messaging/message.service.js';
+import { ChatExtrasController } from './messaging/extras/chat-extras.controller.js';
+import { ChatExtrasService } from './messaging/extras/chat-extras.service.js';
+import { GiphyAdapter } from './messaging/extras/gif-provider.js';
+import { MESSAGE_REVIEW } from './messaging/review/message-review.port.js';
+import { MessageReviewService } from './messaging/review/message-review.service.js';
 import { MessageStore } from './messaging/message.store.js';
 import { MessagingRulesService } from './messaging/messaging-rules.service.js';
 import { MessageRetentionProcessor } from './messaging/retention/message-retention.processor.js';
@@ -179,6 +184,8 @@ export class SocialModule {
         BlocksController,
         ConversationsController,
         BusinessInboxController,
+        // P71 · `SOC-2`: GIF search and the Question Game catalogue.
+        ChatExtrasController,
       ],
       providers: [
         // Stores.
@@ -203,6 +210,16 @@ export class SocialModule {
         BusinessInboxService,
         ConversationService,
         MessageService,
+
+        /*
+         * P71 · `SOC-2`. The chat extras (GIFs through the provider port,
+         * voice notes, the Question Game) and Review Before You Send, which
+         * the dating Note asks too — hence `MESSAGE_REVIEW` below.
+         */
+        GiphyAdapter,
+        ChatExtrasService,
+        MessageReviewService,
+        { provide: MESSAGE_REVIEW, useExisting: MessageReviewService },
 
         /*
          * P25 · `TS-1`. Feature map §38's restricted conversation viewer, bound
@@ -266,8 +283,8 @@ export class SocialModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The eight seams, and nothing else (P50 added EVENT_CHATS; P67 added
-        // MATCH_CHATS and the rules registry). A module that wants to send a
+        // The nine seams, and nothing else (P50 added EVENT_CHATS; P67 added
+        // MATCH_CHATS and the rules registry; P71 MESSAGE_REVIEW). A module that wants to send a
         // message does it over HTTP.
         SOCIAL_GRAPH,
         FollowTargetRegistry,
@@ -277,6 +294,8 @@ export class SocialModule {
         EVENT_CHATS,
         MATCH_CHATS,
         ConversationRulesRegistry,
+        // P71: Review Before You Send, for the dating Note.
+        MESSAGE_REVIEW,
       ],
     };
   }

@@ -39,6 +39,18 @@ export interface MatchChatsPort {
 
   /** Take both people out of the match's chat (an unmatch). No chat is not an error. */
   hide(matchId: string): Promise<void>;
+
+  /**
+   * P71 · `SOC-2`: write the `verification_request` line into the match's
+   * chat, attributed to the asker. The dating module has already decided the
+   * request (once per match and asker) and sends its own notification; the
+   * line is not a move and passes no first-move gate. `null` when the match
+   * has no chat yet. Throws when a block now stands between the two.
+   */
+  postVerificationRequest(
+    matchId: string,
+    requesterId: string,
+  ): Promise<{ readonly messageId: string } | null>;
 }
 
 export const MATCH_CHATS = Symbol.for('jeiger:social:match-chats');

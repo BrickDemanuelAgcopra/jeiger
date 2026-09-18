@@ -16,7 +16,7 @@ and the two WebSocket namespaces PDD §14 names.
 | Conversations, messages, attachments, retention                        | `messaging/`                                      | P24    |
 | Business inbox: status taxonomy, search, anti-spam                     | `inbox/`                                          | P24    |
 | `/ws/chat`, `/ws/notifications`                                        | `gateways/`                                       | P24    |
-| `SOC-2` chat extras, Review-Before-You-Send                            | —                                                 | P71    |
+| `SOC-2` chat extras, Review-Before-You-Send                            | `messaging/extras/`, `messaging/review/`          | P71    |
 | `SOC-4` event comments, group discussions, Talk forum                  | `modules/event`, `modules/group` (Talk: later)    | P50    |
 | `SOC-4` event chat — the `event` conversation                          | `messaging/event-chats.*` + `modules/event/chat`  | P50    |
 | `INB-1` venue and theme-product routing into this inbox                | `inbox/business-threads.*` + `modules/restaurant` | P44    |
@@ -24,7 +24,7 @@ and the two WebSocket namespaces PDD §14 names.
 | `INB-1` AI lead summary (`conversations.ai_summary`, already a column) | `modules/ai`                                      | P84    |
 | `SOC-3` voice and video calls                                          | —                                                 | later  |
 
-## The seams this module exports (P67: eight)
+## The seams this module exports (P71: nine)
 
 `@Global()`, so a consumer injects one of these and imports nothing.
 
@@ -37,6 +37,7 @@ and the two WebSocket namespaces PDD §14 names.
 | `SOCIAL_GRAPH`              | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s `people_index` (P65) | is this pair blocked, who is blocked, are they friends                                                                                                                   |
 | `FollowTargetRegistry`      | the module owning a followable entity                                            | claims `collection` (P22's) and `business` (P19's)                                                                                                                       |
 | `FriendActivityRegistry`    | the module with friend-visible activity                                          | P43's events, feature map §19's "friends' event activity"                                                                                                                |
+| `MESSAGE_REVIEW`            | `dating` (P71, the Note hook)                                                    | Review Before You Send: one verdict (`allow`/`warn`/`require_edit`/`block`) for a sender's own words, the same decision the chat send path makes                         |
 
 Nothing else leaves. A module that wants to _send_ a message or _place_ a block
 does it over HTTP.
@@ -64,6 +65,25 @@ client tells "nothing to show" from "nothing can contribute".
 `QueueService` and `EventBusPublisher`. All are exported interfaces, ports or
 `@Global()` services — this module imports none of their modules and reads none
 of their tables.
+
+## P71 · `SOC-2` — chat extras and Review Before You Send (ADR-079)
+
+```
+messaging/extras/gif-provider.ts        GIPHY behind a port with a `none` answer; the key is `GIPHY_API_KEY`
+messaging/extras/chat-extras.service.ts an `extra` → kind + payload the server built (GIF by id, voice by audio media id, question)
+messaging/extras/chat-extras.controller.ts   GET /chat-extras/gifs and /chat-extras/questions (reads; flags inside)
+messaging/review/message-review.service.ts   flag → thresholds → AI_ENGINE prompt (bounded) → reviewOutcome; never logs text
+messaging/review/message-review.port.ts      MESSAGE_REVIEW, for the dating Note
+```
+
+- **A message kind is its payload's `type`** (`gif`, `voice`, `question`, `verification_request`), stored as JSON in
+  `messages.payload` (`0003-messages-payload`) and cleared by a deletion's tombstone. A client names ids and keys;
+  the server resolves every URL and wording. Each extra is behind its own flag, seeded off.
+- **Review runs before persist**: after the shape and the dedupe, before any allowance is consumed. `warn` needs
+  `reviewAcknowledged`; `require_edit`/`block` are 422 `review_*`. No threshold set (the shipped state) or the flag
+  off means the model is never asked; an unanswering model is `messaging.review_rules.onUnavailable`.
+- **A line on somebody's behalf** (`appendOnBehalf`) is not a move: no gate, no allowance, no chat notice, and
+  `message.sent` names the message kind (and, since P71, the author) so the first-move listener skips it.
 
 ## The rules, in one place
 

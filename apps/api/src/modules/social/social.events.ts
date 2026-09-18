@@ -39,7 +39,7 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { BusinessThreadStatus, ConversationKind } from '@jeiger/contracts';
+import type { BusinessThreadStatus, ConversationKind, MessageKind } from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 
@@ -78,6 +78,8 @@ export class SocialEvents {
     messageId: string;
     senderId: string;
     kind: ConversationKind;
+    /** P71: the message's own kind, so a consumer can tell a move from a platform line. */
+    messageKind: MessageKind;
     businessId: string | null;
     recipientIds: readonly string[];
   }): Promise<void> {
@@ -89,6 +91,15 @@ export class SocialEvents {
         conversationId: input.conversationId,
         messageId: input.messageId,
         kind: input.kind,
+        messageKind: input.messageKind,
+        /*
+         * P71. The author, which P67's first-move listener reads and which the
+         * payload never carried — the backstop behind the send path's
+         * `afterSent` was answering "not a match" for every envelope. `null`
+         * for a `system` line: the envelope's actor is the conversation's
+         * creator there, and nobody wrote it.
+         */
+        senderId: input.messageKind === 'system' ? null : input.senderId,
         businessId: input.businessId,
         // Ids only. Who was told, never what they were told.
         recipientIds: [...input.recipientIds],

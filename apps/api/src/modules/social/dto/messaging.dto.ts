@@ -26,6 +26,7 @@ import {
   type CreatableConversationKind,
   type InboxSubjectFilter,
   type MessageKind,
+  type MessagePayload,
 } from '@jeiger/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -36,7 +37,9 @@ import {
   IsIn,
   IsInt,
   IsISO8601,
+  IsObject,
   IsOptional,
+  Matches,
   IsString,
   IsUUID,
   Length,
@@ -135,6 +138,51 @@ export class SendMessageDto {
   @IsString()
   @Length(8, 64)
   clientToken?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'P71 · a chat extra: `{ type: "gif", gifId }`, `{ type: "voice", mediaId }` or ' +
+      '`{ type: "question", key | text, locale? }`. Ids and keys only — the server resolves ' +
+      'every URL and wording. Parsed against `SendMessageExtraSchema` in the controller.',
+    type: Object,
+  })
+  @IsOptional()
+  @IsObject()
+  extra?: unknown;
+
+  @ApiPropertyOptional({
+    description:
+      'Review Before You Send: the sender saw the `review_warn` prompt and sends anyway. ' +
+      'Answers a warning only, never `review_require_edit` or `review_block`.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  reviewAcknowledged?: boolean;
+}
+
+export class GifSearchQueryDto {
+  @ApiProperty({
+    minLength: 1,
+    maxLength: 50,
+    description: 'The provider limits a query to 50 characters.',
+  })
+  @IsString()
+  @Length(1, 50)
+  q!: string;
+
+  @ApiPropertyOptional({ description: 'A BCP-47 tag; its language is passed to the provider.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/u)
+  locale?: string;
+}
+
+export class QuestionGameQueryDto {
+  @ApiPropertyOptional({ description: 'A BCP-47 tag; the platform default when absent.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/u)
+  locale?: string;
 }
 
 export class AddParticipantsDto {
@@ -275,6 +323,14 @@ export class MessageResponse {
   @ApiProperty() sentAt!: string;
   @ApiProperty({ nullable: true, type: String }) editedAt!: string | null;
   @ApiProperty({ nullable: true, type: String }) deletedAt!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: Object,
+    description:
+      'P71 · a chat extra’s structured half (`MessagePayloadSchema`), keyed by `type` = the kind; ' +
+      '`null` for text, media and system lines.',
+  })
+  payload!: MessagePayload | null;
 }
 
 export class MessageListResponse {
@@ -320,4 +376,32 @@ export class ConversationListResponse {
 export class BusinessInboxResponse {
   @ApiProperty({ type: [ConversationResponse] }) items!: ConversationResponse[];
   @ApiProperty() total!: number;
+}
+
+/* P71 · `SOC-2`: the composer's two reads. */
+
+export class GifResponse {
+  @ApiProperty({ enum: ['giphy'] }) provider!: 'giphy';
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty({ description: 'The animated image (https), resolved by the server.' }) url!: string;
+  @ApiProperty({ nullable: true, type: String }) mp4Url!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'A still, for reduced motion.' })
+  stillUrl!: string | null;
+  @ApiProperty() width!: number;
+  @ApiProperty() height!: number;
+}
+
+export class GifSearchResponse {
+  @ApiProperty({ type: [GifResponse] }) items!: GifResponse[];
+  @ApiProperty({ enum: ['none', 'giphy'] }) provider!: 'none' | 'giphy';
+}
+
+export class QuestionGameItemResponse {
+  @ApiProperty({ description: 'Send it with `extra: { type: "question", key }`.' }) key!: string;
+  @ApiProperty() text!: string;
+}
+
+export class QuestionGameResponse {
+  @ApiProperty({ type: [QuestionGameItemResponse] }) items!: QuestionGameItemResponse[];
 }

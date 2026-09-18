@@ -22,6 +22,11 @@
  * 6. **Dedupe.** A `clientToken` that has already produced a message returns
  *    that message. This comes after the cheap refusals and before anything that
  *    consumes an allowance, so a retry costs nothing.
+ * 6b. **Review Before You Send** (P71 · `SOC-2`). The sender's own words — a
+ *    body, or a custom Question Game question — go to `MessageReviewService`
+ *    *before* anything is consumed or written ("runs before persist"): `warn`
+ *    refuses unless the sender acknowledged it, `require_edit` and `block`
+ *    refuse. A refused message costs no allowance and leaves no row.
  * 7. **Allowance.** The message-rate bucket always; the free daily DM cap only
  *    for an account without `dm.unlimited`.
  * 8. **Write.**
@@ -75,10 +80,15 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
   BUSINESS_CONVERSATION_KIND,
+  reviewRefusalMessage,
   type BusinessThreadStatus,
+  type FlagContext,
   type MatchChatLockReason,
   type Message,
   type MessageKind,
+  type MessagePayload,
+  type ReviewOutcome,
+  type SendMessageExtra,
 } from '@jeiger/contracts';
 
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
@@ -91,6 +101,8 @@ import type { SocialContext } from '../friends/friend.service.js';
 import { SocialEvents } from '../social.events.js';
 import { RESTRICTIONS, type RestrictionsPort } from '../../trust/enforcement/restriction.port.js';
 import { ConversationRulesRegistry } from './conversation-rules.registry.js';
+import { ChatExtrasService, type ResolvedExtra } from './extras/chat-extras.service.js';
+import { MessageReviewService } from './review/message-review.service.js';
 import { ConversationService } from './conversation.service.js';
 import { ConversationStore } from './conversation.store.js';
 import { MessageStore, type StoredMessage } from './message.store.js';
@@ -110,11 +122,14 @@ export class MessageRejectedError extends Error {
       | 'rate_limited'
       | 'restricted'
       | 'locked'
-      | 'empty',
+      | 'empty'
+      | 'review',
     message: string,
     readonly retryAfterMs?: number,
     /** `locked` only: the owning module's closed reason, or `null` when it could not answer. */
     readonly lock?: MatchChatLockReason | null,
+    /** `review` only: which of the three refusals Review Before You Send made. */
+    readonly review?: Exclude<ReviewOutcome, 'allow'>,
   ) {
     super(message);
     this.name = 'MessageRejectedError';
@@ -141,7 +156,18 @@ export interface SendMessageCommand {
   readonly body?: string | undefined;
   readonly attachmentIds?: readonly string[] | undefined;
   readonly clientToken?: string | undefined;
+  /** P71: a GIF, a voice note or a Question Game question. */
+  readonly extra?: SendMessageExtra | undefined;
+  /** P71: the sender saw a `review_warn` and sends anyway. */
+  readonly reviewAcknowledged?: boolean | undefined;
 }
+
+/** The request facts a send is asked with. */
+export type SendContext = SocialContext & {
+  readonly entitlement: EntitlementContext;
+  readonly flags: FlagContext;
+  readonly locale?: string | undefined;
+};
 
 @Injectable()
 export class MessageService {
@@ -162,13 +188,15 @@ export class MessageService {
     @Inject(RESTRICTIONS) private readonly restrictions: RestrictionsPort,
     @Inject(CHAT_BROADCASTER) private readonly broadcaster: ChatBroadcaster,
     private readonly gates: ConversationRulesRegistry,
+    private readonly extras: ChatExtrasService,
+    private readonly review: MessageReviewService,
   ) {}
 
   async send(
     conversationId: string,
     senderId: string,
     command: SendMessageCommand,
-    context: SocialContext & { readonly entitlement: EntitlementContext },
+    context: SendContext,
   ): Promise<Message> {
     const { conversation, self } = await this.conversations.requireParticipant(
       conversationId,
@@ -207,9 +235,18 @@ export class MessageService {
       throw new MessageRejectedError('locked', lockedMessage(gate.reason), undefined, gate.reason);
     }
 
-    const body = command.body?.trim() ?? '';
-    const attachmentIds = [...new Set(command.attachmentIds ?? [])];
-    if (body.length === 0 && attachmentIds.length === 0) {
+    /*
+     * Step 4c — P71 · `SOC-2`. An extra resolves to a kind and a payload the
+     * server built; its flag is asked inside. It carries no attachments (the
+     * schema refuses both at once), and a question's wording becomes the body.
+     */
+    const extra: ResolvedExtra | null =
+      command.extra === undefined
+        ? null
+        : await this.extras.resolve(conversationId, command.extra, context);
+    const body = extra?.body ?? command.body?.trim() ?? '';
+    const attachmentIds = extra === null ? [...new Set(command.attachmentIds ?? [])] : [];
+    if (extra === null && body.length === 0 && attachmentIds.length === 0) {
       throw new MessageRejectedError('empty', 'A message needs a body or an attachment.');
     }
     await this.assertShape(conversationId, body, attachmentIds, context);
@@ -219,17 +256,26 @@ export class MessageService {
       if (existing !== null) return toMessage(existing);
     }
 
+    // Step 6b — before any allowance is consumed and before anything is written.
+    await this.assertReviewed(
+      extra === null ? body : (extra.reviewText ?? ''),
+      senderId,
+      command.reviewAcknowledged === true,
+      context,
+    );
+
     const consumed = await this.consumeAllowances(senderId, conversation, context);
 
     try {
       const stored = await this.store.append({
         conversationId,
         senderId,
-        kind: attachmentIds.length > 0 ? ('media' satisfies MessageKind) : 'text',
+        kind: extra?.kind ?? (attachmentIds.length > 0 ? ('media' satisfies MessageKind) : 'text'),
         body,
         attachmentIds,
         sentAt: new Date(),
         clientToken: command.clientToken ?? null,
+        payload: extra?.payload ?? null,
       });
 
       await this.afterSend(conversation, stored, participants);
@@ -279,6 +325,45 @@ export class MessageService {
   }
 
   /**
+   * A line **attributed to a person** that the platform writes on their behalf
+   * (P71 · `SOC-2`): the `verification_request` a dater's "ask match to verify"
+   * leaves in the match chat. The owning module has already decided the act
+   * (once per match and asker, the target unverified) and sends its own
+   * notification, so this passes no gate, consumes no allowance, fires no
+   * chat notification and is **not a move** — `afterSent` is not called and
+   * `message.sent` names the message kind, so a first-move timer ignores it.
+   * A block still stands: a person blocked from the thread is not written to.
+   */
+  async appendOnBehalf(
+    conversationId: string,
+    senderId: string,
+    kind: Extract<MessageKind, 'verification_request'>,
+    payload: MessagePayload,
+  ): Promise<Message> {
+    const { conversation } = await this.conversations.requireParticipant(conversationId, senderId);
+    const participants = await this.conversations.activeParticipants(conversationId);
+    await this.assertNotBlocked(
+      senderId,
+      participants.map((row) => row.userId).filter((id) => id !== senderId),
+    );
+    const stored = await this.store.append({
+      conversationId,
+      senderId,
+      kind,
+      body: '',
+      attachmentIds: [],
+      sentAt: new Date(),
+      clientToken: null,
+      payload,
+    });
+    await this.afterSend(conversation, stored, participants, {
+      notifyBusiness: false,
+      platformLine: true,
+    });
+    return toMessage(stored);
+  }
+
+  /**
    * Everything that follows a successful write.
    *
    * All of it is best-effort: the message is durable, so a failure here costs a
@@ -289,7 +374,9 @@ export class MessageService {
     conversation: ConversationRow,
     stored: StoredMessage,
     participants: readonly ConversationParticipantRow[],
-    options: { readonly notifyBusiness: boolean } = { notifyBusiness: true },
+    options: { readonly notifyBusiness: boolean; readonly platformLine?: boolean } = {
+      notifyBusiness: true,
+    },
   ): Promise<void> {
     const participantIds = participants.map((row) => row.userId);
     let lastMessageAt = stored.sentAt;
@@ -317,16 +404,17 @@ export class MessageService {
     if (options.notifyBusiness) await this.notifyBusinessInbox(conversation, stored);
     // P67. The owner of a gated kind learns a message landed (the first move
     // stops a match's timer); it also subscribes to `message.sent` below.
-    if (stored.senderId !== null) {
+    if (stored.senderId !== null && options.platformLine !== true) {
       await this.gates.afterSent(conversation, stored.senderId, stored.sentAt);
+      await this.notifyMatch(conversation, stored, participantIds);
     }
-    await this.notifyMatch(conversation, stored, participantIds);
 
     await this.events.messageSent({
       conversationId: conversation.id,
       messageId: stored.id,
       senderId: stored.senderId ?? conversation.createdBy,
       kind: conversation.kind,
+      messageKind: stored.kind,
       businessId: conversation.businessId,
       recipientIds: participantIds.filter((id) => id !== stored.senderId),
     });
@@ -523,6 +611,37 @@ export class MessageService {
    * --------------------------------------------------------------- the checks
    */
 
+  /**
+   * Step 6b: Review Before You Send. Empty text (a GIF, a voice note, a
+   * catalogue question) is not reviewed; the service also answers `allow`
+   * with the flag off or no threshold set, and decides a model outage by
+   * `messaging.review_rules.onUnavailable`.
+   */
+  private async assertReviewed(
+    text: string,
+    senderId: string,
+    acknowledged: boolean,
+    context: SendContext,
+  ): Promise<void> {
+    if (text.trim().length === 0) return;
+    const verdict = await this.review.review({
+      text,
+      senderId,
+      country: context.entitlement.country,
+      audience: context.entitlement.audience,
+      surface: 'chat',
+    });
+    const outcome = verdict.outcome;
+    if (outcome === 'allow' || (outcome === 'warn' && acknowledged)) return;
+    throw new MessageRejectedError(
+      'review',
+      reviewRefusalMessage(outcome),
+      undefined,
+      undefined,
+      outcome,
+    );
+  }
+
   private async assertNotBlocked(senderId: string, others: readonly string[]): Promise<void> {
     if (others.length === 0) return;
     const blocked = await Promise.all(
@@ -668,5 +787,6 @@ function toMessage(stored: StoredMessage): Message {
     sentAt: stored.sentAt.toISOString(),
     editedAt: stored.editedAt?.toISOString() ?? null,
     deletedAt: stored.deletedAt?.toISOString() ?? null,
+    payload: stored.payload,
   };
 }

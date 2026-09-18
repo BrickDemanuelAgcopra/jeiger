@@ -71,6 +71,8 @@ describe('CQL_MIGRATION_SOURCES', () => {
     expect(cqlMigrationsFor('social').map((migration) => migration.id)).toEqual([
       '0001-messages',
       '0002-conversation-timeline',
+      // P71 · `SOC-2`: a chat extra's payload.
+      '0003-messages-payload',
     ]);
   });
 
@@ -151,11 +153,15 @@ describe('CQL_MIGRATION_SOURCES', () => {
     expect(statements[1]).toContain('CREATE TABLE IF NOT EXISTS notification_log_by_id');
   });
 
-  it('creates every table idempotently, because there is no revert', () => {
+  it('creates every table and adds every column idempotently, because there is no revert', () => {
+    // P71 added the first column to an existing table: `ADD IF NOT EXISTS` is
+    // Cassandra 5.0's no-op form, so a re-run after a crash changes nothing.
     for (const sources of Object.values(CQL_MIGRATION_SOURCES)) {
       for (const source of sources ?? []) {
         for (const statement of splitCqlStatements(source.cql)) {
-          expect(statement, source.id).toMatch(/^CREATE TABLE IF NOT EXISTS/u);
+          expect(statement, source.id).toMatch(
+            /^(CREATE TABLE IF NOT EXISTS|ALTER TABLE \w+ ADD IF NOT EXISTS)/u,
+          );
         }
       }
     }

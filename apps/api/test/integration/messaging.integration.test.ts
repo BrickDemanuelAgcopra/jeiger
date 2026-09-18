@@ -204,6 +204,72 @@ describe('messaging against real stores', () => {
     }
   });
 
+  /*
+   * P71 · `SOC-2`: an extra's payload goes through `messages.payload`
+   * (`0003-messages-payload`, `ADD IF NOT EXISTS`), is parsed against the
+   * contracts schema on the way out, and a deletion's tombstone clears it.
+   */
+  describe('a chat extra’s payload', () => {
+    it('round-trips through Cassandra and is cleared by a deletion', async () => {
+      const conversationId = await seedConversation();
+      const sentAt = new Date(Date.now() - 30_000);
+      const payload = {
+        type: 'question' as const,
+        source: 'custom' as const,
+        key: null,
+        text: 'Cats or dogs?',
+      };
+      const stored = await messages.append({
+        conversationId,
+        senderId: ALICE,
+        kind: 'question',
+        body: 'Cats or dogs?',
+        attachmentIds: [],
+        sentAt,
+        clientToken: null,
+        payload,
+      });
+      const [read] = await messages.page(
+        conversationId,
+        10,
+        undefined,
+        new Date(sentAt.getTime() - 60_000),
+      );
+      expect(read).toMatchObject({ id: stored.id, kind: 'question', payload });
+
+      const plain = await messages.append({
+        conversationId,
+        senderId: ALICE,
+        kind: 'text',
+        body: 'hi',
+        attachmentIds: [],
+        sentAt: new Date(sentAt.getTime() + 1_000),
+        clientToken: null,
+      });
+      const page = await messages.page(
+        conversationId,
+        10,
+        undefined,
+        new Date(sentAt.getTime() - 60_000),
+      );
+      expect(page.find((message) => message.id === plain.id)?.payload).toBeNull();
+
+      const [bucketed] = await messages.sentBy(ALICE, 50);
+      const entry = (await messages.sentBy(ALICE, 50)).find((row) => row.messageId === stored.id);
+      expect(bucketed).toBeDefined();
+      await messages.softDelete(
+        conversationId,
+        entry!.bucket,
+        entry!.sentAt,
+        stored.id,
+        new Date(),
+      );
+      const after = await messages.findOne(conversationId, entry!.bucket, entry!.sentAt, stored.id);
+      expect(after).toMatchObject({ body: '', payload: null });
+      expect(after?.deletedAt).not.toBeNull();
+    });
+  });
+
   describe('write and read ordering', () => {
     it('returns a thread newest-first', async () => {
       const conversationId = await seedConversation();

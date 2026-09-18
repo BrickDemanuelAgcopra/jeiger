@@ -46,6 +46,8 @@ import {
   Post,
   Query,
   Req,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -57,7 +59,12 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
-import type { Message } from '@jeiger/contracts';
+import {
+  REVIEW_REFUSAL_CODES,
+  SendMessageExtraSchema,
+  type Message,
+  type SendMessageExtra,
+} from '@jeiger/contracts';
 
 import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -84,6 +91,7 @@ import {
   ConversationService,
   type ConversationView,
 } from './conversation.service.js';
+import { ChatExtraRejectedError } from './extras/chat-extras.service.js';
 import { MessageRejectedError, MessageService } from './message.service.js';
 import type { ConversationParticipantRow } from '../entities/conversation-participant.entity.js';
 import type { ConversationRow } from '../entities/conversation.entity.js';
@@ -231,6 +239,12 @@ export class ConversationsController {
     @Body() body: SendMessageDto,
   ): Promise<MessageResponse> {
     const context = resolveSocialContext(request);
+    const extra = parseExtra(body.extra);
+    if (extra !== undefined && (body.attachmentIds?.length ?? 0) > 0) {
+      throw new BadRequestException(
+        'An extra carries its own content; send attachments in a message of their own.',
+      );
+    }
     return this.run(async () =>
       toMessageResponse(
         await this.messages.send(
@@ -240,8 +254,15 @@ export class ConversationsController {
             body: body.body,
             attachmentIds: body.attachmentIds,
             clientToken: body.clientToken,
+            extra,
+            reviewAcknowledged: body.reviewAcknowledged,
           },
-          context,
+          {
+            ...context,
+            ...(extra?.type === 'question' && extra.locale !== undefined
+              ? { locale: extra.locale }
+              : {}),
+          },
         ),
       ),
     );
@@ -418,10 +439,52 @@ export class ConversationsController {
             throw new BadRequestException(error.message);
           case 'rate_limited':
             throw tooManyRequests(error.message, error.retryAfterMs);
+          // P71 · Review Before You Send. 422: the request is well formed and
+          // the *content* is what was refused. The closed code tells a client
+          // whether acknowledging (`review_warn`) or editing can help.
+          case 'review':
+            throw new UnprocessableEntityException({
+              message: error.message,
+              reason: REVIEW_REFUSAL_CODES[error.review ?? 'block'],
+            });
         }
       }
+      if (error instanceof ChatExtraRejectedError) throw chatExtraHttpError(error);
       throw error;
     }
+  }
+}
+
+/** The `extra` object, parsed against the contracts schema; `undefined` when absent. */
+function parseExtra(raw: unknown): SendMessageExtra | undefined {
+  if (raw === undefined) return undefined;
+  const parsed = SendMessageExtraSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new BadRequestException({
+      message: 'That extra is not well formed.',
+      reason: 'invalid',
+      fieldErrors: parsed.error.issues.map((issue) => ({
+        field: ['extra', ...issue.path.map(String)].join('.'),
+        code: issue.code,
+        message: issue.message,
+      })),
+    });
+  }
+  return parsed.data;
+}
+
+/** A chat extra's refusal as a status: a flag is 403, a provider 503, the rest 400. */
+export function chatExtraHttpError(error: ChatExtraRejectedError): HttpException {
+  switch (error.reason) {
+    case 'off':
+      return new ForbiddenException({ message: error.message, reason: 'flag' });
+    case 'unavailable':
+      return new ServiceUnavailableException({ message: error.message, reason: 'unavailable' });
+    case 'no_such_gif':
+    case 'no_such_question':
+    case 'bad_voice_note':
+    case 'too_long':
+      return new BadRequestException({ message: error.message, reason: error.reason });
   }
 }
 

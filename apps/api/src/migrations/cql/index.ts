@@ -21,6 +21,7 @@ import {
 import { analyticsEventsMigration } from './analytics-events.js';
 import { conversationTimelineMigration } from './conversation-timeline.js';
 import { messagesMigration } from './messages.js';
+import { messagesPayloadMigration } from './messages-payload.js';
 import { notificationLogMigration } from './notification-log.js';
 import { productActionLogMigration } from './product-action-log.js';
 import { rpsGameLogMigration } from './rps-game-log.js';
@@ -65,7 +66,7 @@ export const CQL_MIGRATION_SOURCES: Readonly<
    * that can read every private message in the platform: ADR-002's whole
    * argument, and nowhere does it apply more directly than here.
    */
-  social: [messagesMigration, conversationTimelineMigration],
+  social: [messagesMigration, conversationTimelineMigration, messagesPayloadMigration],
   /*
    * The fourth and last of ADR-002's keyspaces, filled by P58.
    *
