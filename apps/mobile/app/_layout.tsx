@@ -34,13 +34,16 @@ import { Stack, router } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '@jeiger/ui-native';
 
 import { FONT_ASSETS } from '@/lib/fonts';
+import { announceDatingChanged, datingPathOf } from '@/lib/dating/refresh';
 import {
   installForegroundHandler,
   pathFromColdStartNotification,
+  watchForegroundNotifications,
   watchForNotificationTaps,
 } from '@/lib/push/handlers';
 import { hydrateSession } from '@/lib/session/session-store';
@@ -93,30 +96,35 @@ export default function RootLayout() {
   if (!ready) return null;
 
   return (
-    <SafeAreaProvider onLayout={onLayout}>
-      {/* `system` is what an app should ship — see `ThemeProvider`. */}
-      <ThemeProvider>
-        {/*
+    // The gesture root wraps everything: a pan handler (the dating deck's card)
+    // only receives touches inside it, and one at the root is what the library
+    // documents — a second one lower down would split the gesture tree.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider onLayout={onLayout}>
+        {/* `system` is what an app should ship — see `ThemeProvider`. */}
+        <ThemeProvider>
+          {/*
           The design system is dark-first, so the status-bar glyphs are light.
 
           `expo-status-bar`'s `style` is one of `auto | inverted | light | dark`,
           not a React Native style object — which is what `react/style-prop-object`
           assumes any prop called `style` must be.
         */}
-        {/* oxlint-disable-next-line style-prop-object */}
-        <StatusBar style="light" />
-        <PushRouting />
-        <Stack
-          screenOptions={{
-            // Every screen draws its own header through `ScreenHeader`, which
-            // is what keeps a title styled by the design system rather than by
-            // the navigator's defaults.
-            headerShown: false,
-            animation: 'slide_from_right',
-          }}
-        />
-      </ThemeProvider>
-    </SafeAreaProvider>
+          {/* oxlint-disable-next-line style-prop-object */}
+          <StatusBar style="light" />
+          <PushRouting />
+          <Stack
+            screenOptions={{
+              // Every screen draws its own header through `ScreenHeader`, which
+              // is what keeps a title styled by the design system rather than by
+              // the navigator's defaults.
+              headerShown: false,
+              animation: 'slide_from_right',
+            }}
+          />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -147,6 +155,16 @@ function PushRouting() {
 
   // Case 2: a tap while the app is running.
   useEffect(() => watchForNotificationTaps((path) => router.push(path as never)), []);
+
+  // Case 4: a dating push while the app is open re-reads what is on screen.
+  useEffect(
+    () =>
+      watchForegroundNotifications((data) => {
+        const path = datingPathOf(data);
+        if (path !== null) announceDatingChanged(path);
+      }),
+    [],
+  );
 
   return null;
 }

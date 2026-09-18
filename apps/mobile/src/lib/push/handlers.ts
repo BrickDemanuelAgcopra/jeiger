@@ -95,3 +95,20 @@ export async function pathFromColdStartNotification(): Promise<string | null> {
 
   return pathFromNotification(response.notification.request.content.data);
 }
+
+/**
+ * Case 4 (P73): a push that arrives **while the app is in the foreground**.
+ *
+ * The banner is the OS's (`installForegroundHandler`); what the app adds is the
+ * refresh. A new match, an expiring match, a match's message or a verification
+ * decision deep-links to a dating path, and the screen showing that state
+ * re-reads its own route rather than waiting to be tapped — the push is the
+ * nudge, the API is the answer (`lib/dating/refresh.ts`).
+ */
+export function watchForegroundNotifications(onData: (data: unknown) => void): () => void {
+  const subscription = Notifications.addNotificationReceivedListener((notification) => {
+    onData(notification.request.content.data);
+  });
+
+  return () => subscription.remove();
+}
