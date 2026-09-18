@@ -22,6 +22,9 @@ describe('DatingStagingSeedContributor', () => {
       // P67.
       'match.extend_limit',
       'match.expiring_notice_hours',
+      // P68: Spotlight's two numbers (PRD §12 q390).
+      'dating.spotlight_minutes',
+      'dating.spotlight_multiplier',
     ]);
     expect(outcome.deferred?.['dating.daily_like_quota']).toContain('dating.likes.unlimited');
   });

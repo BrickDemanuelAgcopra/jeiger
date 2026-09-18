@@ -54,6 +54,8 @@ import { CreateProfileTables1789001100000 } from '../../src/migrations/178900110
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
+import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
+import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { EligibilityRuleRow } from '../../src/modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { EligibilityHook } from '../../src/modules/config/eligibility/eligibility.hook.js';
@@ -355,6 +357,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       await new CreateDatingPreferences1789003800000().up(runner);
       await new CreateDatingSwipes1789004000000().up(runner);
       await new CreateMatches1789004100000().up(runner);
+      await new CreateDatingConsumables1789004400000().up(runner);
     } finally {
       await runner.release();
     }
@@ -528,6 +531,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       new CandidateCache(redis),
       configStore(settings),
       resolver as never,
+      { spotlightedAmong: async () => new Set<string>() } as never,
     );
   }
 
@@ -917,6 +921,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
         new SwipeStore(dataSource),
         new SwipeLogService(noHistory as never),
         new MatchStore(dataSource),
+        new DatingConsumablesStore(dataSource),
       ).onModuleInit();
 
       const exported = await registry.exportAll(VIEWER);

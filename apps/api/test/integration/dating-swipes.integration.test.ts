@@ -42,6 +42,8 @@ import { CreateProfileTables1789001100000 } from '../../src/migrations/178900110
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
+import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
+import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
 import { DatingDataRightsContributor } from '../../src/modules/dating/dating-data-rights.contributor.js';
 import { LikeQuotaService } from '../../src/modules/dating/swipes/like-quota.service.js';
@@ -151,6 +153,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       await new CreateDatingPreferences1789003800000().up(runner);
       await new CreateDatingSwipes1789004000000().up(runner);
       await new CreateMatches1789004100000().up(runner);
+      await new CreateDatingConsumables1789004400000().up(runner);
     } finally {
       await runner.release();
     }
@@ -179,6 +182,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       store,
       log,
       new MatchStore(dataSource),
+      new DatingConsumablesStore(dataSource),
     );
     contributor.onModuleInit();
   }, 240_000);

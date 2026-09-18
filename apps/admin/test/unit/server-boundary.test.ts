@@ -185,6 +185,8 @@ describe("'use server' modules", () => {
         // config rows and flags on their own consoles.
         'actions/community.actions.ts',
         'actions/config.actions.ts',
+        // P68 · Subscriptions ▸ Consumables: create, price, on or off sale.
+        'actions/consumables.actions.ts',
         'actions/content.actions.ts',
         'actions/feed.actions.ts',
         'actions/flags.actions.ts',

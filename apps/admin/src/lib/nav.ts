@@ -53,7 +53,14 @@ export type NavTask = `TASK-${string}`;
  * P31 could get away with one value; the moment a second task built anything,
  * `built = task === THIS_TASK` would have unbuilt the first task's console.
  */
-export const BUILT_TASKS: readonly NavTask[] = ['TASK-031', 'TASK-032', 'TASK-055', 'TASK-064'];
+export const BUILT_TASKS: readonly NavTask[] = [
+  'TASK-031',
+  'TASK-032',
+  'TASK-055',
+  'TASK-064',
+  // P68 · Subscriptions ▸ Consumables: the pack catalogue and its prices.
+  'TASK-068',
+];
 
 /** This task, for the sections it introduces. */
 export const THIS_TASK = 'TASK-064' satisfies NavTask;
@@ -368,8 +375,8 @@ const SECTIONS: readonly SectionSource[] = [
       'Plans',
       'Entitlements',
       'Quotas',
-      // The consumables wallet is P68's — `PAY-2`'s coin ledger, the weekly
-      // grant and the expiry. There is no table to show one yet.
+      // P68 · `PAY-2`: the pack catalogue and its regional prices. The weekly
+      // grant is the matrix's cells; the page says so rather than restating them.
       { label: 'Consumables', task: 'TASK-068' },
       'Pricing/Geo',
       // `MON-2`'s "lifetime plan never renews" is P92's, and a plan builder

@@ -66,6 +66,13 @@ import {
  *   no tier of: collections, reviews, friends, blocks, direct messages,
  *   uploads, reports. A feature key here would be a row every plan grants.
  *   Must be authenticated.
+ * - `wallet` — the capability is metered by the consumables wallet (P68):
+ *   feature map §29 sells a weekly allowance of it *and* §28 sells packs of
+ *   it, so `@Requires(<key>)` would refuse a Free account the pack it bought
+ *   at the `plan` step. The service asks `can()` through `WALLET.spend`, which
+ *   refuses outright at `flag`/`geo`/`mode`/`role` and treats `plan`/`quota`
+ *   as "no weekly grant". Must be authenticated, and the controller must say
+ *   it spends through `WALLET`.
  * - `service-token` — another JEIGER deployable is calling, not a person
  *   (P58: `apps/game` tells the API a window closed, or that the fleet is up).
  *   There is no `Principal` to resolve a capability for, so the route is
@@ -79,6 +86,7 @@ type WaiverReason =
   | 'self-service'
   | 'acquisition'
   | 'universal'
+  | 'wallet'
   | 'service-token';
 
 interface GateWaiver {
@@ -145,6 +153,16 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * `@Requires('dating.rematch')`.
    */
   { controller: 'MeDatingMatchesController', handlers: ['unmatch'], reason: 'universal' },
+  /*
+   * P68 · `DATE-5`. SuperSwipe, Note and Spotlight spend a wallet credit —
+   * this week's allowance or a purchased pack — through `WALLET.spend`, which
+   * asks `can()` itself. See `wallet` above.
+   */
+  {
+    controller: 'MeDatingConsumablesController',
+    handlers: ['superswipe', 'note', 'spotlight'],
+    reason: 'wallet',
+  },
   { controller: 'MeDatingModeController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeDevicesController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeImpersonationController', handlers: 'all', reason: 'self-service' },
@@ -176,6 +194,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeBillingController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MePayoutsController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MeSubscriptionsController', handlers: 'all', reason: 'acquisition' },
+  // P68 · `PAY-2`. Buying a consumable pack is how an account acquires credits.
+  { controller: 'MeWalletController', handlers: 'all', reason: 'acquisition' },
   {
     controller: 'BusinessSubmissionsController',
     handlers: ['submit', 'resend', 'withdraw'],
@@ -460,6 +480,20 @@ describe('every mutating endpoint is gated', () => {
     }
 
     expect(undocumented).toEqual([]);
+  });
+
+  it('waives a route as `wallet` only in a controller that spends through WALLET', () => {
+    const sources = controllerSources();
+    const wrong: string[] = [];
+    for (const waiver of GATE_WAIVERS.filter((entry) => entry.reason === 'wallet')) {
+      const source = [...sources].find(([, text]) =>
+        new RegExp(`class ${waiver.controller}\\b`).test(text),
+      );
+      if (source === undefined || !source[1].includes('WALLET')) {
+        wrong.push(`${waiver.controller}: waived as 'wallet' but never names WALLET`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('gates nothing on an uncatalogued feature key', () => {

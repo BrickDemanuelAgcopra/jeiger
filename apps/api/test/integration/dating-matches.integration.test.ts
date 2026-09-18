@@ -38,6 +38,8 @@ import { CreateProfileTables1789001100000 } from '../../src/migrations/178900110
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
 import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { CreateMatches1789004100000 } from '../../src/migrations/1789004100000-CreateMatches.js';
+import { CreateDatingConsumables1789004400000 } from '../../src/migrations/1789004400000-CreateDatingConsumables.js';
+import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { DatingMatchNotificationCopy1789004200000 } from '../../src/migrations/1789004200000-DatingMatchNotificationCopy.js';
 import { DatingDataRightsContributor } from '../../src/modules/dating/dating-data-rights.contributor.js';
 import {
@@ -132,6 +134,7 @@ describe('matches against PostgreSQL and Redis', () => {
       await new CreateDatingPreferences1789003800000().up(runner);
       await new CreateDatingSwipes1789004000000().up(runner);
       await new CreateMatches1789004100000().up(runner);
+      await new CreateDatingConsumables1789004400000().up(runner);
       await new DatingMatchNotificationCopy1789004200000().up(runner);
     } finally {
       await runner.release();
@@ -394,6 +397,7 @@ describe('matches against PostgreSQL and Redis', () => {
       new SwipeStore(dataSource),
       new SwipeLogService(noHistory as never),
       store,
+      new DatingConsumablesStore(dataSource),
     ).onModuleInit();
 
     const exported = JSON.stringify(await registry.exportAll(BEN));

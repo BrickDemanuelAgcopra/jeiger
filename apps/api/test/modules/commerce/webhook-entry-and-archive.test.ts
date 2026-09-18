@@ -152,12 +152,16 @@ const harness = (
   existing: Record<string, unknown> | null,
 ): { handler: PaymentIntentWebhookHandler; advances: unknown[][] } => {
   const advances: unknown[][] = [];
-  const handler = new PaymentIntentWebhookHandler({
-    findByProviderRef: async () => existing,
-    advance: async (...args: unknown[]) => {
-      advances.push(args);
-    },
-  } as never);
+  const handler = new PaymentIntentWebhookHandler(
+    {
+      findByProviderRef: async () => existing,
+      advance: async (...args: unknown[]) => {
+        advances.push(args);
+      },
+    } as never,
+    // P68: the consumable fulfiller, never reached by a non-consumable row.
+    { fulfil: async () => false } as never,
+  );
 
   const logger = (
     handler as unknown as { logger: { debug: (m: string) => void; warn: (m: string) => void } }

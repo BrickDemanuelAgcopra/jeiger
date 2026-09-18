@@ -130,6 +130,15 @@ const harness = (parts: {
         return 6;
       },
     } as never,
+    // P68: the wallet — detached, never deleted, after the ledger.
+    {
+      detach: async () => {
+        order.push('wallet');
+        return { ledger: 7, lots: 2, balances: 1 };
+      },
+      lotsForExport: async () => [],
+      recentLedger: async () => [],
+    } as never,
     {
       createQueryBuilder: () => {
         order.push('ledger');
@@ -202,9 +211,12 @@ describe('erasure', () => {
         billing_subscriptions: 3,
         coupon_redemptions: 5,
         payout_accounts: 6,
+        // P68: the balance snapshot is only ever a derived figure.
+        wallet_balances: 1,
       },
-      // The financial record. Retained by law and detached from the person.
-      retained: { invoices: 4, transactions: 3 },
+      // The financial record. Retained by law and detached from the person;
+      // P68's wallet ledger and the lots it points at with it.
+      retained: { invoices: 4, transactions: 3, wallet_ledger: 7, wallet_lots: 2 },
     });
   });
 
@@ -333,6 +345,7 @@ describe('export', () => {
       subscriptions: [],
       invoices: [],
       transactions: [],
+      wallet: { lots: [], ledger: [] },
     });
   });
 });

@@ -125,6 +125,10 @@ describe('the admin surface', () => {
         'AdminFeesController',
         'AdminFinanceController',
         'AdminCouponsController',
+        // P68 · `PAY-2`: §40's Subscriptions ▸ Consumables — the pack
+        // catalogue and its regional prices, on the plan builder's
+        // `permission.plan.read` / `permission.plan.edit`.
+        'AdminConsumablesController',
         // P27 · §33's AI console: the prompt registry and the usage, cost,
         // error and log views. Both name `permission.ai.manage`, the
         // catalogue's single AI permission — so the Read-only Auditor, derived

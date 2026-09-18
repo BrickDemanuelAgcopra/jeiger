@@ -74,6 +74,7 @@ beforeEach(() => {
     new CandidateCache(redis),
     new FakeConfigStore() as never,
     new FakeResolver() as never,
+    { spotlightedAmong: async () => new Set<string>() } as never,
   );
 });
 

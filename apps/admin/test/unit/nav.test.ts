@@ -171,7 +171,6 @@ describe('the §40 catalogue', () => {
       '/content/business-posts': 'TASK-082',
       '/content/talk': 'TASK-088',
       '/content/comments': 'TASK-050',
-      '/subscriptions/consumables': 'TASK-068',
       '/subscriptions/lifetime-plans': 'TASK-092',
       '/trust-safety/verification': 'TASK-074',
       '/trust-safety/spam-fraud-deception': 'TASK-085',
