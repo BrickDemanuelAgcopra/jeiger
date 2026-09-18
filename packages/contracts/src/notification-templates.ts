@@ -752,6 +752,60 @@ const datingTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P70 · `VER-1`. Feature map §30's verification rows are Bumble-sourced and
+   * the badges they earn are read by the dating surfaces, so the family is
+   * `dating` — the preference a person uses to mute dating notices mutes these
+   * too, and the status is always on `/me/verification` (PRD §12 q413). Push
+   * and inbox only: `{ userId }` recipients cannot be resolved to an address
+   * until q247 is answered.
+   */
+  define({
+    key: 'dating.verification_approved',
+    category: 'dating',
+    description: 'Your photo or ID verification was approved and the badge is on your profile.',
+    source: 'Feature map §30 ("badge", "ID badge"); PRD VER-1 — PRD §12 q413',
+    channels: ['push', 'inbox'],
+    // `kindLabel`: "photo" or "ID", composed by the service so copy never
+    // branches on a key.
+    variables: ['kindLabel'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'dating.verification_rejected',
+    category: 'dating',
+    description: 'Your photo or ID verification was not approved, and whether you can try again.',
+    source: 'Feature map §30 ("retries, rejection"); PRD VER-1 — PRD §12 q413',
+    channels: ['push', 'inbox'],
+    // `reasonText` is the sentence for the closed rejection code; `retryText`
+    // says whether and when another attempt is possible.
+    variables: ['kindLabel', 'reasonText', 'retryText'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'dating.reverify_required',
+    category: 'dating',
+    description: 'Please verify again: a verification badge was taken off pending a new check.',
+    source: 'Feature map §30 ("risk-triggered"); PRD VER-1 — PRD §12 q413',
+    channels: ['push', 'inbox'],
+    variables: ['kindLabel'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'dating.verification_request',
+    category: 'dating',
+    description: 'A match asked you to verify your photos.',
+    source: 'Feature map §30 ("ask match to verify"); PRD VER-1 — PRD §12 q413',
+    channels: ['push', 'inbox'],
+    // `requesterName` is the match's display name; the notice deep-links to
+    // `/me/verification`, never to anything that names the match's details.
+    variables: ['requesterName'],
+    transactional: false,
+    placeholder: false,
+  }),
 ] as const;
 
 /*

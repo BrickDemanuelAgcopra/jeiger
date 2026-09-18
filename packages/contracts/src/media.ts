@@ -58,6 +58,14 @@ export const MEDIA_OWNER_TYPES = [
    * participant", which is one lookup `modules/social` already makes.
    */
   'conversation',
+  /*
+   * P70 · `VER-1`. A selfie taken for photo verification. The owner id is the
+   * account itself, only that account may attach one, and it is never public:
+   * `media.public_owner_types` refuses this type in its schema, so the item is
+   * only ever reached through a short-TTL signed URL — by its owner, and by a
+   * reviewer holding `permission.verification.review`.
+   */
+  'verification',
 ] as const;
 
 export const MediaOwnerTypeSchema = z.enum(MEDIA_OWNER_TYPES);

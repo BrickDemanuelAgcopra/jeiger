@@ -665,3 +665,50 @@ export function evaluateGeoFeatureRules(
   // switched off in may well be where they are.
   return path.length === 0 ? { allowed: false } : AVAILABLE;
 }
+
+/*
+ * ===========================================================================
+ * Travel Mode (P70 · `GEO-3`, feature map §4 "Change city (premium)" /
+ * "Virtual location manager, city catalog, rules")
+ * ===========================================================================
+ *
+ * A dater on Travel Mode is placed in a catalogued city instead of their home
+ * location: their own candidate feed is centred there and they appear in that
+ * city's. The catalogue is `travel_cities`, a list of `city` nodes an
+ * administrator offers — a city is not travel-eligible merely because GeoNames
+ * imported it.
+ */
+
+/** One catalogued city, as a client lists them. */
+export const TravelCitySchema = z
+  .object({
+    locationId: IdSchema,
+    name: z.string(),
+    /** ISO alpha-2 above the city, when the hierarchy has one. */
+    countryCode: z.string().nullable(),
+    centroid: CoordinatesSchema.nullable(),
+    enabled: z.boolean(),
+  })
+  .strict();
+export type TravelCity = z.infer<typeof TravelCitySchema>;
+
+export const TravelCityListSchema = z.object({ items: z.array(TravelCitySchema) }).strict();
+export type TravelCityList = z.infer<typeof TravelCityListSchema>;
+
+/** `PUT /admin/geo/travel-cities/:locationId`. */
+export const TravelCityUpsertSchema = z.object({ enabled: z.boolean() }).strict();
+export type TravelCityUpsert = z.infer<typeof TravelCityUpsertSchema>;
+
+/** `PUT /me/dating/travel`. */
+export const TravelSetSchema = z.object({ locationId: IdSchema }).strict();
+export type TravelSet = z.infer<typeof TravelSetSchema>;
+
+/** `GET /me/dating/travel`. */
+export const MyTravelSchema = z
+  .object({
+    active: z.boolean(),
+    city: TravelCitySchema.nullable(),
+    startedAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type MyTravel = z.infer<typeof MyTravelSchema>;

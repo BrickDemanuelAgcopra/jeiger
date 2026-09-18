@@ -170,6 +170,11 @@ describe('placeholder and transactional flags', () => {
       // P69's Share Date link and its change notice, to a trusted contact.
       'dating.share_date',
       'dating.share_date_updated',
+      // P70's verification outcomes, the re-verification ask and "ask match to verify".
+      'dating.verification_approved',
+      'dating.verification_rejected',
+      'dating.reverify_required',
+      'dating.verification_request',
       // P46's invitation, counter-proposal and decision fire from `modules/costshare`.
       'new.event_invitation',
       'new.event_counter_proposal',

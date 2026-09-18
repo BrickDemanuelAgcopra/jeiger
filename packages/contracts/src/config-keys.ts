@@ -83,6 +83,16 @@ import {
   SuperOrganizerCriteriaSchema,
 } from './organizer-reputation.js';
 import { CaseRoutingRulesSchema } from './trust.js';
+import {
+  DEFAULT_PHOTO_VERIFICATION_RULES,
+  FaceCompareProviderSchema,
+  IdDocumentTypeSchema,
+  IdVerificationProviderSchema,
+  PhotoVerificationRulesSchema,
+  VeriffSettingsSchema,
+  VerificationRetryRulesSchema,
+} from './verification.js';
+import { DEFAULT_LOCATION_SPOOF_RULES, LocationSpoofRulesSchema } from './location-spoof.js';
 import { AiCapabilitySchema, AiModelPricingSchema, AiProviderNameSchema } from './ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
@@ -1779,7 +1789,11 @@ const mediaKeys = [
   }),
   define({
     key: 'media.public_owner_types',
-    schema: z.array(z.enum(MEDIA_OWNER_TYPES)),
+    // P70: a verification selfie is biometric evidence and is never served from
+    // the CDN, whatever an operator writes here — the schema refuses it.
+    schema: z.array(z.enum(MEDIA_OWNER_TYPES)).refine((types) => !types.includes('verification'), {
+      message: 'Verification selfies are never public.',
+    }),
     default: ['business', 'product', 'group', 'event', 'review'],
     scope: 'global',
     source:
@@ -2515,6 +2529,23 @@ const moderationAndWeightKeys = [
  * restriction a moderator did not put an end date on does not quietly expire.
  */
 const trustKeys = [
+  /*
+   * P70 · `GEO-3`, `TS-3` ("location spoofing … with tunable thresholds").
+   * Working defaults with the `rps.cheat_rules` argument: a flag opens a case
+   * for a person and never acts, and velocity is physics — nothing a dater does
+   * is faster than a jet. The two IP signals flag only together, so a VPN alone
+   * never does (PRD §12 q412).
+   */
+  define({
+    key: 'trust.location_spoof_rules',
+    schema: LocationSpoofRulesSchema,
+    default: DEFAULT_LOCATION_SPOOF_RULES,
+    scope: 'global',
+    source:
+      'Feature map §4 (Travel Mode: "spoof detection"), §31; PRD GEO-3, TS-3; P70 prompt ("GPS vs IP vs velocity → T&S flag") — ADR-078 working default, PRD §12 q412',
+    description:
+      'Signals and weights for a reported GPS fix: an impossible speed since the previous fix, a country other than the connection’s, and a distance from the connection’s point. A fix whose weights reach flagAt opens a Trust & Safety case.',
+  }),
   define({
     key: 'trust.routing_rules',
     schema: CaseRoutingRulesSchema,
@@ -4801,7 +4832,96 @@ const feedKeys = [
 ] as const;
 
 /** Every configuration key JEIGER knows about. */
+/*
+ * ---------------------------------------------------------------------------
+ * Person verification (P70 · `VER-1`, feature map §30, ADR-078)
+ * ---------------------------------------------------------------------------
+ */
+const verificationKeys = [
+  define({
+    key: 'verification.photo_rules',
+    schema: PhotoVerificationRulesSchema,
+    /*
+     * Both thresholds `null`: every selfie reaches a person, with the score
+     * beside it. §30 says "auto compare + human review" and names no number; an
+     * auto-approve threshold is a false-accept rate, which is the "moderation
+     * thresholds" kind of decision rule 2 of this file refuses to guess. 18 is
+     * the platform's adult floor (PRD §12.1 #6; the dating age filter's
+     * minimum in `dating.ts`).
+     */
+    default: DEFAULT_PHOTO_VERIFICATION_RULES,
+    scope: 'region',
+    source:
+      'Feature map §30 ("auto compare + human review", "under-age detection"); PRD VER-1, §12.1 #6 — ADR-078, PRD §12 q408',
+    description:
+      'Selfie decisions: a similarity at or above autoApproveAt approves, below autoRejectBelow rejects (null: never — a person decides), and an age below underageBelowYears (estimated from the selfie or read from an ID) is under age.',
+  }),
+  define({
+    key: 'verification.retry_rules',
+    schema: VerificationRetryRulesSchema,
+    /*
+     * §30 says "retries" and gives no number. Three in thirty days lets a
+     * person retake a blurred selfie twice and still stops a stranger's photo
+     * being tried until one passes. Working default (PRD §12 q409).
+     */
+    default: { maxAttempts: 3, windowDays: 30 },
+    scope: 'global',
+    source: 'Feature map §30 ("retries, rejection") — ADR-078 working default, PRD §12 q409',
+    description:
+      'How many failed attempts of one kind (rejected, resubmit, expired) an account may make within a rolling window before it must wait.',
+  }),
+  define({
+    key: 'verification.face_compare_provider',
+    schema: FaceCompareProviderSchema,
+    default: 'none',
+    scope: 'global',
+    source: 'Feature map §30 ("AI config"); no document names a vendor — PRD §12 q408',
+    description:
+      'Which vendor compares a selfie with the profile’s photos. none: every selfie goes to the review queue.',
+  }),
+  define({
+    key: 'verification.id_provider',
+    schema: IdVerificationProviderSchema,
+    /*
+     * `none` ships, as `geo.geocoder_provider` does: the option that needs no
+     * credential. `veriff` becomes selectable once `VERIFF_API_KEY` and
+     * `VERIFF_SHARED_SECRET` are deployed; without them it resolves
+     * unavailable rather than broken (the `oauth.providers` rule).
+     */
+    default: 'none',
+    scope: 'global',
+    source: 'Feature map §30 ("third-party provider (e.g., Veriff)", "provider config"); PRD VER-1',
+    description:
+      'Which provider verifies a government ID. none: ID verification is unavailable everywhere.',
+  }),
+  define({
+    key: 'verification.veriff',
+    schema: VeriffSettingsSchema,
+    default: { baseUrl: 'https://stationapi.veriff.com' },
+    scope: 'global',
+    source:
+      'Feature map §30 ("provider config"); Veriff API reference (`POST /v1/sessions` on stationapi.veriff.com)',
+    description:
+      'Veriff’s API base URL. The API key and the webhook shared secret are environment values, never rows.',
+  }),
+  define({
+    key: 'verification.id_accepted_documents',
+    schema: z.array(IdDocumentTypeSchema).min(1),
+    /*
+     * Feature map §30's own list — "passport, license, permit" — in the
+     * provider's vocabulary. A national ID card is accepted where an
+     * administrator writes a region row that says so.
+     */
+    default: ['PASSPORT', 'DRIVERS_LICENSE', 'RESIDENCE_PERMIT'],
+    scope: 'region',
+    source: 'Feature map §30 ("Government ID (passport, license, permit)", "accepted docs")',
+    description:
+      'Identity documents accepted at the caller’s region. A document type outside the list is refused before a provider session is opened.',
+  }),
+] as const;
+
 export const CONFIG_KEYS = [
+  ...verificationKeys,
   ...rpsKeys,
   ...rpsStandingsKeys,
   ...eventKeys,

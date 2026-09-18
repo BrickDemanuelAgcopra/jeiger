@@ -75,6 +75,8 @@ export * from './fees.js';
 export * from './commerce.js';
 export * from './wallet.js';
 export * from './share-date.js';
+export * from './verification.js';
+export * from './location-spoof.js';
 export * from './pii.js';
 export * from './ai.js';
 export * from './staging-accounts.js';

@@ -49,11 +49,12 @@ describe('the closed sets', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 
-  it('covers every owner type feature map §17 names, plus §19/§24 attachments', () => {
+  it('covers every owner type feature map §17 names, plus §19/§24 attachments and §30 selfies', () => {
     // profile, business, product, group cover, event cover, review media — and
     // `conversation`, which is §19's chat media and §24's business-thread
     // attachments. The owner is the conversation rather than the message
-    // because a client uploads before it sends; see `media.ts`.
+    // because a client uploads before it sends; see `media.ts`. And P70's
+    // `verification` — a selfie, private for ever (`media.public_owner_types` refuses it).
     expect([...MEDIA_OWNER_TYPES].toSorted()).toEqual([
       'business',
       'conversation',
@@ -62,6 +63,7 @@ describe('the closed sets', () => {
       'product',
       'profile',
       'review',
+      'verification',
     ]);
   });
 

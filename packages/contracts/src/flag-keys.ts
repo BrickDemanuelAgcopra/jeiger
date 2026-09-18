@@ -244,6 +244,37 @@ const sectionGatedKeys = [
     source: 'Feature map §15 (Share Date row); PRD DATE-6',
     gates: [],
   }),
+  /*
+   * P70 · `VER-1`. Verification is a safety feature §29 sells no tier of, so
+   * like `share_date` these gate nothing in the pipeline and the route asks
+   * `isOn()`. Feature map §30's "geo rules" and "country availability" are
+   * each flag's `countries` targeting. All three are seeded off.
+   */
+  define({
+    key: 'photo_verification',
+    description:
+      'Selfie verification: a selfie compared with the profile’s photos, reviewed by a person, ' +
+      'earning the photo_verified badge. Feature map §30 lists geo rules for it.',
+    source: 'Feature map §30 (Photo/selfie verification row); PRD VER-1',
+    gates: [],
+  }),
+  define({
+    key: 'id_verification',
+    description:
+      'Government ID verification through the provider, earning the id_verified badge. ' +
+      'Feature map §30 gives it “country availability”, which is this flag’s targeting.',
+    source: 'Feature map §30 (Government ID row: "country availability"); PRD VER-1',
+    gates: [],
+  }),
+  define({
+    key: 'photo_verification_required',
+    description:
+      'Makes a photo verification mandatory for Date Mode where it is on. PRD §12.1 #5: ' +
+      '“a per-region flag, default off; a region is opted in explicitly” — the region is ' +
+      'this flag’s countries targeting.',
+    source: 'Feature map §30 ("mandatory by region"); PRD VER-1, §12.1 #5',
+    gates: [],
+  }),
   define({
     key: 'bee_pilot',
     description:

@@ -58,8 +58,12 @@ export const DatingModeResponseSchema = z
   .object({
     enabled: z.boolean(),
     canEnable: z.boolean(),
-    /** `phone_unverified` today; P70 adds the region's selfie requirement. */
-    blockedReason: z.enum(['phone_unverified']).nullable(),
+    /**
+     * `phone_unverified` (`AUTH-2`), or P70's `selfie_unverified`:
+     * `photo_verification_required` is on for the caller's country and the
+     * account holds no `photo_verified` badge.
+     */
+    blockedReason: z.enum(['phone_unverified', 'selfie_unverified']).nullable(),
     changedAt: IsoDateTimeSchema.nullable(),
     /** What is true right now for this user, so a client need not restate it. */
     offEffects: DatingModeOffEffectsSchema,
@@ -90,8 +94,14 @@ export type DatingModeUpdateRequest = z.infer<typeof DatingModeUpdateRequestSche
  * that has been restricted for harassment must not be shown an upgrade prompt.
  * PDD §6 closes `DENY_REASONS`, so a restriction that denied at any other step
  * would have to borrow a reason that means something else.
+ *
+ * `verification` is the fourth (P70, `VER-1`), contributed by `modules/profile`:
+ * where `photo_verification_required` is on for the caller's country, every
+ * capability Date Mode gates also needs a photo verification. A dater who
+ * turned the mode on before their region opted in is refused here, with a
+ * reason that tells the client to verify rather than to turn Date Mode on.
  */
-export const USER_MODES = ['dating', 'category', 'restriction'] as const;
+export const USER_MODES = ['dating', 'category', 'restriction', 'verification'] as const;
 export const UserModeSchema = z.enum(USER_MODES);
 export type UserMode = z.infer<typeof UserModeSchema>;
 

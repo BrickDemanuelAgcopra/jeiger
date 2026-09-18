@@ -801,6 +801,38 @@ const internalPermissions = [
     source:
       'Feature map §15 (Share Date: "feature manager, link security"), §40 (Dating ▸ Share Date)',
   }),
+  /*
+   * P70 · `VER-1`. The P55/P64 read/decide split for §30's verification
+   * console: reading the queue and an account's history is non-mutating, so
+   * the Read-only Auditor holds it by derivation; deciding an attempt and
+   * asking a person to verify again changes a badge. Neither is
+   * `permission.business.verify` — a face is not a trading licence (the
+   * `verifications` entity's own header says why they are separate).
+   */
+  permission({
+    key: 'permission.verification.read',
+    label: 'Read person verifications',
+    description:
+      'Open the verification review queue and read an account’s selfie and ID attempts, with ' +
+      'the selfie and profile photos behind short-lived signed URLs. Reading only.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §30 ("Console … review queue"), §40 (Trust & Safety ▸ Verification)',
+  }),
+  permission({
+    key: 'permission.verification.review',
+    label: 'Decide person verifications',
+    description:
+      'Approve or reject a selfie or ID attempt waiting for a person, and ask an account to ' +
+      'verify again (risk-triggered re-verification), which takes its badge off. Every decision ' +
+      'carries a reason and writes admin_audit.',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source:
+      'Feature map §30 ("review queue, retry/enforcement", "risk-triggered"), §40 (Trust & Safety ▸ Verification)',
+  }),
   permission({
     key: 'permission.games.manage',
     label: 'Administer games',
@@ -1285,6 +1317,9 @@ const internalRoles = [
       // likes?"; the Dating ▸ People Feed view (P66) is where the quota rule
       // and its reset schedule are read. Reading only.
       'permission.dating.read',
+      // §38's support console has a "verification … status" panel (P70):
+      // why is this account not verified? Reading only — deciding is T&S's.
+      'permission.verification.read',
     ],
     source: 'Feature map §38 ("Customer support console"); §1 ("Support impersonation")',
   }),
@@ -1440,6 +1475,9 @@ const internalRoles = [
       'permission.dating.read',
       // P69: revoke a Share Date link — the link-security half of §15's manager.
       'permission.dating.manage',
+      // P70: §30's verification review queue and risk-triggered re-verification.
+      'permission.verification.read',
+      'permission.verification.review',
     ],
     source: 'Feature map §38; §31',
   }),

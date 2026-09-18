@@ -70,7 +70,7 @@ describe('modes and the can() pipeline', () => {
     // which is feature map §31's "restrict … event creation" arriving at the
     // same step because a restricted account must be refused *before* the plan
     // step turns the refusal into an upgrade prompt.
-    expect(USER_MODES).toEqual(['dating', 'category', 'restriction']);
+    expect(USER_MODES).toEqual(['dating', 'category', 'restriction', 'verification']);
     expect(UserModeSchema.safeParse('venue').success).toBe(false);
     expect(DENY_REASONS).toContain('mode');
   });
