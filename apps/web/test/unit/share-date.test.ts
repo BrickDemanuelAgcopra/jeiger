@@ -75,10 +75,7 @@ describe('sharedDateByLink', () => {
 
   it('refuses a shape it does not recognise, and rethrows anything else', async () => {
     apiFetch.mockResolvedValueOnce({ ...VIEW, onlineUrl: 'https://meet.example' });
-    // `toMatchObject`, not `toThrow`: under jsdom a Node `Error` crosses realms.
-    await expect(sharedDateByLink(TOKEN)).rejects.toMatchObject({
-      message: expect.stringMatching(/does not recognise/u),
-    });
+    await expect(sharedDateByLink(TOKEN)).rejects.toThrow(/does not recognise/u);
     apiFetch.mockRejectedValueOnce(refusal(500));
     await expect(sharedDateByLink(TOKEN)).rejects.toBeInstanceOf(ApiError);
   });
