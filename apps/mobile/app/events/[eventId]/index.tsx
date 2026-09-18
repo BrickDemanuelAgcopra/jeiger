@@ -32,6 +32,8 @@ import {
   formatEventWhen,
   isOrganizerEvent,
   type CostShareView,
+  type DateShare,
+  type EventState,
   type EventView,
   type InvitationView,
   type RsvpResponse,
@@ -40,10 +42,12 @@ import {
 } from '@jeiger/contracts';
 import { Badge, Button, Card, CostShareTable, useTheme } from '@jeiger/ui-native';
 
+import { ShareDatePanel } from '@/components/events/ShareDatePanel';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
 import { myInvitation } from '@/lib/api/invitations';
+import { dateShare } from '@/lib/api/share-date';
 
 export default function EventScreen() {
   const theme = useTheme();
@@ -54,6 +58,7 @@ export default function EventScreen() {
   const [invitation, setInvitation] = useState<InvitationView | null>(null);
   const [settings, setSettings] = useState<RsvpSettingsView | null>(null);
   const [rsvp, setRsvp] = useState<RsvpView | null>(null);
+  const [liveShare, setLiveShare] = useState<DateShare | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,6 +84,14 @@ export default function EventScreen() {
       setInvitation(mine);
       setSettings(open);
       setRsvp(answer);
+      // P73 · Share Date: read only where the panel will be drawn (see below).
+      const state =
+        next === null ? null : isOrganizerEvent(next) ? next.state : (terms?.state ?? null);
+      setLiveShare(
+        next !== null && shareable(next, state, terms !== null)
+          ? await dateShare(next.id).catch(() => null)
+          : null,
+      );
       setFailure(null);
     } catch (caught) {
       setFailure(describeError(caught));
@@ -132,6 +145,7 @@ export default function EventScreen() {
 
   const when = formatEventWhen(event, 'en-GB');
   const organizer = isOrganizerEvent(event);
+  const state = organizer ? event.state : (share?.state ?? null);
 
   return (
     <Screen scroll insetBottom testID="event-screen">
@@ -277,6 +291,10 @@ export default function EventScreen() {
           </Card>
         )}
 
+        {shareable(event, state, share !== null) ? (
+          <ShareDatePanel key={liveShare?.id ?? 'none'} eventId={event.id} initial={liveShare} />
+        ) : null}
+
         {organizer ? (
           <View style={{ gap: theme.space[2] }}>
             <Button
@@ -299,5 +317,20 @@ export default function EventScreen() {
         ) : null}
       </View>
     </Screen>
+  );
+}
+
+/**
+ * P73 · `DATE-6` Share Date is offered to the two daters of a confirmed Date
+ * Event — the organizer, or an invitee with a cost-share view — exactly the
+ * web's condition (P72). The API re-checks `shareDateEligibility` and the
+ * `share_date` flag on the write, so this only decides whether to draw.
+ */
+function shareable(event: EventView, state: EventState | null, hasTerms: boolean): boolean {
+  return (
+    event.type === 'date' &&
+    state === 'Confirmed' &&
+    event.startsAt !== null &&
+    (isOrganizerEvent(event) || hasTerms)
   );
 }

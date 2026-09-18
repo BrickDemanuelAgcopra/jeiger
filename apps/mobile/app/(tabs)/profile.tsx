@@ -61,6 +61,9 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
    * `jeiger://groups/…`) reach the same screens without passing through here.
    */
   { href: '/events', label: 'My events', icon: 'calendar', testID: 'link-my-events' },
+  // `DATE-1`…`DATE-7` (P73). Each dating route answers `mode` with Date Mode
+  // off, and the section says so — so the row is always here.
+  { href: '/dating', label: 'Dating', icon: 'heart', testID: 'link-dating' },
   { href: '/groups', label: 'Groups', icon: 'users', testID: 'link-groups' },
   { href: '/collections', label: 'Collections', icon: 'bookmark', testID: 'link-collections' },
   { href: '/friends', label: 'Friends', icon: 'users', testID: 'link-friends' },

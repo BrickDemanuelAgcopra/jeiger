@@ -1,5 +1,6 @@
 /**
- * One conversation, over the WebSocket (`SOC-1`, `INB-1`).
+ * One conversation, over the WebSocket (`SOC-1`, `INB-1`; match chats and
+ * extras since P73 — `DATE-4`, `SOC-2`).
  *
  * ## Messages are posted over HTTP; the socket only listens
  *
@@ -14,61 +15,145 @@
  * the server assigns the id and the timestamp, and a locally invented one would
  * be replaced a moment later, which is visible as a message that jumps.
  *
- * ## The socket is joined per screen and left on unmount
+ * ## One send path
  *
- * `join` enters the conversation's room; without it the socket is connected and
- * silent, which is the failure that looks like "messages arrive when I reopen
- * the app". `leave` on unmount keeps a user who has read fifty threads from
- * holding fifty rooms.
+ * Text, a GIF, a question and a voice note all go through `send()`, with the
+ * same `clientToken` per composed attempt. **Review Before You Send** (P71)
+ * answers a warning as a refusal with `details.reason = 'review_warn'`: the
+ * screen offers "Send anyway", which resends **the same words and token** with
+ * `reviewAcknowledged` — a different token would make it a second message, and
+ * different words would not be the ones the person was warned about.
+ * `review_require_edit` and `review_block` are sentences, not buttons.
+ *
+ * ## A match chat's rules are the dating module's
+ *
+ * A `match` conversation (`subjectId` is the match) reads its match: the panel
+ * says who writes first and for how long, and when `match.chat.writable` is
+ * false the composer is replaced by the lock sentence — a composer that would
+ * 403 is a lie. A message from the other person, a focus, or a dating push
+ * re-reads the match, which is how the lock lifts once they have written.
  *
  * ## The list is inverted, and that is not cosmetic
  *
  * `GET /conversations/:id/messages` is Cassandra-backed and newest-first (PDD
- * §5.1 puts messages in the high-write time series), so there is no offset and
- * no total. An inverted list means "load older" is the *end* of the list, which
- * is what `onEndReached` already means — and it starts scrolled to the newest
- * message without a programmatic jump.
+ * §5.1), so there is no offset and no total. An inverted list means "load
+ * older" is the *end* of the list, and it starts scrolled to the newest message.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import type { Message } from '@jeiger/contracts';
+import {
+  MATCH_CHAT_SUBJECT,
+  REVIEW_REFUSAL_CODES,
+  reviewRefusalMessage,
+  type DatingMatch,
+  type Message,
+  type SendMessageExtra,
+} from '@jeiger/contracts';
 import { Badge, Button, Input, useTheme } from '@jeiger/ui-native';
 
+import { MatchChatPanel } from '@/components/messaging/MatchChatPanel';
+import { ComposerExtras, type ExtrasOffered } from '@/components/messaging/ComposerExtras';
+import { ExtraBubble } from '@/components/messaging/ExtraBubble';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import {
+  isRefused,
+  match as readMatch,
+  personCards,
+  refusalOf,
+  type PersonCard,
+} from '@/lib/api/dating';
 import { describeError } from '@/lib/api/describe';
+import { catalogOptions } from '@/lib/api/discovery';
+import { myFlagsOf } from '@/lib/api/flags';
 import { conversation, markConversationRead, messages, sendMessage } from '@/lib/api/social';
 import { connectChat, type ChatConnection, type ChatHandlers } from '@/lib/chat-socket';
-import { useSession } from '@/lib/session/use-session';
+import { LOCK_COPY } from '@/lib/dating/copy';
+import { onDatingChanged } from '@/lib/dating/refresh';
+import { myUserId } from '@/lib/session/me';
+
+interface MatchContext {
+  readonly match: DatingMatch;
+  readonly person: PersonCard | null;
+  readonly awayLabel: string | null;
+  readonly suggestable: boolean;
+}
+
+/** A warning the sender may override with the same words and token. */
+interface PendingReview {
+  readonly body: string;
+  readonly extra: SendMessageExtra | undefined;
+  readonly token: string;
+}
+
+const NO_EXTRAS: ExtrasOffered = { gifs: false, questions: false, voice: false };
 
 export default function ConversationScreen() {
   const theme = useTheme();
   const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
-  const { user } = useSession();
 
+  const [me, setMe] = useState<string | null>(null);
   const [title, setTitle] = useState('Conversation');
   const [items, setItems] = useState<readonly Message[]>([]);
   const [draft, setDraft] = useState('');
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [review, setReview] = useState<PendingReview | null>(null);
   const [connected, setConnected] = useState(false);
   const [typingBy, setTypingBy] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [matchId, setMatchId] = useState<string | null>(null);
+  const [matchContext, setMatchContext] = useState<MatchContext | null>(null);
+  const [extras, setExtras] = useState<ExtrasOffered>(NO_EXTRAS);
 
   const socket = useRef<ChatConnection | null>(null);
   const token = useRef<string>(newClientToken());
+
+  const readMatchContext = useCallback(async (id: string): Promise<void> => {
+    const [found, flags, away] = await Promise.all([
+      readMatch(id),
+      myFlagsOf(['suggest_a_date']),
+      catalogOptions('snooze_statuses').catch(() => []),
+    ]);
+    if (found === null || isRefused(found)) {
+      setMatchContext(null);
+      return;
+    }
+    const [person] = await personCards([{ userId: found.otherUserId }]);
+    const key = found.counterpartAway?.statusKey;
+    setMatchContext({
+      match: found,
+      person: person ?? null,
+      awayLabel: key == null ? null : (away.find((item) => item.key === key)?.label ?? null),
+      suggestable: flags.suggest_a_date,
+    });
+    if (person?.name != null) setTitle(person.name);
+  }, []);
 
   const read = useCallback(async (): Promise<void> => {
     if (conversationId === undefined) return;
 
     try {
-      const [meta, page] = await Promise.all([
+      const [meta, page, self, flags] = await Promise.all([
         conversation(conversationId),
         messages(conversationId, { limit: 50 }),
+        myUserId(),
+        myFlagsOf(['chat_gifs', 'question_game', 'voice_notes']),
       ]);
+      setMe(self);
       setTitle(meta.title ?? 'Conversation');
       setItems(page.items);
+      setExtras({
+        gifs: flags.chat_gifs,
+        questions: flags.question_game,
+        voice: flags.voice_notes,
+      });
+      const subject =
+        meta.kind === 'match' && meta.subjectType === MATCH_CHAT_SUBJECT ? meta.subjectId : null;
+      setMatchId(subject);
+      if (subject !== null) await readMatchContext(subject);
       setPhase('ready');
 
       // Mark read up to the newest message we actually have, not to "now": a
@@ -82,12 +167,22 @@ export default function ConversationScreen() {
       setError(describeError(caught));
       setPhase('failed');
     }
-  }, [conversationId]);
+  }, [conversationId, readMatchContext]);
 
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- see above
+    // oxlint-disable-next-line react/set-state-in-effect -- the first read on mount
     void read();
   }, [read]);
+
+  // A dating push while this chat is open (a match's message, an expiry
+  // notice) re-reads the match: the lock may have lifted or the timer moved.
+  useEffect(
+    () =>
+      onDatingChanged(() => {
+        if (matchId !== null) void readMatchContext(matchId).catch(() => undefined);
+      }),
+    [matchId, readMatchContext],
+  );
 
   useEffect(() => {
     if (conversationId === undefined) return undefined;
@@ -102,9 +197,13 @@ export default function ConversationScreen() {
           // the socket echoes the same message back to the room.
           previous.some((entry) => entry.id === message.id) ? previous : [message, ...previous],
         );
+        // In a match chat, the other person's first message is what opens it.
+        if (matchId !== null && message.senderId !== me) {
+          void readMatchContext(matchId).catch(() => undefined);
+        }
       },
       onTyping: (event) => {
-        if (event.conversationId !== conversationId || event.userId === user?.id) return;
+        if (event.conversationId !== conversationId || event.userId === me) return;
         setTypingBy(event.userId);
         // Cleared on a timer rather than on a "stopped typing" event, because
         // there is no such event: the server emits a ping per keystroke burst.
@@ -134,32 +233,53 @@ export default function ConversationScreen() {
       socket.current?.close();
       socket.current = null;
     };
-  }, [conversationId, user?.id]);
+  }, [conversationId, me, matchId, readMatchContext]);
 
-  const send = async (): Promise<void> => {
-    if (conversationId === undefined || draft.trim() === '') return;
+  /**
+   * The one send path. `acknowledged` is the "Send anyway" answer to a
+   * warning, which reuses the words and token the warning was about.
+   */
+  const send = async (
+    input: { body: string; extra?: SendMessageExtra; token?: string },
+    acknowledged = false,
+  ): Promise<void> => {
+    if (conversationId === undefined) return;
+    const clientToken = input.token ?? token.current;
     setSending(true);
+    setSendError(null);
 
     try {
       /*
-       * `clientToken` is this client's own dedupe token.
-       *
-       * `SendMessageInput`'s note: a message is not a payment or an invitation
-       * so it carries no `Idempotency-Key`, but a client that retries after a
-       * timeout would double-post. One token per composed message, regenerated
-       * only when the box is cleared.
+       * `clientToken` is this client's own dedupe token: a message is not a
+       * payment or an invitation, so it carries no `Idempotency-Key`, but a
+       * client that retries after a timeout would double-post. One token per
+       * composed attempt, regenerated only once the attempt is stored.
        */
       const message = await sendMessage(conversationId, {
-        body: draft.trim(),
-        clientToken: token.current,
+        ...(input.body === '' ? {} : { body: input.body }),
+        ...(input.extra === undefined ? {} : { extra: input.extra }),
+        clientToken,
+        ...(acknowledged ? { reviewAcknowledged: true } : {}),
       });
       token.current = newClientToken();
+      setReview(null);
       setItems((previous) =>
         previous.some((entry) => entry.id === message.id) ? previous : [message, ...previous],
       );
-      setDraft('');
+      if (input.extra === undefined) setDraft('');
+      if (matchId !== null) void readMatchContext(matchId).catch(() => undefined);
     } catch (caught) {
-      setError(describeError(caught));
+      const refusal = refusalOf(caught, 'That message could not be sent.');
+      if (refusal.code === REVIEW_REFUSAL_CODES.warn) {
+        setReview({ body: input.body, extra: input.extra, token: clientToken });
+        setSendError(reviewRefusalMessage('warn'));
+      } else if (refusal.code === REVIEW_REFUSAL_CODES.require_edit) {
+        setSendError(reviewRefusalMessage('require_edit'));
+      } else if (refusal.code === REVIEW_REFUSAL_CODES.block) {
+        setSendError(reviewRefusalMessage('block'));
+      } else {
+        setSendError(refusal.message);
+      }
     } finally {
       setSending(false);
     }
@@ -186,6 +306,10 @@ export default function ConversationScreen() {
     );
   }
 
+  const locked = matchContext !== null && !matchContext.match.chat.writable;
+  const lockReason = matchContext?.match.chat.lock ?? null;
+  const otherName = matchContext?.person?.name ?? 'your match';
+
   return (
     <Screen insetBottom testID="conversation-screen">
       <ScreenHeader
@@ -202,6 +326,15 @@ export default function ConversationScreen() {
         }
       />
 
+      {matchContext === null ? null : (
+        <MatchChatPanel
+          match={matchContext.match}
+          person={matchContext.person}
+          awayLabel={matchContext.awayLabel}
+          suggestable={matchContext.suggestable}
+        />
+      )}
+
       <FlatList
         data={items}
         // Newest first, rendered bottom-up. See the header.
@@ -216,11 +349,11 @@ export default function ConversationScreen() {
             testID="thread-empty"
           />
         }
-        renderItem={({ item }) => <Bubble message={item} mine={item.senderId === user?.id} />}
+        renderItem={({ item }) => <Bubble message={item} mine={item.senderId === me} />}
         testID="message-list"
       />
 
-      {typingBy === null ? null : (
+      {typingBy === null || locked ? null : (
         <Text
           accessibilityLiveRegion="polite"
           style={{
@@ -233,39 +366,112 @@ export default function ConversationScreen() {
         </Text>
       )}
 
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'flex-end',
-          gap: theme.space[2],
-          paddingHorizontal: theme.space[4],
-          paddingVertical: theme.space[3],
-          borderTopWidth: 1,
-          borderTopColor: theme.colors.border,
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          <Input
-            value={draft}
-            onChangeText={(text) => {
-              setDraft(text);
-              if (conversationId !== undefined) socket.current?.typing(conversationId);
-            }}
-            placeholder="Message"
-            accessibilityLabel="Message"
-            multiline
-            testID="message-input"
-          />
-        </View>
-        <Button
-          loading={sending}
-          disabled={draft.trim() === ''}
-          onPress={() => void send()}
-          testID="message-send"
+      {sendError === null ? null : (
+        <View
+          accessibilityRole="alert"
+          style={{ paddingHorizontal: theme.space[4], gap: theme.space[2] }}
+          testID="send-error"
         >
-          Send
-        </Button>
-      </View>
+          <Text style={{ ...theme.type.caption, color: theme.colors.danger }}>{sendError}</Text>
+          {review === null ? null : (
+            <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+              <Button
+                size="sm"
+                variant="outline"
+                loading={sending}
+                onPress={() =>
+                  void send(
+                    {
+                      body: review.body,
+                      ...(review.extra === undefined ? {} : { extra: review.extra }),
+                      token: review.token,
+                    },
+                    true,
+                  )
+                }
+                testID="send-anyway"
+              >
+                Send anyway
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => {
+                  setReview(null);
+                  setSendError(null);
+                }}
+              >
+                Edit it first
+              </Button>
+            </View>
+          )}
+        </View>
+      )}
+
+      {locked ? (
+        <Text
+          accessibilityRole="text"
+          style={{
+            ...theme.type.bodySm,
+            color: theme.colors.foregroundMuted,
+            padding: theme.space[4],
+            borderTopWidth: 1,
+            borderTopColor: theme.colors.border,
+          }}
+          testID="chat-locked"
+        >
+          {lockReason === null ? 'This chat is closed.' : LOCK_COPY[lockReason](otherName)}
+        </Text>
+      ) : (
+        <>
+          {conversationId === undefined ? null : (
+            <ComposerExtras
+              conversationId={conversationId}
+              offered={extras}
+              disabled={sending}
+              onSend={(extra) => send({ body: '', extra })}
+            />
+          )}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-end',
+              gap: theme.space[2],
+              paddingHorizontal: theme.space[4],
+              paddingVertical: theme.space[3],
+              borderTopWidth: 1,
+              borderTopColor: theme.colors.border,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Input
+                value={draft}
+                onChangeText={(text) => {
+                  setDraft(text);
+                  // New words are a new attempt: a warning was about the old ones.
+                  if (review !== null) {
+                    setReview(null);
+                    setSendError(null);
+                  }
+                  if (conversationId !== undefined) socket.current?.typing(conversationId);
+                }}
+                placeholder="Message"
+                accessibilityLabel="Message"
+                multiline
+                testID="message-input"
+              />
+            </View>
+            <Button
+              loading={sending}
+              disabled={draft.trim() === ''}
+              onPress={() => void send({ body: draft.trim() })}
+              testID="message-send"
+            >
+              Send
+            </Button>
+          </View>
+        </>
+      )}
     </Screen>
   );
 }
@@ -305,13 +511,17 @@ function Bubble({ message, mine }: { message: Message; mine: boolean }) {
       style={{
         alignSelf: mine ? 'flex-end' : 'flex-start',
         maxWidth: '80%',
+        gap: theme.space[2],
         padding: theme.space[3],
         borderRadius: theme.radius.card,
         backgroundColor: mine ? theme.colors.brandSoft : theme.colors.surface,
       }}
       testID={`message-${message.id}`}
     >
-      <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>{message.body}</Text>
+      {message.payload === null ? null : <ExtraBubble payload={message.payload} mine={mine} />}
+      {message.body === '' ? null : (
+        <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>{message.body}</Text>
+      )}
     </View>
   );
 }

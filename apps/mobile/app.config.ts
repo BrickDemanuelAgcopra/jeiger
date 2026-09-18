@@ -123,7 +123,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         category: ['BROWSABLE', 'DEFAULT'],
       },
     ],
-    permissions: ['android.permission.POST_NOTIFICATIONS', 'android.permission.USE_BIOMETRIC'],
+    permissions: [
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.USE_BIOMETRIC',
+      // P73 · dating: the selfie, voice notes, the deck's GPS fix.
+      'android.permission.CAMERA',
+      'android.permission.RECORD_AUDIO',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+    ],
   },
 
   plugins: [
@@ -133,6 +141,35 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-local-authentication',
       { faceIDPermission: 'Unlock JEIGER and confirm sensitive actions with Face ID.' },
+    ],
+    /*
+     * P73 · dating. Each permission is asked at the moment its feature is used
+     * (the selfie, the voice note, the deck's one GPS fix), never at launch.
+     * The camera takes stills only, so it asks for no microphone; location is
+     * foreground-only (`location-report.ts`: one reading, spoof detection).
+     * **Audio before camera, and the order matters**: the camera plugin's
+     * `microphonePermission: false` deletes `NSMicrophoneUsageDescription`, and
+     * with the camera listed first the voice note's string never reached the
+     * resolved Info.plist (`expo config --type introspect` showed it missing).
+     */
+    ['expo-audio', { microphonePermission: 'Record voice notes for your matches.' }],
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Take the selfie that verifies your profile photos.',
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission:
+          'Check that your location matches where you say you are, to keep dating safe.',
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        isAndroidBackgroundLocationEnabled: false,
+      },
     ],
     [
       'expo-notifications',

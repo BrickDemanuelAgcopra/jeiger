@@ -50,6 +50,19 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   },
   { href: '/settings/devices', label: 'Devices', icon: 'send', testID: 'settings-devices' },
   { href: '/settings/privacy', label: 'Privacy', icon: 'lock', testID: 'settings-privacy' },
+  // `VER-1` (P73) — also where every verification notice deep-links.
+  {
+    href: '/settings/verification',
+    label: 'Verification',
+    icon: 'check',
+    testID: 'settings-verification',
+  },
+  {
+    href: '/dating/settings',
+    label: 'Travel, Snooze & Incognito',
+    icon: 'moon',
+    testID: 'settings-dating-visibility',
+  },
   {
     href: '/settings/danger',
     label: 'Your data and account',
