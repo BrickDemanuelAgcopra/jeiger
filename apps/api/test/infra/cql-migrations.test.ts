@@ -34,6 +34,10 @@ describe('CQL_MIGRATION_SOURCES', () => {
       '0001-notification-log',
       '0002-user-audit-trail',
       '0003-product-action-log',
+      // P66 · `DATE-1`: swipe history is engagement history, the same class
+      // as the card actions, and the dating write path must not hold the
+      // message-reading credentials `social` carries.
+      '0004-swipe-actions',
     ]);
   });
 
@@ -109,6 +113,21 @@ describe('CQL_MIGRATION_SOURCES', () => {
     expect(statements).toHaveLength(2);
     expect(statements?.[0]).toContain('product_action_log');
     expect(statements?.[1]).toContain('product_actions_by_user');
+  });
+
+  it('splits the swipe migration into its two tables, for the same reason', () => {
+    // P66. `swipes_by_target` is how `AUTH-6` erasure finds the rows in other
+    // people's partitions that name the erased account.
+    const [statements] = cqlMigrationsFor('core')
+      .filter((migration) => migration.id === '0004-swipe-actions')
+      .map((migration) => migration.statements);
+
+    expect(statements).toHaveLength(2);
+    expect(statements?.[0]).toContain('swipe_actions');
+    expect(statements?.[0]).toContain('PRIMARY KEY ((actor_id), ts, action_id)');
+    expect(statements?.[1]).toContain('swipes_by_target');
+    expect(statements?.[1]).toContain('PRIMARY KEY ((target_id), ts, action_id)');
+    expect(statements?.join(' ')).not.toMatch(/default_time_to_live|ip_address|user_agent/iu);
   });
 
   it('has no keyspace with an empty list — an absent keyspace says the same thing', () => {

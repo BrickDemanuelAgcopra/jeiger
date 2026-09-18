@@ -130,6 +130,14 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * the advanced route beside it carries `@Requires('filters.advanced')`.
    */
   { controller: 'MeDatingFiltersController', handlers: ['updateBasic'], reason: 'self-service' },
+  /*
+   * P66 · `DATE-1`. A like or a pass: feature map §29 sells no tier of a
+   * swipe — what it sells is the ceiling (`dating.daily_like_quota`) and the
+   * way past it (`dating.likes.unlimited`), both asked service-side in
+   * `LikeQuotaService` because a pass and a like share one route and only
+   * one is metered. `backtrack` beside it carries `@Requires('dating.backtrack')`.
+   */
+  { controller: 'MeDatingSwipesController', handlers: ['swipe'], reason: 'universal' },
   { controller: 'MeDatingModeController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeDevicesController', handlers: 'all', reason: 'self-service' },
   { controller: 'MeImpersonationController', handlers: 'all', reason: 'self-service' },

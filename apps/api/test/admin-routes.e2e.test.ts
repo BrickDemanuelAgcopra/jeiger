@@ -158,6 +158,9 @@ describe('the admin surface', () => {
         // `permission.games.read`; the one write, the leaderboard rebuild,
         // names `permission.games.manage` and is an audited enqueue.
         'AdminGamesController',
+        // P66 · `DATE-1`: §40's Dating ▸ People Feed, read-only, on
+        // `permission.dating.read`.
+        'AdminDatingController',
       ]),
     );
   });

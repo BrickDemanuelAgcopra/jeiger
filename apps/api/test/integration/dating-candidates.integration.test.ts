@@ -52,6 +52,7 @@ import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/178
 import { CreateMediaTables1789001000000 } from '../../src/migrations/1789001000000-CreateMediaTables.js';
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateDatingPreferences1789003800000 } from '../../src/migrations/1789003800000-CreateDatingPreferences.js';
+import { CreateDatingSwipes1789004000000 } from '../../src/migrations/1789004000000-CreateDatingSwipes.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { EligibilityRuleRow } from '../../src/modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { EligibilityHook } from '../../src/modules/config/eligibility/eligibility.hook.js';
@@ -59,7 +60,13 @@ import { EligibilityService } from '../../src/modules/config/eligibility/eligibi
 import { CandidateCache } from '../../src/modules/dating/candidates/candidate-cache.js';
 import { CandidateEngine } from '../../src/modules/dating/candidates/candidate-engine.service.js';
 import { CandidateExclusionRegistry } from '../../src/modules/dating/candidates/candidate-exclusion.registry.js';
-import { NoIncomingLikes } from '../../src/modules/dating/candidates/incoming-likes.port.js';
+import {
+  NoIncomingLikes,
+  type IncomingLikes,
+} from '../../src/modules/dating/candidates/incoming-likes.port.js';
+import { SwipeLikesReader } from '../../src/modules/dating/swipes/swipe-likes.reader.js';
+import { SwipeLogService } from '../../src/modules/dating/swipes/swipe-log.service.js';
+import { SwipeStore } from '../../src/modules/dating/swipes/swipe.store.js';
 import { DatingDataRightsContributor } from '../../src/modules/dating/dating-data-rights.contributor.js';
 import { CandidateVisibilityRegistry } from '../../src/modules/dating/index/candidate-visibility.registry.js';
 import { PeopleSearchContributor } from '../../src/modules/dating/index/people-search.contributor.js';
@@ -344,6 +351,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       await new CreateMediaTables1789001000000().up(runner);
       await new CreateProfileTables1789001100000().up(runner);
       await new CreateDatingPreferences1789003800000().up(runner);
+      await new CreateDatingSwipes1789004000000().up(runner);
     } finally {
       await runner.release();
     }
@@ -502,14 +510,17 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
     await index.refresh('people');
   }
 
-  function engineWith(resolver: { can: EntitlementResolver['can'] }): CandidateEngine {
+  function engineWith(
+    resolver: { can: EntitlementResolver['can'] },
+    likes: IncomingLikes = new NoIncomingLikes(),
+  ): CandidateEngine {
     return new CandidateEngine(
       profiles,
       preferences,
       fieldService,
       social,
       exclusions,
-      new NoIncomingLikes(),
+      likes,
       new PeopleIndexService(index),
       new CandidateCache(redis),
       configStore(settings),
@@ -530,12 +541,43 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
   beforeEach(async () => {
     await redis.flushdb();
     await dataSource.query('DELETE FROM dating_preferences WHERE user_id = $1', [VIEWER]);
+    await dataSource.query('TRUNCATE dating_swipes');
     await dataSource.query('DELETE FROM eligibility_rules');
     await dataSource.query('DELETE FROM entitlements');
     social.blocked = [];
     weights.current = DEFAULT_DATING_WEIGHTS;
     priority.denied.clear();
     await reindexAll();
+  });
+
+  /* ----------------------------------------------- the ordering (P66) */
+
+  describe('the likedYou term over the real port (P66)', () => {
+    it('ranks somebody who liked the viewer first, and leaves an undone pass out of it', async () => {
+      const store = new SwipeStore(dataSource);
+      const engine = engineWith(new FakeResolver(), new SwipeLikesReader(store));
+      const without = await idsFor(engine);
+      // Whoever the seeded tiebreak put last: a like must carry them to the front.
+      const liker = without.at(-1)!;
+      expect(without[0]).not.toBe(liker);
+
+      await dataSource.query(
+        `INSERT INTO dating_swipes (actor_id, target_id, action) VALUES ($1, $2, 'like')`,
+        [liker, VIEWER],
+      );
+      await redis.flushdb();
+      const withLike = await idsFor(engine);
+      expect(withLike[0]).toBe(liker);
+      expect(withLike.toSorted()).toEqual(without.toSorted());
+
+      // A like the liker took back is not a like: the order is what it was.
+      await dataSource.query(
+        `UPDATE dating_swipes SET action = 'pass', undone_at = now() WHERE actor_id = $1`,
+        [liker],
+      );
+      await redis.flushdb();
+      expect(await idsFor(engine)).toEqual(without);
+    });
   });
 
   /* ------------------------------------------------------- the documents */
@@ -856,7 +898,22 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
         showOthersWhenExhausted: false,
       });
       const registry = new DataRightsRegistry();
-      new DatingDataRightsContributor(dataSource, registry).onModuleInit();
+      // This suite has no Cassandra; the swipe history's erasure is proved in
+      // `dating-swipes.integration.test.ts` against the real keyspace.
+      const noHistory = {
+        for: () => ({
+          rows: async () => [],
+          execute: async () => ({ rows: [] }),
+          batch: async () => ({ rows: [] }),
+        }),
+      };
+      new DatingDataRightsContributor(
+        dataSource,
+        noHistory as never,
+        registry,
+        new SwipeStore(dataSource),
+        new SwipeLogService(noHistory as never),
+      ).onModuleInit();
 
       const exported = await registry.exportAll(VIEWER);
       expect(JSON.stringify(exported)).toContain('"ageMin":20');

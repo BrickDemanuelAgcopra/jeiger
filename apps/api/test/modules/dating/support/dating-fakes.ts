@@ -19,6 +19,7 @@ import type {
 import type { PeopleIndexPort } from '../../../../src/modules/search/query/people-index.port.js';
 import type { SocialGraph } from '../../../../src/modules/social/blocks/social-graph.port.js';
 import type { RedisKeyValue } from '../../../../src/infra/redis/redis.types.js';
+import type { SwipedEvent } from '../../../../src/modules/dating/dating.events.js';
 import type { DatingPreferences } from '../../../../src/modules/dating/preferences/dating-preferences.store.js';
 import { DEFAULT_DATING_PREFERENCES } from '../../../../src/modules/dating/preferences/dating-preferences.store.js';
 
@@ -90,10 +91,13 @@ export class FakeDatingProfiles implements DatingProfiles {
 
 export class FakeSocialGraph implements SocialGraph {
   blocked: string[] = [];
+  /** Pairs blocked either way, for the swipe write's check (P66). */
+  blockedPairs: [string, string][] = [];
   throws = false;
 
-  async isBlockedEitherWay(): Promise<boolean> {
-    return false;
+  async isBlockedEitherWay(a: string, b: string): Promise<boolean> {
+    if (this.throws) throw new Error('social is down');
+    return this.blockedPairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
   }
 
   async blockedIdsFor(): Promise<readonly string[]> {
@@ -153,6 +157,8 @@ export class FakePeopleIndex implements PeopleIndexPort {
 export class FakeResolver {
   readonly denied = new Map<FeatureKey, Decision>();
   readonly asked: { context: EntitlementContext; key: FeatureKey }[] = [];
+  /** What `planIdsOf` answers (P66). */
+  planIds: string[] = [];
 
   deny(key: FeatureKey, reason: 'plan' | 'geo' | 'flag' | 'mode' = 'plan'): void {
     this.denied.set(key, { allowed: false, reason, upgradePath: `/plans?feature=${key}` });
@@ -161,6 +167,10 @@ export class FakeResolver {
   async can(context: EntitlementContext, key: FeatureKey): Promise<Decision> {
     this.asked.push({ context, key });
     return this.denied.get(key) ?? { allowed: true };
+  }
+
+  async planIdsOf(): Promise<readonly string[]> {
+    return this.planIds;
   }
 }
 
@@ -223,9 +233,14 @@ export class FakePreferencesStore {
 
 export class FakeDatingEvents {
   readonly published: string[] = [];
+  readonly swipes: SwipedEvent[] = [];
 
   async preferencesUpdated(userId: string): Promise<void> {
     this.published.push(userId);
+  }
+
+  async swiped(event: SwipedEvent): Promise<void> {
+    this.swipes.push(event);
   }
 }
 

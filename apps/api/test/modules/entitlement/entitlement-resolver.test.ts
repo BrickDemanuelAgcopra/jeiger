@@ -382,3 +382,12 @@ describe('EntitlementResolver — peek versus consume', () => {
     expect(quotas.released).toEqual([consumed]);
   });
 });
+
+describe('EntitlementResolver.planIdsOf (P66)', () => {
+  it('answers the cached matrix’s plan ids, and none for an anonymous caller', async () => {
+    matrix.matrix = { planIds: ['plan-free', 'plan-premium'], grants: {} };
+    expect(await resolver.planIdsOf(CALLER)).toEqual(['plan-free', 'plan-premium']);
+    expect(await resolver.planIdsOf({ country: 'US' })).toEqual([]);
+    expect(await resolver.planIdsOf({ userId: CALLER.userId })).toEqual([]);
+  });
+});
