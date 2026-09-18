@@ -4,7 +4,10 @@
 
 The location hierarchy, geocoding, "where is this caller", regional
 timezone/currency/language, service areas, and the _place_ half of PDD §6
-step 2. `GEO-3` (Travel Mode, spoof detection) belongs to P70 and is not here.
+step 2. `GEO-3`'s Travel Mode **catalogue** is here (P70, `travel/`): `travel_cities`, the public
+`GET /geo/travel-cities`, the audited `/admin/geo/travel-cities` manager and the exported
+`TravelCatalogService`. Where a dater _appears_ is `modules/profile`'s (`profile_travel`), and spoof
+detection is `modules/trust`'s (`location/`) — ADR-078.
 
 ## What other modules use
 

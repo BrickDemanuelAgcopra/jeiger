@@ -94,6 +94,17 @@ matches/match-contributors.ts            + activeCounterpartOf in DateEventMatch
   `shareDateCounterpart`.
 - **Who is told** is `date_share_contacts`, opened only to send; the manager and the export never open them.
 
+## What P70 built
+
+```
+matches/match-verification-request.service.ts  "ask match to verify": an active match's seat, once per match and asker
+matches/me-dating-matches.controller.ts         + POST /me/dating/matches/:matchId/verification-request (universal)
+```
+
+- The request row cascades with the match; the export lists it (`MatchStore.verificationRequestsFor`).
+- A Travel Mode dater is placed at the destination by `DATING_PROFILES`, so candidates and the people document
+  follow without anything here knowing what travel is.
+
 ## The rules, in one place each
 
 - **When two people are a match** is `MatchService.createFromMutualLike`, reached from `dating.swiped`

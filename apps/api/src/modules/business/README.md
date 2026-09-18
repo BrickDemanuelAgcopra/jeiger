@@ -17,7 +17,7 @@ the masonry — and the team that works on one.
 | `listing/`          | `BIZ-1` — the listing, its categories, its `TAX-3` attributes, its highlights |
 | `hours/`            | the storage half of the hours engine, closures, holiday templates             |
 | `submissions/`      | feature map §8's seven-kind queue and the duplicate-detection engine          |
-| `verification/`     | `VER-2` — business, licence and (from P42) organizer                          |
+| `verification/`     | `VER-2` — business, licence and organizer (P70: `/me/verification/organizer`) |
 | `reports/`          | `BIZ-7` — duplicate, fraud and suggested edit                                 |
 | `venue/`            | `BIZ-4` — the capability and the search an event form runs                    |
 | `badges/`           | feature map §7's derived badges                                               |

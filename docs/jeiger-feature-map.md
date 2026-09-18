@@ -90,7 +90,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 | Geocoding, reverse geocoding, map pins | Map view | Adjust pin, venue geocoding | Geocoder/map provider config | Y M |
 | Search radius & distance | Set | Service areas | Radius values, distance algorithm | Y M B |
 | Timezones, currency, language per region | — | Group currency | Timezone/currency/language config | Y M |
-| Travel Mode (virtual dating location) | Change city (premium) | — | Virtual location manager, city catalog, rules, spoof detection | B |
+| Travel Mode (virtual dating location) | Change city (premium) | — | Virtual location manager, city catalog, rules, spoof detection — **P70 built the API** (ADR-078): `/me/dating/travel` behind `geo.travel_mode`, geo's `travel_cities` catalogue at `/admin/geo/travel-cities`, and `POST /me/location/fixes` checking GPS vs IP vs velocity into a Trust & Safety case (`trust.location_spoof_rules`); a traveller appears at the destination while every regional rule stays home's; no duration yet (PRD §12 q414) | B |
 | Country-specific feature availability | — | — | Geo feature flags — **P57 uses these for PDD §19 step 2's pilot region** (`docs/ops/PILOT-REGION.md`): one `allowed: true` row makes the key an allow-list, so enabling a pilot restricts the capability everywhere else | Y M B |
 
 ## 5. Search & Discovery (businesses, products, groups, events, people)
@@ -389,9 +389,9 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
 |---|---|---|---|---|
-| Photo/selfie verification (mandatory by region), badge, auto compare + human review, retries, rejection, risk-triggered, under-age detection, ask match to verify | Verify | — | Console, geo rules, AI config, review queue, retry/enforcement | B |
-| Government ID (passport, license, permit) + selfie, third-party provider (e.g., Veriff), country availability, ID badge | Verify | — | Identity manager, accepted docs, provider config | B |
-| Business verification, license verification, organizer verification | — | Submit | Workflows, validation | Y M |
+| Photo/selfie verification (mandatory by region), badge, auto compare + human review, retries, rejection, risk-triggered, under-age detection, ask match to verify | Verify | — | Console, geo rules, AI config, review queue, retry/enforcement — **P70 built the API** (ADR-078): `/me/verification`, the `/admin/verification` queue (`permission.verification.read`/`.review`), `photo_verification`/`photo_verification_required` flags, `verification.photo_rules` (no automatic decision until thresholds are set, q408), under-age → T&S case, ask match via `/me/dating/matches/:id/verification-request`; screens are TASK-072–074 | B |
+| Government ID (passport, license, permit) + selfie, third-party provider (e.g., Veriff), country availability, ID badge | Verify | — | Identity manager, accepted docs, provider config — **P70:** `verification.id_provider` (`veriff`, secrets in the environment), `verification.id_accepted_documents` per region, the `id_verification` flag as country availability, `POST /webhooks/veriff` | B |
+| Business verification, license verification, organizer verification | — | Submit | Workflows, validation — **P70:** organizers submit at `/me/verification/organizer`, decided in the existing `/admin/verifications` queue; no organizer badge is named yet (PRD §12 q416) | Y M |
 
 ## 31. Trust, Safety & Moderation (unified)
 

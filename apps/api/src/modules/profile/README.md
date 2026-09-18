@@ -76,8 +76,9 @@ jurisdiction hides never counts against somebody who cannot answer it.
 contributed is absent rather than zero, because "0 reviews" and "reviews do not exist yet" are
 different statements.
 
-**A badge is an administrator's decision with a reason, and a revocation keeps its row.** Nothing is
-awarded automatically until P22, P26 and P70 claim their `awardedBy` classes. `permission.badge.manage`
+**A badge is an administrator's decision with a reason, and a revocation keeps its row.** The engines
+claim their `awardedBy` classes through ports: `EARNED_BADGES` (never overrides a person) and, since P70,
+`VERIFICATION_BADGES` (the latest verification decision is the badge, PRD §12 q410). `permission.badge.manage`
 is its own permission: a recognition is awarded, not enforced.
 
 **No Spotify token is ever stored.** The port returns artists, so there is no shape on the boundary
@@ -132,6 +133,16 @@ What may be said about a set of accounts in aggregate: age in years, gender and 
 answers whose visibility is `public` only** (filtered in SQL), plus one account's own interests.
 `modules/rsvp`'s attendee insights read it and apply `rsvp.insights_min_cohort`; this port does no
 aggregation of its own. P48 also registers `rsvp_count` into `ProfileStatRegistry` (ADR-056).
+
+## Travel Mode and the region's mandatory photo verification (P70, ADR-078)
+
+- **`profile_travel`** is where a dater _appears_: `/me/dating/travel` (`PUT` behind
+  `@Requires('geo.travel_mode')`, `DELETE` never gated), the destination checked against geo's
+  `TravelCatalogService`. `DATING_PROFILES` places a traveller at the destination's centroid; the country
+  stays home's. `profile.updated` (`change: 'travel'`) reindexes.
+- **`DateModeVerificationRule`** answers `photo_verification_required` at the request's country against this
+  module's own `photo_verified` badge: `DatingModeService` refuses enabling with `selfie_unverified`, and
+  `VerificationModeHook` (mode `verification`) refuses every Date Mode capability at `can()` step 3.
 
 ## `DATING_PROFILES` (P65)
 

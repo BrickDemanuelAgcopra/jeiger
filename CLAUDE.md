@@ -655,6 +655,28 @@ NULL`), never an unconditional UPDATE.
   `@jeiger/ui`'s jsdom hold splits vitest into two peer instances. **A new `@OnDomainEvent` class is one more
   consumer parked on the shared `streams` connection**; shutdown therefore halts every loop and disconnects that
   connection before awaiting them, or `app.close()` grows by a `BLOCK` window per consumer.
+- **A decision a person or a vendor makes about a person, and a rule that is a region's precondition
+  (`modules/trust/verification`, `modules/profile`, TASK-070).** A **badge another module decides** goes through a port
+  on the owner of `user_badges` (`VERIFICATION_BADGES`) whose rule is stated: an engine that re-runs never overrides a
+  person (`EARNED_BADGES`), a **new decision about a new attempt** is the newer decision (verification). **Nothing is
+  decided by a machine until an administrator says so** — a threshold that is a false-accept rate ships `null` and
+  every item reaches the queue with the score beside it; a vendor with no document behind it is a **port with a
+  `none` adapter**, and an outage is "a person decides", never a refusal. **One open attempt per subject** is a
+  partial unique index, and a **provider session id is unique**, which is what makes a redelivered webhook stale
+  under the row lock; call the provider **before** inserting the attempt so a refused provider costs no retry.
+  Verify a signed webhook against the **raw body** (`rawBody: true`) in constant time, accept the vendor's
+  documented prefix, parse its payload **non-strict** (a vendor adds fields) and store only what a rule needs — a
+  birth date is read to answer "under age on the day" and dropped. **A region's precondition of a mode** is a flag
+  whose `countries` targeting is the region, asked in **both** places: the toggle (a `blockedReason`) and a
+  **mode hook** over the same gated keys, so somebody already inside when the region opted in is gated too — the
+  mode step now receives the request's country for it, and a request with no country resolves the flag off
+  (recorded, q411). **Where somebody appears is not where their rules come from**: a virtual location (Travel Mode)
+  moves the candidate origin and the document, never the country. A **detector over a device's reports keeps the
+  minimum** (one point, a TTL from config, only where the lawful basis allows), records its finding under a
+  per-day UNIQUE before filing, and answers the caller the same receipt whatever it found. Biometric evidence is
+  **ordinary media with a private owner type** the public-types schema refuses, shown to a reviewer through a narrow
+  signed-URL port. A lockfile change can move which of two vitest peer instances jest-dom links to — the
+  `expect.extend` + restated-types fix is per package (`apps/web` P69, `@jeiger/ui` P70).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

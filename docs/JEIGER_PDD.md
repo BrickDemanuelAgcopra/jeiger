@@ -137,6 +137,18 @@ date_shares(id, event_id, created_by, token_hash UNIQUE, revoked_at NULL, revoke
   --      computed from the live event (`share_date.expiry_hours_after_end`), never stored; no FK into `events`
 date_share_contacts(id, share_id → date_shares CASCADE, name, email_encrypted|phone_encrypted (exactly one), *_index)
   -- P69: trusted contacts, sealed through `CONTACT_VAULT` (own AADs), unique per share
+person_verifications(id, user_id, kind photo|id, status, provider, selfie_media_id NULL, provider_session_id NULL,
+  compare_score NULL, underage_suspected, signals[], document_type NULL, document_country NULL, rejection_code NULL,
+  note NULL, decided_by NULL, decided_at NULL, revoked_at NULL, revoked_by NULL, case_id NULL)
+  -- P70 (`trust`): one open attempt per (user_id, kind); UNIQUE (provider, provider_session_id); a photo attempt
+  --      has a selfie and no session, an ID attempt the reverse; decided ⇔ decided_at; revoked ⇔ revoked_at;
+  --      no document number and no date of birth are ever stored (§15)
+location_spoof_findings(id, user_id, finding_day, signals[], score, speed_kmh NULL, ip_distance_km NULL, case_id NULL)
+  -- P70 (`trust`): UNIQUE (user_id, finding_day), inserted before the T&S case is filed; no coordinates
+travel_cities(location_id PK → locations CASCADE, enabled, created_by)   -- P70 (`geo`): the Travel Mode catalogue
+profile_travel(user_id PK, location_id, started_at)   -- P70 (`profile`): a dater's destination; no FK across modules
+match_verification_requests(match_id → matches CASCADE, requester_id, target_id, PK(match_id, requester_id))
+  -- P70 (`dating`): "ask match to verify", once per match and asker
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -477,6 +489,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 | Moderation | Private Detector and Review-Before-Send run before content persists/sends; thresholds in config |
 | Admin | RBAC with 16 internal roles; impersonation requires reason + is fully audited; immutable `admin_audit` |
 | Compliance | GDPR/CCPA export jobs, 28-day soft delete then hard erasure across Postgres, Cassandra, search and object store; lawful-basis flags for location history |
+| Identity verification (P70) | A selfie is private media (`verification` owner type, never public, reviewers see a signed URL); an ID document stays at the provider — JEIGER keeps its type, country and whether the holder was under age, never its number or the date of birth; the decision webhook is verified as an HMAC over the raw body; the last GPS fix for spoof detection is kept only where the location-history lawful basis allows (ADR-078) |
 
 ## 16. Infrastructure and Deployment
 
@@ -712,3 +725,9 @@ Slack, `ticket` to Slack only.
 | `wallet.expiry_sweep_batch_size` | 500 | Wallets one sweep settles before re-enqueuing — P68 |
 | `share_date.expiry_hours_after_end` | 24 | A Share Date link works until this many hours after the date ends (start + duration), recomputed from the live event — P69, ADR-077 (PRD §12 q399, working default) |
 | `share_date.max_contacts` | 5 | Trusted contacts one Share Date may name for JEIGER to send the link to; 0 = link only — P69 (q400, working default) |
+| `verification.photo_rules` | `{ autoApproveAt: null, autoRejectBelow: null, underageBelowYears: 18 }` | Selfie decisions; null thresholds send every selfie to a person — P70, ADR-078 (q408, q419) |
+| `verification.retry_rules` | `{ maxAttempts: 3, windowDays: 30 }` | Failed attempts per kind in a rolling window — P70 (q409, working default) |
+| `verification.face_compare_provider` | `none` | Which vendor compares a selfie; none sends it to review — P70 (q408) |
+| `verification.id_provider` | `none` | `none` or `veriff`; Veriff needs `VERIFF_API_KEY` and `VERIFF_SHARED_SECRET` — P70 |
+| `verification.id_accepted_documents` (region) | `PASSPORT, DRIVERS_LICENSE, RESIDENCE_PERMIT` | Documents accepted at the caller's region — P70, feature map §30 |
+| `trust.location_spoof_rules` | `{ maxSpeedKmh: 1000, velocityMinDistanceKm: 50, ipDistanceKm: 500, weights: { impossibleVelocity: 2, ipCountryMismatch: 1, ipDistance: 1 }, flagAt: 2, fixRetentionHours: 24 }` | GPS vs IP vs velocity; a flag opens a T&S case — P70, ADR-078 (q412, working default) |
