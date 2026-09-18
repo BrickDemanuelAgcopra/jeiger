@@ -200,7 +200,7 @@ const buildProfile = (profile: Record<string, unknown> | null) => {
 };
 
 describe('ProfileDataRightsContributor', () => {
-  it('deletes all three of its tables explicitly rather than relying on the cascade', async () => {
+  it('deletes all four of its tables explicitly rather than relying on the cascade', async () => {
     const { registry, deletes } = buildProfile({ datingEnabled: true, datingChangedAt: null });
     const [result] = await registry.eraseAll(USER);
 
@@ -208,10 +208,13 @@ describe('ProfileDataRightsContributor', () => {
     // this module's data the one thing that survives a partial erasure.
     expect(deletes['ProfileFieldValueRow']).toEqual([{ userId: USER }]);
     expect(deletes['UserBadgeRow']).toEqual([{ userId: USER }]);
+    // P70 · `GEO-3`: a dater's Travel Mode destination.
+    expect(deletes['ProfileTravelRow']).toEqual([{ userId: USER }]);
     expect(deletes['Profile']).toEqual([{ userId: USER }]);
     expect(result?.removed).toEqual({
       profile_field_values: 0,
       user_badges: 0,
+      profile_travel: 0,
       profiles: 1,
     });
   });

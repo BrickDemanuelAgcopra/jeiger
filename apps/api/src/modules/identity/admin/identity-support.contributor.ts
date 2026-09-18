@@ -48,8 +48,12 @@
  * data behind, and a missing support panel is a panel that says so.
  */
 
-import { Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnModuleInit } from '@nestjs/common';
 
+import {
+  VERIFICATION_BADGES,
+  type VerificationBadgesPort,
+} from '../../profile/badges/verification-badges.port.js';
 import { SupportConsoleRegistry } from '../../trust/support/support-console.registry.js';
 import { ActivityTrailService } from '../activity/activity-trail.service.js';
 import { DataRequestService } from '../account/data-request.service.js';
@@ -69,6 +73,9 @@ export class IdentitySupportContributor implements OnModuleInit {
     private readonly sessions: SessionService,
     private readonly activity: ActivityTrailService,
     private readonly requests: DataRequestService,
+    // P70. Whether the account holds the two verification badges — `profile`'s
+    // table, asked through its port rather than read.
+    @Inject(VERIFICATION_BADGES) private readonly verificationBadges: VerificationBadgesPort,
   ) {}
 
   onModuleInit(): void {
@@ -121,24 +128,30 @@ export class IdentitySupportContributor implements OnModuleInit {
   }
 
   /**
-   * `VER-1`/`VER-2`'s verification state is P70's; what exists today is the
-   * two identifier verifications `AUTH-1` and `AUTH-2` produce.
+   * The two identifier verifications `AUTH-1` and `AUTH-2` produce, and
+   * `VER-1`'s two badges (P70): whether the account holds `photo_verified`
+   * and `id_verified` now. The attempts behind them — statuses, refusals,
+   * the evidence — are `/admin/verification/users/:userId`, behind
+   * `permission.verification.read`, which is where a support agent who holds
+   * it reads the why.
    *
    * Returned as its own panel rather than folded into `account`, because §38
-   * lists it separately and because P70 fills it in without a console change.
+   * lists it separately.
    */
   private async verification(userId: string): Promise<unknown> {
     const user = await this.users.findById(userId);
     if (user === null) return null;
-    const summary = await this.users.summarise(user);
+    const [summary, photo, id] = await Promise.all([
+      this.users.summarise(user),
+      this.verificationBadges.holds(userId, 'photo_verified'),
+      this.verificationBadges.holds(userId, 'id_verified'),
+    ]);
 
     return {
       emailVerified: summary.emailVerified,
       phoneVerified: summary.phoneVerified,
-      // P70 adds selfie and government-ID state here. Named rather than omitted
-      // so a console can render the row today and a value tomorrow.
-      selfie: null,
-      governmentId: null,
+      selfie: { verified: photo },
+      governmentId: { verified: id },
     };
   }
 
