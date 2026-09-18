@@ -125,6 +125,12 @@ matches(id, user_a < user_b UNIQUE, status active|expired|unmatched, conversatio
   -- P67: one row per pair, a rematch reactivates it; the timer is `expires_at` (the `dating-match` job is a
   --      mirror), `paused_at` while a party's Date Mode is off, `first_message_at` once somebody wrote;
   --      (status <> 'unmatched') = (unmatched_by IS NULL); the chat is `conversations(kind match, subject match)`
+dating_like_signals(actor_id, target_id, kind superswipe|note, note_text NULL, anchor_kind photo|prompt NULL,
+  anchor_id NULL, created_at, PK(actor_id, target_id))
+  -- P68: what a like carried; written with the pair's `dating_swipes` like; (kind = 'note') = (note_text IS NOT NULL)
+dating_spotlights(id, user_id, starts_at, ends_at > starts_at)   -- P68: one window per credit, queued, never overlapping
+dating_discover_sets(user_id, day, items jsonb, refreshes_at, country NULL, PK(user_id, day))
+  -- P68: the day's Recommended set, drawn once per Discover day (`discover.refresh_time` local)
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -156,6 +162,17 @@ fee_schedule(id, stream, region, plan_id NULL, partner_id NULL, effective_date,
              fee_type, value, currency, min, max, active)
 transactions(id, type, payer_id, payee_id, event_id NULL, gift_id NULL, amount, fee_amount,
              currency, provider, provider_ref, status, created_at)
+consumable_skus(id, code UNIQUE, kind superswipe|spotlight|note, quantity, expiry_days NULL, active,
+  store_products)                                  -- P68: created off sale; kind and quantity never change
+consumable_sku_prices(id, sku_id, country NULL, currency, amount, UNIQUE NULLS NOT DISTINCT (sku_id, country))
+wallet_lots(id, user_id NULL, kind, source grant|purchase|adjustment, quantity, 0 <= remaining <= quantity,
+  expires_at NULL, grant_key UNIQUE NULL, transaction_id UNIQUE NULL, sku_id NULL)
+wallet_balances(user_id, kind, balance >= 0, PK(user_id, kind))       -- the snapshot
+wallet_ledger(id, user_id NULL, kind, lot_id, reason grant|purchase|adjustment|spend|release|expire, delta,
+  balance_after >= 0, reference, idempotency_key UNIQUE NULL)
+  -- P68 (ADR-076): append-only by trigger (only detaching user_id for AUTH-6 passes); balance = Σ remaining =
+  --      Σ delta is `walletViolations`, kept by one per-account advisory lock; supersedes §13's `coin_ledger`
+  --      for consumables (coins remain P102's)
 gifts(id, product_id, sender_id, recipient_user_id NULL, recipient_email, recipient_phone,
       status, redeem_code_hash, expires_at, transaction_id)
 
@@ -368,6 +385,17 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
     `MatchRelationContributor` answers `ViewerRelationRegistry.isMatch` and `DateEventMatchRegistry`
     (active matches only); the `'matches'` exclusion covers every counterpart. Every rule is a pure contracts
     function and every rule value a config row.
+- **Liked You, Notes, SuperSwipe, Spotlight, Discover (as built, P68, ADR-076).** A SuperSwipe or a Note is the
+  pair's `dating_swipes` like plus a `dating_like_signals` row, spending a `WALLET` credit and no daily like,
+  published as `dating.swiped {action: 'like', signal}` so P67 matches on it; a Note is at most
+  `messaging.note_max_length` and passes `NoteReviewRegistry` (P71's hook; none registered allows). Liked You is
+  live likes on the viewer the viewer has not answered, Notes and SuperSwipes first; `can('dating.liked_you.full')`
+  picks the full shape or the blurred one, which carries no identifying fact at all. Spotlight is a
+  `dating.spotlight_minutes` window (queued, never overlapping) in which `rankCandidates` scores
+  `(1 + score) × dating.spotlight_multiplier`; both keys ship unset and refuse. Discover is one stored set per
+  Discover day (`discoverDayOf`, `discover.refresh_time` in `locale.default_timezone`), drawn from the feed's
+  pool by `discover.compatibility_weights` and cut to `discover.recommended_count`; the `dating-discover` job
+  only warms it. Liked You and Discover sit behind the `liked_you` and `discover` flags, seeded off.
 - **Suggest a Date → Date Event:** `POST /events/drafts { type: 'date', matchId }` seeds both participants; **Share Date** reads the confirmed event to populate a shareable, updatable link with an expiring token.
 
 ## 11. Search and Indexing
@@ -397,6 +425,15 @@ trigger event → template lookup → audience resolution → preference & suppr
 - **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`.
 - **Mobile billing:** subscriptions and consumables purchased in-app use store SKUs mapped in `plans.store_products`; receipts validated server-side; entitlements updated on webhook.
 - **Ledger:** every money movement is a `transactions` row; wallet/coins use append-only `coin_ledger` with balance snapshots.
+  - **As built for consumables (P68, ADR-076).** The wallet is `wallet_lots` + the `wallet_balances` snapshot + the
+    append-only `wallet_ledger`, one per-account advisory lock over all three, `walletViolations` the invariant.
+    A weekly `dating.superswipe|spotlight|note` cell becomes a **grant lot** of its limit expiring at the matrix's
+    `resetsAt`, opened at the first wallet touch of the period — `QuotaService` never counts the three keys.
+    Every touch settles expiry first (the `wallet-sweep` job is bookkeeping); spends take the soonest expiry;
+    `WALLET.spend` asks `can()` and refuses at flag/geo/mode/role, while a plan/quota denial only means no grant.
+    Packs are `consumable_skus` with country-else-global prices (both ship empty); a Stripe purchase records a
+    pending `consumable` transaction before the PaymentIntent and is credited once on `payment_intent.succeeded`.
+    Coins stay `coin_ledger`'s, P102.
 - **Ad auction:** `rank = bid × quality × relevance` computed at query time from cached campaign state; invalid-click filtering by device/IP heuristics; pacing via Redis budgets.
 
 ## 14. API Design
@@ -644,3 +681,10 @@ Slack, `ticket` to Slack only.
 | `match.first_move_rules` | `{ rules: [] }` (either party may move first) | Who must write first, by gender/orientation keys, evaluated both ways; an unlisted gender falls through to "either" — P67, ADR-075 (PRD §12 q381) |
 | `match.expiring_notice_hours` | — (no default; no notice until set) | Hours before the deadline the "expiring match" notice is sent, per person — P67 (PRD §12 q383) |
 | `dating.mode_off_effects.pauseMatchTimers` / `.chatsWritable` | true / false | Date Mode off pauses running windows; a paused match refuses sends unless writable — enacted by P67 (ADR-018, PRD §12 q21, q385) |
+| `dating.spotlight_minutes` | — (no default; Spotlights refused until set) | One Spotlight window, in minutes; region-scoped — P68, ADR-076 (PRD §12 q390) |
+| `dating.spotlight_multiplier` | — (no default; Spotlights refused until set) | A live Spotlight scores `(1 + score) × multiplier`; region-scoped — P68 (q390) |
+| `discover.compatibility_weights` | every term 0 (a seeded daily draw) | The six ranking terms for Discover's Recommended set — P68, ADR-076 (q391) |
+| `discover.refresh_cron` | `5 * * * *` | When the Discover warm-up draws today's sets for recent users (UTC); never the correctness path — P68 |
+| `discover.precompute_lookback_days` | 7 | Warm the set for people who opened Discover within this many days — P68 |
+| `wallet.expiry_sweep_cron` | `20 * * * *` | When the wallet sweep writes `expire` rows for wallets nobody touched (UTC) — P68, ADR-076 |
+| `wallet.expiry_sweep_batch_size` | 500 | Wallets one sweep settles before re-enqueuing — P68 |

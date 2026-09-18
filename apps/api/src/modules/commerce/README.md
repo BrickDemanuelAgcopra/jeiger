@@ -1,6 +1,6 @@
 # `commerce` module
 
-**PRD areas:** `PAY-1` (web), `PLAN-3` · **Implemented by:** P26 · TASK-026 · **Source of truth:** PDD §4, §13
+**PRD areas:** `PAY-1` (web), `PLAN-3`, `PAY-2` · **Implemented by:** P26 · TASK-026, P68 · TASK-068 (the wallet) · **Source of truth:** PDD §4, §13 · ADR-033, ADR-076
 
 Stripe, billing profiles and saved methods, the subscription lifecycle, Stripe Connect Express, the
 ledger, refunds, and the Super Admin finance console.
@@ -12,19 +12,20 @@ PDD §4 files six things here. Two are built:
 | Built (P26)                            | Not yet                                                          |
 | -------------------------------------- | ---------------------------------------------------------------- |
 | Stripe web billing (`PAY-1`)           | App-store billing (`PAY-1` mobile) — **P78**                     |
-| The subscription lifecycle (`PLAN-3`)  | The consumables wallet (`PAY-2`) — **P68**                       |
+| The subscription lifecycle (`PLAN-3`)  | Coins (`RPS-8`) — **P102**                                       |
 | The ledger, refunds, disputes, payouts | Gifts (`HOME-5`) — **P76**                                       |
 | Connect Express onboarding             | Settlements and the RPS-loser charge (`CS-8`, `PAY-3`) — **P77** |
 
 The **fee engine** is not here: `MON-1`'s `fee_schedule` is `modules/monetization`, because eight
 modules read it and none of them should have to import this one.
 
-## Two exports, and both are ports
+## Three exports, and all are ports
 
 | Export           | Asked by                                                                          | Answers                                                                   |
 | ---------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `LEDGER`         | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
 | `STRIPE_GATEWAY` | mobile billing (P78) for receipts, settlements (P77) for transfers                | talk to Stripe through a narrow port                                      |
+| `WALLET`         | dating (P68) for SuperSwipes, Spotlights and Notes                                | spend a consumable credit before the caller's write, release it after     |
 
 No store is exported and no service is. A module that wants to charge somebody records a ledger row
 and calls the gateway; a module that wants to change a subscription does it over HTTP, because that
@@ -76,7 +77,23 @@ refunds/         a new row, never an edit
 webhooks/        the claim, the dispatcher and five handlers
 invoices/        Stripe's PDF, archived into the private bucket
 finance/         MON-5's read models, /admin/finance
+wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/append-only ledger store,
+                 the SKU catalogue and regional prices (/admin/consumables), the Stripe pack purchase
+                 (/me/wallet/purchases) credited on payment_intent.succeeded, the hourly wallet-sweep
 ```
+
+## The wallet (P68, ADR-076)
+
+- **One counter.** A weekly `dating.superswipe|spotlight|note` cell becomes a grant lot of its limit, expiring at
+  the matrix's `resetsAt`, at the first wallet touch of the period; `QuotaService` never counts those keys.
+- **Lots + snapshot + append-only ledger** under one per-account advisory lock; `walletViolations`
+  (`@jeiger/contracts`) is the invariant, run over the rows by the integration suite. The ledger trigger refuses
+  DELETE, TRUNCATE and every UPDATE but detaching `user_id`; erasure detaches lots and ledger, deletes the snapshot.
+- **Every touch settles expiry first**; spends take the soonest expiry; a refusal after a settlement is raised
+  outside the transaction. `wallet-sweep` (`wallet.expiry_sweep_cron`) is bookkeeping. The snapshot moves by
+  UPDATE then INSERT — an `INSERT … ON CONFLICT` has its CHECK evaluated on the proposed row.
+- **The catalogue ships empty.** A purchase records a pending `consumable` transaction before the PaymentIntent
+  and is credited once on `payment_intent.succeeded` (`wallet_lots.transaction_id` unique).
 
 ## Boundary rules (CLAUDE.md, Backend)
 

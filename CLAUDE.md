@@ -620,6 +620,23 @@ NULL`), never an unconditional UPDATE.
   (P58 again). A migration that touches **another module's table** (template copy) is **its own file**
   beside the table's, so a module-only integration suite applies the table alone. A **timer another module
   pauses** (`user.mode_changed`) resumes by exactly the pause and **only when both parties are back**.
+- **A credit two sources grant, one counter, and a gate a pack must pass (`modules/commerce/wallet`,
+  `modules/dating/consumables`, TASK-068).** When a plan **grants an allowance of something a person can also
+  buy**, both land in **one counter** — the wallet: the `quota` cell's weekly answer becomes an **expiring grant
+  lot** at the first touch of the period (`walletGrantKey` unique), spent before a pack, and `QuotaService`
+  never counts the key (a second counter is a second reset semantics). A route spending such a credit carries
+  **no `@Requires()`** (which would refuse a Free buyer at `plan`) and is waived **`wallet`**: `WALLET.spend`
+  asks `can()` itself, refusing at flag/geo/mode/role and treating plan/quota as "no grant". Keep **lots, a
+  snapshot and an append-only ledger** under one per-account advisory lock and state the invariant as a pure
+  function (`walletViolations`) run over the real rows; **settle expiry lazily on every touch** so the sweep is
+  bookkeeping. Two PostgreSQL facts bit: `INSERT … ON CONFLICT DO UPDATE` **checks the CHECKs on the row it
+  proposes**, so a debit upsert on `balance >= 0` always fails — update then insert under the lock; and a
+  refusal after a settlement is raised outside the transaction (P58). A purchase is **recorded pending before
+  the provider**, credited on the webhook **once** (unique on the transaction), and a webhook that beats the
+  checkout claims the row by metadata the server set. A premium **view** of people is **a different response
+  shape, not a blur** — the blurred shape carries no identifying fact and `.strict()` refuses one. A **boost
+  multiplies `(1 + score)`** so it lifts a pool that scores zero. A **daily set** is stored per day keyed by a
+  pure `dayOf(local, refreshTime)`, drawn by the first read; the job only warms it.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

@@ -4,7 +4,7 @@
 **Source of truth:** PDD §4, §10 · ADR-073 · ADR-074
 
 Swipe feed (**here**, P66), candidate ranking (**here**, P65), matching rules (P67), Liked You, Notes,
-SuperSwipe, Spotlight, Discover (P68), Snooze and Incognito (P71).
+SuperSwipe, Spotlight, Discover (**here**, P68), Snooze and Incognito (P71).
 
 ## What P65 built
 
@@ -55,6 +55,26 @@ matches/dating-match-jobs.module.ts   the worker (api-worker alone); an unknown 
 matches/me-dating-matches.controller.ts   GET /me/dating/matches, GET /:id, POST /:id/extend (dating.extend), /rematch (dating.rematch), /unmatch (waived universal)
 swipes/admin-dating.controller.ts   + GET /admin/dating/match-rules (permission.dating.read): explained, not edited
 ```
+
+## What P68 built
+
+```
+consumables/dating-consumables.store.ts   dating_like_signals, dating_spotlights, dating_discover_sets; Liked You's population query
+consumables/signal.service.ts            SuperSwipe and Note: the like's checks → the Note's length and review → WALLET.spend → like + signal under both locks → log, dating.swiped {signal}, the notice
+consumables/note-review.registry.ts      P71's Review Before You Send hook: none registered allows, strictest wins, a throw blocks
+consumables/liked-you.service.ts         full vs blurred by can('dating.liked_you.full'); the blurred shape carries no identifying fact
+consumables/spotlight.service.ts         a queued window per credit; refused 503 before spending while its two keys are unset
+consumables/discover.service.ts          one stored set per Discover day, drawn by CandidateEngine.recommend
+consumables/dating-discover-jobs.module.ts   the dating-discover warm-up (api-worker alone)
+consumables/me-dating-consumables.controller.ts   /me/dating/{superswipes,notes,spotlight,liked-you,discover}
+swipes/admin-dating.controller.ts        + GET /admin/dating/consumable-rules (permission.dating.read): explained, not edited
+```
+
+- **What a SuperSwipe or a Note is**: the pair's like plus a signal row (`signalDecision`), spending a `WALLET`
+  credit and no daily like; `dating.swiped` is published with `action: 'like'` and the `signal` beside it.
+- **Who sees whom in Liked You** is `LikedYouService`; the shape is the server's decision.
+- **Who is boosted** is `dating_spotlights`, read by `CandidateEngine` into `rankCandidates`' `spotlight` fact.
+- **What Discover shows** is the stored set for the day `discoverDayOf` names.
 
 ## The rules, in one place each
 
