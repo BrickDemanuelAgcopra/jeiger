@@ -33,6 +33,7 @@
  */
 
 import { z } from 'zod';
+import { CatalogLocaleSchema } from './content-catalogs.js';
 import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 
 /*
@@ -147,13 +148,115 @@ export type ConversationParticipantRole = z.infer<typeof ConversationParticipant
  * be a message so it appears in order, and must not be attributable to a person
  * who did not type it.
  *
- * `gif` and `voice` are `SOC-2` (P71) and are deliberately absent: a kind
- * catalogued before its handling exists is a message a client renders as an
- * empty bubble.
+ * P71 · `SOC-2` adds the four chat extras. Each carries a `payload` (below)
+ * whose `type` is the kind, so a client renders a bubble from the payload and
+ * never from a URL or a label it built itself:
+ *
+ * - `gif` — a GIF the **server** resolved by the provider's id; the client
+ *   names an id and never a URL (`messaging.gif_provider`).
+ * - `voice` — a voice note: one `audio` media item on this conversation,
+ *   transcoded to AAC by `api-worker` before anyone can play it.
+ * - `question` — the Question Game: a catalogue question (`question_game`,
+ *   frozen into the payload in the sender's locale) or the sender's own.
+ * - `verification_request` — P70's "ask match to verify", written into the
+ *   match chat by the dating module on the asker's behalf. Never sendable
+ *   over the message route: the rule (once per match and asker, the target
+ *   unverified) is the dating module's.
  */
-export const MESSAGE_KINDS = ['text', 'media', 'system'] as const;
+export const MESSAGE_KINDS = [
+  'text',
+  'media',
+  'system',
+  'gif',
+  'voice',
+  'question',
+  'verification_request',
+] as const;
 export const MessageKindSchema = z.enum(MESSAGE_KINDS);
 export type MessageKind = z.infer<typeof MessageKindSchema>;
+
+/**
+ * The kinds a person's message makes a *move* with (P71 · `DATE-4`): every
+ * kind a sender typed or chose. `system` belongs to nobody and a
+ * `verification_request` is written by the platform on the asker's behalf,
+ * so neither ends a match's first-move timer.
+ */
+export const FIRST_MOVE_MESSAGE_KINDS = [
+  'text',
+  'media',
+  'gif',
+  'voice',
+  'question',
+] as const satisfies readonly MessageKind[];
+
+export function isFirstMoveKind(kind: string): boolean {
+  return (FIRST_MOVE_MESSAGE_KINDS as readonly string[]).includes(kind);
+}
+
+/** The GIF providers an adapter exists for; `none` answers unavailable. */
+export const GIF_PROVIDERS = ['none', 'giphy'] as const;
+export const GifProviderSchema = z.enum(GIF_PROVIDERS);
+export type GifProvider = z.infer<typeof GifProviderSchema>;
+
+/** GIPHY's four MPAA-style ratings (developers.giphy.com, Search endpoint). */
+export const GIF_RATINGS = ['g', 'pg', 'pg-13', 'r'] as const;
+export const GifRatingSchema = z.enum(GIF_RATINGS);
+export type GifRating = z.infer<typeof GifRatingSchema>;
+
+/** A provider's GIF id: what a client sends, never a URL. */
+export const GifIdSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/u, 'Expected a provider GIF id');
+
+/** One GIF as JEIGER serves it — resolved by the server, https only. */
+export const GifSchema = z
+  .object({
+    provider: GifProviderSchema.exclude(['none']),
+    id: GifIdSchema,
+    title: z.string().max(300),
+    /** The animated image, for `<img>`. */
+    url: z.url({ protocol: /^https$/u }),
+    /** The same clip as MP4, lighter to play where a client can. */
+    mp4Url: z.url({ protocol: /^https$/u }).nullable(),
+    /** A still frame for a reduced-motion reader. */
+    stillUrl: z.url({ protocol: /^https$/u }).nullable(),
+    width: z.int().positive(),
+    height: z.int().positive(),
+  })
+  .strict();
+export type Gif = z.infer<typeof GifSchema>;
+
+export const GifSearchResultSchema = z
+  .object({ items: z.array(GifSchema), provider: GifProviderSchema })
+  .strict();
+export type GifSearchResult = z.infer<typeof GifSearchResultSchema>;
+
+/** Where a Question Game question came from. */
+export const QUESTION_SOURCES = ['catalog', 'custom'] as const;
+export const QuestionSourceSchema = z.enum(QUESTION_SOURCES);
+
+/**
+ * A message's structured half (P71 · `SOC-2`), keyed by the message kind.
+ * `text`, `media` and `system` carry none (`null`).
+ */
+export const MessagePayloadSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('gif'), gif: GifSchema }).strict(),
+  z.object({ type: z.literal('voice'), mediaId: IdSchema }).strict(),
+  z
+    .object({
+      type: z.literal('question'),
+      source: QuestionSourceSchema,
+      /** The catalogue key; `null` for the sender's own question. */
+      key: z.string().max(80).nullable(),
+      /** Frozen at send time, in the sender's locale for a catalogue question. */
+      text: z.string().min(1).max(2_000),
+    })
+    .strict(),
+  z.object({ type: z.literal('verification_request') }).strict(),
+]);
+export type MessagePayload = z.infer<typeof MessagePayloadSchema>;
 
 /**
  * One message, as the API returns it.
@@ -175,6 +278,8 @@ export const MessageSchema = z
     sentAt: IsoDateTimeSchema,
     editedAt: IsoDateTimeSchema.nullable(),
     deletedAt: IsoDateTimeSchema.nullable(),
+    /** P71: the extra's structured half, or `null` for `text`, `media`, `system`. */
+    payload: MessagePayloadSchema.nullable(),
   })
   .strict();
 export type Message = z.infer<typeof MessageSchema>;
@@ -242,6 +347,35 @@ export const CreateConversationInputSchema = z
 export type CreateConversationInput = z.infer<typeof CreateConversationInputSchema>;
 
 /**
+ * What a client names when it sends a chat extra (P71 · `SOC-2`). Ids and
+ * keys only: the GIF's URLs, the catalogue question's wording and the voice
+ * note's media are all resolved by the server.
+ *
+ * A custom question's wording is bounded here by the schema ceiling; the
+ * product rule is `messaging.question_max_length`, checked in the service.
+ */
+export const SendMessageExtraSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('gif'), gifId: GifIdSchema }).strict(),
+  z.object({ type: z.literal('voice'), mediaId: IdSchema }).strict(),
+  z
+    .object({
+      type: z.literal('question'),
+      /** A `question_game` catalogue key … */
+      key: z.string().min(1).max(80).optional(),
+      /** … or the sender's own question. Exactly one of the two. */
+      text: z.string().trim().min(1).max(2_000).optional(),
+      /** The language a catalogue question is frozen in; the platform default when absent. */
+      locale: CatalogLocaleSchema.optional(),
+    })
+    .strict()
+    .refine(
+      (input) => (input.key === undefined) !== (input.text === undefined),
+      'A question is a catalogue key or your own text — exactly one.',
+    ),
+]);
+export type SendMessageExtra = z.infer<typeof SendMessageExtraSchema>;
+
+/**
  * Sending a message.
  *
  * The length ceiling is `messaging.max_message_length`, enforced in the
@@ -260,11 +394,25 @@ export const SendMessageInputSchema = z
      * token — optional, and scoped to the conversation.
      */
     clientToken: z.string().trim().min(8).max(64).optional(),
+    /** P71 · `SOC-2`: a GIF, a voice note or a Question Game question. */
+    extra: SendMessageExtraSchema.optional(),
+    /**
+     * P71 · Review Before You Send: the sender saw the `review_warn` prompt and
+     * sends anyway. It answers a warning only — never `require_edit` or `block`.
+     */
+    reviewAcknowledged: z.boolean().optional(),
   })
   .strict()
   .refine(
-    (input) => (input.body?.length ?? 0) > 0 || (input.attachmentIds?.length ?? 0) > 0,
-    'A message needs a body or at least one attachment.',
+    (input) =>
+      (input.body?.length ?? 0) > 0 ||
+      (input.attachmentIds?.length ?? 0) > 0 ||
+      input.extra !== undefined,
+    'A message needs a body, an attachment or an extra.',
+  )
+  .refine(
+    (input) => input.extra === undefined || (input.attachmentIds?.length ?? 0) === 0,
+    'An extra carries its own content; send attachments in a message of their own.',
   );
 export type SendMessageInput = z.infer<typeof SendMessageInputSchema>;
 

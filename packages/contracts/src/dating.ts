@@ -1125,6 +1125,19 @@ export const DatingMatchSchema = z
         lock: MatchChatLockReasonSchema.nullable(),
       })
       .strict(),
+    /**
+     * P71 · `DATE-7`: the other person is snoozed — feature map §15's "Away
+     * status". `statusKey` is a `snooze_statuses` catalogue key (the client
+     * renders its label) or `null`; `until` is `null` for an indefinite
+     * snooze. Their Incognito is never shown: that would disclose it.
+     */
+    counterpartAway: z
+      .object({
+        statusKey: z.string().max(80).nullable(),
+        until: IsoDateTimeSchema.nullable(),
+      })
+      .strict()
+      .nullable(),
     createdAt: IsoDateTimeSchema,
   })
   .strict();

@@ -350,6 +350,14 @@ export const verificationEnv = {
 } as const;
 
 /**
+ * Chat extras (`SOC-2`, P71). The GIF provider's key; `messaging.gif_provider`
+ * chooses the provider and an absent key resolves it unavailable, not broken.
+ */
+export const chatExtrasEnv = {
+  GIPHY_API_KEY: secret().optional(),
+} as const;
+
+/**
  * Online and hybrid events (`EVT-8`, P49).
  *
  * TASK-002 reserved a Server-to-Server trio (account id, client id, secret) that
@@ -471,6 +479,7 @@ export const apiEnvSchema = z.object({
   ...aiEnv,
   ...mapsEnv,
   ...verificationEnv,
+  ...chatExtrasEnv,
   ...conferencingEnv,
   ...gameClientEnv,
 });

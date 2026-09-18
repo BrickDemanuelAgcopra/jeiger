@@ -43,6 +43,14 @@ const P68_FLAG_KEYS = ['liked_you', 'discover'];
 const P69_FLAG_KEYS = ['share_date'];
 /** P70: feature map §30's selfie and ID rows, and PRD §12.1 #5's per-region mandatory rule. */
 const P70_FLAG_KEYS = ['photo_verification', 'id_verification', 'photo_verification_required'];
+/** P71: feature map §19's chat extras and Review Before You Send, and §15's Snooze Mode. */
+const P71_FLAG_KEYS = [
+  'chat_gifs',
+  'voice_notes',
+  'question_game',
+  'review_before_send',
+  'snooze_mode',
+];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -50,7 +58,7 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one and P70’s three, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three and P71’s five, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -60,6 +68,7 @@ describe('FLAG_KEYS', () => {
         ...P68_FLAG_KEYS,
         ...P69_FLAG_KEYS,
         ...P70_FLAG_KEYS,
+        ...P71_FLAG_KEYS,
       ].toSorted(),
     );
   });

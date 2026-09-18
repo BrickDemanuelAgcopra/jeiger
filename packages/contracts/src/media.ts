@@ -76,13 +76,19 @@ export function isMediaOwnerType(value: string): value is MediaOwnerType {
 }
 
 /**
- * Image or video, and nothing else.
+ * Image, video or audio, and nothing else.
  *
  * Decided from the uploaded file's **magic bytes**, never from its extension or
  * its declared `Content-Type` (CLAUDE.md, Media & upload safety), so this is a
  * conclusion the server reached rather than a field a client sets.
+ *
+ * `audio` is P71's voice note (`SOC-2`). It is only ever produced by an upload
+ * whose `purpose` is `voice`: recorders emit audio in containers that sniff as
+ * video (`video/webm`, `video/mp4`), so the *purpose* chooses which allow-list
+ * the bytes are checked against, and the transcode keeps the audio stream
+ * alone (`-vn`) — nothing uploaded is ever served, here as everywhere.
  */
-export const MEDIA_KINDS = ['image', 'video'] as const;
+export const MEDIA_KINDS = ['image', 'video', 'audio'] as const;
 export const MediaKindSchema = z.enum(MEDIA_KINDS);
 export type MediaKind = z.infer<typeof MediaKindSchema>;
 
@@ -151,6 +157,24 @@ export const MediaVariantSchema = z
 export type MediaVariant = z.infer<typeof MediaVariantSchema>;
 
 /**
+ * The one variant a voice note gets (P71 · `SOC-2`): AAC in an MP4 container
+ * (`audio/mp4`), which every browser and phone JEIGER targets plays. Its own
+ * shape rather than an optional width on `MediaVariantSchema`, so an image's
+ * dimensions stay required everywhere they are read.
+ */
+export const AUDIO_VARIANT_NAME = 'audio' as const;
+export const AudioVariantSchema = z
+  .object({
+    name: z.literal(AUDIO_VARIANT_NAME),
+    key: z.string().min(1),
+    contentType: z.string().min(1),
+    bytes: z.int().nonnegative(),
+    durationSeconds: z.number().positive(),
+  })
+  .strict();
+export type AudioVariant = z.infer<typeof AudioVariantSchema>;
+
+/**
  * `variants_json` — the produced files, keyed by variant name.
  *
  * `partialRecord`, not `record`: the set is *never* complete. An image has no
@@ -159,8 +183,24 @@ export type MediaVariant = z.infer<typeof MediaVariantSchema>;
  * one, because the ladder clamps rather than upscales. A total record would
  * make every one of those a type error at the only place that builds it.
  */
-export const MediaVariantsSchema = z.partialRecord(MediaVariantNameSchema, MediaVariantSchema);
+export const MediaVariantsSchema = z
+  .object({
+    thumb: MediaVariantSchema.optional(),
+    small: MediaVariantSchema.optional(),
+    medium: MediaVariantSchema.optional(),
+    large: MediaVariantSchema.optional(),
+    poster: MediaVariantSchema.optional(),
+    mp4: MediaVariantSchema.optional(),
+    /** P71: a voice note's one file. Audio has no dimensions, so it is its own shape. */
+    audio: AudioVariantSchema.optional(),
+  })
+  .strict();
 export type MediaVariants = z.infer<typeof MediaVariantsSchema>;
+
+/** The upload purposes a client may name. `voice` selects the audio allow-list. */
+export const MEDIA_UPLOAD_PURPOSES = ['voice'] as const;
+export const MediaUploadPurposeSchema = z.enum(MEDIA_UPLOAD_PURPOSES);
+export type MediaUploadPurpose = z.infer<typeof MediaUploadPurposeSchema>;
 
 /**
  * One thing the moderation pipeline noticed.
@@ -256,9 +296,27 @@ export const MediaVariantLinkSchema = MediaVariantSchema.extend({
 }).strict();
 export type MediaVariantLink = z.infer<typeof MediaVariantLinkSchema>;
 
+/** The audio variant with somewhere to fetch it from — the same exactly-one rule. */
+export const AudioVariantLinkSchema = AudioVariantSchema.extend({
+  url: z.url().optional(),
+  signedUrl: z.url().optional(),
+  expiresAt: IsoDateTimeSchema.optional(),
+}).strict();
+export type AudioVariantLink = z.infer<typeof AudioVariantLinkSchema>;
+
 /** What `GET /media/:id` and every gallery route return. */
 export const MediaViewSchema = MediaSchema.extend({
-  variants: z.partialRecord(MediaVariantNameSchema, MediaVariantLinkSchema),
+  variants: z
+    .object({
+      thumb: MediaVariantLinkSchema.optional(),
+      small: MediaVariantLinkSchema.optional(),
+      medium: MediaVariantLinkSchema.optional(),
+      large: MediaVariantLinkSchema.optional(),
+      poster: MediaVariantLinkSchema.optional(),
+      mp4: MediaVariantLinkSchema.optional(),
+      audio: AudioVariantLinkSchema.optional(),
+    })
+    .strict(),
 }).strict();
 export type MediaView = z.infer<typeof MediaViewSchema>;
 
@@ -276,6 +334,8 @@ export const MediaUploadSchema = z
     caption: z.string().max(MEDIA_CAPTION_MAX_LENGTH).optional(),
     label: MediaLabelSchema.optional(),
     beforeAfter: BeforeAfterRoleSchema.optional(),
+    /** P71: `voice` checks the bytes against the audio allow-list instead. */
+    purpose: MediaUploadPurposeSchema.optional(),
   })
   .strict();
 export type MediaUpload = z.infer<typeof MediaUploadSchema>;

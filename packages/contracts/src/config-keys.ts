@@ -49,6 +49,8 @@ import { TwoFactorPolicySchema } from './mfa.js';
 import { DatingModeOffEffectsSchema } from './profile.js';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES } from './media.js';
+import { MessageReviewRulesSchema } from './chat-safety.js';
+import { GifProviderSchema, GifRatingSchema } from './messaging.js';
 import { CountryCodeSchema, CurrencyCodeSchema } from './primitives.js';
 import { RECURRENCE_COUNT_CEILING } from './event-recurrence.js';
 import {
@@ -92,7 +94,12 @@ import {
   VerificationRetryRulesSchema,
 } from './verification.js';
 import { DEFAULT_LOCATION_SPOOF_RULES, LocationSpoofRulesSchema } from './location-spoof.js';
-import { AiCapabilitySchema, AiModelPricingSchema, AiProviderNameSchema } from './ai.js';
+import {
+  AiCapabilitySchema,
+  AiModelPricingSchema,
+  AiPromptKeySchema,
+  AiProviderNameSchema,
+} from './ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
@@ -4909,6 +4916,138 @@ const verificationKeys = [
   }),
 ] as const;
 
+/*
+ * P71 · `SOC-2` — chat extras and Review Before You Send (feature map §19:
+ * "GIF provider, voice config, Question CMS, media rules"; "Safety model,
+ * thresholds, language models"; ADR-079). Every harm threshold ships `null`:
+ * each is a false-positive rate no document chooses (PRD §12 q420), and with
+ * none set the model is never asked.
+ */
+const chatExtrasKeys = [
+  define({
+    key: 'messaging.review_rules',
+    schema: MessageReviewRulesSchema,
+    default: {
+      warnAt: null,
+      requireEditAt: null,
+      blockAt: null,
+      timeoutMs: 2_000,
+      onUnavailable: 'allow',
+    },
+    scope: 'region',
+    source:
+      'Feature map §19 (Review Before You Send: "warn / require edit / block", "thresholds, language models"); PRD SOC-2 — thresholds null, timeout and fail direction ADR-079 working values (q420)',
+    description:
+      'Harm-score thresholds for warn, require-edit and block (null: never), how long a send waits for the model, and what happens when it cannot answer.',
+  }),
+  define({
+    key: 'messaging.review_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'safety.message_review',
+    scope: 'global',
+    source: 'Feature map §19 ("Safety model"), §33 (prompt registry); ADR-079',
+    description:
+      'The ai_prompts key Review Before You Send runs. The prompt must answer JSON {"score": 0..1}; it ships unregistered.',
+  }),
+  define({
+    key: 'messaging.gif_provider',
+    schema: GifProviderSchema,
+    /*
+     * `none` ships — the option that needs no credential, the
+     * `verification.id_provider` posture. `giphy` resolves unavailable until
+     * `GIPHY_API_KEY` is deployed.
+     */
+    default: 'none',
+    scope: 'global',
+    source: 'Feature map §19 ("GIF provider"), §39 (integrations: "GIF provider"); PRD SOC-2',
+    description: 'Which provider GIF search and GIF messages use. none: GIFs are unavailable.',
+  }),
+  define({
+    key: 'messaging.gif_rating',
+    schema: GifRatingSchema,
+    default: 'pg-13',
+    scope: 'region',
+    source:
+      'Feature map §19 ("GIF provider"); GIPHY rating vocabulary — ADR-079 working default (q422)',
+    description: 'The highest content rating a GIF search or a GIF message may carry.',
+  }),
+  define({
+    key: 'messaging.gif_search_limit',
+    schema: z.int().min(1).max(50),
+    default: 24,
+    scope: 'global',
+    source: 'Feature map §19 ("GIF provider") — ADR-079 working default',
+    description: 'GIFs one search returns.',
+  }),
+  define({
+    key: 'messaging.question_max_length',
+    schema: z.int().positive().max(2_000),
+    default: 300,
+    scope: 'global',
+    source: 'Feature map §19 ("Question Game (catalog + custom)") — ADR-079 working default',
+    description: 'Longest custom Question Game question, in characters.',
+  }),
+  define({
+    key: 'upload.allowed_audio_mime_types',
+    schema: z.array(z.string().min(1)).min(1),
+    /*
+     * What `file-type` reports for the formats phone and browser recorders
+     * write: iOS (`audio/x-m4a`, `audio/mp4`), Android (`audio/aac`,
+     * `audio/ogg`), Chrome's MediaRecorder (WebM, which sniffs `video/webm`)
+     * and Safari's (MP4, often `video/mp4`). A container that sniffs as video
+     * is accepted **only** on a `voice` upload, whose transcode keeps the
+     * audio stream alone.
+     */
+    default: [
+      'audio/mp4',
+      'audio/x-m4a',
+      'audio/aac',
+      'audio/mpeg',
+      'audio/ogg',
+      'audio/ogg; codecs=opus',
+      'audio/wav',
+      'video/webm',
+      'video/mp4',
+    ],
+    scope: 'global',
+    source: 'Feature map §19 ("voice notes", "voice config", "media rules"), §38 ("file uploads")',
+    description: 'Types a voice-note upload accepts, identified from the file’s bytes.',
+  }),
+  define({
+    key: 'upload.max_audio_bytes',
+    schema: z.int().positive(),
+    default: 10 * 1024 * 1024,
+    scope: 'global',
+    source: 'Feature map §19 ("voice config"), §38 ("file uploads") — ADR-079 working default',
+    description: 'Largest voice-note upload, in bytes.',
+  }),
+  define({
+    key: 'media.max_voice_note_seconds',
+    schema: z.int().positive().max(3_600),
+    default: 120,
+    scope: 'global',
+    source: 'Feature map §19 ("voice config") — ADR-079 working default (q423)',
+    description: 'Longest voice note the transcode worker accepts; a longer one is rejected.',
+  }),
+  define({
+    key: 'media.max_audio_per_entity',
+    schema: z.int().positive(),
+    default: 5_000,
+    scope: 'global',
+    source: 'Feature map §19 ("media rules"), §38 ("media limits") — ADR-079 working default',
+    description:
+      'Voice notes one conversation may hold. A chat accumulates them, so the bound is a runaway guard, not a gallery size.',
+  }),
+  define({
+    key: 'media.audio_bitrate_kbps',
+    schema: z.int().min(16).max(320),
+    default: 64,
+    scope: 'global',
+    source: 'Feature map §19 ("voice config") — ADR-079 working default (speech at 64 kbps AAC)',
+    description: 'AAC bitrate a voice note is transcoded to.',
+  }),
+] as const;
+
 export const CONFIG_KEYS = [
   ...verificationKeys,
   ...rpsKeys,
@@ -4930,6 +5069,7 @@ export const CONFIG_KEYS = [
   ...taxonomyKeys,
   ...commerceOperationsKeys,
   ...messagingKeys,
+  ...chatExtrasKeys,
   ...socialKeys,
   ...throttleKeys,
   ...aiKeys,

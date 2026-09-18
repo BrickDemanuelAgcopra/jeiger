@@ -383,9 +383,13 @@ describe('wire shapes', () => {
       extend: { count: 0, limit: null, hours: 72, allowed: false, reason: 'unconfigured' },
       rematch: { count: 0, allowed: false, reason: 'not_expired' },
       chat: { writable: true, lock: null },
+      counterpartAway: null,
       createdAt: NOW.toISOString(),
     };
     expect(DatingMatchSchema.parse(view)).toEqual(view);
+    // P71: the other person's Away status, a catalogue key and an end (or none).
+    const away = { ...view, counterpartAway: { statusKey: 'travelling', until: null } };
+    expect(DatingMatchSchema.parse(away)).toEqual(away);
     expect(DatingMatchSchema.safeParse({ ...view, otherName: 'x' }).success).toBe(false);
   });
 

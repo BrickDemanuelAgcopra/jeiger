@@ -27,6 +27,7 @@
  * | `match.created`                | PDD §10         |
  * | `match.updated`                | PDD §10, §14; `docs/IMPLEMENTATION_PLAN.md` P67 |
  * | `dating.swiped`                | PDD §10, §14; `docs/IMPLEMENTATION_PLAN.md` P66 |
+ * | `dating.visibility_changed`   | PRD DATE-7; feature map §15 (Snooze, Incognito); P71 |
  * | `gift.redeemed`                | PDD §12         |
  * | `subscription.changed`         | PDD §6 (cache invalidation) |
  * | `flag.updated`                 | PRD `FLAG-1`    |
@@ -301,6 +302,15 @@ export const DOMAIN_EVENT_NAMES = [
    * arrive late). Ids and the action only — never the quota, never a reason.
    */
   'dating.swiped',
+
+  /*
+   * P71 · `DATE-7`. A dater snoozed, woke, or turned Incognito on or off.
+   * The search CDC consumer reindexes them (a snoozed document is not
+   * searchable). Subject `user`; payload `{ userId, change }` with `change`
+   * one of `snoozed | unsnoozed | incognito_on | incognito_off` — never the
+   * status or the duration, which are the dater's own business.
+   */
+  'dating.visibility_changed',
 
   // Commerce, entitlement and flags
   'gift.redeemed',

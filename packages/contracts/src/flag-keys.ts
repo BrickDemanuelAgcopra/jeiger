@@ -275,6 +275,54 @@ const sectionGatedKeys = [
     source: 'Feature map §30 ("mandatory by region"); PRD VER-1, §12.1 #5',
     gates: [],
   }),
+  /*
+   * P71 · `SOC-2`, `DATE-7`. None of these has a feature key — §29 sells no
+   * tier of a chat extra, of a safety review or of Snooze (Incognito is the
+   * `dating.incognito` grant, gated by `can()`) — so, like `share_date`, they
+   * gate nothing in the pipeline and each route or send path asks `isOn()`.
+   * All five are seeded off (CLAUDE.md: new capabilities ship behind flags
+   * defaulting off).
+   */
+  define({
+    key: 'chat_gifs',
+    description:
+      'GIFs in chat: provider search and GIF messages. Feature map §19 lists a GIF provider as ' +
+      'the administrator control; the provider is `messaging.gif_provider`.',
+    source: 'Feature map §19 (Chat extras row); PRD SOC-2',
+    gates: [],
+  }),
+  define({
+    key: 'voice_notes',
+    description:
+      'Voice notes in chat: an audio upload through the media pipeline, sent as a voice message.',
+    source: 'Feature map §19 (Chat extras row: "voice notes", "voice config"); PRD SOC-2',
+    gates: [],
+  }),
+  define({
+    key: 'question_game',
+    description:
+      'The Question Game in chat: a question from the `question_game` catalogue or the sender’s own.',
+    source:
+      'Feature map §19 (Chat extras row: "Question Game (catalog + custom)", "Question CMS"); PRD SOC-2',
+    gates: [],
+  }),
+  define({
+    key: 'review_before_send',
+    description:
+      'Review Before You Send: a harm score from the safety model decides warn, require edit or ' +
+      'block before a chat message or a Note is written. Thresholds are `messaging.review_rules`.',
+    source:
+      'Feature map §19 (Review Before You Send row), §15 (Notes: "Review-Before-Send"); PRD SOC-2',
+    gates: [],
+  }),
+  define({
+    key: 'snooze_mode',
+    description:
+      'Snooze Mode: hide from candidates, pause match timers, keep chats, show matches an Away ' +
+      'status — for one of `snooze.durations`.',
+    source: 'Feature map §15 (Snooze Mode row); PRD DATE-7',
+    gates: [],
+  }),
   define({
     key: 'bee_pilot',
     description:

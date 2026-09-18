@@ -123,6 +123,23 @@ describe('the variants record', () => {
     ).toHaveProperty('thumb');
   });
 
+  it('holds a voice note as one dimensionless audio variant (P71)', () => {
+    const audio = {
+      name: 'audio',
+      key: 'media/conversation/c/m/audio.m4a',
+      contentType: 'audio/mp4',
+      bytes: 48_000,
+      durationSeconds: 6.2,
+    };
+    expect(MediaVariantsSchema.parse({ audio })).toEqual({ audio });
+    // Audio has no width; an image variant still must.
+    expect(MediaVariantsSchema.safeParse({ audio: { ...audio, width: 1 } }).success).toBe(false);
+    expect(MediaVariantsSchema.safeParse({ audio: { ...audio, durationSeconds: 0 } }).success).toBe(
+      false,
+    );
+    expect(MEDIA_KINDS).toContain('audio');
+  });
+
   it('refuses a variant name outside the closed set', () => {
     expect(
       MediaVariantsSchema.safeParse({
