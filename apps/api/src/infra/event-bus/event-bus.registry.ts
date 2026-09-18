@@ -26,7 +26,7 @@ import {
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 
 import { InjectRedis } from '../redis/redis.decorators.js';
-import type { RedisStreams } from '../redis/redis.types.js';
+import type { RedisDisconnectable, RedisStreams } from '../redis/redis.types.js';
 import { EventBusConsumer, type ConsumerBinding } from './event-bus.consumer.js';
 import {
   consumerGroupName,
@@ -157,9 +157,25 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
     );
   }
 
+  /**
+   * Stop every loop, promptly.
+   *
+   * Every consumer parks the one shared `streams` connection on
+   * `XREADGROUP … BLOCK READ_BLOCK_MS`, and Redis serves a connection's
+   * commands in order, so awaiting the loops first meant waiting out every
+   * queued block in turn — shutdown grew with the number of consumers and
+   * reached the 120 s test hook limit at P69's (a pod's SIGTERM drain pays the
+   * same). So: halt every loop, then **disconnect** the connection (only the
+   * consumers use it; the publisher reads through its own duplicate), which
+   * rejects the parked reads at once, then await the loops, which see they are
+   * halted and return. An entry read but not yet acknowledged stays pending and
+   * is redelivered — the at-least-once contract the bus already has.
+   */
   async onApplicationShutdown(): Promise<void> {
     if (this.reclaimTimer) clearInterval(this.reclaimTimer);
     this.reclaimTimer = undefined;
+    for (const consumer of this.consumers) consumer.halt();
+    if (this.consumers.length > 0 && isDisconnectable(this.redis)) this.redis.disconnect();
     await Promise.allSettled(this.consumers.map(async (consumer) => consumer.stop()));
     this.consumers.length = 0;
   }
@@ -184,4 +200,8 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
       }
     }
   }
+}
+
+function isDisconnectable(value: unknown): value is RedisDisconnectable {
+  return typeof (value as Partial<RedisDisconnectable>).disconnect === 'function';
 }

@@ -202,6 +202,44 @@ describe('EventBusRegistry lifecycle', () => {
     expect(calls.slice(0, 3)).toEqual(['xgroup', 'xgroup', 'xgroup']);
   });
 
+  it('drops the shared connection before awaiting the loops, so shutdown is not a queue of BLOCKs', async () => {
+    // TASK-069. Each loop parks the one connection on XREADGROUP … BLOCK; waiting
+    // them out in turn made `app.close()` grow with the number of consumers.
+    const redis = new FakeRedisStreams();
+    let release: () => void = () => undefined;
+    const parked = new Promise<never>((_resolve, reject) => {
+      release = () => reject(new Error('Connection is closed.'));
+    });
+    const order: string[] = [];
+    const disconnect = vi.fn(() => {
+      order.push('disconnect');
+      release();
+    });
+    Object.assign(redis, { disconnect });
+
+    const real = new DiscoveryService({ values: () => [] } as never);
+    const discovery = {
+      getProviders: () =>
+        [new SettlementService(), new NotificationService()].map((instance) => ({
+          instance,
+          name: instance.constructor.name,
+        })),
+      getMetadataByDecorator: real.getMetadataByDecorator.bind(real),
+    } as unknown as DiscoveryService;
+    const registry = new EventBusRegistry(redis, discovery, new MetadataScanner());
+    await registry.onApplicationBootstrap();
+    // From now on every read parks until the connection is dropped.
+    vi.spyOn(redis, 'xreadgroup').mockImplementation(() => parked);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const started = Date.now();
+    await registry.onApplicationShutdown();
+
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(order).toEqual(['disconnect']);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it('sweeps every consumer, and one failure does not stop the rest', async () => {
     const registry = registryOver([new SettlementService(), new NotificationService()]);
     await registry.onApplicationBootstrap();

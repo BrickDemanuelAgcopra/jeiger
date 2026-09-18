@@ -175,9 +175,18 @@ export class EventBusConsumer {
    * shutdown prompt instead of waiting out a full BLOCK window.
    */
   async stop(): Promise<void> {
-    this.running = false;
+    this.halt();
     await this.loop;
     this.loop = undefined;
+  }
+
+  /**
+   * Ask the loop to end after its current read, without waiting for it — so
+   * `EventBusRegistry` can halt every consumer, drop the shared connection
+   * their reads are parked on, and only then await the loops (TASK-069).
+   */
+  halt(): void {
+    this.running = false;
   }
 
   /** One read pass. Exposed so tests can drive the loop deterministically. */
