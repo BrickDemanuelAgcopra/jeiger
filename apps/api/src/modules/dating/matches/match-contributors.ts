@@ -11,7 +11,8 @@
  *   answers to.
  * - `DateEventMatchRegistry.isMatch` (`modules/event`): `date_event.require_match`,
  *   the safety default P61 shipped closed until this registration (PRD §12
- *   q346). Active only, for the same reason.
+ *   q346). Active only, for the same reason. P69 adds `activeCounterpartOf`,
+ *   which *Suggest a Date* resolves a draft's invitee through.
  *
  * Each registers in its own `onModuleInit` and is injected by nothing.
  */
@@ -55,6 +56,8 @@ export class MatchRelationContributor implements OnModuleInit {
       name: 'dating',
       isMatch: (organizerUserId, inviteeUserId) =>
         this.store.isActiveMatch(organizerUserId, inviteeUserId),
+      // P69 · Suggest a Date: the other seat of an active match the caller holds.
+      activeCounterpartOf: (userId, matchId) => this.store.activeCounterpartOf(userId, matchId),
     });
   }
 }

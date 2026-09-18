@@ -46,20 +46,28 @@
  * inherit without having designed it. The `README` records the handover.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError } from 'typeorm';
-import type { EventDraft, EventDraftType } from '@jeiger/contracts';
+import type { EventDraft, EventDraftType, FlagContext } from '@jeiger/contracts';
 
 import { ProductRejectedError, ProductService } from '../../business/products/product.service.js';
 import { VenueService } from '../../business/venue/venue.service.js';
+import { ConfigStore } from '../../config/config-store.service.js';
+import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
+import { FlagsService } from '../../flags/flags.service.js';
+import {
+  PROFILE_NAMES,
+  type ProfileNameLookup,
+} from '../../profile/directory/profile-names.port.js';
+import { DateEventMatchRegistry } from '../participants/date-event-match.registry.js';
 import { EventDraftStore } from './event-draft.store.js';
 import type { EventDraftRow } from '../entities/event-draft.entity.js';
 
-/** A refusal the caller can act on. Mapped to a 404 by the controller. */
+/** A refusal the caller can act on. Mapped to a status by the controller. */
 export class EventDraftRejectedError extends Error {
   constructor(
-    readonly reason: 'not_found' | 'not_supported' | 'venue_ineligible',
+    readonly reason: 'not_found' | 'not_supported' | 'venue_ineligible' | 'flag',
     message: string,
   ) {
     super(message);
@@ -67,14 +75,31 @@ export class EventDraftRejectedError extends Error {
   }
 }
 
-/** What `POST /events/drafts` may add beside the product and the type (P43). */
-export interface DraftOptions {
+/** Who is asking: the account and the request's entitlement context (P69's flag). */
+export interface DraftActor {
+  readonly userId: string;
+  readonly entitlement: EntitlementContext;
+}
+
+/** What `POST /events/drafts` carries (P23, P43, P69). */
+export interface DraftInput {
+  readonly type: EventDraftType;
+  readonly fromProductId?: string | undefined;
   readonly venueBusinessId?: string | undefined;
   readonly matchId?: string | undefined;
 }
 
 /** PostgreSQL's unique-violation code. */
 const UNIQUE_VIOLATION = '23505';
+
+/** Where a draft's derived fields came from. */
+interface DraftSeed {
+  readonly fromProductId: string | null;
+  readonly themeProductIds: readonly string[];
+  readonly derivedVenue: string | null;
+  readonly categoryId: string | null;
+  readonly currency: string;
+}
 
 @Injectable()
 export class EventDraftService {
@@ -85,32 +110,53 @@ export class EventDraftService {
     private readonly store: EventDraftStore,
     private readonly products: ProductService,
     private readonly venues: VenueService,
+    private readonly flags: FlagsService,
+    private readonly config: ConfigStore,
+    private readonly matches: DateEventMatchRegistry,
+    @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
   ) {}
 
   /**
-   * Seed a draft from a product card, or return the open one that already
-   * exists for this person, product and type.
+   * Seed a draft from a product card, a match, or both — or return the open
+   * one that already exists for this person, source and type.
+   *
+   * ## *Suggest a Date* (P69 · `DATE-6`)
+   *
+   * A `matchId` is asked three things, in this order:
+   *
+   * 1. **the `suggest_a_date` flag** — feature map §15's "geo experiment,
+   *    eligibility, rollback" is this flag's state and targeting, so an
+   *    administrator can confine it to a city or turn it off without a
+   *    deploy. Off is a 403 with the pipeline's own `reason: 'flag'`, and a
+   *    flag that cannot be read is off;
+   * 2. **the match** — `DateEventMatchRegistry.counterpartOf` names the other
+   *    person of an **active** match the caller holds a seat in. Anything
+   *    else is a 404, so an id never confirms whose match it is;
+   * 3. **the currency** — the product's when there is one, otherwise
+   *    `locale.default_currency` at the caller's region.
+   *
+   * The draft stores the person it will seed (`invitee_user_id`), and
+   * conversion asks `date_event.require_match` again before writing them as
+   * the participant, because a match can end between the two.
    */
-  async createFromProduct(
-    userId: string,
-    fromProductId: string,
-    type: EventDraftType,
-    options: DraftOptions = {},
-  ): Promise<EventDraft> {
-    /*
-     * P43. `matchId` is reserved for P69's *Suggest a Date* (`DATE-6`): the
-     * schema accepts it so the wire contract does not move when P69 lands, and
-     * the service refuses it until a match can actually be checked. Silently
-     * dropping it would let a client believe a date was tied to a match.
-     */
-    if (options.matchId !== undefined) {
+  async create(actor: DraftActor, input: DraftInput): Promise<EventDraft> {
+    const { userId } = actor;
+    if (input.fromProductId === undefined && input.matchId === undefined) {
       throw new EventDraftRejectedError(
         'not_supported',
-        'Suggesting a date from a match is not available yet.',
+        'A draft starts from a product or a match.',
+      );
+    }
+    if (input.matchId !== undefined && input.type !== 'date') {
+      throw new EventDraftRejectedError(
+        'not_supported',
+        'Only a Date Event is suggested from a match.',
       );
     }
 
-    const product = await this.readProduct(fromProductId);
+    const inviteeUserId =
+      input.matchId === undefined ? null : await this.counterpart(actor, input.matchId);
+    const seed = await this.seed(actor, input.fromProductId);
 
     /*
      * P43. A preselected venue (*Create Event here* from a business page) is
@@ -118,7 +164,7 @@ export class EventDraftService {
      * may not assert that a listing is bookable, which is `VenueService`'s
      * answer to give. Booking it is P44's.
      */
-    const preselected = options.venueBusinessId;
+    const preselected = input.venueBusinessId;
     if (preselected !== undefined && !(await this.venues.isEligibleVenue(preselected))) {
       throw new EventDraftRejectedError(
         'venue_ineligible',
@@ -126,29 +172,34 @@ export class EventDraftService {
       );
     }
 
-    const existing = await this.store.findOpen(userId, fromProductId, type);
+    const source = { fromProductId: seed.fromProductId, matchId: input.matchId ?? null };
+    const existing = await this.store.findOpen(userId, source, input.type);
     if (existing !== undefined) {
       if (preselected !== undefined && existing.venueBusinessId !== preselected) {
         await this.store.setVenue(existing.id, preselected);
-        return toEventDraft({ ...existing, venueBusinessId: preselected } as EventDraftRow);
+        return this.present({ ...existing, venueBusinessId: preselected } as EventDraftRow);
       }
-      return toEventDraft(existing);
+      return this.present(existing);
     }
 
     const venueBusinessId =
       preselected ??
-      ((await this.venues.isEligibleVenue(product.businessId)) ? product.businessId : null);
+      (seed.derivedVenue !== null && (await this.venues.isEligibleVenue(seed.derivedVenue))
+        ? seed.derivedVenue
+        : null);
 
     try {
-      return toEventDraft(
+      return await this.present(
         await this.store.insert({
           createdBy: userId,
-          type,
-          fromProductId,
-          themeProductIds: [fromProductId],
+          type: input.type,
+          fromProductId: seed.fromProductId,
+          themeProductIds: seed.themeProductIds,
           venueBusinessId,
-          categoryId: product.categoryId,
-          currency: product.currency,
+          categoryId: seed.categoryId,
+          currency: seed.currency,
+          matchId: input.matchId ?? null,
+          inviteeUserId,
         }),
       );
     } catch (error) {
@@ -159,11 +210,11 @@ export class EventDraftService {
        */
       if (!isUniqueViolation(error)) throw error;
 
-      const won = await this.store.findOpen(userId, fromProductId, type);
+      const won = await this.store.findOpen(userId, source, input.type);
       if (won === undefined) throw error;
 
-      this.logger.debug?.(`event draft race on product ${fromProductId}; reusing ${won.id}`);
-      return toEventDraft(won);
+      this.logger.debug?.(`event draft race for ${userId}; reusing ${won.id}`);
+      return this.present(won);
     }
   }
 
@@ -179,7 +230,7 @@ export class EventDraftService {
     if (row === undefined || row.createdBy !== userId) {
       throw new EventDraftRejectedError('not_found', 'No such draft.');
     }
-    return toEventDraft(row);
+    return this.present(row);
   }
 
   /** Discard a draft the person decided against. Idempotent. */
@@ -207,10 +258,56 @@ export class EventDraftService {
 
   /** Every open draft of one account, newest first — `AUTH-6`'s export reads it too. */
   async listOpen(userId: string, limit: number): Promise<EventDraft[]> {
-    return (await this.store.listForUser(userId, limit)).map(toEventDraft);
+    const rows = await this.store.listForUser(userId, limit);
+    const names = await this.namesOf(rows);
+    return rows.map((row) => toEventDraft(row, names));
   }
 
   /* ---------------------------------------------------------------- private */
+
+  /** P69. The other person of an active match, after the experiment's flag. */
+  private async counterpart(actor: DraftActor, matchId: string): Promise<string> {
+    if (!(await this.suggestOn(actor))) {
+      throw new EventDraftRejectedError('flag', 'Suggest a Date is not available to you.');
+    }
+    const other = await this.matches.counterpartOf(actor.userId, matchId);
+    if (other === null) throw new EventDraftRejectedError('not_found', 'No such match.');
+    return other;
+  }
+
+  private async suggestOn(actor: DraftActor): Promise<boolean> {
+    try {
+      return await this.flags.isOn('suggest_a_date', flagContextOf(actor));
+    } catch {
+      // Every flag failure resolves off (CLAUDE.md, flags).
+      return false;
+    }
+  }
+
+  /** What the draft's derived fields are: the product's, or a match-only draft's. */
+  private async seed(actor: DraftActor, fromProductId: string | undefined): Promise<DraftSeed> {
+    if (fromProductId !== undefined) {
+      const product = await this.readProduct(fromProductId);
+      return {
+        fromProductId,
+        themeProductIds: [fromProductId],
+        derivedVenue: product.businessId,
+        categoryId: product.categoryId,
+        currency: product.currency,
+      };
+    }
+    const region = actor.entitlement.country;
+    return {
+      fromProductId: null,
+      themeProductIds: [],
+      derivedVenue: null,
+      categoryId: null,
+      currency: await this.config.get(
+        'locale.default_currency',
+        region === undefined ? {} : { region },
+      ),
+    };
+  }
 
   /**
    * The product, or this module's own 404.
@@ -236,6 +333,34 @@ export class EventDraftService {
       throw error;
     }
   }
+
+  private async present(row: EventDraftRow): Promise<EventDraft> {
+    return toEventDraft(row, await this.namesOf([row]));
+  }
+
+  /** Display names of the invitees on these drafts. A lookup failure shows none. */
+  private async namesOf(rows: readonly EventDraftRow[]): Promise<ReadonlyMap<string, string>> {
+    const ids = rows.flatMap((row) => (row.inviteeUserId === null ? [] : [row.inviteeUserId]));
+    if (ids.length === 0) return new Map();
+    try {
+      return await this.names.displayNamesOf([...new Set(ids)]);
+    } catch (error) {
+      this.logger.warn(
+        `could not name draft invitees: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return new Map();
+    }
+  }
+}
+
+function flagContextOf(actor: DraftActor): FlagContext {
+  const { audience, country, city } = actor.entitlement;
+  return {
+    userId: actor.userId,
+    ...(audience === undefined ? {} : { userType: audience }),
+    ...(country === undefined ? {} : { country }),
+    ...(city === undefined ? {} : { city }),
+  };
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -245,8 +370,11 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-/** The row as the wire shape. */
-export function toEventDraft(row: EventDraftRow): EventDraft {
+/** The row as the wire shape. `names` are invitees' display names (P69). */
+export function toEventDraft(
+  row: EventDraftRow,
+  names: ReadonlyMap<string, string> = new Map(),
+): EventDraft {
   return {
     id: row.id,
     type: row.type,
@@ -255,6 +383,14 @@ export function toEventDraft(row: EventDraftRow): EventDraft {
     venueBusinessId: row.venueBusinessId,
     categoryId: row.categoryId,
     currency: row.currency,
+    match:
+      row.matchId === null || row.inviteeUserId === null
+        ? null
+        : {
+            id: row.matchId,
+            userId: row.inviteeUserId,
+            displayName: names.get(row.inviteeUserId) ?? null,
+          },
     createdAt: row.createdAt.toISOString(),
   };
 }

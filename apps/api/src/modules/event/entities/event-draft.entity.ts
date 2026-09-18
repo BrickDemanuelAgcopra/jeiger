@@ -41,9 +41,12 @@ export class EventDraftRow {
   @Column({ type: 'text' })
   type!: EventDraftType;
 
-  /** `events.created_from_product_id`, once P43 writes the event. */
-  @Column({ name: 'from_product_id', type: 'uuid' })
-  fromProductId!: string;
+  /**
+   * `events.created_from_product_id`, once P43 writes the event. Null on a
+   * *Suggest a Date* draft that names a match and no product (P69).
+   */
+  @Column({ name: 'from_product_id', type: 'uuid', nullable: true })
+  fromProductId!: string | null;
 
   /** Seeds `event_themes` on conversion. One entry today; see the header. */
   @Column({ name: 'theme_product_ids', type: 'uuid', array: true, default: () => `'{}'::uuid[]` })
@@ -61,9 +64,16 @@ export class EventDraftRow {
   @Column({ type: 'text' })
   currency!: string;
 
-  /** Reserved for P69's *Suggest a Date*. The service refuses a value until then. */
+  /** P69 · *Suggest a Date*: the match this Date Event is for. */
   @Column({ name: 'match_id', type: 'uuid', nullable: true })
   matchId!: string | null;
+
+  /**
+   * P69. The other person on that match, resolved when the draft was made;
+   * conversion seeds them as the participant. Set exactly when `matchId` is.
+   */
+  @Column({ name: 'invitee_user_id', type: 'uuid', nullable: true })
+  inviteeUserId!: string | null;
 
   /** Stamped by P43 when the draft becomes an event. Null while it is open. */
   @Column({ name: 'converted_event_id', type: 'uuid', nullable: true })

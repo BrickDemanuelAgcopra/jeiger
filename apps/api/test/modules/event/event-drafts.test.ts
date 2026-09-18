@@ -53,6 +53,8 @@ function draftRow(overrides: Partial<EventDraftRow> = {}): EventDraftRow {
     venueBusinessId: BUSINESS,
     categoryId: CATEGORY,
     currency: 'USD',
+    matchId: null,
+    inviteeUserId: null,
     convertedEventId: null,
     createdAt: new Date('2026-09-10T00:00:00.000Z'),
     updatedAt: new Date('2026-09-10T00:00:00.000Z'),
@@ -73,13 +75,15 @@ class FakeStore {
 
   async findOpen(
     createdBy: string,
-    fromProductId: string,
+    source: { fromProductId: string | null; matchId: string | null },
     type: string,
   ): Promise<EventDraftRow | undefined> {
+    // `NULLS NOT DISTINCT`, as the P69 index is.
     return [...this.rows.values()].find(
       (row) =>
         row.createdBy === createdBy &&
-        row.fromProductId === fromProductId &&
+        row.fromProductId === source.fromProductId &&
+        row.matchId === source.matchId &&
         row.type === type &&
         row.convertedEventId === null,
     );
@@ -120,7 +124,17 @@ class FakeStore {
   }
 }
 
-function service(overrides: { venueEligible?: boolean; product?: unknown } = {}) {
+const MATCH = 'ffffffff-0000-4000-8000-000000000001';
+const ACTOR = { userId: USER, entitlement: { userId: USER, country: 'DE' } };
+
+function service(
+  overrides: {
+    venueEligible?: boolean;
+    product?: unknown;
+    flagOn?: boolean;
+    counterpart?: string | null;
+  } = {},
+) {
   const store = new FakeStore();
   const products = {
     getPublic: vi
@@ -131,20 +145,41 @@ function service(overrides: { venueEligible?: boolean; product?: unknown } = {})
   };
   const venues = { isEligibleVenue: vi.fn().mockResolvedValue(overrides.venueEligible ?? true) };
 
+  const flags = { isOn: vi.fn().mockResolvedValue(overrides.flagOn ?? true) };
+  const config = { get: vi.fn().mockResolvedValue('EUR') };
+  const matches = {
+    counterpartOf: vi
+      .fn()
+      .mockResolvedValue(overrides.counterpart === undefined ? OTHER_USER : overrides.counterpart),
+  };
+  const names = { displayNamesOf: vi.fn().mockResolvedValue(new Map([[OTHER_USER, 'Sam']])) };
+
   return {
-    subject: new EventDraftService({} as never, store as never, products as never, venues as never),
+    subject: new EventDraftService(
+      {} as never,
+      store as never,
+      products as never,
+      venues as never,
+      flags as never,
+      config as never,
+      matches as never,
+      names as never,
+    ),
     store,
     products,
     venues,
+    flags,
+    config,
+    matches,
   };
 }
 
 describe('EventDraftService', () => {
-  describe('createFromProduct', () => {
+  describe('create (from a product)', () => {
     it('seeds the theme, the venue, the category and the currency from the product', async () => {
       const { subject } = service();
 
-      const draft = await subject.createFromProduct(USER, PRODUCT, 'date');
+      const draft = await subject.create(ACTOR, { type: 'date', fromProductId: PRODUCT });
 
       expect(draft.fromProductId).toBe(PRODUCT);
       expect(draft.themeProductIds).toEqual([PRODUCT]);
@@ -162,7 +197,7 @@ describe('EventDraftService', () => {
        */
       const { subject, venues } = service({ venueEligible: false });
 
-      const draft = await subject.createFromProduct(USER, PRODUCT, 'date');
+      const draft = await subject.create(ACTOR, { type: 'date', fromProductId: PRODUCT });
 
       expect(draft.venueBusinessId).toBeNull();
       expect(venues.isEligibleVenue).toHaveBeenCalledWith(BUSINESS);
@@ -174,9 +209,9 @@ describe('EventDraftService', () => {
         new ProductRejectedError('not_found', 'No such product.'),
       );
 
-      await expect(subject.createFromProduct(USER, PRODUCT, 'meetup')).rejects.toBeInstanceOf(
-        EventDraftRejectedError,
-      );
+      await expect(
+        subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT }),
+      ).rejects.toBeInstanceOf(EventDraftRejectedError);
     });
 
     it('translates the product module’s refusal rather than propagating it', async () => {
@@ -185,7 +220,9 @@ describe('EventDraftService', () => {
       const { subject, products } = service();
       products.getPublic.mockRejectedValue(new ProductRejectedError('not_found', 'x'));
 
-      await expect(subject.createFromProduct(USER, PRODUCT, 'meetup')).rejects.toMatchObject({
+      await expect(
+        subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT }),
+      ).rejects.toMatchObject({
         name: 'EventDraftRejectedError',
         reason: 'not_found',
       });
@@ -194,8 +231,8 @@ describe('EventDraftService', () => {
     it('answers a second tap with the first tap’s draft', async () => {
       const { subject, store } = service();
 
-      const first = await subject.createFromProduct(USER, PRODUCT, 'meetup');
-      const second = await subject.createFromProduct(USER, PRODUCT, 'meetup');
+      const first = await subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT });
+      const second = await subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT });
 
       expect(second.id).toBe(first.id);
       expect(store.insertCalls).toBe(1);
@@ -204,8 +241,8 @@ describe('EventDraftService', () => {
     it('keeps a Meetup draft and a Date draft of the same product apart', async () => {
       const { subject } = service();
 
-      const meetup = await subject.createFromProduct(USER, PRODUCT, 'meetup');
-      const date = await subject.createFromProduct(USER, PRODUCT, 'date');
+      const meetup = await subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT });
+      const date = await subject.create(ACTOR, { type: 'date', fromProductId: PRODUCT });
 
       expect(date.id).not.toBe(meetup.id);
     });
@@ -220,7 +257,7 @@ describe('EventDraftService', () => {
       const { subject, store } = service();
       store.raceOnInsert = true;
 
-      const draft = await subject.createFromProduct(USER, PRODUCT, 'meetup');
+      const draft = await subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT });
 
       expect(draft.id).toBe(DRAFT);
     });
@@ -231,9 +268,90 @@ describe('EventDraftService', () => {
         throw new QueryFailedError('insert', [], { code: '40001' } as never);
       };
 
-      await expect(subject.createFromProduct(USER, PRODUCT, 'meetup')).rejects.toBeInstanceOf(
-        QueryFailedError,
+      await expect(
+        subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT }),
+      ).rejects.toBeInstanceOf(QueryFailedError);
+    });
+  });
+
+  describe('create (Suggest a Date, P69)', () => {
+    it('seeds the other person of an active match, with no product and the region’s currency', async () => {
+      const { subject, matches, config, products } = service();
+
+      const draft = await subject.create(ACTOR, { type: 'date', matchId: MATCH });
+
+      expect(matches.counterpartOf).toHaveBeenCalledWith(USER, MATCH);
+      expect(draft.match).toEqual({ id: MATCH, userId: OTHER_USER, displayName: 'Sam' });
+      expect(draft.fromProductId).toBeNull();
+      expect(draft.themeProductIds).toEqual([]);
+      expect(draft.venueBusinessId).toBeNull();
+      expect(draft.currency).toBe('EUR');
+      expect(config.get).toHaveBeenCalledWith('locale.default_currency', { region: 'DE' });
+      expect(products.getPublic).not.toHaveBeenCalled();
+    });
+
+    it('takes a product too, and keeps its theme, venue and currency', async () => {
+      const { subject } = service();
+
+      const draft = await subject.create(ACTOR, {
+        type: 'date',
+        matchId: MATCH,
+        fromProductId: PRODUCT,
+      });
+
+      expect(draft.themeProductIds).toEqual([PRODUCT]);
+      expect(draft.venueBusinessId).toBe(BUSINESS);
+      expect(draft.currency).toBe('USD');
+      expect(draft.match?.userId).toBe(OTHER_USER);
+    });
+
+    it('is refused with the pipeline’s `flag` reason while the experiment is off', async () => {
+      const { subject, matches } = service({ flagOn: false });
+
+      await expect(subject.create(ACTOR, { type: 'date', matchId: MATCH })).rejects.toMatchObject({
+        reason: 'flag',
+      });
+      expect(matches.counterpartOf).not.toHaveBeenCalled();
+    });
+
+    it('treats a flag that cannot be read as off', async () => {
+      const { subject, flags } = service();
+      flags.isOn.mockRejectedValue(new Error('redis down'));
+
+      await expect(subject.create(ACTOR, { type: 'date', matchId: MATCH })).rejects.toMatchObject({
+        reason: 'flag',
+      });
+    });
+
+    it('answers 404 for a match that is not an active one of yours', async () => {
+      const { subject, store } = service({ counterpart: null });
+
+      await expect(subject.create(ACTOR, { type: 'date', matchId: MATCH })).rejects.toMatchObject({
+        reason: 'not_found',
+      });
+      expect(store.insertCalls).toBe(0);
+    });
+
+    it('refuses a match on a Meetup draft', async () => {
+      const { subject } = service();
+
+      await expect(subject.create(ACTOR, { type: 'meetup', matchId: MATCH })).rejects.toMatchObject(
+        {
+          reason: 'not_supported',
+        },
       );
+    });
+
+    it('answers a second Suggest a Date with the first draft, apart from the product draft', async () => {
+      const { subject, store } = service();
+
+      const first = await subject.create(ACTOR, { type: 'date', matchId: MATCH });
+      const second = await subject.create(ACTOR, { type: 'date', matchId: MATCH });
+      const product = await subject.create(ACTOR, { type: 'date', fromProductId: PRODUCT });
+
+      expect(second.id).toBe(first.id);
+      expect(product.id).not.toBe(first.id);
+      expect(store.insertCalls).toBe(2);
     });
   });
 
@@ -318,6 +436,17 @@ describe('EventDraftsController', () => {
       const dto = plainToInstance(CreateEventDraftDto, { fromProductId: PRODUCT, type: 'date' });
 
       expect(await validate(dto)).toEqual([]);
+    });
+
+    it('accepts a match in place of a product (P69), and refuses neither', async () => {
+      expect(
+        await validate(plainToInstance(CreateEventDraftDto, { matchId: MATCH, type: 'date' })),
+      ).toEqual([]);
+      expect(
+        (await validate(plainToInstance(CreateEventDraftDto, { type: 'date' }))).map(
+          (error) => error.property,
+        ),
+      ).toEqual(['fromProductId']);
     });
 
     it('refuses a type outside the two', async () => {
@@ -425,6 +554,7 @@ describe('EventDraftDataRightsContributor', () => {
           id: 'a',
           type: 'meetup',
           fromProductId: PRODUCT,
+          matchId: null,
           themeProductIds: [PRODUCT],
           venueBusinessId: BUSINESS,
           createdAt: '2026-09-10T00:00:00.000Z',

@@ -150,6 +150,15 @@ export class FakeMatchStore {
     return row !== null && row.status === 'active';
   }
 
+  /** P69. The other seat of an active match the caller holds. */
+  async activeCounterpartOf(userId: string, matchId: string): Promise<string | null> {
+    const row = this.rows.get(matchId);
+    if (row === undefined || row.status !== 'active') return null;
+    if (row.userA === userId) return row.userB;
+    if (row.userB === userId) return row.userA;
+    return null;
+  }
+
   async counterpartsOf(userId: string): Promise<string[]> {
     return [...this.rows.values()]
       .filter((row) => row.userA === userId || row.userB === userId)

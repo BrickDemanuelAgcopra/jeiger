@@ -46,6 +46,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -53,6 +54,7 @@ import {
   Param,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -69,6 +71,10 @@ import {
   type EventDraftType,
 } from '@jeiger/contracts';
 
+import {
+  buildEntitlementContext,
+  type EntitlementRequest,
+} from '../../entitlement/can/entitlement-context.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -119,22 +125,31 @@ export class EventDraftsController {
   @Post()
   @Requires(DRAFT_GATE)
   @ApiOperation({
-    summary: 'Open a pre-filled event draft from a product card.',
+    summary: 'Open a pre-filled event draft from a product card or a match.',
     description:
       'Seeds the Theme from the product, the venue from its business when that listing is ' +
-      'bookable, and the category and currency from the product. `HOME-4`, PDD §7 step 5.',
+      'bookable, and the category and currency from the product. `HOME-4`, PDD §7 step 5. ' +
+      'P69 · `DATE-6`: `matchId` (Suggest a Date, `type: date` only, behind the ' +
+      '`suggest_a_date` flag) names the other person of an active match, who becomes the ' +
+      'Date Event’s participant when the draft is converted.',
   })
   @ApiCreatedResponse({ type: EventDraftResponse })
-  @ApiNotFoundResponse({ description: 'No such product, or it is not live.' })
+  @ApiNotFoundResponse({ description: 'No such product, or no such active match of yours.' })
   async create(
     @CurrentUser() principal: Principal,
     @Body() body: CreateEventDraftDto,
+    @Req() request: EntitlementRequest,
   ): Promise<EventDraftResponse> {
     return translate(async () =>
-      this.drafts.createFromProduct(principal.id, body.fromProductId, body.type, {
-        venueBusinessId: body.venueBusinessId,
-        matchId: body.matchId,
-      }),
+      this.drafts.create(
+        { userId: principal.id, entitlement: buildEntitlementContext(request) },
+        {
+          type: body.type,
+          fromProductId: body.fromProductId,
+          venueBusinessId: body.venueBusinessId,
+          matchId: body.matchId,
+        },
+      ),
     );
   }
 
@@ -200,7 +215,11 @@ async function translate<T>(run: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof EventDraftRejectedError) {
       if (error.reason === 'not_found') throw new NotFoundException(error.message);
-      // P43: a preselected venue that is not bookable, and the reserved matchId.
+      // P69: the `suggest_a_date` flag, in the pipeline's own refusal shape.
+      if (error.reason === 'flag') {
+        throw new ForbiddenException({ message: error.message, reason: 'flag' });
+      }
+      // P43: a preselected venue that is not bookable; P69: a match on a Meetup draft.
       throw new BadRequestException({ message: error.message, reason: error.reason });
     }
     throw error;

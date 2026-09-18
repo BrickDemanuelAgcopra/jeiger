@@ -50,6 +50,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
+  DATE_EVENT_INVITEE_REFUSAL_MESSAGES,
   canTransitionEventStatus,
   isCostShareEventType,
   STANDALONE_ONLY_EVENT_TYPES,
@@ -82,6 +83,11 @@ import { EventStore } from '../event.store.js';
 import { EventCapabilities } from '../gating/event-capabilities.service.js';
 import { EventOnlineRules } from '../online/event-online-rules.js';
 import { EventSeriesStore } from '../recurrence/event-series.store.js';
+import { DateEventMatchRegistry } from '../participants/date-event-match.registry.js';
+import {
+  PROFILE_NAMES,
+  type ProfileNameLookup,
+} from '../../profile/directory/profile-names.port.js';
 
 /** What the create form sends. Everything but the kind may be filled in later. */
 export interface CreateEventInput {
@@ -160,6 +166,12 @@ export interface EventActor {
   readonly entitlement: EntitlementContext;
 }
 
+/**
+ * P69. `event_participants.name` is NOT NULL, and a match whose profile has no
+ * display name still needs a label on the organizer's list.
+ */
+const MATCH_PARTICIPANT_FALLBACK_NAME = 'Your match';
+
 /** The platform default when neither a draft, the form nor a location names a currency. */
 const FALLBACK_CURRENCY = 'USD';
 
@@ -202,6 +214,8 @@ export class EventService {
     private readonly funnel: EventFunnelRecorder,
     private readonly onlineRules: EventOnlineRules,
     private readonly seriesStore: EventSeriesStore,
+    private readonly matches: DateEventMatchRegistry,
+    @Inject(PROFILE_NAMES) private readonly names: ProfileNameLookup,
   ) {}
 
   /*
@@ -272,6 +286,8 @@ export class EventService {
     const currency =
       input.currency ?? draft?.currency ?? (await this.currencyFor(input.locationId ?? null));
 
+    const seeded = draft === undefined ? null : await this.matchParticipant(actor, draft);
+
     const created = await this.dataSource.transaction(async (manager) => {
       const row = await this.store.insert(
         {
@@ -308,6 +324,41 @@ export class EventService {
 
       await this.store.replaceThemes(row.id, themeProductIds, manager);
       await this.store.replaceHosts(row.id, hosts.map(toNewHost), manager);
+
+      if (seeded !== null) {
+        // P69 · Suggest a Date: the match's other person is the Date Event's participant.
+        const participant = await this.store.insertParticipant(
+          {
+            eventId: row.id,
+            userId: seeded.userId,
+            name: seeded.name,
+            emailEncrypted: null,
+            emailIndex: null,
+            phoneEncrypted: null,
+            phoneIndex: null,
+            createdBy: actor.userId,
+          },
+          manager,
+        );
+        await this.audit.record(
+          {
+            actorId: actor.userId,
+            action: EVENT_AUDIT_ACTIONS.participantAdd,
+            entityType: EVENT_ENTITY_TYPES.participant,
+            entityId: participant.id,
+            before: null,
+            after: {
+              eventId: row.id,
+              name: participant.name,
+              hasAccount: true,
+              hasEmail: false,
+              hasPhone: false,
+              fromMatch: true,
+            },
+          },
+          manager,
+        );
+      }
 
       if (
         draft !== undefined &&
@@ -992,6 +1043,51 @@ export class EventService {
   }
 
   /** The nearest place's currency, falling back to the platform default rather than failing. */
+  /**
+   * P69 · *Suggest a Date*. The participant a match draft seeds, or `null` for
+   * any other draft.
+   *
+   * `date_event.require_match` is asked again here, before the transaction:
+   * the draft named an active match when it was made, and a match can expire
+   * or be unmatched before the form is submitted. A refusal is the add path's
+   * own 403 (`invitee_not_eligible`), so the client handles one shape. The
+   * daily invite throttle is not consumed — a match is not a cold invitation
+   * (PRD §12 q402).
+   */
+  private async matchParticipant(
+    actor: EventActor,
+    draft: {
+      readonly matchId?: string | null | undefined;
+      readonly inviteeUserId?: string | null | undefined;
+    },
+  ): Promise<{ userId: string; name: string } | null> {
+    const inviteeUserId = draft.inviteeUserId ?? null;
+    if ((draft.matchId ?? null) === null || inviteeUserId === null) return null;
+
+    const eligibility = await this.matches.decide({
+      organizerUserId: actor.userId,
+      inviteeUserId,
+    });
+    if (!eligibility.allowed) {
+      throw new EventRejectedError(
+        'invitee_not_eligible',
+        DATE_EVENT_INVITEE_REFUSAL_MESSAGES[eligibility.reason],
+        { refusal: eligibility.reason },
+      );
+    }
+
+    let name: string | undefined;
+    try {
+      name = (await this.names.displayNamesOf([inviteeUserId])).get(inviteeUserId);
+    } catch (error) {
+      this.logger.warn(
+        `could not name a suggested date's invitee: ` +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+    return { userId: inviteeUserId, name: name ?? MATCH_PARTICIPANT_FALLBACK_NAME };
+  }
+
   private async currencyFor(locationId: string | null): Promise<string> {
     if (locationId === null) return FALLBACK_CURRENCY;
     try {

@@ -13,7 +13,7 @@
  * - **Erasure releases** an organizer's events rather than deleting other
  *   people's evening, and cancels an upcoming one nobody can run.
  * - **The AI drafter throws**, so the quota comes back.
- * - **`matchId` is refused and a preselected venue is checked.**
+ * - **`matchId` waits on the `suggest_a_date` flag (P69) and a preselected venue is checked.**
  */
 
 import {
@@ -546,6 +546,7 @@ function buildDrafts(eligible: readonly string[]) {
       createdAt: new Date(),
       convertedEventId: null,
       matchId: null,
+      inviteeUserId: null,
       ...draft,
     })),
     setVenue: vi.fn(async () => undefined),
@@ -556,25 +557,40 @@ function buildDrafts(eligible: readonly string[]) {
   };
   const venues = { isEligibleVenue: vi.fn(async (id: string) => eligible.includes(id)) };
   return {
-    service: new EventDraftService({} as never, store as never, products as never, venues as never),
+    service: new EventDraftService(
+      {} as never,
+      store as never,
+      products as never,
+      venues as never,
+      { isOn: vi.fn(async () => false) } as never,
+      { get: vi.fn(async () => 'EUR') } as never,
+      { counterpartOf: vi.fn(async () => null) } as never,
+      { displayNamesOf: vi.fn(async () => new Map()) } as never,
+    ),
     store,
   };
 }
 
+const ACTOR = { userId: ORGANIZER, entitlement: { userId: ORGANIZER } };
+
 describe('EventDraftService — P43 options', () => {
   const OTHER_VENUE = 'dddddddd-0000-4000-8000-000000000002';
 
-  it('refuses the reserved matchId until P69', async () => {
+  it('asks the suggest_a_date flag before anything about a matchId (P69)', async () => {
     await expect(
-      buildDrafts([BUSINESS]).service.createFromProduct(ORGANIZER, PRODUCT, 'date', {
+      buildDrafts([BUSINESS]).service.create(ACTOR, {
+        type: 'date',
+        fromProductId: PRODUCT,
         matchId: MEMBER,
       }),
-    ).rejects.toMatchObject({ reason: 'not_supported' });
+    ).rejects.toMatchObject({ reason: 'flag' });
   });
 
   it('uses a preselected venue when it is bookable, and refuses one that is not', async () => {
     const { service, store } = buildDrafts([BUSINESS, OTHER_VENUE]);
-    const draft = await service.createFromProduct(ORGANIZER, PRODUCT, 'meetup', {
+    const draft = await service.create(ACTOR, {
+      type: 'meetup',
+      fromProductId: PRODUCT,
       venueBusinessId: OTHER_VENUE,
     });
     expect(draft.venueBusinessId).toBe(OTHER_VENUE);
@@ -583,7 +599,9 @@ describe('EventDraftService — P43 options', () => {
     );
 
     await expect(
-      buildDrafts([BUSINESS]).service.createFromProduct(ORGANIZER, PRODUCT, 'meetup', {
+      buildDrafts([BUSINESS]).service.create(ACTOR, {
+        type: 'meetup',
+        fromProductId: PRODUCT,
         venueBusinessId: OTHER_VENUE,
       }),
     ).rejects.toMatchObject({ reason: 'venue_ineligible' });
@@ -602,7 +620,9 @@ describe('EventDraftService — P43 options', () => {
       createdAt: new Date(),
     } as never);
 
-    const draft = await service.createFromProduct(ORGANIZER, PRODUCT, 'meetup', {
+    const draft = await service.create(ACTOR, {
+      type: 'meetup',
+      fromProductId: PRODUCT,
       venueBusinessId: OTHER_VENUE,
     });
     expect(store.setVenue).toHaveBeenCalledWith('d1', OTHER_VENUE);

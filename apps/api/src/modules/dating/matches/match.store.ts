@@ -194,6 +194,23 @@ export class MatchStore {
   }
 
   /**
+   * P69 · *Suggest a Date*. The other seat of match `matchId` when `userId`
+   * holds one and it is **active**, else `null` — the same "active" the
+   * require-match rule asks, so a suggested date is never refused at send
+   * for a reason the draft could have caught. Somebody else's match and a
+   * missing id are one answer.
+   */
+  async activeCounterpartOf(userId: string, matchId: string): Promise<string | null> {
+    const rows = await this.dataSource.query<{ other: string }[]>(
+      `SELECT CASE WHEN user_a = $1 THEN user_b ELSE user_a END AS other
+         FROM matches
+        WHERE id = $2 AND (user_a = $1 OR user_b = $1) AND status = 'active'`,
+      [userId, matchId],
+    );
+    return rows[0]?.other ?? null;
+  }
+
+  /**
    * Everyone this person has a match row with, whatever its status — the
    * feed never shows a matched, expired or unmatched person again (PRD §12
    * q382). Paged, because a person's matches over years are a growing list.

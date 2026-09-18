@@ -26,11 +26,14 @@ import { EventDraftRow } from '../entities/event-draft.entity.js';
 export interface NewEventDraft {
   readonly createdBy: string;
   readonly type: EventDraftType;
-  readonly fromProductId: string;
+  readonly fromProductId: string | null;
   readonly themeProductIds: readonly string[];
   readonly venueBusinessId: string | null;
   readonly categoryId: string | null;
   readonly currency: string;
+  /** P69. Both set on a *Suggest a Date* draft, both null otherwise. */
+  readonly matchId?: string | null;
+  readonly inviteeUserId?: string | null;
 }
 
 @Injectable()
@@ -49,15 +52,17 @@ export class EventDraftStore {
   }
 
   /**
-   * The open draft for one person, product and type — the partial index's row.
+   * The open draft for one person, source and type — the partial index's row.
    *
    * "Open" is `converted_event_id IS NULL`, exactly as `event_drafts_open_unique`
-   * defines it, so this returns the row the index would refuse a duplicate of
-   * and never one P43 has already turned into an event.
+   * defines it, and the source is `(from_product_id, match_id)` compared with
+   * `IS NOT DISTINCT FROM` because the index is `NULLS NOT DISTINCT` (P69) — so
+   * this returns the row the index would refuse a duplicate of and never one
+   * P43 has already turned into an event.
    */
   async findOpen(
     createdBy: string,
-    fromProductId: string,
+    source: { readonly fromProductId: string | null; readonly matchId: string | null },
     type: EventDraftType,
     manager?: EntityManager,
   ): Promise<EventDraftRow | undefined> {
@@ -66,7 +71,12 @@ export class EventDraftStore {
         .getRepository(EventDraftRow)
         .createQueryBuilder('d')
         .where('d.created_by = :createdBy', { createdBy })
-        .andWhere('d.from_product_id = :fromProductId', { fromProductId })
+        .andWhere('d.from_product_id IS NOT DISTINCT FROM CAST(:fromProductId AS uuid)', {
+          fromProductId: source.fromProductId,
+        })
+        .andWhere('d.match_id IS NOT DISTINCT FROM CAST(:matchId AS uuid)', {
+          matchId: source.matchId,
+        })
         .andWhere('d.type = :type', { type })
         .andWhere('d.converted_event_id IS NULL')
         .getOne()) ?? undefined
@@ -84,6 +94,8 @@ export class EventDraftStore {
         venueBusinessId: draft.venueBusinessId,
         categoryId: draft.categoryId,
         currency: draft.currency,
+        matchId: draft.matchId ?? null,
+        inviteeUserId: draft.inviteeUserId ?? null,
       }),
     );
   }

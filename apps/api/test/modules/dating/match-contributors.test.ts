@@ -69,6 +69,20 @@ describe('the relation contributor', () => {
     });
   });
 
+  it('names the other seat of an active match for Suggest a Date, and nobody otherwise (P69)', async () => {
+    const { store, dateEvents } = buildRelation();
+    const row = matchRow();
+    store.seed(row);
+
+    expect(await dateEvents.counterpartOf(ALICE, row.id)).toBe(BOB);
+    expect(await dateEvents.counterpartOf(BOB, row.id)).toBe(ALICE);
+    // Somebody else's match is the same answer as no match.
+    expect(await dateEvents.counterpartOf(CARA, row.id)).toBeNull();
+
+    store.seed(matchRow({ status: 'unmatched' }));
+    expect(await dateEvents.counterpartOf(ALICE, row.id)).toBeNull();
+  });
+
   it('date_event.require_match no longer refuses for want of a check (PRD §12 q346)', async () => {
     const { dateEvents } = buildRelation();
     expect(await dateEvents.decide({ organizerUserId: ALICE, inviteeUserId: CARA })).toEqual({

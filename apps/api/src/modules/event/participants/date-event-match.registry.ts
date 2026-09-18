@@ -40,6 +40,12 @@ export interface DateEventMatchCheck {
   readonly name: string;
   /** Whether these two accounts are a match. */
   isMatch(organizerUserId: string, inviteeUserId: string): Promise<boolean>;
+  /**
+   * P69 · *Suggest a Date*. The other person on `matchId` when `userId` holds a
+   * seat in it and it is **active**, else `null`. Optional — the P50 rule, one
+   * more answer from the owner rather than a second registry.
+   */
+  activeCounterpartOf?(userId: string, matchId: string): Promise<string | null>;
 }
 
 export type DateEventInviteeDecision =
@@ -86,5 +92,36 @@ export class DateEventMatchRegistry {
       }),
     );
     return answers.every(Boolean) ? { allowed: true } : { allowed: false, reason: 'not_a_match' };
+  }
+
+  /**
+   * P69. The person *Suggest a Date* seeds from `matchId`, or `null`.
+   *
+   * Fails closed the way {@link decide} does: no check that answers, a check
+   * that throws, or two checks that name different people all mean "no such
+   * match", because the answer becomes a participant row with an account.
+   */
+  async counterpartOf(userId: string, matchId: string): Promise<string | null> {
+    const answering = [...this.checks.values()].filter(
+      (check) => check.activeCounterpartOf !== undefined,
+    );
+    if (answering.length === 0) return null;
+
+    const answers = await Promise.all(
+      answering.map(async (check) => {
+        try {
+          return (await check.activeCounterpartOf?.(userId, matchId)) ?? null;
+        } catch (error) {
+          this.logger.error(
+            `match check "${check.name}" could not name a counterpart; refusing: ` +
+              (error instanceof Error ? error.message : String(error)),
+          );
+          return null;
+        }
+      }),
+    );
+    const [first] = answers;
+    if (first === null || first === undefined) return null;
+    return answers.every((answer) => answer === first) ? first : null;
   }
 }

@@ -89,3 +89,50 @@ describe('DateEventMatchRegistry.decide', () => {
     );
   });
 });
+
+describe('DateEventMatchRegistry.counterpartOf (P69 Suggest a Date)', () => {
+  const MATCH = 'bbbbbbbb-0000-4000-8000-000000000001';
+
+  it('is nobody when no check can name one', async () => {
+    const { matches } = registry(true);
+    await expect(matches.counterpartOf(ORGANIZER, MATCH)).resolves.toBeNull();
+    // A check without the optional hook does not answer either.
+    matches.register({ name: 'dating', isMatch: async () => true });
+    await expect(matches.counterpartOf(ORGANIZER, MATCH)).resolves.toBeNull();
+  });
+
+  it('names the counterpart every answering check agrees on, whatever require_match says', async () => {
+    const { matches } = registry(false);
+    matches.register({
+      name: 'dating',
+      isMatch: async () => true,
+      activeCounterpartOf: async () => INVITEE,
+    });
+    await expect(matches.counterpartOf(ORGANIZER, MATCH)).resolves.toBe(INVITEE);
+  });
+
+  it('fails closed on a throw or a disagreement', async () => {
+    const { matches } = registry(true);
+    matches.register({
+      name: 'a',
+      isMatch: async () => true,
+      activeCounterpartOf: async () => INVITEE,
+    });
+    matches.register({
+      name: 'b',
+      isMatch: async () => true,
+      activeCounterpartOf: async () => ORGANIZER,
+    });
+    await expect(matches.counterpartOf(ORGANIZER, MATCH)).resolves.toBeNull();
+
+    const other = registry(true).matches;
+    other.register({
+      name: 'a',
+      isMatch: async () => true,
+      activeCounterpartOf: async () => {
+        throw new Error('db down');
+      },
+    });
+    await expect(other.counterpartOf(ORGANIZER, MATCH)).resolves.toBeNull();
+  });
+});

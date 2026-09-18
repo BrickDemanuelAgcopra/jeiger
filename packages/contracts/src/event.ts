@@ -233,7 +233,12 @@ export const EVENT_DRAFT_FEATURE_KEYS = {
  */
 export const EventDraftWriteSchema = z
   .object({
-    fromProductId: IdSchema,
+    /**
+     * The masonry card the draft is seeded from. P69 makes it optional: a draft
+     * from *Suggest a Date* names a match and may name no product. At least one
+     * of the two is required.
+     */
+    fromProductId: IdSchema.optional(),
     type: eventDraftTypeSchema,
     /**
      * P43. A venue chosen instead of the product's own business — *Create Event
@@ -243,13 +248,30 @@ export const EventDraftWriteSchema = z
      */
     venueBusinessId: IdSchema.optional(),
     /**
-     * Reserved for P69's *Suggest a Date* (`DATE-6`). Accepted by the schema so
-     * the wire contract does not change when P69 lands, and refused by the
-     * service with `not_supported` until then.
+     * P69 · `DATE-6`. *Suggest a Date*: the match the date is for. The server
+     * resolves the other person from it (an **active** match the caller holds
+     * a seat in) and seeds them as the Date Event's participant on conversion.
+     * Only a `date` draft may carry one.
      */
     matchId: IdSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.fromProductId === undefined && value.matchId === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['fromProductId'],
+        message: 'A draft starts from a product, a match, or both.',
+      });
+    }
+    if (value.matchId !== undefined && value.type !== 'date') {
+      context.addIssue({
+        code: 'custom',
+        path: ['matchId'],
+        message: 'Only a Date Event is suggested from a match.',
+      });
+    }
+  });
 export type EventDraftWrite = z.infer<typeof EventDraftWriteSchema>;
 
 /**
@@ -271,16 +293,32 @@ export const EventDraftSchema = z
   .object({
     id: IdSchema,
     type: eventDraftTypeSchema,
-    /** `events.created_from_product_id` — the card the draft came from. */
-    fromProductId: IdSchema,
-    /** Seeds `event_themes` when P43 converts the draft. */
-    themeProductIds: z.array(IdSchema).min(1),
+    /**
+     * `events.created_from_product_id` — the card the draft came from. Null for
+     * a *Suggest a Date* draft that names a match and no product (P69).
+     */
+    fromProductId: IdSchema.nullable(),
+    /** Seeds `event_themes` when P43 converts the draft. Empty on a match-only draft. */
+    themeProductIds: z.array(IdSchema),
     /** The product's business, offered as the venue. Null when it is not venue-capable. */
     venueBusinessId: IdSchema.nullable(),
     /** The theme's category, so the form's Theme picker opens narrowed to it. */
     categoryId: IdSchema.nullable(),
     /** The product's currency, which any cost share is expressed in. */
     currency: CurrencyCodeSchema,
+    /**
+     * P69 · `DATE-6`. The match a *Suggest a Date* draft is for, and the person
+     * it seeds as the participant. `displayName` is null when the profile has
+     * none; the client then says "your match".
+     */
+    match: z
+      .object({
+        id: IdSchema,
+        userId: IdSchema,
+        displayName: z.string().nullable(),
+      })
+      .strict()
+      .nullable(),
     createdAt: IsoDateTimeSchema,
   })
   .strict();

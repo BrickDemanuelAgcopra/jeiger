@@ -44,7 +44,10 @@ import { EventDraftStore } from './event-draft.store.js';
 export interface EventDraftExport {
   readonly id: string;
   readonly type: string;
-  readonly fromProductId: string;
+  /** Null on a Suggest a Date draft (P69). */
+  readonly fromProductId: string | null;
+  /** P69. The match a Suggest a Date draft was for. */
+  readonly matchId: string | null;
   readonly themeProductIds: string[];
   readonly venueBusinessId: string | null;
   readonly createdAt: string;
@@ -164,6 +167,7 @@ export class EventDraftDataRightsContributor implements OnModuleInit {
         id: row.id,
         type: row.type,
         fromProductId: row.fromProductId,
+        matchId: row.matchId,
         themeProductIds: row.themeProductIds,
         venueBusinessId: row.venueBusinessId,
         createdAt: row.createdAt.toISOString(),

@@ -9,14 +9,23 @@
  */
 
 import { ApiProperty } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsUUID, Max, Min, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
 import { EVENT_DRAFT_TYPES, MAX_PAGE_SIZE, type EventDraftType } from '@jeiger/contracts';
 
 export class CreateEventDraftDto {
-  @ApiProperty({ format: 'uuid', description: 'The masonry card the draft is seeded from.' })
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description:
+      'The masonry card the draft is seeded from. Optional when `matchId` is given (P69); ' +
+      'one of the two is required.',
+  })
+  @ValidateIf(
+    (body: CreateEventDraftDto) => body.matchId === undefined || body.fromProductId !== undefined,
+  )
   @IsUUID('4')
-  fromProductId!: string;
+  fromProductId?: string;
 
   @ApiProperty({
     enum: EVENT_DRAFT_TYPES,
@@ -40,7 +49,9 @@ export class CreateEventDraftDto {
   @ApiProperty({
     required: false,
     format: 'uuid',
-    description: 'Reserved for P69’s Suggest a Date. Refused with 400 until then.',
+    description:
+      'P69 · Suggest a Date (`DATE-6`). An active match of yours; `type` must be `date`. The other ' +
+      'person is seeded as the Date Event’s participant.',
   })
   @IsOptional()
   @IsUUID('4')
@@ -63,6 +74,18 @@ export class ListEventDraftsQueryDto {
   limit?: number;
 }
 
+/** P69. `EventDraftSchema.match`. */
+export class EventDraftMatchResponse {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'uuid', description: 'The other person, seeded as the participant.' })
+  userId!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  displayName!: string | null;
+}
+
 /** The response body. Fields mirror `EventDraftSchema`. */
 export class EventDraftResponse {
   @ApiProperty({ format: 'uuid' })
@@ -71,12 +94,19 @@ export class EventDraftResponse {
   @ApiProperty({ enum: EVENT_DRAFT_TYPES })
   type!: EventDraftType;
 
-  @ApiProperty({ format: 'uuid' })
-  fromProductId!: string;
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Null on a Suggest a Date draft that names a match and no product (P69).',
+  })
+  fromProductId!: string | null;
 
   @ApiProperty({
     type: [String],
-    description: 'Seeds `event_themes` when the form is submitted. One entry today.',
+    description:
+      'Seeds `event_themes` when the form is submitted. One entry for a product draft, none for a ' +
+      'match-only draft.',
   })
   themeProductIds!: string[];
 
@@ -92,6 +122,13 @@ export class EventDraftResponse {
 
   @ApiProperty({ description: 'ISO 4217. The currency any cost share is expressed in.' })
   currency!: string;
+
+  @ApiProperty({
+    type: EventDraftMatchResponse,
+    nullable: true,
+    description: 'P69. The match a Suggest a Date draft is for, and the person it seeds.',
+  })
+  match!: EventDraftMatchResponse | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

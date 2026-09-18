@@ -297,23 +297,41 @@ describe('MeEventsController', () => {
 describe('EventDraftsController — P43 options', () => {
   it('passes the preselected venue and match through, and answers 400 for a refused option', async () => {
     const drafts = {
-      createFromProduct: vi.fn(async () => {
+      create: vi.fn(async () => {
         throw new EventDraftRejectedError('venue_ineligible', 'Not bookable.');
       }),
     };
     const controller = new EventDraftsController(drafts as never);
 
     await expect(
-      controller.create(principal(ORGANIZER), {
-        fromProductId: PRODUCT,
-        type: 'meetup',
-        venueBusinessId: BUSINESS,
-      } as never),
+      controller.create(
+        principal(ORGANIZER),
+        { fromProductId: PRODUCT, type: 'meetup', venueBusinessId: BUSINESS } as never,
+        { user: principal(ORGANIZER), headers: {} } as never,
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(drafts.createFromProduct).toHaveBeenCalledWith(ORGANIZER, PRODUCT, 'meetup', {
+    expect(drafts.create).toHaveBeenCalledWith(expect.objectContaining({ userId: ORGANIZER }), {
+      type: 'meetup',
+      fromProductId: PRODUCT,
       venueBusinessId: BUSINESS,
       matchId: undefined,
     });
+  });
+
+  it('answers the suggest_a_date flag refusal as the pipeline’s 403 (P69)', async () => {
+    const controller = new EventDraftsController({
+      create: vi.fn(async () => {
+        throw new EventDraftRejectedError('flag', 'Off.');
+      }),
+    } as never);
+
+    await expect(
+      controller.create(
+        principal(ORGANIZER),
+        { matchId: PRODUCT, type: 'date' } as never,
+        { user: principal(ORGANIZER), headers: {} } as never,
+      ),
+    ).rejects.toMatchObject({ status: 403, response: { reason: 'flag' } });
   });
 });
 

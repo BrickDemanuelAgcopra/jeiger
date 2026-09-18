@@ -56,6 +56,7 @@ const ACTOR: EventActor = {
 };
 
 interface Options {
+  readonly matchRefusal?: 'not_a_match' | 'no_match_check' | 'not_an_account';
   readonly config?: Record<string, unknown>;
   readonly permissions?: Record<string, boolean>;
   readonly group?: { status: string; visibility: string } | undefined;
@@ -98,6 +99,15 @@ function build(store: FakeEventStore, options: Options = {}) {
       }
     }),
   };
+  // P69. `date_event.require_match` at conversion, and the invitee's name.
+  const matches = {
+    decide: vi.fn(async () =>
+      options.matchRefusal === undefined
+        ? { allowed: true }
+        : { allowed: false, reason: options.matchRefusal },
+    ),
+  };
+  const names = { displayNamesOf: vi.fn(async () => new Map([[MEMBER, 'Sam']])) };
   const drafts = {
     openForConversion: vi.fn(async () => {
       if (options.draft === undefined) throw new EventRejectedError('not_found', 'No such draft.');
@@ -149,10 +159,13 @@ function build(store: FakeEventStore, options: Options = {}) {
     funnel as never,
     new EventOnlineRules(fakeConfig(options.config)),
     seriesStore as never,
+    matches as never,
+    names as never,
   );
 
   return {
     service,
+    matches,
     seriesStore,
     audit,
     events,
@@ -181,6 +194,54 @@ async function reasonOf(run: () => Promise<unknown>): Promise<string> {
 let store: FakeEventStore;
 beforeEach(() => {
   store = new FakeEventStore();
+});
+
+describe('a Suggest a Date draft seeds the match as the participant (P69, DATE-6)', () => {
+  const draft = {
+    id: DRAFT,
+    type: 'date',
+    fromProductId: null,
+    themeProductIds: [],
+    venueBusinessId: null,
+    categoryId: null,
+    currency: 'EUR',
+    matchId: 'fafafafa-0000-4000-8000-000000000001',
+    inviteeUserId: MEMBER,
+    convertedEventId: null,
+  };
+
+  it('writes the other person as an account participant, named and audited', async () => {
+    const { service, audit, matches } = build(store, { draft });
+
+    const created = await service.create(ACTOR, { type: 'date', draftId: DRAFT });
+
+    expect(matches.decide).toHaveBeenCalledWith({
+      organizerUserId: ORGANIZER,
+      inviteeUserId: MEMBER,
+    });
+    expect(await store.participantsFor(created.id)).toEqual([
+      expect.objectContaining({ userId: MEMBER, name: 'Sam', emailEncrypted: null }),
+    ]);
+    expect(created.createdFromProductId).toBeNull();
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'event.participant.add',
+        after: expect.objectContaining({ fromMatch: true, hasAccount: true }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('refuses the conversion when the match ended and require_match is on', async () => {
+    // The acceptance line: a non-matched invitee is denied while the rule is on.
+    const { service } = build(store, { draft, matchRefusal: 'not_a_match' });
+
+    await expect(service.create(ACTOR, { type: 'date', draftId: DRAFT })).rejects.toMatchObject({
+      reason: 'invitee_not_eligible',
+      details: { refusal: 'not_a_match' },
+    });
+    expect(store.eventRows.size).toBe(0);
+  });
 });
 
 describe('a draft from a product carries its theme (HOME-4, PDD §7 step 5)', () => {
