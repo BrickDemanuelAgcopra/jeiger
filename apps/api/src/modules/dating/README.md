@@ -38,7 +38,44 @@ swipes/admin-dating.controller.ts    GET /admin/dating/feed-rules (permission.da
 swipes/dating-staging-seed.contributor.ts   writes nothing; reports dating.daily_like_quota deferred
 ```
 
+## What P67 built
+
+```
+matches/match.entity.ts             matches: one row per pair (user_a < user_b UNIQUE), a rematch reactivates it, unmatch is terminal
+matches/match.store.ts              every write under the pair advisory lock then FOR UPDATE; the two RETURNING CTEs; counterpartsOf, runningFor, pausedFor
+matches/match.service.ts            re-verify → decide the mover and the bypass → insert → attach the chat (the effects run once) → timers, extend, rematch, unmatch, pause/resume
+matches/match-projection.ts         pure: the row as one viewer sees it; a lapsed deadline reads `expired` before the job runs
+matches/match-created.listener.ts   dating.swiped {mutual} → createFromMutualLike; a failed create is rethrown (redelivered)
+matches/match-first-move.listener.ts   message.sent (kind match) → recordFirstMove — the backstop behind the send path's afterSent
+matches/match-mode.listener.ts      user.mode_changed → pauseFor / resumeFor
+matches/match-chat.gate.ts          the `match` kind's rules for social's ConversationRulesRegistry: maySend, afterSent
+matches/match-contributors.ts       'matches' in CandidateExclusionRegistry; isMatch (active only) in ViewerRelationRegistry and DateEventMatchRegistry
+matches/match.jobs.ts               the dating-match queue: match-expire, match-expiring, matchJobKey
+matches/dating-match-jobs.module.ts   the worker (api-worker alone); an unknown job name fails
+matches/me-dating-matches.controller.ts   GET /me/dating/matches, GET /:id, POST /:id/extend (dating.extend), /rematch (dating.rematch), /unmatch (waived universal)
+swipes/admin-dating.controller.ts   + GET /admin/dating/match-rules (permission.dating.read): explained, not edited
+```
+
 ## The rules, in one place each
+
+- **When two people are a match** is `MatchService.createFromMutualLike`, reached from `dating.swiped`
+  and re-verified through `DATING_LIKES` and `DATING_PROFILES` (both in Date Mode). One row per pair; the
+  chat is `MATCH_CHATS`; the call that attaches the chat runs the effects, so a redelivery doubles nothing.
+- **Who moves first** is `firstMoveDecision` (contracts) over `match.first_move_rules` and the three
+  `MATCH_RULE_INPUT_FIELD_KEYS` from `matchFactsOf`, stored on the row at creation; the shipped rule table
+  is empty (either may move first) until the gender keys exist (PRD §12 q381). The **Opening-Move bypass**
+  is `firstMoveBypass`: the mover holds an Opening Move under the `opening_moves` flag.
+- **Who may write into the chat** is `matchChatDecision` (contracts), asked by social on every send and
+  typing event through `MatchChatGate`; a paused match follows `dating.mode_off_effects.chatsWritable`.
+- **When the timer ends** is `expires_at`, settled by the `match-expire` job or by whichever act reaches
+  the lapsed row first (`settleDue`); the first message (`first_message_at`) ends it for good.
+- **Extend** is `extendDecision` against `match.extend_limit` (unset refuses 503 `unconfigured`) adding
+  `match.extend_hours`; **rematch** is `rematchDecision` (an expired match only); **unmatch** is terminal
+  and may file a `TRUST_REPORTS` report after commit.
+- **Date Mode off** pauses every running window of the person (`paused_at`); on resumes by exactly the
+  pause, only when the other person is on too.
+- **Who counts as matched** for the other modules is an **active** match (`isMatch`); the feed exclusion
+  covers every counterpart whatever the status.
 
 - **What enters the index** is decided by `DATING_PROFILES` (public answers, plus the birthdate and the
   seeking answer) and by `toPeopleDocument` (Date Mode off with `dating.mode_off_effects.hiddenFromCandidates`
@@ -75,4 +112,9 @@ swipes/dating-staging-seed.contributor.ts   writes nothing; reports dating.daily
   `dating.candidate_cache_seconds`, `dating.daily_like_quota`, `dating.mode_off_effects` — never constants here.
 - `swipe_actions` and `swipes_by_target` see no UPDATE, DELETE or TRUNCATE outside `AUTH-6` erasure in
   `dating-data-rights.contributor.ts`; `test/modules/dating/swipe-log.test.ts` greps for it.
-- Other modules ask about likes through `DATING_LIKES`, never `dating_swipes`.
+- Other modules ask about likes through `DATING_LIKES`, never `dating_swipes`; about matches through
+  `ViewerRelationRegistry` / `DateEventMatchRegistry` (`isMatch`) and never `matches`.
+- P67 reaches social through `MATCH_CHATS` and `ConversationRulesRegistry`, trust through `TRUST_REPORTS`,
+  flags through `FlagsService`, the queue through `QueueService`; it reads no other module's table. Product
+  rules are `match.default_expiry_hours`, `match.extend_hours`, `match.extend_limit`,
+  `match.first_move_rules`, `match.expiring_notice_hours`, `dating.mode_off_effects` — never constants here.

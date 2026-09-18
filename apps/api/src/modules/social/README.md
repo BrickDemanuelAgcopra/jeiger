@@ -24,17 +24,19 @@ and the two WebSocket namespaces PDD §14 names.
 | `INB-1` AI lead summary (`conversations.ai_summary`, already a column) | `modules/ai`                                      | P84    |
 | `SOC-3` voice and video calls                                          | —                                                 | later  |
 
-## The three seams this module exports
+## The seams this module exports (P67: eight)
 
 `@Global()`, so a consumer injects one of these and imports nothing.
 
-| Export                   | Asked by                                                                         | Answers                                                                                                                  |
-| ------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `BUSINESS_THREADS`       | `restaurant` (P44)                                                               | open a venue-request or theme-notice thread once; write system lines; name the inbox team                                |
-| `EVENT_CHATS`            | `event` (P50)                                                                    | join or leave the event's one `event` conversation; delete it for retention — who belongs is the event module's decision |
-| `SOCIAL_GRAPH`           | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s `people_index` (P65) | is this pair blocked, who is blocked, are they friends                                                                   |
-| `FollowTargetRegistry`   | the module owning a followable entity                                            | claims `collection` (P22's) and `business` (P19's)                                                                       |
-| `FriendActivityRegistry` | the module with friend-visible activity                                          | P43's events, feature map §19's "friends' event activity"                                                                |
+| Export                      | Asked by                                                                         | Answers                                                                                                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `BUSINESS_THREADS`          | `restaurant` (P44)                                                               | open a venue-request or theme-notice thread once; write system lines; name the inbox team                                                                                |
+| `EVENT_CHATS`               | `event` (P50)                                                                    | join or leave the event's one `event` conversation; delete it for retention — who belongs is the event module's decision                                                 |
+| `MATCH_CHATS`               | `dating` (P67)                                                                   | open the match's one `match` conversation with both people; hide it (an unmatch) or reopen it (a rematch) — that there is a match is the dating module's decision        |
+| `ConversationRulesRegistry` | the module governing a `GATED_CONVERSATION_KINDS` kind (`dating` for `match`)    | `maySend` on every send and typing event, `afterSent` once a message landed; a gated kind nobody governs **refuses**, and so does a contributor that throws (ADR-075 §3) |
+| `SOCIAL_GRAPH`              | `dating` (P65–67), `group` (P42), `event` (P43), `search`'s `people_index` (P65) | is this pair blocked, who is blocked, are they friends                                                                                                                   |
+| `FollowTargetRegistry`      | the module owning a followable entity                                            | claims `collection` (P22's) and `business` (P19's)                                                                                                                       |
+| `FriendActivityRegistry`    | the module with friend-visible activity                                          | P43's events, feature map §19's "friends' event activity"                                                                                                                |
 
 Nothing else leaves. A module that wants to _send_ a message or _place_ a block
 does it over HTTP.

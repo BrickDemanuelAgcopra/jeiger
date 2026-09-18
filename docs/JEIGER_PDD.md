@@ -119,6 +119,12 @@ dating_preferences(user_id PK, age_min, age_max, distance_km, verified_only, lan
 dating_swipes(actor_id, target_id, action like|pass, created_at, undone_at NULL, PK(actor_id, target_id))
   -- P66: §10's `likes` pair table generalised to both swipes; a backtrack is `undone_at`, never a delete;
   --      history (incl. backtracks) is Cassandra `swipe_actions` + `swipes_by_target`
+matches(id, user_a < user_b UNIQUE, status active|expired|unmatched, conversation_id UNIQUE NULL, first_mover NULL,
+  first_move_bypass, first_message_at NULL, expires_at, paused_at NULL, extend_count, rematch_count,
+  unmatched_by NULL, unmatched_at, expired_at)
+  -- P67: one row per pair, a rematch reactivates it; the timer is `expires_at` (the `dating-match` job is a
+  --      mirror), `paused_at` while a party's Date Mode is off, `first_message_at` once somebody wrote;
+  --      (status <> 'unmatched') = (unmatched_by IS NULL); the chat is `conversations(kind match, subject match)`
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -344,6 +350,24 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
     `DATING_LIKES` is the read port P67 verifies through before `match.created`. The `'swipes'` exclusion covers
     every live swipe, like or pass.
 - **Match timers:** `matches(expires_at)` + delayed jobs; extend increments `extend_count` up to `match.extend_limit`.
+  - **As built (P67, ADR-075).** `dating.swiped {mutual}` is subscribed to by `MatchCreatedListener`, which
+    re-verifies through `DATING_LIKES` and `DATING_PROFILES` before `MatchService.createFromMutualLike` inserts
+    the pair row under the pair advisory lock and opens the `match` conversation through social's `MATCH_CHATS`;
+    the call that attaches the chat runs the effects (the expiry job, `match.created`, `dating.new_match` per
+    recipient), so a redelivery never doubles them. Who moves first is `firstMoveDecision` over
+    `match.first_move_rules` and the three `MATCH_RULE_INPUT_FIELD_KEYS` (`matchFactsOf`, whatever their
+    visibility), stored on the row with the Opening-Move bypass (`firstMoveBypass`: the mover holds an Opening
+    Move under the `opening_moves` flag). The window is `expires_at`; the `dating-match` queue's `match-expire`
+    job carries the instant and re-checks it under `FOR UPDATE`, and any act that reaches a lapsed row settles
+    it first (`settleDue`). The first message (`afterSent` from the send path, `message.sent` as the backstop)
+    sets `first_message_at` and ends the timer; extend adds `match.extend_hours` up to `match.extend_limit`
+    (`dating.extend`, unset refuses); rematch reactivates an expired row (`dating.rematch`); unmatch is terminal,
+    hides the chat and may file a `TRUST_REPORTS` report after commit. `user.mode_changed` pauses and resumes
+    (`resumedExpiresAt`, only when both are on). The chat is gated on every send and typing event by
+    `matchChatDecision` through social's `ConversationRulesRegistry`, which refuses a gated kind nobody governs.
+    `MatchRelationContributor` answers `ViewerRelationRegistry.isMatch` and `DateEventMatchRegistry`
+    (active matches only); the `'matches'` exclusion covers every counterpart. Every rule is a pure contracts
+    function and every rule value a config row.
 - **Suggest a Date → Date Event:** `POST /events/drafts { type: 'date', matchId }` seeds both participants; **Share Date** reads the confirmed event to populate a shareable, updatable link with an expiring token.
 
 ## 11. Search and Indexing
@@ -614,3 +638,9 @@ Slack, `ticket` to Slack only.
 | `dating.candidate_cache_seconds` | 300 | How long a viewer's ranked ordering is cached in Redis — P65 |
 | `dating.daily_like_quota` | — (no default; likes refused until set) | Likes per day for an account without `dating.likes.unlimited`; plan-scoped, the highest across the account's plans; resets at the daily boundary in `quota.reset_timezone` — P66, ADR-074 (PRD §12 q7, q372) |
 | `search.index_rules.people` | true | Whether the candidate index is maintained; `/search` never returns it — P65 |
+| `match.default_expiry_hours` | 24 | The first-move window from a match's creation or rematch — P67 |
+| `match.extend_hours` | 72 | What one extend adds to the deadline — P67 |
+| `match.extend_limit` | — (no default; extends refused until set) | Extends per match — P67, ADR-075 (PRD §12 q7) |
+| `match.first_move_rules` | `{ rules: [] }` (either party may move first) | Who must write first, by gender/orientation keys, evaluated both ways; an unlisted gender falls through to "either" — P67, ADR-075 (PRD §12 q381) |
+| `match.expiring_notice_hours` | — (no default; no notice until set) | Hours before the deadline the "expiring match" notice is sent, per person — P67 (PRD §12 q383) |
+| `dating.mode_off_effects.pauseMatchTimers` / `.chatsWritable` | true / false | Date Mode off pauses running windows; a paused match refuses sends unless writable — enacted by P67 (ADR-018, PRD §12 q21, q385) |

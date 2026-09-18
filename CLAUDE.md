@@ -600,6 +600,26 @@ NULL`), never an unconditional UPDATE.
   a mutual like or undo a row that stopped being the latest. A mutation another module reacts to is **one
   event with the payload saying which** (`dating.swiped`) plus a **read port** the subscriber re-verifies
   through (`DATING_LIKES`); an admin console over rules it does not own **explains and names the editor**.
+- **A conversation kind another module governs, a rule shipped as "nobody", and a refusal after a
+  settlement (`modules/dating` matches, `modules/social`, TASK-067).** A conversation whose _rules_ belong
+  to another module gets **a port to open it and a registry to gate it**: `MATCH_CHATS` (the `EVENT_CHATS`
+  split — the owner decides that there is a match and who is in it, social stores the thread) plus
+  `ConversationRulesRegistry`, asked on **every send and every typing event** for `GATED_CONVERSATION_KINDS`,
+  which **refuses a gated kind nobody registered** and a contributor that throws — a locked kind with no
+  lock is the bypass the "catalogued, not creatable" note exists to prevent, and a chat that showed
+  "typing…" would leak the lock. A **rule written against catalogue keys nobody has chosen ships as no
+  rule** (`match.first_move_rules: { rules: [] }` — either may move first; the gender option lists ship
+  empty), evaluated **both ways** so a rule that names both sides names nobody, and the answer is **stored
+  on the row at creation** so a later profile edit does not move a match's goalposts. A rule input a module
+  must read **whatever its visibility** (gender, orientation, an Opening-Move count) leaves the owner
+  through a **named method that answers no more than the decision needs** (`matchFactsOf`). Creation across
+  a crash is made idempotent by **one conditional attach whose success runs the effects**
+  (`attachConversation … WHERE conversation_id IS NULL RETURNING`): the redelivered event finishes it and
+  never doubles a notification. A decision made **after settling a lapsed deadline under the lock returns
+  the refusal and raises it outside the transaction** — a throw would roll the settlement back with it
+  (P58 again). A migration that touches **another module's table** (template copy) is **its own file**
+  beside the table's, so a module-only integration suite applies the table alone. A **timer another module
+  pauses** (`user.mode_changed`) resumes by exactly the pause and **only when both parties are back**.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

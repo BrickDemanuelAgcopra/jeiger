@@ -142,3 +142,8 @@ answers to **filterable, active** fields — **public ones only**, plus the two 
 visibility, because they are compared and never shown. `viewerFactsOf` is the other direction: the
 viewer's own five facts whatever their visibility. Unlike `PROFILE_ATTRIBUTES` it **throws** on a
 failed read, so an indexer redelivers rather than indexing a hollow document (ADR-073 §2).
+
+**`matchFactsOf` (P67).** The first-move rule's three inputs — `gender`, `orientation` and an Opening-Move
+_count_ (`MATCH_RULE_INPUT_FIELD_KEYS`) — plus Date Mode and the country, **whatever their visibility**: the
+birthdate argument again (compared, never shown). `orientation` is a sensitive field and leaves this module
+only as the input to a boolean the dating module stores as "who moves first" (ADR-075 §2).
