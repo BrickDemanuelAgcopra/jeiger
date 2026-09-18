@@ -25,6 +25,7 @@
  * | `rps.cycle_opened`             | PDD §9.2        |
  * | `rps.result`                   | PDD §9.1        |
  * | `match.created`                | PDD §10         |
+ * | `dating.swiped`                | PDD §10, §14; `docs/IMPLEMENTATION_PLAN.md` P66 |
  * | `gift.redeemed`                | PDD §12         |
  * | `subscription.changed`         | PDD §6 (cache invalidation) |
  * | `flag.updated`                 | PRD `FLAG-1`    |
@@ -278,6 +279,19 @@ export const DOMAIN_EVENT_NAMES = [
    * every consumer group can read is a disclosure.
    */
   'dating.preferences_updated',
+
+  /*
+   * P66 · `DATE-1`. A person liked, passed on, or backtracked a pass on
+   * another person. One name for the three, with `payload.action` saying
+   * which (the `rsvp.updated` shape) — PDD §14 requires an event from every
+   * mutating endpoint, and a pass and a backtrack are mutations. Payload
+   * `{ actorId, targetId, action, mutual }`: `mutual` is whether the target
+   * holds a live like on the actor at the moment of the write, which is what
+   * P67 subscribes to in order to create the match (`match.created` is P67's,
+   * and it re-verifies through the `DATING_LIKES` port because an envelope can
+   * arrive late). Ids and the action only — never the quota, never a reason.
+   */
+  'dating.swiped',
 
   // Commerce, entitlement and flags
   'gift.redeemed',

@@ -762,6 +762,26 @@ const internalPermissions = [
     source: 'Feature map §40 (Games); §13; PRD RPS-7',
   }),
   permission({
+    key: 'permission.dating.read',
+    label: 'Read the Dating consoles',
+    description:
+      'Open §40’s Dating consoles and read what is in them — today the People Feed rules as ' +
+      'resolved (the like quota rows, the reset schedule, the two grants, the engine keys). ' +
+      'Reading only: every rule is a `permission.config.edit` row and every grant a plan cell.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    /*
+     * P66 · `DATE-1`. The P55/P64 read/write split, for the same reason: one
+     * non-mutating key for the whole subject, so the Read-only Auditor and
+     * Analytics hold it by derivation, and so TASK-074's console has a
+     * permission its routes actually ask rather than the `permission.config.read`
+     * the nav node borrows until then. No `permission.dating.manage` yet: no
+     * document names a decision an operator takes in this console.
+     */
+    source: 'Feature map §40 (Dating); §15; PRD DATE-1',
+  }),
+  permission({
     key: 'permission.games.manage',
     label: 'Administer games',
     description:
@@ -1241,6 +1261,10 @@ const internalRoles = [
       // panels. Reading, never deciding: a support agent who could work a case
       // would be an enforcement role by another name.
       'permission.case.read',
+      // §38's support console answers "why did this account run out of
+      // likes?"; the Dating ▸ People Feed view (P66) is where the quota rule
+      // and its reset schedule are read. Reading only.
+      'permission.dating.read',
     ],
     source: 'Feature map §38 ("Customer support console"); §1 ("Support impersonation")',
   }),
@@ -1299,6 +1323,9 @@ const internalRoles = [
       // the same kind — not enforcement, which stays with Trust & Safety.
       'permission.games.read',
       'permission.games.manage',
+      // §40's Dating ▸ People Feed (P66): the rules the feed runs on, read
+      // beside the community consoles. Reading only.
+      'permission.dating.read',
     ],
     source: 'Feature map §38; §19, §10, §16 (recognitions), §40 (Users ▸ Elite/Recognitions)',
   }),
@@ -1325,6 +1352,9 @@ const internalRoles = [
       // §40's Analytics ▸ Events & RPS reads the same figures the Games
       // console shows (P64); explicit, as `permission.community.read` is above.
       'permission.games.read',
+      // §37's dating funnels (P66) are read beside the feed rules that shaped
+      // them — the like quota, the reset schedule. Reading only.
+      'permission.dating.read',
     ],
     source: 'Feature map §38; §34; §5 (query analytics)',
   }),
@@ -1385,6 +1415,9 @@ const internalRoles = [
       // §40's Games ▸ Cheat Reports (P64): the feed a finding is filed from,
       // read beside the case it opened. Reading only — the decision is the case.
       'permission.games.read',
+      // §40's Dating consoles (P66): a report about a dater is read beside
+      // the feed rules that governed them. Reading only.
+      'permission.dating.read',
     ],
     source: 'Feature map §38; §31',
   }),

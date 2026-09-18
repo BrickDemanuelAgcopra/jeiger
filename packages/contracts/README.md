@@ -30,7 +30,7 @@ A change here is a change to the wire contract.
    `source`. A key the documents give no value for carries `default: undefined` and appears in
    `CONFIG_KEYS_WITHOUT_DEFAULT`, so the config module must have an administrator supply one rather
    than a guess shipping as behaviour. Currently: `match.extend_limit`, `dating.daily_like_quota`
-   (PRD §12 question 7). `dating.weights` left the list at P65: PDD §10 states the ordering its
+   (PRD §12 question 7; P66 refuses likes while it is unset rather than read a number). `dating.weights` left the list at P65: PDD §10 states the ordering its
    default encodes, the `feed.masonry_weights` argument (ADR-073).
 
 ## Scripts

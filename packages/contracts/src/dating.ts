@@ -21,7 +21,11 @@
  *    year the first time they disagree with `ageInYears`.
  *  - **The people document's own field names** (`PEOPLE_FIELDS`) — the leaves
  *    under `attributes.{terms,number,bool}` that are not profile-field keys.
- *  - **The wire shapes** of `/me/dating/filters` and `/me/dating/candidates`.
+ *  - **The wire shapes** of `/me/dating/filters`, `/me/dating/candidates` and
+ *    `/me/dating/swipes`.
+ *  - **The two swipe decision tables** (P66, `DATE-1`): `swipeDecision` and
+ *    `backtrackDecision`, which the API applies under a lock and a client
+ *    applies to decide what to draw.
  *
  * ## What ranking does not read
  *
@@ -38,7 +42,7 @@
  */
 
 import { z } from 'zod';
-import { IdSchema } from './primitives.js';
+import { IdSchema, IsoDateTimeSchema } from './primitives.js';
 import { TaxonomyKeySchema } from './taxonomy.js';
 
 /*
@@ -520,3 +524,230 @@ export const DatingCandidateCursorSchema = z
   })
   .strict();
 export type DatingCandidateCursor = z.infer<typeof DatingCandidateCursorSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Swipes, the like quota and Backtrack (`DATE-1`; P66 · TASK-066; ADR-074)
+ * ---------------------------------------------------------------------------
+ *
+ * Two decision tables live here because two surfaces apply them: the API
+ * decides under a row lock and the client decides what to draw (a greyed
+ * Backtrack button, a card that will not take a second like). A rule the web
+ * and the phone could restate differently is a rule that belongs in contracts.
+ */
+
+/** What a person does to a card: like (right) or pass (left). */
+export const SWIPE_ACTIONS = ['like', 'pass'] as const;
+export const SwipeActionSchema = z.enum(SWIPE_ACTIONS);
+export type SwipeAction = z.infer<typeof SwipeActionSchema>;
+
+/**
+ * What the append-only log records: the two swipes, and a backtrack. The
+ * PostgreSQL state row only ever holds a swipe — a backtrack is an
+ * `undone_at` on it — so the log is the only place a backtrack is a row.
+ */
+export const SWIPE_LOG_KINDS = ['like', 'pass', 'backtrack'] as const;
+export const SwipeLogKindSchema = z.enum(SWIPE_LOG_KINDS);
+export type SwipeLogKind = z.infer<typeof SwipeLogKindSchema>;
+
+/**
+ * The counter name of the daily like quota inside `QuotaService`.
+ *
+ * Not a feature key: the ceiling is `dating.daily_like_quota` (a plan-scoped
+ * config row) and the bypass is `dating.likes.unlimited` (a boolean grant), so
+ * there is no `quota`-kind cell for likes in the matrix. The Redis key is
+ * `quota:v1:{userId}:dating.likes:d<day>` — PDD §5.1's `like_quota:{userId}`
+ * with the period in the key, which is what makes the reset a key that does
+ * not exist yet rather than a job.
+ */
+export const LIKE_QUOTA_COUNTER_KEY = 'dating.likes';
+
+/** The state row the two decision tables read: the live relation, or nothing. */
+export interface SwipeRelation {
+  readonly action: SwipeAction;
+  /** Set when a pass was backtracked; a like is never undone. */
+  readonly undoneAt: string | null;
+}
+
+/** What a swipe does to the pair — one of the three is not a refusal at all. */
+export const SWIPE_DECISIONS = ['write', 'idempotent', 'already_swiped'] as const;
+export type SwipeDecision = (typeof SWIPE_DECISIONS)[number];
+
+/**
+ * What a swipe does to the pair `(actor, target)` given what is there now.
+ *
+ * - nothing, or an undone pass → **write** (a backtrack reopened the pair);
+ * - the same live action → **idempotent**: answer what is there, spend nothing;
+ * - the other live action → **already_swiped**: only Backtrack reopens a pair.
+ *   A like written over a live pass would make Backtrack pointless, and a pass
+ *   written over a live like would silently withdraw something P67 may have
+ *   matched on.
+ */
+export function swipeDecision(
+  current: SwipeRelation | null,
+  requested: SwipeAction,
+): SwipeDecision {
+  if (current === null || current.undoneAt !== null) return 'write';
+  return current.action === requested ? 'idempotent' : 'already_swiped';
+}
+
+/** Why a backtrack is refused. */
+export const DATING_BACKTRACK_REFUSALS = ['nothing_to_undo', 'last_swipe_was_like'] as const;
+export const DatingBacktrackRefusalSchema = z.enum(DATING_BACKTRACK_REFUSALS);
+export type DatingBacktrackRefusal = z.infer<typeof DatingBacktrackRefusalSchema>;
+
+export type BacktrackDecision = 'undo' | DatingBacktrackRefusal;
+
+/**
+ * Feature map §15: "Backtrack (undo left only)". The row handed in is the
+ * actor's **most recent swipe of any kind**, undone or not:
+ *
+ * - none → `nothing_to_undo`;
+ * - a like → `last_swipe_was_like` (a like may already have been matched on);
+ * - a pass already undone → `nothing_to_undo` — no chaining: the swipe before
+ *   it was not "the last pass" when it was made, and widening this later
+ *   breaks nothing (PRD §12 q374);
+ * - a live pass → `undo`.
+ */
+export function backtrackDecision(latest: SwipeRelation | null): BacktrackDecision {
+  if (latest === null) return 'nothing_to_undo';
+  if (latest.action === 'like') return 'last_swipe_was_like';
+  if (latest.undoneAt !== null) return 'nothing_to_undo';
+  return 'undo';
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire shapes — `/me/dating/swipes`, `/admin/dating/feed-rules`
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The like quota as a screen shows it. `unlimited` is the
+ * `dating.likes.unlimited` grant; the three figures are `null` under it
+ * because nothing is counted. `unlimited: false` with a `null` limit means
+ * the ceiling is not configured (`dating.daily_like_quota` has no row): a
+ * pass still works, a like is refused.
+ */
+export const DatingLikeQuotaSchema = z
+  .object({
+    unlimited: z.boolean(),
+    limit: z.int().nonnegative().nullable(),
+    remaining: z.int().nonnegative().nullable(),
+    resetsAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type DatingLikeQuota = z.infer<typeof DatingLikeQuotaSchema>;
+
+/** `POST /me/dating/swipes`. */
+export const DatingSwipeRequestSchema = z
+  .object({
+    targetId: IdSchema,
+    action: SwipeActionSchema,
+  })
+  .strict();
+export type DatingSwipeRequest = z.infer<typeof DatingSwipeRequestSchema>;
+
+export const DatingSwipeResultSchema = z
+  .object({
+    targetId: IdSchema,
+    action: SwipeActionSchema,
+    swipedAt: IsoDateTimeSchema,
+    /** The target holds a live like on the actor. P67 turns this into a match. */
+    mutual: z.boolean(),
+    /** `false` when the same swipe was already on the row — nothing was spent. */
+    recorded: z.boolean(),
+    likes: DatingLikeQuotaSchema,
+  })
+  .strict();
+export type DatingSwipeResult = z.infer<typeof DatingSwipeResultSchema>;
+
+/** `POST /me/dating/swipes/backtrack`. The client puts this card back on top. */
+export const DatingBacktrackResultSchema = z
+  .object({
+    targetId: IdSchema,
+    undoneAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type DatingBacktrackResult = z.infer<typeof DatingBacktrackResultSchema>;
+
+/** The pass Backtrack would undo right now, if any. */
+export const DatingUndoablePassSchema = z
+  .object({
+    targetId: IdSchema,
+    swipedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type DatingUndoablePass = z.infer<typeof DatingUndoablePassSchema>;
+
+/** `GET /me/dating/swipes`. */
+export const DatingSwipeStatusSchema = z
+  .object({
+    likes: DatingLikeQuotaSchema,
+    backtrack: z
+      .object({
+        /** `can('dating.backtrack')`, peeked. */
+        allowed: z.boolean(),
+        reason: z.enum(['flag', 'geo', 'mode', 'plan', 'role', 'quota']).optional(),
+        undoable: DatingUndoablePassSchema.nullable(),
+      })
+      .strict(),
+  })
+  .strict();
+export type DatingSwipeStatus = z.infer<typeof DatingSwipeStatusSchema>;
+
+/** One stored row of a config key, as the admin feed-rules view lists it. */
+export const AdminDatingConfigRowSchema = z
+  .object({
+    scope: z.string().min(1),
+    value: z.unknown(),
+    updatedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdminDatingConfigRow = z.infer<typeof AdminDatingConfigRowSchema>;
+
+/**
+ * `GET /admin/dating/feed-rules` — feature map §15's "Feed config, quota
+ * manager, reset scheduler, entitlements" as one explained view. Nothing here
+ * is edited here: a rule is a `/admin/config` row and a grant is a
+ * `/admin/plans` cell, and the view names which.
+ */
+export const AdminDatingFeedRulesSchema = z
+  .object({
+    likeQuota: z
+      .object({
+        key: z.literal('dating.daily_like_quota'),
+        /** False until an administrator writes a row: likes are refused until then. */
+        configured: z.boolean(),
+        rows: z.array(AdminDatingConfigRowSchema),
+        counterKey: z.literal(LIKE_QUOTA_COUNTER_KEY),
+        editor: z.literal('/admin/config'),
+      })
+      .strict(),
+    reset: z
+      .object({
+        timeZone: z.string().min(1),
+        resetCron: z.string().min(1),
+        reconcileCron: z.string().min(1),
+        editor: z.literal('/admin/config'),
+      })
+      .strict(),
+    grants: z
+      .object({
+        unlimitedLikes: z.literal('dating.likes.unlimited'),
+        backtrack: z.literal('dating.backtrack'),
+        editor: z.literal('/admin/plans'),
+      })
+      .strict(),
+    engine: z
+      .object({
+        weights: DatingWeightsSchema,
+        poolSize: z.int().positive(),
+        cacheSeconds: z.int().positive(),
+        hiddenWhenModeOff: z.boolean(),
+        editor: z.literal('/admin/config'),
+      })
+      .strict(),
+  })
+  .strict();
+export type AdminDatingFeedRules = z.infer<typeof AdminDatingFeedRulesSchema>;

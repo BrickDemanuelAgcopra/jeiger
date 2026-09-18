@@ -13,19 +13,28 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ageFromBirthDays,
+  backtrackDecision,
   birthDaysOf,
   birthDaysRangeForAges,
   candidateSeed,
+  DATING_BACKTRACK_REFUSALS,
   DATING_RANKING_TERMS,
   DatingAdvancedFiltersSchema,
   DatingBasicFiltersSchema,
   DatingCandidateCursorSchema,
+  DatingLikeQuotaSchema,
+  DatingSwipeRequestSchema,
   DatingWeightsSchema,
   DEFAULT_DATING_WEIGHTS,
+  isFeatureKey,
+  LIKE_QUOTA_COUNTER_KEY,
   PEOPLE_FIELDS,
   PREMIUM_FILTER_FIELD_KEYS,
   PROFILE_FIELDS,
   rankCandidates,
+  SWIPE_ACTIONS,
+  SWIPE_LOG_KINDS,
+  swipeDecision,
   tiebreakHash,
   type DatingWeights,
   type RankableCandidate,
@@ -397,5 +406,120 @@ describe('filter wire shapes', () => {
         position: 3,
       }).success,
     ).toBe(false);
+  });
+});
+
+const live = (action: 'like' | 'pass') => ({ action, undoneAt: null });
+const undone = { action: 'pass' as const, undoneAt: '2026-09-17T12:00:00.000Z' };
+
+describe('swipeDecision (P66 · DATE-1)', () => {
+  it('writes on an empty pair and on a pair a backtrack reopened', () => {
+    expect(swipeDecision(null, 'like')).toBe('write');
+    expect(swipeDecision(null, 'pass')).toBe('write');
+    expect(swipeDecision(undone, 'like')).toBe('write');
+    expect(swipeDecision(undone, 'pass')).toBe('write');
+  });
+
+  it('is idempotent for the same live action and refuses the other one', () => {
+    expect(swipeDecision(live('like'), 'like')).toBe('idempotent');
+    expect(swipeDecision(live('pass'), 'pass')).toBe('idempotent');
+    expect(swipeDecision(live('like'), 'pass')).toBe('already_swiped');
+    expect(swipeDecision(live('pass'), 'like')).toBe('already_swiped');
+  });
+
+  it('never writes over a live row', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...SWIPE_ACTIONS),
+        fc.constantFrom(...SWIPE_ACTIONS),
+        (current, requested) => {
+          expect(swipeDecision({ action: current, undoneAt: null }, requested)).not.toBe('write');
+        },
+      ),
+    );
+  });
+});
+
+describe('backtrackDecision (P66 · DATE-1)', () => {
+  it('undoes a live pass and nothing else', () => {
+    expect(backtrackDecision({ action: 'pass', undoneAt: null })).toBe('undo');
+    expect(backtrackDecision({ action: 'like', undoneAt: null })).toBe('last_swipe_was_like');
+    expect(backtrackDecision({ action: 'pass', undoneAt: '2026-09-17T12:00:00.000Z' })).toBe(
+      'nothing_to_undo',
+    );
+    expect(backtrackDecision(null)).toBe('nothing_to_undo');
+  });
+
+  it('only ever answers "undo" for a pass that is still live', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          fc.constant(null),
+          fc.record({
+            action: fc.constantFrom(...SWIPE_ACTIONS),
+            undoneAt: fc.oneof(fc.constant(null), fc.constant('2026-09-17T12:00:00.000Z')),
+          }),
+        ),
+        (latest) => {
+          const decision = backtrackDecision(latest);
+          const livePass = latest !== null && latest.action === 'pass' && latest.undoneAt === null;
+          expect(decision === 'undo').toBe(livePass);
+          if (!livePass) expect(DATING_BACKTRACK_REFUSALS).toContain(decision);
+        },
+      ),
+    );
+  });
+});
+
+describe('swipe wire shapes', () => {
+  it('takes only the two actions and a uuid', () => {
+    expect(
+      DatingSwipeRequestSchema.safeParse({
+        targetId: '11111111-1111-4111-8111-111111111111',
+        action: 'like',
+      }).success,
+    ).toBe(true);
+    expect(
+      DatingSwipeRequestSchema.safeParse({
+        targetId: '11111111-1111-4111-8111-111111111111',
+        action: 'superswipe',
+      }).success,
+    ).toBe(false);
+    expect(DatingSwipeRequestSchema.safeParse({ targetId: 'me', action: 'like' }).success).toBe(
+      false,
+    );
+  });
+
+  it('names the counter PDD §5.1 calls like_quota, and is not a feature key', () => {
+    expect(LIKE_QUOTA_COUNTER_KEY).toBe('dating.likes');
+    expect(isFeatureKey(LIKE_QUOTA_COUNTER_KEY)).toBe(false);
+  });
+
+  it('describes an unlimited quota as three nulls', () => {
+    expect(
+      DatingLikeQuotaSchema.safeParse({
+        unlimited: true,
+        limit: null,
+        remaining: null,
+        resetsAt: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      DatingLikeQuotaSchema.safeParse({
+        unlimited: false,
+        limit: 25,
+        remaining: 3,
+        resetsAt: '2026-09-18T00:00:00.000Z',
+      }).success,
+    ).toBe(true);
+    expect(
+      DatingLikeQuotaSchema.safeParse({ unlimited: false, limit: -1, remaining: 0, resetsAt: null })
+        .success,
+    ).toBe(false);
+  });
+
+  it('logs three kinds where the state holds two', () => {
+    expect(SWIPE_LOG_KINDS).toEqual(['like', 'pass', 'backtrack']);
+    expect(SWIPE_ACTIONS).toEqual(['like', 'pass']);
   });
 });

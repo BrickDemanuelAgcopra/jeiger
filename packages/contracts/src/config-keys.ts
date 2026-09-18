@@ -734,9 +734,17 @@ const datingKeys = [
     key: 'dating.daily_like_quota',
     schema: z.int().positive(),
     // Feature map §15 says "daily like quota + 24h reset" and gives no number.
+    // P66 reads "24h reset" as the daily period boundary in
+    // `quota.reset_timezone` (ADR-021's argument: two replicas must agree to
+    // the second), not a rolling day from the first like; the counter is
+    // `QuotaService`'s, under `LIKE_QUOTA_COUNTER_KEY`. Plan-scoped, so the
+    // ceiling is resolved as the highest value across the account's active
+    // plans; with no row at any scope, likes are refused (PRD §12 q7, q372).
     scope: 'plan',
     source: 'Feature map §38, §15 — no documented default (PRD §12 question 7)',
-    description: 'Likes a free user may send per 24 hours before the quota resets.',
+    description:
+      'Likes a user without `dating.likes.unlimited` may send per day, resetting at the daily ' +
+      'boundary in `quota.reset_timezone`. Unset at every scope, likes are refused.',
   }),
   define({
     key: 'discover.refresh_time',
