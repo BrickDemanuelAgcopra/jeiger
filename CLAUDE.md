@@ -637,6 +637,24 @@ NULL`), never an unconditional UPDATE.
   shape, not a blur** — the blurred shape carries no identifying fact and `.strict()` refuses one. A **boost
   multiplies `(1 + score)`** so it lifts a pool that scores zero. A **daily set** is stored per day keyed by a
   pure `dayOf(local, refreshTime)`, drawn by the first read; the job only warms it.
+- **A link that shows another module's live truth, and a draft seeded from a relation (`modules/dating`
+  share-date, `modules/event` drafts, TASK-069).** A shareable page that must stay "updatable" **stores the key,
+  not the content**: `date_shares` holds a token hash and an owner, and every read asks the owner's narrow port
+  (`EVENT_DATE_FACTS`), so a venue change is what the next viewer sees and the expiry (`shareDateExpiresAt`) is
+  recomputed from the live slot — there is no copy to go stale and no sync job to lag. The token is ADR-054's
+  recipe (256 bits, SHA-256 stored, `t` in `SENSITIVE_KEYS`), **shown once**: a change notice to the same people
+  carries no link, and "one live link per owner and subject" is a partial unique index with minting revoking the
+  last under an advisory lock. A **safety feature §29 sells no tier of** has no feature key: gate it with a flag
+  whose targeting is the geo rule plus a domain rule, waive the route `universal`, and never gate the revoke. When
+  a module needs **one more answer from a registry it already asks** (who is the other seat of this match), add an
+  **optional hook** that fails closed (none, a throw or a disagreement = no), store the answer on the draft, and
+  **re-ask the rule at the act that uses it** (conversion, then send). A column that becomes nullable gets a
+  CHECK naming the legal sources, and a unique index over it becomes `NULLS NOT DISTINCT`; every integration
+  suite that hand-lists migrations and maps the entity needs the new one (nine did). The `apps/web` jest-dom
+  matchers are extended onto web's own `expect` (`test/setup.ts`, types in `test/jest-dom-vitest.d.ts`) while
+  `@jeiger/ui`'s jsdom hold splits vitest into two peer instances. **A new `@OnDomainEvent` class is one more
+  consumer parked on the shared `streams` connection**; shutdown therefore halts every loop and disconnects that
+  connection before awaiting them, or `app.close()` grows by a `BLOCK` window per consumer.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

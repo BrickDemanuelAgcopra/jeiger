@@ -15,7 +15,7 @@ hosts and speakers, participants, personal calendar lists, the product-card draf
 | `events.controller.ts`                 | `POST /events`, `GET/PATCH/DELETE /events/:eventId`, `:id/publish`, `:id/cancel`, `:id/archive`, `:id/restore`, `:id/copy`, `POST /events/ai-generate` |
 | `event-participants.controller.ts`     | `GET/POST /events/:eventId/participants`, `DELETE …/:participantId`                                                                                    |
 | `me-events.controller.ts`              | `GET /me/events?list=attending\|hosting\|saved\|past` (saved since P49)                                                                                |
-| `drafts/`                              | P23's `event_drafts` and `POST /events/drafts` (now with `venueBusinessId`, `matchId`), plus the module's `DataRightsRegistry` contributor             |
+| `drafts/`                              | P23's `event_drafts` and `POST /events/drafts` (now with `venueBusinessId`, and P69's `matchId`), plus the module's `DataRightsRegistry` contributor   |
 | `lifecycle/event.service.ts`           | Every write to an event and its themes and hosts; the limits; the announcement                                                                         |
 | `access/event-access.service.ts`       | Who may see and who may change an event. Every refusal is a 404                                                                                        |
 | `gating/event-capabilities.service.ts` | The in-service `can()` for format and price (`event.online`, `event.hybrid`, `event.ticketing`)                                                        |
@@ -164,10 +164,22 @@ everybody when nothing is registered (`no_match_check`), and refuses when any ch
 (`not_a_match`). It is asked when a Date Event participant is added (403 `invitee_not_eligible`), and cost
 share asks it again at send. ADR-069 §5, PRD §12 q346.
 
+## Suggest a Date and the Share Date port (P69)
+
+`POST /events/drafts` takes `matchId` (a `date` draft only, with or without `fromProductId`). The service asks
+the `suggest_a_date` flag, then `DateEventMatchRegistry.counterpartOf(userId, matchId)` — the optional
+`activeCounterpartOf` hook the dating module answers (an active match the caller holds a seat in; no answer,
+a throw or a disagreement is a 404). The draft stores `invitee_user_id`; `EventService.create` re-asks
+`decide()` for that person before the transaction and writes them as an account participant, audited with
+`fromMatch: true`, without consuming the invite throttle. `event_drafts` CHECKs the source (a product with a
+theme, or a match without one) and its open index is `(created_by, from_product_id, match_id, type) NULLS NOT
+DISTINCT`. `EVENT_DATE_FACTS` (`share/`, exported) answers dating's Share Date: slot, place (the venue through
+`VenueService.placeOf`), organizer and account participants, never a contact or the online link. ADR-077.
+
 ## Left to later prompts
 
-The UI for all of the above (P52, P55, P56), _Suggest a Date_ `matchId`
-(P69), AI generation (P84). The draft lifetime is still PRD §12 q81; the open questions P43 raised are
+The UI for all of the above (P52, P55, P56), the Suggest a Date entry point (P72, P73), AI generation
+(P84). The draft lifetime is still PRD §12 q81; the open questions P43 raised are
 q223–q227 (q226 resolved by P49).
 
 ## A group's events (P51)

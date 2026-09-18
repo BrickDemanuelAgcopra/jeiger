@@ -76,6 +76,24 @@ swipes/admin-dating.controller.ts        + GET /admin/dating/consumable-rules (p
 - **Who is boosted** is `dating_spotlights`, read by `CandidateEngine` into `rankCandidates`' `spotlight` fact.
 - **What Discover shows** is the stored set for the day `discoverDayOf` names.
 
+## What P69 built
+
+```
+share-date/date-share.entity.ts          date_shares (hash only, one live row per dater and event) and date_share_contacts (sealed)
+share-date/date-share.store.ts           the lock, revoke-live, insert, lookups, the manager's keyset page, AUTH-6
+share-date/date-share-token.ts           256-bit token, SHA-256 hash, the /share/date?t= URL from notification.web_base_url
+share-date/date-share.service.ts         mint (flag, eligibility, cap, seal, revoke-then-insert, tell contacts), mine, revoke, the live view, change notices
+share-date/share-date-change.listener.ts event.updated (details, schedule) and event.cancelled → dating.share_date_updated, no link
+share-date/share-date.controller.ts      /events/:eventId/share-date (universal waiver) and the public /share-date?t=
+share-date/admin-share-date.controller.ts   /admin/dating/share-date-rules, /share-dates (read), /share-dates/:id/revoke (permission.dating.manage)
+matches/match-contributors.ts            + activeCounterpartOf in DateEventMatchRegistry (Suggest a Date)
+```
+
+- **What a Share Date shows** is decided on every read from `EVENT_DATE_FACTS` — never stored — and its expiry is
+  `shareDateExpiresAt` over the live slot. Who may share is `shareDateEligibility`; "the match" is
+  `shareDateCounterpart`.
+- **Who is told** is `date_share_contacts`, opened only to send; the manager and the export never open them.
+
 ## The rules, in one place each
 
 - **When two people are a match** is `MatchService.createFromMutualLike`, reached from `dating.swiped`
@@ -133,7 +151,10 @@ swipes/admin-dating.controller.ts        + GET /admin/dating/consumable-rules (p
 - `swipe_actions` and `swipes_by_target` see no UPDATE, DELETE or TRUNCATE outside `AUTH-6` erasure in
   `dating-data-rights.contributor.ts`; `test/modules/dating/swipe-log.test.ts` greps for it.
 - Other modules ask about likes through `DATING_LIKES`, never `dating_swipes`; about matches through
-  `ViewerRelationRegistry` / `DateEventMatchRegistry` (`isMatch`) and never `matches`.
+  `ViewerRelationRegistry` / `DateEventMatchRegistry` (`isMatch`, and P69's `activeCounterpartOf`) and never
+  `matches`.
+- P69 reads events through `EVENT_DATE_FACTS`, seals contacts through `CONTACT_VAULT`, names people through
+  `PROFILE_NAMES`; `share_date.expiry_hours_after_end` and `share_date.max_contacts` are config rows.
 - P67 reaches social through `MATCH_CHATS` and `ConversationRulesRegistry`, trust through `TRUST_REPORTS`,
   flags through `FlagsService`, the queue through `QueueService`; it reads no other module's table. Product
   rules are `match.default_expiry_hours`, `match.extend_hours`, `match.extend_limit`,

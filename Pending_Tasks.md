@@ -71,12 +71,12 @@ Rules (§0.4): one prompt per session, `/clear` between them; do not start a tas
 - [x] TASK-065 · DATE-2 · `dating` — people_index, candidate generation, ranking weights, filters (DATE-2) · OpenSearch filter-combo tests; premium deny for Free; ranking determinism. **Done 2026-09-17 — see Completed_Tasks.md.**
 - [x] TASK-066 · DATE-1 · `dating` — swipe feed, daily quota, unlimited likes, Backtrack (DATE-1) · quota reset with fake timers; backtrack only reverts a pass; ordering test. **Done 2026-09-17 — see Completed_Tasks.md.**
 - [x] TASK-067 · DATE-4 · Matching rules, first-move timers, extend/rematch/unmatch, chat unlock (DATE-4) · rule matrix tests; expiry/extend tests; first-move enforcement in chat gateway. **Done 2026-09-17 — see Completed_Tasks.md.**
-- [ ] TASK-069 · DATE-6 · Suggest a Date → Date Event; Share Date (DATE-6) · non-matched invitee denied when config true; share link reflects venue change; revoke works.
+- [x] TASK-069 · DATE-6 · Suggest a Date → Date Event; Share Date (DATE-6) · non-matched invitee denied when config true; share link reflects venue change; revoke works. **Done 2026-09-18 — see Completed_Tasks.md.**
 - [ ] TASK-070 · GEO-3, VER-1, VER-2 · Verification: selfie + government ID (Veriff), under-age detection, organizer verification; Travel Mode (VER-1, VER-2 organizer, GEO-3) · review-queue tests; mandatory-region gate; spoof heuristic unit tests.
 - [ ] TASK-071 · DATE-7, SOC-2 · Chat extras + Review Before You Send; Snooze & Incognito (SOC-2, DATE-7 part) · RBYS test with mocked model; snooze exclusion in candidate generation.
-- [ ] TASK-072 · PRD DATE-1..7, SOC-2, VER-1 · Feature map §15 · `apps/web` — Dating UI · Playwright: mutual like → match → first-move rule → Suggest a Date → prefilled draft.
-- [ ] TASK-073 · — · `apps/mobile` — Dating UI · Detox swipe → match → chat.
-- [ ] TASK-074 · Feature map §40 (Dating, Trust & Safety ▸ Verification) · `apps/admin` — Dating consoles, verification queue · Playwright smoke; rule change affects match expiry in test.
+- [ ] TASK-072 · PRD DATE-1..7, SOC-2, VER-1 · Feature map §15 · `apps/web` — Dating UI · Playwright: mutual like → match → first-move rule → Suggest a Date → prefilled draft. _P69 left: the Suggest a Date button (a match → `POST /events/drafts { type: 'date', matchId }` → `/events/new?draft=`) and the dater's Share Date panel (mint with contacts, show the URL once, revoke); the public `/share/date` page exists._
+- [ ] TASK-073 · — · `apps/mobile` — Dating UI · Detox swipe → match → chat. _P69 left: Suggest a Date and the Share Date panel (the OS share sheet for the URL)._
+- [ ] TASK-074 · Feature map §40 (Dating, Trust & Safety ▸ Verification) · `apps/admin` — Dating consoles, verification queue · Playwright smoke; rule change affects match expiry in test. _P69 left: Dating ▸ Share Date over `GET /admin/dating/share-date-rules`, `GET /admin/dating/share-dates` and the revoke (`permission.dating.manage`)._
 - [ ] TASK-075 · PDD §18, §19 step 3 · PRD §7.1 · Phase 3 quality gate + staging release (Date Events + RPS for verified users in pilot cities) · evidence committed.
 
 ## Part E — Phase 4: Business Suites & Monetization

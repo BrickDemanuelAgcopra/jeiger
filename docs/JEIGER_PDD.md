@@ -131,6 +131,12 @@ dating_like_signals(actor_id, target_id, kind superswipe|note, note_text NULL, a
 dating_spotlights(id, user_id, starts_at, ends_at > starts_at)   -- P68: one window per credit, queued, never overlapping
 dating_discover_sets(user_id, day, items jsonb, refreshes_at, country NULL, PK(user_id, day))
   -- P68: the day's Recommended set, drawn once per Discover day (`discover.refresh_time` local)
+date_shares(id, event_id, created_by, token_hash UNIQUE, revoked_at NULL, revoked_by NULL, revoked_by_admin,
+  revoke_reason NULL, view_count, last_viewed_at NULL)
+  -- P69: a Share Date link; SHA-256 of the token only; one live row per (event_id, created_by); the expiry is
+  --      computed from the live event (`share_date.expiry_hours_after_end`), never stored; no FK into `events`
+date_share_contacts(id, share_id → date_shares CASCADE, name, email_encrypted|phone_encrypted (exactly one), *_index)
+  -- P69: trusted contacts, sealed through `CONTACT_VAULT` (own AADs), unique per share
 profile_field_values(user_id, field_id, value_json, visibility)
 profile_fields(id, key, type, required, filterable, premium, region_rules_json, rec_signal)
 
@@ -397,6 +403,22 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
   pool by `discover.compatibility_weights` and cut to `discover.recommended_count`; the `dating-discover` job
   only warms it. Liked You and Discover sit behind the `liked_you` and `discover` flags, seeded off.
 - **Suggest a Date → Date Event:** `POST /events/drafts { type: 'date', matchId }` seeds both participants; **Share Date** reads the confirmed event to populate a shareable, updatable link with an expiring token.
+- **Suggest a Date and Share Date (as built, P69, ADR-077).** `POST /events/drafts { type: 'date', matchId }`
+  (optionally with `fromProductId`) asks the `suggest_a_date` flag — its targeting is the geo experiment, its
+  state the rollback — then `DateEventMatchRegistry.counterpartOf`, an optional hook the dating module answers
+  from `matches` (an **active** match the caller holds a seat in; anything else 404). The draft stores the
+  counterpart (`event_drafts.invitee_user_id`; CHECKs: a source is a product, a match or both, a match only on a
+  `date` draft), and conversion re-asks `date_event.require_match` before writing them as an account participant
+  (403 `invitee_not_eligible`); send asks again (P61). **Share Date** is `modules/dating`'s: `POST
+  /events/:eventId/share-date` (either dater of a `Confirmed` Date Event with a start; `share_date` flag; no
+  `@Requires()`, a safety feature §29 sells no tier of) mints a 256-bit token stored as SHA-256, revokes the
+  dater's previous link, seals optional trusted contacts (`share_date.max_contacts`) and sends them
+  `dating.share_date` with the URL; `GET /share-date?t=` (public, invitation throttle) reads the event through
+  `EVENT_DATE_FACTS` on every request, so a changed venue or time is what the friend sees next, and answers 404
+  forged / 410 `share_revoked` / 410 `share_expired` (`share_date.expiry_hours_after_end` past the end);
+  `DELETE` revokes, never gated. `event.updated` (`details`, `schedule`) and `event.cancelled` send the contacts
+  `dating.share_date_updated` without the link. The Share Date manager is `GET /admin/dating/share-date-rules`,
+  `GET /admin/dating/share-dates` (no names or contacts) and a revoke under `permission.dating.manage`.
 
 ## 11. Search and Indexing
 
@@ -688,3 +710,5 @@ Slack, `ticket` to Slack only.
 | `discover.precompute_lookback_days` | 7 | Warm the set for people who opened Discover within this many days — P68 |
 | `wallet.expiry_sweep_cron` | `20 * * * *` | When the wallet sweep writes `expire` rows for wallets nobody touched (UTC) — P68, ADR-076 |
 | `wallet.expiry_sweep_batch_size` | 500 | Wallets one sweep settles before re-enqueuing — P68 |
+| `share_date.expiry_hours_after_end` | 24 | A Share Date link works until this many hours after the date ends (start + duration), recomputed from the live event — P69, ADR-077 (PRD §12 q399, working default) |
+| `share_date.max_contacts` | 5 | Trusted contacts one Share Date may name for JEIGER to send the link to; 0 = link only — P69 (q400, working default) |
