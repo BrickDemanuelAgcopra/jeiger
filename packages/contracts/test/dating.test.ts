@@ -518,8 +518,9 @@ describe('swipe wire shapes', () => {
     ).toBe(false);
   });
 
-  it('logs three kinds where the state holds two', () => {
-    expect(SWIPE_LOG_KINDS).toEqual(['like', 'pass', 'backtrack']);
+  it('logs five kinds where the state holds two', () => {
+    // P68 adds the two signals a like can carry.
+    expect(SWIPE_LOG_KINDS).toEqual(['like', 'pass', 'backtrack', 'superswipe', 'note']);
     expect(SWIPE_ACTIONS).toEqual(['like', 'pass']);
   });
 });

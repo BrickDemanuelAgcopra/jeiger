@@ -127,6 +127,11 @@ export interface RankableCandidate {
   readonly priority: boolean;
   /** Already liked the viewer (fast-track likes). */
   readonly likedYou: boolean;
+  /**
+   * Inside a live Spotlight window (P68, `DATE-5`). Optional so a pool built
+   * before P68 ranks exactly as it did.
+   */
+  readonly spotlight?: boolean;
 }
 
 export interface RankedCandidate {
@@ -138,6 +143,17 @@ export interface RankedCandidate {
 export interface RankingViewer {
   /** The viewer's own interest keys, whatever their visibility. */
   readonly interests: readonly string[];
+}
+
+/** Options the ranking takes beyond the weights (P68). */
+export interface RankingOptions {
+  /**
+   * `dating.spotlight_multiplier`: a spotlighted candidate scores
+   * `(1 + score) × multiplier`. The `1 +` is what lets a boost lift somebody
+   * out of a pool that scores zero — which, with the shipped weights, is most
+   * of it. Absent or 1, nothing changes.
+   */
+  readonly spotlightMultiplier?: number;
 }
 
 /**
@@ -183,8 +199,10 @@ export function rankCandidates(
   weights: DatingWeights,
   seed: string,
   viewer: RankingViewer,
+  options: RankingOptions = {},
 ): RankedCandidate[] {
   if (candidates.length === 0) return [];
+  const multiplier = options.spotlightMultiplier ?? 1;
 
   const distances = candidates
     .map((candidate) => candidate.distanceKm)
@@ -207,13 +225,14 @@ export function rankCandidates(
         : candidate.interests.filter((key) => viewerInterests.has(key)).length /
           viewerInterests.size;
 
-    const score =
+    const base =
       weights.priority * (candidate.priority ? 1 : 0) +
       weights.likedYou * (candidate.likedYou ? 1 : 0) +
       weights.proximity * proximity +
       weights.recency * recency +
       weights.sharedInterests * Math.min(1, shared) +
       weights.verified * (candidate.verified ? 1 : 0);
+    const score = candidate.spotlight === true && multiplier !== 1 ? (1 + base) * multiplier : base;
 
     return {
       userId: candidate.userId,
@@ -545,8 +564,10 @@ export type SwipeAction = z.infer<typeof SwipeActionSchema>;
  * What the append-only log records: the two swipes, and a backtrack. The
  * PostgreSQL state row only ever holds a swipe — a backtrack is an
  * `undone_at` on it — so the log is the only place a backtrack is a row.
+ * P68 adds `superswipe` and `note`: each is a like with a signal attached, and
+ * the log records which, so `AUTH-8`'s trail says what was sent.
  */
-export const SWIPE_LOG_KINDS = ['like', 'pass', 'backtrack'] as const;
+export const SWIPE_LOG_KINDS = ['like', 'pass', 'backtrack', 'superswipe', 'note'] as const;
 export const SwipeLogKindSchema = z.enum(SWIPE_LOG_KINDS);
 export type SwipeLogKind = z.infer<typeof SwipeLogKindSchema>;
 
@@ -1199,3 +1220,370 @@ export type AdminDatingMatchRules = z.infer<typeof AdminDatingMatchRulesSchema>;
  * it differently — the `RPS_PLAY_DEEP_LINK_TEMPLATE` arrangement.
  */
 export const MATCH_CHAT_DEEP_LINK_TEMPLATE = '/messages/{{conversationId}}';
+
+/*
+ * ---------------------------------------------------------------------------
+ * Liked You, Notes, SuperSwipe, Spotlight, Discover — P68 · `DATE-5`, `DATE-3`
+ * (feature map §15 rows 4, 6–9; ADR-076)
+ *
+ * A SuperSwipe and a Note are **likes with something attached**: each writes
+ * the pair's `dating_swipes` like (so P67 matches on it exactly as on a plain
+ * like) and a `dating_like_signals` row that says which. What they spend is a
+ * wallet credit (`wallet.ts`), never a daily like.
+ * ---------------------------------------------------------------------------
+ */
+
+/** What a like can carry. A plain like carries nothing and has no signal row. */
+export const DATING_LIKE_SIGNALS = ['superswipe', 'note'] as const;
+export const DatingLikeSignalSchema = z.enum(DATING_LIKE_SIGNALS);
+export type DatingLikeSignal = z.infer<typeof DatingLikeSignalSchema>;
+
+/** Feature map §15: a Note is "on photo/prompt" — what it answers. */
+export const DATING_NOTE_ANCHOR_KINDS = ['photo', 'prompt'] as const;
+export const DatingNoteAnchorSchema = z
+  .object({
+    kind: z.enum(DATING_NOTE_ANCHOR_KINDS),
+    /** The photo's media id or the prompt's key, as the profile page rendered it. */
+    id: z.string().trim().min(1).max(100),
+  })
+  .strict();
+export type DatingNoteAnchor = z.infer<typeof DatingNoteAnchorSchema>;
+
+/**
+ * The longest Note any configuration could allow. The live limit is
+ * `messaging.note_max_length` (150, feature map §15) and is checked by the
+ * API; this bound only stops a body no config row could admit.
+ */
+export const DATING_NOTE_HARD_MAX = 1_000;
+
+/** `POST /me/dating/superswipes`. */
+export const DatingSuperSwipeRequestSchema = z.object({ targetId: IdSchema }).strict();
+export type DatingSuperSwipeRequest = z.infer<typeof DatingSuperSwipeRequestSchema>;
+
+/** `POST /me/dating/notes`. */
+export const DatingNoteRequestSchema = z
+  .object({
+    targetId: IdSchema,
+    text: z.string().trim().min(1).max(DATING_NOTE_HARD_MAX),
+    anchor: DatingNoteAnchorSchema.nullable().default(null),
+  })
+  .strict();
+export type DatingNoteRequest = z.infer<typeof DatingNoteRequestSchema>;
+
+/**
+ * What a spend reports back — `WalletSpendSummarySchema`'s shape, restated so
+ * this file does not import the wallet (the wallet test asserts they agree).
+ */
+export const DatingSpentSchema = z
+  .object({
+    kind: z.enum(['superswipe', 'spotlight', 'note']),
+    from: z.enum(['unlimited', 'grant', 'purchase', 'adjustment']),
+    available: z.int().nonnegative().nullable(),
+  })
+  .strict();
+
+export const DatingSignalResultSchema = z
+  .object({
+    targetId: IdSchema,
+    signal: z.enum(['superswipe', 'note']),
+    sentAt: IsoDateTimeSchema,
+    /** The target holds a live like on the sender; P67 turns it into a match. */
+    mutual: z.boolean(),
+    /** `false` when the same signal was already on the pair — nothing was spent. */
+    recorded: z.boolean(),
+    /** `null` when nothing was spent (`recorded: false`). */
+    spent: DatingSpentSchema.nullable(),
+  })
+  .strict();
+export type DatingSignalResult = z.infer<typeof DatingSignalResultSchema>;
+
+/** What a signal does to a pair given what is there now — the `swipeDecision` shape. */
+export const DATING_SIGNAL_DECISIONS = [
+  'write',
+  'idempotent',
+  'already_liked',
+  'already_swiped',
+] as const;
+export type DatingSignalDecision = (typeof DATING_SIGNAL_DECISIONS)[number];
+
+/**
+ * - nothing, or an undone pass → **write** the like and the signal;
+ * - a live like carrying the same signal → **idempotent**: spend nothing;
+ * - a live like with no signal, or the other signal → **already_liked**: a
+ *   SuperSwipe or a Note *is* the like, not an upgrade of one already sent —
+ *   the recipient may already have seen that like in Liked You, and a credit
+ *   that re-ordered it afterwards would sell queue position (PRD §12 q392);
+ * - a live pass → **already_swiped**: only Backtrack reopens a pair.
+ */
+export function signalDecision(
+  current: SwipeRelation | null,
+  currentSignal: DatingLikeSignal | null,
+  requested: DatingLikeSignal,
+): DatingSignalDecision {
+  if (current === null || current.undoneAt !== null) return 'write';
+  if (current.action === 'pass') return 'already_swiped';
+  return currentSignal === requested ? 'idempotent' : 'already_liked';
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Liked You — blurred for Free, full for `dating.liked_you.full`
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Notes and SuperSwipes before plain likes (feature map §15 "Notes &
+ * SuperSwipes prioritized"). The two signals share one tier — no document
+ * ranks one above the other (PRD §12 q393).
+ */
+export function likedYouTier(signal: DatingLikeSignal | null): 0 | 1 {
+  return signal === null ? 1 : 0;
+}
+
+export interface LikedYouOrderable {
+  readonly likerId: string;
+  readonly signal: DatingLikeSignal | null;
+  readonly likedAt: string;
+}
+
+/** Tier, then newest first, then the id — a total order, so a cursor is exact. */
+export function likedYouOrder<T extends LikedYouOrderable>(items: readonly T[]): T[] {
+  return items.toSorted(compareLikedYou);
+}
+
+export function compareLikedYou(a: LikedYouOrderable, b: LikedYouOrderable): number {
+  const tier = likedYouTier(a.signal) - likedYouTier(b.signal);
+  if (tier !== 0) return tier;
+  const at = Date.parse(b.likedAt) - Date.parse(a.likedAt);
+  if (at !== 0) return at;
+  return a.likerId < b.likerId ? -1 : a.likerId > b.likerId ? 1 : 0;
+}
+
+/** `GET /me/dating/liked-you` query: the basic filters (feature map §15 "filters"). */
+export const DatingLikedYouQuerySchema = z
+  .object({
+    minAge: z.coerce.number().int().min(18).max(120).optional(),
+    maxAge: z.coerce.number().int().min(18).max(120).optional(),
+    maxDistanceKm: z.coerce.number().int().min(1).max(20_000).optional(),
+    verifiedOnly: z.stringbool().optional(),
+    signal: DatingLikeSignalSchema.optional(),
+    cursor: z.string().min(1).max(500).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+export type DatingLikedYouQuery = z.infer<typeof DatingLikedYouQuerySchema>;
+
+/** One person, fully shown — `dating.liked_you.full`. */
+export const DatingLikedYouFullItemSchema = z
+  .object({
+    userId: IdSchema,
+    displayName: z.string().nullable(),
+    age: z.int().nonnegative().nullable(),
+    distanceKm: z.number().nonnegative().nullable(),
+    verified: z.boolean(),
+    signal: DatingLikeSignalSchema.nullable(),
+    note: z
+      .object({ text: z.string(), anchor: DatingNoteAnchorSchema.nullable() })
+      .strict()
+      .nullable(),
+    likedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type DatingLikedYouFullItem = z.infer<typeof DatingLikedYouFullItemSchema>;
+
+/**
+ * One person, blurred — everything a Free account's grid can draw and nothing
+ * that identifies anyone: no id, no name, no age, no distance, no Note text.
+ * The blur is the *absence* of the facts, not an image filter a client could
+ * undo (PRD §12 q394).
+ */
+export const DatingLikedYouBlurredItemSchema = z
+  .object({
+    signal: DatingLikeSignalSchema.nullable(),
+    likedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type DatingLikedYouBlurredItem = z.infer<typeof DatingLikedYouBlurredItemSchema>;
+
+export const DatingLikedYouFullPageSchema = z
+  .object({
+    mode: z.literal('full'),
+    total: z.int().nonnegative(),
+    items: z.array(DatingLikedYouFullItemSchema),
+    nextCursor: z.string().nullable(),
+  })
+  .strict();
+
+export const DatingLikedYouBlurredPageSchema = z
+  .object({
+    mode: z.literal('blurred'),
+    total: z.int().nonnegative(),
+    items: z.array(DatingLikedYouBlurredItemSchema),
+    /** A blurred grid never pages: the first page and the upgrade prompt. */
+    nextCursor: z.null(),
+    /** `can('dating.liked_you.full')`'s reason, so the client knows which prompt to draw. */
+    reason: z.enum(['flag', 'geo', 'mode', 'plan', 'role', 'quota']),
+  })
+  .strict();
+
+export const DatingLikedYouPageSchema = z.discriminatedUnion('mode', [
+  DatingLikedYouFullPageSchema,
+  DatingLikedYouBlurredPageSchema,
+]);
+export type DatingLikedYouPage = z.infer<typeof DatingLikedYouPageSchema>;
+
+/** Where a full page resumes: the last item's sort key. */
+export const DatingLikedYouCursorSchema = z
+  .object({
+    tier: z.int().min(0).max(1),
+    likedAt: IsoDateTimeSchema,
+    after: IdSchema,
+  })
+  .strict();
+export type DatingLikedYouCursor = z.infer<typeof DatingLikedYouCursorSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Spotlight
+ * ---------------------------------------------------------------------------
+ */
+
+/** `POST /me/dating/spotlight` — the window the credit bought. */
+export const DatingSpotlightResultSchema = z
+  .object({
+    startsAt: IsoDateTimeSchema,
+    endsAt: IsoDateTimeSchema,
+    multiplier: z.number().positive(),
+    spent: DatingSpentSchema,
+  })
+  .strict();
+export type DatingSpotlightResult = z.infer<typeof DatingSpotlightResultSchema>;
+
+/** `GET /me/dating/spotlight` — the window running or queued, if any. */
+export const DatingSpotlightStatusSchema = z
+  .object({
+    active: z.boolean(),
+    startsAt: IsoDateTimeSchema.nullable(),
+    endsAt: IsoDateTimeSchema.nullable(),
+    configured: z.boolean(),
+  })
+  .strict();
+export type DatingSpotlightStatus = z.infer<typeof DatingSpotlightStatusSchema>;
+
+/**
+ * A Spotlight used while one is running starts when the running one ends, so
+ * a second credit buys a second window rather than overlapping the first
+ * (PRD §12 q395).
+ */
+export function spotlightWindow(
+  latestEndsAt: Date | null,
+  now: Date,
+  minutes: number,
+): { startsAt: Date; endsAt: Date } {
+  const startsAt =
+    latestEndsAt !== null && latestEndsAt.getTime() > now.getTime() ? latestEndsAt : now;
+  return { startsAt, endsAt: new Date(startsAt.getTime() + minutes * 60_000) };
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Discover — the daily "Recommended for You" set (`DATE-3`)
+ * ---------------------------------------------------------------------------
+ */
+
+const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/u;
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+
+/** Shift a `YYYY-MM-DD` by whole days, in calendar arithmetic. */
+export function shiftLocalDate(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return `${String(shifted.getUTCFullYear())}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`;
+}
+
+/**
+ * Which Discover day an instant falls in: the local date of the most recent
+ * `discover.refresh_time`. Before 09:00 local it is still yesterday's set —
+ * "daily refresh (09:00)" is when the set changes, not midnight.
+ *
+ * `local` is the instant read in the refresh zone (`isoToZonedLocal`), handed
+ * in so this rule has no zone machinery of its own and the test can sweep DST
+ * against the real reader.
+ */
+export function discoverDayOf(
+  local: { readonly date: string; readonly time: string },
+  refreshTime: string,
+): string {
+  if (!HH_MM.test(refreshTime)) throw new RangeError(`Not an HH:mm time: ${refreshTime}`);
+  return local.time >= refreshTime ? local.date : shiftLocalDate(local.date, -1);
+}
+
+/** One recommendation. */
+export const DatingDiscoverItemSchema = z
+  .object({
+    userId: IdSchema,
+    distanceKm: z.number().nonnegative().nullable(),
+    /** Still actionable: nothing sent to them since the set was drawn. */
+    open: z.boolean(),
+  })
+  .strict();
+export type DatingDiscoverItem = z.infer<typeof DatingDiscoverItemSchema>;
+
+/** `GET /me/dating/discover`. */
+export const DatingDiscoverPageSchema = z
+  .object({
+    /** The Discover day, `YYYY-MM-DD` in the refresh zone. */
+    day: z.iso.date(),
+    refreshesAt: IsoDateTimeSchema,
+    items: z.array(DatingDiscoverItemSchema),
+    reason: z.enum(['no_location']).nullable(),
+  })
+  .strict();
+export type DatingDiscoverPage = z.infer<typeof DatingDiscoverPageSchema>;
+
+/**
+ * `GET /admin/dating/consumable-rules` — feature map §15's admin column for
+ * rows 4 and 6–9, explained: the keys, the flags, the grants and where each
+ * is edited. Nothing is edited here (the P66 view's shape).
+ */
+export const AdminDatingConsumableRulesSchema = z
+  .object({
+    notes: z
+      .object({
+        maxLength: z.int().positive(),
+        grant: z.literal('dating.note'),
+        editor: z.literal('/admin/config'),
+      })
+      .strict(),
+    superswipe: z.object({ grant: z.literal('dating.superswipe') }).strict(),
+    spotlight: z
+      .object({
+        grant: z.literal('dating.spotlight'),
+        minutes: z.int().positive().nullable(),
+        multiplier: z.number().positive().nullable(),
+        configured: z.boolean(),
+        editor: z.literal('/admin/config'),
+      })
+      .strict(),
+    likedYou: z
+      .object({ flag: z.literal('liked_you'), full: z.literal('dating.liked_you.full') })
+      .strict(),
+    discover: z
+      .object({
+        flag: z.literal('discover'),
+        recommendedCount: z.int().positive(),
+        refreshTime: z.string(),
+        refreshCron: z.string(),
+        weights: DatingWeightsSchema,
+        editor: z.literal('/admin/config'),
+      })
+      .strict(),
+    grantsEditor: z.literal('/admin/plans'),
+    catalogueEditor: z.literal('/admin/consumables'),
+    flagsEditor: z.literal('/admin/flags'),
+  })
+  .strict();
+export type AdminDatingConsumableRules = z.infer<typeof AdminDatingConsumableRulesSchema>;
+
+/** Where the SuperSwipe notice lands (P68): the Liked You grid, which decides what the recipient may see. */
+export const LIKED_YOU_DEEP_LINK = '/dating/liked-you';

@@ -165,6 +165,8 @@ describe('placeholder and transactional flags', () => {
       'dating.new_match',
       'dating.message',
       'dating.match_expiring',
+      // P68's SuperSwipe notice, to the target.
+      'dating.superswipe_received',
       // P46's invitation, counter-proposal and decision fire from `modules/costshare`.
       'new.event_invitation',
       'new.event_counter_proposal',

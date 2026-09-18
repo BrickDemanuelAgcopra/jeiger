@@ -199,6 +199,29 @@ const featureMapExampleKeys = [
  */
 
 const sectionGatedKeys = [
+  /*
+   * P68. Feature map §15 gives Liked You and Discover a "feature flag" in the
+   * Super Admin column. Neither surface has a feature key of its own — Liked
+   * You is open to every account and only its *full* view is a grant
+   * (`dating.liked_you.full`), Discover sells no tier — so both gate nothing
+   * in the pipeline and are asked with `isOn()` by the route. Seeded off.
+   */
+  define({
+    key: 'liked_you',
+    description:
+      'Liked You: the grid of people who liked you — blurred without `dating.liked_you.full`, ' +
+      'full with it. Feature map §15 lists a feature flag as its administrator control.',
+    source: 'Feature map §15 (Liked You row); PRD DATE-5',
+    gates: [],
+  }),
+  define({
+    key: 'discover',
+    description:
+      'The Discover tab: the daily Recommended for You set. Feature map §15 lists a feature flag ' +
+      'as its administrator control.',
+    source: 'Feature map §15 (Discover row); PRD DATE-3',
+    gates: [],
+  }),
   define({
     key: 'suggest_a_date',
     description:

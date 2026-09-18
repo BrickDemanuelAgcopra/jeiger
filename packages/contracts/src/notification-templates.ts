@@ -712,7 +712,14 @@ const datingTemplates = [
     description: 'Someone sent you a SuperSwipe.',
     source: 'Feature map §32 (Dating: "SuperSwipe received"); PRD DATE-5',
     channels: ['push', 'inbox'],
-    ...pending,
+    // P68. To the target, after the SuperSwipe commits. No sender id: who sent
+    // it is exactly what Liked You's full view sells, so the notice says that
+    // somebody did and deep-links to the grid (PRD §12 q396). `signal` is the
+    // literal `superswipe`, so the one payload a later Note notice would need
+    // is already the shape this one has.
+    variables: ['signal'],
+    transactional: false,
+    placeholder: false,
   }),
 ] as const;
 

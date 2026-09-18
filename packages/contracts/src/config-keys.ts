@@ -800,6 +800,120 @@ const datingKeys = [
     source: 'Feature map §38; default from §15 ("Snooze Mode (24h/72h/1wk/indefinite)")',
     description: 'Snooze durations offered to the user, in hours; `null` is indefinite.',
   }),
+  /*
+   * P68 · `DATE-5`, `DATE-3`, `PAY-2` (feature map §15 rows 4, 6–9; §28;
+   * ADR-076). Spotlight's two numbers are product decisions no document
+   * states ("visibility boost, duration … multiplier"), so they ship with no
+   * default and a Spotlight is refused 503 `unconfigured` — its credit handed
+   * back — until an administrator writes both (PRD §12 q390).
+   */
+  define({
+    key: 'dating.spotlight_minutes',
+    schema: z.int().min(1).max(10_080),
+    scope: 'region',
+    source: 'Feature map §15 ("Spotlight … duration") — no documented value (PRD §12 q390)',
+    description:
+      'How long one Spotlight credit keeps a person boosted, in minutes. Unset: Spotlights are refused.',
+  }),
+  define({
+    key: 'dating.spotlight_multiplier',
+    schema: z.number().gt(1).max(100),
+    scope: 'region',
+    source: 'Feature map §15 ("boost engine, multiplier") — no documented value (PRD §12 q390)',
+    description:
+      'What a live Spotlight multiplies a candidate’s ranking score by, as (1 + score) × multiplier. ' +
+      'Unset: Spotlights are refused.',
+  }),
+  define({
+    key: 'discover.compatibility_weights',
+    schema: DatingWeightsSchema,
+    /*
+     * Feature map §15 gives Discover "compatibility weights" as an admin
+     * control and states none. The ADR-073 argument: a stated lever with no
+     * stated value ships inert, so every term is zero and the Recommended set
+     * is the viewer's seeded daily draw from their eligible pool until an
+     * operator turns a lever up (PRD §12 q391).
+     */
+    default: {
+      priority: 0,
+      likedYou: 0,
+      proximity: 0,
+      recency: 0,
+      sharedInterests: 0,
+      verified: 0,
+    },
+    scope: 'global',
+    source: 'Feature map §15 ("compatibility weights") — every lever inert, ADR-076',
+    description:
+      'Weights of the six ranking terms for the Discover tab’s Recommended set. All zero: a seeded daily draw.',
+  }),
+  define({
+    key: 'discover.refresh_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    /*
+     * Hourly, five past. The set's day is computed from `discover.refresh_time`
+     * in the region's zone on every read, so this job only *warms* sets for
+     * people who used Discover recently; it is never on the correctness path,
+     * and an hourly run reaches every zone's 09:00 within the hour.
+     */
+    default: '5 * * * *',
+    scope: 'global',
+    source: 'Feature map §15 ("scheduler") — ADR-076 working default',
+    description: 'When the Discover warm-up job precomputes the day’s Recommended sets (UTC cron).',
+  }),
+  define({
+    key: 'discover.precompute_lookback_days',
+    schema: z.int().min(1).max(90),
+    // A person who opened Discover in the last week gets tomorrow's set built
+    // before they look. Operational, like `quota.reconcile_batch_size`.
+    default: 7,
+    scope: 'global',
+    source: 'ADR-076 working default',
+    description: 'Warm the Recommended set for people who opened Discover within this many days.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * PAY-2 — the consumables wallet (P68 · TASK-068; ADR-076)
+ *
+ * Operational knobs only. What a pack costs is a `consumable_sku_prices` row
+ * and how many credits a plan grants a week is an `entitlements` cell — both
+ * administrator decisions, neither a key.
+ * ---------------------------------------------------------------------------
+ */
+
+const walletKeys = [
+  define({
+    key: 'wallet.expiry_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    /*
+     * Hourly. Expiry is settled lazily on every wallet touch under the wallet
+     * lock, so a spend can never use an expired credit whatever this says; the
+     * sweep writes the `expire` rows for wallets nobody touched, so the ledger
+     * and the admin console agree with the clock (ADR-021's argument).
+     */
+    default: '20 * * * *',
+    scope: 'global',
+    source: 'Feature map §28 ("expiration"), §29 ("credit expiry") — ADR-076 working default',
+    description: 'When the wallet sweep writes expiry rows for lots past their expiry (UTC cron).',
+  }),
+  define({
+    key: 'wallet.expiry_sweep_batch_size',
+    schema: z.int().min(1).max(10_000),
+    default: 500,
+    scope: 'global',
+    source: 'ADR-076; mirrors quota.reconcile_batch_size',
+    description: 'How many wallets one expiry sweep settles before re-enqueuing itself.',
+  }),
 ] as const;
 
 /*
@@ -4663,6 +4777,7 @@ export const CONFIG_KEYS = [
   ...costShareKeys,
   ...rsvpKeys,
   ...datingKeys,
+  ...walletKeys,
   ...brandingKeys,
   ...localeKeys,
   ...searchSettingsKeys,

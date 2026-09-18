@@ -207,6 +207,10 @@ describe('CONFIG_KEYS', () => {
       'billing.connect_countries',
       'billing.connect_currencies',
       'dating.daily_like_quota',
+      // P68. Feature map §15 names Spotlight's "duration" and "multiplier" and
+      // states neither; a Spotlight is refused until both are set (PRD §12 q390).
+      'dating.spotlight_minutes',
+      'dating.spotlight_multiplier',
       // P50. Feature map §11 and §19 list comment and chat "retention" and
       // state no period — the `messaging.retention_days` argument (PRD §12 q288).
       'event.chat_retention_days',
