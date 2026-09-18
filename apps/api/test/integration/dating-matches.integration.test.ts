@@ -42,6 +42,8 @@ import { CreateDatingConsumables1789004400000 } from '../../src/migrations/17890
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
+import { DatingVisibilityStore } from '../../src/modules/dating/visibility/dating-visibility.store.js';
+import { CreateDatingVisibility1789005400000 } from '../../src/migrations/1789005400000-CreateDatingVisibility.js';
 import { DateShareStore } from '../../src/modules/dating/share-date/date-share.store.js';
 import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { DatingMatchNotificationCopy1789004200000 } from '../../src/migrations/1789004200000-DatingMatchNotificationCopy.js';
@@ -143,6 +145,8 @@ describe('matches against PostgreSQL and Redis', () => {
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
       await new CreateProfileTravel1789005100000().up(runner);
       await new CreateMatchVerificationRequests1789005200000().up(runner);
+      // P71: Snooze and Incognito — the engine, the match timers and the export read it.
+      await new CreateDatingVisibility1789005400000().up(runner);
       await new DatingMatchNotificationCopy1789004200000().up(runner);
     } finally {
       await runner.release();
@@ -185,6 +189,7 @@ describe('matches against PostgreSQL and Redis', () => {
       likes,
       chats,
       trust as never,
+      new DatingVisibilityStore(dataSource),
     );
   });
 
@@ -276,7 +281,19 @@ describe('matches against PostgreSQL and Redis', () => {
     expect([first.created, second.created].filter(Boolean)).toHaveLength(1);
     const rows = await dataSource.query<{ count: string }[]>(`SELECT count(*) FROM matches`);
     expect(rows[0]?.count).toBe('1');
-    expect(chats.opened).toHaveLength(1);
+    /*
+     * The invariant, not the scheduler (P57): the loser may see the row before
+     * the winner attaches its chat and ask `MATCH_CHATS.open` too — the real
+     * port is idempotent by subject — but only one conditional attach wins, so
+     * the effects run once. Asserting `opened.length === 1` asserted which
+     * transaction got there first, and flaked under load (found at P71).
+     */
+    expect(chats.opened.every((entry) => entry.matchId === first.match.id)).toBe(true);
+    const attached = await dataSource.query<{ conversation_id: string | null }[]>(
+      `SELECT conversation_id FROM matches`,
+    );
+    expect(attached[0]?.conversation_id).not.toBeNull();
+    expect(events.created).toHaveLength(1);
     expect(notifications.triggered).toHaveLength(2);
   });
 
@@ -407,6 +424,7 @@ describe('matches against PostgreSQL and Redis', () => {
       store,
       new DatingConsumablesStore(dataSource),
       new DateShareStore(dataSource),
+      new DatingVisibilityStore(dataSource),
     ).onModuleInit();
 
     const exported = JSON.stringify(await registry.exportAll(BEN));

@@ -128,4 +128,26 @@ export class DatingEvents {
       );
     }
   }
+  /**
+   * P71 · `DATE-7`. Snooze or Incognito changed; the search CDC consumer
+   * reindexes the person. `change` only — never the status or the length.
+   */
+  async visibilityChanged(
+    userId: string,
+    change: 'snoozed' | 'unsnoozed' | 'incognito_on' | 'incognito_off',
+  ): Promise<void> {
+    try {
+      await this.events.publish({
+        name: 'dating.visibility_changed',
+        actor: { type: 'user', id: userId },
+        subject: { type: 'user', id: userId },
+        payload: { userId, change },
+      });
+    } catch (error) {
+      this.logger.error(
+        `failed to publish dating.visibility_changed (${change}) for ${userId}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
 }

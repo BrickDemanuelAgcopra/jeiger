@@ -58,6 +58,9 @@ import { CreateDatingConsumables1789004400000 } from '../../src/migrations/17890
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
+import { DatingVisibilityStore } from '../../src/modules/dating/visibility/dating-visibility.store.js';
+import { SnoozeVisibilityContributor } from '../../src/modules/dating/visibility/snooze-visibility.contributor.js';
+import { CreateDatingVisibility1789005400000 } from '../../src/migrations/1789005400000-CreateDatingVisibility.js';
 import { DateShareStore } from '../../src/modules/dating/share-date/date-share.store.js';
 import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
@@ -293,6 +296,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
   let client: OpenSearchClient;
   let index: SearchIndexService;
   let contributor: PeopleSearchContributor;
+  let visibilityStore: DatingVisibilityStore;
   let visibility: CandidateVisibilityRegistry;
   let preferences: DatingPreferencesStore;
   let fieldService: ProfileFieldService;
@@ -366,6 +370,8 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
       await new CreateProfileTravel1789005100000().up(runner);
       await new CreateMatchVerificationRequests1789005200000().up(runner);
+      // P71: Snooze and Incognito — the engine, the match timers and the export read it.
+      await new CreateDatingVisibility1789005400000().up(runner);
     } finally {
       await runner.release();
     }
@@ -491,7 +497,13 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
     preferences = new DatingPreferencesStore(dataSource);
     fieldService = new ProfileFieldService(dataSource, new AuditService(dataSource));
     visibility = new CandidateVisibilityRegistry();
-    visibility.register({ name: 'snooze', hiddenAmong: async () => new Set([SNOOZED_MAN]) });
+    // P71: the real `'snooze'` contributor over a real `dating_visibility` row.
+    visibilityStore = new DatingVisibilityStore(dataSource);
+    await dataSource.query(
+      `INSERT INTO dating_visibility (user_id, snoozed_at, snooze_status_key) VALUES ($1, now(), NULL)`,
+      [SNOOZED_MAN],
+    );
+    new SnoozeVisibilityContributor(visibility, visibilityStore).onModuleInit();
     priority = new FakeResolver();
     contributor = new PeopleSearchContributor(
       new SearchDocumentRegistry(),
@@ -542,6 +554,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       configStore(settings),
       resolver as never,
       { spotlightedAmong: async () => new Set<string>() } as never,
+      visibilityStore,
     );
   }
 
@@ -594,6 +607,71 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       );
       await redis.flushdb();
       expect(await idsFor(engine)).toEqual(without);
+    });
+  });
+
+  /* ---------------------------------------------- Snooze and Incognito (P71) */
+
+  describe('Snooze and Incognito over the real table (P71 · DATE-7)', () => {
+    it('drops a person who snoozed after indexing at once, and the reindex hides the document', async () => {
+      const engine = engineWith(new FakeResolver());
+      const before = await idsFor(engine);
+      expect(before).toContain(NEAR_MAN);
+
+      await dataSource.query(
+        `INSERT INTO dating_visibility (user_id, snoozed_at, snooze_until)
+         VALUES ($1, now() - interval '1 minute', now() + interval '1 day')`,
+        [NEAR_MAN],
+      );
+      // The index still holds the document and the ordering is cached: the
+      // read-time filter is what hides him.
+      expect(await idsFor(engine)).not.toContain(NEAR_MAN);
+
+      const [document] = await contributor.load([NEAR_MAN]);
+      expect(document?.searchable).toBe(false);
+      await reindexAll();
+      await redis.flushdb();
+      expect(await idsFor(engine)).not.toContain(NEAR_MAN);
+
+      await dataSource.query(`DELETE FROM dating_visibility WHERE user_id = $1`, [NEAR_MAN]);
+      await reindexAll();
+      await redis.flushdb();
+      expect(await idsFor(engine)).toContain(NEAR_MAN);
+    });
+
+    it('shows an incognito person only to a viewer they liked', async () => {
+      const store = new SwipeStore(dataSource);
+      const engine = engineWith(new FakeResolver(), new SwipeLikesReader(store));
+      await dataSource.query(
+        `INSERT INTO dating_visibility (user_id, incognito) VALUES ($1, true)`,
+        [OLD_MAN],
+      );
+      expect(await idsFor(engine)).not.toContain(OLD_MAN);
+
+      await dataSource.query(
+        `INSERT INTO dating_swipes (actor_id, target_id, action) VALUES ($1, $2, 'like')`,
+        [OLD_MAN, VIEWER],
+      );
+      expect(await idsFor(engine)).toContain(OLD_MAN);
+
+      await dataSource.query(`DELETE FROM dating_swipes WHERE actor_id = $1`, [OLD_MAN]);
+      await dataSource.query(`DELETE FROM dating_visibility WHERE user_id = $1`, [OLD_MAN]);
+    });
+
+    it('refuses what the CHECKs refuse: an end before the start, a status with no snooze', async () => {
+      await expect(
+        dataSource.query(
+          `INSERT INTO dating_visibility (user_id, snoozed_at, snooze_until)
+           VALUES ($1, now(), now() - interval '1 hour')`,
+          [FAR_MAN],
+        ),
+      ).rejects.toThrow(/dating_visibility_until_check/u);
+      await expect(
+        dataSource.query(
+          `INSERT INTO dating_visibility (user_id, snooze_status_key) VALUES ($1, 'away')`,
+          [FAR_MAN],
+        ),
+      ).rejects.toThrow(/dating_visibility_status_check/u);
     });
   });
 
@@ -933,6 +1011,7 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
         new MatchStore(dataSource),
         new DatingConsumablesStore(dataSource),
         new DateShareStore(dataSource),
+        new DatingVisibilityStore(dataSource),
       ).onModuleInit();
 
       const exported = await registry.exportAll(VIEWER);

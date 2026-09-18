@@ -203,6 +203,7 @@ export class SignalService {
       targetId: input.targetId,
       text,
       anchorKind: input.anchor?.kind ?? null,
+      country: actor.entitlement.country,
     });
     if (verdict.outcome === 'block' || verdict.outcome === 'require_edit') {
       throw noteRefused(

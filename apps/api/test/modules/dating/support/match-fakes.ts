@@ -261,6 +261,15 @@ export class FakeMatchChats implements MatchChatsPort {
     if (this.failHide) throw new Error('social is down');
     this.hidden.push(matchId);
   }
+
+  readonly verificationLines: { matchId: string; requesterId: string }[] = [];
+  failVerificationLine = false;
+
+  async postVerificationRequest(matchId: string, requesterId: string) {
+    if (this.failVerificationLine) throw new Error('social is down');
+    this.verificationLines.push({ matchId, requesterId });
+    return { messageId: `line-${String(this.verificationLines.length)}` };
+  }
 }
 
 export class FakeTrustReports {

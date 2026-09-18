@@ -157,6 +157,7 @@ import { UserSession } from '../../modules/identity/entities/user-session.entity
 import { UserToken } from '../../modules/identity/entities/user-token.entity.js';
 import { User } from '../../modules/identity/entities/user.entity.js';
 import { DatingPreferencesRow } from '../../modules/dating/preferences/dating-preferences.entity.js';
+import { DatingVisibilityRow } from '../../modules/dating/visibility/dating-visibility.entity.js';
 import { DatingSwipeRow } from '../../modules/dating/swipes/dating-swipe.entity.js';
 import { MatchRow } from '../../modules/dating/matches/match.entity.js';
 import { WALLET_ENTITIES } from '../../modules/commerce/wallet/wallet.entity.js';
@@ -228,6 +229,8 @@ export const ENTITIES = [
   ...DATING_CONSUMABLE_ENTITIES,
   // P69 · Share Date's links and their trusted contacts.
   ...DATE_SHARE_ENTITIES,
+  // P71 · `DATE-7`. Snooze and Incognito.
+  DatingVisibilityRow,
   CategoryRow,
   TopicRow,
   TopicAssignmentRow,

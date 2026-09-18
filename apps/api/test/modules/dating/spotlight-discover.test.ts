@@ -169,6 +169,7 @@ describe('Spotlight', () => {
 });
 
 describe('Discover', () => {
+  let hiddenNow: string[] = [];
   let service: DiscoverService;
   let swipes: FakeSwipeStore;
   let social: FakeSocialGraph;
@@ -178,6 +179,7 @@ describe('Discover', () => {
   beforeEach(() => {
     drawn.length = 0;
     flagsOn = true;
+    hiddenNow = [];
     swipes = new FakeSwipeStore();
     social = new FakeSocialGraph();
     for (const id of [ALICE, BOB, CARA])
@@ -196,6 +198,8 @@ describe('Discover', () => {
           reason: null,
         };
       },
+      // P71: who Snooze/Incognito hide from this viewer, read on every page.
+      hiddenFrom: async () => new Set(hiddenNow),
     };
     service = new DiscoverService(
       consumables as never,
@@ -241,6 +245,16 @@ describe('Discover', () => {
     const afterNine = await service.page(actor, new Date('2026-09-19T07:00:00.000Z'));
     expect(afterNine.day).toBe('2026-09-19');
     expect(drawn).toHaveLength(2);
+  });
+
+  it('drops a person who snoozed after the day’s set was drawn, on every read (P71)', async () => {
+    const at = new Date('2026-09-18T08:00:00.000Z');
+    const before = await service.page(actor, at);
+    expect(before.items.map((item) => item.userId)).toContain(BOB);
+    hiddenNow = [BOB];
+    const after = await service.page(actor, at);
+    expect(after.items.map((item) => item.userId)).not.toContain(BOB);
+    expect(drawn).toHaveLength(1);
   });
 
   it('keeps an acted-on person with open: false and drops a blocked or vanished one', async () => {

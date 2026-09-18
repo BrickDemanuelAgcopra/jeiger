@@ -67,9 +67,22 @@ export class MatchChatGate implements OnModuleInit {
       return { allowed: false, reason: null };
     }
 
-    const chatsWritable = row.pausedAt === null ? false : await this.chatsWritableFor(senderId);
+    const chatsWritable =
+      row.pausedAt === null
+        ? false
+        : (await this.snoozePause(row.userA, row.userB)) || (await this.chatsWritableFor(senderId));
     const decision = matchChatDecision(toRelation(row), senderId, now, { chatsWritable });
     return decision.allowed ? { allowed: true } : { allowed: false, reason: decision.reason };
+  }
+
+  /**
+   * P71 · `DATE-7`: a paused match whose two people are both in Date Mode is
+   * paused by a snooze, and Snooze keeps chats (feature map §15) — whatever
+   * `chatsWritable` says about Date Mode off.
+   */
+  private async snoozePause(userA: string, userB: string): Promise<boolean> {
+    const facts = await this.profiles.matchFactsOf([userA, userB]);
+    return facts.get(userA)?.datingEnabled === true && facts.get(userB)?.datingEnabled === true;
   }
 
   /** `dating.mode_off_effects.chatsWritable` at the sender's region — a brand-scoped row. */

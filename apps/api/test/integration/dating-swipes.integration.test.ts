@@ -46,6 +46,8 @@ import { CreateDatingConsumables1789004400000 } from '../../src/migrations/17890
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
+import { DatingVisibilityStore } from '../../src/modules/dating/visibility/dating-visibility.store.js';
+import { CreateDatingVisibility1789005400000 } from '../../src/migrations/1789005400000-CreateDatingVisibility.js';
 import { DateShareStore } from '../../src/modules/dating/share-date/date-share.store.js';
 import { DatingConsumablesStore } from '../../src/modules/dating/consumables/dating-consumables.store.js';
 import { cqlMigrationsFor } from '../../src/migrations/cql/index.js';
@@ -162,6 +164,8 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
       await new CreateProfileTravel1789005100000().up(runner);
       await new CreateMatchVerificationRequests1789005200000().up(runner);
+      // P71: Snooze and Incognito — the engine, the match timers and the export read it.
+      await new CreateDatingVisibility1789005400000().up(runner);
     } finally {
       await runner.release();
     }
@@ -192,6 +196,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       new MatchStore(dataSource),
       new DatingConsumablesStore(dataSource),
       new DateShareStore(dataSource),
+      new DatingVisibilityStore(dataSource),
     );
     contributor.onModuleInit();
   }, 240_000);

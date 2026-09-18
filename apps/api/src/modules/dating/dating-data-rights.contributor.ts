@@ -39,6 +39,7 @@ import { SwipeLogService } from './swipes/swipe-log.service.js';
 import { SwipeStore } from './swipes/swipe.store.js';
 import { DatingConsumablesStore } from './consumables/dating-consumables.store.js';
 import { DateShareStore } from './share-date/date-share.store.js';
+import { DatingVisibilityStore } from './visibility/dating-visibility.store.js';
 
 /** Rows deleted per statement batch. Bounded so one batch cannot time out. */
 const DELETE_BATCH = 50;
@@ -54,6 +55,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
     private readonly matches: MatchStore,
     private readonly consumables: DatingConsumablesStore,
     private readonly shares: DateShareStore,
+    private readonly visibility: DatingVisibilityStore,
   ) {}
 
   onModuleInit(): void {
@@ -76,6 +78,8 @@ export class DatingDataRightsContributor implements OnModuleInit {
     const consumables = await this.consumables.eraseFor(userId);
     // P69. The Share Date links the person minted, and the contacts they named.
     const shares = await this.shares.eraseFor(userId);
+    // P71. Snooze and Incognito.
+    const visibility = await this.visibility.deleteFor(userId);
     const preferences = await this.dataSource
       .getRepository(DatingPreferencesRow)
       .delete({ userId });
@@ -89,6 +93,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
         date_shares: shares.shares,
         date_share_contacts: shares.contacts,
         dating_preferences: preferences.affected ?? 0,
+        dating_visibility: visibility,
       },
     };
   }
@@ -148,7 +153,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
 
   /** The saved filters (or `null`), the person's own swipes, and their own history. */
   private async exportFor(userId: string): Promise<unknown> {
-    const [row, swipes, history, matches, consumables, shares, verificationRequests] =
+    const [row, swipes, history, matches, consumables, shares, verificationRequests, visibility] =
       await Promise.all([
         this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
         this.swipes.exportFor(userId),
@@ -157,6 +162,7 @@ export class DatingDataRightsContributor implements OnModuleInit {
         this.consumables.exportFor(userId),
         this.shares.exportFor(userId),
         this.matches.verificationRequestsFor(userId),
+        this.visibility.find(userId),
       ]);
     return {
       preferences:
@@ -186,6 +192,13 @@ export class DatingDataRightsContributor implements OnModuleInit {
       ...consumables,
       // P70. "Ask match to verify", asked or received. Erased with the match (FK cascade).
       verificationRequests,
+      // P71. Snooze (with its Away status) and Incognito, as stored.
+      visibility: {
+        snoozedAt: visibility.snoozedAt === null ? null : visibility.snoozedAt.toISOString(),
+        snoozeUntil: visibility.snoozeUntil === null ? null : visibility.snoozeUntil.toISOString(),
+        snoozeStatusKey: visibility.snoozeStatusKey,
+        incognito: visibility.incognito,
+      },
       // P69. Share Date links: never the hash (it is a credential's fingerprint),
       // and each contact by name and channel.
       dateShares: shares.map(({ share, contacts }) => ({

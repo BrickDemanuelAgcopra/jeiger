@@ -99,13 +99,22 @@ export class DiscoverService {
       );
       throw new DatingRejectedError('unavailable', 'People are unavailable right now.');
     }
-    const present = await this.profiles.candidateFactsOf(set.items.map((item) => item.userId));
+    const ids = set.items.map((item) => item.userId);
+    // P71 · `DATE-7`: the set is stored for the day, so a person who snoozed
+    // (or went incognito) after it was drawn is filtered on every read.
+    const [present, hidden] = await Promise.all([
+      this.profiles.candidateFactsOf(ids),
+      this.engine.hiddenFrom(actor.userId, ids, now),
+    ]);
 
     return {
       day: set.day,
       refreshesAt: set.refreshesAt.toISOString(),
       items: set.items
-        .filter((item) => !blocked.has(item.userId) && present.has(item.userId))
+        .filter(
+          (item) =>
+            !blocked.has(item.userId) && !hidden.has(item.userId) && present.has(item.userId),
+        )
         .map((item) => ({
           userId: item.userId,
           distanceKm: item.distanceKm,

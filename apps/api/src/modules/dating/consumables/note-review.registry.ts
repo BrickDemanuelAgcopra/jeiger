@@ -2,9 +2,10 @@
  * The hook a Note passes before it is written — feature map §15's "Notes …
  * Review-Before-Send" (P68 · `DATE-5`; PRD `SOC-2`; ADR-076 §6).
  *
- * P71 builds Review Before You Send (the AI safety model: warn / require edit /
- * block, thresholds in config, "runs before persist") and registers it here in
- * its own `onModuleInit`; this module does not know the model exists. A
+ * P71 built Review Before You Send (the AI safety model: warn / require edit /
+ * block, thresholds in config, "runs before persist") and registers it here as
+ * `'review_before_send'` (`visibility/visibility-contributors.ts`, over
+ * social's `MESSAGE_REVIEW`); nothing here knows the model exists. A
  * registry rather than a port, for the P48 reason: a composition root without
  * the contributor still resolves.
  *
@@ -36,6 +37,8 @@ export interface NoteReviewInput {
   readonly targetId: string;
   readonly text: string;
   readonly anchorKind: 'photo' | 'prompt' | null;
+  /** P71: the request's country, the region Review Before You Send's rules resolve at. */
+  readonly country?: string | undefined;
 }
 
 export interface NoteReviewVerdict {

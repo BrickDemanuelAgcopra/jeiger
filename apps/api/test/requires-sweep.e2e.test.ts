@@ -152,6 +152,19 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'MeDatingSwipesController', handlers: ['swipe'], reason: 'universal' },
   /*
+   * P71 · `DATE-7`. Snoozing: feature map §29 sells no tier of Snooze (it is
+   * behind the `snooze_mode` flag, asked in the service). Waking and turning
+   * Incognito off are never gated — a lapsed plan or a flag switched off must
+   * not strand anybody hidden. `PUT …/incognito` carries
+   * `@Requires('dating.incognito')`.
+   */
+  { controller: 'MeDatingVisibilityController', handlers: ['snooze'], reason: 'universal' },
+  {
+    controller: 'MeDatingVisibilityController',
+    handlers: ['unsnooze', 'incognitoOff'],
+    reason: 'self-service',
+  },
+  /*
    * P67 · `DATE-4`. Ending a match: feature map §29 sells no tier of leaving
    * a relation, and a person who could not unmatch would be held in one.
    * `extend` and `rematch` beside it carry `@Requires('dating.extend')` and

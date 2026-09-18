@@ -107,6 +107,21 @@ describe('maySend', () => {
     });
   });
 
+  it('keeps a snooze pause writable: both people are in Date Mode (P71, "keep chats")', async () => {
+    store.seed(matchRow({ pausedAt: NOW }));
+    profiles.matchFacts.set(ALICE, {
+      userId: ALICE,
+      datingEnabled: true,
+      gender: 'woman',
+      orientations: [],
+      openingMoves: 0,
+      country: 'DE',
+    });
+    // The global row still forbids writing while Date Mode is off; this pause is not that.
+    expect(await gate.maySend(conversation, BOB, NOW)).toEqual({ allowed: true });
+    expect(await gate.maySend(conversation, ALICE, NOW)).toEqual({ allowed: true });
+  });
+
   it('closes an expired and an unmatched match', async () => {
     store.seed(matchRow({ status: 'expired' }));
     expect(await gate.maySend(conversation, ALICE, NOW)).toEqual({

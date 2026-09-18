@@ -95,7 +95,13 @@ describe('the relation contributor', () => {
 function buildProcessor() {
   const expire = vi.fn(async () => 'done');
   const remindExpiring = vi.fn(async () => 'sent');
-  const processor = new DatingMatchProcessor({} as never, { expire, remindExpiring } as never);
+  const lapse = vi.fn(async () => 'lapsed');
+  const recheckIncognito = vi.fn(async () => 'kept');
+  const processor = new DatingMatchProcessor(
+    {} as never,
+    { expire, remindExpiring } as never,
+    { lapse, recheckIncognito } as never,
+  );
   const run = (name: string, data: unknown) =>
     (processor as unknown as { handle(job: unknown): Promise<void> }).handle({
       name,
@@ -104,7 +110,7 @@ function buildProcessor() {
       attemptsMade: 0,
       opts: { attempts: 1 },
     });
-  return { expire, remindExpiring, run };
+  return { expire, remindExpiring, lapse, recheckIncognito, run };
 }
 
 describe('the dating-match worker', () => {
@@ -115,6 +121,14 @@ describe('the dating-match worker', () => {
     await run('match-expiring', { matchId: 'm1', expiresAt, userId: ALICE });
     expect(expire).toHaveBeenCalledWith({ matchId: 'm1', expiresAt });
     expect(remindExpiring).toHaveBeenCalledWith({ matchId: 'm1', expiresAt, userId: ALICE });
+  });
+
+  it('routes P71’s snooze-end and incognito-recheck to the visibility service', async () => {
+    const { lapse, recheckIncognito, run } = buildProcessor();
+    await run('snooze-end', { userId: ALICE, until: NOW.toISOString() });
+    await run('incognito-recheck', { userId: ALICE });
+    expect(lapse).toHaveBeenCalledWith({ userId: ALICE, until: NOW.toISOString() });
+    expect(recheckIncognito).toHaveBeenCalledWith({ userId: ALICE });
   });
 
   it('fails a job name it does not know rather than completing it', async () => {

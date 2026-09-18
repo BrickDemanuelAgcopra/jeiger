@@ -12,8 +12,12 @@
  * Whether the asked person *can* verify where they are is their own
  * `/me/verification` answer (the `photo_verification` flag at their country):
  * the asker's request is not refused for it, because the asker's country is
- * not the one that decides (PRD §12 q415). A P71 chat message type for the
- * same request is P71's.
+ * not the one that decides (PRD §12 q415).
+ *
+ * P71 · `SOC-2`: the request is also a `verification_request` line in the
+ * match chat, attributed to the asker (`MATCH_CHATS.postVerificationRequest`),
+ * written after the row so it appears once. Best-effort, like the notice: the
+ * request stands without it, and it is not a move on the first-move timer.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -21,6 +25,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
 import { NotificationsService } from '../../notification/notifications.service.js';
+import { MATCH_CHATS, type MatchChatsPort } from '../../social/messaging/match-chats.port.js';
 import {
   DATING_PROFILES,
   type DatingProfiles,
@@ -43,6 +48,7 @@ export class MatchVerificationRequestService {
     private readonly matches: MatchStore,
     private readonly notifications: NotificationsService,
     @Inject(DATING_PROFILES) private readonly profiles: DatingProfiles,
+    @Inject(MATCH_CHATS) private readonly chats: MatchChatsPort,
   ) {}
 
   async ask(requesterId: string, matchId: string): Promise<VerificationRequestOutcome> {
@@ -72,6 +78,16 @@ export class MatchVerificationRequestService {
       [matchId, requesterId, targetId],
     );
     if (inserted.length === 0) return { status: 'already_sent' };
+
+    try {
+      await this.chats.postVerificationRequest(matchId, requesterId);
+    } catch (error) {
+      this.logger.warn(
+        `could not write the verification request into match ${matchId}'s chat: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
 
     try {
       await this.notifications.trigger({

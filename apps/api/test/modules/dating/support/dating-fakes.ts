@@ -3,7 +3,12 @@
  * on, each the size of the port and no larger.
  */
 
-import type { Decision, FeatureKey, ProfileFieldType } from '@jeiger/contracts';
+import {
+  snoozeActive,
+  type Decision,
+  type FeatureKey,
+  type ProfileFieldType,
+} from '@jeiger/contracts';
 
 import type { EntitlementContext } from '../../../../src/modules/entitlement/can/entitlement-context.js';
 import type {
@@ -23,6 +28,10 @@ import type { RedisKeyValue } from '../../../../src/infra/redis/redis.types.js';
 import type { SwipedEvent } from '../../../../src/modules/dating/dating.events.js';
 import type { DatingPreferences } from '../../../../src/modules/dating/preferences/dating-preferences.store.js';
 import { DEFAULT_DATING_PREFERENCES } from '../../../../src/modules/dating/preferences/dating-preferences.store.js';
+import {
+  emptyVisibility,
+  type DatingVisibilityState,
+} from '../../../../src/modules/dating/visibility/dating-visibility.store.js';
 
 export const VIEWER = 'aaaaaaaa-0000-4000-8000-000000000001';
 export const ALICE = 'bbbbbbbb-0000-4000-8000-000000000002';
@@ -305,5 +314,101 @@ export class FakeProfileFields {
 
   async forCountry(): Promise<ProfileFieldForCountry[]> {
     return this.fields;
+  }
+}
+
+/**
+ * P71 · `DATE-7`. `DatingVisibilityStore` in memory: the rows by id, the two
+ * sets the engine reads (`snoozeActive` applied, as the store does), and a
+ * `transaction` that hands the store itself back as the manager.
+ */
+export class FakeVisibilityStore {
+  readonly rows = new Map<string, DatingVisibilityState>();
+  failing = false;
+  hiddenCalls = 0;
+
+  snooze(userId: string, at: Date, until: Date | null, statusKey: string | null = null): void {
+    const row = this.rows.get(userId) ?? emptyVisibility(userId);
+    this.rows.set(userId, {
+      ...row,
+      snoozedAt: at,
+      snoozeUntil: until,
+      snoozeStatusKey: statusKey,
+    });
+  }
+
+  incognito(userId: string, on = true): void {
+    const row = this.rows.get(userId) ?? emptyVisibility(userId);
+    this.rows.set(userId, { ...row, incognito: on });
+  }
+
+  async find(userId: string): Promise<DatingVisibilityState> {
+    return this.rows.get(userId) ?? emptyVisibility(userId);
+  }
+
+  async findMany(ids: readonly string[]): Promise<ReadonlyMap<string, DatingVisibilityState>> {
+    return new Map(ids.flatMap((id) => (this.rows.has(id) ? [[id, this.rows.get(id)!]] : [])));
+  }
+
+  async hiddenCandidatesAmong(
+    ids: readonly string[],
+    now: Date,
+  ): Promise<{ snoozed: ReadonlySet<string>; incognito: ReadonlySet<string> }> {
+    this.hiddenCalls += 1;
+    if (this.failing) throw new Error('visibility store down');
+    const snoozed = new Set<string>();
+    const incognito = new Set<string>();
+    for (const id of ids) {
+      const row = this.rows.get(id);
+      if (row === undefined) continue;
+      if (snoozeActive(row, now)) snoozed.add(id);
+      if (row.incognito) incognito.add(id);
+    }
+    return { snoozed, incognito };
+  }
+
+  async transaction<T>(work: (manager: never) => Promise<T>): Promise<T> {
+    return work(this as never);
+  }
+
+  async lock(_manager: unknown, userId: string): Promise<DatingVisibilityState> {
+    if (!this.rows.has(userId)) this.rows.set(userId, emptyVisibility(userId));
+    return this.rows.get(userId)!;
+  }
+
+  async setSnooze(
+    _manager: unknown,
+    userId: string,
+    snooze: { at: Date; until: Date | null; statusKey: string | null },
+  ): Promise<void> {
+    this.snooze(userId, snooze.at, snooze.until, snooze.statusKey);
+  }
+
+  async clearSnooze(_manager: unknown, userId: string): Promise<void> {
+    const row = this.rows.get(userId) ?? emptyVisibility(userId);
+    this.rows.set(userId, { ...row, snoozedAt: null, snoozeUntil: null, snoozeStatusKey: null });
+  }
+
+  async setIncognito(_manager: unknown, userId: string, on: boolean): Promise<void> {
+    this.incognito(userId, on);
+  }
+
+  async deleteFor(userId: string): Promise<number> {
+    return this.rows.delete(userId) ? 1 : 0;
+  }
+}
+
+/** `INCOMING_LIKES`: who among the ids has liked the viewer, from a set of pairs `liker>viewer`. */
+export class FakeIncomingLikes {
+  readonly pairs = new Set<string>();
+  calls: string[][] = [];
+
+  like(liker: string, viewer: string): void {
+    this.pairs.add(`${liker}>${viewer}`);
+  }
+
+  async likedBy(viewerId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    this.calls.push([...ids]);
+    return new Set(ids.filter((id) => this.pairs.has(`${id}>${viewerId}`)));
   }
 }

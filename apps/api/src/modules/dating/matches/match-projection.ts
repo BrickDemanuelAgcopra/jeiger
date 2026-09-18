@@ -30,6 +30,19 @@ export interface MatchProjectionRules {
   readonly chatsWritableWhenModeOff: boolean;
 }
 
+/**
+ * P71 · `DATE-7`: what a row looks like to the viewer beyond its own columns.
+ * `snoozePause` — the row is paused while both people are in Date Mode, so
+ * the pause is a snooze's and the chat stays writable ("keep chats");
+ * `counterpartAway` — the other person's Away status.
+ */
+export interface MatchPresence {
+  readonly snoozePause: boolean;
+  readonly counterpartAway: DatingMatch['counterpartAway'];
+}
+
+const NO_PRESENCE: MatchPresence = { snoozePause: false, counterpartAway: null };
+
 /** The row as the contracts decision tables read it. */
 export function toRelation(row: MatchRow): MatchRelation {
   return {
@@ -54,6 +67,7 @@ export function toDatingMatch(
   viewerId: string,
   now: Date,
   rules: MatchProjectionRules,
+  presence: MatchPresence = NO_PRESENCE,
 ): DatingMatch {
   const relation = toRelation(row);
   const lapsed = matchTimerLapsed(relation, now);
@@ -77,7 +91,7 @@ export function toDatingMatch(
       : { allowed: false, reason: rematchable };
 
   const chat = matchChatDecision(relation, viewerId, now, {
-    chatsWritable: rules.chatsWritableWhenModeOff,
+    chatsWritable: presence.snoozePause || rules.chatsWritableWhenModeOff,
   });
 
   return {
@@ -100,6 +114,7 @@ export function toDatingMatch(
     },
     rematch: { count: row.rematchCount, ...rematch },
     chat: chat.allowed ? { writable: true, lock: null } : { writable: false, lock: chat.reason },
+    counterpartAway: presence.counterpartAway,
     createdAt: row.createdAt.toISOString(),
   };
 }

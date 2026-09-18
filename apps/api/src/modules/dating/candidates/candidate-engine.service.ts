@@ -23,6 +23,19 @@
  * the cache. A failing exclusion source fails the page — showing somebody
  * their blocker cannot be taken back.
  *
+ * ## Snooze and Incognito are applied at read time, to every page (P71)
+ *
+ * `DATE-7`: a snoozed dater is shown to nobody, an incognito dater only to
+ * people they have liked. The index already hides the snoozed
+ * (`searchable: false`, the `'snooze'` contributor), but a document is
+ * rewritten only when the CDC consumer gets to it and a page may come from a
+ * cache built before the snooze — so the whole ordering is filtered on every
+ * read through `DatingVisibilityStore` (one indexed query) and
+ * `visibleToViewer`, and Incognito, which no index document can express per
+ * viewer, is decided only here. A failed read fails the page, the
+ * exclusions' posture: showing somebody who asked to be hidden cannot be
+ * taken back.
+ *
  * ## Premium filters are re-asked at read time
  *
  * A saved advanced filter belongs to a plan the viewer may no longer hold.
@@ -42,6 +55,7 @@ import {
   encodeCursor,
   PEOPLE_FIELDS,
   rankCandidates,
+  visibleToViewer,
   type ConfigContext,
   type DatingAdvancedFilters,
   type DatingCandidate,
@@ -64,6 +78,7 @@ import { SOCIAL_GRAPH, type SocialGraph } from '../../social/blocks/social-graph
 import { DatingRejectedError, modeOff } from '../dating-errors.js';
 import { configContextOf, type DatingActor } from '../dating.types.js';
 import { DatingConsumablesStore } from '../consumables/dating-consumables.store.js';
+import { DatingVisibilityStore } from '../visibility/dating-visibility.store.js';
 import { ConfigValueUnavailableError } from '../../config/config-store.types.js';
 import {
   DatingPreferencesStore,
@@ -109,6 +124,7 @@ export class CandidateEngine {
     private readonly config: ConfigStore,
     private readonly resolver: EntitlementResolver,
     private readonly consumables: DatingConsumablesStore,
+    private readonly visibility: DatingVisibilityStore,
   ) {}
 
   async page(actor: DatingActor, request: CandidatePageRequest): Promise<DatingCandidatePage> {
@@ -126,7 +142,12 @@ export class CandidateEngine {
       (await this.cache.read(key)) ??
       (await this.build(base, viewer, weights, seed, [...excluded], ttl, key, configContext));
 
-    const visible = order.filter((item) => !excluded.has(item.userId));
+    const hidden = await this.hiddenFrom(
+      actor.userId,
+      order.map((item) => item.userId),
+      now,
+    );
+    const visible = order.filter((item) => !excluded.has(item.userId) && !hidden.has(item.userId));
     const start = cursor === null ? 0 : positionAfter(visible, cursor.after);
     const items = visible.slice(start, start + request.limit);
     const last = items.at(-1);
@@ -169,10 +190,48 @@ export class CandidateEngine {
       request.now,
       boost,
     );
+    const hidden = await this.hiddenFrom(
+      actor.userId,
+      ranked.map((item) => item.userId),
+      request.now,
+    );
     return {
-      items: ranked.filter((item) => !excluded.has(item.userId)).slice(0, request.count),
+      items: ranked
+        .filter((item) => !excluded.has(item.userId) && !hidden.has(item.userId))
+        .slice(0, request.count),
       reason: null,
     };
+  }
+
+  /**
+   * P71 · `DATE-7`: who among these candidates this viewer may not see by
+   * Snooze or Incognito — `visibleToViewer` over the stored modes, with
+   * "liked the viewer" asked only for the incognito ones. Throws rather than
+   * shows.
+   */
+  async hiddenFrom(viewerId: string, ids: readonly string[], now: Date): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    try {
+      const { snoozed, incognito } = await this.visibility.hiddenCandidatesAmong(ids, now);
+      const askLikes = [...incognito].filter((id) => !snoozed.has(id));
+      const liked =
+        askLikes.length === 0 ? new Set<string>() : await this.likes.likedBy(viewerId, askLikes);
+      const hidden = new Set<string>();
+      for (const id of new Set([...snoozed, ...incognito])) {
+        const visible = visibleToViewer(
+          { snoozed: snoozed.has(id), incognito: incognito.has(id) },
+          liked.has(id),
+        );
+        if (!visible) hidden.add(id);
+      }
+      return hidden;
+    } catch (error) {
+      this.logger.warn(
+        `could not read Snooze/Incognito for ${viewerId}'s page; refusing it: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      throw new DatingRejectedError('unavailable', 'People are unavailable right now.');
+    }
   }
 
   /** Everything a page or a recommendation needs before retrieval. `null`: no location. */

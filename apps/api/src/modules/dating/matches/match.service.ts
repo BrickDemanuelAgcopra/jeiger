@@ -45,6 +45,7 @@ import {
   firstMoveDecision,
   matchExpiresAt,
   matchExpiringNoticeAt,
+  snoozeActive,
   matchPairOf,
   matchTimerLapsed,
   rematchDecision,
@@ -78,7 +79,14 @@ import {
 import { DatingEvents } from '../dating.events.js';
 import { configContextOf, type DatingActor } from '../dating.types.js';
 import { DATING_LIKES, type DatingLikes } from '../swipes/dating-likes.port.js';
-import { hoursLeftOn, otherPartyOf, toDatingMatch, toRelation } from './match-projection.js';
+import { DatingVisibilityStore } from '../visibility/dating-visibility.store.js';
+import {
+  hoursLeftOn,
+  otherPartyOf,
+  toDatingMatch,
+  toRelation,
+  type MatchPresence,
+} from './match-projection.js';
 import type { MatchRow } from './match.entity.js';
 import {
   DATING_MATCH_QUEUE,
@@ -125,6 +133,7 @@ export class MatchService {
     @Inject(DATING_LIKES) private readonly likes: DatingLikes,
     @Inject(MATCH_CHATS) private readonly chats: MatchChatsPort,
     @Inject(TRUST_REPORTS) private readonly trust: TrustReportsPort,
+    private readonly visibility: DatingVisibilityStore,
   ) {}
 
   /*
@@ -445,10 +454,13 @@ export class MatchService {
       limit: query.limit + 1,
     });
     const page = rows.slice(0, query.limit);
-    const rules = await this.projectionRules(actor);
+    const [rules, presence] = await Promise.all([
+      this.projectionRules(actor),
+      this.presenceOf(page, actor.userId, now),
+    ]);
     const last = page.at(-1);
     return {
-      items: page.map((row) => toDatingMatch(row, actor.userId, now, rules)),
+      items: page.map((row) => toDatingMatch(row, actor.userId, now, rules, presence.get(row.id))),
       nextCursor: rows.length > query.limit && last !== undefined ? encodeCursor(last) : null,
     };
   }
@@ -460,7 +472,50 @@ export class MatchService {
   }
 
   private async project(actor: DatingActor, row: MatchRow, now: Date): Promise<DatingMatch> {
-    return toDatingMatch(row, actor.userId, now, await this.projectionRules(actor));
+    const [rules, presence] = await Promise.all([
+      this.projectionRules(actor),
+      this.presenceOf([row], actor.userId, now),
+    ]);
+    return toDatingMatch(row, actor.userId, now, rules, presence.get(row.id));
+  }
+
+  /**
+   * P71 · `DATE-7`, per row: whether a pause is a snooze pause (both people
+   * are in Date Mode, so the chat stays writable — "keep chats") and the other
+   * person's Away status. One read of each table for a page.
+   */
+  private async presenceOf(
+    rows: readonly MatchRow[],
+    viewerId: string,
+    now: Date,
+  ): Promise<ReadonlyMap<string, MatchPresence>> {
+    const paused = rows.filter((row) => row.pausedAt !== null);
+    const people = [...new Set(rows.flatMap((row) => [row.userA, row.userB]))];
+    const [visibility, facts] = await Promise.all([
+      this.visibility.findMany(people),
+      paused.length === 0
+        ? Promise.resolve(new Map<string, { datingEnabled: boolean }>())
+        : this.profiles.matchFactsOf([...new Set(paused.flatMap((r) => [r.userA, r.userB]))]),
+    ]);
+    const out = new Map<string, MatchPresence>();
+    for (const row of rows) {
+      const other = otherPartyOf(row, viewerId);
+      const state = visibility.get(other);
+      const away =
+        state !== undefined &&
+        snoozeActive({ snoozedAt: state.snoozedAt, snoozeUntil: state.snoozeUntil }, now)
+          ? {
+              statusKey: state.snoozeStatusKey,
+              until: state.snoozeUntil === null ? null : state.snoozeUntil.toISOString(),
+            }
+          : null;
+      const snoozePause =
+        row.pausedAt !== null &&
+        facts.get(row.userA)?.datingEnabled === true &&
+        facts.get(row.userB)?.datingEnabled === true;
+      out.set(row.id, { counterpartAway: away, snoozePause });
+    }
+    return out;
   }
 
   private async projectionRules(actor: DatingActor) {
@@ -577,9 +632,16 @@ export class MatchService {
    * `user.mode_changed` off, with `dating.mode_off_effects.pauseMatchTimers`:
    * every running window of this person stops counting. Idempotent — a
    * paused row is not re-paused.
+   *
+   * P71 · `DATE-7`: a **snooze** pauses always — feature map §15 lists timer
+   * exclusion as what Snooze is, not as an administrator's option.
    */
-  async pauseFor(userId: string, now = new Date()): Promise<number> {
-    if (!(await this.pausesTimers(userId))) return 0;
+  async pauseFor(
+    userId: string,
+    now = new Date(),
+    reason: 'mode_off' | 'snooze' = 'mode_off',
+  ): Promise<number> {
+    if (reason === 'mode_off' && !(await this.pausesTimers(userId))) return 0;
     let paused = 0;
     for (const candidate of await this.store.runningFor(userId)) {
       // oxlint-disable-next-line no-await-in-loop -- one row lock at a time.
@@ -614,14 +676,19 @@ export class MatchService {
    * `user.mode_changed` on: a paused window resumes — shifted by exactly the
    * pause — **if the other person's Date Mode is on too**; otherwise it stays
    * paused for them. Idempotent.
+   *
+   * P71 · `DATE-7`: and only while **neither** person is snoozed, the actor
+   * included — Date Mode on while snoozed, or a snooze ending while Date Mode
+   * is off, resumes nothing. The two reasons to pause are one condition to
+   * resume, so whichever lifts last is the one that resumes.
    */
   async resumeFor(userId: string, now = new Date()): Promise<number> {
+    if (!(await this.presentInDating(userId, now))) return 0;
     let resumed = 0;
     for (const candidate of await this.store.pausedFor(userId)) {
       const other = otherPartyOf(candidate, userId);
-      // oxlint-disable-next-line no-await-in-loop -- one port read, one row lock at a time.
-      const otherFacts = (await this.profiles.matchFactsOf([other])).get(other);
-      if (otherFacts === undefined || !otherFacts.datingEnabled) continue;
+      // oxlint-disable-next-line no-await-in-loop -- one read per match, one row lock at a time.
+      if (!(await this.presentInDating(other, now))) continue;
 
       // oxlint-disable-next-line no-await-in-loop
       const done = await this.inTransaction(async (manager) => {
@@ -646,6 +713,19 @@ export class MatchService {
       if (done) resumed += 1;
     }
     return resumed;
+  }
+
+  /** In Date Mode and not snoozed — the condition a paused window needs of each person. */
+  private async presentInDating(userId: string, now: Date): Promise<boolean> {
+    const [facts, visibility] = await Promise.all([
+      this.profiles.matchFactsOf([userId]).then((map) => map.get(userId)),
+      this.visibility.find(userId),
+    ]);
+    if (facts === undefined || !facts.datingEnabled) return false;
+    return !snoozeActive(
+      { snoozedAt: visibility.snoozedAt, snoozeUntil: visibility.snoozeUntil },
+      now,
+    );
   }
 
   private async pausesTimers(userId: string): Promise<boolean> {

@@ -31,6 +31,7 @@ import { CreatePersonVerifications1789004900000 } from '../../src/migrations/178
 import { CreateTravelCities1789005000000 } from '../../src/migrations/1789005000000-CreateTravelCities.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
+import { CreateDatingVisibility1789005400000 } from '../../src/migrations/1789005400000-CreateDatingVisibility.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { PersonVerificationService } from '../../src/modules/trust/verification/person-verification.service.js';
 import {
@@ -84,6 +85,8 @@ describe('P70 verification, findings and travel over PostgreSQL', () => {
       await new CreateTravelCities1789005000000().up(runner);
       await new CreateProfileTravel1789005100000().up(runner);
       await new CreateMatchVerificationRequests1789005200000().up(runner);
+      // P71: Snooze and Incognito — the engine, the match timers and the export read it.
+      await new CreateDatingVisibility1789005400000().up(runner);
     } finally {
       await runner.release();
     }

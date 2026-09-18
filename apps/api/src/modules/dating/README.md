@@ -4,7 +4,7 @@
 **Source of truth:** PDD §4, §10 · ADR-073 · ADR-074
 
 Swipe feed (**here**, P66), candidate ranking (**here**, P65), matching rules (P67), Liked You, Notes,
-SuperSwipe, Spotlight, Discover (**here**, P68), Snooze and Incognito (P71).
+SuperSwipe, Spotlight, Discover (**here**, P68), Snooze and Incognito (**here**, P71).
 
 ## What P65 built
 
@@ -14,7 +14,7 @@ dating-index.module.ts              the indexer: the `people` document source an
 dating-preferences.module.ts        the one table, shared by both
 index/people-search.contributor.ts  claims `people` in SearchDocumentRegistry, over DATING_PROFILES
 index/people-document.builder.ts    pure: facts + preferences + visibility + fast_track → SearchDocument | null
-index/candidate-visibility.registry.ts   P71's Snooze and Incognito register `hiddenAmong`; a throw hides
+index/candidate-visibility.registry.ts   P71's `'snooze'` registers `hiddenAmong`; a throw hides (Incognito is read-time)
 candidates/people-query.builder.ts  pure: hard / basic / advanced+ethnicity layers → an OpenSearch body
 candidates/candidate-engine.service.ts   Date Mode → exclusions → cache → retrieve → rank → relax → page
 candidates/candidate-cache.ts       dating_candidates:{viewer}:{seed}:{fingerprint}, every method swallows
@@ -61,7 +61,7 @@ swipes/admin-dating.controller.ts   + GET /admin/dating/match-rules (permission.
 ```
 consumables/dating-consumables.store.ts   dating_like_signals, dating_spotlights, dating_discover_sets; Liked You's population query
 consumables/signal.service.ts            SuperSwipe and Note: the like's checks → the Note's length and review → WALLET.spend → like + signal under both locks → log, dating.swiped {signal}, the notice
-consumables/note-review.registry.ts      P71's Review Before You Send hook: none registered allows, strictest wins, a throw blocks
+consumables/note-review.registry.ts      Review Before You Send's hook (P71 registers): none registered allows, strictest wins, a throw blocks
 consumables/liked-you.service.ts         full vs blurred by can('dating.liked_you.full'); the blurred shape carries no identifying fact
 consumables/spotlight.service.ts         a queued window per credit; refused 503 before spending while its two keys are unset
 consumables/discover.service.ts          one stored set per Discover day, drawn by CandidateEngine.recommend
@@ -104,6 +104,24 @@ matches/me-dating-matches.controller.ts         + POST /me/dating/matches/:match
 - The request row cascades with the match; the export lists it (`MatchStore.verificationRequestsFor`).
 - A Travel Mode dater is placed at the destination by `DATING_PROFILES`, so candidates and the people document
   follow without anything here knowing what travel is.
+
+## What P71 built
+
+```
+visibility/dating-visibility.entity.ts / .store.ts / .module.ts   dating_visibility, shared with the indexer
+visibility/dating-visibility.service.ts   snooze (durations, status, flag) → pause, event, snooze-end; wake; lapse; incognito on/off; plan re-check
+visibility/snooze-visibility.contributor.ts   'snooze' in CandidateVisibilityRegistry (indexer): searchable: false
+visibility/visibility-contributors.ts      'dating' in LeaderboardVisibilityRegistry (Incognito); 'review_before_send' in NoteReviewRegistry; subscription.changed
+visibility/me-dating-visibility.controller.ts   GET /me/dating/visibility; PUT/DELETE snooze (universal / self-service); PUT incognito (dating.incognito) / DELETE
+candidates/candidate-engine.service.ts    + hiddenFrom: snoozed to all, incognito unless they liked the viewer — every page, and Discover
+matches/                                   pauseFor(…, 'snooze'); resumeFor needs both in Date Mode and unsnoozed; counterpartAway; snooze pause writable
+matches/match-verification-request.service.ts   + the chat line through MATCH_CHATS.postVerificationRequest
+```
+
+- **Who is hidden by Snooze or Incognito** is `visibleToViewer` (contracts) over `dating_visibility`, asked at read
+  time on every candidate page and Discover set; the index hides the snoozed as well. A failed read fails the page.
+- **Which pause a paused match is under** is read from the two people: both in Date Mode means a snooze pause
+  (chat writable); resuming needs both in Date Mode and neither snoozed.
 
 ## The rules, in one place each
 

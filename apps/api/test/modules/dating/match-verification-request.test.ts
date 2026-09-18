@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { DatingRejectedError } from '../../../src/modules/dating/dating-errors.js';
 import { MatchVerificationRequestService } from '../../../src/modules/dating/matches/match-verification-request.service.js';
+import { FakeMatchChats } from './support/match-fakes.js';
 
 const A = '11111111-2222-4333-8444-555555555555';
 const B = '22222222-3333-4444-8555-666666666666';
@@ -38,13 +39,15 @@ function build(options: { status?: string; targetVerified?: boolean } = {}) {
         [B, { displayName: 'Bo', verified: options.targetVerified ?? false }],
       ]),
   };
+  const chats = new FakeMatchChats();
   const service = new MatchVerificationRequestService(
     dataSource as never,
     matches as never,
     notifications as never,
     profiles as never,
+    chats,
   );
-  return { service, notifications, dataSource };
+  return { service, notifications, dataSource, chats };
 }
 
 async function reasonOf(work: Promise<unknown>): Promise<string> {
@@ -90,6 +93,24 @@ describe('MatchVerificationRequestService.ask', () => {
   it('keeps the request when the notice cannot be enqueued', async () => {
     const { service, notifications } = build();
     notifications.trigger.mockRejectedValueOnce(new Error('redis is down'));
+    await expect(service.ask(A, MATCH)).resolves.toEqual({ status: 'sent' });
+  });
+
+  /*
+   * P71 · `SOC-2`: the request is also a `verification_request` line in the
+   * match chat, attributed to the asker, written once — and a chat that could
+   * not take it leaves the request standing.
+   */
+  it('writes the verification_request line into the match chat once, as the asker', async () => {
+    const { service, chats } = build();
+    await service.ask(A, MATCH);
+    await service.ask(A, MATCH);
+    expect(chats.verificationLines).toEqual([{ matchId: MATCH, requesterId: A }]);
+  });
+
+  it('keeps the request when the chat line cannot be written', async () => {
+    const { service, chats } = build();
+    chats.failVerificationLine = true;
     await expect(service.ask(A, MATCH)).resolves.toEqual({ status: 'sent' });
   });
 });

@@ -9,7 +9,7 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { DomainEventEnvelope } from '@jeiger/contracts';
+import { isFirstMoveKind, type DomainEventEnvelope } from '@jeiger/contracts';
 
 import { OnDomainEvent } from '../../../infra/event-bus/on-domain-event.decorator.js';
 import { MatchService } from './match.service.js';
@@ -29,10 +29,15 @@ export class MatchFirstMoveListener {
     const payload = (envelope.payload ?? {}) as {
       conversationId?: unknown;
       kind?: unknown;
+      messageKind?: unknown;
       senderId?: unknown;
     };
     if (
       payload.kind !== 'match' ||
+      // P71: a platform line on somebody's behalf (a verification request) is
+      // not a move. An envelope from before the field existed is a move, as
+      // it always was.
+      (typeof payload.messageKind === 'string' && !isFirstMoveKind(payload.messageKind)) ||
       typeof payload.conversationId !== 'string' ||
       typeof payload.senderId !== 'string'
     ) {

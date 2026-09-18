@@ -5293,6 +5293,42 @@
       }
     }
   },
+  "/api/v1/chat-extras/gifs": {
+    "get": {
+      "operationId": "ChatExtrasController_gifs_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:locale?:string",
+        "query:q!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GifSearchResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/chat-extras/questions": {
+    "get": {
+      "operationId": "ChatExtrasController_questions_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:locale?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:QuestionGameResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/collections": {
     "get": {
       "operationId": "CollectionsController_listMine_v1",
@@ -8645,6 +8681,33 @@
       }
     }
   },
+  "/api/v1/me/dating/incognito": {
+    "put": {
+      "operationId": "MeDatingVisibilityController_incognitoOn_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingVisibilityResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "MeDatingVisibilityController_incognitoOff_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingVisibilityResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/dating/liked-you": {
     "get": {
       "operationId": "MeDatingConsumablesController_likedYouPage_v1",
@@ -8796,6 +8859,34 @@
       }
     }
   },
+  "/api/v1/me/dating/snooze": {
+    "put": {
+      "operationId": "MeDatingVisibilityController_snooze_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:SnoozeDto!",
+      "responses": {
+        "200": "application/json:DatingVisibilityResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "MeDatingVisibilityController_unsnooze_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingVisibilityResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/dating/spotlight": {
     "get": {
       "operationId": "MeDatingConsumablesController_spotlightStatus_v1",
@@ -8926,6 +9017,20 @@
       "requestBody": null,
       "responses": {
         "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/dating/visibility": {
+    "get": {
+      "operationId": "MeDatingVisibilityController_view_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DatingVisibilityResponse",
         "401": "application/json:ErrorResponseDto"
       }
     }

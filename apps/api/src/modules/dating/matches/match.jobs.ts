@@ -61,3 +61,34 @@ export function matchJobKey(
     ? `match-expire:${job.matchId}:${job.expiresAt}`
     : `match-expiring:${job.matchId}:${job.expiresAt}:${job.userId}`;
 }
+
+/*
+ * P71 · `DATE-7`. Two more jobs on this queue — it is the dating module's
+ * timer queue, and both are timers about the same people.
+ */
+
+/**
+ * A timed snooze reaches its end. Carries the instant it was scheduled for;
+ * the service re-checks it against the locked row, so a job for a snooze that
+ * was since extended, ended early or replaced does nothing.
+ */
+export const SNOOZE_END_JOB = 'snooze-end';
+
+export interface SnoozeEndJob {
+  readonly userId: string;
+  /** ISO 8601 — the `snooze_until` this job was scheduled for. */
+  readonly until: string;
+}
+
+/**
+ * Re-ask `can('dating.incognito')` after a plan change, once the entitlement
+ * cache (`entitlement.cache_ttl_seconds`) can no longer answer from before it.
+ */
+export const INCOGNITO_RECHECK_JOB = 'incognito-recheck';
+
+export interface IncognitoRecheckJob {
+  readonly userId: string;
+}
+
+export const snoozeEndJobKey = (job: SnoozeEndJob): string =>
+  `snooze-end:${job.userId}:${job.until}`;

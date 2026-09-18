@@ -12,7 +12,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ConfigValueUnavailableError } from '../../../src/modules/config/config-store.types.js';
 import { DatingRejectedError } from '../../../src/modules/dating/dating-errors.js';
 import { MatchService } from '../../../src/modules/dating/matches/match.service.js';
-import { ALICE, BOB, CARA, FakeDatingProfiles, FakeResolver } from './support/dating-fakes.js';
+import {
+  ALICE,
+  BOB,
+  CARA,
+  FakeDatingProfiles,
+  FakeResolver,
+  FakeVisibilityStore,
+} from './support/dating-fakes.js';
 import {
   FakeDatingLikes,
   FakeFlags,
@@ -45,6 +52,7 @@ let profiles: FakeDatingProfiles;
 let likes: FakeDatingLikes;
 let chats: FakeMatchChats;
 let trust: FakeTrustReports;
+let visibility: FakeVisibilityStore;
 let service: MatchService;
 
 function facts(
@@ -84,6 +92,7 @@ beforeEach(() => {
   likes.setMutual(ALICE, BOB);
   chats = new FakeMatchChats();
   trust = new FakeTrustReports();
+  visibility = new FakeVisibilityStore();
   service = new MatchService(
     store as never,
     config as never,
@@ -96,6 +105,7 @@ beforeEach(() => {
     likes,
     chats,
     trust as never,
+    visibility as never,
   );
 });
 
@@ -567,6 +577,78 @@ describe('Date Mode off pauses, on resumes', () => {
     ]);
     expect(events.changes()).toEqual(['paused', 'resumed']);
     expect(await service.resumeFor(ALICE, resumedAt)).toBe(0);
+  });
+});
+
+/*
+ * P71 · `DATE-7`: Snooze is timer exclusion whatever `mode_off_effects` says,
+ * and a paused window resumes only when both people are in Date Mode and
+ * neither is snoozed — whichever lifts last is what resumes it. A snooze pause
+ * keeps the chat writable ("keep chats"), and the other person sees Away.
+ */
+describe('Snooze pauses, waking resumes, chats stay open', () => {
+  it('pauses on a snooze even where Date Mode off would not', async () => {
+    config.set('dating.mode_off_effects', 'global', {
+      hiddenFromCandidates: true,
+      pauseMatchTimers: false,
+      chatsReadable: true,
+      chatsWritable: false,
+    });
+    store.seed(matchRow({ createdAt: NOW }));
+    expect(await service.pauseFor(ALICE, NOW)).toBe(0);
+    expect(await service.pauseFor(ALICE, NOW, 'snooze')).toBe(1);
+  });
+
+  it('resumes only when neither person is snoozed, the actor included', async () => {
+    const row = store.seed(matchRow({ createdAt: NOW }));
+    const pausedAt = new Date(NOW.getTime() + HOUR);
+    visibility.snooze(ALICE, pausedAt, null);
+    await service.pauseFor(ALICE, pausedAt, 'snooze');
+
+    // Date Mode turned on while still snoozed: nothing resumes.
+    expect(await service.resumeFor(ALICE, new Date(NOW.getTime() + 2 * HOUR))).toBe(0);
+    // The other person is snoozed: ALICE waking resumes nothing either.
+    visibility.snooze(BOB, NOW, null);
+    await visibility.clearSnooze(null, ALICE);
+    expect(await service.resumeFor(ALICE, new Date(NOW.getTime() + 2 * HOUR))).toBe(0);
+    // BOB wakes: BOB's wake resumes it, by exactly the pause.
+    await visibility.clearSnooze(null, BOB);
+    const at = new Date(NOW.getTime() + 4 * HOUR);
+    expect(await service.resumeFor(BOB, at)).toBe(1);
+    expect(store.rows.get(row.id)).toMatchObject({
+      pausedAt: null,
+      expiresAt: new Date(row.expiresAt.getTime() + 3 * HOUR),
+    });
+  });
+
+  it('a lapsed timed snooze no longer holds the timer, before any job runs', async () => {
+    store.seed(matchRow({ createdAt: NOW }));
+    visibility.snooze(ALICE, NOW, new Date(NOW.getTime() + HOUR));
+    await service.pauseFor(ALICE, NOW, 'snooze');
+    expect(await service.resumeFor(ALICE, new Date(NOW.getTime() + 2 * HOUR))).toBe(1);
+  });
+
+  it('keeps a snooze-paused chat writable and shows the other person as Away', async () => {
+    const row = store.seed(matchRow({ createdAt: NOW, firstMover: null }));
+    const until = new Date(NOW.getTime() + 24 * HOUR);
+    visibility.snooze(BOB, NOW, until, 'travelling');
+    await service.pauseFor(BOB, NOW, 'snooze');
+
+    const view = await service.get(actorOf(ALICE), row.id, NOW);
+    expect(view.pausedAt).not.toBeNull();
+    expect(view.chat).toEqual({ writable: true, lock: null });
+    expect(view.counterpartAway).toEqual({ statusKey: 'travelling', until: until.toISOString() });
+    // BOB sees no Away for ALICE, and nobody's Incognito is ever shown.
+    visibility.incognito(ALICE);
+    expect((await service.get(actorOf(BOB), row.id, NOW)).counterpartAway).toBeNull();
+  });
+
+  it('keeps the Date-Mode-off rule for a pause that is not a snooze', async () => {
+    const row = store.seed(matchRow({ createdAt: NOW, firstMover: null }));
+    await service.pauseFor(BOB, NOW);
+    profiles.matchFacts.set(BOB, facts(BOB, { gender: 'man', datingEnabled: false }));
+    const view = await service.get(actorOf(ALICE), row.id, NOW);
+    expect(view.chat).toEqual({ writable: false, lock: 'mode_off' });
   });
 });
 

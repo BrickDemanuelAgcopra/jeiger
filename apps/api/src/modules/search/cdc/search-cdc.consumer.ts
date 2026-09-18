@@ -146,6 +146,16 @@ export class SearchCdcConsumer {
     await this.reindexAccount(envelope);
   }
 
+  /*
+   * P71 · `DATE-7`. A snooze hides the document (`searchable: false`, the
+   * `'snooze'` visibility contributor) and waking restores it; Incognito is
+   * decided per viewer at read time, and reindexing on it costs one write.
+   */
+  @OnDomainEvent('dating.visibility_changed')
+  async onDatingVisibilityChanged(envelope: DomainEventEnvelope): Promise<void> {
+    await this.reindexAccount(envelope);
+  }
+
   /** Reindex the person an account-scoped event is about. */
   private async reindexAccount(envelope: DomainEventEnvelope): Promise<void> {
     const userId = accountOf(envelope);

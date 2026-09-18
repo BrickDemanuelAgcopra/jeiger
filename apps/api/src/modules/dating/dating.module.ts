@@ -64,6 +64,14 @@ import { DatingFiltersService } from './preferences/dating-filters.service.js';
 import { MeDatingFiltersController } from './preferences/me-dating-filters.controller.js';
 import { AdminDatingController } from './swipes/admin-dating.controller.js';
 import { DatingStagingSeedContributor } from './swipes/dating-staging-seed.contributor.js';
+import { DatingVisibilityModule } from './visibility/dating-visibility.module.js';
+import { DatingVisibilityService } from './visibility/dating-visibility.service.js';
+import { MeDatingVisibilityController } from './visibility/me-dating-visibility.controller.js';
+import {
+  IncognitoLeaderboardContributor,
+  IncognitoPlanListener,
+  NoteReviewContributor,
+} from './visibility/visibility-contributors.js';
 import { DatingSwipeRow } from './swipes/dating-swipe.entity.js';
 import { DATING_LIKES } from './swipes/dating-likes.port.js';
 import { LikeQuotaService } from './swipes/like-quota.service.js';
@@ -86,6 +94,7 @@ import {
 @Module({
   imports: [
     DatingPreferencesModule,
+    DatingVisibilityModule,
     TypeOrmModule.forFeature([
       DatingSwipeRow,
       MatchRow,
@@ -104,6 +113,8 @@ import {
     ShareDateController,
     ShareDateLinkController,
     AdminShareDateController,
+    // P71 · Snooze and Incognito.
+    MeDatingVisibilityController,
   ],
   providers: [
     DatingEvents,
@@ -161,6 +172,17 @@ import {
     DatingDataRightsContributor,
     // P70 · `VER-1`. "Ask match to verify".
     MatchVerificationRequestService,
+    /*
+     * P71 · `DATE-7`, `SOC-2`. Snooze and Incognito (the service, the plan
+     * listener, Incognito off the leaderboards) and Review Before You Send
+     * registered into the Note hook. `DatingVisibilityService` is exported for
+     * `DatingMatchJobsModule`, whose worker runs `snooze-end` and
+     * `incognito-recheck`.
+     */
+    DatingVisibilityService,
+    IncognitoPlanListener,
+    IncognitoLeaderboardContributor,
+    NoteReviewContributor,
     DatingStagingSeedContributor,
   ],
   exports: [
@@ -171,6 +193,7 @@ import {
     NoteReviewRegistry,
     DiscoverService,
     DatingConsumablesStore,
+    DatingVisibilityService,
   ],
 })
 export class DatingModule {}

@@ -109,6 +109,36 @@ describe('MatchFirstMoveListener (message.sent)', () => {
     ).toBe('not_a_match');
     expect(record).toHaveBeenCalledTimes(1);
   });
+
+  it('does not count a verification request or a system line as a move (P71)', async () => {
+    const record = vi.fn(async () => true);
+    const listener = new MatchFirstMoveListener({ recordFirstMove: record } as never);
+    for (const messageKind of ['verification_request', 'system']) {
+      expect(
+        // oxlint-disable-next-line no-await-in-loop -- two envelopes, asserted in order.
+        await listener.handle(
+          envelope('message.sent', {
+            conversationId: 'c1',
+            kind: 'match',
+            messageKind,
+            senderId: ALICE,
+          }),
+        ),
+      ).toBe('not_a_match');
+    }
+    // A GIF is a move.
+    expect(
+      await listener.handle(
+        envelope('message.sent', {
+          conversationId: 'c1',
+          kind: 'match',
+          messageKind: 'gif',
+          senderId: ALICE,
+        }),
+      ),
+    ).toBe('recorded');
+    expect(record).toHaveBeenCalledTimes(1);
+  });
 });
 
 function buildMode() {

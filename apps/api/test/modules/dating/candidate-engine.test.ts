@@ -22,7 +22,6 @@ import {
   utcDay,
 } from '../../../src/modules/dating/candidates/candidate-engine.service.js';
 import { CandidateExclusionRegistry } from '../../../src/modules/dating/candidates/candidate-exclusion.registry.js';
-import { NoIncomingLikes } from '../../../src/modules/dating/candidates/incoming-likes.port.js';
 import { DatingRejectedError } from '../../../src/modules/dating/dating-errors.js';
 import type { DatingActor } from '../../../src/modules/dating/dating.types.js';
 import { FakeConfigStore } from '../entitlement/support/fakes.js';
@@ -32,12 +31,14 @@ import {
   CARA,
   DAN,
   FakeDatingProfiles,
+  FakeIncomingLikes,
   FakePeopleIndex,
   FakePreferencesStore,
   FakeProfileFields,
   FakeRedis,
   FakeResolver,
   FakeSocialGraph,
+  FakeVisibilityStore,
   field,
   hit,
   NOW,
@@ -59,6 +60,8 @@ let index: FakePeopleIndex;
 let redis: FakeRedis;
 let config: FakeConfigStore;
 let resolver: FakeResolver;
+let visibility: FakeVisibilityStore;
+let likes: FakeIncomingLikes;
 let engine: CandidateEngine;
 
 beforeEach(() => {
@@ -76,18 +79,21 @@ beforeEach(() => {
   redis = new FakeRedis();
   config = new FakeConfigStore();
   resolver = new FakeResolver();
+  visibility = new FakeVisibilityStore();
+  likes = new FakeIncomingLikes();
   engine = new CandidateEngine(
     profiles,
     preferences as never,
     fields as never,
     social,
     exclusions,
-    new NoIncomingLikes(),
+    likes,
     index,
     new CandidateCache(redis),
     config as never,
     resolver as never,
     { spotlightedAmong: async () => new Set<string>() } as never,
+    visibility as never,
   );
 });
 
@@ -200,6 +206,86 @@ describe('CandidateEngine.page', () => {
       },
     });
     await expect(page()).rejects.toMatchObject({ reason: 'unavailable' });
+  });
+
+  /*
+   * P71 · `DATE-7` — the acceptance test: "snooze exclusion in candidate
+   * generation". A snoozed person is hidden from a freshly built page *and*
+   * from a page served from the cache built before they snoozed; an
+   * incognito person only from viewers they have not liked.
+   */
+  it('excludes a snoozed person from a fresh page and from a page cached before the snooze', async () => {
+    index.answers = [[hit(ALICE), hit(BOB), hit(CARA)]];
+    visibility.snooze(ALICE, new Date(NOW.getTime() - 60_000), null, 'travelling');
+    const fresh = await page();
+    expect(fresh.items.map((item) => item.userId)).not.toContain(ALICE);
+    expect(fresh.items).toHaveLength(2);
+
+    // BOB snoozes after the ordering was cached: the cached page still hides him.
+    visibility.snooze(BOB, NOW, new Date(NOW.getTime() + 24 * 3_600_000));
+    const cached = await page();
+    expect(index.bodies).toHaveLength(1);
+    expect(cached.items.map((item) => item.userId)).toEqual([CARA]);
+  });
+
+  it('shows a person again once a timed snooze has lapsed, before any job runs', async () => {
+    index.answers = [[hit(ALICE), hit(BOB)]];
+    visibility.snooze(ALICE, new Date(NOW.getTime() - 3_600_000), new Date(NOW.getTime() - 1));
+    const served = await page();
+    expect(served.items.map((item) => item.userId).toSorted()).toEqual([ALICE, BOB].toSorted());
+  });
+
+  it('shows an incognito person only to the people they liked', async () => {
+    index.answers = [[hit(ALICE), hit(BOB)]];
+    visibility.incognito(ALICE);
+    expect((await page()).items.map((item) => item.userId)).toEqual([BOB]);
+
+    // ALICE likes the viewer: she is visible to them from the same cached page.
+    likes.like(ALICE, VIEWER);
+    expect((await page()).items.map((item) => item.userId).toSorted()).toEqual(
+      [ALICE, BOB].toSorted(),
+    );
+    // "Liked the viewer" is asked only about the incognito candidates.
+    expect(likes.calls.at(-1)).toEqual([ALICE]);
+  });
+
+  it('snooze outranks incognito: a snoozed person who liked the viewer stays hidden', async () => {
+    index.answers = [[hit(ALICE), hit(BOB)]];
+    visibility.incognito(ALICE);
+    visibility.snooze(ALICE, NOW, null);
+    likes.like(ALICE, VIEWER);
+    expect((await page()).items.map((item) => item.userId)).toEqual([BOB]);
+  });
+
+  it('keeps cursors consistent: a hidden person is removed before the page is cut', async () => {
+    index.answers = [[hit(ALICE), hit(BOB), hit(CARA), hit(DAN)]];
+    const first = await page(undefined, 2);
+    const hiddenLater = first.items[0]?.userId ?? ALICE;
+    visibility.snooze(hiddenLater, NOW, null);
+    const second = await page(first.nextCursor ?? undefined, 2);
+    const all = [...first.items, ...second.items].map((item) => item.userId);
+    // Nobody is skipped because the snoozed person was on the page already read.
+    expect(new Set(all).size).toBe(all.length);
+    expect(second.items.map((item) => item.userId)).not.toContain(hiddenLater);
+  });
+
+  it('refuses the page rather than show anybody when Snooze/Incognito cannot be read', async () => {
+    index.answers = [[hit(ALICE)]];
+    visibility.failing = true;
+    await expect(page()).rejects.toMatchObject({ reason: 'unavailable' });
+  });
+
+  it('applies the same rule to Discover’s drawn set (recommend)', async () => {
+    index.answers = [[hit(ALICE), hit(BOB), hit(CARA)]];
+    visibility.snooze(BOB, NOW, null);
+    visibility.incognito(CARA);
+    const drawn = await engine.recommend(actor, {
+      weights: DEFAULT_DATING_WEIGHTS,
+      seed: 'discover:2026-09-17:viewer',
+      count: 4,
+      now: NOW,
+    });
+    expect(drawn.items.map((item) => item.userId)).toEqual([ALICE]);
   });
 
   it('turns an unreachable index into "unavailable", never an empty page', async () => {

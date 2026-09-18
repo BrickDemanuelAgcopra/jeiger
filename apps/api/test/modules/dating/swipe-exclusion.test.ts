@@ -30,6 +30,7 @@ import {
   FakeRedis,
   FakeResolver,
   FakeSocialGraph,
+  FakeVisibilityStore,
   hit,
   NOW,
   VIEWER,
@@ -75,6 +76,7 @@ beforeEach(() => {
     new FakeConfigStore() as never,
     new FakeResolver() as never,
     { spotlightedAmong: async () => new Set<string>() } as never,
+    new FakeVisibilityStore() as never,
   );
 });
 

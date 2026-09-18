@@ -31,6 +31,7 @@ import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-Su
 import { CreateDateShares1789004700000 } from '../../src/migrations/1789004700000-CreateDateShares.js';
 import { CreateProfileTravel1789005100000 } from '../../src/migrations/1789005100000-CreateProfileTravel.js';
 import { CreateMatchVerificationRequests1789005200000 } from '../../src/migrations/1789005200000-CreateMatchVerificationRequests.js';
+import { CreateDatingVisibility1789005400000 } from '../../src/migrations/1789005400000-CreateDatingVisibility.js';
 import { MatchRelationContributor } from '../../src/modules/dating/matches/match-contributors.js';
 import { MatchStore } from '../../src/modules/dating/matches/match.store.js';
 import { AdminShareDateController } from '../../src/modules/dating/share-date/admin-share-date.controller.js';
@@ -97,6 +98,8 @@ describe('Suggest a Date and Share Date over PostgreSQL', () => {
       // P70: the dating location reads `profile_travel`; the dating export reads the requests.
       await new CreateProfileTravel1789005100000().up(runner);
       await new CreateMatchVerificationRequests1789005200000().up(runner);
+      // P71: Snooze and Incognito — the engine, the match timers and the export read it.
+      await new CreateDatingVisibility1789005400000().up(runner);
     } finally {
       await runner.release();
     }
