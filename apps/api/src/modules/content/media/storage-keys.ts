@@ -17,7 +17,7 @@
  *    stored key and nothing has to keep a second one in step.
  */
 
-import type { MediaOwnerType, MediaVariantName } from '@jeiger/contracts';
+import type { AUDIO_VARIANT_NAME, MediaOwnerType, MediaVariantName } from '@jeiger/contracts';
 
 import { assertValidObjectKey } from '../../../infra/storage/storage.service.js';
 import { MEDIA_KEY_PREFIX } from './media.constants.js';
@@ -49,7 +49,7 @@ export function variantKey(
   ownerType: MediaOwnerType,
   ownerId: string,
   mediaId: string,
-  variant: MediaVariantName,
+  variant: MediaVariantName | typeof AUDIO_VARIANT_NAME,
   format: string,
 ): string {
   return assertValidObjectKey(`${mediaPrefix(ownerType, ownerId, mediaId)}${variant}.${format}`);

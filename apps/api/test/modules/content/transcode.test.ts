@@ -44,11 +44,17 @@ import { MediaPublicationService } from '../../../src/modules/content/media/publ
 import { TranscodeService } from '../../../src/modules/content/media/transcode/transcode.service.js';
 import { parseProbe } from '../../../src/modules/content/media/transcode/video.probe.js';
 import {
+  audioArgs,
+  parseAudioProbe,
+} from '../../../src/modules/content/media/transcode/audio.transcoder.js';
+import {
   mp4Args,
   posterArgs,
 } from '../../../src/modules/content/media/transcode/video.transcoder.js';
 import { FakeConfig } from '../identity/support/fakes.js';
 import {
+  FakeAudioProbe,
+  FakeAudioTranscoder,
   FakeEventBus,
   FakeMediaStore,
   FakeProbe,
@@ -103,6 +109,8 @@ interface Harness {
   readonly bus: FakeEventBus;
   readonly config: FakeConfig;
   readonly transcoder: FakeTranscoder;
+  readonly audioProbe: FakeAudioProbe;
+  readonly audioTranscoder: FakeAudioTranscoder;
 }
 
 const DEFAULT_FACTS: VideoFacts = {
@@ -119,6 +127,8 @@ function harness(facts: VideoFacts = DEFAULT_FACTS): Harness {
   const bus = new FakeEventBus();
   const config = new FakeConfig();
   const transcoder = new FakeTranscoder();
+  const audioProbe = new FakeAudioProbe();
+  const audioTranscoder = new FakeAudioTranscoder();
   const events = new MediaEvents(bus as unknown as EventBusPublisher);
 
   const owners = new MediaOwnerRegistry();
@@ -147,9 +157,11 @@ function harness(facts: VideoFacts = DEFAULT_FACTS): Harness {
     { get: () => '' } as unknown as EnvService,
     new FakeProbe(facts),
     transcoder,
+    audioProbe,
+    audioTranscoder,
   );
 
-  return { transcodes, store, storage, bus, config, transcoder };
+  return { transcodes, store, storage, bus, config, transcoder, audioProbe, audioTranscoder };
 }
 
 describe('the transcode job', () => {
@@ -284,6 +296,83 @@ describe('the transcode job', () => {
     // afternoon, so the directory is removed in a `finally`.
     const scratch = h.transcoder.requests[0]!.inputPath;
     await expect(readFile(scratch)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+/*
+ * P71 · `SOC-2`: a voice note takes the same job — one AAC variant, held to
+ * `media.max_voice_note_seconds`, never public (a conversation's media is a
+ * signed URL), the video path untouched.
+ */
+describe('the transcode job, for a voice note', () => {
+  const voiceRow = () =>
+    videoRow({
+      kind: 'audio',
+      ownerType: 'conversation',
+      originalKey: `media/conversation/${USER}/${MEDIA_ID}/original.webm`,
+      originalMime: 'video/webm',
+    });
+
+  it('produces one audio/mp4 variant with the duration and no dimensions', async () => {
+    const h = harness();
+    const row = voiceRow();
+    h.store.rows.push(row);
+    await h.storage.putObject('private', row.originalKey, Buffer.from('rec'), 'video/webm');
+
+    expect(await h.transcodes.run(row.id)).toBe('transcoded');
+    expect(Object.keys(row.variants)).toEqual(['audio']);
+    expect(row.variants.audio).toMatchObject({
+      name: 'audio',
+      contentType: 'audio/mp4',
+      durationSeconds: 6.4,
+    });
+    expect(row.width).toBeNull();
+    expect(row.durationSeconds).toBe(6);
+    expect(h.audioTranscoder.requests[0]?.bitrateKbps).toBe(64);
+    expect(h.transcoder.requests).toHaveLength(0);
+    expect(h.storage.keysIn('private')).toContain(row.variants.audio!.key);
+    expect(h.storage.keysIn('public')).toHaveLength(0);
+  });
+
+  it('rejects a voice note over media.max_voice_note_seconds, with the reason on the row', async () => {
+    const h = harness();
+    h.audioProbe.facts = { durationSeconds: 121, audioCodec: 'aac' };
+    const row = voiceRow();
+    h.store.rows.push(row);
+    await h.storage.putObject('private', row.originalKey, Buffer.from('rec'), 'video/webm');
+
+    expect(await h.transcodes.run(row.id)).toBe('rejected');
+    expect(row.status).toBe('rejected');
+    expect(row.moderation?.signals[0]?.key).toBe('audio.too_long');
+    expect(h.audioTranscoder.requests).toHaveLength(0);
+  });
+});
+
+describe('the voice-note ffprobe output and ffmpeg arguments', () => {
+  it('needs an audio stream and a duration, and ignores a video stream beside it', () => {
+    expect(
+      parseAudioProbe(
+        JSON.stringify({
+          format: { duration: '3.5' },
+          streams: [{ codec_type: 'video' }, { codec_type: 'audio', codec_name: 'opus' }],
+        }),
+      ),
+    ).toEqual({ durationSeconds: 3.5, audioCodec: 'opus' });
+    expect(() =>
+      parseAudioProbe(
+        JSON.stringify({ format: { duration: '3' }, streams: [{ codec_type: 'video' }] }),
+      ),
+    ).toThrow(/no audio stream/u);
+    expect(() => parseAudioProbe(JSON.stringify({ streams: [{ codec_type: 'audio' }] }))).toThrow(
+      /no duration/u,
+    );
+  });
+
+  it('keeps only the first audio stream, drops metadata, and writes mono AAC at the bitrate', () => {
+    const args = audioArgs({ inputPath: '/in', outputPath: '/out.m4a', bitrateKbps: 48 });
+    expect(args).toEqual(expect.arrayContaining(['-vn', '-map', '0:a:0', '-map_metadata', '-1']));
+    expect(args.join(' ')).toContain('-ac 1 -c:a aac -b:a 48k');
+    expect(args.at(-1)).toBe('/out.m4a');
   });
 });
 

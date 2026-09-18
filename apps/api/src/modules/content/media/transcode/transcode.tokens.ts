@@ -9,3 +9,7 @@
 
 export const VIDEO_PROBE = Symbol('VIDEO_PROBE');
 export const VIDEO_TRANSCODER = Symbol('VIDEO_TRANSCODER');
+
+/** P71 · `SOC-2`: the voice-note pair, for the same reason. */
+export const AUDIO_PROBE = Symbol('AUDIO_PROBE');
+export const AUDIO_TRANSCODER = Symbol('AUDIO_TRANSCODER');

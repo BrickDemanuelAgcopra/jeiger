@@ -267,3 +267,13 @@ that is too narrow.
 | Ports              | `quick-actions.port.ts`, `quick-actions.service.ts`, `reviews/review-aggregate.port.ts`                                                              |
 | Ownership (review) | `reviews/review-media-owner.contributor.ts`                                                                                                          |
 | Data               | `{collections,reviews}/entities/`, `src/migrations/1789001500000-CreateCollectionsAndReviews.ts`                                                     |
+
+## P71 · voice notes (`SOC-2`, ADR-079)
+
+`MEDIA_KINDS` gains `audio`. An upload with `purpose: 'voice'` is sniffed against
+`upload.allowed_audio_mime_types` **alone** — recorders write WebM and MP4 containers that sniff as video,
+which is safe because nothing uploaded is served: the worker (`transcode/audio.transcoder.ts`) keeps the first
+audio stream only (`-map 0:a:0 -vn`), drops container metadata and writes mono AAC in MP4 at
+`media.audio_bitrate_kbps`. It takes the video path (pending, `media.transcode`, moderated after), is held to
+`media.max_voice_note_seconds`, and has its own `AudioVariantSchema` with no dimensions. `MEDIA_LOOKUP.mediaIdsFor`
+takes an optional `kind`, so a voice message can require an `audio` item on its conversation.

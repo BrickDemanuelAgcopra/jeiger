@@ -41,17 +41,27 @@ import type { MediaRow } from '../entities/media.entity.js';
 import { MediaEvents } from '../media.events.js';
 import { MediaService } from '../media.service.js';
 import { MediaStore } from '../media.store.js';
-import type { VideoProbePort, VideoTranscoderPort } from '../media.types.js';
+import type {
+  AudioProbePort,
+  AudioTranscoderPort,
+  VideoProbePort,
+  VideoTranscoderPort,
+} from '../media.types.js';
 import { MediaPublicationService } from '../publication.service.js';
 import { variantKey } from '../storage-keys.js';
-import { VIDEO_PROBE, VIDEO_TRANSCODER } from './transcode.tokens.js';
+import {
+  AUDIO_PROBE,
+  AUDIO_TRANSCODER,
+  VIDEO_PROBE,
+  VIDEO_TRANSCODER,
+} from './transcode.tokens.js';
 
 export class VideoTooLongError extends Error {
   constructor(
     readonly durationSeconds: number,
     readonly limit: number,
   ) {
-    super(`The video is ${durationSeconds.toFixed(1)}s; the limit is ${limit}s.`);
+    super(`The clip is ${durationSeconds.toFixed(1)}s; the limit is ${limit}s.`);
     this.name = 'VideoTooLongError';
   }
 }
@@ -70,11 +80,13 @@ export class TranscodeService {
     private readonly env: EnvService,
     @Inject(VIDEO_PROBE) private readonly probe: VideoProbePort,
     @Inject(VIDEO_TRANSCODER) private readonly transcoder: VideoTranscoderPort,
+    @Inject(AUDIO_PROBE) private readonly audioProbe: AudioProbePort,
+    @Inject(AUDIO_TRANSCODER) private readonly audioTranscoder: AudioTranscoderPort,
   ) {}
 
   async run(mediaId: string): Promise<'transcoded' | 'skipped' | 'rejected'> {
     const row = await this.store.require(mediaId);
-    if (row.kind !== 'video') return 'skipped';
+    if (row.kind === 'image') return 'skipped';
     if (Object.keys(row.variants).length > 0) {
       // Already done. A redelivery, or a job enqueued twice before the
       // idempotency key existed.
@@ -88,7 +100,9 @@ export class TranscodeService {
 
     const scratch = await mkdtemp(join(this.scratchRoot(), 'jeiger-transcode-'));
     try {
-      return await this.transcodeInto(row, scratch);
+      return row.kind === 'audio'
+        ? await this.transcodeAudio(row, scratch)
+        : await this.transcodeInto(row, scratch);
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
@@ -209,20 +223,101 @@ export class TranscodeService {
   }
 
   /**
+   * P71 · `SOC-2`: a voice note — probe, hold to `media.max_voice_note_seconds`,
+   * keep the audio stream alone as AAC, moderate, publish if public (a
+   * `conversation` never is, so a voice note is only ever a signed URL).
+   */
+  private async transcodeAudio(row: MediaRow, scratch: string): Promise<'transcoded' | 'rejected'> {
+    const inputPath = join(scratch, 'source');
+    const outputPath = join(scratch, 'output.m4a');
+    await this.storage.getObjectToFile('private', row.originalKey, inputPath);
+
+    const [maxSeconds, bitrateKbps] = await Promise.all([
+      this.config.get('media.max_voice_note_seconds'),
+      this.config.get('media.audio_bitrate_kbps'),
+    ]);
+    const facts = await this.audioProbe.probe(inputPath);
+    if (facts.durationSeconds > maxSeconds) {
+      await this.reject(row, facts.durationSeconds, maxSeconds, 'audio.too_long');
+      return 'rejected';
+    }
+
+    const result = await this.audioTranscoder.transcode({ inputPath, outputPath, bitrateKbps });
+    const key = variantKey(row.ownerType, row.ownerId, row.id, 'audio', 'm4a');
+    await this.storage.putObjectFromFile('private', key, outputPath, 'audio/mp4', result.bytes);
+
+    const variants: MediaVariants = {
+      audio: {
+        name: 'audio',
+        key,
+        contentType: 'audio/mp4',
+        bytes: result.bytes,
+        durationSeconds: facts.durationSeconds,
+      },
+    };
+    const verdict = await this.media.moderate({
+      mediaId: row.id,
+      ownerType: row.ownerType,
+      ownerId: row.ownerId,
+      kind: 'audio',
+      contentHash: row.contentHash,
+      byteSize: row.byteSize,
+      width: 0,
+      height: 0,
+      durationSeconds: facts.durationSeconds,
+      mime: row.originalMime,
+      readOriginal: async () => {
+        throw new Error('The moderation pipeline may not re-read an audio original in-process.');
+      },
+    });
+
+    await this.store.applyTranscode(row.id, {
+      variants,
+      status: verdict.status,
+      moderation: verdict,
+      width: null,
+      height: null,
+      durationSeconds: Math.max(1, Math.round(facts.durationSeconds)),
+    });
+    if (
+      verdict.status === 'approved' &&
+      (await this.publication.isPublicOwnerType(row.ownerType))
+    ) {
+      await this.media.publishRow({ ...row, variants });
+    }
+    await this.events.changed({
+      mediaId: row.id,
+      ownerType: row.ownerType,
+      ownerId: row.ownerId,
+      action: 'transcoded',
+      actorId: null,
+    });
+    this.logger.log(
+      `Transcoded voice note ${row.id}: ${facts.durationSeconds.toFixed(1)}s → ${result.bytes} bytes (${verdict.status})`,
+    );
+    return 'transcoded';
+  }
+
+  /**
    * A clip over the duration cap.
    *
    * Rejected with the reason on the row rather than deleted, so the uploader is
    * told why and a moderator can see that the platform — not a person — made
    * the call.
    */
-  private async reject(row: MediaRow, duration: number, limit: number): Promise<void> {
+  private async reject(
+    row: MediaRow,
+    duration: number,
+    limit: number,
+    signal: 'video.too_long' | 'audio.too_long' = 'video.too_long',
+  ): Promise<void> {
     await this.store.applyDecision(row.id, 'rejected', {
       status: 'rejected',
       pipeline: 'transcode',
       decidedAt: new Date().toISOString(),
       signals: [
         {
-          key: 'video.too_long',
+          key: signal,
           detail: new VideoTooLongError(duration, limit).message,
         },
       ],

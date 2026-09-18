@@ -28,6 +28,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateMediaTables1789001000000 } from '../../src/migrations/1789001000000-CreateMediaTables.js';
+import { MediaAudioKind1789005500000 } from '../../src/migrations/1789005500000-MediaAudioKind.js';
 import { MediaReportRow } from '../../src/modules/content/media/entities/media-report.entity.js';
 import { MediaRow } from '../../src/modules/content/media/entities/media.entity.js';
 import { MediaStore, type NewMedia } from '../../src/modules/content/media/media.store.js';
@@ -146,8 +147,32 @@ describe('the media tables', () => {
         );
 
       await expect(insert('owner_type', 'invoice')).rejects.toThrow(/owner_type_check/u);
-      await expect(insert('kind', 'audio')).rejects.toThrow(/kind_check/u);
+      await expect(insert('kind', 'hologram')).rejects.toThrow(/kind_check/u);
       await expect(insert('status', 'quarantined')).rejects.toThrow(/status_check/u);
+    });
+
+    /*
+     * P71 · `SOC-2`. `CreateMediaTables` writes its CHECK from the live
+     * `MEDIA_KINDS`, so a fresh schema already admits `audio`; an existing one
+     * gets it from `MediaAudioKind`, whose `down` is the two-kind CHECK.
+     */
+    it('admits a voice note after MediaAudioKind, and refuses it again on the way down', async () => {
+      const insertAudio = () =>
+        dataSource.query(
+          `INSERT INTO media (owner_type, owner_id, kind, status, original_key, original_mime,
+             content_hash, byte_size, uploaded_by)
+           VALUES ('conversation', $1, 'audio', 'pending', 'k', 'video/webm', 'h', 1, $2)`,
+          [OWNER, UPLOADER],
+        );
+      const runner = dataSource.createQueryRunner();
+      try {
+        await new MediaAudioKind1789005500000().down(runner);
+        await expect(insertAudio()).rejects.toThrow(/kind_check/u);
+        await new MediaAudioKind1789005500000().up(runner);
+        await expect(insertAudio()).resolves.toBeDefined();
+      } finally {
+        await runner.release();
+      }
     });
 
     it('refuses to publish anything but an approved item', async () => {

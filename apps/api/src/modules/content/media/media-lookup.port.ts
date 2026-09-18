@@ -56,6 +56,9 @@ export interface MediaLookupPort {
    * counts them: the question is *ownership*, not visibility. A product owner
    * arranging a gallery while moderation runs is arranging their own photos,
    * and the gallery route decides separately what a viewer sees.
+   *
+   * P71: `kind` narrows it — a voice message must name an `audio` item on its
+   * conversation, never a photo that happens to hang off the same thread.
    */
-  mediaIdsFor(ownerType: MediaOwnerType, ownerId: string): Promise<string[]>;
+  mediaIdsFor(ownerType: MediaOwnerType, ownerId: string, kind?: MediaKind): Promise<string[]>;
 }

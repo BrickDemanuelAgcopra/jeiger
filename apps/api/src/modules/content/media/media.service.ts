@@ -41,6 +41,7 @@ import type {
   BeforeAfterRole,
   MediaKind,
   MediaOwnerType,
+  MediaUploadPurpose,
   MediaStatus,
   MediaUpdate,
   MediaVariants,
@@ -61,7 +62,12 @@ import {
 } from './image-pipeline.js';
 import { MEDIA_QUEUE, TRANSCODE_JOB } from './media.constants.js';
 import { MediaEvents } from './media.events.js';
-import { assertWithinSizeLimit, readMagicBytes, sniffAllowedType } from './media-file.js';
+import {
+  assertWithinSizeLimit,
+  readMagicBytes,
+  sniffAllowedAudio,
+  sniffAllowedType,
+} from './media-file.js';
 import { MediaStore } from './media.store.js';
 import { MODERATION_PIPELINE } from './moderation/moderation.tokens.js';
 import type { ModerationPipeline, ModerationSubject } from './media.types.js';
@@ -90,6 +96,8 @@ export interface IngestRequest {
   readonly caption?: string | undefined;
   readonly label?: string | undefined;
   readonly beforeAfter?: BeforeAfterRole | undefined;
+  /** P71: `voice` checks the bytes against the audio allow-list and nothing else. */
+  readonly purpose?: MediaUploadPurpose | undefined;
 }
 
 export class MediaForbiddenError extends Error {
@@ -150,14 +158,7 @@ export class MediaService {
     }
 
     // 3. What the bytes actually are. (2 needs the kind, so it follows.)
-    const [allowedImages, allowedVideos] = await Promise.all([
-      this.config.get('upload.allowed_image_mime_types'),
-      this.config.get('upload.allowed_video_mime_types'),
-    ]);
-    const sniffed = await sniffAllowedType(await readMagicBytes(file.path), {
-      images: allowedImages,
-      videos: allowedVideos,
-    });
+    const sniffed = await this.sniff(file.path, request.purpose);
 
     // 2. The per-entity count limit for this kind.
     await this.assertUnderEntityLimit(request.ownerType, request.ownerId, sniffed.kind);
@@ -166,7 +167,11 @@ export class MediaService {
     assertWithinSizeLimit(
       file.size,
       await this.config.get(
-        sniffed.kind === 'image' ? 'upload.max_image_bytes' : 'upload.max_video_bytes',
+        sniffed.kind === 'image'
+          ? 'upload.max_image_bytes'
+          : sniffed.kind === 'video'
+            ? 'upload.max_video_bytes'
+            : 'upload.max_audio_bytes',
       ),
     );
 
@@ -179,9 +184,29 @@ export class MediaService {
     // gigabyte, and `readFile` on it is that much heap per concurrent upload.
     await this.storage.putObjectFromFile('private', objectKey, file.path, sniffed.mime, file.size);
 
-    return sniffed.kind === 'image'
-      ? this.ingestImage({ principal, request, file, sniffed, contentHash, mediaId, objectKey })
-      : this.ingestVideo({ principal, request, file, sniffed, contentHash, mediaId, objectKey });
+    const context = { principal, request, file, sniffed, contentHash, mediaId, objectKey };
+    switch (sniffed.kind) {
+      case 'image':
+        return this.ingestImage(context);
+      case 'video':
+      case 'audio':
+        // A voice note takes the video path: accepted pending, transcoded by
+        // `api-worker`, moderated once there is something to look at.
+        return this.ingestVideo(context);
+    }
+  }
+
+  /** P71: a `voice` upload is sniffed against the audio list alone; anything else as before. */
+  private async sniff(path: string, purpose: MediaUploadPurpose | undefined) {
+    const sample = await readMagicBytes(path);
+    if (purpose === 'voice') {
+      return sniffAllowedAudio(sample, await this.config.get('upload.allowed_audio_mime_types'));
+    }
+    const [allowedImages, allowedVideos] = await Promise.all([
+      this.config.get('upload.allowed_image_mime_types'),
+      this.config.get('upload.allowed_video_mime_types'),
+    ]);
+    return sniffAllowedType(sample, { images: allowedImages, videos: allowedVideos });
   }
 
   private async ingestImage(input: IngestContext): Promise<MediaRow> {
@@ -235,6 +260,9 @@ export class MediaService {
    * stays `pending` whatever `moderation.media_review_required` says, because
    * there is nothing to moderate yet — the transcode produces the MP4 and the
    * poster, and the pipeline runs against those.
+   *
+   * P71: a voice note (`audio`) takes the same path — the transcode produces
+   * its one AAC file.
    */
   private async ingestVideo(input: IngestContext): Promise<MediaRow> {
     const row = await this.store.insertAtEnd({
@@ -243,7 +271,7 @@ export class MediaService {
       id: input.mediaId,
       ownerType: input.request.ownerType,
       ownerId: input.request.ownerId,
-      kind: 'video',
+      kind: input.sniffed.kind,
       status: 'pending',
       variants: {},
       caption: input.request.caption ?? null,
@@ -549,7 +577,11 @@ export class MediaService {
     kind: MediaKind,
   ): Promise<void> {
     const limit = await this.config.get(
-      kind === 'image' ? 'media.max_images_per_entity' : 'media.max_videos_per_entity',
+      kind === 'image'
+        ? 'media.max_images_per_entity'
+        : kind === 'video'
+          ? 'media.max_videos_per_entity'
+          : 'media.max_audio_per_entity',
     );
     if ((await this.store.countFor(ownerType, ownerId, kind)) >= limit) {
       throw new MediaLimitReachedError(kind, limit);

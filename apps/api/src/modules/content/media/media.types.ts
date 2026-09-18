@@ -85,6 +85,27 @@ export interface VideoTranscoderPort {
   transcode(request: TranscodeRequest): Promise<TranscodeResult>;
 }
 
+/** P71 · `SOC-2`: what a voice note is, read without decoding it. */
+export interface AudioFacts {
+  readonly durationSeconds: number;
+  readonly audioCodec: string | null;
+}
+
+export interface AudioProbePort {
+  probe(filePath: string): Promise<AudioFacts>;
+}
+
+export interface AudioTranscodeRequest {
+  readonly inputPath: string;
+  readonly outputPath: string;
+  readonly bitrateKbps: number;
+}
+
+/** Produces the one AAC file a voice note is served as. */
+export interface AudioTranscoderPort {
+  transcode(request: AudioTranscodeRequest): Promise<{ readonly bytes: number }>;
+}
+
 /**
  * What the moderation pipeline is shown.
  *
@@ -101,6 +122,7 @@ export interface ModerationSubject {
   /** sha-256 of the uploaded bytes — how a re-upload of rejected content is seen. */
   readonly contentHash: string;
   readonly byteSize: number;
+  /** `0` for audio, which has no pixels. */
   readonly width: number;
   readonly height: number;
   readonly durationSeconds: number | null;

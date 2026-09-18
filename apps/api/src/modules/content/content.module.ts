@@ -135,7 +135,13 @@ import { ReviewsController } from './reviews/reviews.controller.js';
 import { ContentSubjectRegistry } from './subjects/content-subject.registry.js';
 import { MediaProcessor } from './media/transcode/media.processor.js';
 import { TranscodeService } from './media/transcode/transcode.service.js';
-import { VIDEO_PROBE, VIDEO_TRANSCODER } from './media/transcode/transcode.tokens.js';
+import {
+  AUDIO_PROBE,
+  AUDIO_TRANSCODER,
+  VIDEO_PROBE,
+  VIDEO_TRANSCODER,
+} from './media/transcode/transcode.tokens.js';
+import { FfmpegAudioTranscoder, FfprobeAudioProbe } from './media/transcode/audio.transcoder.js';
 import { FfprobeVideoProbe } from './media/transcode/video.probe.js';
 import { FfmpegVideoTranscoder } from './media/transcode/video.transcoder.js';
 import { MediaStagingSeedContributor } from './media/staging-seed.contributor.js';
@@ -245,6 +251,9 @@ export class ContentModule {
         { provide: MEDIA_EVIDENCE, useExisting: GalleryService },
         { provide: VIDEO_PROBE, useClass: FfprobeVideoProbe },
         { provide: VIDEO_TRANSCODER, useClass: FfmpegVideoTranscoder },
+        // P71 · `SOC-2`: voice notes.
+        { provide: AUDIO_PROBE, useClass: FfprobeAudioProbe },
+        { provide: AUDIO_TRANSCODER, useClass: FfmpegAudioTranscoder },
 
         // P22 · `COL-1`, `REV-1`.
         ContentSubjectRegistry,

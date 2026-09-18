@@ -22,6 +22,10 @@ import {
   type NewMedia,
 } from '../../../../src/modules/content/media/media.store.js';
 import type {
+  AudioFacts,
+  AudioProbePort,
+  AudioTranscodeRequest,
+  AudioTranscoderPort,
   TranscodeRequest,
   TranscodeResult,
   VideoFacts,
@@ -321,6 +325,26 @@ export class FakeProbe implements VideoProbePort {
 
   async probe(): Promise<VideoFacts> {
     return this.facts;
+  }
+}
+
+/** P71: ffprobe for a voice note, answering fixed facts. */
+export class FakeAudioProbe implements AudioProbePort {
+  constructor(public facts: AudioFacts = { durationSeconds: 6.4, audioCodec: 'opus' }) {}
+
+  async probe(): Promise<AudioFacts> {
+    return this.facts;
+  }
+}
+
+/** P71: the voice-note re-encode, without ffmpeg. */
+export class FakeAudioTranscoder implements AudioTranscoderPort {
+  readonly requests: AudioTranscodeRequest[] = [];
+
+  async transcode(request: AudioTranscodeRequest): Promise<{ readonly bytes: number }> {
+    this.requests.push(request);
+    await writeFile(request.outputPath, Buffer.from('fake-aac-bytes'));
+    return { bytes: 14 };
   }
 }
 

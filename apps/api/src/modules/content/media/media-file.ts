@@ -45,7 +45,7 @@ export class UploadRejectedError extends Error {
 function describe(rejection: UploadRejection): string {
   switch (rejection.reason) {
     case 'unidentifiable':
-      return 'The uploaded file is not a recognised image or video. Its contents, not its name or declared type, are what was checked.';
+      return 'The uploaded file is not a recognised image, video or audio file. Its contents, not its name or declared type, are what was checked.';
     case 'type_not_allowed':
       return `Files of type "${rejection.mime}" are not accepted.`;
     case 'too_large':
@@ -92,6 +92,25 @@ export async function sniffAllowedType(
   }
   if (allowed.videos.includes(detected.mime)) {
     return { mime: detected.mime, ext: detected.ext, kind: 'video' };
+  }
+  throw new UploadRejectedError({ reason: 'type_not_allowed', mime: detected.mime });
+}
+
+/**
+ * P71 · `SOC-2`: a voice-note upload, checked against
+ * `upload.allowed_audio_mime_types` **alone**. The route asked for audio; the
+ * bytes must be one of the formats a recorder writes, some of which sniff as a
+ * video container — which is safe because the transcode keeps only the audio
+ * stream, and nothing uploaded is ever served.
+ */
+export async function sniffAllowedAudio(
+  sample: Buffer,
+  allowed: readonly string[],
+): Promise<SniffedType> {
+  const detected = await fileTypeFromBuffer(sample);
+  if (!detected) throw new UploadRejectedError({ reason: 'unidentifiable' });
+  if (allowed.includes(detected.mime)) {
+    return { mime: detected.mime, ext: detected.ext, kind: 'audio' };
   }
   throw new UploadRejectedError({ reason: 'type_not_allowed', mime: detected.mime });
 }

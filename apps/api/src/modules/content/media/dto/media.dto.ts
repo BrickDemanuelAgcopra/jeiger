@@ -14,6 +14,8 @@
 
 import {
   BEFORE_AFTER_ROLES,
+  MEDIA_UPLOAD_PURPOSES,
+  type MediaUploadPurpose,
   GALLERY_ORDERS,
   MEDIA_CAPTION_MAX_LENGTH,
   MEDIA_KINDS,
@@ -93,6 +95,16 @@ export class MediaUploadDto {
   @IsOptional()
   @IsIn(BEFORE_AFTER_ROLES)
   beforeAfter?: BeforeAfterRole;
+
+  @ApiPropertyOptional({
+    enum: MEDIA_UPLOAD_PURPOSES,
+    description:
+      'P71 · `voice`: a voice note. The bytes are checked against ' +
+      '`upload.allowed_audio_mime_types` alone and only the audio stream is kept.',
+  })
+  @IsOptional()
+  @IsIn(MEDIA_UPLOAD_PURPOSES)
+  purpose?: MediaUploadPurpose;
 }
 
 export class MediaUpdateDto {

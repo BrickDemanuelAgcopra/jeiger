@@ -105,7 +105,7 @@ export class MediaController {
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
-    summary: 'Upload one photo or video.',
+    summary: 'Upload one photo, video or voice note.',
     description:
       'The file’s **magic bytes** decide what it is; its name and declared content type are ' +
       'never consulted. Images are re-encoded (which strips EXIF and removes any payload ' +
@@ -123,6 +123,7 @@ export class MediaController {
         caption: { type: 'string' },
         label: { type: 'string' },
         beforeAfter: { type: 'string', enum: ['before', 'after'] },
+        purpose: { type: 'string', enum: ['voice'] },
       },
     },
   })
@@ -146,6 +147,7 @@ export class MediaController {
           caption: body.caption,
           label: body.label,
           beforeAfter: body.beforeAfter,
+          purpose: body.purpose,
         },
         file,
       );

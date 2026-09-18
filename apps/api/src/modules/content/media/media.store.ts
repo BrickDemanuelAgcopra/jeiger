@@ -255,8 +255,9 @@ export class MediaStore {
       readonly variants: MediaVariants;
       readonly status: MediaStatus;
       readonly moderation: ModerationVerdict;
-      readonly width: number;
-      readonly height: number;
+      /** `null` for a voice note, which has no pixels. */
+      readonly width: number | null;
+      readonly height: number | null;
       readonly durationSeconds: number;
     },
   ): Promise<void> {
@@ -367,9 +368,13 @@ export class MediaStore {
    * would put storage keys and moderation verdicts in front of a module that
    * asked whether an id belongs to an entity.
    */
-  async mediaIdsFor(ownerType: MediaOwnerType, ownerId: string): Promise<string[]> {
+  async mediaIdsFor(
+    ownerType: MediaOwnerType,
+    ownerId: string,
+    kind?: MediaKind,
+  ): Promise<string[]> {
     const rows = await this.media.find({
-      where: { ownerType, ownerId },
+      where: { ownerType, ownerId, ...(kind === undefined ? {} : { kind }) },
       select: { id: true },
     });
     return rows.map((row) => row.id);
