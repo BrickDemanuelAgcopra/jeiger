@@ -179,8 +179,9 @@ export interface RedisStreams {
  * A stream connection this process owns outright.
  *
  * `EventBusPublisher` needs one: Redis serves a connection's commands in order,
- * so an `XADD` issued on the connection the consumers block on waits for their
- * `XREADGROUP … BLOCK` to return. Its header carries the measurement.
+ * so an `XADD` issued on a connection a consumer blocks on waits for its
+ * `XREADGROUP … BLOCK` to return. Its header carries the measurement. Since
+ * PRD §12 q432 every `EventBusConsumer` owns one too, for the same reason.
  *
  * Narrow, like every other port here — three members, not ioredis's whole
  * surface — so a unit test supplies a small fake rather than a client.
@@ -190,6 +191,8 @@ export interface RedisOwnedStreams extends RedisStreams {
   on(event: 'error', listener: (error: Error) => void): unknown;
   /** Lets in-flight commands finish, unlike `disconnect()`. */
   quit(): Promise<unknown>;
+  /** Drops the socket at once, rejecting a parked `BLOCK` — how a consumer's loop is ended on shutdown. */
+  disconnect(): void;
 }
 
 /**

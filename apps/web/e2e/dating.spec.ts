@@ -81,24 +81,23 @@ async function findInDeck(page: Page, other: Person): Promise<void> {
 /**
  * The match card for `other`, once the listener has made it.
  *
- * Minutes, not seconds: every `@OnDomainEvent` consumer in api-core parks the
- * one shared `streams` connection on a 5 s `XREADGROUP … BLOCK`, one after the
- * other, so with ~45 consumers an event waited 4–6 min locally before
- * `MatchCreatedListener` reads it. Measured at P72; recorded as PRD §12 q432.
+ * `MatchCreatedListener` reads `dating.swiped` from the event bus, so the match
+ * lands a moment after the like (98 ms measured). Until the bus gave each
+ * consumer its own connection (PRD §12 q432) this took minutes.
  */
 async function matchCard(page: Page, other: Person) {
-  const deadline = Date.now() + 480_000;
+  const deadline = Date.now() + 30_000;
   for (;;) {
     await page.goto('/dating/matches');
     const card = shown(page, 'match-card').filter({ has: page.getByText(other.displayName) });
     if ((await card.count()) > 0) return card;
     if (Date.now() > deadline) throw new Error(`No match with ${other.displayName} appeared.`);
-    await page.waitForTimeout(5_000);
+    await page.waitForTimeout(1_000);
   }
 }
 
 test.describe('Dating: mutual like to a prefilled Date Event draft', () => {
-  test.setTimeout(900_000);
+  test.setTimeout(180_000);
 
   test.beforeAll(async () => {
     test.skip(!(await apiIsUp()), API_REQUIRED);

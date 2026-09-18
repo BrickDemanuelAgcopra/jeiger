@@ -62,7 +62,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('ExtraContent', () => {
@@ -124,10 +124,9 @@ describe('MessageThread', () => {
 
   it('resends a warned message as the same attempt when the sender sends anyway', async () => {
     let n = 0;
-    vi.stubGlobal('crypto', {
-      ...globalThis.crypto,
-      randomUUID: () => `uuid-${String(++n)}-abcdef`,
-    });
+    vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(
+      () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+    );
     sendMessage.mockResolvedValueOnce({
       ok: false,
       message: 'hurtful',
@@ -154,18 +153,22 @@ describe('MessageThread', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    const warning = await screen.findByTestId('review-warn');
+    // Generous waits: each step is a transition around an awaited action, and the
+    // full parallel `pnpm test` run starves jsdom enough to miss the 1 s default.
+    const warning = await screen.findByTestId('review-warn', {}, { timeout: 5_000 });
     expect(warning).toHaveTextContent(/may come across as hurtful/u);
     fireEvent.click(screen.getByRole('button', { name: 'Send anyway' }));
 
-    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2), { timeout: 5_000 });
     const first = sendMessage.mock.calls[0]?.[1] as FormData;
     const second = sendMessage.mock.calls[1]?.[1] as FormData;
     expect(first.get('reviewAcknowledged')).toBeNull();
     expect(second.get('reviewAcknowledged')).toBe('true');
     expect(second.get('clientToken')).toBe(first.get('clientToken'));
     expect(second.get('body')).toBe('You are late again');
-    await waitFor(() => expect(screen.queryByTestId('review-warn')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('review-warn')).toBeNull(), {
+      timeout: 5_000,
+    });
     expect(screen.getByText('You are late again')).toBeInTheDocument();
   });
 

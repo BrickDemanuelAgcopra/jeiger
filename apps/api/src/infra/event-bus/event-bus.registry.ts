@@ -1,6 +1,6 @@
 /* oxlint-disable no-await-in-loop -- consumer groups are created and swept one at
-   a time on purpose: fanning them out would issue N concurrent blocking reads on
-   one connection. */
+   a time: boot and the sweep are housekeeping, and doing them in order keeps the
+   log readable and the load on Redis flat. */
 /**
  * Finds every `@OnDomainEvent` handler and gives each owning class a consumer.
  *
@@ -12,6 +12,27 @@
  * Grouping is by *owning class*, which is what makes the two delivery
  * behaviours come out right (see `event-bus.consumer.ts`): different classes
  * fan out, replicas of one class share.
+ *
+ * ## One connection per consumer (PRD §12 q432)
+ *
+ * Every consumer parks its connection on `XREADGROUP … BLOCK READ_BLOCK_MS`,
+ * and Redis serves one connection's commands strictly in order. Until P72 the
+ * consumers shared the `streams` connection, so their blocking reads — and
+ * every `XACK` and `XCLAIM` behind them — ran one after another: with 23
+ * consumers in api-core an event waited rounds of blocks before its listener
+ * read it. Measured at P72: **3.5–6 minutes** from `dating.swiped` to
+ * `MatchCreatedListener`, which is how long a match took to appear after a
+ * mutual like. After this change: the listener read it in the same
+ * millisecond and `match.created` followed 98 ms after the like. The publisher had already been given its own connection for
+ * the same reason (P29; its header has that measurement).
+ *
+ * So each consumer now reads through a `duplicate()` of the `streams`
+ * connection — the options stay configured in one place — and all the blocks
+ * run side by side. The price is one socket per consumer group per process
+ * (23 in api-core, far inside Redis's default `maxclients` of 10,000 for any
+ * replica count this platform runs); the benefit is that delivery is bounded
+ * by the handler, not by the number of other modules that subscribe to
+ * something.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -26,7 +47,7 @@ import {
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 
 import { InjectRedis } from '../redis/redis.decorators.js';
-import type { RedisDisconnectable, RedisStreams } from '../redis/redis.types.js';
+import type { RedisDuplicableStreams, RedisOwnedStreams } from '../redis/redis.types.js';
 import { EventBusConsumer, type ConsumerBinding } from './event-bus.consumer.js';
 import {
   consumerGroupName,
@@ -48,6 +69,8 @@ export interface DiscoveredHandler {
 export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(EventBusRegistry.name);
   private readonly consumers: EventBusConsumer[] = [];
+  /** The connection each consumer reads through, one per consumer. See the header. */
+  private readonly connections: RedisOwnedStreams[] = [];
   private reclaimTimer: NodeJS.Timeout | undefined;
   /**
    * Distinguishes two replicas of the same deployment inside one consumer
@@ -57,7 +80,7 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
   private readonly instanceId = `${process.pid}-${randomUUID().slice(0, 8)}`;
 
   constructor(
-    @InjectRedis('streams') private readonly redis: RedisStreams,
+    @InjectRedis('streams') private readonly redis: RedisDuplicableStreams,
     private readonly discovery: DiscoveryService,
     private readonly scanner: MetadataScanner,
   ) {}
@@ -97,7 +120,10 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
     return found;
   }
 
-  /** Groups discovered handlers into one consumer per owning class. */
+  /**
+   * Groups discovered handlers into one consumer per owning class, each on a
+   * connection of its own (see the header).
+   */
   buildConsumers(handlers: readonly DiscoveredHandler[]): EventBusConsumer[] {
     const byOwner = new Map<string, ConsumerBinding[]>();
 
@@ -115,12 +141,29 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
     return [...byOwner].map(
       ([owner, bindings]) =>
         new EventBusConsumer(
-          this.redis,
+          this.connectionFor(owner),
           consumerGroupName(owner),
           consumerName(owner, this.instanceId),
           bindings,
         ),
     );
+  }
+
+  /**
+   * A duplicate of the `streams` connection for one consumer.
+   *
+   * The `error` listener is `RedisRegistry`'s and the publisher's, for their
+   * reason: ioredis emits `error` on every failed reconnection attempt, and an
+   * unhandled `error` event ends the process. Boot does not wait for it to
+   * connect — the offline queue holds the first `XGROUP` until it does.
+   */
+  private connectionFor(owner: string): RedisOwnedStreams {
+    const connection = this.redis.duplicate();
+    connection.on('error', (error: Error) => {
+      this.logger.warn(`Event bus connection for ${owner} error: ${error.message}`);
+    });
+    this.connections.push(connection);
+    return connection;
   }
 
   async onApplicationBootstrap(): Promise<void> {
@@ -135,9 +178,8 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
 
     this.consumers.push(...this.buildConsumers(handlers));
 
-    // Every group first, then every loop. The loops share one connection and
-    // park it on a blocking read, so a group created after the first loop starts
-    // waits behind all of them — see `EventBusConsumer.startReading`.
+    // Every group first, then every loop, so the boot log's "consuming" line
+    // is true when it is written: every group exists before any read.
     for (const consumer of this.consumers) {
       await consumer.ensureGroups();
     }
@@ -160,24 +202,24 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
   /**
    * Stop every loop, promptly.
    *
-   * Every consumer parks the one shared `streams` connection on
-   * `XREADGROUP … BLOCK READ_BLOCK_MS`, and Redis serves a connection's
-   * commands in order, so awaiting the loops first meant waiting out every
-   * queued block in turn — shutdown grew with the number of consumers and
-   * reached the 120 s test hook limit at P69's (a pod's SIGTERM drain pays the
-   * same). So: halt every loop, then **disconnect** the connection (only the
-   * consumers use it; the publisher reads through its own duplicate), which
-   * rejects the parked reads at once, then await the loops, which see they are
-   * halted and return. An entry read but not yet acknowledged stays pending and
-   * is redelivered — the at-least-once contract the bus already has.
+   * Each consumer's connection is parked on `XREADGROUP … BLOCK
+   * READ_BLOCK_MS`; awaiting the loops first would wait out a block (P69 found
+   * this when the blocks were still queued on one shared connection, and
+   * shutdown reached the 120 s test hook limit). So: halt every loop, then
+   * **disconnect** every consumer connection, which rejects the parked reads at
+   * once, then await the loops, which see they are halted and return. An entry
+   * read but not yet acknowledged stays pending and is redelivered — the
+   * at-least-once contract the bus already has. The shared `streams`
+   * connection is not ours to close; `RedisRegistry` quits it.
    */
   async onApplicationShutdown(): Promise<void> {
     if (this.reclaimTimer) clearInterval(this.reclaimTimer);
     this.reclaimTimer = undefined;
     for (const consumer of this.consumers) consumer.halt();
-    if (this.consumers.length > 0 && isDisconnectable(this.redis)) this.redis.disconnect();
+    for (const connection of this.connections) connection.disconnect();
     await Promise.allSettled(this.consumers.map(async (consumer) => consumer.stop()));
     this.consumers.length = 0;
+    this.connections.length = 0;
   }
 
   /**
@@ -200,8 +242,4 @@ export class EventBusRegistry implements OnApplicationBootstrap, OnApplicationSh
       }
     }
   }
-}
-
-function isDisconnectable(value: unknown): value is RedisDisconnectable {
-  return typeof (value as Partial<RedisDisconnectable>).disconnect === 'function';
 }

@@ -46,6 +46,9 @@ export class FakeRedisStreams implements RedisStreams, RedisDuplicableStreams {
   /** Closed by `EventBusPublisher.onApplicationShutdown`, so a test can assert it. */
   quitCalls = 0;
 
+  /** Dropped by `EventBusRegistry.onApplicationShutdown`, once per consumer connection. */
+  disconnectCalls = 0;
+
   entries(key: string): StreamEntry[] {
     return this.streams.get(key) ?? [];
   }
@@ -73,6 +76,10 @@ export class FakeRedisStreams implements RedisStreams, RedisDuplicableStreams {
   quit(): Promise<'OK'> {
     this.quitCalls += 1;
     return Promise.resolve('OK');
+  }
+
+  disconnect(): void {
+    this.disconnectCalls += 1;
   }
 
   pendingFor(key: string, group: string): PendingEntry[] {

@@ -11,6 +11,7 @@
  */
 
 import { DomainEventEnvelopeSchema, type DomainEventEnvelope } from '@jeiger/contracts';
+import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { Redis } from 'ioredis';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +23,8 @@ import {
 } from '../../src/infra/event-bus/event-bus.constants.js';
 import { EventBusConsumer } from '../../src/infra/event-bus/event-bus.consumer.js';
 import { EventBusPublisher } from '../../src/infra/event-bus/event-bus.publisher.js';
+import { EventBusRegistry } from '../../src/infra/event-bus/event-bus.registry.js';
+import { OnDomainEvent } from '../../src/infra/event-bus/on-domain-event.decorator.js';
 import { fieldsToRecord } from '../../src/infra/event-bus/event-envelope.js';
 import { redisOptionsFor } from '../../src/infra/redis/redis.factory.js';
 import type { RedisDuplicableStreams, RedisStreams } from '../../src/infra/redis/redis.types.js';
@@ -277,5 +280,61 @@ describe('stream trimming', () => {
     }
 
     expect(await redis.xlen(RESULT_STREAM)).toBeLessThanOrEqual(20);
+  });
+});
+
+describe('delivery latency with many consumers (PRD §12 q432)', () => {
+  /** One subscriber class; the fake container names each instance, which is its group. */
+  class Subscriber {
+    constructor(private readonly onEvent: (at: number) => void) {}
+
+    @OnDomainEvent('rps.result')
+    onResult(): void {
+      this.onEvent(Date.now());
+    }
+  }
+
+  it('delivers to every one of forty consumer groups in about the time of one', async () => {
+    // Until P72 every consumer blocked the one shared `streams` connection for up
+    // to READ_BLOCK_MS (5 s) in turn, so an event waited a round of blocks — 3.5
+    // to 6 minutes in api-core with 23 consumers. With a connection per consumer
+    // the blocks run side by side and delivery is bounded by the handlers.
+    const count = 40;
+    const deliveredAt: number[] = [];
+    const suffix = randomUUID().slice(0, 8);
+    const instances = Array.from(
+      { length: count },
+      () => new Subscriber((at) => deliveredAt.push(at)),
+    );
+    const real = new DiscoveryService({ values: () => [] } as never);
+    const discovery = {
+      getProviders: () =>
+        instances.map((instance, index) => ({
+          instance,
+          name: `Latency${suffix}N${String(index)}`,
+        })),
+      getMetadataByDecorator: real.getMetadataByDecorator.bind(real),
+    } as unknown as DiscoveryService;
+    const registry = new EventBusRegistry(publishable, discovery, new MetadataScanner());
+    const publisher = new EventBusPublisher(publishable);
+
+    try {
+      await registry.onApplicationBootstrap();
+      // Let every loop reach its first parked BLOCK, the state an idle pod is in.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      const publishedAt = Date.now();
+      await publisher.publishEnvelope(envelopeFor({ winnerId: 'a' }));
+      await vi.waitFor(() => expect(deliveredAt).toHaveLength(count), {
+        timeout: 10_000,
+        interval: 50,
+      });
+
+      // Shared-connection behaviour would take up to count × 5 s = 200 s here.
+      expect(Math.max(...deliveredAt) - publishedAt).toBeLessThan(3_000);
+    } finally {
+      await registry.onApplicationShutdown();
+      await publisher.onApplicationShutdown();
+    }
   });
 });

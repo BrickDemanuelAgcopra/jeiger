@@ -154,12 +154,11 @@ export class EventBusConsumer {
   /**
    * Starts the read loop, assuming {@link ensureGroups} has already run.
    *
-   * Split out of `start` for `EventBusRegistry`: every consumer in a process
-   * shares one `streams` connection, and a running loop parks that connection
-   * on `XREADGROUP … BLOCK` for up to `READ_BLOCK_MS`. A later consumer's
-   * `XGROUP CREATE` queues behind every loop already started, so starting
-   * consumers one at a time made boot time grow with the product of consumers
-   * and streams — past two minutes once P44 added a fourth-stream consumer.
+   * Split out of `start` for `EventBusRegistry`, which creates every group
+   * before any loop starts. That order was a necessity while the consumers
+   * shared one connection (a later `XGROUP CREATE` queued behind every running
+   * block — past two minutes of boot at P44); since each consumer owns its
+   * connection (P72, PRD §12 q432) it only keeps the boot log truthful.
    */
   startReading(): void {
     if (this.running || this.bindings.size === 0) return;
@@ -171,8 +170,8 @@ export class EventBusConsumer {
    * Stops the loop.
    *
    * The in-flight blocking read is left to time out rather than cancelled; the
-   * caller disconnects the streams connection afterwards, which is what makes
-   * shutdown prompt instead of waiting out a full BLOCK window.
+   * registry disconnects this consumer's connection afterwards, which is what
+   * makes shutdown prompt instead of waiting out a full BLOCK window.
    */
   async stop(): Promise<void> {
     this.halt();
@@ -182,8 +181,8 @@ export class EventBusConsumer {
 
   /**
    * Ask the loop to end after its current read, without waiting for it — so
-   * `EventBusRegistry` can halt every consumer, drop the shared connection
-   * their reads are parked on, and only then await the loops (TASK-069).
+   * `EventBusRegistry` can halt every consumer, drop the connections their
+   * reads are parked on, and only then await the loops (TASK-069).
    */
   halt(): void {
     this.running = false;

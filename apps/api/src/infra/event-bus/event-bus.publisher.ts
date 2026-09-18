@@ -13,11 +13,10 @@
  *
  * ## The publisher owns its own connection, and that is not tidiness
  *
- * `EventBusRegistry` runs every consumer's `XREADGROUP … BLOCK 5000` on the
- * shared `streams` connection — deliberately, and its own header says why:
- * "fanning them out would issue N concurrent blocking reads on one connection".
- *
- * What that arrangement did not account for is the **publisher**. Redis serves
+ * Until P72, `EventBusRegistry` ran every consumer's `XREADGROUP … BLOCK 5000`
+ * on the shared `streams` connection. The first thing that arrangement hurt was
+ * the **publisher** (the second was delivery itself — PRD §12 q432, and the
+ * registry's header; every consumer now owns a connection too). Redis serves
  * one connection's commands in order, so an `XADD` issued while a blocking read
  * is in flight waits for that read to return — and with several consumer groups
  * looping back to back, a publish waits behind all of them.
@@ -30,8 +29,7 @@
  * ten-second client timeout it exceeded.
  *
  * So this duplicates the connection. One extra socket per process, and every
- * publish is immediate again. The consumers keep the serialisation they were
- * designed with.
+ * publish is immediate again.
  */
 
 import { randomUUID } from 'node:crypto';

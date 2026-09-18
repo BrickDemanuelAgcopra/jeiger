@@ -161,11 +161,12 @@ describe('EventBusRegistry lifecycle', () => {
     await expect(registry.onApplicationShutdown()).resolves.toBeUndefined();
   });
 
-  it('creates every consumer group before any read loop parks the shared connection', async () => {
-    // P44. The consumers share one `streams` connection and each loop blocks it
-    // on XREADGROUP for up to five seconds, so a group created after the first
-    // loop started queued behind every running loop. Adding a four-stream
-    // consumer pushed `api-core`'s boot past two minutes.
+  it('creates every consumer group before any read loop starts', async () => {
+    // P44 made this an order: while the consumers shared one connection, a group
+    // created after the first loop started queued behind every running block
+    // (api-core's boot passed two minutes). Each consumer owns its connection
+    // since P72, so the order now only keeps the "consuming" log line true —
+    // still asserted, because a regression here would be silent.
     const redis = new FakeRedisStreams();
     const calls: string[] = [];
     const xgroup = redis.xgroup.bind(redis);
@@ -202,9 +203,10 @@ describe('EventBusRegistry lifecycle', () => {
     expect(calls.slice(0, 3)).toEqual(['xgroup', 'xgroup', 'xgroup']);
   });
 
-  it('drops the shared connection before awaiting the loops, so shutdown is not a queue of BLOCKs', async () => {
-    // TASK-069. Each loop parks the one connection on XREADGROUP … BLOCK; waiting
-    // them out in turn made `app.close()` grow with the number of consumers.
+  it('drops the consumer connections before awaiting the loops, so shutdown does not wait out a BLOCK', async () => {
+    // TASK-069. Each loop parks its connection on XREADGROUP … BLOCK; awaiting the
+    // loops first made `app.close()` wait for the blocks. (The fake's `duplicate()`
+    // returns itself, so both consumers' connections are this one object.)
     const redis = new FakeRedisStreams();
     let release: (() => void) | undefined;
     const parked = new Promise<never>((_resolve, reject) => {
@@ -235,9 +237,52 @@ describe('EventBusRegistry lifecycle', () => {
     const started = Date.now();
     await registry.onApplicationShutdown();
 
-    expect(disconnect).toHaveBeenCalledOnce();
-    expect(order).toEqual(['disconnect']);
+    // Once per consumer: two classes, two connections.
+    expect(disconnect).toHaveBeenCalledTimes(2);
+    expect(order).toEqual(['disconnect', 'disconnect']);
     expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('gives every consumer a connection of its own, and closes each on shutdown', async () => {
+    // PRD §12 q432. Redis serves one connection's commands in order, so consumers
+    // sharing one ran their 5 s blocking reads — and every XACK behind them — one
+    // after another: with 23 consumers an event waited minutes. The shared
+    // `streams` connection is duplicated once per consumer, and left alone.
+    const shared = new FakeRedisStreams();
+    const sharedXgroup = vi.spyOn(shared, 'xgroup');
+    const copies: FakeRedisStreams[] = [];
+    vi.spyOn(shared, 'duplicate').mockImplementation(() => {
+      const copy = new FakeRedisStreams();
+      copies.push(copy);
+      return copy as never;
+    });
+    const real = new DiscoveryService({ values: () => [] } as never);
+    const discovery = {
+      getProviders: () =>
+        [new SettlementService(), new NotificationService()].map((instance) => ({
+          instance,
+          name: instance.constructor.name,
+        })),
+      getMetadataByDecorator: real.getMetadataByDecorator.bind(real),
+    } as unknown as DiscoveryService;
+    const registry = new EventBusRegistry(shared, discovery, new MetadataScanner());
+
+    await registry.onApplicationBootstrap();
+    const reading = registryConsumers(registry).map(
+      (consumer) => (consumer as unknown as { redis: unknown }).redis,
+    );
+    // The fakes answer a read at once, so the loops spin until halted: stop them
+    // before asserting, or a failed expectation leaves the worker spinning.
+    await registry.onApplicationShutdown();
+
+    expect(copies).toHaveLength(2);
+    expect(new Set(reading).size).toBe(2);
+    expect(reading).not.toContain(shared);
+    // The groups were created on the copies: nothing ran on the shared one.
+    expect(sharedXgroup).not.toHaveBeenCalled();
+
+    expect(copies.map((copy) => copy.disconnectCalls)).toEqual([1, 1]);
+    expect(shared.disconnectCalls).toBe(0);
   });
 
   it('sweeps every consumer, and one failure does not stop the rest', async () => {
