@@ -1663,5 +1663,35 @@
       },
       "backLabel": "Your games"
     }
+  },
+  "shareDate": {
+    "heading": "A shared date",
+    "title": "{sharer} shared their date with you",
+    "with": "With",
+    "when": "When",
+    "where": "Where",
+    "what": "What",
+    "duration": "{minutes} min",
+    "online": "Online",
+    "noPlace": "No place set yet",
+    "cancelled": "This date has been cancelled.",
+    "live": "This page always shows the date as it is now. The link stops working {until}.",
+    "someone": "Someone",
+    "theirMatch": "their match",
+    "home": "Go to JEIGER",
+    "states": {
+      "not_found": {
+        "heading": "Link not found",
+        "body": "This link is incomplete or was never issued. Open it again exactly as it arrived."
+      },
+      "revoked": {
+        "heading": "This link has been turned off",
+        "body": "The person who shared it has turned it off, so it no longer shows their date."
+      },
+      "expired": {
+        "heading": "This link has expired",
+        "body": "The date is over, and the link stopped working with it."
+      }
+    }
   }
 }

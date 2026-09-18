@@ -1663,5 +1663,35 @@
       },
       "backLabel": "Tus partidas"
     }
+  },
+  "shareDate": {
+    "heading": "Una cita compartida",
+    "title": "{sharer} ha compartido su cita contigo",
+    "with": "Con",
+    "when": "Cuándo",
+    "where": "Dónde",
+    "what": "Qué",
+    "duration": "{minutes} min",
+    "online": "En línea",
+    "noPlace": "Todavía sin lugar",
+    "cancelled": "Esta cita se ha cancelado.",
+    "live": "Esta página muestra siempre la cita tal como está ahora. El enlace deja de funcionar {until}.",
+    "someone": "Alguien",
+    "theirMatch": "su match",
+    "home": "Ir a JEIGER",
+    "states": {
+      "not_found": {
+        "heading": "Enlace no encontrado",
+        "body": "Este enlace está incompleto o nunca se emitió. Ábrelo de nuevo tal como llegó."
+      },
+      "revoked": {
+        "heading": "Este enlace se ha desactivado",
+        "body": "La persona que lo compartió lo ha desactivado y ya no muestra su cita."
+      },
+      "expired": {
+        "heading": "Este enlace ha caducado",
+        "body": "La cita ha terminado y el enlace dejó de funcionar con ella."
+      }
+    }
   }
 }
