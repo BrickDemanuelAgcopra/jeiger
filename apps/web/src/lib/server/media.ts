@@ -63,9 +63,14 @@ export interface ResolvedImage {
   readonly srcSet: string;
 }
 
+/**
+ * One variant as the wire carries it. `width`/`height` are optional because
+ * P71's `audio` variant (a voice note) has no dimensions; `pickVariant` reads
+ * the image ladder only and skips a rung without them.
+ */
 interface MediaVariantPayload {
-  readonly width: number;
-  readonly height: number;
+  readonly width?: number;
+  readonly height?: number;
   readonly url?: string;
   readonly signedUrl?: string;
 }
@@ -181,9 +186,10 @@ function pickVariant(media: MediaPayload): ResolvedImage | undefined {
     const variant = media.variants[name];
     const url = variant?.url ?? variant?.signedUrl;
     if (variant === undefined || url === undefined) return [];
-    if (variant.width <= 0 || variant.height <= 0) return [];
+    const { width, height } = variant;
+    if (width === undefined || height === undefined || width <= 0 || height <= 0) return [];
 
-    return [{ url, width: variant.width, height: variant.height }];
+    return [{ url, width, height }];
   });
 
   // A video whose transcode has not finished has no image variants at all, and
