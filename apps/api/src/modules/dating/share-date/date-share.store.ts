@@ -199,7 +199,9 @@ export class DateShareStore {
   /* ------------------------------------------------------------ AUTH-6 */
 
   /** Every share this person minted, oldest first, with its contacts. */
-  async exportFor(userId: string): Promise<{ share: DateShareRow; contacts: DateShareContactRow[] }[]> {
+  async exportFor(
+    userId: string,
+  ): Promise<{ share: DateShareRow; contacts: DateShareContactRow[] }[]> {
     const shares = await this.dataSource
       .getRepository(DateShareRow)
       .find({ where: { createdBy: userId }, order: { createdAt: 'ASC' } });
@@ -211,7 +213,10 @@ export class DateShareStore {
   }
 
   /** Erase this person's shares; their contacts go with them (`ON DELETE CASCADE`). */
-  async eraseFor(userId: string, manager?: EntityManager): Promise<{ shares: number; contacts: number }> {
+  async eraseFor(
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<{ shares: number; contacts: number }> {
     const target = this.manager(manager);
     const [counted] = await target.query<{ count: number }[]>(
       `SELECT count(*)::int AS count

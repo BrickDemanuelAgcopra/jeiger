@@ -20,9 +20,26 @@
  * The console is TASK-074's.
  */
 
-import { Body, Controller, Get, HttpCode, HttpStatus, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { ApiBearerAuth, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 import type { AdminDateSharePage, AdminShareDateRules } from '@jeiger/contracts';
 
@@ -44,7 +61,10 @@ const READ = 'permission.dating.read';
 const MANAGE = 'permission.dating.manage';
 
 /** The audit row's verb and entity. */
-export const SHARE_DATE_AUDIT = { revoke: 'dating.share_date.revoke', entity: 'date_share' } as const;
+export const SHARE_DATE_AUDIT = {
+  revoke: 'dating.share_date.revoke',
+  entity: 'date_share',
+} as const;
 
 const DEFAULT_LIMIT = 25;
 
@@ -92,7 +112,8 @@ export class AdminShareDateController {
   @RequiresPermission(READ)
   @ApiOperation({
     summary: 'Share Date links, newest first — ids, counts and dates only.',
-    description: 'No names, no contacts and no link. Keyset-paged: pass `nextCursor` back as `cursor`.',
+    description:
+      'No names, no contacts and no link. Keyset-paged: pass `nextCursor` back as `cursor`.',
   })
   @ApiOkResponse({ type: AdminDateSharePageResponse })
   async list(@Query() query: AdminDateShareListQueryDto): Promise<AdminDateSharePage> {
@@ -113,7 +134,9 @@ export class AdminShareDateController {
         lastViewedAt: row.lastViewedAt?.toISOString() ?? null,
       })),
       nextCursor:
-        rows.length > limit && last !== undefined ? encodeCursor(last.row.createdAt, last.row.id) : null,
+        rows.length > limit && last !== undefined
+          ? encodeCursor(last.row.createdAt, last.row.id)
+          : null,
     };
   }
 
@@ -137,7 +160,12 @@ export class AdminShareDateController {
     if (found === undefined) throw new NotFoundException('No such link.');
 
     await this.dataSource.transaction(async (manager) => {
-      const revoked = await this.store.revokeByAdmin(params.shareId, principal.id, body.reason, manager);
+      const revoked = await this.store.revokeByAdmin(
+        params.shareId,
+        principal.id,
+        body.reason,
+        manager,
+      );
       if (!revoked) return;
       await this.audit.record(
         {

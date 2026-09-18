@@ -103,30 +103,42 @@ export class DateShareService {
   /* ---------------------------------------------------------------- owner */
 
   /** Mint a link to a confirmed Date Event, revoking this dater's previous one. */
-  async create(actor: DatingActor, eventId: string, input: DateShareWrite): Promise<DateShareCreated> {
+  async create(
+    actor: DatingActor,
+    eventId: string,
+    input: DateShareWrite,
+  ): Promise<DateShareCreated> {
     if (!(await this.flagOn(actor))) throw surfaceOff();
 
     const facts = await this.eligibleFacts(actor.userId, eventId);
     const contacts = input.contacts ?? [];
     const maxContacts = await this.config.get('share_date.max_contacts', {});
     if (contacts.length > maxContacts) {
-      throw new DatingRejectedError('invalid', `A date can be shared with at most ${maxContacts} contacts.`, {
-        fieldErrors: [
-          {
-            field: 'contacts',
-            code: 'too_many_contacts',
-            message: `At most ${maxContacts} contacts.`,
-          },
-        ],
-        max: maxContacts,
-      });
+      throw new DatingRejectedError(
+        'invalid',
+        `A date can be shared with at most ${maxContacts} contacts.`,
+        {
+          fieldErrors: [
+            {
+              field: 'contacts',
+              code: 'too_many_contacts',
+              message: `At most ${maxContacts} contacts.`,
+            },
+          ],
+          max: maxContacts,
+        },
+      );
     }
 
     const sealed: NewDateShareContact[] = contacts.map((contact) => {
       const email =
-        contact.email === undefined ? null : this.vault.seal('date_share_contacts.email', contact.email);
+        contact.email === undefined
+          ? null
+          : this.vault.seal('date_share_contacts.email', contact.email);
       const phone =
-        contact.phone === undefined ? null : this.vault.seal('date_share_contacts.phone', contact.phone);
+        contact.phone === undefined
+          ? null
+          : this.vault.seal('date_share_contacts.phone', contact.phone);
       return {
         name: contact.name,
         emailEncrypted: email?.envelope ?? null,
@@ -156,7 +168,10 @@ export class DateShareService {
     }
 
     // After commit: the URL exists only in this answer and these messages.
-    const url = buildShareDateUrl(await this.config.get('notification.web_base_url', {}), minted.token);
+    const url = buildShareDateUrl(
+      await this.config.get('notification.web_base_url', {}),
+      minted.token,
+    );
     const hours = await this.config.get('share_date.expiry_hours_after_end', {});
     const expiresAt = shareDateExpiresAt(facts.startsAt, facts.durationMin, hours);
     const sharerName = (await this.displayNames([actor.userId])).get(actor.userId) ?? null;
@@ -165,7 +180,11 @@ export class DateShareService {
         this.send(
           'dating.share_date',
           this.open(contact),
-          { sharerName: sharerName ?? 'Someone', shareUrl: url, expiresAt: expiresAt?.toISOString() ?? '' },
+          {
+            sharerName: sharerName ?? 'Someone',
+            shareUrl: url,
+            expiresAt: expiresAt?.toISOString() ?? '',
+          },
           `share-date:${written.share.id}:${contact.id}`,
         ),
       ),
@@ -187,7 +206,11 @@ export class DateShareService {
       this.config.get('share_date.expiry_hours_after_end', {}),
     ]);
     if (facts === undefined || !isDater(facts, userId)) throw noShare();
-    return this.present(share, contacts, shareDateExpiresAt(facts.startsAt, facts.durationMin, hours));
+    return this.present(
+      share,
+      contacts,
+      shareDateExpiresAt(facts.startsAt, facts.durationMin, hours),
+    );
   }
 
   /**
@@ -239,7 +262,8 @@ export class DateShareService {
     }
 
     return {
-      status: facts.status === 'cancelled' || facts.state === 'Cancelled' ? 'cancelled' : 'confirmed',
+      status:
+        facts.status === 'cancelled' || facts.state === 'Cancelled' ? 'cancelled' : 'confirmed',
       title: facts.title,
       sharerName: names.get(share.createdBy) ?? participantName(facts, share.createdBy),
       matchName:
@@ -294,7 +318,10 @@ export class DateShareService {
       const ok = await this.send(
         'dating.share_date_updated',
         this.open(contact),
-        { sharerName: (owner === undefined ? undefined : names.get(owner)) ?? 'Someone', changeText },
+        {
+          sharerName: (owner === undefined ? undefined : names.get(owner)) ?? 'Someone',
+          changeText,
+        },
         `${idempotencyPrefix}:${contact.id}`,
       );
       if (ok) sent += 1;
@@ -410,7 +437,11 @@ const linkNotFound = (): DatingRejectedError =>
 const duplicateContact = (): DatingRejectedError =>
   new DatingRejectedError('invalid', 'The same contact is listed twice.', {
     fieldErrors: [
-      { field: 'contacts', code: 'duplicate_contact', message: 'The same contact is listed twice.' },
+      {
+        field: 'contacts',
+        code: 'duplicate_contact',
+        message: 'The same contact is listed twice.',
+      },
     ],
   });
 

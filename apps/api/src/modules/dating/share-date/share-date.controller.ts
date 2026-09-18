@@ -74,7 +74,8 @@ export class ShareDateController {
 
   @Post()
   @ApiOperation({
-    summary: 'Share a confirmed Date Event: a revocable, expiring link for trusted contacts (DATE-6).',
+    summary:
+      'Share a confirmed Date Event: a revocable, expiring link for trusted contacts (DATE-6).',
     description:
       'Either dater of a confirmed Date Event may share it. The link shows the time, the place and ' +
       'the match, read from the event whenever it is opened, and stops working ' +
@@ -95,7 +96,9 @@ export class ShareDateController {
   ): Promise<DateShareCreatedResponse> {
     const parsed = DateShareWriteSchema.safeParse({
       ...asSubmitted(body),
-      ...(body.contacts === undefined ? {} : { contacts: body.contacts.map((c) => asSubmitted(c)) }),
+      ...(body.contacts === undefined
+        ? {}
+        : { contacts: body.contacts.map((c) => asSubmitted(c)) }),
     });
     if (!parsed.success) {
       throw new BadRequestException({

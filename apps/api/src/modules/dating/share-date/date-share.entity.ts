@@ -3,7 +3,13 @@
  * `CreateDateShares1789004700000` carries the argument; this is the mapping.
  */
 
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 
 @Entity({ name: 'date_shares' })
 export class DateShareRow {
