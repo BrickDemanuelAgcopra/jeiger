@@ -179,6 +179,14 @@ export const QUEUE_NAMES = [
    * nightly pass must not sit in front of work people are waiting for.
    */
   'group-insights',
+  /**
+   * Comparing a verification selfie with the profile's photos (`VER-1`), P70.
+   *
+   * Its own queue because each job calls a comparison vendor once one is
+   * chosen; a vendor outage fills it with retries, and those must not sit in
+   * front of anything JEIGER alone decides.
+   */
+  'verification',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

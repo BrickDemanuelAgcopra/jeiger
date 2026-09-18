@@ -255,7 +255,7 @@ export class OauthRejectedError extends Error {
 export class ModeUnavailableError extends Error {
   constructor(
     readonly mode: UserMode,
-    readonly blockedReason: 'phone_unverified',
+    readonly blockedReason: 'phone_unverified' | 'selfie_unverified',
     message: string,
   ) {
     super(message);

@@ -51,6 +51,15 @@ export interface ModeEligibilityContext {
    * rule exists for the key.
    */
   readonly categoryIds?: readonly string[] | undefined;
+
+  /**
+   * P70. Where the request was made, as step 2 was told it. A mode can be
+   * regional — PRD §12.1 #5's mandatory photo verification is "a per-region
+   * flag" — and a hook asking a flag needs the same country the flag step
+   * used, never one the caller supplies.
+   */
+  readonly country?: string | undefined;
+  readonly city?: string | undefined;
 }
 
 /**

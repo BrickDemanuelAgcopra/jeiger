@@ -105,6 +105,7 @@ import {
   BusinessSubmissionsController,
 } from './business-submissions.controller.js';
 import { BusinessTeamController } from './business-team.controller.js';
+import { MeOrganizerVerificationController } from './verification/me-organizer-verification.controller.js';
 import { BusinessEvents } from './business.events.js';
 import { BusinessStore } from './business.store.js';
 import {
@@ -219,6 +220,8 @@ export class BusinessModule {
         AdminBusinessesController,
         AdminBusinessSubmissionsController,
         AdminVerificationsController,
+        // P70 · `VER-2`. The organizer kind, submitted by the account about itself.
+        MeOrganizerVerificationController,
         AdminHolidayTemplatesController,
         AdminProductsController,
       ],

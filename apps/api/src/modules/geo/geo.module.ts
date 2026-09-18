@@ -80,6 +80,12 @@ import { AdminServiceAreasController } from './service-areas/admin-service-areas
 import { BusinessServiceAreasController } from './service-areas/business-service-areas.controller.js';
 import { ServiceAreaService } from './service-areas/service-area.service.js';
 import { GeoStagingSeedContributor } from './staging-seed.contributor.js';
+import { TravelCatalogService } from './travel/travel-catalog.service.js';
+import { TravelCityRow } from './travel/travel-city.entity.js';
+import {
+  AdminTravelCitiesController,
+  TravelCitiesController,
+} from './travel/travel-cities.controller.js';
 
 /** The queue this module drains, and therefore what `api-worker` registers. */
 export const GEO_QUEUE_NAMES = ['geo-import'] as const;
@@ -105,7 +111,7 @@ export class GeoModule implements NestModule {
     return {
       module: GeoModule,
       imports: [
-        TypeOrmModule.forFeature([LocationRow, GeoFeatureRuleRow, ServiceAreaRow]),
+        TypeOrmModule.forFeature([LocationRow, GeoFeatureRuleRow, ServiceAreaRow, TravelCityRow]),
         // See the header: this is what registers BullModule's explorer, and the
         // explorer is what turns a `@Processor()` provider into a running worker.
         ...(options.processors
@@ -118,6 +124,9 @@ export class GeoModule implements NestModule {
         AdminGeoRulesController,
         AdminServiceAreasController,
         BusinessServiceAreasController,
+        // P70 · `GEO-3`. The Travel Mode catalogue, public list and admin manager.
+        TravelCitiesController,
+        AdminTravelCitiesController,
       ],
       providers: [
         LocationStore,
@@ -135,6 +144,8 @@ export class GeoModule implements NestModule {
         // run the GeoNames import — a `StagingSeedRegistry` contributor.
         GeoStagingSeedContributor,
         ServiceAreaService,
+        // P70 · `GEO-3`. The Travel Mode catalogue; exported for `modules/profile`.
+        TravelCatalogService,
         LocationImportService,
         LocationImportEnqueuer,
         GeoContextMiddleware,
@@ -152,6 +163,7 @@ export class GeoModule implements NestModule {
         RegionSettingsService,
         GeocodingService,
         ServiceAreaService,
+        TravelCatalogService,
       ],
     };
   }

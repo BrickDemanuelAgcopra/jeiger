@@ -13,6 +13,12 @@
  * violation CLAUDE.md names outright, and re-asking identity for it would be a
  * second query for a fact the request is already carrying.
  *
+ * **A region can require a photo verification too** (P70, `VER-1`, PRD §12.1
+ * #5). `DateModeVerificationRule` answers it from this module's own
+ * `user_badges`; enabling is refused with `selfie_unverified` and
+ * `describe()` says so first. Phone comes first when both are missing, because
+ * the phone is the precondition of Date Mode everywhere.
+ *
  * **Turning the mode off is never blocked.** The precondition guards *enabling*
  * only. A user whose number stopped being verified — a support action, an
  * erasure — must still be able to leave the mode, and a toggle that can be
@@ -33,21 +39,40 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { DatingModeOffEffects, DatingModeResponse } from '@jeiger/contracts';
+import type {
+  DatingModeOffEffects,
+  DatingModeResponse,
+  FlagContext,
+  FlagUserType,
+} from '@jeiger/contracts';
 import { Repository } from 'typeorm';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 import { ConfigStore } from '../config/config-store.service.js';
 import { ModeUnavailableError } from '../identity/identity.types.js';
 import { Profile } from './entities/profile.entity.js';
+import { DateModeVerificationRule } from './mode/date-mode-verification.rule.js';
 
 /** Who is asking, as the guard established it. */
 export interface DatingModeActor {
   readonly userId: string;
   /** `AUTH-2`. False blocks enabling and nothing else. */
   readonly phoneVerified: boolean;
-  /** Resolves the config row at the right region. */
+  /** Resolves the config row at the right region, and the region's verification rule. */
   readonly country?: string | undefined;
+  readonly city?: string | undefined;
+  readonly userType?: FlagUserType | undefined;
+}
+
+type BlockedReason = DatingModeResponse['blockedReason'];
+
+function flagContextOf(actor: DatingModeActor): FlagContext {
+  return {
+    userId: actor.userId,
+    ...(actor.country === undefined ? {} : { country: actor.country }),
+    ...(actor.city === undefined ? {} : { city: actor.city }),
+    ...(actor.userType === undefined ? {} : { userType: actor.userType }),
+  };
 }
 
 @Injectable()
@@ -58,6 +83,7 @@ export class DatingModeService {
     @InjectRepository(Profile) private readonly profiles: Repository<Profile>,
     private readonly config: ConfigStore,
     private readonly events: EventBusPublisher,
+    private readonly verification: DateModeVerificationRule,
   ) {}
 
   /** Is Date Mode on for this account? The `can()` hook's whole question. */
@@ -72,11 +98,12 @@ export class DatingModeService {
   async describe(actor: DatingModeActor): Promise<DatingModeResponse> {
     const profile = await this.profiles.findOne({ where: { userId: actor.userId } });
     const enabled = profile?.datingEnabled ?? false;
+    const blockedReason = await this.blockedReason(actor);
 
     return {
       enabled,
-      canEnable: actor.phoneVerified,
-      blockedReason: actor.phoneVerified ? null : 'phone_unverified',
+      canEnable: blockedReason === null,
+      blockedReason,
       changedAt: profile?.datingChangedAt?.toISOString() ?? null,
       offEffects: await this.offEffects(actor.country),
     };
@@ -90,12 +117,22 @@ export class DatingModeService {
    * `user.mode_changed` for a change that did not happen.
    */
   async set(actor: DatingModeActor, enabled: boolean): Promise<DatingModeResponse> {
-    if (enabled && !actor.phoneVerified) {
-      throw new ModeUnavailableError(
-        'dating',
-        'phone_unverified',
-        'Date Mode needs a verified phone number.',
-      );
+    if (enabled) {
+      const blocked = await this.blockedReason(actor);
+      if (blocked === 'phone_unverified') {
+        throw new ModeUnavailableError(
+          'dating',
+          'phone_unverified',
+          'Date Mode needs a verified phone number.',
+        );
+      }
+      if (blocked === 'selfie_unverified') {
+        throw new ModeUnavailableError(
+          'dating',
+          'selfie_unverified',
+          'Date Mode needs a photo verification where you are.',
+        );
+      }
     }
 
     const previous = await this.isEnabled(actor.userId);
@@ -114,6 +151,14 @@ export class DatingModeService {
     this.logger.log(`user ${actor.userId} turned Date Mode ${enabled ? 'on' : 'off'}`);
 
     return this.describe(actor);
+  }
+
+  /** Why enabling is refused right now, or `null` when it is not. */
+  private async blockedReason(actor: DatingModeActor): Promise<BlockedReason> {
+    if (!actor.phoneVerified) return 'phone_unverified';
+    return (await this.verification.blocks(actor.userId, flagContextOf(actor)))
+      ? 'selfie_unverified'
+      : null;
   }
 
   /** What being off means right now, resolved at the caller's region. */

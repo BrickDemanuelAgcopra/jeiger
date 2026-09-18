@@ -4,7 +4,9 @@
  *
  * One workflow for all three kinds, because only the evidence differs: submit
  * documents, an administrator holding `permission.business.verify` decides, a
- * badge appears. P42 fills in the organizer kind without touching this file.
+ * badge appears. P70 fills in the organizer kind (`submitOrganizer`): the
+ * subject is the organizer's own account and the evidence is their own
+ * `verification` media.
  *
  * **The badge is a column on the listing, written only from here.** A verified
  * business is `businesses.verified_at`; a licensed one is
@@ -25,7 +27,7 @@
  * path.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type {
@@ -37,6 +39,7 @@ import type {
 } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
+import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
 import { BusinessEvents } from '../business.events.js';
 import { BusinessStore } from '../business.store.js';
@@ -44,7 +47,13 @@ import type { VerificationRow } from '../entities/verification.entity.js';
 
 export class VerificationRejectedError extends Error {
   constructor(
-    readonly reason: 'not_found' | 'decided' | 'already_pending' | 'wrong_subject',
+    readonly reason:
+      | 'not_found'
+      | 'decided'
+      | 'already_pending'
+      | 'wrong_subject'
+      // P70: organizer evidence that is not the organizer's own verification media.
+      | 'invalid_documents',
     message: string,
   ) {
     super(message);
@@ -59,6 +68,7 @@ export class VerificationService {
     private readonly store: BusinessStore,
     private readonly audit: AuditService,
     private readonly events: BusinessEvents,
+    @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
   ) {}
 
   async get(id: string): Promise<VerificationRow> {
@@ -95,6 +105,15 @@ export class VerificationService {
     input: VerificationSubmit,
     submittedBy: string,
   ): Promise<VerificationRow> {
+    // A kind belongs to one subject type: a business or a licence to a listing,
+    // an organizer to an account. P70 found `organizer` could be filed on a
+    // listing, where approving it would have set the listing's verified badge.
+    if ((input.kind === 'organizer') !== (subjectType === 'user')) {
+      throw new VerificationRejectedError(
+        'wrong_subject',
+        `A ${input.kind} verification cannot be filed on a ${subjectType}.`,
+      );
+    }
     if (subjectType === 'business' && (await this.store.findById(subjectId)) === undefined) {
       throw new VerificationRejectedError('not_found', 'No such business.');
     }
@@ -120,6 +139,33 @@ export class VerificationService {
           ? null
           : new Date(input.expiresAt),
     });
+  }
+
+  /**
+   * `VER-2`'s organizer verification (P70): an account submits evidence about
+   * itself. Every document must be the submitter's own `verification` media
+   * — the private owner type P70 added for identity evidence — so nobody can
+   * attach somebody else's files, and the documents are never public.
+   */
+  async submitOrganizer(
+    userId: string,
+    input: Omit<VerificationSubmit, 'kind'>,
+  ): Promise<VerificationRow> {
+    const owned = new Set(await this.media.mediaIdsFor('verification', userId));
+    if (!input.documentMediaIds.every((id) => owned.has(id))) {
+      throw new VerificationRejectedError(
+        'invalid_documents',
+        'Upload each document with ownerType "verification" and your own account id.',
+      );
+    }
+    return this.submit('user', userId, { ...input, kind: 'organizer' }, userId);
+  }
+
+  /** The organizer verifications an account filed about itself, newest first. */
+  async forOrganizer(userId: string): Promise<VerificationRow[]> {
+    return (await this.store.verificationsFor('user', userId)).filter(
+      (row) => row.kind === 'organizer',
+    );
   }
 
   /**

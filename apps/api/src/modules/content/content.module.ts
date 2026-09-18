@@ -81,6 +81,7 @@ import { GalleryService } from './media/gallery.service.js';
 import { MediaController } from './media/media.controller.js';
 import { MediaDataRightsContributor } from './media/media-data-rights.contributor.js';
 import { MEDIA_CARDS } from './media/media-cards.port.js';
+import { MEDIA_EVIDENCE } from './media/media-evidence.port.js';
 import { MEDIA_LOOKUP } from './media/media-lookup.port.js';
 import { MediaEvents } from './media/media.events.js';
 import { MediaService } from './media/media.service.js';
@@ -238,6 +239,10 @@ export class ContentModule {
          * below that rule. `media-cards.port.ts` records the argument.
          */
         { provide: MEDIA_CARDS, useExisting: GalleryService },
+        // P70 · `VER-1`. A reviewer is shown a selfie and the profile's photos,
+        // pending included, always signed. `media-evidence.port.ts` says why
+        // neither port above could answer it.
+        { provide: MEDIA_EVIDENCE, useExisting: GalleryService },
         { provide: VIDEO_PROBE, useClass: FfprobeVideoProbe },
         { provide: VIDEO_TRANSCODER, useClass: FfmpegVideoTranscoder },
 
@@ -269,6 +274,7 @@ export class ContentModule {
         MediaOwnerRegistry,
         MEDIA_LOOKUP,
         MEDIA_CARDS,
+        MEDIA_EVIDENCE,
         // P22's two seams. `ContentSubjectRegistry` is the one every module
         // that owns a reviewable or savable entity registers into; the other
         // two are narrow read/write ports, the `MEDIA_LOOKUP` shape. Nothing

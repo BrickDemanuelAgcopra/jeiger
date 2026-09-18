@@ -14,9 +14,15 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import type { GalleryOrder, MediaOwnerType, MediaView } from '@jeiger/contracts';
+import {
+  IMAGE_VARIANT_NAMES,
+  type GalleryOrder,
+  type MediaOwnerType,
+  type MediaView,
+} from '@jeiger/contracts';
 
 import type { MediaCardsPort } from './media-cards.port.js';
+import type { MediaEvidenceFacts, MediaEvidencePort } from './media-evidence.port.js';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import type { Principal } from '../../identity/identity.types.js';
@@ -41,7 +47,7 @@ export interface GalleryRequest {
 }
 
 @Injectable()
-export class GalleryService implements MediaCardsPort {
+export class GalleryService implements MediaCardsPort, MediaEvidencePort {
   constructor(
     private readonly store: MediaStore,
     private readonly owners: MediaOwnerRegistry,
@@ -130,6 +136,44 @@ export class GalleryService implements MediaCardsPort {
     );
 
     return new Map(views);
+  }
+
+  /** `MEDIA_EVIDENCE` (P70): one item's owner and state. See `media-evidence.port.ts`. */
+  async describe(mediaId: string): Promise<MediaEvidenceFacts | null> {
+    const [row] = await this.store.byIds([mediaId]);
+    return row === undefined
+      ? null
+      : {
+          id: row.id,
+          ownerType: row.ownerType,
+          ownerId: row.ownerId,
+          kind: row.kind,
+          status: row.status,
+        };
+  }
+
+  /**
+   * `MEDIA_EVIDENCE` (P70): a signed URL to the largest image variant of each
+   * item a reviewer may be shown — any state but `rejected`. A published item
+   * answers its CDN URL, which is the same bytes.
+   */
+  async reviewUrls(mediaIds: readonly string[]): Promise<Map<string, string>> {
+    if (mediaIds.length === 0) return new Map();
+    const rows = (await this.store.byIds(mediaIds)).filter(
+      (row) => row.kind === 'image' && row.status !== 'rejected',
+    );
+    const entries = await Promise.all(
+      rows.map(async (row) => {
+        const links = await this.publication.linksFor(row);
+        const largest = [...IMAGE_VARIANT_NAMES]
+          .toReversed()
+          .map((name) => links[name])
+          .find((link) => link !== undefined);
+        const url = largest?.url ?? largest?.signedUrl;
+        return url === undefined ? undefined : ([row.id, url] as const);
+      }),
+    );
+    return new Map(entries.filter((entry) => entry !== undefined));
   }
 
   /** Turn a row into the wire shape, minting a URL per variant. */

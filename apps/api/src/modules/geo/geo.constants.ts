@@ -54,12 +54,16 @@ export const GEO_AUDIT_ACTIONS = {
   serviceAreaUpdate: 'service_area.update',
   serviceAreaDelete: 'service_area.delete',
   importEnqueued: 'location.import',
+  // P70 · `GEO-3`: the Travel Mode city catalogue.
+  travelCityUpsert: 'travel_city.upsert',
+  travelCityDelete: 'travel_city.delete',
 } as const;
 
 export const GEO_AUDIT_ENTITY_TYPES = {
   location: 'location',
   rule: 'geo_feature_rule',
   serviceArea: 'service_area',
+  travelCity: 'travel_city',
 } as const;
 
 /**

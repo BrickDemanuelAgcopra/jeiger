@@ -6,8 +6,10 @@
  * automated detection — spam, fake profiles, the Deception Detector, the
  * Private Detector — is P85 and is not stubbed here; the seam it will fill is
  * `PolicyScanService`, which today is rules-only for the reason
- * `rules-only.pass.ts` gives about media. `VER-*`'s verification workflows,
- * which PDD §4 also files under this module, are P70.
+ * `rules-only.pass.ts` gives about media. `VER-1`'s selfie and ID
+ * verification, which PDD §4 also files under this module, is P70's
+ * `verification/` folder, and `GEO-3`'s location spoof check is its
+ * `location/` folder (ADR-078).
  *
  * `@Global()`, and for one reason that matters and one that follows from it:
  * **`RESTRICTIONS`**. Feature map §31's "restrict messaging" and "freeze
@@ -97,10 +99,32 @@ import { SupportConsoleRegistry } from './support/support-console.registry.js';
 import { TrustDataRightsContributor } from './trust-data-rights.contributor.js';
 import { TrustSupportContributor } from './trust-support.contributor.js';
 import { TrustEvents } from './trust.events.js';
+import { LocationFixService } from './location/location-fix.service.js';
+import { MeLocationController } from './location/me-location.controller.js';
+import { AdminVerificationController } from './verification/admin-verification.controller.js';
+import { MeVerificationController } from './verification/me-verification.controller.js';
+import { TRUST_VERIFICATION_ENTITIES } from './verification/person-verification.entity.js';
+import { PersonVerificationService } from './verification/person-verification.service.js';
+import { PersonVerificationStore } from './verification/person-verification.store.js';
+import { FaceCompareService } from './verification/providers/face-compare.js';
+import {
+  IdVerificationProviders,
+  VeriffAdapter,
+} from './verification/providers/id-verification.js';
+import { VerificationDataRightsContributor } from './verification/verification-data-rights.contributor.js';
+import { VerificationMediaOwnerContributor } from './verification/verification-media-owner.contributor.js';
+import { VeriffWebhookController } from './verification/veriff-webhook.controller.js';
 
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([CaseRow, ReportRow, UserRestrictionRow])],
+  imports: [
+    TypeOrmModule.forFeature([
+      CaseRow,
+      ReportRow,
+      UserRestrictionRow,
+      ...TRUST_VERIFICATION_ENTITIES,
+    ]),
+  ],
   controllers: [
     ReportsController,
     MeAppealsController,
@@ -109,6 +133,11 @@ import { TrustEvents } from './trust.events.js';
     AdminRestrictionsController,
     AdminModerationQueuesController,
     AdminSupportController,
+    // P70 · `VER-1`, `GEO-3`.
+    MeVerificationController,
+    AdminVerificationController,
+    VeriffWebhookController,
+    MeLocationController,
   ],
   providers: [
     // Stores.
@@ -148,6 +177,20 @@ import { TrustEvents } from './trust.events.js';
     // P64. A case opened by a rule: `RPS-7`'s cheat scan files here with no reporter.
     TrustDetectionsProvider,
     { provide: TRUST_DETECTIONS, useExisting: TrustDetectionsProvider },
+    /*
+     * P70 · `VER-1`. Selfie and ID verification: the attempts, the two provider
+     * seams (face compare, ID), the review queue. The compare job's processor
+     * is `TrustJobsModule`, imported by `api-worker` alone.
+     */
+    PersonVerificationStore,
+    PersonVerificationService,
+    FaceCompareService,
+    VeriffAdapter,
+    IdVerificationProviders,
+    VerificationMediaOwnerContributor,
+    VerificationDataRightsContributor,
+    // P70 · `GEO-3`. A reported GPS fix, checked for spoofing.
+    LocationFixService,
   ],
   exports: [
     // The four seams P25 shipped, and P50's fifth.
@@ -155,6 +198,8 @@ import { TrustEvents } from './trust.events.js';
     TRUST_REPORTS,
     TRUST_DETECTIONS,
     POLICY_SCAN,
+    // P70: for `TrustJobsModule`'s processor, which lives in its own module.
+    PersonVerificationService,
     ModerationQueueRegistry,
     SupportConsoleRegistry,
   ],

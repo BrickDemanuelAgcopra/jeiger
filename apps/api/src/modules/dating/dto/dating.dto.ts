@@ -402,6 +402,15 @@ export class DatingMatchPageResponse {
   @ApiProperty({ type: String, nullable: true }) nextCursor!: string | null;
 }
 
+/** P70 · `VER-1`: "ask match to verify". */
+export class DatingVerificationRequestResponse {
+  @ApiProperty({
+    enum: ['sent', 'already_sent'],
+    description: '`already_sent`: you asked on this match before; nothing is sent twice.',
+  })
+  status!: 'sent' | 'already_sent';
+}
+
 export class DatingUnmatchResponse {
   @ApiProperty({ format: 'uuid' }) matchId!: string;
   @ApiProperty({ format: 'date-time' }) unmatchedAt!: string;

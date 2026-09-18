@@ -28,14 +28,17 @@ export class DatingModeOffEffectsDto {
 
 export class DatingModeDto {
   @ApiProperty() enabled!: boolean;
-  @ApiProperty({ description: 'False until the account has a verified phone number.' })
+  @ApiProperty({
+    description:
+      'False until the account has a verified phone number and, where the region requires one, a photo verification.',
+  })
   canEnable!: boolean;
   @ApiProperty({
-    enum: ['phone_unverified'],
+    enum: ['phone_unverified', 'selfie_unverified'],
     nullable: true,
     description: 'Why the toggle cannot move, or null when it can.',
   })
-  blockedReason!: 'phone_unverified' | null;
+  blockedReason!: 'phone_unverified' | 'selfie_unverified' | null;
   @ApiProperty({ format: 'date-time', nullable: true, type: String })
   changedAt!: string | null;
   @ApiProperty({ type: () => DatingModeOffEffectsDto })

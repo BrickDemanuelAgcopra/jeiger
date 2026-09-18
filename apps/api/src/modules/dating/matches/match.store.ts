@@ -263,6 +263,28 @@ export class MatchStore {
     return result.affected ?? 0;
   }
 
+  /**
+   * P70. "Ask match to verify" rows this person made or received, for the
+   * `AUTH-6` export. Erasure needs no statement: the rows cascade with the match.
+   */
+  async verificationRequestsFor(
+    userId: string,
+  ): Promise<{ matchId: string; askedByYou: boolean; at: string }[]> {
+    const rows: { match_id: string; requester_id: string; created_at: Date }[] =
+      await this.dataSource.query(
+        `SELECT match_id, requester_id, created_at
+           FROM match_verification_requests
+          WHERE requester_id = $1 OR target_id = $1
+          ORDER BY created_at DESC`,
+        [userId],
+      );
+    return rows.map((row) => ({
+      matchId: row.match_id,
+      askedByYou: row.requester_id === userId,
+      at: new Date(row.created_at).toISOString(),
+    }));
+  }
+
   async exportFor(userId: string): Promise<MatchRow[]> {
     return this.dataSource
       .getRepository(MatchRow)

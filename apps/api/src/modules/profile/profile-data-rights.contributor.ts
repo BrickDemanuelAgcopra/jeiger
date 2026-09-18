@@ -35,6 +35,7 @@ import { Profile } from './entities/profile.entity.js';
 import { ProfileFieldValueRow } from './entities/profile-field-value.entity.js';
 import { ProfileFieldRow } from './entities/profile-field.entity.js';
 import { UserBadgeRow } from './entities/user-badge.entity.js';
+import { ProfileTravelRow } from './travel/profile-travel.entity.js';
 
 @Injectable()
 export class ProfileDataRightsContributor implements OnModuleInit {
@@ -56,6 +57,7 @@ export class ProfileDataRightsContributor implements OnModuleInit {
     // the stores as a whole, and for the same reason: a failure halfway leaves
     // rows that are still reachable rather than orphans nothing can find.
     const values = await this.dataSource.getRepository(ProfileFieldValueRow).delete({ userId });
+    const travel = await this.dataSource.getRepository(ProfileTravelRow).delete({ userId });
     const badges = await this.dataSource.getRepository(UserBadgeRow).delete({ userId });
     const profiles = await this.dataSource.getRepository(Profile).delete({ userId });
 
@@ -63,6 +65,7 @@ export class ProfileDataRightsContributor implements OnModuleInit {
       removed: {
         profile_field_values: values.affected ?? 0,
         user_badges: badges.affected ?? 0,
+        profile_travel: travel.affected ?? 0,
         profiles: profiles.affected ?? 0,
       },
     };
@@ -95,6 +98,9 @@ export class ProfileDataRightsContributor implements OnModuleInit {
     const badges = await this.dataSource
       .getRepository(UserBadgeRow)
       .find({ where: { userId }, order: { grantedAt: 'ASC' } });
+    const travel = await this.dataSource
+      .getRepository(ProfileTravelRow)
+      .findOne({ where: { userId } });
 
     return ProfileExportSectionSchema.parse({
       datingEnabled: profile.datingEnabled,
@@ -119,6 +125,10 @@ export class ProfileDataRightsContributor implements OnModuleInit {
         grantedAt: row.grantedAt.toISOString(),
         revokedAt: row.revokedAt?.toISOString() ?? null,
       })),
+      travel:
+        travel === null
+          ? null
+          : { locationId: travel.locationId, startedAt: travel.startedAt.toISOString() },
     });
   }
 }

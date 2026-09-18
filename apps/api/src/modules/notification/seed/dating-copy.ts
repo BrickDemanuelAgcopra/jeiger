@@ -1,7 +1,8 @@
 /**
  * Copy for the dating templates P67 fires (`DATE-4`; feature map §32
  * "Dating: new match, message, expiring match"), P68's SuperSwipe notice and
- * P69's two Share Date messages (`DATE-6`).
+ * P69's two Share Date messages (`DATE-6`), and P70's four verification
+ * notices (`VER-1`).
  *
  * Push and inbox only — the catalogue gives these keys no email channel.
  * Every sentence is written per recipient: `youMoveFirst` is whether *this*
@@ -12,7 +13,11 @@
  * `business.message` argument).
  */
 
-import { LIKED_YOU_DEEP_LINK, MATCH_CHAT_DEEP_LINK_TEMPLATE } from '@jeiger/contracts';
+import {
+  LIKED_YOU_DEEP_LINK,
+  MATCH_CHAT_DEEP_LINK_TEMPLATE,
+  VERIFICATION_DEEP_LINK,
+} from '@jeiger/contracts';
 
 import type { AccountCopy } from './account-copy.js';
 
@@ -71,7 +76,33 @@ const NEW_MATCH_BODY =
 const EXPIRING_BODY =
   '{{#if youMoveFirst}}Your match expires in {{hoursLeft}} hours. Make the first move, or extend it.{{else}}A match expires in {{hoursLeft}} hours. Extend it if you would like more time.{{/if}}';
 
+/*
+ * P70 · `VER-1`. Every verification notice deep-links to the person's own
+ * verification screen. `kindLabel` is "photo" or "ID"; `reasonText` is the
+ * closed rejection code's sentence (`VERIFICATION_REJECTION_MESSAGES`) and
+ * `retryText` says whether and when another attempt is possible — in days,
+ * never a clock time. The match request names the asker by display name only.
+ */
+const VERIFIED_BODY =
+  'Your {{kindLabel}} verification was approved — the badge is on your profile.';
+const REJECTED_BODY =
+  'Your {{kindLabel}} verification was not approved. {{reasonText}} {{retryText}}';
+const REVERIFY_BODY =
+  'Please verify your {{kindLabel}} again. Your badge is off until the new check is done.';
+const REQUEST_BODY = '{{requesterName}} asked you to verify your photos.';
+
+function onBoth(subject: string, body: string): Readonly<Record<string, AccountCopy>> {
+  return {
+    push: { subject, body, deepLinkTpl: VERIFICATION_DEEP_LINK },
+    inbox: { subject, body, deepLinkTpl: VERIFICATION_DEEP_LINK },
+  };
+}
+
 export const DATING_COPY: Readonly<Record<string, Readonly<Record<string, AccountCopy>>>> = {
+  'dating.verification_approved': onBoth('You are verified', VERIFIED_BODY),
+  'dating.verification_rejected': onBoth('Verification not approved', REJECTED_BODY),
+  'dating.reverify_required': onBoth('Please verify again', REVERIFY_BODY),
+  'dating.verification_request': onBoth('Verification requested', REQUEST_BODY),
   'dating.new_match': {
     push: { subject: 'New match', body: NEW_MATCH_BODY, deepLinkTpl: CHAT },
     inbox: { subject: 'New match', body: NEW_MATCH_BODY, deepLinkTpl: CHAT },

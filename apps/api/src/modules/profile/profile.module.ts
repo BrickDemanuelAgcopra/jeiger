@@ -60,6 +60,8 @@ import { BadgeService } from './badges/badge.service.js';
 import { EARNED_BADGES } from './badges/earned-badges.port.js';
 import { EarnedBadgesService } from './badges/earned-badges.service.js';
 import { TrustBadgeListener } from './badges/trust-badge.listener.js';
+import { VERIFICATION_BADGES } from './badges/verification-badges.port.js';
+import { VerificationBadgesService } from './badges/verification-badges.service.js';
 import { ProfileCompletionService } from './completion/profile-completion.service.js';
 import { DatingModeService } from './dating-mode.service.js';
 import { Profile } from './entities/profile.entity.js';
@@ -74,6 +76,8 @@ import { MeDatingModeController } from './me-dating-mode.controller.js';
 import { MeProfileController } from './me-profile.controller.js';
 import { ProfileMediaOwnerContributor } from './media/profile-media-owner.contributor.js';
 import { DatingModeHook } from './mode/dating-mode.hook.js';
+import { DateModeVerificationRule } from './mode/date-mode-verification.rule.js';
+import { VerificationModeHook } from './mode/verification-mode.hook.js';
 import { ProfilePrivacyService } from './privacy/profile-privacy.service.js';
 import { MESSAGING_POLICY } from './privacy/messaging-policy.port.js';
 import { MessagingPolicyService } from './privacy/messaging-policy.service.js';
@@ -99,14 +103,25 @@ import { SpotifyHttpClient } from './spotify/spotify-http.client.js';
 import { SpotifyService } from './spotify/spotify.service.js';
 import { SPOTIFY_CLIENT } from './spotify/spotify.types.js';
 import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
+import { MeDatingTravelController } from './travel/me-dating-travel.controller.js';
+import { ProfileTravelRow } from './travel/profile-travel.entity.js';
+import { TravelService } from './travel/travel.service.js';
 
 @Global()
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Profile, ProfileFieldRow, ProfileFieldValueRow, UserBadgeRow]),
+    TypeOrmModule.forFeature([
+      Profile,
+      ProfileFieldRow,
+      ProfileFieldValueRow,
+      UserBadgeRow,
+      ProfileTravelRow,
+    ]),
   ],
   controllers: [
     MeDatingModeController,
+    // P70 · `GEO-3`.
+    MeDatingTravelController,
     MeProfileController,
     MeSpotifyController,
     ProfilesController,
@@ -134,7 +149,12 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     SpotifyService,
     ProfileAgeService,
     ProfileAgeGuard,
+    // P70 · `VER-1`. The region's mandatory photo verification, asked by the
+    // toggle and by `VerificationModeHook` — one rule, two askers.
+    DateModeVerificationRule,
     DatingModeService,
+    // P70 · `GEO-3`. Where a dater appears; `DatingProfilesService` reads the row.
+    TravelService,
     /*
      * P24's two seams, both bound to tokens rather than exported as classes.
      *
@@ -160,6 +180,9 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     // P50. The rule engine's half of a badge; `modules/group`'s reputation job sets Super Organizer.
     EarnedBadgesService,
     { provide: EARNED_BADGES, useExisting: EarnedBadgesService },
+    // P70. The verification half: `modules/trust`'s review queue sets photo_verified / id_verified.
+    VerificationBadgesService,
+    { provide: VERIFICATION_BADGES, useExisting: VerificationBadgesService },
     // P48. Public age, gender and interests for RSVP insights.
     ProfileAttributesService,
     { provide: PROFILE_ATTRIBUTES, useExisting: ProfileAttributesService },
@@ -186,6 +209,7 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     // Each is a provider that does its work in `onModuleInit` and is injected by
     // nothing, which is the point of the pattern.
     DatingModeHook,
+    VerificationModeHook,
     ProfileDataRightsContributor,
     ProfileMediaOwnerContributor,
     // Bound to a token so a unit test supplies a fake without a network, and so
@@ -202,6 +226,7 @@ import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
     PEOPLE_DISCOVERY,
     PROFILE_NAMES,
     EARNED_BADGES,
+    VERIFICATION_BADGES,
     PROFILE_ATTRIBUTES,
     DATING_PROFILES,
     LEADERBOARD_PROFILES,

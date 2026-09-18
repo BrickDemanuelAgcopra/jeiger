@@ -187,6 +187,8 @@ export class EntitlementResolver {
       const decision = await this.modes.eligible(featureKey, {
         userId: context.userId,
         categoryIds: context.categoryIds,
+        country: context.country,
+        city: context.city,
       });
       return decision.eligible;
     });

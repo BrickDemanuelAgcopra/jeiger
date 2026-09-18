@@ -25,7 +25,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 
 /** Which half of the aggregate moved. */
-export type ProfileChangeKind = 'profile' | 'field' | 'visibility' | 'badge' | 'spotify';
+// P70 adds `travel`: a Travel Mode destination moves the dater's people document.
+export type ProfileChangeKind = 'profile' | 'field' | 'visibility' | 'badge' | 'spotify' | 'travel';
 
 export interface ProfileChange {
   readonly userId: string;

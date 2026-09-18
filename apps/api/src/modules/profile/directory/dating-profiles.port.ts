@@ -53,7 +53,11 @@ export interface DatingProfileFacts {
   readonly createdAt: string;
   /** Milliseconds since the epoch of the profile row's last write. */
   readonly updatedAtMs: number;
-  /** The home location's centroid, or `null` with no home location or no centroid. */
+  /**
+   * Where the dater is placed: the Travel Mode destination's centroid while
+   * travelling to a city the catalogue offers (P70), else the home location's,
+   * or `null` with neither.
+   */
   readonly location: {
     readonly lat: number;
     readonly lon: number;

@@ -18,7 +18,7 @@
  * idempotent, and a client that retries after a timeout must not toggle twice.
  */
 
-import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Body, Controller, Get, Put, Req } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiForbiddenResponse,
@@ -28,10 +28,11 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import type { EntitlementRequest } from '../entitlement/can/entitlement-context.js';
 import { rethrowAsHttp } from '../identity/auth-error.mapper.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
-import { DatingModeService } from './dating-mode.service.js';
+import { DatingModeService, type DatingModeActor } from './dating-mode.service.js';
 import { DatingModeDto, DatingModeUpdateDto } from './dto/dating-mode.dto.js';
 
 @ApiTags('profile')
@@ -50,8 +51,11 @@ export class MeDatingModeController {
       'consequences from the same source the server enforces them from.',
   })
   @ApiOkResponse({ type: DatingModeDto })
-  async read(@CurrentUser() principal: Principal): Promise<DatingModeDto> {
-    return this.datingMode.describe(actorOf(principal));
+  async read(
+    @CurrentUser() principal: Principal,
+    @Req() request: EntitlementRequest,
+  ): Promise<DatingModeDto> {
+    return this.datingMode.describe(actorOf(principal, request));
   }
 
   @Put('dating')
@@ -59,7 +63,9 @@ export class MeDatingModeController {
     summary: 'Turn Date Mode on or off (AUTH-5).',
     description:
       'Turning it **on** requires a verified phone number (`AUTH-2`); without one the answer is ' +
-      '403 with `reason: "mode"` and `blockedReason: "phone_unverified"`. Turning it **off** is ' +
+      '403 with `reason: "mode"` and `blockedReason: "phone_unverified"`; where the region ' +
+      'requires a photo verification (`photo_verification_required`) and the account has none, ' +
+      '`blockedReason: "selfie_unverified"`. Turning it **off** is ' +
       'never blocked. Idempotent: setting it to what it already is changes nothing and publishes ' +
       'no event.',
   })
@@ -69,10 +75,11 @@ export class MeDatingModeController {
   })
   async update(
     @CurrentUser() principal: Principal,
+    @Req() request: EntitlementRequest,
     @Body() body: DatingModeUpdateDto,
   ): Promise<DatingModeDto> {
     try {
-      return await this.datingMode.set(actorOf(principal), body.enabled);
+      return await this.datingMode.set(actorOf(principal, request), body.enabled);
     } catch (error) {
       rethrowAsHttp(error);
     }
@@ -82,10 +89,18 @@ export class MeDatingModeController {
 /**
  * The principal, narrowed to what the service needs.
  *
- * `country` is not on `Principal` — P15 resolves geo — so the config row falls
- * back to its global value, which is the correct behaviour until there is a
- * country to resolve at.
+ * `country` is not on `Principal`: it is what `GeoContextMiddleware` wrote on
+ * `request.geo` from the edge (P15). Until P70 this read the principal alone,
+ * so `offEffects` resolved at the global row; the region's photo-verification
+ * rule needs the country, and `offEffects` now resolves where the caller is.
  */
-function actorOf(principal: Principal): { userId: string; phoneVerified: boolean } {
-  return { userId: principal.id, phoneVerified: principal.phoneVerified };
+function actorOf(principal: Principal, request: EntitlementRequest): DatingModeActor {
+  const { country, city } = request.geo ?? {};
+  return {
+    userId: principal.id,
+    phoneVerified: principal.phoneVerified,
+    userType: principal.userType,
+    ...(country === undefined ? {} : { country }),
+    ...(city === undefined ? {} : { city }),
+  };
 }

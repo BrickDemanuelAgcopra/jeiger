@@ -148,14 +148,16 @@ export class DatingDataRightsContributor implements OnModuleInit {
 
   /** The saved filters (or `null`), the person's own swipes, and their own history. */
   private async exportFor(userId: string): Promise<unknown> {
-    const [row, swipes, history, matches, consumables, shares] = await Promise.all([
-      this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
-      this.swipes.exportFor(userId),
-      this.history.historyOf(userId),
-      this.matches.exportFor(userId),
-      this.consumables.exportFor(userId),
-      this.shares.exportFor(userId),
-    ]);
+    const [row, swipes, history, matches, consumables, shares, verificationRequests] =
+      await Promise.all([
+        this.dataSource.getRepository(DatingPreferencesRow).findOne({ where: { userId } }),
+        this.swipes.exportFor(userId),
+        this.history.historyOf(userId),
+        this.matches.exportFor(userId),
+        this.consumables.exportFor(userId),
+        this.shares.exportFor(userId),
+        this.matches.verificationRequestsFor(userId),
+      ]);
     return {
       preferences:
         row === null ? null : { ...toPreferences(row), updatedAt: row.updatedAt.toISOString() },
@@ -182,6 +184,8 @@ export class DatingDataRightsContributor implements OnModuleInit {
       })),
       // P68. The SuperSwipes and Notes the person sent, and their Spotlights.
       ...consumables,
+      // P70. "Ask match to verify", asked or received. Erased with the match (FK cascade).
+      verificationRequests,
       // P69. Share Date links: never the hash (it is a credential's fingerprint),
       // and each contact by name and channel.
       dateShares: shares.map(({ share, contacts }) => ({

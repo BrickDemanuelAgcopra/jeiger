@@ -74,6 +74,7 @@ import { AiModule } from './modules/ai/ai.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
+import { TrustJobsModule } from './modules/trust/trust-jobs.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
 import { GameModule } from './modules/game/game.module.js';
@@ -222,10 +223,12 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `TrustDataRightsContributor` holds `reports`, `user_restrictions` and the
      * reporter pointer on `cases`.
      *
-     * It also carries no processors and needs none — see `TrustModule`'s own
-     * header — so unlike its neighbours it takes no `forRoot()` flag.
+     * It takes no `forRoot()` flag: its one queue (P70's `verification`, the
+     * selfie compare) is drained by `TrustJobsModule` below, the
+     * `EventJobsModule` arrangement.
      */
     TrustModule,
+    TrustJobsModule,
     /*
      * P44. `RestaurantDataRightsContributor` answers for `venue_bookings.
      * decided_by`, and this list's rule is that a module absent from it is one

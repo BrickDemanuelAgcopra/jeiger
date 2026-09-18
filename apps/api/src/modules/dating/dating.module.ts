@@ -45,6 +45,7 @@ import { NoteReviewRegistry } from './consumables/note-review.registry.js';
 import { SignalService } from './consumables/signal.service.js';
 import { SpotlightService } from './consumables/spotlight.service.js';
 import { DatingDataRightsContributor } from './dating-data-rights.contributor.js';
+import { MatchVerificationRequestService } from './matches/match-verification-request.service.js';
 import { DatingPreferencesModule } from './dating-preferences.module.js';
 import { DatingEvents } from './dating.events.js';
 import { MatchChatGate } from './matches/match-chat.gate.js';
@@ -158,6 +159,8 @@ import {
     DateShareService,
     ShareDateChangeListener,
     DatingDataRightsContributor,
+    // P70 · `VER-1`. "Ask match to verify".
+    MatchVerificationRequestService,
     DatingStagingSeedContributor,
   ],
   exports: [

@@ -20,6 +20,7 @@ import {
 } from '@jeiger/contracts';
 
 import { LocationNotFoundError, LocationService } from '../../geo/locations/location.service.js';
+import { TravelCatalogService } from '../../geo/travel/travel-catalog.service.js';
 import { ageInYears, BIRTHDATE_FIELD_KEY } from '../age/profile-age.service.js';
 import type {
   DatingProfileAnswer,
@@ -53,6 +54,13 @@ export interface ProfileFactRow {
   readonly home_location_id: string | null;
   readonly lat: number | string | null;
   readonly lon: number | string | null;
+  /**
+   * P70 · `GEO-3`. The Travel Mode destination's centroid, filled in by the
+   * service (never by SQL) when the dater travels to a city the catalogue
+   * still offers. Wins over home for the dating location; never for the
+   * country, because the rules that apply to a person are where they are.
+   */
+  readonly travel?: { readonly lat: number; readonly lon: number; readonly locationId: string };
 }
 
 export interface AnswerFactRow {
@@ -73,6 +81,7 @@ export class DatingProfilesService implements DatingProfiles {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly locations: LocationService,
+    private readonly catalog: TravelCatalogService,
   ) {}
 
   async candidateFactsOf(
@@ -175,15 +184,50 @@ export class DatingProfilesService implements DatingProfiles {
   }
 
   private async profileRows(userIds: readonly string[]): Promise<ProfileFactRow[]> {
-    return this.dataSource.query<ProfileFactRow[]>(
+    const rows = await this.dataSource.query<
+      (ProfileFactRow & { travel_location_id: string | null })[]
+    >(
       `SELECT p.user_id, p.display_name, p.dating_enabled, p.created_at, p.updated_at,
               p.home_location_id,
-              ST_Y(l.centroid) AS lat, ST_X(l.centroid) AS lon
+              ST_Y(l.centroid) AS lat, ST_X(l.centroid) AS lon,
+              t.location_id AS travel_location_id
          FROM profiles p
          LEFT JOIN locations l ON l.id = p.home_location_id
+         LEFT JOIN profile_travel t ON t.user_id = p.user_id
         WHERE p.user_id = ANY($1::uuid[])`,
       [userIds],
     );
+    return this.placeTravellers(rows);
+  }
+
+  /**
+   * P70 · `GEO-3`. Put each traveller at their destination's centroid, asked of
+   * geo's catalogue once per distinct city in the batch. A city the catalogue
+   * no longer offers, or one with no centroid, leaves the dater at home — the
+   * migration's "reads as not travelling, never as a dangling pin".
+   */
+  private async placeTravellers(
+    rows: readonly (ProfileFactRow & { travel_location_id: string | null })[],
+  ): Promise<ProfileFactRow[]> {
+    const destinations = new Map<string, { lat: number; lon: number } | null>();
+    const travelIds = rows
+      .map((row) => row.travel_location_id)
+      .filter((id): id is string => typeof id === 'string');
+    for (const id of new Set(travelIds)) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful of cities per batch, each cached by geo.
+      const city = await this.catalog.offered(id);
+      destinations.set(
+        id,
+        city?.centroid == null
+          ? null
+          : { lat: city.centroid.latitude, lon: city.centroid.longitude },
+      );
+    }
+    return rows.map(({ travel_location_id: travelId, ...row }) => {
+      if (typeof travelId !== 'string') return row;
+      const point = destinations.get(travelId) ?? null;
+      return point === null ? row : { ...row, travel: { ...point, locationId: travelId } };
+    });
   }
 
   /** ISO country per distinct location, `null` where the hierarchy has none. */
@@ -329,6 +373,7 @@ export function collectMatchFacts(
 }
 
 function pointOf(row: ProfileFactRow): { lat: number; lon: number; locationId: string } | null {
+  if (row.travel !== undefined) return row.travel;
   if (row.home_location_id === null || row.lat === null || row.lon === null) return null;
   const lat = Number(row.lat);
   const lon = Number(row.lon);

@@ -48,10 +48,12 @@ import {
   DatingMatchResponse,
   DatingMatchesQueryDto,
   DatingUnmatchDto,
+  DatingVerificationRequestResponse,
   DatingUnmatchResponse,
 } from '../dto/dating.dto.js';
 import { actorOf } from '../preferences/me-dating-filters.controller.js';
 import { MatchService } from './match.service.js';
+import { MatchVerificationRequestService } from './match-verification-request.service.js';
 
 type ActorRequest = RequestWithPrincipal & EntitlementRequest;
 
@@ -60,7 +62,10 @@ type ActorRequest = RequestWithPrincipal & EntitlementRequest;
 @ApiUnauthorizedResponse({ description: 'Authentication is required.' })
 @Controller({ path: 'me/dating/matches', version: '1' })
 export class MeDatingMatchesController {
-  constructor(private readonly matches: MatchService) {}
+  constructor(
+    private readonly matches: MatchService,
+    private readonly verificationRequests: MatchVerificationRequestService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -184,6 +189,27 @@ export class MeDatingMatchesController {
         params.matchId,
         report === undefined ? {} : { report },
       ),
+    );
+  }
+
+  @Post(':matchId/verification-request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Ask your match to verify their photos (VER-1).',
+    description:
+      'Once per match: asking again answers `already_sent` and sends nothing. Refused when the ' +
+      'match is not active or your match already holds a verification badge. No `@Requires()`: ' +
+      'a safety request no plan sells.',
+  })
+  @ApiOkResponse({ type: DatingVerificationRequestResponse })
+  @ApiNotFoundResponse({ description: 'No such match of yours.' })
+  @ApiConflictResponse({ description: '`match_inactive` or `already_verified`.' })
+  async requestVerification(
+    @CurrentUser() principal: Principal,
+    @Param() params: DatingMatchIdParams,
+  ): Promise<DatingVerificationRequestResponse> {
+    return translateDatingError(async () =>
+      this.verificationRequests.ask(principal.id, params.matchId),
     );
   }
 }
