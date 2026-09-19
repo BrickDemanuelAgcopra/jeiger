@@ -36,7 +36,8 @@
     "money": "Money",
     "switcher": "Choose a location",
     "sections": "Dashboard sections",
-    "bookings": "Bookings"
+    "bookings": "Bookings",
+    "gifts": "Gifts"
   },
   "auth": {
     "title": "Sign in",
@@ -723,6 +724,44 @@
       "capableNoCapacity": "takes venue bookings, but has stated no capacity",
       "notCapable": "is not currently a bookable venue",
       "platformWide": "These rules are set for the whole platform by JEIGER, not per business. Contact support if they are wrong for your venue."
+    }
+  },
+  "gifts": {
+    "title": "Gifts",
+    "subtitle": "Redeem the codes customers show you, and see the gifts bought for your products and what you are paid for each.",
+    "redeemTitle": "Redeem a gift",
+    "redeemHint": "Ask the customer for their code. Hand the product over once it says redeemed.",
+    "codeLabel": "Gift code",
+    "codeHint": "12 letters and numbers, like K7Q2-9MZX-4TRB. Spaces and dashes don't matter.",
+    "redeem": "Redeem",
+    "redeemedPaid": "Redeemed: {product}. {payout} is on its way to your payout account.",
+    "redeemedPayoutPending": "Redeemed: {product}. Your {payout} payout hasn't gone through yet; it will be retried.",
+    "listTitle": "Gifts for your products",
+    "listHint": "What you are paid is the price less JEIGER's commission, fixed when the gift was bought.",
+    "empty": "No gifts have been bought for your products yet.",
+    "columns": {
+      "product": "Product",
+      "status": "Status",
+      "payout": "Your payout",
+      "paid": "Paid",
+      "expires": "Expires",
+      "redeemed": "Redeemed"
+    },
+    "status": {
+      "pending": "Awaiting payment",
+      "active": "Ready to redeem",
+      "redeemed": "Redeemed",
+      "expired": "Expired",
+      "refunded": "Refunded",
+      "cancelled": "Cancelled",
+      "disputed": "On hold",
+      "charged_back": "Charged back"
+    },
+    "payout": {
+      "none": "Not yet",
+      "pending": "Sending",
+      "paid": "Paid",
+      "failed": "Retrying"
     }
   }
 }

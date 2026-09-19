@@ -762,6 +762,66 @@ export async function cleanUpVenueBookings(prefix: string): Promise<void> {
 
 /* ------------------------------------------------------------------ plumbing */
 
+/* ------------------------------------------------------------------- gifts */
+
+/** Crockford base32, the redeem code's alphabet (`@jeiger/contracts` `REDEEM_CODE_ALPHABET`). */
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/**
+ * An **active** gift for one of this business's products, with a code the spec
+ * knows (P76).
+ *
+ * The purchase is the API's subject (`gifts.integration.test.ts`, against a
+ * real signature); this spec is about the counter. So it plants what a paid
+ * checkout leaves: a succeeded `gift` charge, and the gift pointing at it with
+ * the SHA-256 of a 12-character Crockford code — the only form of a code the
+ * database ever holds. The code is random per run, so two runs never collide
+ * on `gifts_redeem_code_unique`.
+ *
+ * Gifts and their transitions are a financial record with an append-only log,
+ * so a run's rows are left behind rather than deleted; they belong to a
+ * business whose slug carries the run's prefix.
+ */
+export async function plantGift(options: {
+  readonly businessId: string;
+  readonly productName: string;
+  readonly businessName: string;
+}): Promise<{ readonly giftId: string; readonly code: string }> {
+  const bytes = randomBytes(12);
+  const code = Array.from(bytes, (byte) => CODE_ALPHABET[byte % 32]).join('');
+  const hash = createHash('sha256').update(code, 'utf8').digest('hex');
+  const client = await connect();
+  try {
+    const { rows: charge } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payee_id, amount, fee_amount, currency, stream, surface,
+                                 provider, provider_ref, status)
+       VALUES ('gift', $1, 2650, 150, 'GBP', 'gift_fee', 'home_masonry', 'stripe', $2, 'succeeded')
+       RETURNING id`,
+      [options.businessId, `pi_e2e_${code}`],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO gifts (product_id, business_id, product_name, business_name, recipient_kind,
+                          recipient_email_encrypted, recipient_email_index, currency, region,
+                          price_amount, gift_fee_amount, commission_amount, status,
+                          redeem_code_hash, code_issued_at, expires_at, transaction_id, activated_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, 'email', decode('00', 'hex'), $4, 'GBP', 'GB',
+               2500, 150, 250, 'active', $5, now(), now() + interval '30 days', $6, now())
+       RETURNING id`,
+      [
+        options.businessId,
+        options.productName,
+        options.businessName,
+        `e2e-${code}`,
+        hash,
+        charge[0]?.id,
+      ],
+    );
+    return { giftId: rows[0]?.id ?? '', code };
+  } finally {
+    await client.end();
+  }
+}
+
 async function connect(): Promise<Client> {
   const url = process.env['DATABASE_URL'] ?? '';
   const client = new Client(clientConfig(url));

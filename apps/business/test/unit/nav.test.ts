@@ -151,6 +151,31 @@ describe('what each business role is drawn', () => {
     expect(visible).toEqual(expect.arrayContaining(['inbox', 'bookings']));
   });
 
+  it('draws Gifts to the counter roles and not to Marketing, Analyst or Billing Only (P76)', () => {
+    for (const role of [
+      'business.owner',
+      'business.administrator',
+      'business.manager',
+      'business.customer_service',
+      'business.restaurant_host',
+    ] as const) {
+      expect(
+        visibleNodes(permissionsOf(role)).map((node) => node.segment),
+        role,
+      ).toContain('gifts');
+    }
+    for (const role of [
+      'business.marketing',
+      'business.analyst',
+      'business.billing_only',
+    ] as const) {
+      expect(
+        visibleNodes(permissionsOf(role)).map((node) => node.segment),
+        role,
+      ).not.toContain('gifts');
+    }
+  });
+
   it('draws somebody with no grant only the ungated pair', () => {
     expect(visibleNodes([]).map((node) => node.segment)).toEqual(['', 'settings']);
   });

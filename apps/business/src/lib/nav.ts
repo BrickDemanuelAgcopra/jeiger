@@ -36,7 +36,7 @@ import type { PermissionKey } from '@jeiger/contracts';
 export type NavTask = `TASK-${string}`;
 
 /** The tasks whose sections render a real screen today. */
-export const BUILT_TASKS: readonly NavTask[] = ['TASK-033', 'TASK-054'];
+export const BUILT_TASKS: readonly NavTask[] = ['TASK-033', 'TASK-054', 'TASK-076'];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
 
@@ -138,6 +138,20 @@ const SECTIONS: readonly NavSource[] = [
     messageKey: 'nav.bookings',
     permission: 'permission.reservation.manage',
     task: 'TASK-054',
+  },
+  /*
+   * P76 · `HOME-5` "business fulfils/redeems": the gifts bought for this
+   * business's products and the counter's redeem form. Its own permission
+   * (`permission.gift.redeem`) rather than the catalogue's, because the people
+   * at the counter — Customer Service, Restaurant Host — do not edit products
+   * (PRD §12 q466).
+   */
+  {
+    label: 'Gifts',
+    segment: 'gifts',
+    messageKey: 'nav.gifts',
+    permission: 'permission.gift.redeem',
+    task: 'TASK-076',
   },
   {
     label: 'Reviews',

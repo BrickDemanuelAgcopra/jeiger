@@ -36,7 +36,8 @@
     "money": "Dinero",
     "switcher": "Elige una ubicación",
     "sections": "Secciones del panel",
-    "bookings": "Reservas de eventos"
+    "bookings": "Reservas de eventos",
+    "gifts": "Regalos"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -723,6 +724,44 @@
       "capableNoCapacity": "acepta reservas de espacio, pero no ha indicado aforo",
       "notCapable": "no es ahora mismo un espacio reservable",
       "platformWide": "Estas reglas las fija JEIGER para toda la plataforma, no negocio a negocio. Escribe a soporte si no encajan con tu espacio."
+    }
+  },
+  "gifts": {
+    "title": "Regalos",
+    "subtitle": "Canjea los códigos que te muestran tus clientes y consulta los regalos comprados para tus productos y lo que cobras por cada uno.",
+    "redeemTitle": "Canjear un regalo",
+    "redeemHint": "Pide el código al cliente. Entrega el producto cuando indique que está canjeado.",
+    "codeLabel": "Código del regalo",
+    "codeHint": "12 letras y números, como K7Q2-9MZX-4TRB. Los espacios y guiones no importan.",
+    "redeem": "Canjear",
+    "redeemedPaid": "Canjeado: {product}. {payout} va de camino a tu cuenta de cobros.",
+    "redeemedPayoutPending": "Canjeado: {product}. Tu cobro de {payout} aún no se ha completado; se volverá a intentar.",
+    "listTitle": "Regalos para tus productos",
+    "listHint": "Lo que cobras es el precio menos la comisión de JEIGER, fijada al comprar el regalo.",
+    "empty": "Aún no se han comprado regalos para tus productos.",
+    "columns": {
+      "product": "Producto",
+      "status": "Estado",
+      "payout": "Tu cobro",
+      "paid": "Cobrado",
+      "expires": "Caduca",
+      "redeemed": "Canjeado"
+    },
+    "status": {
+      "pending": "Pendiente de pago",
+      "active": "Listo para canjear",
+      "redeemed": "Canjeado",
+      "expired": "Caducado",
+      "refunded": "Reembolsado",
+      "cancelled": "Cancelado",
+      "disputed": "Retenido",
+      "charged_back": "Contracargo"
+    },
+    "payout": {
+      "none": "Aún no",
+      "pending": "Enviando",
+      "paid": "Cobrado",
+      "failed": "Reintentando"
     }
   }
 }
