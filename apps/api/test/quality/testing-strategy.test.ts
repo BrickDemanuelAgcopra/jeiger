@@ -265,9 +265,15 @@ const SCENARIOS: readonly Scenario[] = [
     // P62: two Playwright browsers send the challenge, accept it, join the
     // room and play a best-of-three to the sheet that names who pays. P63: a
     // Detox phone signs in, is handed the challenge push, opens Play, joins the
-    // room and commits a pick — written against the same stack, and unrun for
-    // the reason `apps/mobile/.detoxrc.cjs` gives (PRD §12).
+    // room and commits a pick. P75: the whole flow once, in the step-3 pilot
+    // (edge headers, verified daters, the match rule on) — match → Date Event
+    // with a product Theme → RPS → Confirmed → venue booking → Share Date.
     covered: [
+      {
+        file: 'apps/web/e2e/date-journey.spec.ts',
+        title:
+          'match → Date Event with a product Theme → RPS → Confirmed → venue booking → Share Date',
+      },
       {
         file: 'apps/web/e2e/play.spec.ts',
         title: 'two browsers play a best-of-three to a result; reduced motion draws the 2D arena',
@@ -283,7 +289,13 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'Key user flows',
     phrase: 'Product → Date Event → RPS → Confirmed',
+    // Step 7 (settlement) has no code until TASK-077; its §18 scenario is
+    // waived to that task above ("settlement with Stripe test mode").
     covered: [
+      {
+        file: 'apps/web/e2e/date-journey.spec.ts',
+        title: 'PRD §7.1 in the step-3 pilot (P75)',
+      },
       {
         file: 'apps/web/e2e/play.spec.ts',
         title: 'two browsers play a best-of-three to a result; reduced motion draws the 2D arena',

@@ -1054,3 +1054,159 @@ export async function cleanUpDaters(prefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/* ----------------------------------------------------------- the step-3 pilot */
+
+/**
+ * PDD §19 step 3 as `infra/release/pilot-date-events.sh` writes it on staging
+ * (P75): Date Events and RPS **in the pilot cities**, for **verified** daters.
+ *
+ * - `date_events` and `rps_challenge` → `enabled`, targeted at the pilot
+ *   country *and* its cities (AND across dimensions, OR within one);
+ * - `photo_verification` → `enabled` in the country, so a dater can get the
+ *   badge at all;
+ * - `photo_verification_required` → `enabled` in the country, which is what
+ *   makes the badge a precondition: `VerificationModeHook` refuses every
+ *   `DATE_MODE_GATED_KEYS` key — `event.create.date` and `rps.challenge`
+ *   among them — at `can()` step 3 for a dater without it;
+ * - `share_date` → `enabled` (PRD §7.1 step 6), untargeted.
+ *
+ * The same values as the script, restated here because a Playwright fixture
+ * cannot source a shell file; the script's header is the reasoning. A browser
+ * context reaches the pilot only with the edge headers `PILOT_EDGE_HEADERS`
+ * names, which the BFF forwards to the API (`forwardedFromHeaders`).
+ */
+export const PILOT = {
+  country: 'CA',
+  city: 'Toronto',
+  cities: ['Toronto', 'Ottawa', 'Hamilton'],
+} as const;
+
+export const PILOT_EDGE_HEADERS: Readonly<Record<string, string>> = {
+  'cf-ipcountry': PILOT.country,
+  'cf-ipcity': PILOT.city,
+};
+
+async function setFlag(
+  key: string,
+  state: 'enabled' | 'disabled',
+  targeting: Readonly<Record<string, readonly string[]>>,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE feature_flags SET state = $2, targeting_json = $3::jsonb WHERE key = $1`,
+      [key, state, JSON.stringify(targeting)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`flags:v1:${key}`]);
+}
+
+export async function enableDateEventPilot(): Promise<void> {
+  const place = { countries: [PILOT.country], cities: [...PILOT.cities] };
+  const country = { countries: [PILOT.country] };
+  await setFlag('date_events', 'enabled', place);
+  await setFlag('rps_challenge', 'enabled', place);
+  await setFlag('photo_verification', 'enabled', country);
+  await setFlag('photo_verification_required', 'enabled', country);
+  await setFlag('share_date', 'enabled', {});
+}
+
+/** Every flag back to its seeded state: off, untargeted. */
+export async function restoreDateEventPilot(): Promise<void> {
+  for (const key of [
+    'date_events',
+    'rps_challenge',
+    'photo_verification',
+    'photo_verification_required',
+    'share_date',
+  ]) {
+    await setFlag(key, 'disabled', {});
+  }
+}
+
+/**
+ * The `photo_verified` badge, as an approved selfie leaves it (P70's
+ * `VERIFICATION_BADGES.setVerified`).
+ *
+ * Written here rather than earned because the decision is a reviewer's in
+ * `apps/admin` (Trust & Safety ▸ Verification, whose spec is P74's
+ * `verification.spec.ts`); this journey is about what the badge *unlocks*. The
+ * staging pilot earns it through the real queue (`pilot-date-events.sh`).
+ */
+export async function grantPhotoVerified(userIds: readonly string[]): Promise<void> {
+  const client = await connect();
+  try {
+    for (const userId of userIds) {
+      await client.query(
+        `INSERT INTO user_badges (user_id, badge_key, status, reason)
+         VALUES ($1, 'photo_verified', 'active', 'P75 e2e: a reviewer approved the selfie')
+         ON CONFLICT (user_id, badge_key) DO UPDATE
+            SET status = 'active', revoked_at = NULL, revoked_by = NULL`,
+        [userId],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(userIds.map((userId) => `entitlement:v1:${userId}`));
+}
+
+/** The venue booking a sent Date Event made (P44), or `null`. */
+export async function venueBookingOf(
+  eventId: string,
+): Promise<{ status: string; businessId: string; partySize: number } | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      status: string;
+      business_id: string;
+      party_size: number;
+    }>(
+      `SELECT status, business_id, party_size FROM venue_bookings
+        WHERE event_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [eventId],
+    );
+    const [row] = rows;
+    return row === undefined
+      ? null
+      : { status: row.status, businessId: row.business_id, partySize: row.party_size };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The cost-share state and each participant's settled share (PDD §8.1, `CS-2`). */
+export async function costShareOf(eventId: string): Promise<{
+  state: string | null;
+  organizerPct: number | null;
+  shares: { userId: string | null; pct: number | null }[];
+}> {
+  const client = await connect();
+  try {
+    const event = await client.query<{ state: string | null }>(
+      `SELECT state FROM events WHERE id = $1`,
+      [eventId],
+    );
+    const scheme = await client.query<{ organizer_share_pct: number | null }>(
+      `SELECT organizer_share_pct FROM event_cost_shares WHERE event_id = $1`,
+      [eventId],
+    );
+    const participants = await client.query<{ user_id: string | null; share_pct: string | null }>(
+      `SELECT user_id, share_pct FROM event_participants WHERE event_id = $1`,
+      [eventId],
+    );
+    return {
+      state: event.rows[0]?.state ?? null,
+      organizerPct: scheme.rows[0]?.organizer_share_pct ?? null,
+      shares: participants.rows.map((row) => ({
+        userId: row.user_id,
+        pct: row.share_pct === null ? null : Number(row.share_pct),
+      })),
+    };
+  } finally {
+    await client.end();
+  }
+}
