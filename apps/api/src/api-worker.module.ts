@@ -72,6 +72,7 @@ import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
 import { AdsModule } from './modules/ads/ads.module.js';
+import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
@@ -317,6 +318,12 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * contributor must be in this process.
      */
     AdsModule.forRoot({ processors: true }),
+    /*
+     * P80 · `SVC-1`. Here for the erasure reason: a consumer's projects and a
+     * member's authorship of quotes and decisions are personal data, so the
+     * data-rights contributor must be in the process the erasure job runs in.
+     */
+    ServicesModule,
     /*
      * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
      * queue, but `ai_usage_daily` carries an account id, and a module absent

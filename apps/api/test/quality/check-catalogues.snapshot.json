@@ -23,6 +23,8 @@
   "AD_SUBJECT_TYPES": ["business", "product", "event"],
   "AI_CAPABILITIES": ["chat", "embed", "vision", "transcribe", "speak"],
   "APPEAL_STATUSES": ["none", "requested", "under_review", "upheld", "overturned", "withdrawn"],
+  "APPOINTMENT_MODES": ["off", "booking_url", "jeiger"],
+  "APPOINTMENT_STATUSES": ["requested", "confirmed", "declined", "cancelled", "completed"],
   "ATTRIBUTE_TYPES": ["boolean", "single_select", "multi_select", "number", "text"],
   "BADGE_KEYS": [
     "elite_gold",
@@ -193,7 +195,8 @@
     "event",
     "review",
     "conversation",
-    "verification"
+    "verification",
+    "service_project"
   ],
   "MEDIA_STATUSES": ["pending", "approved", "rejected"],
   "PAYMENT_PROVIDERS": ["stripe", "apple", "google", "internal"],
@@ -224,6 +227,11 @@
   "RPS_GAME_STATES": ["Created", "InProgress", "Finished", "Cancelled", "Fallback"],
   "RSVP_STATUSES": ["going", "maybe", "not_going", "removed"],
   "SEARCH_ENTITY_TYPES": ["business", "product", "group", "event", "people"],
+  "SERVICE_LEAD_SOURCES": ["direct", "nearby"],
+  "SERVICE_LEAD_STATUSES": ["new", "viewed", "quoted", "declined", "won", "lost", "cancelled"],
+  "SERVICE_PROJECT_STATUSES": ["draft", "open", "hired", "closed", "cancelled", "expired"],
+  "SERVICE_PROJECT_TIMINGS": ["flexible", "asap", "on_date"],
+  "SERVICE_QUOTE_PRICE_TYPES": ["fixed", "range", "hourly", "on_site"],
   "SETTLEMENT_CHARGE_POLICIES": ["on_confirm", "T-24h", "after_event"],
   "SETTLEMENT_CHARGE_STATUSES": [
     "scheduled",

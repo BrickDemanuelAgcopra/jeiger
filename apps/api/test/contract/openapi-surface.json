@@ -3604,6 +3604,165 @@
       }
     }
   },
+  "/api/v1/admin/services/appointments": {
+    "get": {
+      "operationId": "AdminServicesController_listAppointments_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/businesses/{businessId}/metrics": {
+    "get": {
+      "operationId": "AdminServicesController_metrics_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/leads": {
+    "get": {
+      "operationId": "AdminServicesController_listLeads_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/projects": {
+    "get": {
+      "operationId": "AdminServicesController_listProjects_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:categoryId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/projects/{projectId}": {
+    "get": {
+      "operationId": "AdminServicesController_getProject_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/questionnaires": {
+    "get": {
+      "operationId": "AdminServicesController_listQuestionnaires_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/questionnaires/{categoryId}": {
+    "get": {
+      "operationId": "AdminServicesController_getQuestionnaire_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:categoryId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "AdminServicesController_putQuestionnaire_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:categoryId!:string"
+      ],
+      "requestBody": "application/json:ServiceQuestionnaireWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/rules": {
+    "get": {
+      "operationId": "AdminServicesController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:region?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/settlements": {
     "get": {
       "operationId": "AdminSettlementsController_list_v1",
@@ -5080,6 +5239,36 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/appointments": {
+    "post": {
+      "operationId": "ServicesController_requestAppointment_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AppointmentRequestDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/appointments/options": {
+    "get": {
+      "operationId": "ServicesController_appointmentOptions_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/attributes/{attributeId}": {
     "put": {
       "operationId": "BusinessListingController_putAttribute_v1",
@@ -5687,6 +5876,243 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/appointments": {
+    "get": {
+      "operationId": "BusinessServicesController_listAppointments_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/appointments/{appointmentId}/decision": {
+    "post": {
+      "operationId": "BusinessServicesController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:appointmentId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AppointmentDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/leads": {
+    "get": {
+      "operationId": "BusinessServicesController_listLeads_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/leads/{leadId}": {
+    "get": {
+      "operationId": "BusinessServicesController_getLead_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:leadId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/leads/{leadId}/decline": {
+    "post": {
+      "operationId": "BusinessServicesController_decline_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:leadId!:string"
+      ],
+      "requestBody": "application/json:ServiceLeadDeclineDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/leads/{leadId}/quote": {
+    "post": {
+      "operationId": "BusinessServicesController_quote_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:leadId!:string"
+      ],
+      "requestBody": "application/json:ServiceQuoteWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/leads/{leadId}/won": {
+    "post": {
+      "operationId": "BusinessServicesController_markWon_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:leadId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/metrics": {
+    "get": {
+      "operationId": "BusinessServicesController_metrics_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/nearby-jobs": {
+    "get": {
+      "operationId": "BusinessServicesController_nearby_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/nearby-jobs/{projectId}/claim": {
+    "post": {
+      "operationId": "BusinessServicesController_claim_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/settings": {
+    "get": {
+      "operationId": "BusinessServicesController_getSettings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessServicesController_putSettings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ServiceSettingsWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/settings/pause": {
+    "post": {
+      "operationId": "BusinessServicesController_pause_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -9257,6 +9683,39 @@
       }
     }
   },
+  "/api/v1/me/appointments": {
+    "get": {
+      "operationId": "MeAppointmentsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/appointments/{appointmentId}/cancel": {
+    "post": {
+      "operationId": "MeAppointmentsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:appointmentId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/billing": {
     "get": {
       "operationId": "MeBillingController_profile_v1",
@@ -10649,6 +11108,200 @@
       }
     }
   },
+  "/api/v1/me/service-projects": {
+    "get": {
+      "operationId": "MeServiceProjectsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "MeServiceProjectsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:ServiceProjectWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}": {
+    "get": {
+      "operationId": "MeServiceProjectsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "MeServiceProjectsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": "application/json:ServiceProjectWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/broadcast": {
+    "post": {
+      "operationId": "MeServiceProjectsController_broadcast_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": "application/json:ServiceProjectBroadcastDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/cancel": {
+    "post": {
+      "operationId": "MeServiceProjectsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/close": {
+    "post": {
+      "operationId": "MeServiceProjectsController_close_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": "application/json:ServiceProjectCloseDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/hire": {
+    "post": {
+      "operationId": "MeServiceProjectsController_hire_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": "application/json:ServiceProjectHireDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/leads": {
+    "get": {
+      "operationId": "MeServiceProjectsController_leads_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/quotes": {
+    "get": {
+      "operationId": "MeServiceProjectsController_compare_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/send": {
+    "post": {
+      "operationId": "MeServiceProjectsController_send_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": "application/json:ServiceProjectSendDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/service-projects/{projectId}/updates": {
+    "get": {
+      "operationId": "MeServiceProjectsController_updates_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/settlements": {
     "get": {
       "operationId": "MeSettlementsController_mine_v1",
@@ -11544,6 +12197,34 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:SearchFilterPanelDto"
+      }
+    }
+  },
+  "/api/v1/services/questionnaire": {
+    "get": {
+      "operationId": "ServicesController_questionnaire_v1",
+      "security": [],
+      "parameters": [
+        "query:categoryId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/services/suggest": {
+    "post": {
+      "operationId": "ServicesController_suggest_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:ServiceSuggestDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

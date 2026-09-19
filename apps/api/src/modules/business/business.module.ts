@@ -115,6 +115,8 @@ import {
 import { BusinessSearchContributor } from './search/business-search.contributor.js';
 import { ProductSearchContributor } from './search/product-search.contributor.js';
 import { PRODUCT_FEED } from './products/product-feed.port.js';
+import { SERVICE_PROVIDERS } from './service-providers/service-providers.port.js';
+import { ServiceProvidersSource } from './service-providers/service-providers.source.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
 import { BusinessesController } from './businesses.controller.js';
 import { MeBusinessesController } from './me-businesses.controller.js';
@@ -297,12 +299,26 @@ export class BusinessModule {
          */
         ProductFeedSource,
         { provide: PRODUCT_FEED, useExisting: ProductFeedSource },
+        /*
+         * P80's one. `modules/services` may not read `businesses` either, and a
+         * lead is about one: published, owned by whom, filed where, pinned where,
+         * in which country and zone. `service-providers.port.ts` is the line.
+         */
+        ServiceProvidersSource,
+        { provide: SERVICE_PROVIDERS, useExisting: ServiceProvidersSource },
         // Registered as a provider so `class-validator`'s container can resolve it,
         // as in `ConfigModule` and `FlagsModule`.
         IsTeamRoleKeyConstraint,
         ...(options.processors ? PROCESSORS : []),
       ],
-      exports: [BusinessService, VenueService, HoursService, ProductService, PRODUCT_FEED],
+      exports: [
+        BusinessService,
+        VenueService,
+        HoursService,
+        ProductService,
+        PRODUCT_FEED,
+        SERVICE_PROVIDERS,
+      ],
     };
   }
 }

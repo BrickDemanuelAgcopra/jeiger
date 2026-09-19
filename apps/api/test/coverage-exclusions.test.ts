@@ -188,6 +188,8 @@ describe('the coverage exclude list', () => {
       // P48 · `RSVP-1`.
       'rsvp',
       'search',
+      // P80 · `SVC-1`.
+      'services',
       'social',
       'taxonomy',
       'trust',

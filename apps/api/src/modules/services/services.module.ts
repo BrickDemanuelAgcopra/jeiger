@@ -1,0 +1,77 @@
+/**
+ * `modules/services` — Request a Quote, leads, quotes, response metrics and
+ * appointments (P80 · `SVC-1`; PDD §4 `services`; feature map §21; ADR-088).
+ *
+ * ## What it reaches for
+ *
+ * Every other module's facts through a port or an exported service, never a
+ * table: `SERVICE_PROVIDERS` (business — published, owner, categories, pin,
+ * country, zone), `BUSINESS_THREADS` (social — the lead's inbox thread),
+ * `EntitlementResolver` and `ModeEligibilityRegistry` (entitlement — `can('raq')`
+ * and `TAX-4`'s category rule), `RbacService` (who works an inbox),
+ * `CategoryService` (taxonomy — the ancestor path), `MEDIA_LOOKUP` and
+ * `MediaOwnerRegistry` (content — a project's photos), `AI_ENGINE`,
+ * `NotificationsService`, `ConfigStore`, `FlagsService`, `AuditService`,
+ * `EventBusPublisher`, `DataRightsRegistry`. All `@Global()`, so this module
+ * imports only its own entities and exports nothing.
+ *
+ * ## Composition roots
+ *
+ * `app.module.ts` for the routes and the `message.sent` listener;
+ * `api-worker.module.ts` because the data-rights contributor must exist where
+ * the erasure job runs (a module absent there is a module whose rows survive an
+ * erasure, silently). There is no queue: a project's expiry is settled on
+ * every touch, and the metrics are recomputed on every read.
+ */
+
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AdminServicesController } from './admin-services.controller.js';
+import { AppointmentProviderRegistry } from './appointments/appointment-providers.js';
+import { AppointmentService } from './appointments/appointment.service.js';
+import { BusinessServicesController } from './business-services.controller.js';
+import { SERVICES_ENTITIES } from './entities/services.entities.js';
+import { LeadRouter } from './leads/lead-router.service.js';
+import { LeadService } from './leads/lead.service.js';
+import { MeAppointmentsController, MeServiceProjectsController } from './me-services.controller.js';
+import { ProjectService } from './projects/project.service.js';
+import { QuestionnaireService } from './questionnaires/questionnaire.service.js';
+import { ServiceProjectMediaOwnerContributor } from './service-project-media-owner.contributor.js';
+import { ServicesAnnouncer } from './services.announcer.js';
+import { ServicesController } from './services.controller.js';
+import { ServicesDataRightsContributor } from './services-data-rights.contributor.js';
+import { ServicesMessageListener } from './services.listener.js';
+import { ServicesStore } from './services.store.js';
+import { ServiceSettingsService } from './settings/service-settings.service.js';
+import { ServiceSuggestionService } from './suggest/service-suggestion.service.js';
+import { ServiceTargetsService } from './targets/service-targets.service.js';
+
+@Module({
+  imports: [TypeOrmModule.forFeature(SERVICES_ENTITIES)],
+  controllers: [
+    ServicesController,
+    MeServiceProjectsController,
+    MeAppointmentsController,
+    BusinessServicesController,
+    AdminServicesController,
+  ],
+  providers: [
+    ServicesStore,
+    ServicesAnnouncer,
+    ServiceTargetsService,
+    QuestionnaireService,
+    ServiceSettingsService,
+    LeadRouter,
+    ProjectService,
+    LeadService,
+    AppointmentProviderRegistry,
+    AppointmentService,
+    ServiceSuggestionService,
+    ServicesMessageListener,
+    // Registered into other modules' registries in their own `onModuleInit`. Injected by nothing.
+    ServiceProjectMediaOwnerContributor,
+    ServicesDataRightsContributor,
+  ],
+})
+export class ServicesModule {}

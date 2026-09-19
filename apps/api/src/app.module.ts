@@ -133,6 +133,7 @@ import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
 import { AdsModule } from './modules/ads/ads.module.js';
+import { ServicesModule } from './modules/services/services.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
@@ -332,6 +333,14 @@ import { ThrottlingModule } from './security/throttling.module.js';
      * flush and the daily billing run are `api-worker`'s.
      */
     AdsModule.forRoot({ processors: false }),
+    /*
+     * P80 · `SVC-1`. After business (`SERVICE_PROVIDERS`), social
+     * (`BUSINESS_THREADS`), content (`MEDIA_LOOKUP`, `MediaOwnerRegistry`) and
+     * entitlement (`can('raq')`), every one `@Global()`. No queue and no
+     * `forRoot()`: expiry is settled on every touch and the metrics are
+     * recomputed on every read.
+     */
+    ServicesModule,
     /*
      * P27 · `AI-1`. `@Global()` and exporting one port, `AI_ENGINE`, because
      * four later prompts in four different modules call a model — P83's

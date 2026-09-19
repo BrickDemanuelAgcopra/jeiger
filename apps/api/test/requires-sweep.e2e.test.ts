@@ -404,6 +404,21 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * the seat check the controller performs.
    */
   { controller: 'GamesController', handlers: 'all', reason: 'universal' },
+  /*
+   * P80 · `SVC-1`. Asking for a quote or an appointment is something every
+   * account may do: feature map §29 sells `raq` to *businesses*, so
+   * `@Requires('raq')` would refuse every consumer at the plan step. The
+   * capability in play is the business's, asked service-side of the business
+   * (`can('raq')` on the owner's plan, at the act) behind the `services` flag;
+   * the dashboard routes carry `@Requires('raq')` themselves.
+   */
+  {
+    controller: 'ServicesController',
+    handlers: ['suggest', 'requestAppointment'],
+    reason: 'universal',
+  },
+  { controller: 'MeServiceProjectsController', handlers: 'all', reason: 'universal' },
+  { controller: 'MeAppointmentsController', handlers: 'all', reason: 'universal' },
   /* The Colyseus server, not a person. See `service-token` above. */
   { controller: 'GameInternalController', handlers: 'all', reason: 'service-token' },
 ];
