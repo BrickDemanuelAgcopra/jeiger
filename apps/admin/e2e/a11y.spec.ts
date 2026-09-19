@@ -112,6 +112,22 @@ const PAGES = [
   ['/trust-safety/appeals', 'appeals'],
   ['/trust-safety/rules', 'the trust rules'],
   ['/trust-safety/history', 'the moderation history'],
+  // P74: the person-verification queue (tabs, a table of badges, a rules panel).
+  ['/trust-safety/verification', 'the person-verification queue'],
+  ['/trust-safety/verification?queue=underage', 'the under-age escalations'],
+  /*
+   * P74's Dating section: definition lists of resolved facts, read-only flag
+   * tables, the shared config editor, and on Travel a select plus per-row
+   * button pairs and the catalogue editor.
+   */
+  ['/dating', 'dating'],
+  ['/dating/people-feed', 'the People Feed rules'],
+  ['/dating/discover', 'the Discover rules'],
+  ['/dating/matching-rules', 'the matching rules and chat safety'],
+  ['/dating/liked-you', 'the Liked You rules'],
+  ['/dating/notes-superswipes-spotlights', 'the paid signals'],
+  ['/dating/travel-snooze-incognito', 'Travel, Snooze and Incognito'],
+  ['/dating/share-date', 'the Share Date manager'],
   /*
    * P55's three community sections. Every §40 node it builds, for the reason
    * above: axe's failures are per screen, and these add four shapes P32's

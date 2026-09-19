@@ -22,7 +22,7 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { Badge } from '@jeiger/ui';
-import { VERIFICATION_REJECTION_MESSAGES } from '@jeiger/contracts';
+import { PERSON_VERIFICATION_STATUSES, VERIFICATION_REJECTION_MESSAGES } from '@jeiger/contracts';
 import { z } from 'zod';
 
 import { CsrfField } from '@/components/csrf-field';
@@ -40,10 +40,15 @@ const QUEUE = '/trust-safety/verification';
 
 export default async function VerificationAttemptPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ readonly attemptId: string }>;
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
   const { attemptId } = await params;
+  const decidedParam = (await searchParams)['decided'];
+  // Where the decision action lands (the P52 rule); a closed list, never echoed raw.
+  const decided = PERSON_VERIFICATION_STATUSES.find((status) => status === decidedParam);
   if (!z.uuid().safeParse(attemptId).success) notFound();
 
   const [session, detail] = await Promise.all([currentSession(), getAttempt(attemptId)]);
@@ -189,6 +194,11 @@ export default async function VerificationAttemptPage({
       </Panel>
 
       <Panel title="Decision">
+        {decided !== undefined && decided === attempt.status ? (
+          <output className="mb-2 block text-sm text-success">
+            Decided: {decided}. The person has been told, and the reason is in the audit log.
+          </output>
+        ) : null}
         {attempt.status !== 'review' ? (
           <EmptyNotice>
             This attempt is <Key>{attempt.status}</Key>, not waiting for a person, so there is

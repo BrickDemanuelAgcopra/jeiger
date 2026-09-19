@@ -206,6 +206,12 @@ describe('the compare job', () => {
   });
 });
 
+/** A queue query string through the DTO, as the global `ValidationPipe` sees it. */
+async function parseQueueQuery(value: string) {
+  const dto = plainToInstance(AdminVerificationQueueQueryDto, { underage: value });
+  return { dto, errors: await validate(dto) };
+}
+
 describe('the review queue', () => {
   it('lists what waits for a person, oldest first', async () => {
     const { store } = buildVerification();
@@ -259,13 +265,9 @@ describe('the review queue', () => {
   });
 
   it('reads `underage` off a query string as a boolean, and refuses anything else', async () => {
-    const parse = async (value: string) => {
-      const dto = plainToInstance(AdminVerificationQueueQueryDto, { underage: value });
-      return { dto, errors: await validate(dto) };
-    };
-    expect((await parse('true')).dto.underage).toBe(true);
-    expect((await parse('false')).dto.underage).toBe(false);
-    expect((await parse('yes')).errors.map((error) => error.property)).toEqual(['underage']);
+    expect((await parseQueueQuery('true')).dto.underage).toBe(true);
+    expect((await parseQueueQuery('false')).dto.underage).toBe(false);
+    expect((await parseQueueQuery('yes')).errors.map((error) => error.property)).toEqual(['underage']);
   });
 
   it('approves: the badge, the notice and an audit row carrying the reason', async () => {

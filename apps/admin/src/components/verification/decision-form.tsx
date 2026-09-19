@@ -86,14 +86,8 @@ export function VerificationDecisionForm({
           Reject
         </Button>
       </div>
-      <FormMessage
-        state={state}
-        success={
-          state?.ok === true
-            ? `Decided: ${state.data.status}. The person has been told.`
-            : undefined
-        }
-      />
+      {/* A success redirects to the attempt, which says what was decided (P52). */}
+      <FormMessage state={state} />
     </form>
   );
 }

@@ -17,6 +17,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import {
   AdminPersonVerificationSchema,
   PersonVerificationDecisionSchema,
@@ -54,6 +55,7 @@ export async function decideAttemptAction(
   );
   if (!parsed.success) return fromZod(parsed.error, 'That decision could not be recorded.');
 
+  let decided: string;
   try {
     const body = await apiFetch<unknown>({
       method: 'POST',
@@ -64,12 +66,19 @@ export async function decideAttemptAction(
     });
     const answer = AdminPersonVerificationSchema.safeParse(body);
     if (!answer.success) return failure('The decision was recorded but the answer was unreadable.');
-    revalidatePath(QUEUE_PATH);
-    revalidatePath(`${QUEUE_PATH}/${attemptId.data}`);
-    return success({ status: answer.data.status });
+    decided = answer.data.status;
   } catch (error) {
     return apiFailure(error, 'That decision could not be recorded.');
   }
+
+  revalidatePath(QUEUE_PATH);
+  /*
+   * A decided attempt is no longer `review`, so the page that re-renders draws
+   * no form — and a message this form returned would be unmounted with it (the
+   * P52 rule). The page says what happened instead, from a status it checks
+   * against the closed list. `redirect` throws, so it stays outside the `try`.
+   */
+  redirect(`${QUEUE_PATH}/${attemptId.data}?decided=${decided}`);
 }
 
 export async function reverifyAction(

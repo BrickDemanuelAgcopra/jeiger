@@ -47,6 +47,7 @@
  * behind would make the *second* run on a machine different from the first.
  */
 
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -965,6 +966,255 @@ export async function cleanUpEvents(prefix: string): Promise<void> {
   const client = await connect();
   try {
     await client.query(`DELETE FROM events WHERE title LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/* ------------------------------------------------------ P74 · Dating, VER-1 */
+
+/** The global row of a config key as it stands, so a spec can put it back exactly. */
+export async function globalConfigValue(key: string): Promise<{ value: unknown } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ value_json: unknown }>(
+      `SELECT value_json FROM config WHERE key = $1 AND scope = 'global'`,
+      [key],
+    );
+    return rows[0] === undefined ? undefined : { value: rows[0].value_json };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Put a key's global row back as `globalConfigValue` found it — written, or
+ * removed when there was none — and bust every scope's cache of it, because a
+ * plan-scoped key is also cached per plan (`config:v1:plan:<id>:<key>`).
+ */
+export async function restoreGlobalConfig(
+  key: string,
+  before: { value: unknown } | undefined,
+): Promise<void> {
+  if (before === undefined) await removeConfig(key);
+  else await writeConfig(key, before.value);
+  await redisDelMatching(`config:v1:*${key}`);
+}
+
+/** Write a key at the global scope and bust its cache at every scope. */
+export async function writeConfigEverywhere(key: string, value: unknown): Promise<void> {
+  await writeConfig(key, value);
+  await redisDelMatching(`config:v1:*${key}`);
+}
+
+async function redisDelMatching(pattern: string): Promise<void> {
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    const keys = await redis.keys(pattern);
+    if (keys.length > 0) await redis.del(...keys);
+  } catch {
+    // As `redisDel`: an unreachable cache heals by TTL.
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/**
+ * Consumers the dating engine will let like each other (P74 · `DATE-4`), the
+ * way `apps/web`'s `seedDaters` writes them minus the index rebuild: a swipe
+ * through the API reads the facts in SQL (`candidateFactsOf`), not the search
+ * index. **Date Mode on**, a **home city with a centroid**, a **birthdate** (the
+ * geo step carries age) and a **gender** (read by `match.first_move_rules`).
+ */
+export async function seedDaters(
+  prefix: string,
+  daters: readonly { readonly userId: string; readonly gender: string }[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const country = await client.query<{ id: string }>(
+      `INSERT INTO locations (kind, parent_id, name, slug, code)
+       VALUES ('country', NULL, 'United Kingdom', $1, NULL) RETURNING id`,
+      [`${prefix}-gb-${unique}`],
+    );
+    const city = await client.query<{ id: string }>(
+      `INSERT INTO locations (kind, parent_id, name, slug, code, centroid)
+       VALUES ('city', $1, $2, $3, NULL, ST_SetSRID(ST_MakePoint(-0.1276, 51.5072), 4326))
+       RETURNING id`,
+      [country.rows[0]?.id, `${prefix} London`, `${prefix}-london-${unique}`],
+    );
+    const cityId = city.rows[0]?.id;
+
+    const fieldId = async (key: string): Promise<string> => {
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM profile_fields WHERE key = $1`,
+        [key],
+      );
+      const id = rows[0]?.id;
+      if (id === undefined) throw new Error(`No profile field ${key}; run db:seed.`);
+      return id;
+    };
+    const [birthdate, gender] = [await fieldId('birthdate'), await fieldId('gender')];
+
+    // One `pg` client runs one query at a time, so these are sequential anyway.
+    for (const dater of daters) {
+      // oxlint-disable-next-line no-await-in-loop -- one client, one query at a time.
+      await client.query(
+        `INSERT INTO profiles (user_id, display_name, dating_enabled, home_location_id)
+         SELECT id, display_name, true, $2 FROM users WHERE id = $1
+         ON CONFLICT (user_id) DO UPDATE
+            SET dating_enabled = true, home_location_id = $2`,
+        [dater.userId, cityId],
+      );
+      for (const [field, value] of [
+        [birthdate, '1995-03-01'],
+        [gender, dater.gender],
+      ] as const) {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await client.query(
+          `INSERT INTO profile_field_values (user_id, field_id, value_json, visibility)
+           VALUES ($1, $2, $3::jsonb, 'public')
+           ON CONFLICT (user_id, field_id) DO UPDATE SET value_json = EXCLUDED.value_json`,
+          [dater.userId, field, JSON.stringify(value)],
+        );
+      }
+    }
+  } finally {
+    await client.end();
+  }
+  await redisDel(daters.map((dater) => `entitlement:v1:${dater.userId}`));
+}
+
+/** The match between two accounts, once the listener has made it. */
+export async function matchBetween(
+  a: string,
+  b: string,
+): Promise<{ createdAt: Date; expiresAt: Date } | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ created_at: Date; expires_at: Date }>(
+      `SELECT created_at, expires_at FROM matches
+        WHERE (user_a = $1 AND user_b = $2) OR (user_a = $2 AND user_b = $1)`,
+      [a, b],
+    );
+    const row = rows[0];
+    return row === undefined ? undefined : { createdAt: row.created_at, expiresAt: row.expires_at };
+  } finally {
+    await client.end();
+  }
+}
+
+/** A city for the Travel Mode catalogue spec, named so a search finds it alone. */
+export async function seedCity(prefix: string): Promise<{ id: string; name: string }> {
+  const client = await connect();
+  try {
+    const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const name = `${prefix} Lisbon ${unique}`;
+    // A city is never a root (`locations_root_check`), so it gets its own country.
+    const country = await client.query<{ id: string }>(
+      `INSERT INTO locations (kind, parent_id, name, slug, code)
+       VALUES ('country', NULL, 'Portugal', $1, NULL) RETURNING id`,
+      [`${prefix}-pt-${unique}`],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO locations (kind, parent_id, name, slug, code, centroid)
+       VALUES ('city', $1, $2, $3, NULL, ST_SetSRID(ST_MakePoint(-9.1393, 38.7223), 4326))
+       RETURNING id`,
+      [country.rows[0]?.id, name, `${prefix}-lisbon-${unique}`],
+    );
+    return { id: rows[0]?.id as string, name };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * One verification attempt waiting for a person (P74 · `VER-1`), inserted the
+ * way the P70 integration suite inserts one. A photo attempt names a selfie
+ * media id that has no row, so the compare view shows its "could not be
+ * signed" sentence rather than an image — the spec is about the queue and the
+ * decision, and a real upload would need the media pipeline.
+ */
+export async function seedVerificationAttempt(options: {
+  readonly userId: string;
+  readonly kind: 'photo' | 'id';
+  readonly underage?: boolean;
+  readonly compareScore?: number;
+}): Promise<string> {
+  const client = await connect();
+  try {
+    const photo = options.kind === 'photo';
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO person_verifications
+         (user_id, kind, status, provider, selfie_media_id, provider_session_id,
+          compare_score, underage_suspected, signals, document_type)
+       VALUES ($1, $2, 'review', $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id`,
+      [
+        options.userId,
+        options.kind,
+        photo ? 'none' : 'veriff',
+        photo ? randomUUID() : null,
+        photo ? null : `p74-${randomUUID()}`,
+        photo ? (options.compareScore ?? null) : null,
+        options.underage ?? false,
+        options.underage === true ? ['age_estimate'] : [],
+        photo ? null : 'PASSPORT',
+      ],
+    );
+    return rows[0]?.id as string;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function verificationStatus(attemptId: string): Promise<string | undefined> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ status: string }>(
+      `SELECT status FROM person_verifications WHERE id = $1`,
+      [attemptId],
+    );
+    return rows[0]?.status;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * What a P74 run leaves in modules that do not cascade from `users`: swipes,
+ * matches, verification attempts, badges and the run's locations. Run before
+ * `cleanUpAccounts`, which it needs the display names for.
+ */
+export async function cleanUpDating(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    const people = `(SELECT id FROM users WHERE display_name LIKE $1)`;
+    const like = [`${prefix}%`];
+    await client.query(
+      `DELETE FROM matches WHERE user_a IN ${people} OR user_b IN ${people}`,
+      like,
+    );
+    await client.query(
+      `DELETE FROM dating_swipes WHERE actor_id IN ${people} OR target_id IN ${people}`,
+      like,
+    );
+    await client.query(`DELETE FROM person_verifications WHERE user_id IN ${people}`, like);
+    await client.query(`DELETE FROM user_badges WHERE user_id IN ${people}`, like);
+    await client.query(
+      `DELETE FROM travel_cities
+        WHERE location_id IN (SELECT id FROM locations WHERE slug LIKE $1)`,
+      like,
+    );
+    await client.query(
+      `UPDATE profiles SET home_location_id = NULL
+        WHERE home_location_id IN (SELECT id FROM locations WHERE slug LIKE $1)`,
+      like,
+    );
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1 AND kind = 'city'`, like);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1`, like);
   } finally {
     await client.end();
   }

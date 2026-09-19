@@ -72,6 +72,12 @@ const PAGES = [
   '/events/cost-share-proposals',
   '/events/venue-bookings',
   '/rsvps-attendance/rsvps',
+
+  // P74 · the Dating consoles' two form-heavy screens and the verification queue.
+  '/dating/matching-rules',
+  '/dating/travel-snooze-incognito',
+  '/dating/share-date',
+  '/trust-safety/verification',
 ];
 
 let admin: StaffAccount | undefined;
