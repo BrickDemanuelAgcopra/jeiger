@@ -90,7 +90,7 @@ export const SETTLEMENT_TRANSITIONS: Readonly<
 > = {
   scheduled: ['collecting', 'on_hold', 'cancelled'],
   collecting: ['collected', 'on_hold', 'refunded', 'cancelled'],
-  collected: ['paid_out', 'on_hold', 'refunded'],
+  collected: ['paid_out', 'on_hold', 'refunded', 'cancelled'],
   on_hold: ['scheduled', 'collecting', 'collected', 'paid_out', 'refunded', 'cancelled'],
   paid_out: [],
   refunded: [],

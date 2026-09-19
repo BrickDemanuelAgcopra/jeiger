@@ -236,7 +236,7 @@ const accountTemplates = [
     description: 'Your share of an event is due: pay it through the link.',
     source: 'PRD CS-8, PAY-3; PDD §13 (Settlement); P77 prompt ("hosted pay link with reminders")',
     channels: ['email', 'sms', 'push', 'inbox'],
-    variables: ['chargeId', 'eventTitle', 'amount', 'hoursLeft', 'payUrl', 'reason'],
+    variables: ['chargeId', 'eventTitle', 'amount', 'hoursLeft', 'payUrl', 'declined'],
     transactional: true,
     placeholder: false,
   }),
