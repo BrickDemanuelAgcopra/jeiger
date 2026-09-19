@@ -30,6 +30,7 @@ import type {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import { failure, success, type ActionFailure, type ActionResult } from '@/actions/action-result';
@@ -89,6 +90,7 @@ export async function revokeSession(
 
   try {
     const result = await apiFetch<{ revoked: number }>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/auth/sessions/${encodeURIComponent(sessionId)}`,
       accessToken: guarded.token,
@@ -116,6 +118,7 @@ export async function revokeAllSessions(
 
   try {
     const result = await apiFetch<{ revoked: number }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/auth/sessions/revoke-all',
       accessToken: guarded.token,
@@ -147,6 +150,7 @@ export async function startTotpEnrolment(
   try {
     return success(
       await apiFetch<TotpEnrolmentResponse>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/me/mfa/totp',
         accessToken: guarded.token,
@@ -170,6 +174,7 @@ export async function confirmTotpEnrolment(
 
   try {
     const codes = await apiFetch<RecoveryCodesResponse>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/mfa/totp/confirm',
       body: { code },
@@ -194,6 +199,7 @@ export async function removeTotp(
 
   try {
     const status = await apiFetch<MfaStatusResponse>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/mfa/totp/remove',
       body: code === undefined ? {} : { code },
@@ -217,6 +223,7 @@ export async function regenerateRecoveryCodes(
   try {
     return success(
       await apiFetch<RecoveryCodesResponse>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/me/mfa/recovery-codes',
         accessToken: guarded.token,
@@ -247,6 +254,7 @@ export async function passkeyRegistrationOptions(
   try {
     return success(
       await apiFetch<PasskeyRegistrationOptionsResponse>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/me/mfa/passkeys/options',
         accessToken: guarded.token,
@@ -293,6 +301,7 @@ export async function registerPasskey(
 
   try {
     const passkey = await apiFetch<PasskeySummary>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/mfa/passkeys',
       body: { ...credential, challengeId, ...(label === undefined ? {} : { label }) },
@@ -318,6 +327,7 @@ export async function removePasskey(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/me/mfa/passkeys/${encodeURIComponent(passkeyId)}`,
       accessToken: guarded.token,

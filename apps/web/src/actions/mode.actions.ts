@@ -29,6 +29,7 @@ import { updateTag } from 'next/cache';
 import { DatingModeUpdateRequestSchema, type DatingModeResponse } from '@jeiger/contracts';
 
 import { apiFetch, ApiError } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { CACHE_TAGS } from '@/lib/server/cached';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
@@ -40,7 +41,11 @@ export async function readDatingMode(): Promise<DatingModeResponse | undefined> 
   if (token === undefined) return undefined;
 
   try {
-    return await apiFetch<DatingModeResponse>({ path: '/me/mode/dating', accessToken: token });
+    return await apiFetch<DatingModeResponse>({
+      forward: await forwardedFromHeaders(),
+      path: '/me/mode/dating',
+      accessToken: token,
+    });
   } catch {
     // A settings page that cannot read one section renders the rest. The
     // section itself shows nothing rather than a wrong state.
@@ -79,6 +84,7 @@ export async function setDatingModeAction(
 
   try {
     const next = await apiFetch<DatingModeResponse>({
+      forward: await forwardedFromHeaders(),
       method: 'PUT',
       path: '/me/mode/dating',
       body: parsed.data,

@@ -23,6 +23,7 @@ import { revalidatePath } from 'next/cache';
 import { NotificationPreferenceSchema, type NotificationPreference } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -89,6 +90,7 @@ export async function saveNotificationPreference(
 
   try {
     const response = await apiFetch<{ preferences: NotificationPreference[] }>({
+      forward: await forwardedFromHeaders(),
       method: 'PUT',
       path: '/me/notification-preferences',
       body: parsed.data,
@@ -122,6 +124,7 @@ export async function markNotificationRead(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/me/notifications/${encodeURIComponent(id)}/read`,
       accessToken: guarded.token,
@@ -146,6 +149,7 @@ export async function markAllNotificationsRead(
 
   try {
     const result = await apiFetch<{ marked: number }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/notifications/read-all',
       accessToken: guarded.token,

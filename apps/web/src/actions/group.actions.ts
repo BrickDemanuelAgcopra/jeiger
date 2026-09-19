@@ -37,6 +37,7 @@ import {
 
 import { answersFromEntries } from '@/lib/group-view';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -122,6 +123,7 @@ export async function joinGroup(
 
   try {
     const member = await apiFetch<GroupMember>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `${groupPath(where.groupId)}/members`,
       body: parsed.data,
@@ -147,6 +149,7 @@ export async function leaveGroup(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `${groupPath(where.groupId)}/members/me`,
       accessToken: guarded.token,
@@ -179,6 +182,7 @@ export async function startDiscussion(
 
   try {
     const created = await apiFetch<{ id: string }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `${groupPath(where.groupId)}/discussions`,
       body: parsed.data,
@@ -213,6 +217,7 @@ export async function replyToDiscussion(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `${groupPath(where.groupId)}/discussions/${encodeURIComponent(discussionId.data)}/replies`,
       body: parsed.data,
@@ -252,6 +257,7 @@ export async function setPostLiked(
 
   try {
     const result = await apiFetch<{ likeCount: number }>({
+      forward: await forwardedFromHeaders(),
       method: field(form, 'liked') === 'true' ? 'PUT' : 'DELETE',
       path,
       accessToken: guarded.token,
@@ -278,6 +284,7 @@ export async function setDiscussionFollowed(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: field(form, 'followed') === 'true' ? 'PUT' : 'DELETE',
       path: `${groupPath(where.groupId)}/discussions/${encodeURIComponent(discussionId.data)}/follow`,
       accessToken: guarded.token,
@@ -323,6 +330,7 @@ export async function reportPost(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path,
       body: { reason, ...(note === undefined ? {} : { note: note.slice(0, 2_000) }) },

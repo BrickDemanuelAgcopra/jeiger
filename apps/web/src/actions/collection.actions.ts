@@ -34,6 +34,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -115,6 +116,7 @@ export async function createCollection(
 
   try {
     const created = await apiFetch<Collection>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/collections',
       body: parsed.data,
@@ -150,6 +152,7 @@ export async function updateCollection(
 
   try {
     const updated = await apiFetch<Collection>({
+      forward: await forwardedFromHeaders(),
       method: 'PATCH',
       path: `/collections/${collectionId}`,
       body: parsed.data,
@@ -174,6 +177,7 @@ export async function deleteCollection(
 
   try {
     await apiFetch<void>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/collections/${collectionId}`,
       accessToken: guarded.token,
@@ -207,6 +211,7 @@ export async function shareCollection(
 
   try {
     const shared = await apiFetch<Collection>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/collections/${collectionId}/share`,
       accessToken: guarded.token,
@@ -230,6 +235,7 @@ export async function revokeCollectionShare(
 
   try {
     const revoked = await apiFetch<Collection>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/collections/${collectionId}/share`,
       accessToken: guarded.token,
@@ -272,6 +278,7 @@ export async function addCollectionItem(
 
   try {
     const item = await apiFetch<CollectionItem>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/collections/${collectionId}/items`,
       body: parsed.data,
@@ -299,6 +306,7 @@ export async function removeCollectionItem(
 
   try {
     await apiFetch<void>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/collections/${collectionId}/items/${itemId}`,
       accessToken: guarded.token,
@@ -326,6 +334,7 @@ export async function setCollectionFollow(
 
   try {
     await apiFetch<void>({
+      forward: await forwardedFromHeaders(),
       method: following ? 'POST' : 'DELETE',
       path: `/collections/${collectionId}/follow`,
       accessToken: guarded.token,
@@ -352,6 +361,7 @@ export async function inviteCollaborator(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/collections/${collectionId}/collaborators`,
       body: { userId },
@@ -378,6 +388,7 @@ export async function respondToCollaboration(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/collections/${collectionId}/collaborators/me`,
       body: { accept },
@@ -407,6 +418,7 @@ export async function reportCollection(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/collections/${collectionId}/reports`,
       body: { reason, ...(detail === undefined ? {} : { detail }) },

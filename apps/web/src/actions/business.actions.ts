@@ -41,6 +41,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -196,6 +197,7 @@ async function submit(
   try {
     return success(
       await apiFetch<BusinessSubmission>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/businesses/submissions',
         body: { kind, payload: rest },
@@ -255,6 +257,7 @@ export async function reportBusiness(
   try {
     return success(
       await apiFetch<{ id: string; kind: BusinessReportKind }>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: `/businesses/${businessId}/reports`,
         body: { kind: reportKind, payload: rest },
@@ -328,6 +331,7 @@ export async function openBusinessThread(
   try {
     return success(
       await apiFetch<{ id: string }>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/conversations',
         body: { kind: 'user_business', participantIds: [], businessId, body },

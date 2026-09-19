@@ -21,6 +21,10 @@ const redirect = vi.fn((to: string) => {
 });
 vi.mock('next/navigation', () => ({ redirect: (to: string) => redirect(to) }));
 vi.mock('@/lib/server/session', () => ({ accessToken: async () => 'token' }));
+// P75: every action forwards the edge headers (`edge-forwarding.test.ts`).
+vi.mock('@/lib/server/bff', () => ({
+  forwardedFromHeaders: async () => ({ geo: { 'cf-ipcountry': 'CA', 'cf-ipcity': 'Toronto' } }),
+}));
 vi.mock('@/lib/server/csrf', async () => {
   class CsrfError extends Error {}
   return {

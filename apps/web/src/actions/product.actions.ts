@@ -40,6 +40,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -138,6 +139,7 @@ export async function recordProductAction(
   try {
     return success(
       await apiFetch<ProductActionOutcome>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: `/products/${productId}/actions`,
         body: parsed.data,
@@ -189,6 +191,7 @@ export async function createEventDraft(
   let draft: EventDraft;
   try {
     draft = await apiFetch<EventDraft>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/events/drafts',
       body: parsed.data,
@@ -203,6 +206,7 @@ export async function createEventDraft(
 
   try {
     await apiFetch<ProductActionOutcome>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/products/${parsed.data.fromProductId}/actions`,
       body: { type: 'create_event' },

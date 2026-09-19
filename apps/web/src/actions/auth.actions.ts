@@ -51,6 +51,7 @@ import {
 import { LoginResultSchema, MfaVerifyRequestSchema } from '@jeiger/contracts';
 
 import { ApiError, apiFetch, CREDENTIAL_TIMEOUT_MS } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CsrfError } from '@/lib/server/csrf';
 import { clearSession, refreshToken, writeSession, type Viewer } from '@/lib/server/session';
 import { CSRF_FIELD } from '@/lib/server/csrf';
@@ -134,6 +135,7 @@ export async function loginAction(
   try {
     result = LoginResultSchema.parse(
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/auth/login',
         body: parsed.data,
@@ -176,6 +178,7 @@ export async function registerAction(
 
   try {
     const session = await apiFetch<Parameters<typeof writeSession>[0]>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/auth/register',
       timeoutMs: CREDENTIAL_TIMEOUT_MS,
@@ -220,6 +223,7 @@ export async function startPhoneOtpAction(
   try {
     return success(
       await apiFetch<OtpChallengeResponse>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/auth/phone/start',
         body: parsed.data,
@@ -248,6 +252,7 @@ export async function resendPhoneOtpAction(
   try {
     return success(
       await apiFetch<OtpChallengeResponse>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/auth/phone/resend',
         body: parsed.data,
@@ -286,6 +291,7 @@ export async function registerByPhoneAction(
   try {
     await writeSession(
       await apiFetch<Parameters<typeof writeSession>[0]>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/auth/register/phone',
         body: parsed.data,
@@ -310,7 +316,12 @@ export async function verifyEmailAction(token: string): Promise<ActionResult<nul
   if (!parsed.success) return failure('That link is no longer valid.', { code: 'not_found' });
 
   try {
-    await apiFetch({ method: 'POST', path: '/auth/verify-email', body: parsed.data });
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/auth/verify-email',
+      body: parsed.data,
+    });
     return success(null);
   } catch (error) {
     return fromApi(error, 'That link is no longer valid.');
@@ -329,7 +340,12 @@ export async function resendVerificationAction(
   if (!parsed.success) return fromZod(parsed.error, 'Check the address and try again.');
 
   try {
-    await apiFetch({ method: 'POST', path: '/auth/verify-email/resend', body: parsed.data });
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/auth/verify-email/resend',
+      body: parsed.data,
+    });
     return success(null);
   } catch (error) {
     return fromApi(error, 'That could not be sent.');
@@ -358,7 +374,12 @@ export async function forgotPasswordAction(
   if (!parsed.success) return fromZod(parsed.error, 'Check the address and try again.');
 
   try {
-    await apiFetch({ method: 'POST', path: '/auth/password/forgot', body: parsed.data });
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/auth/password/forgot',
+      body: parsed.data,
+    });
   } catch (error) {
     if (error instanceof ApiError && error.code === 'rate_limited') {
       return fromApi(error, 'Too many attempts. Please wait a moment.');
@@ -385,6 +406,7 @@ export async function resetPasswordAction(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/auth/password/reset',
       body: parsed.data,
@@ -424,6 +446,7 @@ export async function verifyMfaAction(
   try {
     await writeSession(
       await apiFetch<Parameters<typeof writeSession>[0]>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/auth/mfa/verify',
         body: parsed.data,
@@ -446,7 +469,12 @@ export async function logoutAction(form: FormData): Promise<void> {
     try {
       const token = await refreshToken();
       if (token !== undefined) {
-        await apiFetch({ method: 'POST', path: '/auth/logout', body: { refreshToken: token } });
+        await apiFetch({
+          forward: await forwardedFromHeaders(),
+          method: 'POST',
+          path: '/auth/logout',
+          body: { refreshToken: token },
+        });
       }
     } catch {
       // Deliberately swallowed — see above.

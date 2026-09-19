@@ -34,6 +34,7 @@ import {
   type GateOutcome,
 } from '@jeiger/contracts';
 
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { apiBaseUrl } from '@/lib/server/env';
 import { accessToken } from '@/lib/server/session';
 
@@ -63,12 +64,21 @@ const clientForRequest = cache((): EntitlementClient => {
         ...(init?.signal instanceof AbortSignal ? { signal: init.signal } : {}),
       }),
     headers: async (): Promise<Record<string, string>> => {
-      const token = await accessToken();
+      const [token, forward] = await Promise.all([accessToken(), forwardedFromHeaders()]);
+      /*
+       * P75: the edge's country and city, exactly as every other BFF call
+       * forwards them. Without them `/me/can` resolved every key for a caller
+       * in no country, so a region- or city-targeted capability — PDD §19's
+       * pilots — read "not available" on every page that gates on it, while
+       * the API would have allowed the write. Found by the Phase 3 gate's
+       * journey, which is the first spec to send the headers at all.
+       */
+      const geo = forward.geo ?? {};
       // No token is not an error here: `/me/can` is authenticated, so an
       // anonymous caller gets a 401 and the SDK resolves every key to its
       // documented `UNREACHABLE` — denied, and the control hides. That is the
       // correct answer for a signed-out visitor.
-      return token === undefined ? {} : { Authorization: `Bearer ${token}` };
+      return token === undefined ? { ...geo } : { ...geo, Authorization: `Bearer ${token}` };
     },
   });
 });

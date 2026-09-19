@@ -39,6 +39,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -133,6 +134,7 @@ export async function updateProfile(
 
   try {
     const profile = await apiFetch<ProfileView>({
+      forward: await forwardedFromHeaders(),
       method: 'PATCH',
       path: '/me/profile',
       body: parsed.data,
@@ -168,6 +170,7 @@ export async function updatePrivacy(
 
   try {
     const profile = await apiFetch<ProfileView>({
+      forward: await forwardedFromHeaders(),
       method: 'PATCH',
       path: '/me/profile',
       body: parsed.data,
@@ -217,6 +220,7 @@ export async function saveProfileField(
 
   try {
     const saved = await apiFetch<ProfileFieldValueView>({
+      forward: await forwardedFromHeaders(),
       method: 'PUT',
       path: `/me/profile/fields/${encodeURIComponent(fieldKey)}`,
       body: parsed.data,
@@ -245,6 +249,7 @@ export async function setFieldVisibility(
 
   try {
     const saved = await apiFetch<ProfileFieldValueView>({
+      forward: await forwardedFromHeaders(),
       method: 'PATCH',
       path: `/me/profile/fields/${encodeURIComponent(fieldKey)}/visibility`,
       body: { visibility },
@@ -275,6 +280,7 @@ export async function clearProfileField(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/me/profile/fields/${encodeURIComponent(fieldKey)}`,
       accessToken: guarded.token,
@@ -304,6 +310,7 @@ export async function reorderProfileMedia(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'PATCH',
       path: `/galleries/profile/${encodeURIComponent(userId)}/order`,
       body: { mediaIds },
@@ -329,6 +336,7 @@ export async function deleteProfileMedia(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/media/${encodeURIComponent(mediaId)}`,
       accessToken: guarded.token,
@@ -355,6 +363,7 @@ export async function startSpotifyConnect(
     // the endpoint and the scopes are all config, and a URL assembled here
     // would be a second copy of a purchasing decision.
     const grant = await apiFetch<{ url: string; state: string }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/profile/spotify/authorize',
       accessToken: guarded.token,
@@ -381,6 +390,7 @@ export async function finishSpotifyConnect(
 
   try {
     const result = await apiFetch<{ artistCount: number }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/profile/spotify/connect',
       body: { code, state },
@@ -408,6 +418,7 @@ export async function disconnectSpotify(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: '/me/profile/spotify',
       accessToken: guarded.token,

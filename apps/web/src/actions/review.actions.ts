@@ -40,6 +40,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -132,6 +133,7 @@ export async function writeReview(
 
   try {
     const review = await apiFetch<Review>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/reviews/${entityType}/${entityId}`,
       body: parsed.data,
@@ -156,6 +158,7 @@ export async function deleteReview(
 
   try {
     await apiFetch<void>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/reviews/${reviewId}`,
       accessToken: guarded.token,
@@ -192,6 +195,7 @@ export async function voteHelpful(
   try {
     return success(
       await apiFetch<{ helpfulCount: number }>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: `/reviews/${reviewId}/helpful`,
         body: { helpful },
@@ -231,6 +235,7 @@ export async function replyToReview(
 
   try {
     const reply = await apiFetch<ReviewReply>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/reviews/${reviewId}/replies`,
       body: parsed.data,
@@ -263,6 +268,7 @@ export async function reportReview(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/reviews/${reviewId}/reports`,
       body: {

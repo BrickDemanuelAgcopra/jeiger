@@ -37,6 +37,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -117,6 +118,7 @@ export async function sendMessage(
 
   try {
     const message = await apiFetch<Message>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/conversations/${encodeURIComponent(conversationId)}/messages`,
       body: parsed.data,
@@ -174,6 +176,7 @@ export async function startConversation(
 
   try {
     const conversation = await apiFetch<Conversation>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/conversations',
       body: parsed.data,
@@ -199,6 +202,7 @@ export async function markConversationRead(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/conversations/${encodeURIComponent(conversationId)}/read`,
       body: {},
@@ -251,6 +255,7 @@ export async function leaveConversation(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/conversations/${encodeURIComponent(conversationId)}/participants/me`,
       accessToken: guarded.token,
@@ -278,6 +283,7 @@ export async function deleteMessage(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`,
       accessToken: guarded.token,
@@ -308,6 +314,7 @@ async function patchConversation(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'PATCH',
       path: `/conversations/${encodeURIComponent(conversationId)}/${segment}`,
       body,

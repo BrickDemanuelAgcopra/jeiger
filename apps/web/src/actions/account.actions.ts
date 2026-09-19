@@ -26,6 +26,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken, clearSession } from '@/lib/server/session';
 import {
@@ -98,6 +99,7 @@ export async function requestEmailChange(
 
   try {
     const started = await apiFetch<EmailChangeResponse>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/account/email',
       body: parsed.data,
@@ -139,7 +141,12 @@ export async function sendPasswordReset(
   if (!parsed.success) return fromZod(parsed.error, 'That link could not be sent.');
 
   try {
-    await apiFetch({ method: 'POST', path: '/auth/password/forgot', body: parsed.data });
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/auth/password/forgot',
+      body: parsed.data,
+    });
     return success({ sent: true });
   } catch (error) {
     return fromApi(error, 'That link could not be sent.');
@@ -158,6 +165,7 @@ export async function requestDataExport(
 
   try {
     const request = await apiFetch<DataRequest>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/account/exports',
       accessToken: guarded.token,
@@ -192,6 +200,7 @@ export async function deleteAccount(
 
   try {
     const scheduled = await apiFetch<AccountDeletionResponse>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: '/me/account',
       body: {
@@ -232,6 +241,7 @@ export async function requestImmediateErasure(
 
   try {
     const requested = await apiFetch<{ requestId: string }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/me/account/erasure',
       accessToken: guarded.token,
@@ -265,7 +275,12 @@ export async function restoreAccount(
   if (token === undefined) return failure('That link is not valid.');
 
   try {
-    await apiFetch({ method: 'POST', path: '/auth/account/restore', body: { token } });
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/auth/account/restore',
+      body: { token },
+    });
     return success({ restored: true });
   } catch (error) {
     return fromApi(error, 'That link is no longer valid.');
@@ -296,6 +311,7 @@ export async function confirmEmailChange(
 
   try {
     const confirmed = await apiFetch<{ email: string; sessionsRevoked: number }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/auth/email/confirm',
       body: { token },

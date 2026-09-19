@@ -26,6 +26,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -98,6 +99,7 @@ export async function requestFriend(
 
   try {
     const result = await apiFetch<{ state: FriendshipState }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/friends/requests',
       body: parsed.data,
@@ -145,6 +147,7 @@ async function respondToRequest(
 
   try {
     const result = await apiFetch<{ state: FriendshipState }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `/friends/requests/${encodeURIComponent(userId)}/${decision}`,
       accessToken: guarded.token,
@@ -169,6 +172,7 @@ export async function removeFriend(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/friends/${encodeURIComponent(userId)}`,
       accessToken: guarded.token,
@@ -198,6 +202,7 @@ export async function follow(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/follows',
       body: parsed.data,
@@ -226,6 +231,7 @@ export async function unfollow(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/follows/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`,
       accessToken: guarded.token,
@@ -252,6 +258,7 @@ export async function blockUser(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/blocks',
       body: parsed.data,
@@ -278,6 +285,7 @@ export async function unblockUser(
 
   try {
     await apiFetch({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `/blocks/${encodeURIComponent(userId)}`,
       accessToken: guarded.token,
@@ -316,6 +324,7 @@ export async function reportUser(
 
   try {
     const report = await apiFetch<{ id: string }>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/blocks/reports',
       body: parsed.data,

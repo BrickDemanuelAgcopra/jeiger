@@ -54,6 +54,7 @@ import {
 
 import { eventEditHref, eventHref, parseMajorToMinor, zonedLocalToIso } from '@/lib/event-form';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
+import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CSRF_FIELD, CsrfError } from '@/lib/server/csrf';
 import { accessToken } from '@/lib/server/session';
 import {
@@ -136,6 +137,7 @@ async function patchEvent(
   body: Record<string, unknown>,
 ): Promise<void> {
   await apiFetch<unknown>({
+    forward: await forwardedFromHeaders(),
     method: 'PATCH',
     path: eventPath(eventId),
     body,
@@ -180,6 +182,7 @@ export async function createEvent(
   try {
     const created = OrganizerEventSchema.parse(
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: '/events',
         body: {
@@ -405,6 +408,7 @@ export async function setRecurrence(
   try {
     if (frequency === undefined || frequency === 'none') {
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'DELETE',
         path: `${eventPath(eventId)}/recurrence`,
         accessToken: guarded.token,
@@ -418,6 +422,7 @@ export async function setRecurrence(
       });
       if (!parsed.success) return fromZod(parsed.error, 'That repeat rule could not be read.');
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'PUT',
         path: `${eventPath(eventId)}/recurrence`,
         body: parsed.data,
@@ -452,6 +457,7 @@ export async function generateDescription(
 
   try {
     const drafted = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: '/events/ai-generate',
       body: { prompt },
@@ -496,6 +502,7 @@ export async function addParticipant(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `${eventPath(eventId)}/participants`,
       body: parsed.data,
@@ -521,6 +528,7 @@ export async function removeParticipant(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: `${eventPath(eventId)}/participants/${encodeURIComponent(participantId.data)}`,
       accessToken: guarded.token,
@@ -612,6 +620,7 @@ export async function setCostShare(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'PUT',
       path: `${eventPath(eventId)}/cost-share`,
       body: {
@@ -659,10 +668,15 @@ export async function sendInvitations(
 
   try {
     const event = OrganizerEventSchema.parse(
-      await apiFetch<unknown>({ path: eventPath(eventId), accessToken: guarded.token }),
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        path: eventPath(eventId),
+        accessToken: guarded.token,
+      }),
     );
     if (event.status === 'draft') {
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: `${eventPath(eventId)}/publish`,
         body: {},
@@ -677,6 +691,7 @@ export async function sendInvitations(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `${eventPath(eventId)}/participants/send`,
       body: { eventType: eventType.data },
@@ -717,6 +732,7 @@ export async function copyEvent(
   try {
     const copy = OrganizerEventSchema.parse(
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'POST',
         path: `${eventPath(eventId)}/copy`,
         body: { type: type.data },
@@ -743,6 +759,7 @@ export async function deleteDraft(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: eventPath(eventId),
       accessToken: guarded.token,
@@ -774,6 +791,7 @@ export async function cancelEvent(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `${eventPath(eventId)}/cancel`,
       body: { reason },
@@ -802,6 +820,7 @@ export async function respondToEvent(
   try {
     if (answer === 'not_going') {
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'DELETE',
         path: `${eventPath(eventId)}/rsvp`,
         accessToken: guarded.token,
@@ -813,6 +832,7 @@ export async function respondToEvent(
         return failure('Choose Going or Maybe.');
       }
       await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
         method: 'PUT',
         path: `${eventPath(eventId)}/rsvp`,
         body: { response: response.data, guests, answers: [] },
@@ -840,6 +860,7 @@ export async function setEventSaved(
   const saved = field(form, 'saved') === 'true';
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: saved ? 'PUT' : 'DELETE',
       path: `${eventPath(eventId)}/save`,
       accessToken: guarded.token,
@@ -870,6 +891,7 @@ export async function postEventComment(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'POST',
       path: `${eventPath(eventId)}/comments`,
       body: parsed.data,
@@ -898,6 +920,7 @@ export async function joinEventChat(
       .strict()
       .parse(
         await apiFetch<unknown>({
+          forward: await forwardedFromHeaders(),
           method: 'POST',
           path: `${eventPath(eventId)}/chat`,
           accessToken: guarded.token,
@@ -925,6 +948,7 @@ export async function issueCalendarFeed(
       .strict()
       .parse(
         await apiFetch<unknown>({
+          forward: await forwardedFromHeaders(),
           method: 'POST',
           path: '/me/calendar/feed',
           accessToken: guarded.token,
@@ -947,6 +971,7 @@ export async function revokeCalendarFeed(
 
   try {
     await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
       method: 'DELETE',
       path: '/me/calendar/feed',
       accessToken: guarded.token,
@@ -976,6 +1001,7 @@ export async function startGoogleCalendar(
       .strict()
       .parse(
         await apiFetch<unknown>({
+          forward: await forwardedFromHeaders(),
           method: 'POST',
           path: '/me/integrations/google_calendar/start',
           accessToken: guarded.token,
