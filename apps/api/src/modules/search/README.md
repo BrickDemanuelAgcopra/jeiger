@@ -96,11 +96,11 @@ that rewrote every document under a renamed category would be an unbounded job o
 
 ## Not here, and where it is
 
-|                                                 |                                                                                                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Ranking weights, personalization                | `SRCH-4` · P83                                                                                    |
-| Suggestions, trending, semantic/NL/voice search | `SRCH-2` · P83 (`search.vector` is the switch, off)                                               |
-| The ads auction behind sponsored slots          | `ADS-1` · P79 (editorial slots are here)                                                          |
-| `rating` / `reviewCount` values                 | `REV-1` · P22 (the fields are indexed, unfilled)                                                  |
-| `group`, `event`, `people` documents            | P42, P43, P65 — `people` is maintained here and read only through `PEOPLE_INDEX`, never `/search` |
-| Analytics ingestion API and rollups             | `ANA-1` · P89 (`analytics_events` and one writer are here)                                        |
+|                                                 |                                                                                                                               |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Ranking weights, personalization                | `SRCH-4` · P83                                                                                                                |
+| Suggestions, trending, semantic/NL/voice search | `SRCH-2` · P83 (`search.vector` is the switch, off)                                                                           |
+| The ads auction behind sponsored slots          | `ADS-1` · P79 — `modules/ads`' `SPONSORED_UNITS`, injected `@Optional()`; its units are pinned after the editorial slots here |
+| `rating` / `reviewCount` values                 | `REV-1` · P22 (the fields are indexed, unfilled)                                                                              |
+| `group`, `event`, `people` documents            | P42, P43, P65 — `people` is maintained here and read only through `PEOPLE_INDEX`, never `/search`                             |
+| Analytics ingestion API and rollups             | `ANA-1` · P89 (`analytics_events` and one writer are here)                                                                    |

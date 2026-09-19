@@ -815,6 +815,24 @@ NULL`), never an unconditional UPDATE.
   apply the wallet's. On the phone, a native store SDK is **imported inside a `try`** and **one session per
   signed-in account** holds the account token and the only listener; the server records before
   `finishTransaction`, and a pending purchase is never finished.
+- **One decision service behind every surface that sells a slot, and money in two funding shapes
+  (`modules/ads`, TASK-079).** When several pages must show something another module sells per viewer — a
+  sponsored unit — the seller exports **one `@Global()` port** (`SPONSORED_UNITS`) the page owners inject
+  **`@Optional()`** and only _label_ with (`sponsored: true` + a tracking id); they never rank, filter or price. A
+  registry in the page's module is the wrong shape when that module is neither global nor in every composition
+  root (the feed). What depends on the viewer or on a moving budget is **placed after the slice** of any cached
+  ordering, never cached with it (`interleaveSponsored`). A figure charged per event is accrued in **milli-minor
+  integers** (`chargeMillis`) and rounded down once, at the invoice; a Redis budget is **taken, then given back
+  on overshoot** (`INCRBY`/`DECRBY`, `takeUpTo`) rather than read-then-written. A served thing's **random id is
+  its click's only credential**, looked up in Redis for the window; an invalid click is counted, never charged,
+  and answered identically. An address is never stored: viewer keys hash over a **per-day random salt kept only
+  in Redis**. A capability a business buys but a _person's_ card pays for names a **billing member**
+  (`permission.billing.manage`) through a commerce port (`AD_BILLING`); **postpaid** spend is invoiced for
+  _completed_ local days under the payer's lock, charged after commit, and a decline stops the service
+  (`past_due`) rather than retrying; **prepaid** purchases keep their intent open through a browser-side decline
+  and refund money that arrives for something already cancelled (the ADR-085 rules). A number no document
+  states (auction weights, budget bounds) has **no default and a closed or empty shipped state**, so a fresh
+  install sells and serves nothing until an operator decides.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

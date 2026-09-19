@@ -19,13 +19,14 @@ PDD §4 files six things here. Two are built:
 The **fee engine** is not here: `MON-1`'s `fee_schedule` is `modules/monetization`, because eight
 modules read it and none of them should have to import this one.
 
-## Three exports, and all are ports
+## Four exports, and all are ports
 
-| Export           | Asked by                                                                          | Answers                                                                   |
-| ---------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `LEDGER`         | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
-| `STRIPE_GATEWAY` | settlements (P77) for transfers                                                   | talk to Stripe through a narrow port                                      |
-| `WALLET`         | dating (P68) for SuperSwipes, Spotlights and Notes                                | spend a consumable credit before the caller's write, release it after     |
+| Export           | Asked by                                                                          | Answers                                                                                |
+| ---------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `LEDGER`         | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held              |
+| `STRIPE_GATEWAY` | settlements (P77) for transfers                                                   | talk to Stripe through a narrow port                                                   |
+| `WALLET`         | dating (P68) for SuperSwipes, Spotlights and Notes                                | spend a consumable credit before the caller's write, release it after                  |
+| `AD_BILLING`     | ads (P79)                                                                         | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
 
 No store is exported and no service is. A module that wants to charge somebody records a ledger row
 and calls the gateway; a module that wants to change a subscription does it over HTTP, because that
@@ -116,6 +117,18 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
 - Every admin route carries `@AdminOnly()` **and** names its permission; `test/admin-routes.e2e.test.ts`
   sweeps the shipped router to prove it.
 - Every fee resolves through `FEE_ENGINE`. There is no amount in this module's code.
+
+## Advertising payments (P79, ADR-087)
+
+- **`AD_BILLING`** is how `modules/ads` takes money without reading a table: `chargeSaved` (a daily invoice,
+  off-session on the billing member's default card; a decline is an outcome, never a throw), `checkout` (a
+  promotion or a past-due invoice, on-session, with the client secret), `refund`, `hasSavedMethod`. The billing
+  identity is a _person_ — the business's billing member — because every card here is (q501).
+- **Rows**: `ad_spend` on stream `ad_cpc` and `boost` on stream `boost`, `fee_amount = amount` (advertising has no
+  payee; q512), recorded `pending` before Stripe with `ad_reference` in the metadata.
+- **The webhook** announces `ad.payment.updated` for both types with the intent's `jeiger_ad_reference`, and — the
+  P77 pay-link rule — keeps an advertising row open through a browser-side decline, because the buyer may try
+  another card on the same intent.
 
 ## Store billing (P78, ADR-086)
 

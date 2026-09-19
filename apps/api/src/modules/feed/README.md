@@ -52,6 +52,16 @@ as PDD §7 point 3 writes it.
 - **`FeedSectionRegistry` is the CMS seam.** P90 registers a provider; until then `sections` is an
   empty array and no client changes when it arrives.
 
+## Sponsored cards (P79)
+
+`GET /feed/masonry` asks `modules/ads`' `SPONSORED_UNITS` (injected `@Optional()`) for `home_masonry` units on
+**every page, after the slice**: an advertisement depends on the viewer and on a budget, so it is never part of
+the cached ordering. Units are hydrated through the same `PRODUCT_FEED` read (a product that no longer qualifies
+is dropped like any other card), labelled `sponsored: true` with `ad.impressionId`, and placed by
+`interleaveSponsored` — never first, spread evenly. The cursor still names the last _organic_ position.
+`featured` (`HOME-1`, plan-granted, part of the ordering) and `sponsored` (sold per impression or per promotion)
+are different things and a card says which.
+
 ## Deferred, by name
 
 - **Gift** — `HOME-5`, P76. The card reports the `gift.send` decision; there is no gift flow.

@@ -223,6 +223,22 @@ settlement_charges(id, settlement_id, party organizer|participant, participant_i
 settlement_transitions(id, settlement_id, charge_id, subject, from_status, to_status, actor_type, actor_id,
                        reason, at)
   -- P77: append-only by trigger (only detaching actor_id for AUTH-6 passes)
+advertisers(business_id PK, billing_user_id, status active|past_due)
+ad_campaigns(id, business_id, kind auction|event_boost|featured_masonry, status, name, objective, subject_type,
+             subject_id, placements[], targeting jsonb, bid_model, bid_minor, daily_budget_minor,
+             monthly_budget_minor, pacing, impressions_per_day, clicks_per_day, currency, timezone, region,
+             starts_at, ends_at, package_id, price_minor, duration_days, payment_transaction_id, headline, body,
+             image_media_id, cta, review_status, review_note, quality, status_note, created_by)
+  -- P79 (ADR-087): the shape CHECK is the funding rule — an auction has a bid and a daily budget and no package;
+  --      a promotion has a package, the price sold at and its duration, and no bid; one creative per campaign
+ad_campaign_transitions(id, campaign_id, from_status, to_status, actor_type, actor_id, note, at)
+  -- P79: append-only by trigger (only detaching actor_id for AUTH-6 passes)
+ad_packages(id, code UNIQUE, kind, name, description, duration_days, active)
+ad_package_prices(package_id, country NULL, currency, amount_minor)   -- ships empty
+ad_daily_stats(campaign_id, day, placement, impressions, clicks, invalid_clicks, spend_millis, leads,
+               conversions, invoice_id)   -- PK (campaign_id, day, placement); flushed from Redis
+ad_invoices(id, business_id, billing_user_id, currency, period_start, period_end, amount_minor, spend_millis,
+            status pending|paid|failed, transaction_id, attempts, last_error, paid_at)
 
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
@@ -548,6 +564,30 @@ trigger event → template lookup → audience resolution → preference & suppr
     pending `consumable` transaction before the PaymentIntent and is credited once on `payment_intent.succeeded`.
     Coins stay `coin_ledger`'s, P102.
 - **Ad auction:** `rank = bid × quality × relevance` computed at query time from cached campaign state; invalid-click filtering by device/IP heuristics; pacing via Redis budgets.
+  - **As built (P79, ADR-087).** `modules/ads`. An **advertiser** is a business billed through a *billing member*
+    (a member with `permission.billing.manage`) whose saved card commerce charges via `AD_BILLING` (q501).
+    **Auction campaigns** (`/businesses/:id/ads/campaigns`, `permission.marketing.manage` + `@Requires('ads.campaigns')`,
+    behind the `ads` flag) are drafts until submitted, when the budget must sit within `ads.budget_limits` (no default,
+    q506), the bid over the `fee_schedule` floor (`min`/`max` of the `ad_cpc` or new `ad_cpm` row, q508) and the
+    advertiser be billable; then reviewed (`ads.review_mode` manual, q510). `SPONSORED_UNITS` (`AdServer`) is the one
+    decision service: the `ads` flag → `ads.inventory` (closed by default, q504) → `ads.free` (`adFree: true`) →
+    promotions first → the auction over `AdCandidateCache` (live, approved, paid-up, live subject, clamped price, 30 days
+    of performance; `ads.cache_seconds`). Targeting is a hard filter; `rank = eCPM × quality × relevance`
+    (`rankAdCandidates`: CPC valued at a smoothed pCTR, quality per creative, relevance as specificity over `ads.weights`,
+    which has no default — no auction until set, q500); first price, one winner per business and subject. Budgets are
+    Redis counters in milli-minor units per campaign day (the business's zone), reserved with INCRBY/DECRBY; `even`
+    pacing optional; impression/click limits and a per-viewer frequency cap. Each unit is an impression with a random
+    128-bit id (its only click credential); `POST /ads/clicks` (`@Public`, waived `beacon`) classifies clicks
+    (`ads.invalid_click_rules`, salted daily viewer/network keys, q509) and charges a valid CPC click clipped to the
+    budget. Counters flush minutely into `ad_daily_stats` (reports); leads (a business thread opened) and conversions
+    (an RSVP `going`) are attributed within `ads.attribution_window_hours` (q511). The daily `ads-billing` job invoices
+    completed days per advertiser and charges off-session (`ad_spend`, stream `ad_cpc`, q512); a decline makes it
+    `past_due` (unserved) until paid on-session (q516). **Promotions** (`ad_packages`: Event Boost, Featured masonry
+    placement; Spotlight stays P68's, q502) are prepaid (`boost`), reviewed, run from approval and served ahead of
+    bids; refunded if rejected or cancelled before going live (q515). Surfaces: search pins units after editorial slots
+    (`ad.impressionId`), the masonry interleaves them per page after the slice (`sponsored: true`), and
+    `GET /ads/serve` serves event/group pages, the product feed and the phone. Admin: `/admin/ads` on
+    `permission.ad.read`/`permission.ad.manage`, audited. PRD §12 q500–q519.
 
 ## 14. API Design
 
@@ -817,6 +857,14 @@ Slack, `ticket` to Slack only.
 | `gift.dispute_report_reason` | `payment_dispute` | The `report_reasons` key a disputed gift is filed under — P76 (q467) |
 | `gift.expiry_sweep_cron` / `gift.expiry_sweep_batch_size` | `40 * * * *` / 200 | The breakage sweep; expiry is also settled on every touch — P76 |
 | `masonry_featured_ratio` | 1/6 | Featured interleave in home feed |
+| `ads.weights` | — (no default; no auction until set) | Relevance weights (keyword, category, geo, interest) and the CTR prior a CPC bid is valued with — P79, ADR-087 (PRD §12 q500) |
+| `ads.inventory` (region) | every placement disabled, 0 slots | Per placement: open, units per response, per-viewer daily frequency cap, bid models — P79 (q504) |
+| `ads.budget_limits` (region) | — (no default; campaigns cannot be submitted) | Currency and the smallest and largest daily budget of a self-serve campaign — P79 (q506) |
+| `ads.invalid_click_rules` | `{ clickWindowMinutes: 60, minMsAfterServe: 500, maxClicksPerViewerPerCampaignPerDay: 3, maxClicksPerIpPerHour: 20 }` | When a click is counted but not charged — P79 (q509, working default) |
+| `ads.attribution_window_hours` | 24 | How long after a valid click a lead or conversion is credited — P79 (q511) |
+| `ads.review_mode` | `manual` | Whether submitted campaigns and paid promotions wait for an administrator — P79 (q510) |
+| `ads.billing_cron` / `ads.flush_cron` | `30 14 * * *` / `* * * * *` | The daily invoice run (after every zone's midnight) and the counter flush (UTC) — P79 |
+| `ads.cache_seconds` | 30 | Lifetime of the auction's cached campaign state — P79 |
 | `venue.request_on_send` | false | Request venue availability at send vs confirm |
 | `dating.weights` | `{ priority: 1, likedYou: 1, proximity: 0, recency: 0, sharedInterests: 0, verified: 0 }` | The six candidate ranking terms; ships as §10's "Premium+ priority and fast-track likes", the levers inert — P65, ADR-073 |
 | `dating.candidate_pool_size` | 500 | Nearest eligible people retrieved and ranked per viewer before the ordering is cached — P65 |
