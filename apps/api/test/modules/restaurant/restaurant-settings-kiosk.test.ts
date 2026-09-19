@@ -5,6 +5,7 @@
  * timers' keys and the Super Admin's explained view.
  */
 
+import { bookingLinkPath } from '@jeiger/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { KioskGuard } from '../../../src/modules/restaurant/kiosk/kiosk.guard.js';
@@ -200,6 +201,23 @@ describe('booking links', () => {
     await expect(h.settings.setLinkActive(BUSINESS, MAIN_AREA, true)).rejects.toMatchObject({
       reason: 'not_found',
     });
+  });
+
+  it('carries the URL to post, on the origin its guests are texted', async () => {
+    /*
+     * P81b: the dashboard shows this to be copied into a website or a map
+     * listing. It is built here rather than in `apps/business` because the
+     * consumer origin is already `notification.web_base_url` — the row
+     * `RestaurantAnnouncer` links every reservation SMS from — and a
+     * `NEXT_PUBLIC_*` twin over there would send the copied link and the
+     * texted link to different places the first time a deployment moved.
+     */
+    const h = harness();
+    const link = await h.settings.createLink(BUSINESS, { label: 'Site', source: 'website' }, HOST);
+    expect(link.url).toBe(`https://jeiger.test${bookingLinkPath(link.code)}`);
+
+    const [listed] = await h.settings.links(BUSINESS);
+    expect(listed?.url).toBe(link.url);
   });
 
   it('hides a link whose listing is no longer published', async () => {

@@ -23,11 +23,14 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type {
-  ReservationSource,
-  ReservationStatus,
-  WaitlistSource,
-  WaitlistStatus,
+import {
+  reservationPath,
+  waitlistPartyPath,
+  waitlistStatusPath,
+  type ReservationSource,
+  type ReservationStatus,
+  type WaitlistSource,
+  type WaitlistStatus,
 } from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
@@ -277,18 +280,28 @@ export class RestaurantAnnouncer {
 
   /* ----------------------------------------------------------------- links */
 
-  /** An account's reservation page; nothing for a guest with no account to sign in with. */
+  /**
+   * An account's reservation page; nothing for a guest with no account to sign
+   * in with.
+   *
+   * The path comes from `@jeiger/contracts` rather than a literal, so this and
+   * `apps/web`'s route cannot drift — the two never import each other, and a
+   * link that points nowhere is exactly what PRD §12 q541 is about.
+   */
   async reservationUrl(row: Pick<ReservationFacts, 'id' | 'userId'>): Promise<string> {
     if (row.userId === null) return '';
-    const base = await this.config.get('notification.web_base_url');
-    return `${base}/reservations/${row.id}`;
+    return `${await this.webBaseUrl()}${reservationPath(row.id)}`;
   }
 
   /** An account's waitlist page, or the bearer link a party with no account was just given. */
   async statusUrl(row: Pick<PartyFacts, 'id' | 'userId'>, token: string | null): Promise<string> {
-    const base = await this.config.get('notification.web_base_url');
-    if (row.userId !== null) return `${base}/waitlist/${row.id}`;
-    return token === null ? '' : `${base}/waitlist/status?t=${token}`;
+    const base = await this.webBaseUrl();
+    if (row.userId !== null) return `${base}${waitlistPartyPath(row.id)}`;
+    return token === null ? '' : `${base}${waitlistStatusPath(token)}`;
+  }
+
+  private async webBaseUrl(): Promise<string> {
+    return (await this.config.get('notification.web_base_url')).replace(/\/+$/u, '');
   }
 
   /* --------------------------------------------------------------- private */

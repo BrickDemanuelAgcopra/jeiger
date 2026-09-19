@@ -9,6 +9,7 @@
 
 import {
   DEFAULT_RESERVATION_SETTINGS,
+  bookingLinkPath,
   claimDeadline,
   type BookingLink,
   type BusinessReservation,
@@ -77,7 +78,16 @@ export function toArea(row: ReservationAreaRow): ReservationArea {
   };
 }
 
-export function toLink(row: ReservationLinkRow, reservations: number): BookingLink {
+/**
+ * @param webBaseUrl the consumer origin (`notification.web_base_url`), so the
+ * URL a restaurant copies is the origin its guests are already texted. Passed
+ * in rather than read here, because this module reads nothing.
+ */
+export function toLink(
+  row: ReservationLinkRow,
+  reservations: number,
+  webBaseUrl: string,
+): BookingLink {
   return {
     id: row.id,
     businessId: row.businessId,
@@ -86,6 +96,7 @@ export function toLink(row: ReservationLinkRow, reservations: number): BookingLi
     source: row.source,
     active: row.active,
     reservations,
+    url: `${webBaseUrl.replace(/\/+$/u, '')}${bookingLinkPath(row.code)}`,
     createdAt: row.createdAt.toISOString(),
   };
 }

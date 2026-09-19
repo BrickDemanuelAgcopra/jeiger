@@ -11,7 +11,10 @@
 import {
   DeepLinkTemplateSchema,
   NOTIFICATION_TEMPLATES,
+  RESTAURANT_DEEP_LINK_TEMPLATES,
+  reservationPath,
   templateChannelPairs,
+  waitlistPartyPath,
 } from '@jeiger/contracts';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
@@ -680,5 +683,38 @@ describe('deep links', () => {
       [...new Set(unusable)].toSorted(),
       'a deep link must be a path (`/events/{{eventId}}`), not a variable holding a URL',
     ).toEqual([...DEEP_LINKS_READ_AS_UNSET]);
+  });
+
+  /*
+   * The Restaurant Suite's two paths are a contract between three things that
+   * never import each other: this seeded copy, `apps/web`'s routes and (at
+   * TASK-094) the phone's deep links. `@jeiger/contracts` is where they are
+   * written, so moving a route without moving the copy fails here rather than
+   * in somebody's text message.
+   */
+  it('sends every restaurant notice to the path `@jeiger/contracts` names', () => {
+    const paths = new Set(
+      Object.values(RESTAURANT_COPY).flatMap((channels) =>
+        Object.values(channels)
+          .map((copy) => copy.deepLinkTpl)
+          .filter((template): template is string => template !== undefined),
+      ),
+    );
+
+    expect([...paths].toSorted()).toEqual(
+      [
+        RESTAURANT_DEEP_LINK_TEMPLATES.reservation,
+        RESTAURANT_DEEP_LINK_TEMPLATES.waitlistParty,
+      ].toSorted(),
+    );
+  });
+
+  it('builds those templates from the same helpers the surfaces route on', () => {
+    expect(RESTAURANT_DEEP_LINK_TEMPLATES.reservation).toBe(
+      reservationPath('{{reservationId}}').replaceAll('%7B', '{').replaceAll('%7D', '}'),
+    );
+    expect(RESTAURANT_DEEP_LINK_TEMPLATES.waitlistParty).toBe(
+      waitlistPartyPath('{{partyId}}').replaceAll('%7B', '{').replaceAll('%7D', '}'),
+    );
   });
 });

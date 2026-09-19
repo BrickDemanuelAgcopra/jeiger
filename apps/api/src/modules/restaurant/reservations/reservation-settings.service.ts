@@ -113,9 +113,8 @@ export class ReservationSettingsService {
   }
 
   async links(businessId: string): Promise<BookingLink[]> {
-    return (await this.store.linksOf(businessId)).map(({ row, reservations }) =>
-      toLink(row, reservations),
-    );
+    const [rows, base] = await Promise.all([this.store.linksOf(businessId), this.webBaseUrl()]);
+    return rows.map(({ row, reservations }) => toLink(row, reservations, base));
   }
 
   async createLink(businessId: string, body: unknown, actorId: string): Promise<BookingLink> {
@@ -127,7 +126,18 @@ export class ReservationSettingsService {
       source: write.source,
       createdBy: actorId,
     });
-    return toLink(row, 0);
+    return toLink(row, 0, await this.webBaseUrl());
+  }
+
+  /**
+   * The consumer origin a booking link is posted under.
+   *
+   * The same row `RestaurantAnnouncer` builds its absolute links from, so what
+   * a restaurant pastes into its map listing and what its guests are texted
+   * are the same origin by construction.
+   */
+  private async webBaseUrl(): Promise<string> {
+    return this.config.get('notification.web_base_url');
   }
 
   async setLinkActive(businessId: string, linkId: string, active: boolean): Promise<BookingLink[]> {

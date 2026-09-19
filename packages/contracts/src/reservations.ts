@@ -777,6 +777,18 @@ export const BookingLinkSchema = z
     source: BookingLinkSourceSchema,
     active: z.boolean(),
     reservations: z.int().min(0),
+    /**
+     * The absolute URL a restaurant posts — on its website, its map listing or
+     * its social profile.
+     *
+     * Answered by the API rather than built by the dashboard, because the
+     * consumer origin is already a config row (`notification.web_base_url`)
+     * and it is the origin every reservation SMS links to. A
+     * `NEXT_PUBLIC_*` twin in `apps/business` would be a second source of
+     * truth for one origin, and the first deployment to move would have the
+     * texted link and the copied link pointing at different places.
+     */
+    url: z.url(),
     createdAt: IsoDateTimeSchema,
   })
   .strict();
