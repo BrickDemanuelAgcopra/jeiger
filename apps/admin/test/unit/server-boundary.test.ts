@@ -193,6 +193,7 @@ describe("'use server' modules", () => {
         'actions/flags.actions.ts',
         // P64 · the Games console's one write, the leaderboard rebuild.
         'actions/games.actions.ts',
+        'actions/gifts.actions.ts',
         'actions/locations.actions.ts',
         'actions/maintenance.actions.ts',
         'actions/notifications.actions.ts',

@@ -62,6 +62,8 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-068',
   // P74 · Dating (every child but Bee/Experiments) and Trust & Safety ▸ Verification.
   'TASK-074',
+  // P76 · Money ▸ Gifts, ahead of the rest of Money (TASK-095).
+  'TASK-076',
 ];
 
 /** This task, for the sections it introduces. */
@@ -424,7 +426,9 @@ const SECTIONS: readonly SectionSource[] = [
     children: [
       'Transactions',
       'Tickets/Dues/Donations',
-      'Gifts',
+      // P76 · `HOME-5`: list, GMV and breakage, refund, retry payout. Inherits
+      // `permission.finance.manage` — the finance console's read permission.
+      { label: 'Gifts', task: 'TASK-076' },
       'Cost-Share Settlements',
       'Refunds',
       'Payouts',

@@ -13,13 +13,13 @@
  * console able to edit them would be a console able to invent engagement, and
  * the ranking formula reads the same numbers.
  *
- * ## Three things on this screen are zero on purpose
+ * ## What the gifts column counts
  *
- * `gifts` until P76 — `POST /products/:id/actions` refuses `gift` by name
- * rather than logging it, because a counter for a gift nobody can pay for is a
- * number that means nothing. `createEvents` until P43's Date Event draft. And
- * `lastAggregatedAt: null` means the job has not run for that product, which is
- * a different fact from "nobody has liked it".
+ * Gifts *paid for* (P76): `modules/business` logs one when `gift.updated`
+ * arrives with `change: 'sent'`, not when somebody opens the sheet. Money ▸ Gifts
+ * is where the money is; this is the engagement count. `lastAggregatedAt: null`
+ * still means the job has not run for that product, which is a different fact
+ * from "nobody has liked it".
  */
 
 import type { Metadata } from 'next';
@@ -85,14 +85,10 @@ export default async function CardActionsPage({
                 </div>
               ))}
             </dl>
-            {report.data.totals.gifts === 0 ? (
-              <p className="pt-3 text-xs text-foreground-muted">
-                Gifts is structurally zero until <span className="font-mono">HOME-5</span> ships:
-                the action endpoint refuses <span className="font-mono">gift</span> by name rather
-                than logging it, because a counter for a gift nobody can pay for is a number that
-                means nothing. The field is carried so this can say so.
-              </p>
-            ) : null}
+            <p className="pt-3 text-xs text-foreground-muted">
+              Gifts counts gifts that were paid for; what they were paid, refunded and redeemed is
+              on Money ▸ Gifts.
+            </p>
           </>
         ) : (
           <ReadNotice reason={report.reason} />

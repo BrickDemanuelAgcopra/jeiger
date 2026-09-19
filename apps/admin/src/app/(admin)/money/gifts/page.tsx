@@ -1,0 +1,207 @@
+/**
+ * Money ▸ Gifts (P76 · TASK-076b · `HOME-5`; feature map §6 "Gift CRUD, gift
+ * policies, redemption, refund, visualization", §39 "breakage accounting",
+ * §40 Money ▸ Gifts; ADR-084).
+ *
+ * Every gift with its money: what the buyer paid (price + gift fee), JEIGER's
+ * commission and the business's payout, where the payout stands, and any
+ * breakage. The totals line is GMV and breakage **per currency** — adding
+ * pounds to euros is not a total.
+ *
+ * ## Which controls, for whom
+ *
+ * `permission.finance.manage` reads the page (the finance console's read
+ * permission, ADR-033) and retries a failed payout; `permission.refund.issue`
+ * refunds. Neither is a new permission, and nothing here edits a gift's
+ * *rules*: the limits, refund policy and breakage policy are `gift.*` config
+ * rows, edited in Central Settings and named below rather than restated.
+ */
+
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { Route } from 'next';
+import { Badge, formatMoney } from '@jeiger/ui';
+import {
+  GIFT_STATUSES,
+  GiftStatusSchema,
+  giftAwaitsRefund,
+  type AdminGift,
+} from '@jeiger/contracts';
+
+import { CsrfField } from '@/components/csrf-field';
+import { RefundGiftButton, RetryPayoutButton } from '@/components/money/gift-controls';
+import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { DataTable } from '@/components/table';
+import { can } from '@/lib/operator';
+import { adminGifts } from '@/lib/server/gifts';
+import { currentSession } from '@/lib/server/roles';
+
+export const metadata: Metadata = { title: 'Gifts' };
+
+const GIFT_KEYS = [
+  'gift.expiry_days',
+  'gift.limits',
+  'gift.refund_rules',
+  'gift.breakage_policy',
+  'gift.dispute_report_reason',
+] as const;
+
+export default async function GiftsPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const query = await searchParams;
+  const status = GiftStatusSchema.safeParse(query['status']);
+  const [session, gifts] = await Promise.all([
+    currentSession(),
+    adminGifts(status.success ? { status: status.data } : {}),
+  ]);
+  const canRefund = session !== undefined && can(session, 'permission.refund.issue');
+  const canRetry = session !== undefined && can(session, 'permission.finance.manage');
+
+  return (
+    <>
+      <PageHeader
+        title="Gifts"
+        description="Every gift bought with Gift this: what was charged, what the business is paid, where the payout stands, and what expired unredeemed."
+      />
+
+      <nav aria-label="Filter by status" className="flex flex-wrap gap-2 text-sm">
+        <Link
+          href={'/money/gifts' as Route}
+          className="text-link underline-offset-2 hover:underline"
+        >
+          all
+        </Link>
+        {GIFT_STATUSES.map((value) => (
+          <Link
+            key={value}
+            href={`/money/gifts?status=${value}` as Route}
+            aria-current={status.success && status.data === value ? 'page' : undefined}
+            className="text-link underline-offset-2 hover:underline aria-[current=page]:font-semibold"
+          >
+            {value}
+          </Link>
+        ))}
+      </nav>
+
+      {gifts.ok ? (
+        <>
+          <Panel
+            title="Totals"
+            description="Per currency, over the gifts listed. GMV counts paid gifts; breakage is what expiry kept under the retain policy."
+          >
+            {gifts.data.totals.length === 0 ? (
+              <p className="text-sm text-foreground-muted">No gifts yet.</p>
+            ) : (
+              <dl
+                className="grid grid-cols-[auto_1fr_1fr_1fr] gap-x-6 gap-y-1 text-sm"
+                data-testid="gift-totals"
+              >
+                {gifts.data.totals.map((line) => (
+                  <div key={line.currency} className="contents">
+                    <dt className="font-mono">{line.currency}</dt>
+                    <dd>{`${line.count} gifts`}</dd>
+                    <dd>{`GMV ${formatMoney(line.gmv, line.currency)}`}</dd>
+                    <dd>{`Breakage ${formatMoney(line.breakage, line.currency)}`}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </Panel>
+
+          <Panel title="Gifts" description={`${gifts.data.total} in all; the newest 100 shown.`}>
+            <DataTable
+              caption="Gifts, newest first: product and business, status, what was charged, the payout and its state, breakage, and the refund or payout control when you hold its permission."
+              empty="No gifts match."
+              columns={[
+                { key: 'product', header: 'Product' },
+                { key: 'status', header: 'Status' },
+                { key: 'charged', header: 'Charged', numeric: true },
+                { key: 'payout', header: 'Payout', numeric: true },
+                { key: 'payoutStatus', header: 'Payout state' },
+                { key: 'refund', header: 'Refund' },
+                { key: 'region', header: 'Region', mono: true },
+                { key: 'actions', header: 'Actions' },
+              ]}
+              rows={gifts.data.items.map((gift) => ({
+                key: gift.id,
+                cells: {
+                  product: (
+                    <span className="flex flex-col">
+                      <span>{gift.productName}</span>
+                      <span className="text-xs text-foreground-muted">{gift.businessName}</span>
+                    </span>
+                  ),
+                  status: (
+                    <Badge mono size="sm">
+                      {gift.status}
+                    </Badge>
+                  ),
+                  charged: formatMoney(gift.price + gift.giftFee, gift.currency),
+                  payout: `${formatMoney(gift.payout, gift.currency)} (−${formatMoney(gift.commission, gift.currency)})`,
+                  payoutStatus: gift.payoutStatus,
+                  refund: refundState(gift),
+                  region: gift.region ?? '—',
+                  actions: controls(gift, canRefund, canRetry),
+                },
+              }))}
+            />
+          </Panel>
+        </>
+      ) : (
+        <ReadNotice reason={gifts.reason} />
+      )}
+
+      <Panel title="Rules" description="Edited in Central Settings, not here.">
+        <p className="text-sm text-foreground-muted">
+          Expiry, limits, the refund policy, breakage and the dispute reason are the config rows{' '}
+          {GIFT_KEYS.map((key, index) => (
+            <span key={key}>
+              <span className="font-mono">{key}</span>
+              {index < GIFT_KEYS.length - 1 ? ', ' : ''}
+            </span>
+          ))}
+          . The gift fee and commission are the <span className="font-mono">gift_fee</span> and{' '}
+          <span className="font-mono">commission_gift</span> fee-schedule streams.
+        </p>
+      </Panel>
+    </>
+  );
+}
+
+function controls(gift: AdminGift, canRefund: boolean, canRetry: boolean): React.ReactNode {
+  const refundable = giftAwaitsRefund(gift);
+  const retryable =
+    gift.status === 'redeemed' &&
+    (gift.payoutStatus === 'failed' || gift.payoutStatus === 'pending');
+  if (!(canRefund && refundable) && !(canRetry && retryable)) {
+    return <span className="text-foreground-subtle">—</span>;
+  }
+  return (
+    <span className="flex flex-wrap gap-2">
+      {canRefund && refundable ? (
+        <RefundGiftButton
+          giftId={gift.id}
+          productName={gift.productName}
+          csrfField={<CsrfField />}
+        />
+      ) : null}
+      {canRetry && retryable ? (
+        <RetryPayoutButton
+          giftId={gift.id}
+          productName={gift.productName}
+          csrfField={<CsrfField />}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+/** Where a gift's money went back, if it did. A closed gift with no refund row is a refund still owed. */
+function refundState(gift: AdminGift): string {
+  if (gift.refundTransactionId !== null) return 'issued';
+  if (gift.status === 'active' || !giftAwaitsRefund(gift)) return '—';
+  return 'not issued — retry';
+}

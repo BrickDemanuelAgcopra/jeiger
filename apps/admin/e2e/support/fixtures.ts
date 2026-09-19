@@ -47,7 +47,7 @@
  * behind would make the *second* run on a machine different from the first.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -738,6 +738,46 @@ async function onlyAccountNamed(client: Client, displayName: string): Promise<st
 }
 
 /* -------------------------------------------------------------- Postgres */
+
+/**
+ * An **active** gift, as a paid checkout leaves it (P76) — for Money ▸ Gifts.
+ *
+ * A succeeded `gift` charge (with a Stripe-shaped reference, as the webhook
+ * would have left) and the gift pointing at it, addressed to an email so no
+ * account is involved. The product and business ids are random: the finance
+ * console reads the gift's own snapshot of their names, which is the point of
+ * the snapshot. Left behind after the run — a gift's log is append-only.
+ */
+export async function plantGift(options: {
+  readonly productName: string;
+  readonly businessName: string;
+}): Promise<string> {
+  const hash = createHash('sha256').update(randomBytes(16)).digest('hex');
+  const client = await connect();
+  try {
+    const { rows: charge } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, amount, fee_amount, currency, stream, surface, provider,
+                                 provider_ref, status)
+       VALUES ('gift', 2650, 150, 'GBP', 'gift_fee', 'home_masonry', 'stripe', $1, 'succeeded')
+       RETURNING id`,
+      [`pi_e2e_${hash.slice(0, 16)}`],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO gifts (product_id, business_id, product_name, business_name, recipient_kind,
+                          recipient_email_encrypted, recipient_email_index, currency, region,
+                          price_amount, gift_fee_amount, commission_amount, status,
+                          redeem_code_hash, code_issued_at, expires_at, transaction_id, activated_at)
+       VALUES (gen_random_uuid(), gen_random_uuid(), $1, $2, 'email', decode('00', 'hex'), $3,
+               'GBP', 'GB', 2500, 150, 250, 'active', $4, now(), now() + interval '30 days', $5,
+               now())
+       RETURNING id`,
+      [options.productName, options.businessName, `e2e-${hash}`, hash, charge[0]?.id],
+    );
+    return rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
 
 async function connect(): Promise<Client> {
   const url = process.env['DATABASE_URL'];
