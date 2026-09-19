@@ -17,19 +17,17 @@
  * prebuild first for the same reason: a Detox run on a checkout with no native
  * project should generate one rather than fail with "binary not found".
  *
- * ## What is not wired here, and why the suite cannot run yet
+ * ## The Android wiring is a local config plugin (P73)
  *
- * Detox's Android side needs an instrumentation test runner registered in
- * `android/app/build.gradle` plus a `DetoxTest.java`. Those live in the
+ * Detox's Android side needs an instrumentation runner in
+ * `android/app/build.gradle` plus a `DetoxTest.java`, and both live in the
  * generated project, so they need a config plugin to survive a prebuild.
- * `@config-plugins/detox` is that plugin, and its published peer range is
- * `expo@^53` — it has not been updated for SDK 57. Adding it with a peer
- * override would install a plugin written against a three-major-versions-old
- * prebuild template, which is a worse failure than an honest gap.
- *
- * So this configuration, the specs in `e2e/` and the journey they assert all
- * ship, and the Android instrumentation wiring is outstanding. `TASK-035` (the
- * Phase-1 quality gate) owns running the suite; PRD §12 carries the gap.
+ * `@config-plugins/detox` is published for `expo@^53` and this app is on SDK
+ * 57, so `plugins/with-detox.js` restates Detox's documented setup against the
+ * SDK 57 template (P34 had left this outstanding). With it, `e2e/dating.test.ts`
+ * ran green on an Android emulator; the README's Detox section has the recipe.
+ * The build commands below say `./gradlew`: on Windows run them from Git Bash,
+ * or call `gradlew.bat`.
  */
 
 module.exports = {

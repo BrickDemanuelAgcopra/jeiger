@@ -18,7 +18,7 @@ Built by **P34 · TASK-034** (PRD `HOME-*`, `BIZ-5`/`BIZ-6`, `SRCH-1`, `PROF-*`,
 | `pnpm lint`      | oxlint (`--deny-warnings`), then `check-native-rules.mjs`, then `check-sdk-pins.mjs`                                                                                              |
 | `pnpm typecheck` | `tsc --noEmit`                                                                                                                                                                    |
 | `pnpm test`      | jest-expo — the logic the app is made of                                                                                                                                          |
-| `pnpm test:e2e`  | Detox. **Not currently runnable — see [Detox](#detox) below**                                                                                                                     |
+| `pnpm test:e2e`  | Detox. **Android runs (P73) — see [Detox](#detox) below**; iOS is unrun                                                                                                           |
 | `pnpm prebuild`  | `expo prebuild --no-install`, to inspect the generated `android/` and `ios/`                                                                                                      |
 
 `pnpm doctor` runs `expo-doctor`, which is **not installed** (it is an `npx`-only tool, and this repo
@@ -123,8 +123,7 @@ the library's own did not apply under TypeScript 7 with pnpm's layout.
 
 `e2e/play.test.ts` is the Detox journey: sign in, receive the challenge push (simulated on iOS with
 `userNotification`; on Android the URL the tap resolves to), open Play, join the room, commit a pick — and
-the database is checked for a 64-hex commit and no reveal. Written and unrun, like every suite here (see
-[Detox](#detox)).
+the database is checked for a 64-hex commit and no reveal. Written, not yet run (see [Detox](#detox)).
 
 ---
 
@@ -246,18 +245,39 @@ Neither proves that Gradle and Xcode link the native side. Recorded under PRD §
 
 ### Detox
 
-**Unrun.** `e2e/journey.test.ts` is the acceptance journey (login → feed → like → collection),
-written against `testID`s only. Two things block executing it:
+**Android runs (P73); iOS does not yet.** `e2e/dating.test.ts` — TASK-073's swipe → match → chat —
+passed **3/3, three consecutive runs (~62 s each)** on an API 36 x86_64 emulator against api-core and
+the local stores. The other suites (`journey`, `invitation`, `meetup-journey`, `play`) are wired to the
+same infrastructure but have **not been run**; P73 fixed three bugs they shared (a `feed-screen`
+testID that exists nowhere — it is `home-screen`; a fixture `apiBase` that dropped `/api/v1`; a
+database client that could not satisfy `sslmode=verify-full`), and they will meet their own.
 
-1. It needs a built binary on a simulator — the same blocker as above.
-2. Detox's Android side needs an instrumentation runner registered in the generated `android/`
-   project, which needs a config plugin to survive `expo prebuild`. `@config-plugins/detox` is
-   published for `expo@^53`, three majors behind SDK 57, and installing it fails this workspace's
-   `strict-peer-dependencies`. `.detoxrc.cjs` carries the detail.
+What it took, and where each piece lives:
 
-`TASK-035` (the Phase-1 quality gate) owns running it. Recorded under PRD §12. The P63 arena journey
-(`e2e/play.test.ts`) is in the same position, with one more unknown a run will settle: whether
-expo-notifications delivers a Detox `userNotification`'s custom keys as `content.data` (PRD §12 q358).
+| Piece                                                                                        | Where                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The instrumentation runner, `com.wix:detox` on the `androidTest` classpath, `DetoxTest.java` | `plugins/with-detox.js` — a local config plugin in place of `@config-plugins/detox` (published for `expo@^53`); idempotent, not applied to `production`; `test/detox-plugin.test.ts` |
+| The AVD a machine has                                                                        | `DETOX_AVD` in `.detoxrc.cjs` (default `Pixel_7_API_35`)                                                                                                                             |
+| LogBox's toast over the tab bar                                                              | `EXPO_PUBLIC_E2E=1` in the Metro that serves the run silences it (`app/_layout.tsx`)                                                                                                 |
+| Fixtures reading the real environment                                                        | `e2e/jest.config.cjs` passes `preserveEnvVars` to `babel-preset-expo`                                                                                                                |
+| Android permission sheets                                                                    | granted with `pm grant` between install and launch (`grantAndroidPermissions`)                                                                                                       |
+
+**Running it on Windows**: `JEIGER_PROFILE=development npx expo prebuild --platform android --no-install --clean`;
+`android/local.properties` needs `cmake.dir` pointing at an SDK CMake **3.31+** (its ninja 1.12 handles
+pnpm's long paths; 3.22's ninja 1.10 fails with "build.ninja still dirty after 100 tries");
+`cd android && ./gradlew assembleDebug assembleAndroidTest -DtestBuildType=debug -PreactNativeArchitectures=x86_64`;
+`CI=1 EXPO_PUBLIC_E2E=1 npx expo start --port 8081`; `adb reverse` for 8081, 3001 and 9000; then
+`DATABASE_URL=… REDIS_URL=… EXPO_PUBLIC_API_URL=http://localhost:3001 DETOX_AVD=<avd> npx detox test -c android.emu.debug e2e/dating.test.ts`.
+An emulator booted from a snapshot came up without networking once; `-no-snapshot` fixed it.
+
+**What the first run found** (PRD §12 q441): the app crashed at startup on Android, twice over —
+`@colyseus/schema` needs `FinalizationRegistry` at module load (Hermes has none; polyfilled in
+`src/lib/game/hermes-polyfills.ts`), and `@react-three/fiber/native` threw on evaluation (now loaded inside
+the 3D arena's error boundary, so it falls back to 2D). Expo Router evaluates every route at startup, so
+either one took down every screen; `expo export` bundles and never executes, which is why neither showed.
+
+**Still open**: iOS (no macOS here), whether a Detox `userNotification`'s custom keys arrive as
+`content.data` (q358), and the root cause of the R3F evaluation failure.
 
 ### Push delivery
 

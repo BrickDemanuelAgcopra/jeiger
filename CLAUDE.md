@@ -722,6 +722,20 @@ NULL`), never an unconditional UPDATE.
   milliseconds (`match.created` 98 ms after the like). Shutdown halts every loop, **disconnects each consumer
   connection**, then awaits the loops. Anything new that blocks on Redis (`BLPOP`, `XREAD … BLOCK`, a BullMQ-style
   worker) gets its own duplicate with the same `error` listener — never a shared role connection.
+- **A phone surface over gated routes, and a native dependency proven on a device (`apps/mobile` dating,
+  TASK-073).** A rule the web and the phone both _say_ about a record moves to contracts first
+  (`dating-presentation.ts`), and the phone's reads mirror the web's `Read<T>`: parsed, `null` for a missing
+  section, `Refused` keeping `can()`'s step. **A gesture decides what a finger meant, never what the act
+  does**: a pure, swept `swipeIntent` plus buttons sending the same action, the card kept until the API takes
+  it. **A push nudges and the API answers**: a foreground push whose `deepLink` is the area's path re-reads the
+  mounted screens (`refresh.ts`); nothing is patched from a push. A capability the phone exercises silently
+  (the GPS fix) **must never raise a system sheet** — check services first and pass the "no dialog" option.
+  **`expo export` proves a bundle, not a runtime**: Expo Router evaluates every route at startup, so one
+  module that throws on import (Hermes has no `FinalizationRegistry`; R3F's native entry) is a crash of every
+  screen — load a heavy native graph inside the error boundary that already falls back, polyfill what Hermes
+  lacks before the importer, and **run it on an emulator** (`plugins/with-detox.js`, the README's recipe)
+  before calling a native dependency done. A Detox run on Android needs its permission sheets answered with
+  `pm grant`, LogBox off (`EXPO_PUBLIC_E2E=1`), and `replaceText` over a fresh keyboard.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
