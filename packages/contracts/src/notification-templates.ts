@@ -474,7 +474,10 @@ const businessTemplates = [
     description: 'A reservation was confirmed.',
     source: 'Feature map §32 (Business: "reservation confirm"); PRD RST-1',
     channels: ['email', 'sms', 'push', 'inbox'],
-    ...pending,
+    // P81: copy ships with the prompt that fires it.
+    variables: ['businessName', 'startsAt', 'partySize', 'code', 'reservationUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'business.reservation_reminder',
@@ -482,7 +485,10 @@ const businessTemplates = [
     description: 'A reservation is coming up.',
     source: 'Feature map §32 (Business: "reservation … reminder"); PRD RST-1',
     channels: ['email', 'sms', 'push'],
-    ...pending,
+    // P81: copy ships with the prompt that fires it.
+    variables: ['businessName', 'startsAt', 'partySize', 'code', 'reservationUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'business.waitlist_ready',
@@ -490,7 +496,10 @@ const businessTemplates = [
     description: 'A remote-waitlist party has reached the front of the queue.',
     source: 'Feature map §32 (Business: "waitlist … ready"); PRD RST-1',
     channels: ['sms', 'push'],
-    ...pending,
+    // P81: copy ships with the prompt that fires it.
+    variables: ['businessName', 'statusUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'business.table_ready',
@@ -498,7 +507,46 @@ const businessTemplates = [
     description: 'A table is ready for a waiting party.',
     source: 'Feature map §32 (Business: "table ready"); PRD RST-1',
     channels: ['sms', 'push'],
-    ...pending,
+    // P81: copy ships with the prompt that fires it.
+    variables: ['businessName', 'claimMinutes', 'statusUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
+   * P81 · `RST-1`. The rest of a guest's reservation and waitlist updates
+   * (feature map §22 "SMS updates", "cancel", "no-show timeout").
+   */
+  define({
+    key: 'business.reservation_update',
+    category: 'business',
+    description:
+      'A reservation was changed, cancelled or marked a no-show, by the guest, the venue or its hold running out.',
+    source: 'Feature map §22 ("confirm/modify/cancel", "no-show tracking"), §32; PRD RST-1',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    variables: ['businessName', 'startsAt', 'update', 'reservationUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.waitlist_joined',
+    category: 'business',
+    description: 'A party joined a venue’s waitlist: its place in line and the quoted wait.',
+    source: 'Feature map §22 ("join remotely", "AI estimated wait", "SMS updates"); PRD RST-1',
+    channels: ['sms', 'push'],
+    variables: ['businessName', 'partySize', 'position', 'waitMinutes', 'statusUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.waitlist_update',
+    category: 'business',
+    description:
+      'A waitlist party left the line without being seated: removed by the venue or timed out.',
+    source: 'Feature map §22 ("no-show timeout", "SMS updates"); PRD RST-1',
+    channels: ['sms', 'push'],
+    variables: ['businessName', 'update', 'statusUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'business.ad_threshold',

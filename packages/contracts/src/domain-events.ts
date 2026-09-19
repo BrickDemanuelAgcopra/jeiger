@@ -49,6 +49,8 @@
  * | `service_project.updated`      | PDD §14; PRD `SVC-1` (feature map §21 "project lifecycle"); P80 |
  * | `service_lead.updated`         | PDD §14; PRD `SVC-1` (feature map §21 "update lead status"); P80 |
  * | `service_appointment.updated`  | PDD §14; PRD `SVC-1` (feature map §21 "appointment scheduling"); P80 |
+ * | `reservation.updated`          | PDD §14; PRD `RST-1` (feature map §22 "confirm/modify/cancel", "no-show tracking"); P81 |
+ * | `waitlist.updated`             | PDD §14; PRD `RST-1` (feature map §22 "live status", "table-ready"); P81 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -376,6 +378,19 @@ export const DOMAIN_EVENT_NAMES = [
    * payload `{ appointmentId, businessId, userId, leadId, status }`.
    */
   'service_appointment.updated',
+  /*
+   * P81. A reservation changed (`change`: `held | confirmed | modified |
+   * arrived | seated | completed | cancelled | no_show | expired`). Subject
+   * `reservation`; payload `{ reservationId, businessId, userId, status,
+   * change, source, partySize }` — never a name, a number or a fee.
+   */
+  'reservation.updated',
+  /*
+   * P81. A waitlist party changed (`change`: `joined | notified | seated |
+   * no_show | cancelled | removed`). Subject `waitlist_party`; payload
+   * `{ partyId, businessId, userId, status, change, source, partySize }`.
+   */
+  'waitlist.updated',
   'subscription.changed',
   'flag.updated',
 ] as const;

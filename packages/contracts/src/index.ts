@@ -80,6 +80,8 @@ export * from './gifts.js';
 export * from './ad-tracking.js';
 export * from './ads.js';
 export * from './services.js';
+export * from './reservations.js';
+export * from './waitlist.js';
 export * from './settlements.js';
 export * from './share-date.js';
 export * from './verification.js';

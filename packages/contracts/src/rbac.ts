@@ -678,6 +678,19 @@ const internalPermissions = [
     source: 'Feature map §21 (Super Admin: "Category eligibility, dynamic form builder"), §40',
   }),
   permission({
+    key: 'permission.restaurant.read',
+    label: 'Read the restaurant suite',
+    description:
+      'Reservations, waitlists and kiosks platform-wide, and the booking, waitlist and estimate ' +
+      'rules as they resolve. Reading only; configuration is `permission.restaurant.manage`.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    // P81: the P55 split — a non-mutating key is what lets the derived
+    // Read-only Auditor see §40's Restaurants section at all.
+    source: 'Feature map §22, §40 (Restaurants); P55 (read/manage split)',
+  }),
+  permission({
     key: 'permission.restaurant.manage',
     label: 'Administer the restaurant suite',
     description: 'Reservation, waitlist, guest-manager and kiosk configuration platform-wide.',
@@ -1394,7 +1407,11 @@ const internalRoles = [
     scope: 'internal',
     label: 'Restaurant',
     description: 'Platform-wide restaurant-suite configuration and support.',
-    permissions: ['permission.admin.access', 'permission.restaurant.manage'],
+    permissions: [
+      'permission.admin.access',
+      'permission.restaurant.read',
+      'permission.restaurant.manage',
+    ],
     source: 'Feature map §38; §22',
   }),
   role({

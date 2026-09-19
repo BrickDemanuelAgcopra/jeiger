@@ -56,6 +56,8 @@ const P71_FLAG_KEYS = [
 const P79_FLAG_KEYS = ['ads'];
 // P80 · `SVC-1`: Request a Quote, off until a rollout turns it on.
 const P80_FLAG_KEYS = ['services'];
+// P81 · `RST-1`: reservations, the remote waitlist and kiosk check-in.
+const P81_FLAG_KEYS = ['restaurant'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -63,7 +65,7 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one and P80’s one, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one and P81’s one, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -76,6 +78,7 @@ describe('FLAG_KEYS', () => {
         ...P71_FLAG_KEYS,
         ...P79_FLAG_KEYS,
         ...P80_FLAG_KEYS,
+        ...P81_FLAG_KEYS,
       ].toSorted(),
     );
   });

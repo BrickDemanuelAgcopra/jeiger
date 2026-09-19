@@ -52,6 +52,11 @@ import { MEDIA_OWNER_TYPES } from './media.js';
 import { MessageReviewRulesSchema } from './chat-safety.js';
 import { GifProviderSchema, GifRatingSchema } from './messaging.js';
 import { CountryCodeSchema, CurrencyCodeSchema } from './primitives.js';
+import {
+  DEFAULT_RESERVATION_BOOKING_RULES,
+  ReservationBookingRulesSchema,
+} from './reservations.js';
+import { DEFAULT_WAIT_ESTIMATE_RULES, WaitEstimateRulesSchema } from './waitlist.js';
 import { RECURRENCE_COUNT_CEILING } from './event-recurrence.js';
 import {
   ONLINE_PROVIDER_DEFAULTS,
@@ -2904,6 +2909,129 @@ const servicesKeys = [
 
 /*
  * ---------------------------------------------------------------------------
+ * Restaurant Suite (`RST-1`) — feature map §22, §38 (P81 · TASK-081)
+ * ---------------------------------------------------------------------------
+ *
+ * Beside the four P07 rows (`reservation.interval_minutes`,
+ * `reservation.max_party_size`, `waitlist.max_parties`,
+ * `waitlist.claim_window_minutes`). No document states any of these numbers;
+ * each is an ADR-089 working default recorded in PRD §12. A business's own
+ * party sizes, durations and cancellation policy are its settings, not rows.
+ */
+const restaurantKeys = [
+  define({
+    key: 'reservation.booking_rules',
+    schema: ReservationBookingRulesSchema,
+    default: DEFAULT_RESERVATION_BOOKING_RULES,
+    scope: 'region',
+    source:
+      'Feature map §22 ("availability", "holds"), §38 — ADR-089 working default (PRD §12 q532)',
+    description:
+      'The soonest and furthest ahead a table may be booked (a business may narrow both), and how many unconfirmed holds and upcoming reservations one account may have.',
+  }),
+  define({
+    key: 'reservation.hold_minutes',
+    schema: z.int().min(1).max(60),
+    default: 5,
+    scope: 'global',
+    source: 'Feature map §22 ("holds"); PRD RST-1 — ADR-089 working default (PRD §12 q532)',
+    description:
+      'How long a table is held for a guest filling in their details before it is released.',
+  }),
+  define({
+    key: 'reservation.reminder_offsets_minutes',
+    schema: z
+      .array(
+        z
+          .int()
+          .min(5)
+          .max(60 * 24 * 7),
+      )
+      .max(4),
+    default: [1440, 120],
+    scope: 'global',
+    source:
+      'Feature map §22 ("reminders"), §32; PRD RST-1 — ADR-089 working default (PRD §12 q533)',
+    description:
+      'Minutes before a reservation its guest is reminded; one reminder per offset. Empty sends none.',
+  }),
+  define({
+    key: 'reservation.no_show_grace_minutes',
+    schema: z.int().min(0).max(240),
+    default: 15,
+    scope: 'global',
+    source:
+      'Feature map §22 ("no-show tracking"); PRD RST-1 — ADR-089 working default (PRD §12 q534)',
+    description:
+      'How long after the start a booking may be marked a no-show. Nothing marks one automatically.',
+  }),
+  define({
+    key: 'reservation.partner_providers',
+    schema: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/u)).max(10),
+    default: [],
+    scope: 'global',
+    source:
+      'Feature map §22 ("partner APIs", "Google/Apple Maps/social booking"), §36 ("reservation & ordering providers") — no partner documented (PRD §12 q538)',
+    description:
+      'Which reservation partner adapters receive booking changes. Empty: none — no partner adapter ships yet.',
+  }),
+  define({
+    key: 'reservation.sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Every ten minutes. A hold past its expiry holds nothing whatever this
+    // says — every count reads `hold_expires_at > now()` — so the sweep only
+    // makes the status column say so.
+    default: '*/10 * * * *',
+    scope: 'global',
+    source: 'ADR-089; mirrors gift.expiry_sweep_cron',
+    description: 'When lapsed reservation holds are marked expired (UTC cron). Bookkeeping only.',
+  }),
+  define({
+    key: 'waitlist.status_link_hours',
+    schema: z.int().min(1).max(72),
+    default: 12,
+    scope: 'global',
+    source:
+      'Feature map §22 ("live status"); ADR-054 token recipe — ADR-089 working default (PRD §12 q540)',
+    description:
+      'How long a waitlist party’s status link works after it joined — for a party with no account.',
+  }),
+  define({
+    key: 'waitlist.estimate_rules',
+    schema: WaitEstimateRulesSchema,
+    default: DEFAULT_WAIT_ESTIMATE_RULES,
+    scope: 'global',
+    source:
+      'Feature map §22 ("AI estimated wait", "AI wait model") — ADR-089 working default (PRD §12 q539)',
+    description:
+      'The fallback wait estimate: the pace assumed with too little history, how far back seatings are measured, how many are needed, and the longest estimate given.',
+  }),
+  define({
+    key: 'waitlist.estimate_prompt_key',
+    schema: z.string().trim().min(1).max(120),
+    default: 'restaurant.wait_estimate',
+    scope: 'global',
+    source: 'Feature map §22 ("AI wait model"); P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key the wait estimate runs; must answer {"minutes": n}. With no such prompt, the estimate is the heuristic.',
+  }),
+  define({
+    key: 'waitlist.estimate_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    default: 1500,
+    scope: 'global',
+    source:
+      'Feature map §22 (AI wait estimate); P71 ("a synchronous caller bounds the wait itself")',
+    description: 'How long joining waits for the model before quoting the heuristic instead.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
  * Trust & Safety (`TS-1`, `TS-2`) — feature map §31, §38 (P25 · TASK-025)
  * ---------------------------------------------------------------------------
  *
@@ -5494,6 +5622,7 @@ export const CONFIG_KEYS = [
   ...feedKeys,
   ...adsKeys,
   ...servicesKeys,
+  ...restaurantKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

@@ -390,6 +390,18 @@ const sectionGatedKeys = [
     // which this flag gates at `can()` step 1.
     gates: ['raq'],
   }),
+  define({
+    key: 'restaurant',
+    description:
+      'The Restaurant Suite (P81): reservations, the remote waitlist and kiosk check-in. Off: no ' +
+      'table can be held or booked, nobody can join a waitlist, and no kiosk answers.',
+    source:
+      'PRD RST-1; feature map §22; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    // The guest's side asks the flag directly (a guest does not *hold*
+    // reservations — every account may book); the business's side is
+    // `reservations` and `kiosk`, which this flag gates at `can()` step 1.
+    gates: ['reservations', 'kiosk'],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */
