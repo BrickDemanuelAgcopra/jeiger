@@ -997,9 +997,9 @@ export class RoomOpponent {
     // Required here, not at the top: only this spec needs the SDK, and a
     // module-level import would make every other suite load it.
     // oxlint-disable-next-line typescript/no-require-imports
-    const { Client } = require('@colyseus/sdk') as typeof import('@colyseus/sdk');
+    const { Client: RoomClient } = require('@colyseus/sdk') as typeof import('@colyseus/sdk');
     const gameId = this.gameId;
-    const client = new Client(minted.url, {
+    const client = new RoomClient(minted.url, {
       urlBuilder: (target: URL) => {
         target.searchParams.set('game', gameId);
         return target.toString();
@@ -1070,4 +1070,13 @@ export async function preferTwoDimensionalArena(): Promise<void> {
 
 export async function restoreRenderMode(): Promise<void> {
   await removeGlobalConfig('rps.render_mode');
+}
+
+/**
+ * The masonry home on, untargeted and cache-dropped (P75), for `journey.test.ts`:
+ * `masonry_home_v2` ships at `rollout 0` (PDD §19 step 1), so a fresh stack
+ * renders the fallback, never the grid the journey likes and saves from.
+ */
+export async function enableMasonryHome(): Promise<void> {
+  await setFlagState('masonry_home_v2', 'enabled');
 }

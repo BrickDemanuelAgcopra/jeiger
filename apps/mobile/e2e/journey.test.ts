@@ -29,6 +29,8 @@
  *
  * ## Status
  *
+ * **Executed:** 4/4 on Android at the Phase 3 gate (P75), with a fresh account and the masonry flag from the fixture; the text below is the record of why it had not run.
+ *
  * This suite has **not been executed**. Detox's Android side needs an
  * instrumentation runner registered in the generated `android/` project, which
  * needs a config plugin to survive `expo prebuild` — and `@config-plugins/detox`
@@ -39,14 +41,16 @@
 
 import { by, device, element, expect as detoxExpect, waitFor } from 'detox';
 
+import { enableMasonryHome, freshOrganizer, stackIsReady } from './support/fixtures';
+
 /**
- * The seeded account.
- *
- * From the environment so a staging run does not need this file edited, with
- * the local seed's values as the default.
+ * Who signs in: `DETOX_EMAIL`/`DETOX_PASSWORD` for a staging run, otherwise a
+ * fresh account made through the API in `beforeAll`. Until P75 the default was
+ * `ada@jeiger.local`, an account no seed has ever created — the first thing
+ * the suite's first run found.
  */
-const EMAIL = process.env['DETOX_EMAIL'] ?? 'ada@jeiger.local';
-const PASSWORD = process.env['DETOX_PASSWORD'] ?? 'Local-Password-1';
+let EMAIL = process.env['DETOX_EMAIL'] ?? '';
+let PASSWORD = process.env['DETOX_PASSWORD'] ?? '';
 
 /** Long enough for a cold start plus a sign-in round trip on a slow emulator. */
 const TIMEOUT = 30_000;
@@ -64,6 +68,12 @@ describe('login → feed → like → collection', () => {
      * see through one, and a permission prompt mid-journey is the classic
      * flaky failure.
      */
+    if (EMAIL === '' && (await stackIsReady())) {
+      const account = await freshOrganizer('detox-journey');
+      EMAIL = account.email;
+      PASSWORD = account.password;
+      await enableMasonryHome();
+    }
     await device.launchApp({
       delete: true,
       newInstance: true,
@@ -106,7 +116,10 @@ describe('login → feed → like → collection', () => {
   it('likes a product from the card menu', async () => {
     // The tile carries Share and Visit Site; everything else is behind the
     // meatball, which opens the sheet. See `CardActionsSheet`.
-    await element(by.id('masonry-feed')).atIndex(0).longPress();
+    // Long-press the first card to reveal its overlay, then its "…" (P75: the
+    // spec long-pressed the list itself, which reveals nothing).
+    await element(by.id('product-card')).atIndex(0).longPress();
+    await element(by.id('card-more')).atIndex(0).tap();
 
     await waitFor(element(by.id('card-actions')))
       .toBeVisible()
@@ -122,7 +135,10 @@ describe('login → feed → like → collection', () => {
   });
 
   it('saves a product to a collection and finds it there', async () => {
-    await element(by.id('masonry-feed')).atIndex(0).longPress();
+    // Long-press the first card to reveal its overlay, then its "…" (P75: the
+    // spec long-pressed the list itself, which reveals nothing).
+    await element(by.id('product-card')).atIndex(0).longPress();
+    await element(by.id('card-more')).atIndex(0).tap();
     await waitFor(element(by.id('card-actions')))
       .toBeVisible()
       .withTimeout(TIMEOUT);

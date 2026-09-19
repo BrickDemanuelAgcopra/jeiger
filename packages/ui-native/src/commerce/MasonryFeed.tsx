@@ -96,6 +96,8 @@ export function MasonryFeed({
           revealed={revealed}
           onAction={onAction}
           onMore={onMore}
+          // P75: a card the Detox journey can long-press (the list's own id is the list).
+          testID="product-card"
           style={{ marginBottom: gutter, marginRight: gutter / 2, marginLeft: gutter / 2 }}
         />
       )}

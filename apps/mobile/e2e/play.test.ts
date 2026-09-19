@@ -33,7 +33,15 @@
  * tap resolves to (`device.openURL`) — the same path the handler routes, one
  * step later. Both land on the same screen and the same assertions.
  *
- * ## Status: written, not executed
+ * ## Status: executed (P75)
+
+Run on the `jeiger_detox` Android emulator at the Phase 3 gate, 4/4. The run
+found two room-server defects (a phone's own `Origin` refused, a refused
+session's drop corrupting the holder's seat) and that the 3D arena cannot load
+on the emulator (PRD §12 q441), so the fixture asks `rps.render_mode = '2d'`.
+iOS still needs macOS.
+
+## (Historical) written, not executed
  *
  * As with every Detox suite here (`.detoxrc.cjs`): the Android instrumentation
  * runner needs a config plugin that is still published for `expo@^53`, and no

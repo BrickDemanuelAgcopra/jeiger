@@ -30,7 +30,12 @@
  * Matching on visible text makes a copy change a failing test, which is how a
  * suite stops being run.
  *
- * ## Status: written, not executed
+ * ## Status: executed (P75)
+
+4/4 on Android at the Phase 3 gate, after the fixture gained Date Mode and the
+match-rule stand-in, and the spec learned Android's two picker dialogs.
+
+## (Historical) written, not executed
  *
  * This suite has **not** been run, for the reason `.detoxrc.cjs` sets out at
  * length: Detox's Android side needs an instrumentation runner registered in
@@ -43,9 +48,12 @@
 import { by, device, element, expect as detoxExpect, waitFor } from 'detox';
 
 import {
+  allowDateEventWithoutMatch,
+  allowEventCreation,
   cleanUpEvent,
   freshOrganizer,
   pendingRoundId,
+  restoreDateEventMatchRule,
   sentDateEvent,
   stackIsReady,
   STACK_REQUIRED,
@@ -67,11 +75,18 @@ describe('invitation link → counter-propose → organizer approves', () => {
     ready = await stackIsReady();
     if (!ready) return;
     organizer = await freshOrganizer('detox-organizer');
+    // P75's first run: a Date Event is a Date Mode capability (PDD §6 step 3)
+    // and its invitee here is an address, which the match rule refuses — the
+    // two stand-ins `play.test.ts` makes, missing here since P56.
+    await allowEventCreation(organizer, { dateMode: true });
+    await allowDateEventWithoutMatch();
     sent = await sentDateEvent(organizer, INVITEE);
   });
 
   afterAll(async () => {
-    if (ready) await cleanUpEvent(sent.eventId);
+    if (!ready) return;
+    await cleanUpEvent(sent.eventId);
+    await restoreDateEventMatchRule();
   });
 
   /*
@@ -130,6 +145,22 @@ describe('invitation link → counter-propose → organizer approves', () => {
      * would never catch failing.
      */
     await element(by.id('counter-when-date')).tap();
+    if (device.getPlatform() === 'android') {
+      // Android's picker is a modal dialog; iOS's is inline. P75's first run
+      // found the send button behind it — and the date dialog is followed by a
+      // time dialog, each answered with OK.
+      await element(by.text('OK')).tap();
+      await waitFor(element(by.text('OK')))
+        .toBeVisible()
+        .withTimeout(TIMEOUT);
+      await element(by.text('OK')).tap();
+    }
+    // The send button sits below the fold once the form opens (P75's first run
+    // found it under 75% visible, which Espresso will not tap).
+    await waitFor(element(by.id('counter-send')))
+      .toBeVisible()
+      .whileElement(by.id('invitation-screen'))
+      .scroll(250, 'down');
     await element(by.id('counter-send')).tap();
 
     await waitFor(element(by.id('invitation-answered')))

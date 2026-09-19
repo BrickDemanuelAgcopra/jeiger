@@ -98,9 +98,12 @@ export function ProductCard({
   const fire = (action: ProductCardAction) => () => onAction?.(action, product);
   const reveal = useCallback(() => setShown(true), []);
 
-  const overlay = (name: IconName, label: string, onPress: () => void) => (
+  // P75: each overlay has a stable id — the Detox journey found no way to reach
+  // the "…" except by a label that carries the product's name.
+  const overlay = (name: IconName, label: string, onPress: () => void, id: string) => (
     <Pressable
       key={label}
+      testID={id}
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={Math.max(0, (theme.control.hitTarget - theme.control.sm - theme.space[1]) / 2)}
@@ -201,10 +204,18 @@ export function ProductCard({
                 gap: theme.space[2] - theme.space[1] / 2,
               }}
             >
-              {overlay('share-2', `Share ${product.name}`, fire('share'))}
-              {overlay('external-link', `Visit ${product.business}'s site`, fire('visit'))}
-              {overlay('more-horizontal', `More actions for ${product.name}`, () =>
-                onMore?.(product),
+              {overlay('share-2', `Share ${product.name}`, fire('share'), 'card-share')}
+              {overlay(
+                'external-link',
+                `Visit ${product.business}'s site`,
+                fire('visit'),
+                'card-visit',
+              )}
+              {overlay(
+                'more-horizontal',
+                `More actions for ${product.name}`,
+                () => onMore?.(product),
+                'card-more',
               )}
             </View>
           ) : null}

@@ -44,6 +44,8 @@
  *
  * ## Status
  *
+ * **Executed:** 1/1 on Android at the Phase 3 gate (P75); the text below is the record of why it had not run.
+ *
  * Runs only where Detox can build and boot the app. See the suite record in
  * `Completed_Tasks.md` and the note in `.detoxrc.cjs` for what that needs.
  */
@@ -106,13 +108,19 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
    * it. The message says exactly what to start.
    */
   const itWhenReady = (name: string, body: () => Promise<void>): void => {
-    it(name, async () => {
-      if (!ready) {
-        console.warn(`Skipped: ${name}\n${STACK_REQUIRED}`);
-        return;
-      }
-      await body();
-    });
+    it(
+      name,
+      async () => {
+        if (!ready) {
+          console.warn(`Skipped: ${name}\n${STACK_REQUIRED}`);
+          return;
+        }
+        await body();
+        // The whole of §7.2 in one test — five cold launches on an emulator. The
+        // suite's 180 s default is one screen's budget, not a journey's (P75).
+      },
+      600_000,
+    );
   };
 
   itWhenReady(
@@ -148,6 +156,11 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
         .withTimeout(TIMEOUT);
       await element(by.id('counter-pct')).tap();
       await element(by.text(`${String(ALEX_PCT)}%`)).tap();
+      // Below the fold once the form opens (P75: under 75% visible, no tap).
+      await waitFor(element(by.id('counter-send')))
+        .toBeVisible()
+        .whileElement(by.id('invitation-screen'))
+        .scroll(250, 'down');
       await element(by.id('counter-send')).tap();
       await waitFor(element(by.id('invitation-answered')))
         .toBeVisible()
@@ -174,9 +187,10 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
         .withTimeout(TIMEOUT);
       // Both guests are on the console, and the event is partly accepted.
       await detoxExpect(element(by.id(`participant-${idOf(SAM)}`))).toBeVisible();
-      await detoxExpect(element(by.id('event-state'))).toHaveText(
-        EVENT_STATE_LABELS.PartiallyAccepted,
-      );
+      // By its words: Android flattens the badge's View (no native children),
+      // and neither `toHaveText` nor an id on the label Text matched on this
+      // Fabric build — `by.text`, which `play.test.ts` relies on, does (P75).
+      await detoxExpect(element(by.text(EVENT_STATE_LABELS.PartiallyAccepted))).toBeVisible();
 
       await element(by.id(`reject-${round1}`)).tap();
       await waitFor(element(by.id(`reject-${round1}`)))
@@ -199,6 +213,11 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
         .withTimeout(TIMEOUT);
       await element(by.id('counter-pct')).tap();
       await element(by.text(`${String(ALEX_PCT)}%`)).tap();
+      // Below the fold once the form opens (P75: under 75% visible, no tap).
+      await waitFor(element(by.id('counter-send')))
+        .toBeVisible()
+        .whileElement(by.id('invitation-screen'))
+        .scroll(250, 'down');
       await element(by.id('counter-send')).tap();
       await waitFor(element(by.id('invitation-answered')))
         .toBeVisible()
@@ -240,15 +259,34 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
           `Approving a share should re-invite whoever it moved; got ${JSON.stringify(afterApproval.statuses)}`,
         );
       }
-      await detoxExpect(element(by.id('event-state'))).toHaveText(
-        EVENT_STATE_LABELS.PartiallyAccepted,
-      );
+      // By its words: Android flattens the badge's View (no native children),
+      // and neither `toHaveText` nor an id on the label Text matched on this
+      // Fabric build — `by.text`, which `play.test.ts` relies on, does (P75).
+      await detoxExpect(element(by.text(EVENT_STATE_LABELS.PartiallyAccepted))).toBeVisible();
 
       /* --- §7.2 step 5: Sam accepts the new terms → Confirmed ---------------- */
       await approveByLink(meetup.eventId, SAM);
-      await device.openURL({ url: `jeiger://events/${meetup.eventId}/responses` });
-      await waitFor(element(by.id('event-state')))
-        .toHaveText(EVENT_STATE_LABELS.Confirmed)
+      // The truth first, then the screen. Opening the URL of the route already
+      // on screen does not re-read it (P75), so the console is cold-started.
+      const deadline = Date.now() + TIMEOUT;
+      let confirmed = await eventProgress(meetup.eventId);
+      while (confirmed.state !== 'Confirmed' && Date.now() < deadline) {
+        // oxlint-disable-next-line no-await-in-loop -- polling is the point
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        // oxlint-disable-next-line no-await-in-loop -- polling is the point
+        confirmed = await eventProgress(meetup.eventId);
+      }
+      if (confirmed.state !== 'Confirmed') {
+        throw new Error(
+          `Sam's acceptance should confirm the event; got ${JSON.stringify(confirmed)}`,
+        );
+      }
+      await device.launchApp({
+        newInstance: true,
+        url: `jeiger://events/${meetup.eventId}/responses`,
+      });
+      await waitFor(element(by.text(EVENT_STATE_LABELS.Confirmed)))
+        .toBeVisible()
         .withTimeout(TIMEOUT);
     },
   );
