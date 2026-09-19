@@ -76,7 +76,8 @@ ledger/          LEDGER — every money movement
 refunds/         a new row, never an edit
 webhooks/        the claim, the dispatcher and five handlers
 invoices/        Stripe's PDF, archived into the private bucket
-finance/         MON-5's read models, /admin/finance
+finance/         MON-5's read models, /admin/finance; P77b's /admin/finance/transactions (?type=refund|payout)
+                 and /admin/finance/disputes (with the charge's type) for Money ▸ Refunds, Payouts, Disputes
 settlements/     P77 · CS-8, PAY-3: open on event.confirmed, charge at event.charge_at (saved card off-session, else a
                  pay link with retries, reminders and a window), venue payout after the event by Connect transfer net
                  of commission, deposits and cancellation refunds, dispute hold → T&S, /me/settlements /pay/:chargeId

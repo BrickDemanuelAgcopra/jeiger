@@ -133,6 +133,8 @@ describe('the admin surface', () => {
         'AdminGiftsController',
         // P77 · `CS-8`, `PAY-3`: Money ▸ Cost-Share Settlements.
         'AdminSettlementsController',
+        // P77 · Money ▸ Refunds, ▸ Payouts, ▸ Disputes read the ledger here.
+        'AdminLedgerController',
         // P27 · §33's AI console: the prompt registry and the usage, cost,
         // error and log views. Both name `permission.ai.manage`, the
         // catalogue's single AI permission — so the Read-only Auditor, derived

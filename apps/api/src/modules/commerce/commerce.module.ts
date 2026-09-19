@@ -88,6 +88,7 @@ import {
 } from './entities/commerce-ops.entity.js';
 import { TransactionRow } from './entities/transaction.entity.js';
 import { AdminFinanceController } from './finance/admin-finance.controller.js';
+import { AdminLedgerController } from './finance/admin-ledger.controller.js';
 import { FinanceReadModelService } from './finance/finance-read-model.service.js';
 import { InvoicePdfProcessor } from './invoices/invoice-pdf.processor.js';
 import { InvoiceStore } from './invoices/invoice.store.js';
@@ -221,6 +222,8 @@ export class CommerceModule {
         BusinessPayoutsController,
         StripeWebhookController,
         AdminFinanceController,
+        // P77 · Money ▸ Refunds, ▸ Payouts, ▸ Disputes: two narrow ledger reads.
+        AdminLedgerController,
         AdminCouponsController,
         MeWalletController,
         AdminConsumablesController,

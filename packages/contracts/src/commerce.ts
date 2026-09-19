@@ -928,6 +928,29 @@ export const DisputeSchema = z
   .strict();
 export type Dispute = z.infer<typeof DisputeSchema>;
 
+/**
+ * P77 · Money ▸ Disputes: a dispute with what it was raised against — the
+ * charge's type, and the event or gift it paid for — so the console can say
+ * "a cost-share share" or "a gift" without a second read per row.
+ */
+export const AdminDisputeSchema = DisputeSchema.extend({
+  transactionType: TransactionTypeSchema.nullable(),
+  eventId: IdSchema.nullable(),
+  giftId: IdSchema.nullable(),
+}).strict();
+export type AdminDispute = z.infer<typeof AdminDisputeSchema>;
+
+export const AdminDisputeListSchema = z
+  .object({ items: z.array(AdminDisputeSchema), total: z.int().nonnegative() })
+  .strict();
+export type AdminDisputeList = z.infer<typeof AdminDisputeListSchema>;
+
+/** P77 · Money ▸ Refunds and ▸ Payouts: a page of ledger rows of one type. */
+export const AdminTransactionListSchema = z
+  .object({ items: z.array(TransactionSchema), total: z.int().nonnegative() })
+  .strict();
+export type AdminTransactionList = z.infer<typeof AdminTransactionListSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * Webhooks

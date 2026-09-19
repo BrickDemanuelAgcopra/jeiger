@@ -1797,6 +1797,25 @@
       }
     }
   },
+  "/api/v1/admin/finance/disputes": {
+    "get": {
+      "operationId": "AdminLedgerController_listDisputes_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminDisputeListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/finance/failures": {
     "get": {
       "operationId": "AdminFinanceController_failures_v1",
@@ -1942,6 +1961,26 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:TaxCreditResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/finance/transactions": {
+    "get": {
+      "operationId": "AdminLedgerController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string",
+        "query:type!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminTransactionListResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
