@@ -269,9 +269,12 @@ describe('AdminNotificationTemplatesController', () => {
   it('marks a template whose copy belongs to a later prompt as a placeholder', async () => {
     const { controller } = adminController([]);
     // `new.event_invitation` was this example until P46 shipped its copy,
-    // `new.rps_challenge` until P60 did, and `new.gift_received` until P76.
-    const lead = (await controller.list()).find((entry) => entry.key === 'business.lead');
-    expect(lead).toMatchObject({ placeholder: true, transactional: false, enabled: false });
+    // `new.rps_challenge` until P60 did, `new.gift_received` until P76, and
+    // `business.lead` until P80.
+    const pending = (await controller.list()).find(
+      (entry) => entry.key === 'business.reservation_confirmed',
+    );
+    expect(pending).toMatchObject({ placeholder: true, transactional: false, enabled: false });
   });
 
   it('lists one entry per stored locale of a translated template', async () => {
