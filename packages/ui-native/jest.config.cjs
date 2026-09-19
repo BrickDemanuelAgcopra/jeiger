@@ -5,6 +5,10 @@
  */
 module.exports = {
   preset: 'jest-expo',
+  // Jest's 5 s default assumes an idle machine; under `pnpm test` Turbo runs
+  // this beside the API's suites and single renders took over 5 s (P73). A
+  // hang still fails, at 20 s. The same bound as `apps/mobile`.
+  testTimeout: 20_000,
   testEnvironment: 'node',
   // RNTL's own auto-cleanup does not await the promise `cleanup()` returns in
   // v14, which leaves an unmount in flight when the next test starts. Turning

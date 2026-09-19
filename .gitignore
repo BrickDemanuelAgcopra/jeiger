@@ -32,6 +32,11 @@ playwright-report/
 # already assumed these were ignored; P56 found they were not.
 apps/mobile/android/
 apps/mobile/ios/
+# What a local Expo/Detox run writes (P73): Metro's type cache, the typed-routes
+# shim `expo start` generates, and Detox's per-run screenshots, videos and logs.
+apps/mobile/.expo/
+apps/mobile/expo-env.d.ts
+apps/mobile/e2e/artifacts/
 
 # Locally generated TLS material for infra/local (minted by `pnpm infra:up`)
 infra/local/certs/

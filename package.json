@@ -32,7 +32,7 @@
   },
   "pnpm": {
     "overrides": {
-      "adm-zip@<0.6.0": ">=0.6.0",
+      "adm-zip@<0.6.1": "0.6.1",
       "multer@<2.3.0": "2.3.0"
     },
     "peerDependencyRules": {

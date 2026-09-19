@@ -59,6 +59,10 @@ const TRANSPILED = [
 
 module.exports = {
   preset: 'jest-expo',
+  // Jest's 5 s default is a promise about an idle machine; under `pnpm test`
+  // Turbo runs this beside the API's suites and a screen test that renders,
+  // reads and re-renders took 6–9 s (P73). A hang still fails, at 20 s.
+  testTimeout: 20_000,
   testEnvironment: 'node',
   // RNTL v14's auto-cleanup does not await the promise `cleanup()` returns,
   // which leaves an unmount in flight when the next test starts. Disabled here

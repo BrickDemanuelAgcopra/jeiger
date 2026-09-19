@@ -150,6 +150,6 @@ describe('FIRST_MOVE_KEYS', () => {
                   chat: { writable: lock === null, lock },
                 }),
               );
-    expect([...seen].sort()).toEqual([...FIRST_MOVE_KEYS].sort());
+    expect([...seen].toSorted()).toEqual([...FIRST_MOVE_KEYS].toSorted());
   });
 });

@@ -131,7 +131,7 @@ beforeEach(() => {
 
 describe('GamesScreen', () => {
   it('draws the record, only the active RPS badges, and the history through the projection', async () => {
-    render(wrap(<GamesScreen />));
+    await render(wrap(<GamesScreen />));
     await waitFor(() => expect(screen.getByTestId('stats-wins')).toBeTruthy());
     expect(screen.getByTestId('stats-wins').props.accessibilityLabel).toBe('Wins, 2');
 
@@ -153,7 +153,7 @@ describe('GamesScreen', () => {
         nextCursor: null,
         hasMore: false,
       });
-    render(wrap(<GamesScreen />));
+    await render(wrap(<GamesScreen />));
     await waitFor(() => expect(screen.getByTestId('history-more')).toBeTruthy());
     await act(async () => {
       fireEvent.press(screen.getByTestId('history-more'));
@@ -168,7 +168,7 @@ describe('GamesScreen', () => {
   it('shows the empty state and no badge for a new player', async () => {
     mockProfile.myProfile.mockResolvedValue({ ...PROFILE, badges: [] });
     mockGames.gameHistory.mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
-    render(wrap(<GamesScreen />));
+    await render(wrap(<GamesScreen />));
     await waitFor(() => expect(screen.getByTestId('no-badges')).toBeTruthy());
     expect(screen.getByText('Nothing here yet')).toBeTruthy();
   });
@@ -176,7 +176,7 @@ describe('GamesScreen', () => {
 
 describe('LeaderboardScreen', () => {
   it('marks the viewer’s row and names their rank', async () => {
-    render(wrap(<LeaderboardScreen />));
+    await render(wrap(<LeaderboardScreen />));
     await waitFor(() => expect(screen.getByTestId('your-rank')).toBeTruthy());
     expect(screen.getByText('Your rank: 2')).toBeTruthy();
     expect(screen.getByTestId('board-row-2').props.accessibilityLabel).toContain('(You)');
@@ -188,7 +188,7 @@ describe('LeaderboardScreen', () => {
     mockGames.leaderboard.mockResolvedValue(
       board({ entries: [board().entries[0]!], viewer: { rank: null, hidden: true, region: null } }),
     );
-    render(wrap(<LeaderboardScreen />));
+    await render(wrap(<LeaderboardScreen />));
     await waitFor(() => expect(screen.getByTestId('leaderboard-hidden')).toBeTruthy());
     expect(screen.queryByTestId('your-rank')).toBeNull();
     expect(screen.getByTestId('board-row-1')).toBeTruthy();
@@ -198,7 +198,7 @@ describe('LeaderboardScreen', () => {
     mockGames.leaderboard.mockResolvedValue(
       board({ computedAt: null, entries: [], viewer: { rank: null, hidden: false, region: null } }),
     );
-    render(wrap(<LeaderboardScreen />));
+    await render(wrap(<LeaderboardScreen />));
     await waitFor(() => expect(screen.getByText('Not built yet')).toBeTruthy());
   });
 });
