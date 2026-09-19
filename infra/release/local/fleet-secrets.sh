@@ -116,6 +116,11 @@ value_for() {
       # invalidate a session or an unsubscribe link somebody is holding.
       printf 'rehearsal-%s-%s' "$key" "$role" | sha256sum | cut -c1-48
       ;;
+    # P75: api-core and colyseus must hold the SAME value (SECRETS.md) — the
+    # room server's calls to /internal/game/* are refused otherwise — so it is
+    # derived from nothing per-deployable. Added when v0.3.0, the first release
+    # with the real game server, failed the gate on a colyseus crash loop.
+    GAME_SERVICE_TOKEN) printf 'rehearsal-GAME_SERVICE_TOKEN' | sha256sum | cut -c1-64 ;;
     STRIPE_SECRET_KEY) printf 'sk_test_rehearsal_not_a_real_key' ;;
     STRIPE_WEBHOOK_SECRET) printf 'whsec_rehearsal_not_a_real_key' ;;
     STRIPE_CONNECT_CLIENT_ID) printf 'ca_rehearsal_not_a_real_id' ;;
@@ -154,6 +159,9 @@ mapfile -t DEPLOYABLES < <(node -e '
     if (s) secretName = s[1];
     if (/^    secretKeys:$/.test(line)) { inKeys = true; continue; }
     if (inKeys) {
+      // A comment inside the list is not its end (P75: P58 put one before
+      // GAME_SERVICE_TOKEN, and every key after it silently fell out).
+      if (/^\s*#/.test(line)) continue;
       const k = /^      - (\S+)$/.exec(line);
       if (k) keys.push(k[1]); else inKeys = false;
     }

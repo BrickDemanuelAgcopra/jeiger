@@ -427,12 +427,23 @@ for name in "${names[@]}"; do
   fi
 done
 
-# `colyseus` is exempt, by name and with the prompt that ends the exemption.
-# Its image is the P06 placeholder that listens on nothing, so its Service has
-# an endpoint that refuses connections; checking it would fail every release
-# until P59 and teach everyone to ignore a red line.
+# `colyseus` was exempt here until P75: its image was P06's placeholder, which
+# listens on nothing. P59 shipped the real room server and nothing ended the
+# exemption, so v0.3.0 — the first release to carry it — found it the hard way
+# (a crash loop on a missing Secret key, caught only by the rollout's readiness).
+# `/health/ready` is 200 only once the matchmaker has reached Redis.
 if has_deployable 'colyseus'; then
-  detail 'colyseus: no HTTP check — placeholder process until P59 · TASK-059'
+  log colyseus
+  if ! service_exists colyseus; then
+    fail 'colyseus has no Service'
+  else
+    port="$(kubectl get svc -n "$NAMESPACE" colyseus -o jsonpath='{.spec.ports[0].port}' | tr -d '')"
+    if forward colyseus "$port"; then
+      expect 'GET colyseus /health/ready' 200 "$(http GET "http://127.0.0.1:${FORWARD_PORT}/health/ready")"
+    else
+      fail 'colyseus: port-forward did not open'
+    fi
+  fi
 fi
 
 # ---------------------------------------------------------------------------
