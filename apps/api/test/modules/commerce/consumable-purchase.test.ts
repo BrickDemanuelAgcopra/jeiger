@@ -152,7 +152,13 @@ beforeEach(() => {
     wallet as never,
     stripe,
   );
-  handler = new PaymentIntentWebhookHandler(ledger as never, service, {} as never, {} as never);
+  handler = new PaymentIntentWebhookHandler(
+    ledger as never,
+    service,
+    {} as never,
+    {} as never,
+    { announce: async () => undefined } as never,
+  );
 });
 
 describe('the purchase', () => {

@@ -15,13 +15,14 @@
  * and seven later prompts move money. A port they can inject without importing
  * this module is the `RESTRICTIONS` argument exactly.
  *
- * ## Three things are exported and no more
+ * ## Four things are exported and no more
  *
  * | Export | Asked by | Answers |
  * | --- | --- | --- |
  * | `LEDGER` | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
  * | `STRIPE_GATEWAY` | mobile billing (P78) for receipt validation, settlements (P77) for transfers | talk to Stripe through a narrow port |
  * | `WALLET` | dating (P68) for SuperSwipes, Spotlights and Notes | spend a consumable credit, or hand one back |
+ * | `AD_BILLING` | ads (P79) | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
  *
  * No store is exported and no service is. A module that wants to charge
  * somebody records a ledger row and calls the gateway; a module that wants to
@@ -62,6 +63,9 @@ import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { AdBillingService } from './ad-billing/ad-billing.service.js';
+import { AD_BILLING } from './ad-billing/ad-billing.port.js';
+import { AdPaymentAnnouncer } from './ad-billing/ad-payment.announcer.js';
 import { BillingService } from './billing/billing.service.js';
 import { BillingStore } from './billing/billing.store.js';
 import { MeBillingController } from './billing/me-billing.controller.js';
@@ -298,6 +302,11 @@ export class CommerceModule {
         // P78 · `PAY-1` mobile: App Store and Google Play purchases.
         ...STORE_PROVIDERS,
 
+        // P79 · `ADS-1`, `ADS-2`: how the ads module takes money, and hears it settled.
+        AdBillingService,
+        { provide: AD_BILLING, useExisting: AdBillingService },
+        AdPaymentAnnouncer,
+
         // The webhook pipeline.
         InvoiceWebhookHandler,
         SubscriptionWebhookHandler,
@@ -320,11 +329,13 @@ export class CommerceModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The three seams, and nothing else.
+        // The four seams, and nothing else.
         LEDGER,
         STRIPE_GATEWAY,
         // P68: what `modules/dating` spends SuperSwipes, Spotlights and Notes through.
         WALLET,
+        // P79: what `modules/ads` bills an advertiser's member and sells a promotion through.
+        AD_BILLING,
       ],
     };
   }

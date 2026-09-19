@@ -457,6 +457,8 @@ beforeEach(async () => {
       { fulfil: async () => false } as never,
       {} as never,
       settlements,
+      // P79: the advertising announcer, never reached by a settlement row.
+      { announce: async () => undefined } as never,
     ),
     new DisputeWebhookHandler(
       dataSource.getRepository(DisputeRow),

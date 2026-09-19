@@ -328,6 +328,8 @@ beforeEach(async () => {
       { fulfil: async () => false } as never,
       gifts,
       {} as never,
+      // P79: the advertising announcer, never reached by a gift row.
+      { announce: async () => undefined } as never,
     ),
     new DisputeWebhookHandler(dataSource.getRepository(DisputeRow), ledger, gifts, {} as never),
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,

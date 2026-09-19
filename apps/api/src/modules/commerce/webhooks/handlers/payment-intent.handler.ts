@@ -5,7 +5,7 @@
  * Subscription money arrives through `invoice.*`, which knows the plan and the
  * period; this handler exists for everything else that will move money through
  * Stripe — gifts (P76), settlements and the RPS-loser charge (P77), tickets
- * (P86), boosts (P87), virtual goods (P102). Each of those records its
+ * (P86), advertising invoices and promotions (P79), boosts (P87), virtual goods (P102). Each of those records its
  * `transactions` row as `pending` when it creates the PaymentIntent, and this
  * is what moves it to `succeeded` or `failed` when Stripe decides.
  *
@@ -27,6 +27,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Transaction } from '@jeiger/contracts';
 
+import { AdPaymentAnnouncer } from '../../ad-billing/ad-payment.announcer.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
@@ -42,6 +43,7 @@ export class PaymentIntentWebhookHandler {
     private readonly purchases: ConsumablePurchaseService,
     private readonly gifts: GiftService,
     private readonly settlements: SettlementService,
+    private readonly adPayments: AdPaymentAnnouncer,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -79,11 +81,15 @@ export class PaymentIntentWebhookHandler {
       // when, and only when, the money has arrived. Idempotent on the gift's
       // status, so a redelivery or a synchronous success activates once.
       if (existing.type === 'gift') await this.gifts.activate(existing.id);
+      // P79: an invoice of auction spend or a promotion is the ads module's to
+      // settle; it hears through `ad.payment.updated` and is idempotent on it.
+      await this.adPayments.announce(existing, 'succeeded', adReferenceOf(intent));
       return;
     }
     if (type === 'payment_intent.payment_failed') {
       await this.ledger.advance(existing.id, 'failed');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
+      await this.adPayments.announce(existing, 'failed', adReferenceOf(intent));
       this.logger.warn(
         `payment ${intentId} failed: ${str(nested(intent, 'last_payment_error'), 'code') ?? 'no code'}`,
       );
@@ -92,6 +98,7 @@ export class PaymentIntentWebhookHandler {
     if (type === 'payment_intent.canceled') {
       await this.ledger.advance(existing.id, 'cancelled');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
+      await this.adPayments.announce(existing, 'cancelled', adReferenceOf(intent));
       return;
     }
     if (type === 'payment_intent.requires_action') {
@@ -134,8 +141,19 @@ export class PaymentIntentWebhookHandler {
     const row = await this.ledger.findById(transactionId).catch(() => null);
     // P76: a gift's charge is raised the same way and races the same way.
     // P77: a settlement share's intent is raised the same way.
-    if (row === null || !['consumable', 'gift', 'settlement'].includes(row.type)) return null;
+    // P79: so are an advertising invoice's and a promotion's.
+    if (
+      row === null ||
+      !['consumable', 'gift', 'settlement', 'ad_spend', 'boost'].includes(row.type)
+    ) {
+      return null;
+    }
     if (row.providerRef !== null) return null;
     return this.ledger.attachProviderRef(row.id, intentId);
   }
+}
+
+/** The invoice or campaign an advertising payment is for, as P79 set it on the intent. */
+function adReferenceOf(intent: Record<string, unknown>): string | null {
+  return str(nested(intent, 'metadata'), 'jeiger_ad_reference');
 }

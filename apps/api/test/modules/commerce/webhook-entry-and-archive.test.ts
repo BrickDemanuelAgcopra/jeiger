@@ -165,6 +165,8 @@ const harness = (
     {} as never,
     // P77: the settlement service, never reached by a non-settlement row.
     {} as never,
+    // P79: the advertising announcer — it ignores every row that is not an ad payment.
+    { announce: async () => undefined } as never,
   );
 
   const logger = (
