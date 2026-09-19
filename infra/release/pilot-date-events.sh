@@ -50,7 +50,7 @@
 #
 # ## What it verifies
 #
-# `GET /me/can?keys=event.create.date,rps.challenge`, which runs the same six
+# `GET /me/can?keys=event.create.date&keys=rps.challenge`, which runs the same six
 # steps the guard runs, as two seeded daters (`STAGING_DATER_KEYS`, both in
 # Date Mode):
 #
@@ -88,6 +88,9 @@ readonly OUTSIDE_CITY='Montreal'
 readonly OUTSIDE_COUNTRY='US'
 readonly OUTSIDE_COUNTRY_CITY='New York'
 readonly KEYS='event.create.date,rps.challenge'
+# `/me/can` takes the key list as repeated `keys=` parameters, as the web's
+# client sends it; `keys=a,b` is one unknown key and every decision reads absent.
+readonly KEYS_QUERY='keys=event.create.date&keys=rps.challenge'
 readonly PILOT_FLAGS=(date_events rps_challenge)
 readonly VERIFICATION_FLAGS=(photo_verification photo_verification_required)
 readonly PILOT_EVENT_TYPE='date'
@@ -315,7 +318,7 @@ if [[ -n ${PILOT_DATER_EMAIL-} && -n ${PILOT_DATER_PASSWORD-} ]]; then
     [[ $country != '-' ]] && header+=(-H "${COUNTRY_HEADER}: ${country}")
     [[ $city != '-' ]] && header+=(-H "${CITY_HEADER}: ${city}")
     curl -sS --max-time 25 -o "${TMP}/can" -H "Authorization: Bearer ${token}" \
-      "${header[@]}" "${API}/me/can?keys=${KEYS}" ||
+      "${header[@]}" "${API}/me/can?${KEYS_QUERY}" ||
       {
         fail "GET /me/can (${label}) did not complete"
         return
