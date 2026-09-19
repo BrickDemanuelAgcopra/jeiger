@@ -71,6 +71,7 @@ import { GroupModule } from './modules/group/group.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { SocialModule } from './modules/social/social.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
+import { AdsModule } from './modules/ads/ads.module.js';
 import { CommerceModule } from './modules/commerce/commerce.module.js';
 import { MonetizationModule } from './modules/monetization/monetization.module.js';
 import { TrustModule } from './modules/trust/trust.module.js';
@@ -309,6 +310,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      */
     MonetizationModule,
     CommerceModule.forRoot({ processors: true }),
+    /*
+     * P79 · `ADS-1`, `ADS-2`. Here for both reasons: it drains the `ads` queue
+     * (the minutely counter flush and the daily billing run) and it holds
+     * personal data — who pays for a business's ads — so its data-rights
+     * contributor must be in this process.
+     */
+    AdsModule.forRoot({ processors: true }),
     /*
      * P27 · `AI-1`. Here for the erasure reason and only that one: it drains no
      * queue, but `ai_usage_daily` carries an account id, and a module absent

@@ -1,0 +1,601 @@
+/**
+ * Every read and write of the ads tables (P79). Nothing outside this module
+ * touches them; every other module's facts arrive through a port.
+ */
+
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
+import type {
+  AdActor,
+  AdAdvertiserStatus,
+  AdCampaignKind,
+  AdCampaignStatus,
+  AdInvoiceStatus,
+  AdPackageWrite,
+  AdPlacement,
+} from '@jeiger/contracts';
+
+import {
+  AdCampaignRow,
+  AdCampaignTransitionRow,
+  AdDailyStatRow,
+  AdInvoiceRow,
+  AdPackagePriceRow,
+  AdPackageRow,
+  AdvertiserRow,
+} from './entities/ads.entities.js';
+
+export type NewCampaign = Omit<
+  AdCampaignRow,
+  | 'id'
+  | 'status'
+  | 'reviewStatus'
+  | 'reviewNote'
+  | 'quality'
+  | 'statusNote'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'paymentTransactionId'
+> & { readonly status: AdCampaignStatus };
+
+export type CampaignPatch = Partial<
+  Pick<
+    AdCampaignRow,
+    | 'name'
+    | 'objective'
+    | 'subjectType'
+    | 'subjectId'
+    | 'placements'
+    | 'targeting'
+    | 'bidModel'
+    | 'bidMinor'
+    | 'dailyBudgetMinor'
+    | 'monthlyBudgetMinor'
+    | 'pacing'
+    | 'impressionsPerDay'
+    | 'clicksPerDay'
+    | 'startsAt'
+    | 'endsAt'
+    | 'headline'
+    | 'body'
+    | 'imageMediaId'
+    | 'cta'
+    | 'reviewStatus'
+    | 'reviewNote'
+    | 'quality'
+    | 'statusNote'
+    | 'paymentTransactionId'
+  >
+>;
+
+export interface CampaignActor {
+  readonly type: AdActor;
+  readonly id: string | null;
+}
+
+export interface CampaignFilter {
+  readonly status?: AdCampaignStatus | undefined;
+  readonly kind?: AdCampaignKind | undefined;
+  readonly businessId?: string | undefined;
+  readonly limit: number;
+  readonly offset: number;
+}
+
+/** One statistics row as the flush computes it. */
+export interface StatCounters {
+  readonly campaignId: string;
+  readonly day: string;
+  readonly placement: AdPlacement;
+  readonly impressions: number;
+  readonly clicks: number;
+  readonly invalidClicks: number;
+  readonly spendMillis: number;
+  readonly leads: number;
+  readonly conversions: number;
+}
+
+/** An advertiser's unbilled completed days in one currency. */
+export interface UnbilledSpend {
+  readonly businessId: string;
+  readonly currency: string;
+  readonly periodStart: string;
+  readonly periodEnd: string;
+  readonly spendMillis: number;
+}
+
+@Injectable()
+export class AdsStore {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  transaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return this.dataSource.transaction(work);
+  }
+
+  /* ------------------------------------------------------------ advertisers */
+
+  async findAdvertiser(businessId: string, manager?: EntityManager): Promise<AdvertiserRow | null> {
+    return (manager ?? this.dataSource.manager)
+      .getRepository(AdvertiserRow)
+      .findOneBy({ businessId });
+  }
+
+  async lockAdvertiser(manager: EntityManager, businessId: string): Promise<AdvertiserRow | null> {
+    return manager
+      .getRepository(AdvertiserRow)
+      .createQueryBuilder('advertiser')
+      .setLock('pessimistic_write')
+      .where('advertiser.business_id = :businessId', { businessId })
+      .getOne();
+  }
+
+  async upsertAdvertiser(
+    manager: EntityManager,
+    businessId: string,
+    billingUserId: string | null,
+  ): Promise<AdvertiserRow> {
+    await manager.query(
+      `INSERT INTO advertisers (business_id, billing_user_id) VALUES ($1, $2)
+       ON CONFLICT (business_id) DO UPDATE SET billing_user_id = EXCLUDED.billing_user_id, updated_at = now()`,
+      [businessId, billingUserId],
+    );
+    return manager.getRepository(AdvertiserRow).findOneByOrFail({ businessId });
+  }
+
+  async ensureAdvertiser(manager: EntityManager, businessId: string): Promise<void> {
+    await manager.query(
+      `INSERT INTO advertisers (business_id) VALUES ($1) ON CONFLICT (business_id) DO NOTHING`,
+      [businessId],
+    );
+  }
+
+  async setAdvertiserStatus(
+    manager: EntityManager,
+    businessId: string,
+    status: AdAdvertiserStatus,
+  ): Promise<void> {
+    await manager
+      .getRepository(AdvertiserRow)
+      .update({ businessId }, { status, updatedAt: new Date() });
+  }
+
+  async listAdvertisers(filter: {
+    readonly status?: AdAdvertiserStatus | undefined;
+    readonly limit: number;
+    readonly offset: number;
+  }): Promise<{ readonly rows: AdvertiserRow[]; readonly total: number }> {
+    const [rows, total] = await this.dataSource.getRepository(AdvertiserRow).findAndCount({
+      ...(filter.status === undefined ? {} : { where: { status: filter.status } }),
+      order: { createdAt: 'DESC' },
+      take: filter.limit,
+      skip: filter.offset,
+    });
+    return { rows, total };
+  }
+
+  /** Businesses whose ads this person pays for — for erasure and export. */
+  async advertisersBilledBy(userId: string): Promise<AdvertiserRow[]> {
+    return this.dataSource.getRepository(AdvertiserRow).findBy({ billingUserId: userId });
+  }
+
+  async detachBillingUser(userId: string): Promise<number> {
+    return this.dataSource.transaction(async (manager) => {
+      const detached = await manager
+        .getRepository(AdvertiserRow)
+        .update({ billingUserId: userId }, { billingUserId: null, updatedAt: new Date() });
+      await manager
+        .getRepository(AdInvoiceRow)
+        .update({ billingUserId: userId }, { billingUserId: null });
+      await manager.query(`UPDATE ad_campaigns SET created_by = NULL WHERE created_by = $1`, [
+        userId,
+      ]);
+      await manager
+        .getRepository(AdCampaignTransitionRow)
+        .update({ actorId: userId }, { actorId: null });
+      return detached.affected ?? 0;
+    });
+  }
+
+  /* -------------------------------------------------------------- campaigns */
+
+  async insertCampaign(
+    manager: EntityManager,
+    campaign: NewCampaign,
+    actor: CampaignActor,
+  ): Promise<AdCampaignRow> {
+    const repository = manager.getRepository(AdCampaignRow);
+    const inserted = await repository.insert(campaign);
+    const id = (inserted.identifiers[0] as { id: string }).id;
+    await this.appendTransition(manager, id, null, campaign.status, actor, null);
+    return repository.findOneByOrFail({ id });
+  }
+
+  async findCampaign(id: string, manager?: EntityManager): Promise<AdCampaignRow | null> {
+    return (manager ?? this.dataSource.manager).getRepository(AdCampaignRow).findOneBy({ id });
+  }
+
+  async lockCampaign(manager: EntityManager, id: string): Promise<AdCampaignRow | null> {
+    return manager
+      .getRepository(AdCampaignRow)
+      .createQueryBuilder('campaign')
+      .setLock('pessimistic_write')
+      .where('campaign.id = :id', { id })
+      .getOne();
+  }
+
+  async lockCampaignByPayment(
+    manager: EntityManager,
+    transactionId: string,
+  ): Promise<AdCampaignRow | null> {
+    return manager
+      .getRepository(AdCampaignRow)
+      .createQueryBuilder('campaign')
+      .setLock('pessimistic_write')
+      .where('campaign.payment_transaction_id = :transactionId', { transactionId })
+      .getOne();
+  }
+
+  async campaignsOf(businessId: string): Promise<AdCampaignRow[]> {
+    return this.dataSource.getRepository(AdCampaignRow).find({
+      where: { businessId },
+      order: { createdAt: 'DESC' },
+      take: 200,
+    });
+  }
+
+  async listCampaigns(
+    filter: CampaignFilter,
+  ): Promise<{ readonly rows: AdCampaignRow[]; readonly total: number }> {
+    const where: Record<string, unknown> = {};
+    if (filter.status !== undefined) where['status'] = filter.status;
+    if (filter.kind !== undefined) where['kind'] = filter.kind;
+    if (filter.businessId !== undefined) where['businessId'] = filter.businessId;
+    const [rows, total] = await this.dataSource.getRepository(AdCampaignRow).findAndCount({
+      where,
+      // The review queue reads oldest first; everything else newest first.
+      order: { createdAt: filter.status === 'in_review' ? 'ASC' : 'DESC' },
+      take: filter.limit,
+      skip: filter.offset,
+    });
+    return { rows, total };
+  }
+
+  async patchCampaign(manager: EntityManager, id: string, patch: CampaignPatch): Promise<void> {
+    const set = Object.fromEntries(
+      Object.entries(patch).filter(([, value]) => value !== undefined),
+    );
+    if (Object.keys(set).length === 0) return;
+    await manager.getRepository(AdCampaignRow).update({ id }, { ...set, updatedAt: new Date() });
+  }
+
+  /** Write a status (and its columns) and append the log row, in the caller's transaction. */
+  async transition(
+    manager: EntityManager,
+    campaign: AdCampaignRow,
+    to: AdCampaignStatus,
+    actor: CampaignActor,
+    note: string | null,
+    patch: CampaignPatch = {},
+  ): Promise<void> {
+    await manager.getRepository(AdCampaignRow).update(
+      { id: campaign.id },
+      {
+        ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
+        status: to,
+        updatedAt: new Date(),
+      },
+    );
+    await this.appendTransition(manager, campaign.id, campaign.status, to, actor, note);
+  }
+
+  private async appendTransition(
+    manager: EntityManager,
+    campaignId: string,
+    from: AdCampaignStatus | null,
+    to: AdCampaignStatus,
+    actor: CampaignActor,
+    note: string | null,
+  ): Promise<void> {
+    await manager.getRepository(AdCampaignTransitionRow).insert({
+      campaignId,
+      fromStatus: from,
+      toStatus: to,
+      actorType: actor.type,
+      actorId: actor.id,
+      note: note === null ? null : note.slice(0, 500),
+    });
+  }
+
+  async transitionsOf(campaignId: string): Promise<AdCampaignTransitionRow[]> {
+    return this.dataSource
+      .getRepository(AdCampaignTransitionRow)
+      .find({ where: { campaignId }, order: { at: 'ASC' } });
+  }
+
+  /**
+   * What the auction may serve now: live, approved, inside its window. The
+   * advertiser's billing standing and the subject's liveness are checked by
+   * the candidate cache, which asks their owners.
+   */
+  async servingCampaigns(now: Date): Promise<AdCampaignRow[]> {
+    return this.dataSource
+      .getRepository(AdCampaignRow)
+      .createQueryBuilder('campaign')
+      .where(`campaign.status = 'active'`)
+      .andWhere(`campaign.review_status = 'approved'`)
+      .andWhere('(campaign.starts_at IS NULL OR campaign.starts_at <= :now)', { now })
+      .andWhere('(campaign.ends_at IS NULL OR campaign.ends_at > :now)', { now })
+      .getMany();
+  }
+
+  /** Campaigns whose window has ended but which still say they run. */
+  async dueToComplete(now: Date, limit: number): Promise<string[]> {
+    const rows = await this.dataSource
+      .getRepository(AdCampaignRow)
+      .createQueryBuilder('campaign')
+      .select('campaign.id', 'id')
+      .where(`campaign.status IN ('active', 'paused', 'suspended')`)
+      .andWhere('campaign.ends_at IS NOT NULL AND campaign.ends_at <= :now', { now })
+      .limit(limit)
+      .getRawMany<{ id: string }>();
+    return rows.map((row) => row.id);
+  }
+
+  async advertisersOfStatus(businessIds: readonly string[]): Promise<Map<string, AdvertiserRow>> {
+    if (businessIds.length === 0) return new Map();
+    const rows = await this.dataSource
+      .getRepository(AdvertiserRow)
+      .findBy({ businessId: In([...businessIds]) });
+    return new Map(rows.map((row) => [row.businessId, row]));
+  }
+
+  /* --------------------------------------------------------------- packages */
+
+  async listPackages(
+    activeOnly: boolean,
+  ): Promise<{ readonly row: AdPackageRow; readonly prices: AdPackagePriceRow[] }[]> {
+    const rows = await this.dataSource.getRepository(AdPackageRow).find({
+      ...(activeOnly ? { where: { active: true } } : {}),
+      order: { createdAt: 'ASC' },
+    });
+    return this.withPrices(rows);
+  }
+
+  async findPackage(
+    id: string,
+    manager?: EntityManager,
+  ): Promise<{ readonly row: AdPackageRow; readonly prices: AdPackagePriceRow[] } | null> {
+    const row = await (manager ?? this.dataSource.manager)
+      .getRepository(AdPackageRow)
+      .findOneBy({ id });
+    if (row === null) return null;
+    return (await this.withPrices([row], manager))[0] ?? null;
+  }
+
+  async savePackage(
+    manager: EntityManager,
+    id: string | null,
+    write: AdPackageWrite,
+    actorId: string,
+  ): Promise<string> {
+    const repository = manager.getRepository(AdPackageRow);
+    const fields = {
+      code: write.code,
+      kind: write.kind,
+      name: write.name,
+      description: write.description ?? null,
+      durationDays: write.durationDays,
+      active: write.active,
+      updatedBy: actorId,
+    };
+    let packageId = id;
+    if (packageId === null) {
+      const inserted = await repository.insert(fields);
+      packageId = (inserted.identifiers[0] as { id: string }).id;
+    } else {
+      await repository.update({ id: packageId }, { ...fields, updatedAt: new Date() });
+      await manager.query(`DELETE FROM ad_package_prices WHERE package_id = $1`, [packageId]);
+    }
+    for (const price of write.prices) {
+      // oxlint-disable-next-line no-await-in-loop -- one transaction, a handful of rows.
+      await manager.query(
+        `INSERT INTO ad_package_prices (package_id, country, currency, amount_minor) VALUES ($1, $2, $3, $4)`,
+        [packageId, price.country, price.currency, price.amountMinor],
+      );
+    }
+    return packageId;
+  }
+
+  private async withPrices(
+    rows: AdPackageRow[],
+    manager?: EntityManager,
+  ): Promise<{ readonly row: AdPackageRow; readonly prices: AdPackagePriceRow[] }[]> {
+    if (rows.length === 0) return [];
+    const prices = await (manager ?? this.dataSource.manager)
+      .getRepository(AdPackagePriceRow)
+      .findBy({ packageId: In(rows.map((row) => row.id)) });
+    return rows.map((row) => ({
+      row,
+      prices: prices.filter((price) => price.packageId === row.id),
+    }));
+  }
+
+  /* ------------------------------------------------------------- statistics */
+
+  /**
+   * Copy counters into their rows. `GREATEST`, because the counters are
+   * absolute and a flush racing another must never move a figure backwards;
+   * and spend is frozen once an invoice has billed the row — a click counted
+   * after the invoice is the advertiser's (it under-bills, never over-bills).
+   */
+  async upsertStats(rows: readonly StatCounters[]): Promise<void> {
+    for (const row of rows) {
+      // oxlint-disable-next-line no-await-in-loop -- a batch of ≤ FLUSH_BATCH small upserts.
+      await this.dataSource.query(
+        `INSERT INTO ad_daily_stats
+           (campaign_id, day, placement, impressions, clicks, invalid_clicks, spend_millis, leads, conversions)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (campaign_id, day, placement) DO UPDATE SET
+           impressions    = GREATEST(ad_daily_stats.impressions, EXCLUDED.impressions),
+           clicks         = GREATEST(ad_daily_stats.clicks, EXCLUDED.clicks),
+           invalid_clicks = GREATEST(ad_daily_stats.invalid_clicks, EXCLUDED.invalid_clicks),
+           spend_millis   = CASE WHEN ad_daily_stats.invoice_id IS NULL
+                                 THEN GREATEST(ad_daily_stats.spend_millis, EXCLUDED.spend_millis)
+                                 ELSE ad_daily_stats.spend_millis END,
+           leads          = GREATEST(ad_daily_stats.leads, EXCLUDED.leads),
+           conversions    = GREATEST(ad_daily_stats.conversions, EXCLUDED.conversions),
+           updated_at     = now()`,
+        [
+          row.campaignId,
+          row.day,
+          row.placement,
+          row.impressions,
+          row.clicks,
+          row.invalidClicks,
+          row.spendMillis,
+          row.leads,
+          row.conversions,
+        ],
+      );
+    }
+  }
+
+  /** Impressions and clicks since a day, per campaign — the auction's CTR input. */
+  async performanceSince(
+    campaignIds: readonly string[],
+    sinceDay: string,
+  ): Promise<Map<string, { impressions: number; clicks: number }>> {
+    if (campaignIds.length === 0) return new Map();
+    const rows = (await this.dataSource.query(
+      `SELECT campaign_id, sum(impressions)::text AS impressions, sum(clicks)::text AS clicks
+         FROM ad_daily_stats WHERE campaign_id = ANY($1::uuid[]) AND day >= $2
+        GROUP BY campaign_id`,
+      [campaignIds, sinceDay],
+    )) as { campaign_id: string; impressions: string; clicks: string }[];
+    return new Map(
+      rows.map((row) => [
+        row.campaign_id,
+        { impressions: Number(row.impressions), clicks: Number(row.clicks) },
+      ]),
+    );
+  }
+
+  async statsBetween(campaignId: string, from: string, to: string): Promise<AdDailyStatRow[]> {
+    return this.dataSource
+      .getRepository(AdDailyStatRow)
+      .createQueryBuilder('stat')
+      .where('stat.campaign_id = :campaignId', { campaignId })
+      .andWhere('stat.day BETWEEN :from AND :to', { from, to })
+      .orderBy('stat.day', 'ASC')
+      .addOrderBy('stat.placement', 'ASC')
+      .getMany();
+  }
+
+  /* --------------------------------------------------------------- invoices */
+
+  /** Advertisers with unbilled auction spend on a day that has ended in its campaign's zone. */
+  async advertisersWithUnbilled(now: Date, limit: number): Promise<string[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT DISTINCT c.business_id
+         FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
+        WHERE s.invoice_id IS NULL AND c.kind = 'auction'
+          AND s.day < ($1::timestamptz AT TIME ZONE c.timezone)::date
+        LIMIT $2`,
+      [now, limit],
+    )) as { business_id: string }[];
+    return rows.map((row) => row.business_id);
+  }
+
+  /**
+   * Bill one advertiser's completed days: one invoice per currency, and every
+   * row it covers marked with it — in the caller's transaction, under the
+   * advertiser's lock, so two runs cannot bill a day twice.
+   */
+  async invoiceUnbilled(
+    manager: EntityManager,
+    businessId: string,
+    billingUserId: string | null,
+    now: Date,
+    toMinor: (millis: number) => number,
+  ): Promise<AdInvoiceRow[]> {
+    const groups = (await manager.query(
+      `SELECT c.currency, min(s.day)::text AS period_start, max(s.day)::text AS period_end,
+              sum(s.spend_millis)::text AS spend_millis
+         FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
+        WHERE c.business_id = $1 AND c.kind = 'auction' AND s.invoice_id IS NULL
+          AND s.day < ($2::timestamptz AT TIME ZONE c.timezone)::date
+        GROUP BY c.currency`,
+      [businessId, now],
+    )) as { currency: string; period_start: string; period_end: string; spend_millis: string }[];
+
+    const invoices: AdInvoiceRow[] = [];
+    for (const group of groups) {
+      const spendMillis = Number(group.spend_millis);
+      const amount = toMinor(spendMillis);
+      const repository = manager.getRepository(AdInvoiceRow);
+      // oxlint-disable-next-line no-await-in-loop -- one per currency.
+      const inserted = await repository.insert({
+        businessId,
+        billingUserId,
+        currency: group.currency,
+        periodStart: group.period_start,
+        periodEnd: group.period_end,
+        amountMinor: String(amount),
+        spendMillis: String(spendMillis),
+        // Nothing to charge (a day of impressions worth less than a cent) is
+        // closed at once, so the rows it covers are not rescanned forever.
+        status: amount === 0 ? 'void' : 'pending',
+      });
+      const id = (inserted.identifiers[0] as { id: string }).id;
+      // oxlint-disable-next-line no-await-in-loop
+      await manager.query(
+        `UPDATE ad_daily_stats s SET invoice_id = $1
+           FROM ad_campaigns c
+          WHERE c.id = s.campaign_id AND c.business_id = $2 AND c.kind = 'auction'
+            AND c.currency = $3 AND s.invoice_id IS NULL
+            AND s.day < ($4::timestamptz AT TIME ZONE c.timezone)::date`,
+        [id, businessId, group.currency, now],
+      );
+      // oxlint-disable-next-line no-await-in-loop
+      invoices.push(await repository.findOneByOrFail({ id }));
+    }
+    return invoices;
+  }
+
+  async findInvoice(id: string, manager?: EntityManager): Promise<AdInvoiceRow | null> {
+    return (manager ?? this.dataSource.manager).getRepository(AdInvoiceRow).findOneBy({ id });
+  }
+
+  async lockInvoice(manager: EntityManager, id: string): Promise<AdInvoiceRow | null> {
+    return manager
+      .getRepository(AdInvoiceRow)
+      .createQueryBuilder('invoice')
+      .setLock('pessimistic_write')
+      .where('invoice.id = :id', { id })
+      .getOne();
+  }
+
+  async patchInvoice(
+    manager: EntityManager,
+    id: string,
+    patch: Partial<
+      Pick<AdInvoiceRow, 'status' | 'transactionId' | 'attempts' | 'lastError' | 'paidAt'>
+    >,
+  ): Promise<void> {
+    await manager.getRepository(AdInvoiceRow).update({ id }, { ...patch, updatedAt: new Date() });
+  }
+
+  async invoicesOf(businessId: string, limit = 100): Promise<AdInvoiceRow[]> {
+    return this.dataSource
+      .getRepository(AdInvoiceRow)
+      .find({ where: { businessId }, order: { createdAt: 'DESC' }, take: limit });
+  }
+
+  async countInvoices(
+    manager: EntityManager,
+    businessId: string,
+    statuses: readonly AdInvoiceStatus[],
+  ): Promise<number> {
+    return manager.getRepository(AdInvoiceRow).countBy({ businessId, status: In([...statuses]) });
+  }
+}

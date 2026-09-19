@@ -1,0 +1,194 @@
+/**
+ * A click on a sponsored unit (P79; PDD §13 "invalid-click filtering by
+ * device/IP heuristics"; feature map §39; PRD §12 q509).
+ *
+ * The impression id is the unit's only bearer token: 128 random bits, alive in
+ * Redis for the click window with everything a click must be judged and priced
+ * by. So the route needs no session and trusts nothing the client says but the
+ * id.
+ *
+ * `classifyClick` decides; this reads its inputs:
+ *
+ * - **duplicate** — `SET NX` on the impression's clicked marker, so a second
+ *   click on one impression is caught atomically, whoever sends it;
+ * - **viewer mismatch** — a click from a different viewer than the one served
+ *   is a token that travelled;
+ * - **self click** — a member of the advertising business (any role there);
+ * - **too fast**, **viewer velocity**, **network velocity** — the rules in
+ *   `ads.invalid_click_rules`.
+ *
+ * An invalid click is **counted and never charged**. A valid CPC click is
+ * charged at the price fixed when it was served, clipped to what is left of
+ * the day's and month's budget (`AdCountersService.takeUpTo`). The answer is the same
+ * either way — the destination — so a fraudster learns nothing.
+ *
+ * A signed-in viewer's valid click is remembered for attribution: a lead or a
+ * conversion within `ads.attribution_window_hours` is credited to it.
+ */
+
+import { Injectable, Logger } from '@nestjs/common';
+import { MILLIS_PER_MINOR, chargeMillis, classifyClick } from '@jeiger/contracts';
+
+import { RbacService } from '../../config/rbac/rbac.service.js';
+import { ConfigStore } from '../../config/config-store.service.js';
+import { adKeys } from '../ads.constants.js';
+import { AdCountersService, type CampaignClock } from './ad-counters.service.js';
+import type { ImpressionRecord } from './ad-server.service.js';
+import { ViewerKeysService } from './viewer-keys.service.js';
+
+export interface ClickRequest {
+  readonly impressionId: string;
+  readonly userId?: string | undefined;
+  readonly ip?: string | undefined;
+  readonly userAgent?: string | undefined;
+  readonly now?: Date | undefined;
+}
+
+/** What the attribution memo holds. */
+export interface AttributionMemo {
+  readonly campaignId: string;
+  readonly placement: ImpressionRecord['placement'];
+  readonly day: string;
+  readonly month: string;
+}
+
+@Injectable()
+export class ClickService {
+  private readonly logger = new Logger(ClickService.name);
+
+  constructor(
+    private readonly counters: AdCountersService,
+    private readonly viewers: ViewerKeysService,
+    private readonly rbac: RbacService,
+    private readonly config: ConfigStore,
+  ) {}
+
+  /** The destination to open, or `null` for an impression that has expired. */
+  async click(request: ClickRequest): Promise<string | null> {
+    const now = request.now ?? new Date();
+    const redis = this.counters.client;
+    const raw = await redis.get(adKeys.impression(request.impressionId));
+    const record = raw === null ? null : parseRecord(raw);
+    // Past the click window the record is gone: nothing to judge, nothing to bill.
+    if (record === null) return null;
+    const rules = await this.config.get('ads.invalid_click_rules');
+
+    const clock: CampaignClock = { id: record.campaignId, day: record.day, month: record.month };
+    const viewerKey = await this.viewers.viewerKey(
+      request.userId,
+      request.ip,
+      request.userAgent,
+      now,
+    );
+    const firstClick =
+      (await redis.set(
+        adKeys.clicked(request.impressionId),
+        '1',
+        'EX',
+        rules.clickWindowMinutes * 60,
+        'NX',
+      )) === 'OK';
+    const [viewerClicks, networkClicks, member] = await Promise.all([
+      redis.get(adKeys.viewerClicks(viewerKey, record.campaignId, record.day)),
+      this.countNetworkClick(request.ip, now),
+      this.isMember(request.userId, record.businessId),
+    ]);
+
+    const invalid = classifyClick(
+      {
+        servedAt: new Date(record.servedAt),
+        servedViewerKey: record.viewerKey,
+        clickedAt: now,
+        viewerKey,
+        alreadyClicked: !firstClick,
+        advertiserMember: member,
+        viewerClicksToday: Number(viewerClicks ?? 0) || 0,
+        ipClicksLastHour: networkClicks,
+      },
+      rules,
+    );
+    if (invalid !== null) {
+      await this.counters.invalidClick(clock, record.placement);
+      this.logger.debug(`invalid click on ${record.campaignId}: ${invalid}`);
+      return record.destination;
+    }
+
+    const cost = await this.clickCost(record, clock);
+    await this.counters.click(clock, record.placement, viewerKey, cost);
+
+    if (request.userId !== undefined) await this.remember(request.userId, record);
+    return record.destination;
+  }
+
+  /** A CPC click's charge, taken from the budget and clipped to what was left. CPM and promotions cost nothing here. */
+  private async clickCost(record: ImpressionRecord, clock: CampaignClock): Promise<number> {
+    if (
+      record.bidModel !== 'cpc' ||
+      record.priceMinor === null ||
+      record.dailyBudgetMinor === null
+    ) {
+      return 0;
+    }
+    return this.counters.takeUpTo(
+      clock,
+      chargeMillis('cpc', 'click', record.priceMinor),
+      record.dailyBudgetMinor * MILLIS_PER_MINOR,
+      record.monthlyBudgetMinor === null ? null : record.monthlyBudgetMinor * MILLIS_PER_MINOR,
+    );
+  }
+
+  private async countNetworkClick(ip: string | undefined, now: Date): Promise<number> {
+    const network = await this.viewers.networkKey(ip, now);
+    if (network === null) return 0;
+    const hour = Math.floor(now.getTime() / 3_600_000);
+    const key = adKeys.networkClicks(network, hour);
+    const count = await this.counters.client.incr(key);
+    await this.counters.client.expire(key, 2 * 3600);
+    return count;
+  }
+
+  /** Any role at the advertising business makes the viewer one of its own. */
+  private async isMember(userId: string | undefined, businessId: string): Promise<boolean> {
+    if (userId === undefined) return false;
+    try {
+      const grants = await this.rbac.grantsOf(userId);
+      return grants.some((grant) => grant.scopeId === businessId);
+    } catch {
+      // Unknown membership is not a reason to bill: treat as the business's own.
+      return true;
+    }
+  }
+
+  private async remember(userId: string, record: ImpressionRecord): Promise<void> {
+    const hours = await this.config.get('ads.attribution_window_hours');
+    const memo: AttributionMemo = {
+      campaignId: record.campaignId,
+      placement: record.placement,
+      day: record.day,
+      month: record.month,
+    };
+    const value = JSON.stringify(memo);
+    const redis = this.counters.client;
+    await redis.set(
+      adKeys.attributionSubject(userId, record.subject.type, record.subject.id),
+      value,
+      'EX',
+      hours * 3600,
+    );
+    await redis.set(
+      adKeys.attributionBusiness(userId, record.businessId),
+      value,
+      'EX',
+      hours * 3600,
+    );
+  }
+}
+
+function parseRecord(raw: string): ImpressionRecord | null {
+  try {
+    const value = JSON.parse(raw) as ImpressionRecord;
+    return typeof value.campaignId === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}

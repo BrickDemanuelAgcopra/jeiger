@@ -1,0 +1,659 @@
+/* oxlint-disable no-await-in-loop -- steps here run in the order the assertions depend on. */
+/**
+ * Advertising end to end against PostgreSQL and Redis (P79 · `ADS-1`,
+ * `ADS-2`; PDD §13 "Ad auction"; ADR-087).
+ *
+ * The acceptance criteria, on the real tables, the real counters and the real
+ * ledger: a campaign is **priced** (budget bounds, the `fee_schedule` floor,
+ * a billable advertiser) before it may spend; the **auction** serves through
+ * the cached campaign state; **pacing** stops a campaign at its Redis budget;
+ * an **ad-free** viewer gets nothing; clicks are **billed or filtered**; the
+ * counters **flush** into the report; the daily run **invoices** completed
+ * days once, a decline makes the advertiser **past due** (and unserved) until
+ * it pays through the real webhook path; and a **promotion** is bought, paid,
+ * reviewed and served ahead of a bid.
+ *
+ * What is faked is what belongs to other modules or the outside: the
+ * subject/ownership port, Stripe (`FakeStripeGateway`), the billing member's
+ * saved card, flags, `can()`, the notification engine and the event bus.
+ */
+
+import { randomUUID } from 'node:crypto';
+
+import { Redis } from 'ioredis';
+import { Stripe } from 'stripe';
+import { DataSource } from 'typeorm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AdCampaignWrite, DomainEventEnvelope } from '@jeiger/contracts';
+
+import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
+import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
+import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { CreateAds1789006000000 } from '../../src/migrations/1789006000000-CreateAds.js';
+import { AdsFeeStreams1789006010000 } from '../../src/migrations/1789006010000-AdsFeeStreams.js';
+import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
+import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
+import { AdsEventListener } from '../../src/modules/ads/ads.listener.js';
+import { AdsStore } from '../../src/modules/ads/ads.store.js';
+import { AdInvoiceService } from '../../src/modules/ads/billing/ad-invoice.service.js';
+import { AdPricingService } from '../../src/modules/ads/campaigns/ad-pricing.service.js';
+import { AdvertiserService } from '../../src/modules/ads/campaigns/advertiser.service.js';
+import { CampaignService } from '../../src/modules/ads/campaigns/campaign.service.js';
+import { PromotionService } from '../../src/modules/ads/promotions/promotion.service.js';
+import { AdCandidateCache } from '../../src/modules/ads/serving/ad-candidate.cache.js';
+import { AdCountersService } from '../../src/modules/ads/serving/ad-counters.service.js';
+import { AdServer } from '../../src/modules/ads/serving/ad-server.service.js';
+import { ClickService } from '../../src/modules/ads/serving/click.service.js';
+import type { SponsoredUnitsRequest } from '../../src/modules/ads/serving/sponsored-units.port.js';
+import { ViewerKeysService } from '../../src/modules/ads/serving/viewer-keys.service.js';
+import { AdStatsService } from '../../src/modules/ads/stats/ad-stats.service.js';
+import { AdBillingService } from '../../src/modules/commerce/ad-billing/ad-billing.service.js';
+import { AdPaymentAnnouncer } from '../../src/modules/commerce/ad-billing/ad-payment.announcer.js';
+import { WebhookEventRow } from '../../src/modules/commerce/entities/commerce-ops.entity.js';
+import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
+import { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
+import { LedgerStore } from '../../src/modules/commerce/ledger/ledger.store.js';
+import { RefundService } from '../../src/modules/commerce/refunds/refund.service.js';
+import { PaymentIntentWebhookHandler } from '../../src/modules/commerce/webhooks/handlers/payment-intent.handler.js';
+import { WebhookDispatcherService } from '../../src/modules/commerce/webhooks/webhook-dispatcher.service.js';
+import { WebhookLogStore } from '../../src/modules/commerce/webhooks/webhook-log.store.js';
+import { AuditService } from '../../src/modules/config/audit.service.js';
+import { FeeScheduleRowEntity } from '../../src/modules/monetization/entities/fee-schedule.entity.js';
+import { FeeResolverService } from '../../src/modules/monetization/fees/fee-resolver.service.js';
+import { FeeStore } from '../../src/modules/monetization/fees/fee.store.js';
+import {
+  FakeEntitlements,
+  FakeFlags,
+  WEIGHTS,
+  fakeConfig,
+  openInventory,
+} from '../modules/ads/support/ads-fakes.js';
+import {
+  FakeStripeGateway,
+  TEST_WEBHOOK_SECRET,
+  signedStripeDelivery,
+  stripeEvent,
+} from '../modules/commerce/support/commerce-fakes.js';
+
+const env = {
+  DATABASE_URL: process.env['DATABASE_URL'] ?? '',
+  DATABASE_POOL_MAX: 20,
+  OTEL_SERVICE_NAME: 'jeiger-api-integration',
+};
+
+const BAKERY = '79797979-aaaa-4aaa-8aaa-797979797901';
+const FLORIST = '79797979-bbbb-4bbb-8bbb-797979797902';
+const OWNER = '79797979-cccc-4ccc-8ccc-797979797903';
+const ADMIN = '79797979-dddd-4ddd-8ddd-797979797904';
+const VIEWER = '79797979-eeee-4eee-8eee-797979797905';
+const CAKE = '79797979-1111-4111-8111-797979797906';
+const ROSES = '79797979-2222-4222-8222-797979797907';
+
+// Noon in London on the day the ads run; the billing run is the next afternoon.
+const SERVED_AT = new Date('2026-09-18T11:00:00Z');
+const BILLED_AT = new Date('2026-09-19T15:00:00Z');
+
+let dataSource: DataSource;
+let redis: Redis;
+let store: AdsStore;
+let stripe: FakeStripeGateway;
+let config: ReturnType<typeof fakeConfig>;
+let flags: FakeFlags;
+let entitlements: FakeEntitlements;
+let campaigns: CampaignService;
+let advertisers: AdvertiserService;
+let promotions: PromotionService;
+let invoices: AdInvoiceService;
+let stats: AdStatsService;
+let cache: AdCandidateCache;
+let server: AdServer;
+let clicks: ClickService;
+let listener: AdsEventListener;
+let ledger: LedgerService;
+let dispatcher: WebhookDispatcherService;
+let published: DomainEventEnvelope[];
+let triggers: { templateKey: string; recipients: unknown }[];
+let savedCards: Set<string>;
+
+const OWNERS: Record<string, string> = { [CAKE]: BAKERY, [ROSES]: FLORIST };
+
+function write(overrides: Partial<AdCampaignWrite> = {}): AdCampaignWrite {
+  return {
+    name: 'Autumn cakes',
+    objective: 'traffic',
+    subject: { type: 'product', id: CAKE },
+    placements: ['home_masonry', 'search'],
+    targeting: {
+      countries: [],
+      locationIds: [],
+      keywords: [],
+      categoryIds: [],
+      interests: [],
+      platforms: [],
+    },
+    bidModel: 'cpm',
+    bidMinor: 200,
+    dailyBudgetMinor: 1000,
+    pacing: 'asap',
+    limits: { impressionsPerDay: null, clicksPerDay: null },
+    creative: { headline: 'Fresh every morning', cta: 'shop' },
+    ...overrides,
+  };
+}
+
+function serveRequest(overrides: Partial<SponsoredUnitsRequest> = {}): SponsoredUnitsRequest {
+  return {
+    placement: 'home_masonry',
+    viewer: { userId: VIEWER, entitlement: { userId: VIEWER }, flags: {} },
+    facts: { country: 'GB' },
+    client: { ip: '203.0.113.20', userAgent: 'integration' },
+    now: SERVED_AT,
+    ...overrides,
+  };
+}
+
+async function feeRow(stream: 'ad_cpc' | 'ad_cpm', min: number | null, max: number | null) {
+  await dataSource.query(
+    `INSERT INTO fee_schedule (stream, region, effective_date, fee_type, value, currency, min, max)
+     VALUES ($1, 'GB', '2026-01-01', 'pct', 10000, 'GBP', $2, $3)`,
+    [stream, min, max],
+  );
+}
+
+/** A campaign of the bakery's, submitted and approved. */
+async function liveCampaign(overrides: Partial<AdCampaignWrite> = {}, businessId = BAKERY) {
+  const draft = await campaigns.create(businessId, OWNER, write(overrides));
+  await campaigns.submit(businessId, draft.id, OWNER);
+  await campaigns.review(draft.id, ADMIN, true, null);
+  cache.invalidate();
+  return draft.id;
+}
+
+/** Deliver a signed `payment_intent.*` for a transaction, and hand what was published to the listener. */
+async function deliverPayment(transactionId: string, type: string) {
+  const row = await ledger.findById(transactionId);
+  const created = stripe.calls.find(
+    (call) =>
+      call.method === 'createPaymentIntent' &&
+      (call.args as { metadata?: Record<string, string> }).metadata?.['jeiger_transaction_id'] ===
+        transactionId,
+  );
+  const metadata =
+    created === undefined
+      ? {}
+      : ((created.args as { metadata?: Record<string, string> }).metadata ?? {});
+  const { body, signature } = signedStripeDelivery(
+    stripeEvent(type, { id: row?.providerRef, metadata }, { id: `evt_${randomUUID()}` }),
+  );
+  const verified = Stripe.webhooks.constructEvent(body, signature, TEST_WEBHOOK_SECRET);
+  const before = published.length;
+  await dispatcher.dispatch({
+    id: verified.id,
+    type: verified.type,
+    payload: verified as unknown as Record<string, unknown>,
+  });
+  for (const envelope of published.slice(before)) {
+    if (envelope.name === 'ad.payment.updated') await listener.onPayment(envelope);
+  }
+}
+
+beforeAll(async () => {
+  dataSource = new DataSource(dataSourceOptionsFrom(env));
+  await dataSource.initialize();
+  await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+  const runner = dataSource.createQueryRunner();
+  for (const Migration of [
+    CreateConfigAndAdminAudit1789000000000,
+    CreatePlansAndQuotas1789000700000,
+    CreateCommerceTables1789001900000,
+    AdsFeeStreams1789006010000,
+    CreateAds1789006000000,
+  ]) {
+    await new Migration().up(runner);
+  }
+  await runner.release();
+  redis = new Redis(process.env['REDIS_URL'] ?? 'redis://localhost:6379');
+}, 120_000);
+
+afterAll(async () => {
+  redis?.disconnect();
+  if (dataSource?.isInitialized) await dataSource.destroy();
+});
+
+beforeEach(async () => {
+  await redis.flushdb();
+  for (const table of ['ad_campaign_transitions', 'transactions', 'admin_audit']) {
+    await dataSource.query(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
+  }
+  await dataSource.query(
+    `TRUNCATE ad_daily_stats, ad_invoices, ad_campaign_transitions, ad_campaigns, ad_package_prices,
+              ad_packages, advertisers, webhook_events, transactions, fee_schedule, admin_audit CASCADE`,
+  );
+  for (const table of ['ad_campaign_transitions', 'transactions', 'admin_audit']) {
+    await dataSource.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
+  }
+
+  published = [];
+  triggers = [];
+  savedCards = new Set([OWNER]);
+  stripe = new FakeStripeGateway();
+  config = fakeConfig({
+    'ads.weights': WEIGHTS,
+    'ads.inventory': openInventory('home_masonry', 1),
+    'ads.budget_limits': { currency: 'GBP', minDailyMinor: 100, maxDailyMinor: 100_000 },
+    'locale.default_currency': 'GBP',
+  });
+  flags = new FakeFlags();
+  entitlements = new FakeEntitlements();
+
+  const fees = new FeeResolverService(
+    new FeeStore(dataSource.getRepository(FeeScheduleRowEntity)),
+    config as never,
+  );
+  const ledgerStore = new LedgerStore(dataSource.getRepository(TransactionRow), dataSource);
+  ledger = new LedgerService(ledgerStore, dataSource, fees);
+  const audit = new AuditService(dataSource);
+  const refunds = new RefundService(ledger, ledgerStore, config as never, audit, stripe);
+  const billingMember = {
+    assertNotFrozen: async () => undefined,
+    ensureCustomer: async (userId: string) => `cus_${userId.slice(0, 8)}`,
+    defaultMethodProviderId: async (userId: string) => (savedCards.has(userId) ? 'pm_saved' : null),
+    providerIdFor: async (userId: string, methodId: string) =>
+      savedCards.has(userId) ? `pm_${methodId.slice(0, 8)}` : null,
+  };
+  const adBilling = new AdBillingService(billingMember as never, ledger, refunds, stripe);
+  const events = {
+    publish: async (event: Omit<DomainEventEnvelope, 'id' | 'occurredAt' | 'version'>) => {
+      const envelope = {
+        ...event,
+        id: randomUUID(),
+        version: 1,
+        occurredAt: new Date().toISOString(),
+      } as DomainEventEnvelope;
+      published.push(envelope);
+      return { envelope, streamId: '1-0' };
+    },
+  };
+  const notifications = {
+    trigger: async (trigger: { templateKey: string; recipients: unknown }) => {
+      triggers.push(trigger);
+      return { notificationId: randomUUID(), enqueued: 1 };
+    },
+  };
+  const businesses = {
+    get: async (id: string) => ({ id, name: id === BAKERY ? 'The Bakery' : 'Florist' }),
+  };
+  const subjects = {
+    assertOwned: async (businessId: string, subject: { id: string }) => {
+      if (OWNERS[subject.id] === undefined)
+        throw new AdsRejectedError('not_found', 'No such thing.');
+      if (OWNERS[subject.id] !== businessId) {
+        throw new AdsRejectedError('subject_not_owned', 'Not yours.');
+      }
+    },
+    assertImage: async () => undefined,
+    placeOf: async () => ({ region: 'GB', timezone: 'Europe/London' }),
+    liveSubjects: async (list: readonly { type: string; id: string }[]) =>
+      new Set(list.map((subject) => `${subject.type}:${subject.id}`)),
+  };
+  const rbac = { can: async () => true, grantsOf: async () => [] };
+
+  store = new AdsStore(dataSource);
+  const announcer = new AdsAnnouncer(
+    events as never,
+    notifications as never,
+    businesses as never,
+    config as never,
+  );
+  const pricing = new AdPricingService(config as never, fees);
+  advertisers = new AdvertiserService(store, rbac as never, adBilling);
+  campaigns = new CampaignService(
+    store,
+    subjects as never,
+    pricing,
+    advertisers,
+    announcer,
+    audit,
+    config as never,
+    adBilling,
+  );
+  promotions = new PromotionService(
+    store,
+    subjects as never,
+    announcer,
+    config as never,
+    adBilling,
+  );
+  invoices = new AdInvoiceService(store, announcer, adBilling);
+  const counters = new AdCountersService(redis);
+  const viewers = new ViewerKeysService(counters);
+  stats = new AdStatsService(store, counters);
+  cache = new AdCandidateCache(store, subjects as never, pricing, config as never);
+  server = new AdServer(
+    cache,
+    counters,
+    viewers,
+    flags as never,
+    entitlements as never,
+    config as never,
+  );
+  clicks = new ClickService(counters, viewers, rbac as never, config as never);
+  listener = new AdsEventListener(invoices, promotions, counters, config as never);
+
+  const noop = { handle: async () => undefined };
+  dispatcher = new WebhookDispatcherService(
+    new WebhookLogStore(dataSource.getRepository(WebhookEventRow)),
+    noop as never,
+    noop as never,
+    new PaymentIntentWebhookHandler(
+      ledger,
+      { fulfil: async () => false } as never,
+      {} as never,
+      {} as never,
+      new AdPaymentAnnouncer(events as never),
+    ),
+    noop as never,
+    { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,
+  );
+});
+
+describe('a campaign is priced before it may spend', () => {
+  it('refuses to submit without a billing member, a card, a budget in bounds and a bid over the floor', async () => {
+    await feeRow('ad_cpm', 150, 500);
+    const draft = await campaigns.create(BAKERY, OWNER, write({ bidMinor: 100 }));
+    expect(draft.status).toBe('draft');
+    expect(draft.currency).toBe('GBP');
+    expect(draft.timezone).toBe('Europe/London');
+
+    // Below the `ad_cpm` floor for GB.
+    await expect(campaigns.submit(BAKERY, draft.id, OWNER)).rejects.toMatchObject({
+      reason: 'bid_below_floor',
+      details: { floorMinor: 150, ceilingMinor: 500 },
+    });
+
+    await campaigns.update(BAKERY, draft.id, OWNER, write({ bidMinor: 200, dailyBudgetMinor: 50 }));
+    await expect(campaigns.submit(BAKERY, draft.id, OWNER)).rejects.toMatchObject({
+      reason: 'budget_out_of_range',
+    });
+
+    await campaigns.update(BAKERY, draft.id, OWNER, write({ bidMinor: 200 }));
+    // Priced now, but nobody pays for it yet.
+    await expect(campaigns.submit(BAKERY, draft.id, OWNER)).rejects.toMatchObject({
+      reason: 'no_billing',
+    });
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    const submitted = await campaigns.submit(BAKERY, draft.id, OWNER);
+    expect(submitted.status).toBe('in_review');
+  });
+
+  it('refuses where nobody has priced a day of advertising', async () => {
+    config.values.delete('ads.budget_limits');
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    const draft = await campaigns.create(BAKERY, OWNER, write());
+    await expect(campaigns.submit(BAKERY, draft.id, OWNER)).rejects.toMatchObject({
+      reason: 'unconfigured',
+    });
+  });
+
+  it('refuses to promote another business’s product', async () => {
+    await expect(
+      campaigns.create(BAKERY, OWNER, write({ subject: { type: 'product', id: ROSES } })),
+    ).rejects.toMatchObject({ reason: 'subject_not_owned' });
+  });
+
+  it('records the review in the append-only log and the audit trail', async () => {
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    const id = await liveCampaign();
+    const log = await campaigns.transitions(id);
+    expect(log.map((row) => [row.fromStatus, row.toStatus, row.actorType])).toEqual([
+      [null, 'draft', 'advertiser'],
+      ['draft', 'in_review', 'advertiser'],
+      ['in_review', 'active', 'admin'],
+    ]);
+    const audited = (await dataSource.query(`SELECT action FROM admin_audit WHERE entity_id = $1`, [
+      id,
+    ])) as { action: string }[];
+    expect(audited.map((row) => row.action)).toEqual(['ads.campaign.approve']);
+    await expect(
+      dataSource.query(`UPDATE ad_campaign_transitions SET note = 'x' WHERE campaign_id = $1`, [
+        id,
+      ]),
+    ).rejects.toThrow(/append-only/u);
+  });
+
+  it('keeps a reviewed creative: changing it after submission is a new campaign', async () => {
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    const id = await liveCampaign();
+    await expect(
+      campaigns.update(
+        BAKERY,
+        id,
+        OWNER,
+        write({ creative: { headline: 'Different', cta: 'shop' } }),
+      ),
+    ).rejects.toMatchObject({ reason: 'creative_locked' });
+    const tuned = await campaigns.update(BAKERY, id, OWNER, write({ bidMinor: 250 }));
+    expect(tuned.bidMinor).toBe('250');
+    expect(tuned.status).toBe('active');
+  });
+});
+
+describe('serving through the real auction and Redis budget', () => {
+  it('serves a live campaign, labelled and counted, until its daily budget is spent', async () => {
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    // 200 per thousand impressions against a day of 100 minor units.
+    await liveCampaign({ bidMinor: 200, dailyBudgetMinor: 100 });
+
+    let served = 0;
+    for (let index = 0; index < 600; index += 1) {
+      const { units } = await server.unitsFor(serveRequest());
+      served += units.length;
+    }
+    // 100 minor units = 100 000 millis at 200 millis an impression.
+    expect(served).toBe(500);
+    await stats.flush();
+    const [row] = (await dataSource.query(
+      `SELECT impressions::int, spend_millis::int FROM ad_daily_stats`,
+    )) as { impressions: number; spend_millis: number }[];
+    expect(row).toEqual({ impressions: 500, spend_millis: 100_000 });
+  });
+
+  it('serves nothing to a viewer whose plan is ad-free', async () => {
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    await liveCampaign();
+    entitlements.granted.add('ads.free');
+    expect(await server.unitsFor(serveRequest())).toEqual({ units: [], adFree: true });
+  });
+
+  it('stops serving a paused campaign at the next cache build', async () => {
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    const id = await liveCampaign();
+    expect((await server.unitsFor(serveRequest())).units).toHaveLength(1);
+    await campaigns.pause(BAKERY, id, OWNER);
+    cache.invalidate();
+    expect((await server.unitsFor(serveRequest())).units).toHaveLength(0);
+  });
+});
+
+describe('clicks, the flush and the report', () => {
+  it('bills a valid CPC click, filters a repeat, and reports both', async () => {
+    await feeRow('ad_cpc', 20, 60);
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    // A bid of 90 is charged at the 60 ceiling.
+    const id = await liveCampaign({ bidModel: 'cpc', bidMinor: 90 });
+    const [unit] = (await server.unitsFor(serveRequest())).units;
+    expect(unit).toBeDefined();
+
+    const at = new Date(SERVED_AT.getTime() + 5000);
+    const click = {
+      impressionId: unit?.impressionId ?? '',
+      userId: VIEWER,
+      ip: '203.0.113.20',
+      userAgent: 'integration',
+      now: at,
+    };
+    expect(await clicks.click(click)).toBe(`/products/${CAKE}`);
+    await clicks.click({ ...click, now: new Date(at.getTime() + 1000) });
+
+    await stats.flush();
+    const campaign = await campaigns.get(BAKERY, id);
+    const report = await stats.report(campaign, '2026-09-18', '2026-09-18');
+    expect(report.totals).toMatchObject({
+      impressions: 1,
+      clicks: 1,
+      invalidClicks: 1,
+      spendMinor: 60,
+    });
+  });
+});
+
+describe('billing completed days', () => {
+  async function spendYesterday(millis: number) {
+    await advertisers.setBillingMember(BAKERY, OWNER);
+    const id = await liveCampaign();
+    await dataSource.query(
+      `INSERT INTO ad_daily_stats (campaign_id, day, placement, impressions, spend_millis)
+       VALUES ($1, '2026-09-18', 'home_masonry', 10, $2)`,
+      [id, millis],
+    );
+    return id;
+  }
+
+  it('invoices a completed day once, charged to the billing member’s saved card', async () => {
+    await spendYesterday(1_234_567);
+    const first = await invoices.run(BILLED_AT);
+    expect(first).toMatchObject({ advertisers: 1, invoices: 1, failed: 0 });
+
+    const [invoice] = await advertisers.invoices(BAKERY);
+    expect(invoice).toMatchObject({ status: 'paid', amountMinor: 1234, currency: 'GBP' });
+    const [txn] = (await dataSource.query(
+      `SELECT type, stream, amount::int, fee_amount::int, status FROM transactions`,
+    )) as Record<string, unknown>[];
+    expect(txn).toEqual({
+      type: 'ad_spend',
+      stream: 'ad_cpc',
+      amount: 1234,
+      fee_amount: 1234,
+      status: 'succeeded',
+    });
+
+    // Run again: nothing left to bill — and today is not billed while it runs.
+    await dataSource.query(
+      `INSERT INTO ad_daily_stats (campaign_id, day, placement, impressions, spend_millis)
+       SELECT id, '2026-09-19', 'home_masonry', 3, 9000 FROM ad_campaigns`,
+    );
+    expect(await invoices.run(BILLED_AT)).toMatchObject({ advertisers: 0, invoices: 0 });
+  });
+
+  it('makes a declined advertiser past due and unserved until it pays through the webhook', async () => {
+    await spendYesterday(500_000);
+    stripe.declineNextWith('card_declined');
+    expect(await invoices.run(BILLED_AT)).toMatchObject({ invoices: 1, failed: 1 });
+
+    const [failed] = await advertisers.invoices(BAKERY);
+    expect(failed?.status).toBe('failed');
+    expect((await advertisers.view(BAKERY)).row.status).toBe('past_due');
+    expect(triggers.map((trigger) => trigger.templateKey)).toContain('business.ad_payment_failed');
+    cache.invalidate();
+    expect((await server.unitsFor(serveRequest())).units).toHaveLength(0);
+
+    // Paid by hand on-session; the webhook settles it.
+    const attempt = await invoices.payByHand(BAKERY, failed?.id ?? '', OWNER, 'GB', undefined);
+    expect(attempt.clientSecret).toMatch(/_secret_test$/u);
+    await deliverPayment(attempt.transactionId, 'payment_intent.succeeded');
+
+    const [paid] = await advertisers.invoices(BAKERY);
+    expect(paid?.status).toBe('paid');
+    expect((await advertisers.view(BAKERY)).row.status).toBe('active');
+    cache.invalidate();
+    expect((await server.unitsFor(serveRequest())).units).toHaveLength(1);
+  });
+});
+
+describe('promotions (ADS-2)', () => {
+  async function featuredPackage() {
+    return store.transaction((manager) =>
+      store.savePackage(
+        manager,
+        null,
+        {
+          code: 'featured-7',
+          kind: 'featured_masonry',
+          name: 'Featured for a week',
+          durationDays: 7,
+          active: true,
+          prices: [{ country: null, currency: 'GBP', amountMinor: 4900 }],
+        },
+        ADMIN,
+      ),
+    );
+  }
+
+  it('is bought, paid through the webhook, approved and served ahead of any bid', async () => {
+    const packageId = await featuredPackage();
+    // A rival's auction campaign with an enormous bid.
+    await advertisers.setBillingMember(FLORIST, OWNER);
+    await liveCampaign(
+      { subject: { type: 'product', id: ROSES }, bidMinor: 99_000, dailyBudgetMinor: 100_000 },
+      FLORIST,
+    );
+
+    const bought = await promotions.purchase({
+      businessId: BAKERY,
+      buyerId: OWNER,
+      request: {
+        packageId,
+        subject: { type: 'product', id: CAKE },
+        creative: { headline: 'Our famous cake', cta: 'shop' },
+        paymentMethodId: randomUUID(),
+      },
+    });
+    expect(bought).toMatchObject({ status: 'pending', amountMinor: 4900, currency: 'GBP' });
+    expect((await store.findCampaign(bought.campaignId))?.status).toBe('awaiting_payment');
+
+    await deliverPayment(bought.transactionId, 'payment_intent.succeeded');
+    expect((await store.findCampaign(bought.campaignId))?.status).toBe('in_review');
+    // A redelivery moves nothing.
+    await deliverPayment(bought.transactionId, 'payment_intent.succeeded');
+
+    const approved = await campaigns.review(bought.campaignId, ADMIN, true, null, SERVED_AT);
+    expect(approved.status).toBe('active');
+    expect(approved.endsAt?.getTime()).toBe(SERVED_AT.getTime() + 7 * 86_400_000);
+    cache.invalidate();
+
+    const { units } = await server.unitsFor(serveRequest());
+    expect(units.map((unit) => unit.campaignId)).toEqual([bought.campaignId]);
+    const [txn] = (await dataSource.query(
+      `SELECT type, stream, amount::int FROM transactions WHERE id = $1`,
+      [bought.transactionId],
+    )) as Record<string, unknown>[];
+    expect(txn).toEqual({ type: 'boost', stream: 'boost', amount: 4900 });
+  });
+
+  it('is refunded in full when a reviewer rejects it', async () => {
+    const packageId = await featuredPackage();
+    const bought = await promotions.purchase({
+      businessId: BAKERY,
+      buyerId: OWNER,
+      request: {
+        packageId,
+        subject: { type: 'product', id: CAKE },
+        creative: { headline: 'Our famous cake', cta: 'shop' },
+        paymentMethodId: randomUUID(),
+      },
+    });
+    await deliverPayment(bought.transactionId, 'payment_intent.succeeded');
+    await campaigns.review(bought.campaignId, ADMIN, false, 'The image shows a competitor’s logo.');
+
+    expect((await store.findCampaign(bought.campaignId))?.status).toBe('cancelled');
+    const refunds = stripe.calls.filter((call) => call.method === 'refund');
+    expect(refunds).toHaveLength(1);
+    const [refund] = (await dataSource.query(
+      `SELECT type, amount::int FROM transactions WHERE parent_transaction_id = $1`,
+      [bought.transactionId],
+    )) as Record<string, unknown>[];
+    expect(refund).toEqual({ type: 'refund', amount: 4900 });
+    expect(triggers.map((trigger) => trigger.templateKey)).toContain('business.ad_reviewed');
+  });
+});

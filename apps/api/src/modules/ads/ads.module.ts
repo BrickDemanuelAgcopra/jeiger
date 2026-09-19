@@ -1,0 +1,105 @@
+/**
+ * `modules/ads` — campaigns, promotions, placements, the auction, pacing,
+ * invalid clicks, attribution, reporting and billing (P79 · `ADS-1`,
+ * `ADS-2`; PDD §4 `ads`, §13 "Ad auction"; feature map §26, §39; ADR-087).
+ *
+ * `@Global()` for one export, **`SPONSORED_UNITS`**: the masonry (`modules/feed`)
+ * and search (`modules/search`) inject it `@Optional()` and ask it for their
+ * sponsored cards, as `GET /ads/serve` does for every other placement. One
+ * decision service, so the ad-free perk, the flag, the inventory, frequency,
+ * pacing and the auction are applied by one rule on every surface.
+ *
+ * ## What it injects, and from where
+ *
+ * | Collaborator | For | From |
+ * | --- | --- | --- |
+ * | `AD_BILLING` | invoices, promotions, refunds | `@Global()` `CommerceModule` |
+ * | `FEE_ENGINE` | the `ad_cpc`/`ad_cpm` floor and ceiling | `@Global()` `MonetizationModule` |
+ * | `BusinessService`, `HoursService`, `ProductService` | ownership, liveness, a business's country and zone | `@Global()` `BusinessModule` |
+ * | `EVENT_BOOKINGS` | an event's venue and status | `@Global()` `EventModule` |
+ * | `MEDIA_LOOKUP`, `MEDIA_CARDS` | a creative's image: ownership, then approval | `@Global()` `ContentModule` |
+ * | `PROFILE_ATTRIBUTES` | a viewer's public interests | `@Global()` `ProfileModule` |
+ * | `EntitlementResolver`, `FlagsService`, `RbacService`, `ConfigStore`, `AuditService` | `ads.free`, the `ads` flag, membership, rules, audit | `@Global()` |
+ * | `LocationService` | a page's place and its ancestors | `@Global()` `GeoModule` |
+ *
+ * Nothing here reads another module's table, and no other module reads these.
+ *
+ * ## `forRoot({ processors })`
+ *
+ * `api-core` serves and triggers; `api-worker` drains the `ads` queue (the
+ * minutely flush and the daily billing run) and holds the data-rights
+ * contributor. Both register the domain-event listener — the event bus shares
+ * one consumer group, so each envelope is handled once.
+ */
+
+import { Global, Module, type DynamicModule } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AdminAdsController } from './admin-ads.controller.js';
+import { AdsAnnouncer } from './ads.announcer.js';
+import { ADS_QUEUE } from './ads.constants.js';
+import { AdsController } from './ads.controller.js';
+import { AdsDataRightsContributor } from './ads-data-rights.contributor.js';
+import { AdsProcessor, AdsScheduler } from './ads.jobs.js';
+import { AdsEventListener } from './ads.listener.js';
+import { AdsStore } from './ads.store.js';
+import { AdInvoiceService } from './billing/ad-invoice.service.js';
+import { BusinessAdsController } from './business-ads.controller.js';
+import { AdPricingService } from './campaigns/ad-pricing.service.js';
+import { AdSubjectsService } from './campaigns/ad-subjects.service.js';
+import { AdvertiserService } from './campaigns/advertiser.service.js';
+import { CampaignService } from './campaigns/campaign.service.js';
+import { ADS_ENTITIES } from './entities/ads.entities.js';
+import { AD_OPTIMIZER, NoAdOptimizer } from './optimizer/ad-optimizer.port.js';
+import { PromotionService } from './promotions/promotion.service.js';
+import { AdCandidateCache } from './serving/ad-candidate.cache.js';
+import { AdCountersService } from './serving/ad-counters.service.js';
+import { AdServer } from './serving/ad-server.service.js';
+import { ClickService } from './serving/click.service.js';
+import { SPONSORED_UNITS } from './serving/sponsored-units.port.js';
+import { ViewerKeysService } from './serving/viewer-keys.service.js';
+import { AdStatsService } from './stats/ad-stats.service.js';
+
+export interface AdsModuleOptions {
+  /** `true` in `api-worker`: drain the `ads` queue and schedule its jobs. */
+  readonly processors: boolean;
+}
+
+@Global()
+@Module({})
+export class AdsModule {
+  static forRoot(options: AdsModuleOptions): DynamicModule {
+    return {
+      module: AdsModule,
+      imports: [
+        TypeOrmModule.forFeature(ADS_ENTITIES),
+        ...(options.processors ? [BullModule.registerQueue({ name: ADS_QUEUE })] : []),
+      ],
+      controllers: [AdsController, BusinessAdsController, AdminAdsController],
+      providers: [
+        AdsStore,
+        AdsAnnouncer,
+        AdSubjectsService,
+        AdPricingService,
+        AdvertiserService,
+        CampaignService,
+        PromotionService,
+        AdInvoiceService,
+        AdStatsService,
+        AdCountersService,
+        ViewerKeysService,
+        AdCandidateCache,
+        AdServer,
+        { provide: SPONSORED_UNITS, useExisting: AdServer },
+        ClickService,
+        NoAdOptimizer,
+        { provide: AD_OPTIMIZER, useExisting: NoAdOptimizer },
+        AdsEventListener,
+        AdsDataRightsContributor,
+        ...(options.processors ? [AdsProcessor, AdsScheduler] : []),
+      ],
+      exports: [SPONSORED_UNITS],
+    };
+  }
+}

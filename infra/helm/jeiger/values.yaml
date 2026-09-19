@@ -545,6 +545,8 @@ deployables:
       # Jobs waiting per replica before KEDA adds one.
       queueLength: '50'
     queues:
+      # P79 · `ADS-1`: the pacing-counter flush and the daily advertising invoices.
+      - ads
       - billing
       - calendar-sync
       - costshare

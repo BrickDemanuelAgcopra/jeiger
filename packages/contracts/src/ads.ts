@@ -371,9 +371,12 @@ export const AdCreativeInputSchema = z
   .strict();
 export type AdCreativeInput = z.infer<typeof AdCreativeInputSchema>;
 
+/**
+ * A campaign's creative. One per campaign, stored on the campaign's own row:
+ * rotating several creatives is an optimisation nothing asks for yet (q513).
+ */
 export const AdCreativeSchema = z
   .object({
-    id: IdSchema,
     headline: z.string(),
     body: z.string().nullable(),
     imageMediaId: IdSchema.nullable(),

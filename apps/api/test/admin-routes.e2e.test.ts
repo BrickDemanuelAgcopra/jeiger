@@ -178,6 +178,9 @@ describe('the admin surface', () => {
         // Travel Mode city catalogue.
         'AdminVerificationController',
         'AdminTravelCitiesController',
+        // P79 · `ADS-1`, `ADS-2`: §40's Advertising — advertisers, campaigns,
+        // the review queue, packages and the explained auction rules.
+        'AdminAdsController',
       ]),
     );
   });

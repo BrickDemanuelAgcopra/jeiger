@@ -177,7 +177,6 @@ export default defineConfig({
          * that fills one does not have to remember to edit this list — the
          * moment it writes a file, the test fails and says so.
          */
-        'src/modules/ads/**',
         'src/modules/cms/**',
         'src/modules/services/**',
       ],

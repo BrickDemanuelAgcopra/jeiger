@@ -76,6 +76,12 @@ export const QUEUE_NAMES = [
    * lock on every touch; this settles the gifts nobody touches.
    */
   'gift',
+  /**
+   * Advertising (`ADS-1`, PDD §13), P79: the minutely copy of the Redis pacing
+   * counters into `ad_daily_stats` (and the closing of campaigns whose window
+   * ended), and the daily invoicing of completed days of auction spend.
+   */
+  'ads',
   /** CDC into OpenSearch (PDD §11). */
   'indexer',
   /** Media transcode and the moderation pipeline (MED-1). */

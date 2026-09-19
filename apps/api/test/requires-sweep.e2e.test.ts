@@ -47,7 +47,7 @@ import {
 /**
  * Why a mutating route carries no capability and no permission.
  *
- * Six reasons, and each one asserts something about the route rather than only
+ * Eight reasons, and each one asserts something about the route rather than only
  * labelling it — a waiver that could say anything would be a comment.
  *
  * - `no-principal` — the route *is* authentication. The pipeline's first
@@ -79,6 +79,12 @@ import {
  *   `@Public()` — and the assertion that makes this reason mean something is
  *   that it must *also* carry `@ServiceToken()`. A route that lost the guard
  *   while keeping `@Public()` fails here rather than quietly opening.
+ * - `beacon` — a measurement a page reports on a reader's behalf (P79: a click
+ *   on a sponsored unit). Anybody may send one, signed in or not, and its only
+ *   credential is a server-minted token in the body (the impression id), so
+ *   there is no principal to resolve a capability for and nothing to grant.
+ *   Must be `@Public()`: a beacon that needed a session would lose every
+ *   visitor's click.
  */
 type WaiverReason =
   | 'no-principal'
@@ -87,7 +93,8 @@ type WaiverReason =
   | 'acquisition'
   | 'universal'
   | 'wallet'
-  | 'service-token';
+  | 'service-token'
+  | 'beacon';
 
 interface GateWaiver {
   readonly controller: string;
@@ -104,6 +111,8 @@ interface GateWaiver {
  * list is "is mine in it?".
  */
 const GATE_WAIVERS: readonly GateWaiver[] = [
+  // P79 · `ADS-1`. A click on a sponsored unit. See `beacon` above.
+  { controller: 'AdsController', handlers: ['click'], reason: 'beacon' },
   // Authentication. No principal exists until these answer.
   { controller: 'AuthController', handlers: 'all', reason: 'no-principal' },
   { controller: 'MfaController', handlers: 'all', reason: 'no-principal' },
@@ -404,6 +413,7 @@ const PUBLIC_REASONS: ReadonlySet<WaiverReason> = new Set([
   'no-principal',
   'signed-callback',
   'service-token',
+  'beacon',
 ]);
 
 /** `Controller.handler` keys a waiver applies to, resolved against the sweep. */

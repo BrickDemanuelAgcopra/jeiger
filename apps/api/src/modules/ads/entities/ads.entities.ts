@@ -1,0 +1,339 @@
+/**
+ * The ads module's rows (P79 · `ADS-1`, `ADS-2`; migration
+ * `1789006000000-CreateAds`). `bigint` columns are strings, the TypeORM
+ * convention every money column in this repository follows; the stores convert
+ * at the edge so no service does arithmetic on a string.
+ */
+
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryColumn,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import type {
+  AdActor,
+  AdAdvertiserStatus,
+  AdBidModel,
+  AdCampaignKind,
+  AdCampaignStatus,
+  AdCta,
+  AdInvoiceStatus,
+  AdObjective,
+  AdPacingMode,
+  AdPlacement,
+  AdPromotionKind,
+  AdReviewStatus,
+  AdSubjectType,
+  AdTargeting,
+} from '@jeiger/contracts';
+
+@Entity({ name: 'advertisers' })
+export class AdvertiserRow {
+  @PrimaryColumn({ name: 'business_id', type: 'uuid' })
+  businessId!: string;
+
+  @Column({ name: 'billing_user_id', type: 'uuid', nullable: true })
+  billingUserId!: string | null;
+
+  @Column({ type: 'text', default: 'active' })
+  status!: AdAdvertiserStatus;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+@Entity({ name: 'ad_packages' })
+export class AdPackageRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ type: 'text', unique: true })
+  code!: string;
+
+  @Column({ type: 'text' })
+  kind!: AdPromotionKind;
+
+  @Column({ type: 'text' })
+  name!: string;
+
+  @Column({ type: 'text', nullable: true })
+  description!: string | null;
+
+  @Column({ name: 'duration_days', type: 'int' })
+  durationDays!: number;
+
+  @Column({ type: 'boolean', default: true })
+  active!: boolean;
+
+  @Column({ name: 'updated_by', type: 'uuid', nullable: true })
+  updatedBy!: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+@Entity({ name: 'ad_package_prices' })
+export class AdPackagePriceRow {
+  @PrimaryColumn({ name: 'package_id', type: 'uuid' })
+  packageId!: string;
+
+  /**
+   * With `package_id`, the logical key — the table's unique index treats NULL
+   * (the global price) as one value. Not a TypeORM primary column because a
+   * primary may not be null; the store reads these rows and writes them with
+   * SQL, never through `save`.
+   */
+  @Column({ type: 'char', length: 2, nullable: true })
+  country!: string | null;
+
+  @Column({ type: 'char', length: 3 })
+  currency!: string;
+
+  @Column({ name: 'amount_minor', type: 'bigint' })
+  amountMinor!: string;
+}
+
+@Entity({ name: 'ad_campaigns' })
+export class AdCampaignRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'business_id', type: 'uuid' })
+  businessId!: string;
+
+  @Column({ type: 'text' })
+  kind!: AdCampaignKind;
+
+  @Column({ type: 'text' })
+  status!: AdCampaignStatus;
+
+  @Column({ type: 'text' })
+  name!: string;
+
+  @Column({ type: 'text' })
+  objective!: AdObjective;
+
+  @Column({ name: 'subject_type', type: 'text' })
+  subjectType!: AdSubjectType;
+
+  @Column({ name: 'subject_id', type: 'uuid' })
+  subjectId!: string;
+
+  @Column({ type: 'text', array: true })
+  placements!: AdPlacement[];
+
+  @Column({ type: 'jsonb' })
+  targeting!: AdTargeting;
+
+  @Column({ name: 'bid_model', type: 'text', nullable: true })
+  bidModel!: AdBidModel | null;
+
+  @Column({ name: 'bid_minor', type: 'bigint', nullable: true })
+  bidMinor!: string | null;
+
+  @Column({ name: 'daily_budget_minor', type: 'bigint', nullable: true })
+  dailyBudgetMinor!: string | null;
+
+  @Column({ name: 'monthly_budget_minor', type: 'bigint', nullable: true })
+  monthlyBudgetMinor!: string | null;
+
+  @Column({ type: 'text', default: 'asap' })
+  pacing!: AdPacingMode;
+
+  @Column({ name: 'impressions_per_day', type: 'int', nullable: true })
+  impressionsPerDay!: number | null;
+
+  @Column({ name: 'clicks_per_day', type: 'int', nullable: true })
+  clicksPerDay!: number | null;
+
+  @Column({ type: 'char', length: 3 })
+  currency!: string;
+
+  @Column({ type: 'text' })
+  timezone!: string;
+
+  @Column({ type: 'char', length: 2, nullable: true })
+  region!: string | null;
+
+  @Column({ name: 'starts_at', type: 'timestamptz', nullable: true })
+  startsAt!: Date | null;
+
+  @Column({ name: 'ends_at', type: 'timestamptz', nullable: true })
+  endsAt!: Date | null;
+
+  @Column({ name: 'package_id', type: 'uuid', nullable: true })
+  packageId!: string | null;
+
+  @Column({ name: 'price_minor', type: 'bigint', nullable: true })
+  priceMinor!: string | null;
+
+  @Column({ name: 'duration_days', type: 'int', nullable: true })
+  durationDays!: number | null;
+
+  @Column({ name: 'payment_transaction_id', type: 'uuid', nullable: true })
+  paymentTransactionId!: string | null;
+
+  @Column({ type: 'text' })
+  headline!: string;
+
+  @Column({ type: 'text', nullable: true })
+  body!: string | null;
+
+  @Column({ name: 'image_media_id', type: 'uuid', nullable: true })
+  imageMediaId!: string | null;
+
+  @Column({ type: 'text' })
+  cta!: AdCta;
+
+  @Column({ name: 'review_status', type: 'text', default: 'pending' })
+  reviewStatus!: AdReviewStatus;
+
+  @Column({ name: 'review_note', type: 'text', nullable: true })
+  reviewNote!: string | null;
+
+  /** `numeric(4,3)`, read as a string by the driver. */
+  @Column({ type: 'numeric', precision: 4, scale: 3, default: 1 })
+  quality!: string;
+
+  @Column({ name: 'status_note', type: 'text', nullable: true })
+  statusNote!: string | null;
+
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy!: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+@Entity({ name: 'ad_campaign_transitions' })
+export class AdCampaignTransitionRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'campaign_id', type: 'uuid' })
+  campaignId!: string;
+
+  @Column({ name: 'from_status', type: 'text', nullable: true })
+  fromStatus!: AdCampaignStatus | null;
+
+  @Column({ name: 'to_status', type: 'text' })
+  toStatus!: AdCampaignStatus;
+
+  @Column({ name: 'actor_type', type: 'text' })
+  actorType!: AdActor;
+
+  @Column({ name: 'actor_id', type: 'uuid', nullable: true })
+  actorId!: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  note!: string | null;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  at!: Date;
+}
+
+@Entity({ name: 'ad_invoices' })
+export class AdInvoiceRow {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'business_id', type: 'uuid' })
+  businessId!: string;
+
+  @Column({ name: 'billing_user_id', type: 'uuid', nullable: true })
+  billingUserId!: string | null;
+
+  @Column({ type: 'char', length: 3 })
+  currency!: string;
+
+  @Column({ name: 'period_start', type: 'date' })
+  periodStart!: string;
+
+  @Column({ name: 'period_end', type: 'date' })
+  periodEnd!: string;
+
+  @Column({ name: 'amount_minor', type: 'bigint' })
+  amountMinor!: string;
+
+  @Column({ name: 'spend_millis', type: 'bigint' })
+  spendMillis!: string;
+
+  @Column({ type: 'text', default: 'pending' })
+  status!: AdInvoiceStatus;
+
+  @Column({ name: 'transaction_id', type: 'uuid', nullable: true })
+  transactionId!: string | null;
+
+  @Column({ type: 'int', default: 0 })
+  attempts!: number;
+
+  @Column({ name: 'last_error', type: 'text', nullable: true })
+  lastError!: string | null;
+
+  @Column({ name: 'paid_at', type: 'timestamptz', nullable: true })
+  paidAt!: Date | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+@Entity({ name: 'ad_daily_stats' })
+export class AdDailyStatRow {
+  @PrimaryColumn({ name: 'campaign_id', type: 'uuid' })
+  campaignId!: string;
+
+  @PrimaryColumn({ type: 'date' })
+  day!: string;
+
+  @PrimaryColumn({ type: 'text' })
+  placement!: AdPlacement;
+
+  @Column({ type: 'bigint', default: 0 })
+  impressions!: string;
+
+  @Column({ type: 'bigint', default: 0 })
+  clicks!: string;
+
+  @Column({ name: 'invalid_clicks', type: 'bigint', default: 0 })
+  invalidClicks!: string;
+
+  @Column({ name: 'spend_millis', type: 'bigint', default: 0 })
+  spendMillis!: string;
+
+  @Column({ type: 'bigint', default: 0 })
+  leads!: string;
+
+  @Column({ type: 'bigint', default: 0 })
+  conversions!: string;
+
+  @Column({ name: 'invoice_id', type: 'uuid', nullable: true })
+  invoiceId!: string | null;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
+}
+
+export const ADS_ENTITIES = [
+  AdvertiserRow,
+  AdPackageRow,
+  AdPackagePriceRow,
+  AdCampaignRow,
+  AdCampaignTransitionRow,
+  AdInvoiceRow,
+  AdDailyStatRow,
+];

@@ -158,6 +158,8 @@ describe('the coverage exclude list', () => {
 
     // Twenty-three module rows in PDD §4; these are the ones that have code.
     expect(measured).toEqual([
+      // P79 · advertising.
+      'ads',
       'ai',
       'analytics',
       'business',

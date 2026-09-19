@@ -1,0 +1,250 @@
+/**
+ * `ADS-2`'s promotion SKUs — Event Boost and Featured masonry placement —
+ * bought outright (P79; feature map §26 "Event Boost, Spotlight (profile
+ * boost), Featured placement in masonry … Buy"; ADR-087 §5).
+ *
+ * The consumable-pack order, applied to a package:
+ *
+ * 1. the package must be on sale and **priced where the business is** — its
+ *    country's row, else the global row, else 404 `not_sold_here`;
+ * 2. the subject must be the business's own and of the kind the package
+ *    promotes (`PROMOTION_RULES`), the image its own;
+ * 3. the campaign is written `awaiting_payment` with the price **fixed at
+ *    sale**, then the buyer's on-session checkout (`AD_BILLING`, ledger type
+ *    `boost`) — the row first, so a payment can never arrive for nothing;
+ * 4. it enters review when the money has arrived — synchronously for a saved
+ *    card, otherwise on `ad.payment.updated` — and its window starts when it
+ *    is approved (`promotionWindow`). A failed or cancelled payment cancels it.
+ *
+ * Served ahead of the auction in its placements — feature map §26's "ranking
+ * override" — so a promotion buys a slot, not a bid (q502).
+ */
+
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  PROMOTION_RULES,
+  isTimeZone,
+  packagePriceFor,
+  type AdPromotionPurchase,
+  type AdPromotionPurchaseResult,
+  type TransactionStatus,
+} from '@jeiger/contracts';
+
+import { AD_BILLING, type AdBillingPort } from '../../commerce/ad-billing/ad-billing.port.js';
+import { ConfigStore } from '../../config/config-store.service.js';
+import { AdsAnnouncer } from '../ads.announcer.js';
+import { AdsRejectedError } from '../ads.errors.js';
+import { AdsStore } from '../ads.store.js';
+import { AdSubjectsService } from '../campaigns/ad-subjects.service.js';
+
+@Injectable()
+export class PromotionService {
+  constructor(
+    private readonly store: AdsStore,
+    private readonly subjects: AdSubjectsService,
+    private readonly announcer: AdsAnnouncer,
+    private readonly config: ConfigStore,
+    @Inject(AD_BILLING) private readonly billing: AdBillingPort,
+  ) {}
+
+  async purchase(args: {
+    readonly businessId: string;
+    readonly buyerId: string;
+    readonly request: AdPromotionPurchase;
+    readonly idempotencyKey?: string | undefined;
+  }): Promise<AdPromotionPurchaseResult> {
+    const { businessId, buyerId, request } = args;
+
+    // 1.
+    const found = await this.store.findPackage(request.packageId);
+    if (found === null) throw new AdsRejectedError('not_found', 'There is no such package.');
+    if (!found.row.active)
+      throw new AdsRejectedError('package_inactive', 'That package is not on sale.');
+    const place = await this.subjects.placeOf(businessId);
+    const price = packagePriceFor(
+      found.prices.map((row) => ({
+        country: row.country,
+        currency: row.currency as AdPromotionPurchaseResult['currency'],
+        amountMinor: Number(row.amountMinor),
+      })),
+      place.region ?? undefined,
+    );
+    if (price === null) {
+      throw new AdsRejectedError(
+        'not_sold_here',
+        'That package is not sold where the business is.',
+      );
+    }
+
+    // 2.
+    const rule = PROMOTION_RULES[found.row.kind];
+    if (request.subject.type !== rule.subject) {
+      throw new AdsRejectedError(
+        'placement_not_sold',
+        `This package promotes a ${rule.subject}, not a ${request.subject.type}.`,
+      );
+    }
+    await this.subjects.assertOwned(businessId, request.subject);
+    await this.subjects.assertImage(
+      businessId,
+      request.subject,
+      request.creative.imageMediaId ?? null,
+    );
+
+    // 3.
+    const campaign = await this.store.transaction(async (manager) => {
+      await this.store.ensureAdvertiser(manager, businessId);
+      return this.store.insertCampaign(
+        manager,
+        {
+          businessId,
+          kind: found.row.kind,
+          status: 'awaiting_payment',
+          name: found.row.name,
+          objective: rule.subject === 'event' ? 'conversions' : 'awareness',
+          subjectType: request.subject.type,
+          subjectId: request.subject.id,
+          placements: [...rule.placements],
+          targeting: {
+            countries: request.targeting?.countries ?? [],
+            locationIds: request.targeting?.locationIds ?? [],
+            keywords: [],
+            categoryIds: [],
+            interests: [],
+            platforms: request.targeting?.platforms ?? [],
+          },
+          bidModel: null,
+          bidMinor: null,
+          dailyBudgetMinor: null,
+          monthlyBudgetMinor: null,
+          pacing: 'asap',
+          impressionsPerDay: null,
+          clicksPerDay: null,
+          currency: price.currency,
+          timezone: isTimeZone(place.timezone) ? place.timezone : 'UTC',
+          region: place.region,
+          startsAt: null,
+          endsAt: null,
+          packageId: found.row.id,
+          priceMinor: String(price.amountMinor),
+          durationDays: found.row.durationDays,
+          headline: request.creative.headline,
+          body: request.creative.body ?? null,
+          imageMediaId: request.creative.imageMediaId ?? null,
+          cta: request.creative.cta,
+          createdBy: buyerId,
+        },
+        { type: 'advertiser', id: buyerId },
+      );
+    });
+
+    let checkout;
+    try {
+      checkout = await this.billing.checkout({
+        type: 'boost',
+        payerUserId: buyerId,
+        businessId,
+        amount: price.amountMinor,
+        currency: price.currency,
+        region: place.region,
+        reference: campaign.id,
+        paymentMethodId: request.paymentMethodId,
+        idempotencyKey: args.idempotencyKey ?? `ad-promotion:${campaign.id}`,
+        metadata: { package: found.row.code, kind: found.row.kind },
+      });
+    } catch (error) {
+      // No intent exists, so nothing will ever pay for this campaign.
+      await this.closeUnpaid(campaign.id, 'the payment could not be started');
+      throw error;
+    }
+    await this.store.transaction((manager) =>
+      this.store.patchCampaign(manager, campaign.id, {
+        paymentTransactionId: checkout.transactionId,
+      }),
+    );
+    await this.announcer.changed(campaign, 'created', { type: 'user', id: buyerId });
+
+    if (checkout.status === 'succeeded')
+      await this.paymentSettled(checkout.transactionId, 'succeeded');
+    if (checkout.status === 'cancelled')
+      await this.paymentSettled(checkout.transactionId, 'cancelled');
+
+    return {
+      campaignId: campaign.id,
+      transactionId: checkout.transactionId,
+      status: checkout.status,
+      clientSecret: checkout.clientSecret,
+      amountMinor: price.amountMinor,
+      currency: price.currency,
+    };
+  }
+
+  /**
+   * A promotion's payment settled. Idempotent on the campaign's status: only
+   * an `awaiting_payment` campaign moves, so a redelivery or a synchronous
+   * answer followed by the webhook moves it once.
+   */
+  async paymentSettled(transactionId: string, status: TransactionStatus): Promise<void> {
+    const auto = (await this.config.get('ads.review_mode')) === 'auto';
+    const moved = await this.store.transaction(async (manager) => {
+      const campaign = await this.store.lockCampaignByPayment(manager, transactionId);
+      if (campaign === null || campaign.status !== 'awaiting_payment') return null;
+      if (status === 'succeeded') {
+        await this.store.transition(
+          manager,
+          campaign,
+          'in_review',
+          { type: 'system', id: null },
+          'paid',
+        );
+        if (auto && campaign.durationDays !== null) {
+          const reread = await this.store.lockCampaign(manager, campaign.id);
+          if (reread !== null) {
+            const now = new Date();
+            await this.store.transition(
+              manager,
+              reread,
+              'active',
+              { type: 'system', id: null },
+              'auto review',
+              {
+                reviewStatus: 'approved',
+                startsAt: now,
+                endsAt: new Date(now.getTime() + campaign.durationDays * 86_400_000),
+              },
+            );
+          }
+        }
+        return { campaign, change: 'paid' as const };
+      }
+      if (status === 'failed' || status === 'cancelled') {
+        await this.store.transition(
+          manager,
+          campaign,
+          'cancelled',
+          { type: 'system', id: null },
+          `payment ${status}`,
+        );
+        return { campaign, change: 'cancelled' as const };
+      }
+      return null;
+    });
+    if (moved !== null) {
+      await this.announcer.changed(moved.campaign, moved.change, { type: 'system', id: null });
+    }
+  }
+
+  private async closeUnpaid(campaignId: string, note: string): Promise<void> {
+    await this.store.transaction(async (manager) => {
+      const campaign = await this.store.lockCampaign(manager, campaignId);
+      if (campaign?.status !== 'awaiting_payment') return;
+      await this.store.transition(
+        manager,
+        campaign,
+        'cancelled',
+        { type: 'system', id: null },
+        note,
+      );
+    });
+  }
+}

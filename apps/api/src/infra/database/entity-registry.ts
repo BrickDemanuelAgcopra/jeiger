@@ -162,6 +162,7 @@ import { DatingVisibilityRow } from '../../modules/dating/visibility/dating-visi
 import { DatingSwipeRow } from '../../modules/dating/swipes/dating-swipe.entity.js';
 import { MatchRow } from '../../modules/dating/matches/match.entity.js';
 import { WALLET_ENTITIES } from '../../modules/commerce/wallet/wallet.entity.js';
+import { ADS_ENTITIES } from '../../modules/ads/entities/ads.entities.js';
 import { GIFT_ENTITIES } from '../../modules/commerce/gifts/gift.entity.js';
 import { SETTLEMENT_ENTITIES } from '../../modules/commerce/settlements/settlement.entity.js';
 import { DATING_CONSUMABLE_ENTITIES } from '../../modules/dating/consumables/dating-consumables.entity.js';
@@ -233,6 +234,8 @@ export const ENTITIES = [
   ...GIFT_ENTITIES,
   // P77 · `CS-8`, `PAY-3`.
   ...SETTLEMENT_ENTITIES,
+  // P79 · `ADS-1`, `ADS-2`.
+  ...ADS_ENTITIES,
   ...DATING_CONSUMABLE_ENTITIES,
   // P69 · Share Date's links and their trusted contacts.
   ...DATE_SHARE_ENTITIES,
