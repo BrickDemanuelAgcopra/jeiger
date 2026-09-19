@@ -17,10 +17,20 @@
  * `onUnavailable`, which switches the screen to the 2D arena — the "low-end
  * devices fall back to 2D" half of PDD §9.3, as a fact the device reported
  * rather than a heuristic (PRD §12 q353).
+ *
+ * ## The GL stack is loaded when the scene is drawn, not when the app starts
+ *
+ * P73's first device run found that evaluating `@react-three/fiber/native`
+ * throws on Android ("undefined is not a function", PRD §12 q441). Expo
+ * Router evaluates every route module at startup, so a static import made
+ * that throw a startup crash of the **whole app** — no screen, not only no
+ * arena — which `expo export` (it bundles, it does not run) could not show.
+ * The scene is therefore `require`d inside `SceneBoundary`: a module that
+ * fails to evaluate is one more "this device cannot draw it", and the arena
+ * falls back to 2D exactly as it does for a GL context that will not open.
  */
 
-import { Canvas } from '@react-three/fiber/native';
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { RpsClientMessage, RpsViewState, ScenePose } from '@jeiger/contracts';
 import {
@@ -31,8 +41,63 @@ import {
   type RpsMessageComposer,
 } from '@jeiger/ui-native';
 
-import { RpsScene } from '@/components/play/RpsScene';
 import type { ArenaPalette } from '@/lib/game/virtual-goods-stub';
+
+interface SceneModules {
+  readonly Canvas: ComponentType<Record<string, unknown>>;
+  readonly RpsScene: ComponentType<{
+    pose: ScenePose;
+    palette: ArenaPalette;
+    reducedMotion: boolean;
+  }>;
+}
+
+let loaded: SceneModules | Error | undefined;
+
+/**
+ * The R3F canvas and the scene, evaluated on first use and remembered —
+ * including a failure, so a device that cannot load them is asked once.
+ */
+function sceneModules(): SceneModules {
+  if (loaded === undefined) {
+    try {
+      /* oxlint-disable-next-line typescript/no-require-imports -- deferred on purpose; see the header */
+      const fiber = require('@react-three/fiber/native') as { Canvas: SceneModules['Canvas'] };
+      /* oxlint-disable-next-line typescript/no-require-imports -- the scene imports R3F too */
+      const scene = require('@/components/play/RpsScene') as { RpsScene: SceneModules['RpsScene'] };
+      loaded = { Canvas: fiber.Canvas, RpsScene: scene.RpsScene };
+    } catch (error) {
+      loaded = error instanceof Error ? error : new Error(String(error));
+    }
+  }
+  if (loaded instanceof Error) throw loaded;
+  return loaded;
+}
+
+/** The canvas and scene, drawn from the deferred modules (throws into `SceneBoundary`). */
+function Scene({
+  pose,
+  palette,
+  reducedMotion,
+}: {
+  pose: ScenePose;
+  palette: ArenaPalette;
+  reducedMotion: boolean;
+}) {
+  const { Canvas, RpsScene } = sceneModules();
+  return (
+    <Canvas
+      style={{ flex: 1 }}
+      frameloop={reducedMotion ? 'demand' : 'always'}
+      camera={CAMERA}
+      onCreated={({ camera }: { camera: { lookAt: (x: number, y: number, z: number) => void } }) =>
+        camera.lookAt(0, 0.8, 0)
+      }
+    >
+      <RpsScene pose={pose} palette={palette} reducedMotion={reducedMotion} />
+    </Canvas>
+  );
+}
 
 export interface RpsArena3DProps {
   readonly state: RpsViewState;
@@ -66,7 +131,9 @@ class SceneBoundary extends Component<BoundaryProps, { failed: boolean }> {
   }
 
   override componentDidCatch(error: Error, _info: ErrorInfo): void {
-    console.warn('The 3D arena could not be drawn on this device; showing 2D.', error.message);
+    // The stack, not only the message: a module that fails to evaluate names
+    // itself only there (q441).
+    console.warn('The 3D arena could not be drawn on this device; showing 2D.', error.stack);
     this.props.onUnavailable();
   }
 
@@ -108,14 +175,7 @@ export function RpsArena3D({
         importantForAccessibility="no-hide-descendants"
       >
         <SceneBoundary onUnavailable={onUnavailable}>
-          <Canvas
-            style={{ flex: 1 }}
-            frameloop={reducedMotion ? 'demand' : 'always'}
-            camera={CAMERA}
-            onCreated={({ camera }) => camera.lookAt(0, 0.8, 0)}
-          >
-            <RpsScene pose={pose} palette={palette} reducedMotion={reducedMotion} />
-          </Canvas>
+          <Scene pose={pose} palette={palette} reducedMotion={reducedMotion} />
         </SceneBoundary>
 
         {state.phase === 'commit' && remaining !== null ? (

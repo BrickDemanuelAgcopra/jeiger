@@ -38,6 +38,8 @@
  * split to protect, and the dynamic import the web uses exists for its CSP.
  */
 
+// Before the SDK: its schema module needs `FinalizationRegistry` at load (q441).
+import '@/lib/game/hermes-polyfills';
 import { Client } from '@colyseus/sdk';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
