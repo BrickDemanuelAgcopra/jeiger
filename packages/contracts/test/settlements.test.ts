@@ -216,6 +216,13 @@ describe('money', () => {
   });
 });
 
+/** One succeeded ledger row, keyed by its id. */
+const row = (id: string, type: Transaction['type'], amount: number) =>
+  [
+    id,
+    { id, type, amount, feeAmount: 0, status: 'succeeded' as const, refundedAmount: 0 },
+  ] as const;
+
 describe('settlementViolations', () => {
   const settlement: SettlementFacts = {
     id: 's',
@@ -234,12 +241,6 @@ describe('settlementViolations', () => {
     refundedAmount: 0,
     transactionId: 'tx',
   };
-  const row = (id: string, type: Transaction['type'], amount: number) =>
-    [
-      id,
-      { id, type, amount, feeAmount: 0, status: 'succeeded' as const, refundedAmount: 0 },
-    ] as const;
-
   it('finds nothing wrong with a settled date', () => {
     const ledger = new Map([row('tx', 'settlement', 5_000), row('pay', 'payout', 4_750)]);
     expect(settlementViolations(settlement, [charge], ledger)).toEqual([]);
@@ -287,9 +288,12 @@ describe('the wire and the rules', () => {
   });
 
   it('keeps the reminder and retry schedules inside the payment window', () => {
-    const byKey = new Map(CONFIG_KEYS.map((key) => [key.key, key.default]));
+    const byKey = new Map<string, unknown>(CONFIG_KEYS.map((key) => [key.key, key.default]));
     const window = byKey.get('settlement.payment_window_hours') as number;
-    for (const key of ['settlement.payment_reminder_hours', 'settlement.retry_schedule_hours']) {
+    for (const key of [
+      'settlement.payment_reminder_hours',
+      'settlement.retry_schedule_hours',
+    ] as const) {
       const hours = byKey.get(key) as number[];
       expect(SettlementHoursSchema.safeParse(hours).success).toBe(true);
       expect(Math.max(...hours)).toBeLessThan(window);

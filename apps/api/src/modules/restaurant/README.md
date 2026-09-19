@@ -56,6 +56,6 @@ consumer group). Not the indexer.
 
 ## Boundary rules (CLAUDE.md, Backend)
 
-- Other modules reach this one through `VENUE_OCCUPANCY` or `venue.booking.updated`; nothing reads
-  its tables.
+- Other modules reach this one through `VENUE_OCCUPANCY`, `VENUE_BOOKING_FACTS` (P77: the event's newest booking and
+  its status, for the settlement's payout and deposit rules) or `venue.booking.updated`; nothing reads its tables.
 - Product rules belong in the `config` table (PDD §21), never as constants here.

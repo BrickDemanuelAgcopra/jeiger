@@ -206,6 +206,22 @@ gifts(id, product_id, sender_id, recipient_user_id NULL, recipient_email, recipi
   --      redeemed_at, redeemed_by, closed_at; redeem_code_hash UNIQUE (SHA-256 of the code, never the code)
 gift_transitions(id, gift_id, from_status, to_status, actor_type, actor_id, reason, at)
   -- P76: append-only by trigger (only detaching actor_id for AUTH-6 passes)
+settlements(id, event_id UNIQUE, event_type, organizer_user_id, venue_business_id, region, currency,
+            total_amount, deposit_amount, retained_amount, stream commission_costshare|commission_rps,
+            decided_by_rps, charge_policy, confirmed_at, event_starts_at, event_ends_at, charge_due_at,
+            payout_due_at, status, hold_reason, held_from, close_reason, payout_status,
+            payout_transaction_id, paid_out_at, closed_at)
+  -- P77 (ADR-085): status scheduled|collecting|collected|on_hold|paid_out|refunded|cancelled|not_required;
+  --      hold_reason + held_from present exactly while on_hold; the terms fixed when it opens
+settlement_charges(id, settlement_id, party organizer|participant, participant_id, payer_user_id,
+                   share_pct, amount, fee_amount, fee_schedule_id, refunded_amount, status,
+                   transaction_id, attempts, last_failure_code, next_retry_at, asked_at, pay_by,
+                   reminders_sent, next_reminder_at, pay_token_hash UNIQUE, paid_at)
+  -- P77: one per paying party (UNIQUE NULLS NOT DISTINCT (settlement_id, participant_id)); transaction_id
+  --      cites the current PaymentIntent's ledger row; only the pay link token's SHA-256 is stored
+settlement_transitions(id, settlement_id, charge_id, subject, from_status, to_status, actor_type, actor_id,
+                       reason, at)
+  -- P77: append-only by trigger (only detaching actor_id for AUTH-6 passes)
 
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
@@ -479,6 +495,20 @@ trigger event → template lookup → audience resolution → preference & suppr
 
 - **Fee engine:** `resolveFee(stream, region, planId, partnerId, at)` selects the most specific active `fee_schedule` row (partner > plan > region > global) effective on date. All charges record `fee_amount` for attribution.
 - **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
+  - **As built (P77, ADR-085).** `SettlementEventListener` opens a `settlements` row on `event.confirmed` (unique per event;
+    terms fixed: `COST_SHARE_SETTLEMENT`'s final cost and parties, the venue and its country, `depositPct`, the stream —
+    `commission_rps` when a game decided the shares, else `commission_costshare`) with one `settlement_charges` row per
+    paying party (`allocateMinor`, 0% parties uncharged). A delayed `settlement-charge` job at `charge_due_at` (T-24h =
+    start − 24 h, after_event = end, never before confirmation; carried instant re-checked under the lock, moved by
+    `event.updated`) charges each share: a saved card off-session (a `settlement` ledger row `pending` first), otherwise —
+    or on a decline / 3-D Secure — a pay link (`/pay/:chargeId?t=`, 256-bit token, SHA-256 stored, rotated per ask) within
+    `settlement.payment_window_hours`, with reminders and saved-card retries, then `unpaid`. Nobody is charged for a venue
+    without a payouts-enabled Connect account (`on_hold`). At the event's end a `settlement-payout` job pays the venue — only
+    for an `accepted` booking (`VENUE_BOOKING_FACTS`) — by Connect transfer: a gross `payout` row (collected less the charges'
+    commission) with `commission_venue_booking` as its fee (`settlementPayoutFor`). A card dispute holds the settlement and
+    files a Trust & Safety case on the event (ADR-009 q2); an organizer's cancellation cancels unpaid shares and refunds paid
+    ones, keeping the venue's deposit once it had accepted (`settlement.deposit_retained_on_cancel`). Finance: Money ▸
+    Cost-Share Settlements (`/admin/settlements`: release, retry payout, refund, cancel — audited). PRD §12 q477–q488.
 - **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`.
   - **As built (P76, ADR-084).** `POST /gifts` (`@Requires('gift.send')`, `gift_this` flag) resolves `gift_fee`
     (charged on top) and `commission_gift` (taken at payout) for the sender's region, stores both on the gift,
@@ -636,8 +666,9 @@ during an incident reads as "the system is quiet".
 
 **One dashboard ships as a placeholder and says so on the panel.** Game's signals need
 the Colyseus server (P59); the one live Game panel is the `game-forfeit` queue, which is
-the authoritative half of §9.2's design. Commerce's settlement lag and payout status
-need P77. **Dating funnel is live since P75**: `jeiger.dating.funnel{step}` (`DATING_FUNNEL_STEPS`) and an
+the authoritative half of §9.2's design. **Commerce's settlement lag and payout status are live since P77**:
+`jeiger.settlement.lag` (seconds from confirmation to a share charged, `stage=charged`, and to the venue paid,
+`stage=paid_out`) and `jeiger.settlement.payouts{outcome=paid|failed|held}`; revenue by stream stays P89's. **Dating funnel is live since P75**: `jeiger.dating.funnel{step}` (`DATING_FUNNEL_STEPS`) and an
 `analytics_events` row per step (`dating_funnel.<step>`), recorded by `DatingFunnelRecorder` from
 `DatingEvents` (swipes, matches) and the verification service — the feature map's calls and A/B
 results have no producer yet and so no panel. **Event funnel is live since P47**: every step of §8's machines is one
@@ -752,7 +783,14 @@ Slack, `ticket` to Slack only.
 | `event.max_participants` | 50 | Meetup Event participant cap |
 | `event.counter_proposal_max_rounds` | 3 | Renegotiation bound |
 | `event.invite_expiry_hours` | 72 | Invitation link/expiry |
-| `event.charge_at` | on_confirm | Settlement timing |
+| `event.charge_at` | on_confirm | Settlement timing — read once when a settlement opens (P77, q486) |
+| `settlement.payment_window_hours` (region) | 72 | How long a payer asked to pay through the link has before the share is `unpaid` — P77, ADR-085 (q482) |
+| `settlement.payment_reminder_hours` (region) | [24, 60] | Reminders after the first ask; none at or past the window — P77 (q482) |
+| `settlement.retry_schedule_hours` (region) | [24, 48] | Saved-card retries after a decline — P77 (q482) |
+| `settlement.max_attempts` (region) | 3 | Saved-card attempts per share, the first included — P77 (q482) |
+| `settlement.deposit_retained_on_cancel` (region) | true | An organizer cancellation after the venue accepted keeps the venue's deposit — P77 (q481) |
+| `settlement.dispute_report_reason` | `payment_dispute` | The `report_reasons` key a disputed share is filed under — P77 (q485) |
+| `settlement.sweep_cron` / `settlement.sweep_batch_size` | `*/15 * * * *` / 200 | The sweep that re-drives charge times, retries, reminders, windows and payouts — P77 |
 | `event.counter.auto_reverify_venue` | false | Re-request venue on venue counter-proposal |
 | `date_event.require_match` | true | Restrict Date Event invitees to matches |
 | `costshare.pct_steps` | [10..100 step 10] | Allowed custom percentages |

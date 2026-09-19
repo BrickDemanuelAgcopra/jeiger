@@ -197,10 +197,26 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'Integration',
     phrase: 'settlement with Stripe test mode',
-    covered: {
-      owner: 'TASK-077',
-      why: 'subscriptions settle against Stripe test mode already (`commerce.integration.test.ts`), but the cost-share settlement PDD §18 means — charging the agreed payer at the agreed time — has no code yet.',
-    },
+    // P77 · TASK-077a: the cost-share settlement PDD §18 means — charging the agreed
+    // payer at the agreed time and paying the venue — against `FakeStripeGateway`
+    // with Stripe's real webhook signature (this repository has no test keys, q476).
+    covered: [
+      {
+        file: 'apps/api/test/integration/settlements.integration.test.ts',
+        title:
+          'charges the loser off-session and pays the venue after the event, net of both commissions',
+      },
+      {
+        file: 'apps/api/test/integration/settlements.integration.test.ts',
+        title:
+          'delays the charge to a day before the start, refuses early or stale jobs, and moves with the event',
+      },
+      {
+        file: 'apps/api/test/integration/settlements.integration.test.ts',
+        title:
+          'holds the payout and files a case; a won dispute reinstates the charge and the payout runs',
+      },
+    ],
   },
 
   // ── §18 Load ──────────────────────────────────────────────────────────────
@@ -289,8 +305,8 @@ const SCENARIOS: readonly Scenario[] = [
   {
     group: 'Key user flows',
     phrase: 'Product → Date Event → RPS → Confirmed',
-    // Step 7 (settlement) has no code until TASK-077; its §18 scenario is
-    // waived to that task above ("settlement with Stripe test mode").
+    // Step 7 (settlement) is P77's: its API runs in the §18 row above
+    // ("settlement with Stripe test mode"); the web journey reaches it in TASK-077b.
     covered: [
       {
         file: 'apps/web/e2e/date-journey.spec.ts',
@@ -455,22 +471,25 @@ describe('the covering suites exist and say what the table says they say', () =>
 describe('every waiver names a task that is still open', () => {
   const waived = SCENARIOS.filter((entry) => isWaiver(entry.covered));
 
-  it('there are waivers, and each says why', () => {
-    // Guards the assertions below against a refactor that empties the list.
-    expect(waived.length).toBeGreaterThan(0);
+  it('each waiver says why — and the scenario list is still there to be waived from', () => {
+    // P77 · TASK-077a closed the last waiver (settlement with Stripe test mode), so an
+    // empty waiver list is now the passing state. What this guards instead is the
+    // list the waivers are drawn from: a refactor that emptied SCENARIOS would
+    // otherwise leave every assertion in this file vacuously true.
+    expect(SCENARIOS.length).toBeGreaterThan(10);
     for (const scenario of waived) {
       expect((scenario.covered as Waiver).why.length, scenario.phrase).toBeGreaterThan(40);
     }
   });
 
-  it.each(waived.map((entry) => [entry.phrase, entry.covered as Waiver] as const))(
-    '%s → %o',
-    (phrase, waiver) => {
-      const pending = readFileSync(PENDING, 'utf8');
+  it('names an open task for every waiver', () => {
+    const pending = readFileSync(PENDING, 'utf8');
+    for (const scenario of waived) {
+      const waiver = scenario.covered as Waiver;
       expect(
         pending,
-        `${waiver.owner} is not an open task in Pending_Tasks.md, so the waiver for “${phrase}” has expired: build it, or move the waiver to the task that now owns it`,
+        `${waiver.owner} is not an open task in Pending_Tasks.md, so the waiver for “${scenario.phrase}” has expired: build it, or move the waiver to the task that now owns it`,
       ).toContain(`- [ ] ${waiver.owner} ·`);
-    },
-  );
+    }
+  });
 });

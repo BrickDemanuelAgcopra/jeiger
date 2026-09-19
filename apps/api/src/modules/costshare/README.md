@@ -114,6 +114,8 @@ is in `api-worker.module.ts`.
 
 ## Left to later prompts
 
-`rps_resolved` is fired by P58; settlement is P77. The web form at `/i/:eventId`, the in-app form and the
+`rps_resolved` is fired by P58; settlement is P77's (`modules/commerce/settlements`, ADR-085), which reads the agreed
+terms through `COST_SHARE_SETTLEMENT` (`settlement/`): a Confirmed event's final cost (override, else computed), its
+parties with their percentages — the organizer included — and whether a game decided the split. Read-only. The web form at `/i/:eventId`, the in-app form and the
 organizer console are P53's (ADR-061), which added the organizer's re-send (q312). Open questions:
 PRD §12 q234–257, q312–316.

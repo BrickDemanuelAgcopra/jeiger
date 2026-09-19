@@ -145,7 +145,6 @@ const CREDENTIAL_BEARING_KEYS = new Set(['DATABASE_URL', 'REDIS_URL', 'S3_ACCESS
  * go unnoticed.
  */
 const UNCLAIMED_QUEUES = new Map([
-  ['settlement', 'P45 · TASK-045 (cost-share settlement)'],
   ['reminder', 'P60 · TASK-060 (RPS and event reminders)'],
   ['game-forfeit', 'P58 · TASK-058 (RPS cycle deadlines)'],
 ]);

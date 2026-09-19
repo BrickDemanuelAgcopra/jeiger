@@ -1,6 +1,6 @@
 # `commerce` module
 
-**PRD areas:** `PAY-1` (web), `PLAN-3`, `PAY-2`, `HOME-5`/`COL-2`/`PAY-3` (gifts) · **Implemented by:** P26 · TASK-026, P68 · TASK-068 (the wallet), P76 · TASK-076a (gifts) · **Source of truth:** PDD §4, §13 · ADR-033, ADR-076, ADR-084
+**PRD areas:** `PAY-1` (web), `PLAN-3`, `PAY-2`, `HOME-5`/`COL-2`/`PAY-3` (gifts), `CS-8`/`PAY-3` (settlements) · **Implemented by:** P26 · TASK-026, P68 · TASK-068 (the wallet), P76 · TASK-076a (gifts), P77 · TASK-077a (settlements) · **Source of truth:** PDD §4, §13 · ADR-033, ADR-076, ADR-084, ADR-085
 
 Stripe, billing profiles and saved methods, the subscription lifecycle, Stripe Connect Express, the
 ledger, refunds, and the Super Admin finance console.
@@ -9,12 +9,12 @@ ledger, refunds, and the Super Admin finance console.
 
 PDD §4 files six things here. Two are built:
 
-| Built (P26)                            | Not yet                                                          |
-| -------------------------------------- | ---------------------------------------------------------------- |
-| Stripe web billing (`PAY-1`)           | App-store billing (`PAY-1` mobile) — **P78**                     |
-| The subscription lifecycle (`PLAN-3`)  | Coins (`RPS-8`) — **P102**                                       |
-| The ledger, refunds, disputes, payouts | ~~Gifts (`HOME-5`)~~ — built by **P76** (`gifts/`, ADR-084)      |
-| Connect Express onboarding             | Settlements and the RPS-loser charge (`CS-8`, `PAY-3`) — **P77** |
+| Built (P26)                            | Not yet                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| Stripe web billing (`PAY-1`)           | App-store billing (`PAY-1` mobile) — **P78**                                          |
+| The subscription lifecycle (`PLAN-3`)  | Coins (`RPS-8`) — **P102**                                                            |
+| The ledger, refunds, disputes, payouts | ~~Gifts (`HOME-5`)~~ — built by **P76** (`gifts/`, ADR-084)                           |
+| Connect Express onboarding             | ~~Settlements and the RPS-loser charge~~ — built by **P77** (`settlements/`, ADR-085) |
 
 The **fee engine** is not here: `MON-1`'s `fee_schedule` is `modules/monetization`, because eight
 modules read it and none of them should have to import this one.
@@ -77,6 +77,10 @@ refunds/         a new row, never an edit
 webhooks/        the claim, the dispatcher and five handlers
 invoices/        Stripe's PDF, archived into the private bucket
 finance/         MON-5's read models, /admin/finance
+settlements/     P77 · CS-8, PAY-3: open on event.confirmed, charge at event.charge_at (saved card off-session, else a
+                 pay link with retries, reminders and a window), venue payout after the event by Connect transfer net
+                 of commission, deposits and cancellation refunds, dispute hold → T&S, /me/settlements /pay/:chargeId
+                 /events/:id/settlement /businesses/:id/settlements /admin/settlements, the `settlement` queue
 gifts/           P76 · HOME-5, COL-2: checkout (gift fee), activation on payment_intent.succeeded, redeem →
                  Connect transfer, cancel/refund, breakage sweep, dispute hold → T&S, /gifts /me/gifts
                  /businesses/:id/gifts /admin/gifts
@@ -108,6 +112,20 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
 - Every admin route carries `@AdminOnly()` **and** names its permission; `test/admin-routes.e2e.test.ts`
   sweeps the shipped router to prove it.
 - Every fee resolves through `FEE_ENGINE`. There is no amount in this module's code.
+
+## Settlements (P77, ADR-085)
+
+- **Facts through ports, money here.** `COST_SHARE_SETTLEMENT` (costshare) answers a Confirmed event's final cost and
+  parties; `VENUE_BOOKING_FACTS` (restaurant) whether the venue accepted. One `settlements` row per event, terms fixed at
+  open; one `settlement_charges` row per paying party; an append-only `settlement_transitions` log.
+- **Charge at `charge_due_at`**, carried by the job and re-checked under the lock: a saved card off-session (a
+  `settlement` ledger row `pending` first, a new row per attempt), else — or on a decline — a pay link whose 256-bit token
+  is rotated per ask and stored as SHA-256. Nobody is charged for an unpayable venue (`on_hold`). The sweep retries,
+  reminds and closes the window (`unpaid`, not re-apportioned); stray money is refunded.
+- **Commission out of the pot.** `commission_rps` / `commission_costshare` on each charge; a gross `payout` row with
+  `commission_venue_booking` as its fee; the venue paid after the event for an accepted booking only.
+- **Disputes hold** (ADR-009 q2) and file on the event; the ledger charge reads `disputed` and `closeDispute` settles it
+  (q472). **Cancellation** refunds paid shares, keeping the deposit for a venue that accepted.
 
 ## Gifts (P76, ADR-084)
 

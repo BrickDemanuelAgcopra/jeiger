@@ -784,6 +784,19 @@ NULL`), never an unconditional UPDATE.
   `ContactField` and `PiiField` (and the vault picks email vs phone by the field's suffix). A new BullMQ
   queue is a `QUEUE_NAMES` entry **and** an `api-worker` `queues` claim in `values.yaml` (`verify.sh
 --update`). On Windows, a Python patch must open files with `newline=''` or it rewrites them CRLF.
+- **Money owed for another module's decision, collected over days (`modules/commerce/settlements`, TASK-077a).**
+  A flow that charges people for what another module decided **reads the decision through a read port the owner
+  defines** (`COST_SHARE_SETTLEMENT`, `VENUE_BOOKING_FACTS`) and **fixes the terms when it opens** — the total, the
+  parties, the deposit, the stream, the policy — so a later edit cannot move money already owed. Its deadlines are
+  **columns** (`charge_due_at`, `payout_due_at`, `pay_by`, `next_retry_at`, `next_reminder_at`); a delayed job mirrors
+  the two that need precision and carries the instant, and one sweep reads the rest, so no per-reminder job has to be
+  found and removed. **Every server-confirmed attempt is a new PaymentIntent and a new ledger row** (the failed one is
+  evidence); an intent the payer's browser confirms stays `pending` through a failed card, because Stripe lets them try
+  again on it — advancing it to `failed` would refuse the success that follows. A **bearer link that must be re-sent is
+  re-minted** (only the hash is stored, so the old link dies with each ask), and money that **arrives for something no
+  longer open is refunded**, keyed on the transaction, never kept. An **undecided reversal counts against its parent but
+  does not close it**: a chargeback marks the charge `disputed` and `LedgerService.closeDispute` recomputes it from what
+  is still live (q472) — a status the processor can still reverse must never be a terminal one.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
