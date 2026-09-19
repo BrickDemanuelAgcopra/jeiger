@@ -52,8 +52,10 @@ const METRES_PER_KM = 1000;
 export interface CardContext {
   /** Where the caller searched from, for `distanceKm`. Null when they gave no point. */
   readonly point: GeoPoint | null;
-  /** `SRCH-5`: true only for a pinned editorial slot. */
+  /** `SRCH-5`: true for a pinned editorial slot and for an auction result (P79). */
   readonly sponsored: boolean;
+  /** P79: an auction result's click tracking. */
+  readonly ad?: { readonly impressionId: string } | undefined;
   readonly now: Date;
 }
 
@@ -88,6 +90,7 @@ export function toResultCard(hit: SearchHit, context: CardContext): SearchResult
     distanceKm: distanceKmOf(location, context.point),
 
     sponsored: context.sponsored,
+    ...(context.ad === undefined ? {} : { ad: { impressionId: context.ad.impressionId } }),
 
     ...(entityType === 'business'
       ? {

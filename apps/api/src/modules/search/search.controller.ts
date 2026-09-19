@@ -4,8 +4,10 @@
  * **Both routes are `@Public()`.** A directory that could not be searched
  * logged-out would not be a directory: `SRCH-1` is a consumer-facing keyword,
  * category, location and map search across five entity types, and the results
- * are the same rows a search engine crawls. Nothing here reads `request.user`,
- * and personalised ranking — the one part that would — is `SRCH-4`/P83.
+ * are the same rows a search engine crawls. Ranking never reads `request.user`
+ * — personalised ranking is `SRCH-4`/P83. Since P79 the session is read for one
+ * thing: the auction's sponsored results, which honour the viewer's ad-free
+ * perk and frequency caps (`SPONSORED_UNITS`).
  *
  * ## There is no `@Requires()`, and that is not an oversight
  *
@@ -34,6 +36,12 @@ import type { SearchFilterPanel, SearchResponse } from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
 import {
+  buildEntitlementContext,
+  type EntitlementRequest,
+} from '../entitlement/can/entitlement-context.js';
+import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
+import { buildRequestContext } from '../identity/request-context.js';
+import {
   FilterPanelQueryDto,
   SearchFilterPanelDto,
   SearchQueryDto,
@@ -51,9 +59,12 @@ import { SearchQueryRejectedError, SearchService } from './query/search.service.
  * and it is the dimension `ANA-1` groups query analytics by. A caller who could
  * name their own would be choosing both.
  */
-interface GeoAwareRequest {
-  geo?: { country?: string };
-}
+type GeoAwareRequest = EntitlementRequest &
+  FlagRequestContext & {
+    geo?: { country?: string; city?: string };
+    ip?: string;
+    headers?: Record<string, string | string[] | undefined>;
+  };
 
 @ApiTags('search')
 @Controller({ path: 'search', version: '1' })
@@ -74,7 +85,8 @@ export class SearchController {
     summary: 'Search businesses, products, groups and events.',
     description:
       'Keyword, category, location, near-me and map-bounds search with the SRCH-3 filters. ' +
-      'Editorial sponsored results are pinned to the first page and carry `sponsored: true`. ' +
+      'Sponsored results — editorial slots, then the ads auction (ADS-1) — are pinned to the first page and ' +
+      'carry `sponsored: true`; an auction result also carries `ad.impressionId` for `POST /ads/clicks`. ' +
       'Paginate by echoing `nextCursor`.',
   })
   @ApiOkResponse({ type: SearchResponseDto })
@@ -83,11 +95,17 @@ export class SearchController {
     @Req() request: GeoAwareRequest,
   ): Promise<SearchResponse> {
     try {
-      return await this.search.searchFromParams(
-        shapeQuery(query),
-        query.attr ?? [],
-        request.geo?.country === undefined ? {} : { region: request.geo.country },
-      );
+      const client = buildRequestContext({ ip: request.ip, headers: request.headers ?? {} });
+      return await this.search.searchFromParams(shapeQuery(query), query.attr ?? [], {
+        ...(request.geo?.country === undefined ? {} : { region: request.geo.country }),
+        // P79: who is asking, for the sponsored results alone.
+        viewer: {
+          userId: request.user?.id,
+          entitlement: buildEntitlementContext(request),
+          flags: buildFlagContext(request, { platform: client.platform }),
+        },
+        client: { ip: client.ip, userAgent: client.userAgent, platform: client.platform },
+      });
     } catch (error) {
       if (error instanceof SearchQueryRejectedError) throw new BadRequestException(error.message);
       throw error;

@@ -44,6 +44,7 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import { buildEntitlementContext } from '../entitlement/can/entitlement-context.js';
 import type { EntitlementRequest } from '../entitlement/can/entitlement-context.js';
 import { buildFlagContext } from '../flags/flag-context.js';
+import { buildRequestContext } from '../identity/request-context.js';
 import type { FlagRequestContext } from '../flags/flag-context.js';
 import { MasonryQueryDto, MasonryPageResponse } from './dto/feed.dto.js';
 import { FeedDisabledError, MasonryService } from './masonry.service.js';
@@ -59,6 +60,8 @@ import { FeedDisabledError, MasonryService } from './masonry.service.js';
 type MasonryHttpRequest = EntitlementRequest &
   FlagRequestContext & {
     geo?: { country?: string; city?: string; latitude?: number; longitude?: number };
+    ip?: string;
+    headers?: Record<string, string | string[] | undefined>;
   };
 
 @ApiTags('feed')
@@ -87,10 +90,13 @@ export class MasonryController {
     @Query() query: MasonryQueryDto,
   ): Promise<MasonryPageResponse> {
     try {
+      const client = buildRequestContext({ ip: request.ip, headers: request.headers ?? {} });
       const page = await this.masonry.page({
         principal: request.user?.id === undefined ? null : { id: request.user.id },
         geo: request.geo ?? {},
-        flagContext: buildFlagContext(request),
+        flagContext: buildFlagContext(request, { platform: client.platform }),
+        // P79: the sponsored cards' viewer key and platform. Never stored.
+        client: { ip: client.ip, userAgent: client.userAgent, platform: client.platform },
         entitlementContext: buildEntitlementContext(request),
         ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),

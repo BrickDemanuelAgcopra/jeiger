@@ -9,7 +9,7 @@
  * choosing which region's feed — and which day's shuffle — to be served.
  */
 
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { MAX_PAGE_SIZE, PRODUCT_CARD_ACTIONS, STOCK_STATUSES } from '@jeiger/contracts';
@@ -67,6 +67,11 @@ class MasonryShareResponse {
   @ApiProperty({ description: 'Mobile deep link.' }) appUrl!: string;
 }
 
+class MasonryAdTrackingResponse {
+  @ApiProperty({ description: '128 random bits, base64url; the unit’s click credential.' })
+  impressionId!: string;
+}
+
 export class MasonryCardResponse {
   @ApiProperty({ format: 'uuid' }) productId!: string;
   @ApiProperty() productSlug!: string;
@@ -96,6 +101,18 @@ export class MasonryCardResponse {
 
   @ApiProperty({ description: 'Paid placement (`masonry.featured.buy`).' })
   featured!: boolean;
+
+  @ApiProperty({
+    description:
+      'P79 · an advertisement (an auction winner or a Featured-masonry promotion). Label it “Sponsored”.',
+  })
+  sponsored!: boolean;
+
+  @ApiPropertyOptional({
+    type: MasonryAdTrackingResponse,
+    description: 'Present exactly when `sponsored`: report a click with `POST /ads/clicks`.',
+  })
+  ad?: MasonryAdTrackingResponse;
 }
 
 class MasonryColumnsResponse {

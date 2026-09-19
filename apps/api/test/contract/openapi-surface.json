@@ -1,4 +1,195 @@
 {
+  "/api/v1/admin/ads/advertisers": {
+    "get": {
+      "operationId": "AdminAdsController_advertisers_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/campaigns": {
+    "get": {
+      "operationId": "AdminAdsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:kind?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/campaigns/{campaignId}": {
+    "get": {
+      "operationId": "AdminAdsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/campaigns/{campaignId}/quality": {
+    "put": {
+      "operationId": "AdminAdsController_quality_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": "application/json:AdminQualityDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/campaigns/{campaignId}/reinstate": {
+    "post": {
+      "operationId": "AdminAdsController_reinstate_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": "application/json:AdminNoteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/campaigns/{campaignId}/review": {
+    "post": {
+      "operationId": "AdminAdsController_review_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": "application/json:AdminReviewDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/campaigns/{campaignId}/suspend": {
+    "post": {
+      "operationId": "AdminAdsController_suspend_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": "application/json:AdminNoteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/packages": {
+    "get": {
+      "operationId": "AdminAdsController_packages_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminAdsController_createPackage_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:AdPackageWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/packages/{packageId}": {
+    "put": {
+      "operationId": "AdminAdsController_updatePackage_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:packageId!:string"
+      ],
+      "requestBody": "application/json:AdPackageWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/rules": {
+    "get": {
+      "operationId": "AdminAdsController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ai/cost": {
     "get": {
       "operationId": "AdminAiController_cost_v1",
@@ -4080,6 +4271,49 @@
       }
     }
   },
+  "/api/v1/ads/clicks": {
+    "post": {
+      "operationId": "AdsController_click_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:AdClickDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/ads/packages": {
+    "get": {
+      "operationId": "AdsController_packages_v1",
+      "security": [],
+      "parameters": [
+        "query:country?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/ads/serve": {
+    "get": {
+      "operationId": "AdsController_serve_v1",
+      "security": [],
+      "parameters": [
+        "query:categoryId?:string",
+        "query:count?:number",
+        "query:locationId?:string",
+        "query:pageSubjectId?:string",
+        "query:placement!:string",
+        "query:platform?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
   "/api/v1/auth/account/restore": {
     "post": {
       "operationId": "AuthController_restoreAccount_v1",
@@ -4577,6 +4811,270 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:BusinessActivityPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/advertiser": {
+    "get": {
+      "operationId": "BusinessAdsController_advertiser_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessAdsController_becomeBillingMember_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns": {
+    "get": {
+      "operationId": "BusinessAdsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessAdsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AdCampaignWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}": {
+    "get": {
+      "operationId": "BusinessAdsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessAdsController_update_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": "application/json:AdCampaignWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/cancel": {
+    "post": {
+      "operationId": "BusinessAdsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/pause": {
+    "post": {
+      "operationId": "BusinessAdsController_pause_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/report": {
+    "get": {
+      "operationId": "BusinessAdsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/resume": {
+    "post": {
+      "operationId": "BusinessAdsController_resume_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/submit": {
+    "post": {
+      "operationId": "BusinessAdsController_submit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/suggestions": {
+    "get": {
+      "operationId": "BusinessAdsController_suggestions_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/invoices": {
+    "get": {
+      "operationId": "BusinessAdsController_listInvoices_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/invoices/{invoiceId}/pay": {
+    "post": {
+      "operationId": "BusinessAdsController_payInvoice_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:invoiceId!:string"
+      ],
+      "requestBody": "application/json:AdPayInvoiceDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/promotions": {
+    "post": {
+      "operationId": "BusinessAdsController_buy_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AdPromotionPurchaseDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

@@ -62,11 +62,23 @@
  * twenty cards would be twenty identical decisions. `canAll` peeks (never
  * consumes: rendering a screen must not spend an allowance) and the answers
  * travel once, in the page envelope.
+ *
+ * ## 6. Sponsored cards are placed per page, after the slice (P79)
+ *
+ * `HOME-1`'s `featured` is part of the cached *ordering*; an advertisement is
+ * not — it depends on the viewer (ad-free, frequency caps) and on a budget
+ * that moves every impression, so it can never be cached with the order. Each
+ * page asks `SPONSORED_UNITS` for `home_masonry` units, hydrates them through
+ * the same `PRODUCT_FEED` read, labels them `sponsored: true` with their
+ * `ad.impressionId`, and interleaves them with `interleaveSponsored` — never
+ * first, spread evenly. The cursor still names the last *organic* position, so
+ * pagination is exactly what it was.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   MASONRY_GLOBAL_REGION,
+  interleaveSponsored,
   PRODUCT_CARD_ACTIONS,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
   MasonryCursorSchema,
@@ -85,8 +97,14 @@ import {
   type MasonryImage,
   type MasonryPage,
   type ProductCardAction,
+  type FlagPlatform,
 } from '@jeiger/contracts';
 
+import {
+  SPONSORED_UNITS,
+  type ServedAdUnit,
+  type SponsoredUnitsPort,
+} from '../ads/serving/sponsored-units.port.js';
 import {
   PRODUCT_FEED,
   type FeedAnchor,
@@ -135,6 +153,12 @@ export interface MasonryRequest {
   readonly limit?: number | undefined;
   /** Passed in so a test can move it and two calls cannot straddle midnight. */
   readonly now: Date;
+  /** P79: for the sponsored cards' anonymous viewer key and platform targeting. Never stored. */
+  readonly client?: {
+    readonly ip?: string | undefined;
+    readonly userAgent?: string | undefined;
+    readonly platform?: FlagPlatform | undefined;
+  };
 }
 
 @Injectable()
@@ -151,6 +175,11 @@ export class MasonryService {
     private readonly sections: FeedSectionRegistry,
     private readonly entitlements: EntitlementResolver,
     private readonly config: ConfigStore,
+    /*
+     * P79 · `ADS-1`, `ADS-2`. `@Optional()` for the composition root without
+     * the ads module; the feed then simply carries no advertising.
+     */
+    @Optional() @Inject(SPONSORED_UNITS) private readonly ads?: SponsoredUnitsPort,
   ) {}
 
   async page(request: MasonryRequest): Promise<MasonryPage> {
@@ -180,11 +209,12 @@ export class MasonryService {
     const start = positionAfter(order, cursor);
     const window = order.slice(start, start + limit);
 
-    const [items, actions, sections] = await Promise.all([
+    const [organic, actions, sections] = await Promise.all([
       this.hydrate(window, region),
       this.actionsFor(request.entitlementContext),
       this.sections.sectionsFor({ region, locationId: null }),
     ]);
+    const items = interleaveSponsored(organic, await this.sponsoredCards(request, organic, region));
 
     const last = window.at(-1);
     const hasMore = start + window.length < order.length;
@@ -206,6 +236,61 @@ export class MasonryService {
   }
 
   /* ---------------------------------------------------------------- private */
+
+  /**
+   * This page's sponsored product cards (decision 6). Never throws — an
+   * advertisement is the last thing that should cost a reader their home page.
+   */
+  private async sponsoredCards(
+    request: MasonryRequest,
+    organic: readonly MasonryCard[],
+    region: string,
+  ): Promise<MasonryCard[]> {
+    if (this.ads === undefined || organic.length === 0) return [];
+    try {
+      const { units } = await this.ads.unitsFor({
+        placement: 'home_masonry',
+        viewer: {
+          ...(request.principal === null ? {} : { userId: request.principal.id }),
+          entitlement: request.entitlementContext,
+          flags: request.flagContext,
+        },
+        facts: {
+          country: request.geo.country,
+          ...(request.categoryId === undefined ? {} : { categoryIds: [request.categoryId] }),
+          platform: request.client?.platform,
+        },
+        client: { ip: request.client?.ip, userAgent: request.client?.userAgent },
+        excludeSubjectIds: organic.map((card) => card.productId),
+        now: request.now,
+      });
+      const products = units.filter((unit) => unit.subject.type === 'product');
+      if (products.length === 0) return [];
+      const cards = await this.hydrate(
+        products.map((unit) => ({
+          productId: unit.subject.id,
+          businessId: unit.businessId,
+          featured: false,
+          score: 0,
+        })),
+        region,
+      );
+      const byProduct = new Map<string, ServedAdUnit>(
+        products.map((unit) => [unit.subject.id, unit]),
+      );
+      return cards.flatMap((card) => {
+        const unit = byProduct.get(card.productId);
+        return unit === undefined
+          ? []
+          : [{ ...card, sponsored: true, ad: { impressionId: unit.impressionId } }];
+      });
+    } catch (error) {
+      this.logger.warn(
+        `no sponsored cards on this page: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    }
+  }
 
   /**
    * Rank and arrange a whole pool, and cache it.
@@ -300,6 +385,7 @@ export class MasonryService {
         share: { url: share.web, appUrl: share.app },
         visitUrl: visitUrlOf(row),
         featured: row.featured,
+        sponsored: false,
       });
     }
 

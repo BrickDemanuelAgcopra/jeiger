@@ -32,6 +32,10 @@ import {
   positionAfter,
   utcDay,
 } from '../../../src/modules/feed/masonry.service.js';
+import type {
+  SponsoredUnitsPort,
+  SponsoredUnitsRequest,
+} from '../../../src/modules/ads/serving/sponsored-units.port.js';
 import { fakeConfig } from '../business/support/fakes.js';
 import {
   BUSINESS_A,
@@ -90,7 +94,11 @@ function pool(count = 60): {
 }
 
 function harness(
-  overrides: { config?: Record<string, unknown>; deniedKeys?: string[] } = {},
+  overrides: {
+    config?: Record<string, unknown>;
+    deniedKeys?: string[];
+    ads?: SponsoredUnitsPort;
+  } = {},
 ): Harness {
   const config = fakeConfig(overrides.config ?? {});
   const products = new FakeProductFeed();
@@ -110,6 +118,7 @@ function harness(
     new FeedSectionRegistry(),
     entitlements as never,
     config,
+    overrides.ads,
   );
 
   return { service, products, media, flags, entitlements, seedCache, orderRedis };
@@ -556,5 +565,87 @@ describe('utcDay', () => {
     // daily seed" means nothing.
     expect(utcDay(new Date('2026-09-10T23:59:59.999Z'))).toBe('2026-09-10');
     expect(utcDay(new Date('2026-09-11T00:00:00.000Z'))).toBe('2026-09-11');
+  });
+});
+
+function adsFor(productIds: string[], fail = false) {
+  const asked: SponsoredUnitsRequest[] = [];
+  const port: SponsoredUnitsPort = {
+    unitsFor: async (ask) => {
+      asked.push(ask);
+      if (fail) throw new Error('the ads module is down');
+      return {
+        adFree: false,
+        units: productIds.map((id, index) => ({
+          impressionId: `imp${String(index).padStart(19, '0')}`,
+          placement: 'home_masonry',
+          campaignId: `campaign-${index}`,
+          businessId: BUSINESS_A,
+          subject: { type: 'product', id },
+          headline: 'Ad',
+          body: null,
+          cta: 'shop',
+          imageMediaId: null,
+          destination: `/products/${id}`,
+        })),
+      };
+    },
+  };
+  return { port, asked };
+}
+
+describe('sponsored cards (P79 · ADS-1, ADS-2)', () => {
+  function subjectWith(ads: SponsoredUnitsPort): Harness {
+    const built = harness({ ads });
+    const { candidates, cards } = pool();
+    built.products.setCandidates(candidates);
+    built.products.setCards(cards);
+    return built;
+  }
+
+  it('interleaves a labelled sponsored card, never first, with its click tracking', async () => {
+    const ads = adsFor([productId(59)]);
+    const { service } = subjectWith(ads.port);
+    const page = await service.page(request());
+
+    const sponsored = page.items.filter((card) => card.sponsored);
+    expect(sponsored).toHaveLength(1);
+    expect(sponsored[0]?.productId).toBe(productId(59));
+    expect(sponsored[0]?.ad).toEqual({ impressionId: 'imp0000000000000000000' });
+    expect(page.items[0]?.sponsored).toBe(false);
+    // Every organic card says it is not an advertisement, and carries no tracking.
+    expect(
+      page.items.filter((card) => !card.sponsored).every((card) => card.ad === undefined),
+    ).toBe(true);
+    // The auction was told not to repeat what the page already shows.
+    expect(ads.asked[0]?.excludeSubjectIds).toContain(page.items[0]?.productId);
+    expect(ads.asked[0]?.placement).toBe('home_masonry');
+  });
+
+  it('leaves pagination exactly as it was: the cursor names the last organic card', async () => {
+    const { service } = subjectWith(adsFor([productId(59)]).port);
+    const page = await service.page(request());
+    const organic = page.items.filter((card) => !card.sponsored);
+    const cursor = decodeCursor(MasonryCursorSchema, page.nextCursor ?? undefined);
+    expect(cursor?.lastProductId).toBe(organic.at(-1)?.productId);
+    // The next page continues the organic order with no repeat.
+    const next = await service.page(request({ cursor: page.nextCursor }));
+    const seen = new Set(organic.map((card) => card.productId));
+    expect(
+      next.items.filter((card) => !card.sponsored).some((card) => seen.has(card.productId)),
+    ).toBe(false);
+  });
+
+  it('drops a sponsored product that no longer qualifies, like any other card', async () => {
+    const { service } = subjectWith(adsFor(['not-a-product']).port);
+    const page = await service.page(request());
+    expect(page.items.some((card) => card.sponsored)).toBe(false);
+  });
+
+  it('serves the page without advertising when the ads module fails', async () => {
+    const { service } = subjectWith(adsFor([productId(59)], true).port);
+    const page = await service.page(request());
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(page.items.some((card) => card.sponsored)).toBe(false);
   });
 });

@@ -48,7 +48,7 @@
  * something malformed.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   coerceAttributeFilter,
   decodeCursor,
@@ -64,9 +64,16 @@ import {
   type SearchQuery,
   type SearchResponse,
   type SearchResultCard,
+  type FlagPlatform,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
+import {
+  SPONSORED_UNITS,
+  type ServedAdUnit,
+  type SponsoredUnitsPort,
+  type SponsoredUnitsRequest,
+} from '../../ads/serving/sponsored-units.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { LocationService } from '../../geo/locations/location.service.js';
 import { AttributeService } from '../../taxonomy/attributes/attribute.service.js';
@@ -90,6 +97,15 @@ export interface SearchContext {
   /** Alpha-2, from `request.geo`. Never a value the caller supplied. */
   readonly region?: string | undefined;
   readonly now?: Date;
+  /**
+   * P79 · the viewer, for the ads auction's sponsored results only — their
+   * ad-free perk, their frequency caps, their public interests. Ranking never
+   * reads it. Absent (an internal caller), no auction result is served.
+   */
+  readonly viewer?: SponsoredUnitsRequest['viewer'] | undefined;
+  readonly client?:
+    | (SponsoredUnitsRequest['client'] & { readonly platform?: FlagPlatform | undefined })
+    | undefined;
 }
 
 /**
@@ -112,6 +128,11 @@ export class SearchService {
     private readonly locations: LocationService,
     private readonly featured: FeaturedSlotService,
     private readonly analytics: SearchAnalyticsService,
+    /*
+     * P79 · `ADS-1`. `@Optional()`: the indexer composition root has no ads
+     * module, and a search without it simply has no auction results.
+     */
+    @Optional() @Inject(SPONSORED_UNITS) private readonly ads?: SponsoredUnitsPort,
   ) {}
 
   /**
@@ -188,7 +209,9 @@ export class SearchService {
     const hasMore = found.hits.length > limit;
 
     const sponsored =
-      buildContext.searchAfter === null ? await this.sponsoredCards(query, types, point, now) : [];
+      buildContext.searchAfter === null
+        ? await this.sponsoredCards(query, types, point, now, context)
+        : [];
     const sponsoredIds = new Set(sponsored.map((card) => card.id));
 
     const organic = page
@@ -434,27 +457,18 @@ export class SearchService {
     types: readonly SearchEntityType[],
     point: GeoPoint | null,
     now: Date,
+    context: SearchContext = {},
   ): Promise<SearchResultCard[]> {
     const max = await this.config.get('search.featured_slots_max');
-    if (max === 0) return [];
-
     const locationIds =
       query.locationId === undefined ? [] : await this.locationLineage(query.locationId);
-
-    const matched: { type: SearchEntityType; entityId: string }[] = [];
-    for (const type of types) {
-      const slots = await this.featured.liveSlots(type, now);
-      const ranked = rankFeaturedSlots(slots, {
-        entityType: type,
-        ...(query.q === undefined ? {} : { query: query.q }),
-        categoryIds: query.categoryIds ?? [],
-        locationIds,
-        at: now,
-      });
-      for (const slot of ranked) matched.push({ type, entityId: slot.entityId });
-    }
-
-    const wanted = matched.slice(0, max);
+    const editorial =
+      max === 0 ? [] : await this.editorialSlots(query, types, locationIds, now, max);
+    const auction = await this.auctionUnits(query, types, locationIds, now, context, editorial);
+    const wanted: { entityId: string; impressionId: string | undefined }[] = [
+      ...editorial.map((entry) => ({ entityId: entry.entityId, impressionId: undefined })),
+      ...auction.map((unit) => ({ entityId: unit.subject.id, impressionId: unit.impressionId })),
+    ];
     if (wanted.length === 0) return [];
 
     const found = await this.index.search(types, {
@@ -469,13 +483,76 @@ export class SearchService {
       },
     });
 
-    // Returned in the order the slots ranked, not the order OpenSearch chose —
-    // the position an administrator set is the whole point of the row.
+    // Returned in the order the slots ranked — editorial first, then the
+    // auction's — not the order OpenSearch chose.
     const byId = new Map(found.hits.map((hit) => [hit.id, hit]));
-    return wanted
-      .map((entry) => byId.get(entry.entityId))
-      .filter((hit): hit is SearchHit => hit !== undefined)
-      .map((hit) => toResultCard(hit, { point, sponsored: true, now }));
+    return wanted.flatMap((entry) => {
+      const hit = byId.get(entry.entityId);
+      if (hit === undefined) return [];
+      return [
+        toResultCard(hit, {
+          point,
+          sponsored: true,
+          now,
+          ...(entry.impressionId === undefined ? {} : { ad: { impressionId: entry.impressionId } }),
+        }),
+      ];
+    });
+  }
+
+  /** `SRCH-5`'s editorial slots, ranked. */
+  private async editorialSlots(
+    query: SearchQuery,
+    types: readonly SearchEntityType[],
+    locationIds: readonly string[],
+    now: Date,
+    max: number,
+  ): Promise<{ type: SearchEntityType; entityId: string }[]> {
+    const matched: { type: SearchEntityType; entityId: string }[] = [];
+    for (const type of types) {
+      const slots = await this.featured.liveSlots(type, now);
+      const ranked = rankFeaturedSlots(slots, {
+        entityType: type,
+        ...(query.q === undefined ? {} : { query: query.q }),
+        categoryIds: query.categoryIds ?? [],
+        locationIds,
+        at: now,
+      });
+      for (const slot of ranked) matched.push({ type, entityId: slot.entityId });
+    }
+    return matched.slice(0, max);
+  }
+
+  /**
+   * P79 · `ADS-1`: the auction's sponsored results, after the editorial ones.
+   * Only the types this search asked for, and never an entity an editorial
+   * slot already pinned. The inventory (`ads.inventory.search.slots`) bounds
+   * how many; `SPONSORED_UNITS` applies every other rule.
+   */
+  private async auctionUnits(
+    query: SearchQuery,
+    types: readonly SearchEntityType[],
+    locationIds: readonly string[],
+    now: Date,
+    context: SearchContext,
+    editorial: readonly { entityId: string }[],
+  ): Promise<readonly ServedAdUnit[]> {
+    if (this.ads === undefined || context.viewer === undefined) return [];
+    const result = await this.ads.unitsFor({
+      placement: 'search',
+      viewer: context.viewer,
+      facts: {
+        country: context.region,
+        ...(locationIds.length === 0 ? {} : { locationIds }),
+        ...(query.q === undefined ? {} : { query: query.q }),
+        ...(query.categoryIds === undefined ? {} : { categoryIds: query.categoryIds }),
+        platform: context.client?.platform,
+      },
+      client: { ip: context.client?.ip, userAgent: context.client?.userAgent },
+      excludeSubjectIds: editorial.map((entry) => entry.entityId),
+      now,
+    });
+    return result.units.filter((unit) => (types as readonly string[]).includes(unit.subject.type));
   }
 
   /** A location and its ancestors, so a region slot fires on a city search. */

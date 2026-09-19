@@ -50,6 +50,10 @@ import {
   LOCATION,
   OTHER_BUSINESS,
 } from './support/fakes.js';
+import type {
+  SponsoredUnitsPort,
+  SponsoredUnitsRequest,
+} from '../../../src/modules/ads/serving/sponsored-units.port.js';
 
 const NOW = new Date('2026-09-10T12:00:00.000Z');
 
@@ -115,7 +119,12 @@ interface Harness {
   readonly slots: SearchFeaturedSlot[];
 }
 
-function harness(over: { locationAncestors?: { id: string; kind: string }[] } = {}): Harness {
+function harness(
+  over: {
+    locationAncestors?: { id: string; kind: string }[];
+    ads?: SponsoredUnitsPort;
+  } = {},
+): Harness {
   const index = new FakeSearchIndex();
   const config = new FakeSearchConfig();
   const analytics = { calls: [] as unknown[] };
@@ -136,6 +145,7 @@ function harness(over: { locationAncestors?: { id: string; kind: string }[] } = 
         analytics.calls.push(call);
       },
     } as unknown as SearchAnalyticsService,
+    over.ads,
   );
 
   return { service, index, config, analytics, slots };
@@ -419,6 +429,94 @@ describe('sponsored slots (SRCH-5)', () => {
     const response = await service.search({ types: ['business'] }, { now: NOW });
 
     expect(response.items.every((item) => !item.sponsored)).toBe(true);
+  });
+});
+
+function adsPort(subjectIds: { type: 'business' | 'product' | 'event'; id: string }[]) {
+  const asked: SponsoredUnitsRequest[] = [];
+  const port: SponsoredUnitsPort = {
+    unitsFor: async (request) => {
+      asked.push(request);
+      return {
+        adFree: false,
+        units: subjectIds.map((subject, index) => ({
+          impressionId: `imp${String(index).padStart(19, '0')}`,
+          placement: 'search',
+          campaignId: `campaign-${index}`,
+          businessId: `business-${index}`,
+          subject,
+          headline: 'Ad',
+          body: null,
+          cta: 'view',
+          imageMediaId: null,
+          destination: `/${subject.type}s/${subject.id}`,
+        })),
+      };
+    },
+  };
+  return { port, asked };
+}
+
+describe('sponsored results from the ads auction (P79 · ADS-1)', () => {
+  const VIEWER = { userId: 'viewer', entitlement: {}, flags: {} };
+
+  it('pins an auction result after the editorial slots, labelled with its click tracking', async () => {
+    const ads = adsPort([{ type: 'business', id: OTHER_BUSINESS }]);
+    const { service, index, slots } = harness({ ads: ads.port });
+    slots.push(slot());
+    index.pool.set(BUSINESS, hit(BUSINESS));
+    index.pool.set(OTHER_BUSINESS, hit(OTHER_BUSINESS));
+    index.hits = { total: 1, hits: [hit('organic')] };
+
+    const response = await service.search(
+      { types: ['business'], q: 'coffee' },
+      { now: NOW, region: 'GB', viewer: VIEWER },
+    );
+
+    expect(response.items.map((item) => [item.id, item.sponsored])).toEqual([
+      [BUSINESS, true],
+      [OTHER_BUSINESS, true],
+      ['organic', false],
+    ]);
+    // The editorial slot is not billed and carries no tracking; the auction's does.
+    expect(response.items[0]?.ad).toBeUndefined();
+    expect(response.items[1]?.ad).toEqual({ impressionId: 'imp0000000000000000000' });
+    // The auction was told what the search was about, and not to repeat the editorial slot.
+    expect(ads.asked[0]).toMatchObject({
+      placement: 'search',
+      facts: { country: 'GB', query: 'coffee' },
+      excludeSubjectIds: [BUSINESS],
+    });
+  });
+
+  it('asks no auction for an internal caller with no viewer', async () => {
+    const ads = adsPort([{ type: 'business', id: OTHER_BUSINESS }]);
+    const { service, index } = harness({ ads: ads.port });
+    index.pool.set(OTHER_BUSINESS, hit(OTHER_BUSINESS));
+    await service.search({ types: ['business'] }, { now: NOW });
+    expect(ads.asked).toHaveLength(0);
+  });
+
+  it('keeps only units of the types this search asked for', async () => {
+    const ads = adsPort([{ type: 'event', id: 'some-event' }]);
+    const { service, index } = harness({ ads: ads.port });
+    index.hits = { total: 1, hits: [hit('organic')] };
+    const response = await service.search({ types: ['business'] }, { now: NOW, viewer: VIEWER });
+    expect(response.items.every((item) => !item.sponsored)).toBe(true);
+  });
+
+  it('pins nothing from the auction on a later page', async () => {
+    const ads = adsPort([{ type: 'business', id: OTHER_BUSINESS }]);
+    const { service, index, config } = harness({ ads: ads.port });
+    config.set('search.default_result_count', 1);
+    index.hits = { total: 9, hits: [hit('a'), hit('b')] };
+    const first = await service.search({ types: ['business'] }, { now: NOW, viewer: VIEWER });
+    const asked = ads.asked.length;
+    await service.search(
+      { types: ['business'], cursor: first.nextCursor ?? '' },
+      { now: NOW, viewer: VIEWER },
+    );
+    expect(ads.asked).toHaveLength(asked);
   });
 });
 
