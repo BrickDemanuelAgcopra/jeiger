@@ -766,6 +766,24 @@ NULL`), never an unconditional UPDATE.
   `test/quality/check-catalogues.test.ts` fails CI until the snapshot is updated beside one. **A new
   deployable, or the first real image of one, is a release event**: its Secret keys reach the rehearsal
   through `fleet-secrets.sh` and its health through `smoke.sh`, and both had to be taught `colyseus`.
+- **Money held for somebody else, and a bearer code that is redeemed for it (`modules/commerce/gifts`,
+  TASK-076a).** When the platform takes money now and pays a third party later, **refuse the sale unless the
+  payee can be paid** (a payouts-enabled Connect account) — money held for a payee that may never exist is a
+  liability with no owner. **Fix the terms on the row at sale** (price, fee, commission and the fee row cited),
+  so a later `fee_schedule` edit cannot move a bargain already struck; resolve regional fees for the payer's
+  request country. A **decision commits before money moves**: lock → re-read → transition table → write +
+  append-only transition row → commit → transfer/refund/announce, each money call keyed by what it pays for
+  (`gift-payout:<id>`, `gift-refund:<id>`) so a console retry reuses the recorded row. Two machines when two
+  things can fail separately (`status` vs `payout_status`: the person has their product even if the transfer
+  failed). A **redeemable code** is a CSPRNG value, stored only as SHA-256 (unique), sent where only its owner
+  reads it (email/SMS, never push or inbox) and **rotated to reveal** in the app; redemption is scoped to the
+  redeemer (a code for another business is the same 404 as none) and throttled in the token-guessing bucket.
+  A deadline with a money outcome (breakage) is **settled on every touch** under the row lock, the sweep is
+  bookkeeping, and the policy ships as the reversible, consumer-protective choice (refund) until someone
+  decides otherwise. A new PII column sealed through `CONTACT_VAULT` needs the field on **both**
+  `ContactField` and `PiiField` (and the vault picks email vs phone by the field's suffix). A new BullMQ
+  queue is a `QUEUE_NAMES` entry **and** an `api-worker` `queues` claim in `values.yaml` (`verify.sh
+--update`). On Windows, a Python patch must open files with `newline=''` or it rewrites them CRLF.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

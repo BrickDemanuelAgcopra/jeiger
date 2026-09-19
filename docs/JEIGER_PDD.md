@@ -197,6 +197,15 @@ wallet_ledger(id, user_id NULL, kind, lot_id, reason grant|purchase|adjustment|s
   --      for consumables (coins remain P102's)
 gifts(id, product_id, sender_id, recipient_user_id NULL, recipient_email, recipient_phone,
       status, redeem_code_hash, expires_at, transaction_id)
+  -- P76 (ADR-084) as built: + business_id, product_name, business_name (the terms sold), recipient_kind
+  --      user|email|phone|wishlist (+ collection_id, collection_item_id), recipient_email/phone as
+  --      *_encrypted bytea + *_index through CONTACT_VAULT, currency, region, price_amount, gift_fee_amount,
+  --      commission_amount (+ commission_fee_schedule_id), breakage_amount, status
+  --      pending|active|redeemed|expired|refunded|cancelled|disputed|charged_back, payout_status
+  --      none|pending|paid|failed, payout_transaction_id, refund_transaction_id, code_issued_at, activated_at,
+  --      redeemed_at, redeemed_by, closed_at; redeem_code_hash UNIQUE (SHA-256 of the code, never the code)
+gift_transitions(id, gift_id, from_status, to_status, actor_type, actor_id, reason, at)
+  -- P76: append-only by trigger (only detaching actor_id for AUTH-6 passes)
 
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
@@ -471,6 +480,16 @@ trigger event → template lookup → audience resolution → preference & suppr
 - **Fee engine:** `resolveFee(stream, region, planId, partnerId, at)` selects the most specific active `fee_schedule` row (partner > plan > region > global) effective on date. All charges record `fee_amount` for attribution.
 - **Settlement:** on `event.confirmed`, a settlement job creates PaymentIntents per participant for `share_pct × final_cost` at the configured charge time (`event.charge_at = 'on_confirm' | 'T-24h' | 'after_event'`); venue payout uses Stripe Connect transfers minus commission. RPS loser is charged 100%.
 - **Gifts:** PaymentIntent with gift fee → `gifts` row → recipient notification with redeem code → business fulfilment marks redeemed → payout. Unredeemed gifts follow breakage policy after `gift.expiry_days`.
+  - **As built (P76, ADR-084).** `POST /gifts` (`@Requires('gift.send')`, `gift_this` flag) resolves `gift_fee`
+    (charged on top) and `commission_gift` (taken at payout) for the sender's region, stores both on the gift,
+    refuses a business with no payouts-enabled Connect account, records the gift and a `gift` ledger row
+    `pending`, then the PaymentIntent. `payment_intent.succeeded` activates it once: a 60-bit Crockford code is
+    minted, only its SHA-256 stored, the code sent by email/SMS (push/inbox link to "Show code", which rotates it).
+    `POST /businesses/:id/gifts/redeem` (`permission.gift.redeem`) redeems under the row lock and pays the
+    business by Connect transfer (`gift-payout:<id>` idempotency; a `payout` row gross with the commission as its
+    fee). Expiry is settled on every touch and by the hourly `gift-sweep`; `gift.breakage_policy` refunds the
+    sender (default) or retains. The sender may cancel an unredeemed gift (`gift.refund_rules`); a card dispute
+    holds it and files a Trust & Safety case. PRD §12 q462–q473.
 - **Mobile billing:** subscriptions and consumables purchased in-app use store SKUs mapped in `plans.store_products`; receipts validated server-side; entitlements updated on webhook.
 - **Ledger:** every money movement is a `transactions` row; wallet/coins use append-only `coin_ledger` with balance snapshots.
   - **As built for consumables (P68, ADR-076).** The wallet is `wallet_lots` + the `wallet_balances` snapshot + the
@@ -738,6 +757,11 @@ Slack, `ticket` to Slack only.
 | `date_event.require_match` | true | Restrict Date Event invitees to matches |
 | `costshare.pct_steps` | [10..100 step 10] | Allowed custom percentages |
 | `gift.expiry_days` | 90 | Unredeemed gift policy |
+| `gift.limits` (region) | `{ perSenderPerDay: 10, openPerSender: 50 }` | Gifts a sender may buy per UTC day and hold open — P76, ADR-084 (PRD §12 q463, working default) |
+| `gift.breakage_policy` (region) | `refund_sender` | An expired, unredeemed gift refunds the sender, or `retain` books breakage — P76 (q464) |
+| `gift.refund_rules` (region) | `{ senderMayCancel: true, refundGiftFee: true }` | Whether a sender may cancel an unredeemed gift, and whether the gift fee is refunded — P76 (q465) |
+| `gift.dispute_report_reason` | `payment_dispute` | The `report_reasons` key a disputed gift is filed under — P76 (q467) |
+| `gift.expiry_sweep_cron` / `gift.expiry_sweep_batch_size` | `40 * * * *` / 200 | The breakage sweep; expiry is also settled on every touch — P76 |
 | `masonry_featured_ratio` | 1/6 | Featured interleave in home feed |
 | `venue.request_on_send` | false | Request venue availability at send vs confirm |
 | `dating.weights` | `{ priority: 1, likedYou: 1, proximity: 0, recency: 0, sharedInterests: 0, verified: 0 }` | The six candidate ranking terms; ships as §10's "Premium+ priority and fast-track likes", the levers inert — P65, ADR-073 |
