@@ -257,6 +257,28 @@ service_project_updates(id, project_id, body)
 service_appointments(id, business_id, user_id, lead_id, starts_at, ends_at,
                      status requested|confirmed|declined|cancelled|completed, note, decided_by, decided_at)
 
+-- P81 · `RST-1` (ADR-089): the Restaurant Suite's own rows, beside P44's `venue_bookings`.
+reservation_settings(business_id PK, accepting, waitlist_open, interval_minutes, min_party, max_party,
+                     durations jsonb, min_notice_minutes, max_days_ahead, policy jsonb, updated_by)
+                     -- no row = takes nothing; the policy is the cancellation terms
+reservation_shifts(id, business_id, name, windows jsonb, interval_minutes, max_party, active)
+reservation_areas(id, business_id, name, covers, min_party, max_party, sort_order, active)  -- the inventory
+reservation_links(id, business_id, code UNIQUE, label,
+                  source website|google|apple_maps|instagram|facebook|tiktok|email|other, active, created_by)
+reservations(id, business_id, user_id, code, status held|confirmed|arrived|seated|completed|cancelled|
+             no_show|expired, source app|link|host|kiosk|partner, link_id, partner_key, partner_ref,
+             starts_at, ends_at, party_size, area_id, requested_area_id, area_guaranteed,
+             guest_name, guest_phone_encrypted, guest_phone_index, guest_email_encrypted,
+             special_requests, host_note, hold_expires_at, card_method_id, card_held_at, policy jsonb,
+             fee_due_minor, fee_currency, late_cancel, cancelled_by guest|business|system,
+             confirmed_at, arrived_at, seated_at, closed_at)   -- UNIQUE (business_id, code)
+waitlist_parties(id, business_id, user_id, source app|kiosk|host,
+                 status waiting|notified|seated|no_show|cancelled|removed, party_size, guest_name,
+                 guest_phone_encrypted, guest_phone_index, note, quoted_wait_minutes, quoted_source ai|heuristic,
+                 status_token_hash UNIQUE, joined_at, front_notified_at, notified_at, seated_at, closed_at)
+                 -- one live entry per account and per number (two partial unique indexes)
+restaurant_kiosks(id, business_id, name, locale, token_hash UNIQUE, active, created_by, last_seen_at, revoked_at)
+
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
 feature_flags(key, state, rollout_pct, targeting_json, updated_by)
@@ -397,6 +419,30 @@ Validation errors are returned as structured field errors so the form can highli
   (`services.metrics_rules`); Guaranteed standing against `services.guarantee_rules` (no default).
 - **Appointments:** a provider per `appointment_mode` (`booking_url`, `jeiger`); JEIGER's slots come from the
   hours engine in the listing's zone, and a request holds its slot under a per-business advisory lock.
+
+### 8.7 Reservations, the waitlist and the kiosk (`RST-1`; P81, ADR-089)
+- **Availability** is **peak occupancy**: a party fits when, over `[start, start + duration(party))`, the peak
+  in its area plus the party stays within the area's covers, and the peak across the room stays within
+  `min(Σ active covers, venue_capacity)` — accepted `venue_bookings` (PDD §8.5) hold the room, not an area.
+  The slots a page offers are `reservationFit` over every start of a local date, so an offered time is an
+  accepted time; starts are laid through the hours engine in the listing's zone.
+- **One room, one lock.** Every reservation write takes the same `pg_advisory_xact_lock` on the business that
+  a venue booking's acceptance takes, reads the holdings under it and asks the pure rule; the acceptance adds
+  the reservations' peak to the places it sums. **Holds** last `reservation.hold_minutes` and count only while
+  unexpired, so a lapsed one frees its covers with no job; a confirmation that finds it lapsed settles it,
+  commits, and refuses outside the transaction.
+- **Reservation:** `held → confirmed → arrived → seated → completed`, with `cancelled`, `no_show` and
+  `expired`; the business's cancellation policy is copied onto the row at confirmation and its fees are
+  recorded, never charged. A card hold names one of the guest's own saved methods through `CARD_HOLDS`.
+  Reminders are one delayed job per `reservation.reminder_offsets_minutes` entry, each carrying the start it
+  was scheduled for.
+- **Waitlist:** `waiting → notified → seated | no_show`, `cancelled`/`removed`; first come, first served under
+  the venue's waitlist lock, one live entry per account and per number, the head told once
+  (`front_notified_at`), a notified party timed out after `waitlist.claim_window_minutes` by a job carrying its
+  `notified_at`. The quoted wait is `waitlist.estimate_prompt_key` through `AI_ENGINE` (numbers only, bounded),
+  else the heuristic. A party with no account holds a status link whose token is re-minted with every message.
+- **Kiosk:** a device token (SHA-256 at rest) on `x-jeiger-kiosk-token`; `can('kiosk')` re-asked per request;
+  check-in by a six-character code unique per business.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
@@ -905,6 +951,15 @@ Slack, `ticket` to Slack only.
 | `services.appointment_rules` (region) | `{ minNoticeMinutes: 60, maxDaysAhead: 60 }` | JEIGER-calendar appointment notice and horizon — P80 (q527, working default) |
 | `services.suggest_prompt_key` / `services.suggest_timeout_ms` | `services.suggest` / 2000 | The service-suggestion prompt and the wait before the taxonomy answers — P80 (q526) |
 | `venue.request_on_send` | false | Request venue availability at send vs confirm |
+| `reservation.booking_rules` (region) | `{ minNoticeMinutes: 30, maxDaysAhead: 60, maxLiveHoldsPerUser: 3, maxUpcomingPerUser: 10 }` | The booking window a restaurant may narrow but not widen, and one account's holds and upcoming bookings — P81, ADR-089 (PRD §12 q532) |
+| `reservation.hold_minutes` | 5 | How long a table is held while a guest fills in their details — P81 (q532) |
+| `reservation.reminder_offsets_minutes` | `[1440, 120]` | Minutes before a reservation its guest is reminded; one job per offset, empty sends none — P81 (q533) |
+| `reservation.no_show_grace_minutes` | 15 | How long after the start a booking may be marked a no-show; nothing marks one automatically — P81 (q534) |
+| `reservation.partner_providers` | `[]` | Reservation partner adapters switched on; none ships — P81 (q538) |
+| `reservation.sweep_cron` | `*/10 * * * *` | When lapsed holds are marked expired (UTC). Bookkeeping: a lapsed hold holds nothing whatever this says — P81 |
+| `waitlist.status_link_hours` | 12 | How long a no-account party's status link works after it joined — P81 (q540) |
+| `waitlist.estimate_rules` | `{ defaultMinutesPerParty: 10, lookbackMinutes: 120, minSamples: 3, maxMinutes: 240 }` | The fallback wait estimate: the pace assumed with too little history, the lookback, the samples needed and the ceiling — P81 (q539) |
+| `waitlist.estimate_prompt_key` / `waitlist.estimate_timeout_ms` | `restaurant.wait_estimate` / 1500 | The wait-estimate prompt (answers `{"minutes": n}`) and the wait before the heuristic answers — P81 (q539) |
 | `dating.weights` | `{ priority: 1, likedYou: 1, proximity: 0, recency: 0, sharedInterests: 0, verified: 0 }` | The six candidate ranking terms; ships as §10's "Premium+ priority and fast-track likes", the levers inert — P65, ADR-073 |
 | `dating.candidate_pool_size` | 500 | Nearest eligible people retrieved and ranked per viewer before the ordering is cached — P65 |
 | `dating.candidate_cache_seconds` | 300 | How long a viewer's ranked ordering is cached in Redis — P65 |

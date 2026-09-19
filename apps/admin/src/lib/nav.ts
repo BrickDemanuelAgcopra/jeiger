@@ -355,7 +355,9 @@ const SECTIONS: readonly SectionSource[] = [
   {
     label: 'Restaurants',
     task: 'TASK-095',
-    permission: 'permission.restaurant.manage',
+    // P81: the key `/admin/restaurant/*` asks — non-mutating, so the derived
+    // Read-only Auditor can see the section at all (the P55 split).
+    permission: 'permission.restaurant.read',
     children: [
       'Reservations',
       'Waitlists',

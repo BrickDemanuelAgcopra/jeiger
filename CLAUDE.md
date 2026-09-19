@@ -847,6 +847,29 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   location** is rounded before it is stored and a business's view builder simply has no field for it. A
   **concurrency test forces the overlap** it is about — a store wrapper that pauses inside the transaction —
   and is mutation-checked: without the pause, `Promise.allSettled` never overlapped and a removed lock passed.
+- **Two books over one room, and a hold that frees itself (`modules/restaurant`, TASK-081a).** When two
+  features draw on **one scarce thing** (a restaurant's covers: reservations and P44's venue bookings), they
+  take the **same advisory lock** and each counts the other under it — one lock key, one predicate, asserted
+  in both directions and **mutation-checked** by removing it. A capacity rule about a _span_ is **peak
+  concurrent occupancy**, not a sum of overlapping rows: an 18:00 and a 20:00 sitting both overlap a 19:00
+  request without ever being in the room together; a sweep line in contracts, swept against the naive
+  definition. The slots a page offers and the refusal a write gives are **one function** (`reservationSlots`
+  is `reservationFit` over a date), so "offered" and "accepted" cannot drift — a property test says so for
+  arbitrary bookings. A **temporary claim on inventory expires by being read**: `held` counts only while
+  `hold_expires_at` is ahead, so the sweep is bookkeeping and a confirmation that finds it lapsed settles it,
+  commits, and raises the refusal **outside** the transaction (P58). Terms a person agreed to are **copied
+  onto the row** when they agree (the policy at confirmation), and a fee **no `MON-2` stream prices is
+  recorded, never charged** (q537) — a card held through a commerce port is what lets a later prompt collect
+  it. A **line of people** is one lock, a pure order, a head told **once** (`front_notified_at`), and a
+  claim window timed out by a job carrying the `notified_at` that opened it; a bearer status link whose hash
+  is all that is stored is **re-minted with every message**, so the newest SMS is the one that works (P77). A
+  **model that quotes a number** is asked once, at the act, with **numbers only** in the prompt, bounded by
+  its own timeout and clamped to the heuristic's ceiling — never on a public read, where a per-page-view cost
+  is one nobody decided. A **device is not a person**: `@Public()` to the JWT guard, a token guard that is
+  the whole of its authentication (waived `device` in the sweep, asserted by naming the guard), and the
+  business's `can()` re-asked per request. And a **push deep link is a path**, never a variable holding a
+  URL: `DeepLinkTemplateSchema` refuses the latter and the row is read as having no link at all — sixty-eight
+  seeded rows from earlier prompts are in that state (q541).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
