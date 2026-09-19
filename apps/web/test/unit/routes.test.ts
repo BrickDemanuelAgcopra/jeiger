@@ -32,6 +32,10 @@ describe('isPublicPath', () => {
     }
   });
 
+  it('lets a trusted contact open a Share Date link without an account (P75)', () => {
+    expect(isPublicPath('/share/date')).toBe(true);
+  });
+
   it('does not let them reach an account page', () => {
     expect(isPublicPath('/settings')).toBe(false);
     expect(isPublicPath('/events/new')).toBe(false);

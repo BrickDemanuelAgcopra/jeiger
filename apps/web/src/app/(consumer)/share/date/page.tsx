@@ -22,6 +22,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Button } from '@jeiger/ui';
 
 import { isTimeZone } from '@/lib/event-form';
+import { formatZonedMoment } from '@/lib/share-date-view';
 import { sharedDateByLink } from '@/lib/server/share-date';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -61,18 +62,8 @@ export default async function SharedDatePage({
 
   const { view } = found;
   const zone = view.timezone !== null && isTimeZone(view.timezone) ? view.timezone : 'UTC';
-  const when = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'full',
-    timeStyle: 'short',
-    timeZone: zone,
-    timeZoneName: 'short',
-  }).format(new Date(view.startsAt));
-  const until = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: zone,
-    timeZoneName: 'short',
-  }).format(new Date(view.expiresAt));
+  const when = formatZonedMoment(view.startsAt, zone, locale, 'full');
+  const until = formatZonedMoment(view.expiresAt, zone, locale, 'medium');
   const sharer = view.sharerName ?? t('someone');
   const match = view.matchName ?? t('theirMatch');
 

@@ -80,3 +80,22 @@ describe('sharedDateByLink', () => {
     await expect(sharedDateByLink(TOKEN)).rejects.toBeInstanceOf(ApiError);
   });
 });
+
+/*
+ * P75: the page's formatter. P72 combined `dateStyle`/`timeStyle` with
+ * `timeZoneName`, which ECMA-402 forbids — every render threw.
+ */
+describe('formatZonedMoment (P75)', () => {
+  it('writes the moment in the date’s zone and names the zone, without throwing', async () => {
+    const { formatZonedMoment } = await import('@/lib/share-date-view');
+    const at = '2026-10-02T23:30:00.000Z';
+    const full = formatZonedMoment(at, 'America/Toronto', 'en', 'full');
+    expect(full).toContain('Friday');
+    expect(full).toContain('October 2, 2026');
+    expect(full).toMatch(/7:30\s?PM/u);
+    expect(full).toMatch(/EDT/u);
+    expect(formatZonedMoment(at, 'Europe/London', 'en', 'medium')).toMatch(
+      /Oct 3, 2026.*12:30\s?AM.*GMT\+1/u,
+    );
+  });
+});

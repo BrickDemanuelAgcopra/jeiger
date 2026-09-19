@@ -70,6 +70,13 @@ const PUBLIC_PREFIXES: readonly string[] = [
    */
   '/i',
   '/play',
+  /*
+   * A Share Date link (P69, P72 · `DATE-6`). The page reads the date **without
+   * a session** — the link is the identity — and the person it is sent to is a
+   * trusted contact who by design need not have an account. P75's journey
+   * found this prefix missing: every contact was sent to sign in instead.
+   */
+  '/share',
 ];
 
 /**
