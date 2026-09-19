@@ -147,6 +147,13 @@ describe('placeholder and transactional flags', () => {
       'reviews_content.comment',
       'reviews_content.like',
       'reviews_content.discussion',
+      // P80's Request-a-Quote and appointment notices fire from `modules/services`.
+      'business.lead',
+      'business.quote_reply',
+      'business.quote_received',
+      'business.lead_update',
+      'business.appointment_requested',
+      'business.appointment_update',
       'business.submission_verify',
       // P44's venue request and theme notice fire from `modules/restaurant`.
       'business.venue_request',

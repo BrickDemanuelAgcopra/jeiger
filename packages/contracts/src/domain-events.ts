@@ -46,6 +46,9 @@
  * | `trust.action`                 | `docs/IMPLEMENTATION_PLAN.md` P25 ("each emits `trust.action`"); feature map §31 |
  * | `venue.booking.updated`        | `docs/IMPLEMENTATION_PLAN.md` P44 ("Emit `venue.booking.updated`"); PDD §8.5 |
  * | `rsvp.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P48 |
+ * | `service_project.updated`      | PDD §14; PRD `SVC-1` (feature map §21 "project lifecycle"); P80 |
+ * | `service_lead.updated`         | PDD §14; PRD `SVC-1` (feature map §21 "update lead status"); P80 |
+ * | `service_appointment.updated`  | PDD §14; PRD `SVC-1` (feature map §21 "appointment scheduling"); P80 |
  *
  * Notification *triggers* (PDD §12: `event.invitation`, `rps.countdown`, …)
  * are deliberately **not** here. They are the notification engine's own
@@ -355,6 +358,24 @@ export const DOMAIN_EVENT_NAMES = [
    * how the ads module learns an outcome without reading `transactions`.
    */
   'ad.payment.updated',
+  /*
+   * P80 · `SVC-1`. A Request-a-Quote project changed (`change`: `sent | resent
+   * | hired | closed | cancelled | expired | broadcast`). Subject
+   * `service_project`; payload `{ projectId, userId, categoryId, status, change }`
+   * — ids only, never the description or the answers.
+   */
+  'service_project.updated',
+  /*
+   * P80. A lead changed (`change`: `delivered | viewed | quoted | declined | won
+   * | lost | cancelled | responded`). Subject `service_lead`; payload
+   * `{ leadId, projectId, businessId, source, status, change }` — never a price.
+   */
+  'service_lead.updated',
+  /*
+   * P80. An appointment was requested or decided. Subject `service_appointment`;
+   * payload `{ appointmentId, businessId, userId, leadId, status }`.
+   */
+  'service_appointment.updated',
   'subscription.changed',
   'flag.updated',
 ] as const;

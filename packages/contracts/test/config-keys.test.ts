@@ -233,6 +233,10 @@ describe('CONFIG_KEYS', () => {
       'moderation.thresholds',
       'ranking.weights',
       'recommendation.weights',
+      // P80. Feature map §21 names a "Guaranteed program" and "guarantee rules"
+      // and states no threshold; nobody is Guaranteed until they are written
+      // (PRD §12 q524).
+      'services.guarantee_rules',
       'tax.default_rate_bps',
     ]);
   });

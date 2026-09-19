@@ -348,7 +348,8 @@ const SECTIONS: readonly SectionSource[] = [
   {
     label: 'Services Marketplace',
     task: 'TASK-095',
-    permission: 'permission.business.read',
+    // P80: the key `/admin/services/*` asks.
+    permission: 'permission.services.read',
     children: ['Projects', 'Quotes', 'Leads', 'Matching', 'Appointments', 'Guarantees'],
   },
   {

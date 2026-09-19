@@ -63,6 +63,8 @@ describe('the closed sets', () => {
       'product',
       'profile',
       'review',
+      // P80: a Request-a-Quote project's photos — private, like a selfie.
+      'service_project',
       'verification',
     ]);
   });

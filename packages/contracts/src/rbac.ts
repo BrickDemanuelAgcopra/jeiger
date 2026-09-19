@@ -655,6 +655,29 @@ const internalPermissions = [
     source: 'Feature map §26; §38 role "Advertising"',
   }),
   permission({
+    key: 'permission.services.read',
+    label: 'Read the services marketplace',
+    description:
+      'Request-a-Quote projects, leads, quotes, appointments, questionnaires and the matching, ' +
+      'metrics and guarantee rules. Reading only; deciding is `permission.services.manage`.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    // P80: the P55 split — a non-mutating key is what lets the derived
+    // Read-only Auditor see §40's Services Marketplace at all.
+    source: 'Feature map §21, §40 (Services Marketplace); P55 (read/manage split)',
+  }),
+  permission({
+    key: 'permission.services.manage',
+    label: 'Administer the services marketplace',
+    description:
+      'The Request-a-Quote questionnaires per category (feature map §21 "dynamic form builder").',
+    mutating: true,
+    scopes: INTERNAL,
+    gates: [],
+    source: 'Feature map §21 (Super Admin: "Category eligibility, dynamic form builder"), §40',
+  }),
+  permission({
     key: 'permission.restaurant.manage',
     label: 'Administer the restaurant suite',
     description: 'Reservation, waitlist, guest-manager and kiosk configuration platform-wide.',

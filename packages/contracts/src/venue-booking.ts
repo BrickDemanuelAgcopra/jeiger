@@ -111,6 +111,8 @@ export const VENUE_BOOKING_DECISION_STATUS: Readonly<
 export const BUSINESS_THREAD_SUBJECT_TYPES = {
   venueBooking: 'venue_booking',
   themeNotice: 'theme_notice',
+  /** P80 · `SVC-1`: a Request-a-Quote lead — the project, the quote, the conversation. */
+  serviceLead: 'service_lead',
 } as const;
 export type BusinessThreadSubjectType =
   (typeof BUSINESS_THREAD_SUBJECT_TYPES)[keyof typeof BUSINESS_THREAD_SUBJECT_TYPES];

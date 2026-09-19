@@ -66,6 +66,14 @@ export const MEDIA_OWNER_TYPES = [
    * reviewer holding `permission.verification.review`.
    */
   'verification',
+  /*
+   * P80 · `SVC-1`. The photos a consumer attaches to a Request-a-Quote project
+   * (feature map §21 row 1). The owner id is the project; only its consumer may
+   * attach, and only while it is a draft or open. Never public: the consumer and
+   * the business team members holding a lead on it see them, through the
+   * gallery's signed URLs (`media.public_owner_types` does not list it).
+   */
+  'service_project',
 ] as const;
 
 export const MediaOwnerTypeSchema = z.enum(MEDIA_OWNER_TYPES);

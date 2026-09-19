@@ -76,6 +76,15 @@ import {
   InvalidClickRulesSchema,
 } from './ads.js';
 import {
+  AppointmentRulesSchema,
+  DEFAULT_APPOINTMENT_RULES,
+  DEFAULT_SERVICE_LEAD_RULES,
+  DEFAULT_SERVICE_METRICS_RULES,
+  ServiceGuaranteeRulesSchema,
+  ServiceLeadRulesSchema,
+  ServiceMetricsRulesSchema,
+} from './services.js';
+import {
   DatingWeightsSchema,
   DEFAULT_DATING_WEIGHTS,
   DEFAULT_MATCH_FIRST_MOVE_RULES,
@@ -2827,6 +2836,74 @@ const adsKeys = [
 
 /*
  * ---------------------------------------------------------------------------
+ * P80 · `SVC-1` — Request a Quote, leads, metrics, appointments (ADR-088)
+ * ---------------------------------------------------------------------------
+ */
+
+const servicesKeys = [
+  define({
+    key: 'services.lead_rules',
+    schema: ServiceLeadRulesSchema,
+    default: DEFAULT_SERVICE_LEAD_RULES,
+    scope: 'region',
+    source:
+      'Feature map §21 ("Matching & lead-distribution rules", "Nearby Jobs") — ADR-088 working default (PRD §12 q520)',
+    description:
+      'How many businesses one project may be sent to, how far Nearby Jobs reaches and how many leads it may add, how long a sent project stays open, and how many projects one account may hold and send a day.',
+  }),
+  define({
+    key: 'services.metrics_rules',
+    schema: ServiceMetricsRulesSchema,
+    default: DEFAULT_SERVICE_METRICS_RULES,
+    scope: 'global',
+    source:
+      'Feature map §21 ("Response time/rate/quality metrics … Calculation") — ADR-088 working default (PRD §12 q523)',
+    description:
+      'The trailing window response time and rate are measured over, the grace period before an unanswered lead counts as unanswered, and the fewest counted leads before any figure is shown.',
+  }),
+  define({
+    key: 'services.guarantee_rules',
+    schema: ServiceGuaranteeRulesSchema,
+    scope: 'region',
+    source:
+      'Feature map §21 ("Guaranteed program", "guarantee rules") — no documented value (PRD §12 q524)',
+    description:
+      'What a business must meet to be Guaranteed: the fewest counted leads, the lowest response rate and the slowest median response. Unset: nobody qualifies.',
+  }),
+  define({
+    key: 'services.appointment_rules',
+    schema: AppointmentRulesSchema,
+    default: DEFAULT_APPOINTMENT_RULES,
+    scope: 'region',
+    source:
+      'Feature map §21 ("Appointment scheduling / booking") — ADR-088 working default (PRD §12 q527)',
+    description:
+      'The soonest an appointment may start after it is requested, and the furthest ahead one may be requested.',
+  }),
+  define({
+    key: 'services.suggest_prompt_key',
+    schema: z.string().trim().min(1).max(120),
+    default: 'services.suggest',
+    scope: 'global',
+    source:
+      'Feature map §21 ("AI photo recognition & service suggestion", "classifier"); P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key the service suggestion runs; must answer {"suggestions":[{"categoryId","confidence"}]}. With no such prompt, suggestions come from category names and synonyms.',
+  }),
+  define({
+    key: 'services.suggest_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    default: 2000,
+    scope: 'global',
+    source:
+      'Feature map §21 (service suggestion); P71 ("a synchronous caller bounds the wait itself")',
+    description:
+      'How long the suggestion waits for the model before answering from the taxonomy instead.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
  * Trust & Safety (`TS-1`, `TS-2`) — feature map §31, §38 (P25 · TASK-025)
  * ---------------------------------------------------------------------------
  *
@@ -5416,6 +5493,7 @@ export const CONFIG_KEYS = [
   ...communityKeys,
   ...feedKeys,
   ...adsKeys,
+  ...servicesKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

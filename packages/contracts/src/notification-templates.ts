@@ -397,7 +397,10 @@ const businessTemplates = [
     description: 'A new Request a Quote lead reached the business.',
     source: 'Feature map §32 (Business: "lead"); PRD SVC-1',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    // P80: copy ships with the prompt that fires it.
+    variables: ['businessName', 'projectTitle', 'locationLabel', 'source', 'leadUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'business.quote_reply',
@@ -405,7 +408,57 @@ const businessTemplates = [
     description: 'A consumer replied to a quote.',
     source: 'Feature map §32 (Business: "quote reply"); PRD SVC-1',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    // P80: the consumer hired the business, or chose another (PRD §12 q529).
+    variables: ['businessName', 'projectTitle', 'hired', 'leadUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  /*
+   * P80 · `SVC-1`. The consumer's side of Request a Quote, and the rest of the
+   * business side. Feature map §32 has no consumer family for a quote, so the
+   * consumer's notice sits in the Business family it answers (PRD §12 q529).
+   */
+  define({
+    key: 'business.quote_received',
+    category: 'business',
+    description: 'A business answered your Request a Quote project with a quote.',
+    source:
+      'Feature map §21 ("business responses, quote amount"), §32 (Business: "quote reply"); PRD SVC-1',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'projectTitle', 'projectUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.lead_update',
+    category: 'business',
+    description:
+      'A consumer updated a project the business holds a lead on: a broadcast, a cancellation or a hire elsewhere.',
+    source: 'Feature map §21 ("broadcast updates", "close/cancel"); PRD SVC-1',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'projectTitle', 'update', 'leadUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.appointment_requested',
+    category: 'business',
+    description: 'Somebody asked the business for an appointment.',
+    source: 'Feature map §21 ("Appointment scheduling / booking"); PRD SVC-1',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'startsAt', 'appointmentsUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.appointment_update',
+    category: 'business',
+    description: 'An appointment was confirmed, declined, cancelled or completed.',
+    source: 'Feature map §21 ("Appointment scheduling / booking"); PRD SVC-1',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'startsAt', 'decision', 'appointmentUrl'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'business.message',

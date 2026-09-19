@@ -51,6 +51,7 @@ import { DATING_COPY } from './dating-copy.js';
 import { GIFT_COPY } from './gift-copy.js';
 import { SETTLEMENT_COPY } from './settlement-copy.js';
 import { ADS_COPY } from './ads-copy.js';
+import { SERVICES_COPY } from './services-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -89,6 +90,8 @@ const SEEDED_COPY = {
   ...SETTLEMENT_COPY,
   // P79 · a campaign's review outcome and a failed advertising charge.
   ...ADS_COPY,
+  // P80 · the Request-a-Quote lead, quote and appointment notices.
+  ...SERVICES_COPY,
 };
 
 /**

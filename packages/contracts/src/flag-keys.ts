@@ -377,6 +377,19 @@ const sectionGatedKeys = [
     // `ads.campaigns`, which this flag gates at `can()` step 1.
     gates: ['ads.campaigns'],
   }),
+  define({
+    key: 'services',
+    description:
+      'Request a Quote (P80): consumers sending projects, businesses receiving leads, quoting and ' +
+      'finding Nearby Jobs, and appointments. Off: no project can be sent and no business can ' +
+      'take a lead.',
+    source:
+      'PRD SVC-1; feature map §21; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    // The consumer's side asks the flag directly (a consumer does not *hold*
+    // Request a Quote — every account may ask); the business's side is `raq`,
+    // which this flag gates at `can()` step 1.
+    gates: ['raq'],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */
