@@ -86,7 +86,14 @@ export function freshAccount(): { email: string; password: string; displayName: 
     // Long and mixed, so it satisfies any `security.password_min_length` a
     // deployment has set without the test knowing the number.
     password: `Jeiger-P28-${unique}-Aa1!`,
-    displayName: `P28 ${unique.slice(0, 6)}`,
+    // The whole of `unique`, not its first six characters (P75, PRD §12 q438).
+    // Those are the high digits of a base-36 millisecond clock and change only
+    // every 1,296 ms, so two accounts registered in the same second shared a
+    // display name — and `userIdByDisplayName` returned either of them. That is
+    // `events.spec.ts`'s "exactly two people": the invitee was linked to the
+    // organizer's own account, whom the server rightly does not count as a
+    // participant. `apps/admin`'s fixture learned this at P32.
+    displayName: `P28 ${unique}`,
   };
 }
 
