@@ -223,6 +223,43 @@ const accountTemplates = [
     transactional: true,
     placeholder: false,
   }),
+  /*
+   * P77 · `CS-8`, `PAY-3`. Money a person owes or was charged for an event's
+   * cost share. Transactional, as the billing notices are: a payer who muted
+   * "account" email must still be told what they owe and what they paid. The
+   * pay link (`{{{payUrl}}}`, a bearer token) rides the **email and SMS only**;
+   * push and inbox link the signed-in `/settlements/:chargeId` (the P46 rule).
+   */
+  define({
+    key: 'account.settlement_payment_due',
+    category: 'account',
+    description: 'Your share of an event is due: pay it through the link.',
+    source: 'PRD CS-8, PAY-3; PDD §13 (Settlement); P77 prompt ("hosted pay link with reminders")',
+    channels: ['email', 'sms', 'push', 'inbox'],
+    variables: ['chargeId', 'eventTitle', 'amount', 'hoursLeft', 'payUrl', 'reason'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.settlement_charged',
+    category: 'account',
+    description: 'Your share of an event was charged.',
+    source: 'PRD CS-8, PAY-3; PDD §13 (Settlement)',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['chargeId', 'eventTitle', 'amount', 'decidedByRps'],
+    transactional: true,
+    placeholder: false,
+  }),
+  define({
+    key: 'account.settlement_refunded',
+    category: 'account',
+    description: 'Your share of a cancelled event was refunded.',
+    source: 'PRD CS-8 ("refunds"); PDD §20 ("venue refund rules")',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['chargeId', 'eventTitle', 'amount', 'retained'],
+    transactional: true,
+    placeholder: false,
+  }),
 ] as const;
 
 /*

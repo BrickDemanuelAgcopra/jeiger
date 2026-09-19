@@ -30,6 +30,7 @@
  * | `dating.visibility_changed`   | PRD DATE-7; feature map §15 (Snooze, Incognito); P71 |
  * | `gift.redeemed`                | PDD §12         |
  * | `gift.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P76 |
+ * | `settlement.updated`           | PDD §14; PDD §13 (Settlement); P77 |
  * | `subscription.changed`         | PDD §6 (cache invalidation) |
  * | `flag.updated`                 | PRD `FLAG-1`    |
  * | `user.mode_changed`            | PRD `AUTH-5`; P11 prompt |
@@ -329,6 +330,15 @@ export const DOMAIN_EVENT_NAMES = [
    * `{ giftId, productId, businessId, change, fromWishlist }`.
    */
   'gift.updated',
+  /*
+   * P77 · `CS-8`, `PAY-3`. Anything that happens to an event's settlement or one
+   * of its charges, with `payload.change` saying which (`opened | collecting |
+   * charge_paid | charge_action_required | charge_unpaid | collected | held |
+   * released | paid_out | refunded | cancelled`). Subject `settlement`; payload
+   * `{ settlementId, eventId, change, chargeId? }` — ids only, never an amount
+   * or a payer.
+   */
+  'settlement.updated',
   'subscription.changed',
   'flag.updated',
 ] as const;

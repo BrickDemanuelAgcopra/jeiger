@@ -37,6 +37,10 @@ const ACCOUNT_KEYS = [
   'account.recovery_request',
   'account.billing_failure',
   'account.renewal',
+  // P77 · CS-8, PAY-3: what a cost-share payer owes, was charged and got back.
+  'account.settlement_payment_due',
+  'account.settlement_charged',
+  'account.settlement_refunded',
 ];
 
 /** PDD §12's new trigger family, verbatim, mapped onto the `new.` namespace. */

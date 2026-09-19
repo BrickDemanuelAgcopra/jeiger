@@ -102,6 +102,7 @@ import {
 } from './ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
 import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
+import { SettlementHoursSchema } from './settlements.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -1028,6 +1029,110 @@ const giftKeys = [
     scope: 'global',
     source: 'ADR-084; mirrors wallet.expiry_sweep_batch_size',
     description: 'How many expired gifts one sweep settles before re-enqueuing itself.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P77 · `CS-8`, `PAY-3` — cost-share settlements (ADR-085)
+ *
+ * PDD §21 gives one key, `event.charge_at`, and PDD §13 the flow. What a payer
+ * who has no saved card is asked, how often, for how long, and whether a
+ * venue's deposit survives a cancellation are named by the P77 prompt ("pay
+ * link with reminders", "failed-payment recovery", "cancellation refunds per
+ * venue rules") and given values by no document: working defaults, each a PRD
+ * §12 question, region-scoped where it is a consumer-law question.
+ * ---------------------------------------------------------------------------
+ */
+const settlementKeys = [
+  define({
+    key: 'settlement.payment_window_hours',
+    schema: z
+      .int()
+      .min(1)
+      .max(24 * 30),
+    // Three days: the invitation window's length (`event.invite_expiry_hours`),
+    // so a payer is given as long to pay as they were to answer.
+    default: 72,
+    scope: 'region',
+    source: 'P77 prompt ("hosted pay link with reminders") — ADR-085 working default (PRD §12)',
+    description:
+      'How long a payer asked to pay through the link has before their share is recorded unpaid.',
+  }),
+  define({
+    key: 'settlement.payment_reminder_hours',
+    schema: SettlementHoursSchema,
+    // Hours after the first ask; an offset at or past the window is never sent.
+    default: [24, 60],
+    scope: 'region',
+    source: 'P77 prompt ("pay link with reminders") — ADR-085 working default (PRD §12)',
+    description: 'Hours after the first request at which an unpaid share is reminded, in order.',
+  }),
+  define({
+    key: 'settlement.retry_schedule_hours',
+    schema: SettlementHoursSchema,
+    // Mirrors `billing.dunning_schedule_hours`' first two steps, cut to fit the
+    // payment window above.
+    default: [24, 48],
+    scope: 'region',
+    source:
+      'P77 prompt ("failed-payment recovery"); mirrors billing.dunning_schedule_hours — ADR-085 working default',
+    description:
+      'Hours after a declined saved-card charge at which the saved card is tried again, in order.',
+  }),
+  define({
+    key: 'settlement.max_attempts',
+    schema: z.int().min(1).max(10),
+    default: 3,
+    scope: 'region',
+    source: 'P77 prompt ("failed-payment recovery"); mirrors billing.dunning_max_attempts',
+    description:
+      'How many times a saved card is charged for one share, the first attempt included.',
+  }),
+  define({
+    key: 'settlement.deposit_retained_on_cancel',
+    schema: z.boolean(),
+    // The venue's own rule (`venue_pricing.depositPct`) is what "cancellation
+    // refunds per venue rules" can mean in the data this platform holds; this
+    // switch is the reversible half of that reading (PRD §12).
+    default: true,
+    scope: 'region',
+    source: 'P77 prompt ("venue deposits, cancellation refunds per venue rules") — ADR-085',
+    description:
+      'Whether an organizer cancellation after the venue accepted keeps the venue’s deposit for it.',
+  }),
+  define({
+    key: 'settlement.dispute_report_reason',
+    schema: z.string().min(1).max(100),
+    default: 'payment_dispute',
+    scope: 'global',
+    source:
+      'ADR-009 question 2 ("opens a Trust & Safety case"); mirrors gift.dispute_report_reason',
+    description:
+      'The report_reasons key a card dispute on a settlement charge is filed to Trust & Safety under.',
+  }),
+  define({
+    key: 'settlement.sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Every fifteen minutes. Each delayed job re-checks its own instant under
+    // the lock; the sweep catches what a lost job or a restart dropped.
+    default: '*/15 * * * *',
+    scope: 'global',
+    source: 'ADR-085; mirrors gift.expiry_sweep_cron',
+    description:
+      'When the settlement sweep re-drives overdue charges, reminders and payouts (UTC).',
+  }),
+  define({
+    key: 'settlement.sweep_batch_size',
+    schema: z.int().min(1).max(10_000),
+    default: 200,
+    scope: 'global',
+    source: 'ADR-085; mirrors gift.expiry_sweep_batch_size',
+    description: 'How many settlements one sweep re-drives before re-enqueuing itself.',
   }),
 ] as const;
 
@@ -5126,6 +5231,7 @@ export const CONFIG_KEYS = [
   ...datingKeys,
   ...walletKeys,
   ...giftKeys,
+  ...settlementKeys,
   ...brandingKeys,
   ...localeKeys,
   ...searchSettingsKeys,
