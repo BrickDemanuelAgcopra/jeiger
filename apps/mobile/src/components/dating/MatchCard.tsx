@@ -19,12 +19,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import {
-  firstMoveKey,
-  isPipelineStep,
-  timerRunning,
-  type DatingMatch,
-} from '@jeiger/contracts';
+import { firstMoveKey, isPipelineStep, timerRunning, type DatingMatch } from '@jeiger/contracts';
 import { Badge, Button, Input, Select, Sheet, useTheme } from '@jeiger/ui-native';
 
 import { Countdown, UpgradeNotice } from '@/components/dating/parts';
@@ -145,7 +140,11 @@ export function MatchCard({
         {person?.photoUrl == null ? null : (
           <Image
             source={{ uri: person.photoUrl }}
-            style={{ width: theme.space[14], height: theme.space[14], borderRadius: theme.radius.pill }}
+            style={{
+              width: theme.space[14],
+              height: theme.space[14],
+              borderRadius: theme.radius.pill,
+            }}
             accessibilityIgnoresInvertColors
           />
         )}
@@ -165,10 +164,7 @@ export function MatchCard({
         </Text>
       ) : null}
       {match.counterpartAway === null ? null : (
-        <Text
-          style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
-          testID="away"
-        >
+        <Text style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }} testID="away">
           {awayLabel === null ? `${name} is away.` : `${name} is away: ${awayLabel}`}
           {match.counterpartAway.until === null
             ? ''

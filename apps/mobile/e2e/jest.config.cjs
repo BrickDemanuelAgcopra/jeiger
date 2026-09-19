@@ -28,4 +28,14 @@ module.exports = {
   testEnvironment: 'detox/runners/jest/testEnvironment',
   reporters: ['detox/runners/jest/reporter'],
   verbose: true,
+  /*
+   * The fixtures run in Node and read the real environment. Left to itself
+   * `babel-preset-expo` rewrites `process.env.EXPO_PUBLIC_*` into an import of
+   * `expo/virtual/env` (an ES module Jest cannot require) — right for the app
+   * bundle, wrong for a spec. `preserveEnvVars` is the preset's own switch for
+   * "leave env reads alone" (`getInlineEnvVarsEnabled`). Found by P73's first run.
+   */
+  transform: {
+    '\\.[jt]sx?$': ['babel-jest', { caller: { name: 'detox-e2e', preserveEnvVars: true } }],
+  },
 };

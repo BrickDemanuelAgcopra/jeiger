@@ -28,9 +28,12 @@
    event row. Running them in parallel would race the `ON CONFLICT` upserts
    against each other and lose the participant order the journey then asserts. */
 
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
 import Redis from 'ioredis';
-import { Client } from 'pg';
+import { Client, type ClientConfig } from 'pg';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'host.docker.internal']);
 
@@ -41,8 +44,14 @@ export const STACK_REQUIRED =
   '  pnpm --filter api start\n' +
   'and set DATABASE_URL and EXPO_PUBLIC_API_URL (see apps/api/.env.example).';
 
+/**
+ * The API's versioned base, built the way the app builds it (`src/lib/env.ts`
+ * appends `/api/v1` to `EXPO_PUBLIC_API_URL`). P56 read the variable as the
+ * versioned base itself, so with the documented `http://localhost:3001` every
+ * fixture call went to an unversioned path and 404'd — found wiring P73's run.
+ */
 export const apiBase = (): string =>
-  process.env['EXPO_PUBLIC_API_URL'] ?? 'http://localhost:3000/api/v1';
+  `${(process.env['EXPO_PUBLIC_API_URL'] ?? 'http://localhost:3001').replace(/\/+$/u, '')}/api/v1`;
 
 /** Whether the stack this run points at is reachable and local. */
 export async function stackIsReady(): Promise<boolean> {
@@ -70,9 +79,32 @@ async function connect(): Promise<Client> {
   if (!LOCAL_HOSTS.has(new URL(url).hostname)) {
     throw new Error(`Refusing to touch a non-local database (${new URL(url).hostname}).`);
   }
-  const client = new Client({ connectionString: url });
+  const client = new Client(clientConfig(url));
   await client.connect();
   return client;
+}
+
+/**
+ * The local Postgres speaks TLS with the certificate `pnpm infra:up` generates,
+ * and `apps/api/.env`'s URL asks for `sslmode=verify-full`. `pg` cannot verify
+ * a private CA from the URL alone, so the CA is read and the connection
+ * verifies the server against it — the web fixtures' `clientConfig`, which
+ * this file lacked until P73's first run needed it.
+ */
+function clientConfig(url: string): ClientConfig {
+  const caPath =
+    process.env['DATABASE_SSL_CA_PATH'] === undefined
+      ? resolvePath(__dirname, '../../../../infra/local/certs/ca.crt')
+      : resolvePath(__dirname, '../../../api', process.env['DATABASE_SSL_CA_PATH']);
+  let ca: string;
+  try {
+    ca = readFileSync(caPath, 'utf8');
+  } catch {
+    return { connectionString: url };
+  }
+  const withoutMode = new URL(url);
+  withoutMode.searchParams.delete('sslmode');
+  return { connectionString: withoutMode.toString(), ssl: { ca, rejectUnauthorized: true } };
 }
 
 interface Json {
@@ -657,3 +689,263 @@ async function redisDel(keys: readonly string[]): Promise<void> {
     redis.disconnect();
   }
 }
+
+/* ------------------------------------------------------------------ dating */
+
+/*
+ * P73 · the dating journey's fixtures, ported from `apps/web/e2e`'s P72 ones so
+ * the phone and the browser run the same journey against the same rules.
+ */
+
+/** A dater: an account registered with a display name, so a card is not "Someone". */
+export async function freshDater(prefix: string, displayName: string): Promise<Organizer> {
+  const email = `${prefix}-${randomBytes(6).toString('hex')}@jeiger.local`;
+  const password = 'Local-Password-1';
+
+  await call('/auth/register', { method: 'POST', body: { email, password, displayName } });
+  await verifyEmail(email);
+  const session = await call<{
+    user: { id: string };
+    tokens: { accessToken: string };
+  }>('/auth/login', { method: 'POST', body: { email, password } });
+  return { email, password, accessToken: session.tokens.accessToken, userId: session.user.id };
+}
+
+/** Central London — a centroid the candidate search can measure from. */
+const LONDON = { latitude: 51.5074, longitude: -0.1278 };
+
+/** A stable uuid per run prefix and kind, so a crashed run is cleaned by the next. */
+function datingIdFor(prefix: string, kind: string): string {
+  const hash = [...`${prefix}:${kind}`].reduce(
+    (sum, char) => (sum * 31 + (char.codePointAt(0) ?? 0)) >>> 0,
+    7,
+  );
+  const hex = hash.toString(16).padStart(8, '0');
+  return `${hex}-0000-4000-8000-${hex.repeat(2).slice(0, 12)}`;
+}
+
+/**
+ * Date Mode on, a London home location **with a centroid**, a birthdate and a
+ * gender for each dater, then `people_index` rebuilt with the operator's own
+ * `search:reindex people` — what a dater's onboarding writes, without its
+ * screens (the web's `seedDaters`, P72).
+ */
+export async function seedDaters(
+  prefix: string,
+  daters: readonly { readonly userId: string; readonly gender: string }[],
+): Promise<void> {
+  const client = await connect();
+  try {
+    const countryId = datingIdFor(prefix, 'country');
+    await client.query(
+      `INSERT INTO locations (id, kind, parent_id, name, slug, code)
+       VALUES ($1, 'country', NULL, 'United Kingdom', $2, 'GB')
+       ON CONFLICT (id) DO NOTHING`,
+      [countryId, `${prefix}-united-kingdom`],
+    );
+    const cityId = datingIdFor(prefix, 'city');
+    await client.query(
+      `INSERT INTO locations (id, kind, parent_id, name, slug, code, centroid)
+       VALUES ($1, 'city', $2, 'London', $3, NULL, ST_SetSRID(ST_MakePoint($4, $5), 4326))
+       ON CONFLICT (id) DO NOTHING`,
+      [cityId, countryId, `${prefix}-london`, LONDON.longitude, LONDON.latitude],
+    );
+
+    const fieldId = async (key: string): Promise<string> => {
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT id FROM profile_fields WHERE key = $1`,
+        [key],
+      );
+      const id = rows[0]?.id;
+      if (id === undefined) throw new Error(`No profile field ${key}; run db:seed.`);
+      return id;
+    };
+    const birthdate = await fieldId('birthdate');
+    const gender = await fieldId('gender');
+
+    for (const dater of daters) {
+      await client.query(
+        `INSERT INTO profiles (user_id, display_name, dating_enabled, home_location_id)
+         SELECT id, display_name, true, $2 FROM users WHERE id = $1
+         ON CONFLICT (user_id) DO UPDATE
+            SET dating_enabled = true,
+                home_location_id = $2,
+                display_name = COALESCE(profiles.display_name, EXCLUDED.display_name)`,
+        [dater.userId, cityId],
+      );
+      for (const [field, value] of [
+        [birthdate, '1995-03-01'],
+        [gender, dater.gender],
+      ] as const) {
+        await client.query(
+          `INSERT INTO profile_field_values (user_id, field_id, value_json, visibility)
+           VALUES ($1, $2, $3::jsonb, 'public')
+           ON CONFLICT (user_id, field_id) DO UPDATE SET value_json = EXCLUDED.value_json`,
+          [dater.userId, field, JSON.stringify(value)],
+        );
+      }
+    }
+  } finally {
+    await client.end();
+  }
+
+  await redisDel(daters.map((dater) => `entitlement:v1:${dater.userId}`));
+  // The operator's reindex, from the built API (`pnpm --filter api build`).
+  execFileSync(process.execPath, ['--env-file-if-exists=.env', REINDEX_SCRIPT, 'people'], {
+    cwd: API_DIR,
+    stdio: 'pipe',
+    timeout: 120_000,
+  });
+}
+
+const API_DIR = resolvePath(__dirname, '../../../api');
+const REINDEX_SCRIPT = 'dist/modules/search/scripts/reindex.js';
+
+async function writeGlobalConfig(key: string, value: unknown): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO config (key, scope, value_json, updated_by)
+       VALUES ($1, 'global', $2::jsonb, NULL)
+       ON CONFLICT (key, scope) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [key, JSON.stringify(value)],
+    );
+  } finally {
+    await client.end();
+  }
+  // A plan-scoped key is also cached per plan scope (`config:v1:plan:<id>:...`).
+  await redisDelMatching(`config:v1:*${key}`);
+}
+
+async function removeGlobalConfig(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM config WHERE key = $1 AND scope = 'global'`, [key]);
+  } finally {
+    await client.end();
+  }
+  await redisDelMatching(`config:v1:*${key}`);
+}
+
+async function setFlagState(key: string, state: 'enabled' | 'disabled'): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE feature_flags SET state = $2 WHERE key = $1`, [key, state]);
+  } finally {
+    await client.end();
+  }
+  await redisDel([`flags:v1:${key}`]);
+}
+
+/**
+ * The rules a fresh database ships without, written as an administrator would
+ * (the web's `allowDating`): a daily like quota (no default, q378), the rule
+ * "a woman moves first with a man" so the journey has a lock to see, and
+ * `suggest_a_date` on. `restoreDatingRules` puts all three back.
+ */
+export async function allowDating(): Promise<void> {
+  await writeGlobalConfig('dating.daily_like_quota', 25);
+  await writeGlobalConfig('match.first_move_rules', {
+    rules: [{ mover: { genders: ['woman'] }, other: { genders: ['man'] } }],
+  });
+  await setFlagState('suggest_a_date', 'enabled');
+}
+
+export async function restoreDatingRules(): Promise<void> {
+  await removeGlobalConfig('dating.daily_like_quota');
+  await removeGlobalConfig('match.first_move_rules');
+  await setFlagState('suggest_a_date', 'disabled');
+}
+
+/** A like, through the route the deck calls. */
+export async function likeThroughApi(from: Organizer, targetId: string): Promise<void> {
+  await call('/me/dating/swipes', {
+    method: 'POST',
+    token: from.accessToken,
+    body: { targetId, action: 'like' },
+  });
+}
+
+/**
+ * The match chat's conversation, once `MatchCreatedListener` has made the
+ * match and attached its conversation — polled, because both happen after the
+ * like commits (98 ms locally since q432's fix; the budget covers a reclaim).
+ */
+export async function matchConversationId(dater: Organizer, timeoutMs = 60_000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const page = await call<{ items: { conversationId: string | null }[] }>(
+      '/me/dating/matches?limit=30',
+      { token: dater.accessToken },
+    );
+    const found = page.items.find((item) => item.conversationId !== null)?.conversationId;
+    if (found != null) return found;
+    if (Date.now() > deadline) throw new Error('No match conversation appeared.');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+/** A message, through the route the composer calls. */
+export async function sendThroughApi(
+  from: Organizer,
+  conversationId: string,
+  body: string,
+): Promise<void> {
+  await call(`/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    token: from.accessToken,
+    body: { body, clientToken: randomBytes(8).toString('hex') },
+  });
+}
+
+/** Remove the run's locations; the daters' profiles point away from them first. */
+export async function cleanUpDaters(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `UPDATE profiles SET home_location_id = NULL
+        WHERE home_location_id IN (SELECT id FROM locations WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1 AND kind = 'city'`, [
+      `${prefix}%`,
+    ]);
+    await client.query(`DELETE FROM locations WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+async function redisDelMatching(pattern: string): Promise<void> {
+  const redis = new Redis(redisUrl(), { maxRetriesPerRequest: 1, lazyConnect: true });
+  try {
+    await redis.connect();
+    // `KEYS` on a local database with a few dozen keys and one caller.
+    const keys = await redis.keys(pattern);
+    if (keys.length > 0) await redis.del(...keys);
+  } catch {
+    // See `redisDel`.
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/**
+ * Grant Android runtime permissions to the installed app, the way a person
+ * answering the system sheet would (P73). Detox's `launchApp({ permissions })`
+ * is iOS-only; on Android a system dialog is another app's activity, which
+ * pauses ours and fails every matcher with "No activities in stage RESUMED".
+ * Granted between the install and the first real launch.
+ */
+export function grantAndroidPermissions(deviceId: string, permissions: readonly string[]): void {
+  const sdk = process.env['ANDROID_HOME'] ?? process.env['ANDROID_SDK_ROOT'];
+  const adb = sdk === undefined ? 'adb' : resolvePath(sdk, 'platform-tools', 'adb');
+  for (const permission of permissions) {
+    execFileSync(adb, ['-s', deviceId, 'shell', 'pm', 'grant', ANDROID_PACKAGE, permission], {
+      stdio: 'pipe',
+    });
+  }
+}
+
+/** `app.config.ts`'s `BUNDLE_ID`. */
+const ANDROID_PACKAGE = 'app.jeiger.consumer';

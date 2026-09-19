@@ -42,6 +42,7 @@ const RAW = {
   EXPO_PUBLIC_SITE_URL: process.env.EXPO_PUBLIC_SITE_URL,
   EXPO_PUBLIC_COLYSEUS_URL: process.env.EXPO_PUBLIC_COLYSEUS_URL,
   EXPO_PUBLIC_CDN_URL: process.env.EXPO_PUBLIC_CDN_URL,
+  EXPO_PUBLIC_E2E: process.env.EXPO_PUBLIC_E2E,
 } as const;
 
 let parsed: MobileEnv | undefined;
@@ -109,4 +110,9 @@ export function buildProfile(): 'development' | 'staging' | 'production' {
 /** The app version a device registration reports, for tracing a bad release. */
 export function appVersion(): string {
   return Constants.expoConfig?.version ?? '0.0.0';
+}
+
+/** Whether this bundle was served for a Detox run (`EXPO_PUBLIC_E2E=1`, P73). */
+export function isEndToEndRun(): boolean {
+  return env().EXPO_PUBLIC_E2E === '1';
 }

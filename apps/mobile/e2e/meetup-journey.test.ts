@@ -164,7 +164,7 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
       await element(by.id('login-email')).typeText(organizer.email);
       await element(by.id('login-password')).typeText(organizer.password);
       await element(by.id('login-submit')).tap();
-      await waitFor(element(by.id('feed-screen')))
+      await waitFor(element(by.id('home-screen')))
         .toBeVisible()
         .withTimeout(TIMEOUT);
 
@@ -215,7 +215,7 @@ describe('PRD §7.2 — Meetup, two guests, a counter-proposal loop, Confirmed',
       await element(by.id('login-email')).typeText(organizer.email);
       await element(by.id('login-password')).typeText(organizer.password);
       await element(by.id('login-submit')).tap();
-      await waitFor(element(by.id('feed-screen')))
+      await waitFor(element(by.id('home-screen')))
         .toBeVisible()
         .withTimeout(TIMEOUT);
       await device.openURL({ url: `jeiger://events/${meetup.eventId}/responses` });

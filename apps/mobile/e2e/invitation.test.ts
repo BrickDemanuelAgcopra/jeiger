@@ -161,7 +161,7 @@ describe('invitation link → counter-propose → organizer approves', () => {
     await element(by.id('login-password')).typeText(organizer.password);
     await element(by.id('login-submit')).tap();
 
-    await waitFor(element(by.id('feed-screen')))
+    await waitFor(element(by.id('home-screen')))
       .toBeVisible()
       .withTimeout(TIMEOUT);
 

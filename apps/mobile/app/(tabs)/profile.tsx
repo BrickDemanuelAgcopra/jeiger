@@ -121,6 +121,7 @@ export default function ProfileTab() {
       <ScreenHeader title="You" />
 
       <ScrollView
+        testID="profile-scroll"
         contentContainerStyle={{
           paddingHorizontal: theme.space[4],
           paddingBottom: theme.space[10],

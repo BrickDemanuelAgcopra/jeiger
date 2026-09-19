@@ -458,6 +458,12 @@ export const expoPublicEnv = {
   EXPO_PUBLIC_SITE_URL: z.url(),
   EXPO_PUBLIC_COLYSEUS_URL: z.url(),
   EXPO_PUBLIC_CDN_URL: z.url(),
+  /**
+   * `'1'` only in a Metro started for Detox (P73): the app silences LogBox, whose
+   * development-only toast sits over the tab bar and swallows the test's taps.
+   * Absent everywhere else; a release build has no LogBox to silence.
+   */
+  EXPO_PUBLIC_E2E: z.enum(['0', '1']).optional(),
 } as const;
 
 // ---------------------------------------------------------------------------

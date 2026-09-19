@@ -128,6 +128,43 @@ the database is checked for a 64-hex commit and no reveal. Written and unrun, li
 
 ---
 
+## Dating (P73)
+
+The phone's half of feature map §15 (`DATE-1`…`DATE-7`, `SOC-2`, `VER-1`), parity with the web's P72.
+The route tree is the web's — `/dating`, `/dating/discover`, `/dating/liked-you`, `/dating/matches`,
+`/dating/filters`, `/dating/settings`, `/dating/safety`, `/settings/verification` — because the push
+templates deep-link into it (`LIKED_YOU_DEEP_LINK`, `VERIFICATION_DEEP_LINK`, `/messages/{id}`) and one
+stored path must open the same screen on both surfaces.
+
+| Piece                            | Where                                                                                                 | Note                                                                                                                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reads and writes                 | `src/lib/api/dating.ts` (+ `verification`, `media`, `chat-extras`, `share-date`, `location`, `flags`) | Every answer parsed with its contracts schema; a read is `T`, `null` (404/400) or a `Refused` keeping `can()`'s step; `refusalOf` gives a write's step and a quota's `resetsAt` |
+| What a match's state _says_      | `@jeiger/contracts` `dating-presentation.ts`                                                          | `firstMoveKey`, `timerRunning`, `minutesLeft`, `creditsOf`, `isPipelineStep` — moved from the web so the two clients cannot say different things about one match                |
+| The sentences                    | `src/lib/dating/copy.ts`                                                                              | Total `Record`s over the contracts enums; the upgrade notice words the **step**, never a plan                                                                                   |
+| The gesture deck                 | `src/components/dating/SwipeCard.tsx`, `src/lib/dating/swipe-gesture.ts`                              | A pan (gesture-handler + reanimated); `swipeIntent` decides like / pass / spring back and is swept for symmetry. The Pass and Like buttons send the same action                 |
+| Outcomes that outlive their card | `src/components/dating/outcome.tsx`                                                                   | "It's a match" lives in the dating layout, which a re-read does not remount                                                                                                     |
+| Push-driven refresh              | `src/lib/push/handlers.ts` (`watchForegroundNotifications`), `src/lib/dating/refresh.ts`              | A foreground push whose `deepLink` is a dating path makes every mounted dating screen re-read (`useDatingRead`); the push carries no state                                      |
+| The match chat                   | `app/messages/[conversationId].tsx`, `src/components/messaging/*`                                     | Match panel and lock sentence (no composer that would 403); GIF, Question Game and AAC voice notes behind their flags; "Send anyway" resends the same words and token           |
+| Camera selfie                    | `app/settings/verification.tsx`                                                                       | An in-app `CameraView` (front, no EXIF), uploaded as `verification` media, then `POST /me/verification/photo`; ID opens the provider's page                                     |
+| Share Date                       | `src/components/events/ShareDatePanel.tsx`                                                            | The link goes straight to the OS share sheet (`Share.share`): it is returned once and never kept                                                                                |
+| The GPS fix                      | `src/lib/dating/location-report.ts`                                                                   | One fix per app session, on opening the deck, with permission — spoof detection only (PRD §12 q418, q439)                                                                       |
+| Buying more                      | `BuyMore` in `src/components/dating/parts.tsx`                                                        | A sentence where the button will be: store purchases are **TASK-078**                                                                                                           |
+
+**Permissions** are asked when the feature is used (the selfie, a voice note, the deck's fix), never at
+launch. In `app.config.ts` the `expo-audio` plugin is listed **before** `expo-camera`: the camera's
+`microphonePermission: false` deletes `NSMicrophoneUsageDescription`, and in the other order the voice
+note's string never reached the resolved Info.plist.
+
+**The account id after a cold start.** A cold start restores the tokens without a `user`, so
+`src/lib/session/me.ts` falls back to `GET /me/profile` — without it the chat could not tell whose
+bubbles are whose after a relaunch.
+
+`e2e/dating.test.ts` is the acceptance journey: Alice likes Ben through the API, Ben swipes her card right
+on the device, sees "It's a match", finds the chat locked until Alice writes (API), replies, and still sees
+the reply after a cold start on the chat's deep link.
+
+---
+
 ## Certificate pinning
 
 `plugins/with-tls-pinning.js` is a local config plugin. It writes iOS

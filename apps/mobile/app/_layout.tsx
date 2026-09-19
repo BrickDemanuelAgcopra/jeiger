@@ -34,10 +34,12 @@ import { Stack, router } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '@jeiger/ui-native';
 
+import { isEndToEndRun } from '@/lib/env';
 import { FONT_ASSETS } from '@/lib/fonts';
 import { announceDatingChanged, datingPathOf } from '@/lib/dating/refresh';
 import {
@@ -50,6 +52,10 @@ import { hydrateSession } from '@/lib/session/session-store';
 
 // Module scope, deliberately. See the header.
 installForegroundHandler();
+
+// A Detox run (P73): LogBox's development toast covers the tab bar and takes
+// the test's taps. Warnings still reach the Metro console.
+if (__DEV__ && isEndToEndRun()) LogBox.ignoreAllLogs(true);
 
 /*
  * Keep the native splash up until the app can render its first real screen.

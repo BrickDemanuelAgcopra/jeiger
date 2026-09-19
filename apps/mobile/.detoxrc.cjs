@@ -78,7 +78,12 @@ module.exports = {
   },
 
   devices: {
-    emulator: { type: 'android.emulator', device: { avdName: 'Pixel_7_API_35' } },
+    // The AVD is a machine's, not the repo's: `DETOX_AVD` names the local one
+    // (P73 ran on `Pixel_9`, API 36, x86_64); the default is what CI creates.
+    emulator: {
+      type: 'android.emulator',
+      device: { avdName: process.env['DETOX_AVD'] ?? 'Pixel_7_API_35' },
+    },
     simulator: { type: 'ios.simulator', device: { type: 'iPhone 16' } },
   },
 

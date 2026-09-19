@@ -120,7 +120,7 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
       await element(by.id('login-email')).typeText(invitee.email);
       await element(by.id('login-password')).typeText(invitee.password);
       await element(by.id('login-submit')).tap();
-      await waitFor(element(by.id('feed-screen')))
+      await waitFor(element(by.id('home-screen')))
         .toBeVisible()
         .withTimeout(TIMEOUT);
 

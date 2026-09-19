@@ -197,6 +197,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Certificate pinning, applied for staging and production only. See the
     // plugin's own header for why a development build is excluded.
     ['./plugins/with-tls-pinning', { profile }],
+    // Detox's Android instrumentation, restated for SDK 57 (P73; `.detoxrc.cjs`).
+    ['./plugins/with-detox', { profile }],
   ],
 
   experiments: { typedRoutes: true },
