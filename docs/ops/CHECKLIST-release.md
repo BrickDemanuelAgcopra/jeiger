@@ -92,6 +92,19 @@ country in the same instant, and a caller whose country the edge did not supply
 is refused. The script proves the rule by resolving `can()` for a real person
 inside the pilot, outside it, and with no country at all.
 
+**After every staging release, put step 3 back** (PDD §19 step 3, P75). The
+seed hook resets `date_events` and `rps_challenge` to `disabled` on each release
+(PRD §12 q457), so the Date Events and RPS pilot is off until this runs again:
+
+```sh
+export PILOT_DATER_EMAIL=… PILOT_DATER_PASSWORD=…     # dater-primary  (verified by the script)
+export PILOT_DATER2_EMAIL=… PILOT_DATER2_PASSWORD=…   # dater-secondary (never verified)
+infra/release/pilot-date-events.sh --environment staging
+```
+
+It fails if `virtual_goods` is on: coins wait for
+[`docs/legal/VIRTUAL-GOODS-SIGNOFF.md`](../legal/VIRTUAL-GOODS-SIGNOFF.md).
+
 ---
 
 ## Rolling back

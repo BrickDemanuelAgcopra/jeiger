@@ -444,6 +444,8 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 | Super Admin platform | **revenue by stream (§39)**, users (total/new/DAU/WAU/MAU), businesses, groups, organizers, events, RSVPs, attendance, reviews, searches, leads, restaurants, messaging, ads, subscriptions (MRR/ARR/ARPU/churn), consumables, AI usage/cost, moderation, fraud, geography, API, system health, recommendation CTR/conversions, **event funnel (created→sent→accepted→confirmed), counter-proposal rate, RPS games/forfeits, gift GMV** | Y M B N |
 | Dating funnels | likes, matches, chats, calls, Notes, SuperSwipes, Spotlights, verification rates, feature adoption, A/B results | B |
 
+_P75 built the Dating funnel as far as its producers exist: `jeiger.dating.funnel{step}` and `analytics_events` rows (`dating_funnel.<step>`) for likes, passes, Backtracks, SuperSwipes, Notes, matches, first moves ("chats"), the match lifecycle and photo/ID verification, on the Grafana dashboard `jeiger-dating-funnel` beside the Event funnel's date rows and the RPS match endings. Calls (`SOC-3`), Spotlights as adoption, feature adoption and A/B results have no producer yet and no panel; the per-audience dashboards over `analytics_events` are TASK-089's._
+
 ## 35. CMS, Editorial & Navigation
 
 | Feature | Super Admin | Src |

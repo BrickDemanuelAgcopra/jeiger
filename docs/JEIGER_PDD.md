@@ -562,6 +562,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 | Queues | BullMQ depth/age per queue, notification delivery success by provider |
 | Game | active rooms, reconnects, forfeits, cycle resolution latency, outage fallbacks |
 | Event funnel | created → sent → accepted → confirmed, counter-proposal rounds, expiry rate |
+| Dating funnel | likes (SuperSwipes, Notes) → matches → first move, match lifecycle, photo/ID verification rates, Date Events from matches, RPS endings |
 | Commerce | PaymentIntent success/failure, settlement lag, payout status, revenue by stream |
 | Data stores | Postgres replication lag, Cassandra compaction/latency, Redis memory, OpenSearch query latency |
 | Alerts | SLO burn-rate alerts (99.9% API), queue age > 5 min, game timer job failures, webhook failures, replication lag, disk |
@@ -617,7 +618,10 @@ during an incident reads as "the system is quiet".
 **One dashboard ships as a placeholder and says so on the panel.** Game's signals need
 the Colyseus server (P59); the one live Game panel is the `game-forfeit` queue, which is
 the authoritative half of §9.2's design. Commerce's settlement lag and payout status
-need P77. **Event funnel is live since P47**: every step of §8's machines is one
+need P77. **Dating funnel is live since P75**: `jeiger.dating.funnel{step}` (`DATING_FUNNEL_STEPS`) and an
+`analytics_events` row per step (`dating_funnel.<step>`), recorded by `DatingFunnelRecorder` from
+`DatingEvents` (swipes, matches) and the verification service — the feature map's calls and A/B
+results have no producer yet and so no panel. **Event funnel is live since P47**: every step of §8's machines is one
 increment of `jeiger.event.funnel{step, event_type}` and one `analytics_events` row
 (`event_funnel.<step>`), recorded by `EventFunnelRecorder`, and the dashboard carries
 PRD §9's sent → confirmed and counter-proposals-resolved-without-expiry ratios (ADR-055 §7).
@@ -679,6 +683,23 @@ Slack, `ticket` to Slack only.
    the reversal and the live `can()` evidence are `docs/ops/PILOT-REGION.md`;
    PRD §12 questions 328 and 329.*
 3. Enable Date Events and RPS for verified users in pilot cities; legal sign-off on virtual goods before coins go live.
+
+   *P75 took this step against staging with `infra/release/pilot-date-events.sh`. **It is an enable,
+   unlike step 2:** `date_events` and `rps_challenge` have been off everywhere since step 1, and they
+   are turned on with targeting `{countries: [CA], cities: [Toronto, Ottawa, Hamilton]}` — AND across
+   the two dimensions, so a caller whose edge supplied no city is outside the pilot. **"Verified
+   users" needs no new mechanism:** `photo_verification_required` on in the country makes P70's
+   `VerificationModeHook` refuse every Date Mode capability, these two among them, at `can()` step 3
+   for a dater without `photo_verified`; `photo_verification` goes on beside it so a dater can earn
+   the badge. The evidence is `can()` for two seeded daters — verified in a pilot city allowed;
+   unverified refused at `mode`; outside the cities, outside the country and with no edge headers
+   refused at `flag`. **Coins stay off:** `virtual_goods` is `disabled` and both pilot scripts fail
+   a run that finds it on; the sign-off is `docs/legal/VIRTUAL-GOODS-SIGNOFF.md`, unsigned. Walking
+   PRD §7.1 inside the pilot found five defects no earlier suite could see — the deck escaped the
+   verification rule, web writes carried no country, an RPS confirmation published no
+   `event.confirmed` (so no venue booking), and a Share Date link could not be opened by its
+   recipient twice over. Because the staging seed resets the step-1 flags on every release, the
+   script is a post-release step. PRD §12 questions 450–457; ADR-083.*
 4. Expand streams in `fee_schedule` without deploys as partners and regions onboard.
 
 ## 20. Risks and Mitigations

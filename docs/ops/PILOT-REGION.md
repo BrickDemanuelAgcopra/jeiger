@@ -26,21 +26,56 @@ answering it is a business decision, not a release step.
 
 ## The matrix
 
-| Dial                                                                                                                                    | State in the pilot                              | Where it is written                                                | Who changes it                                                   |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| **Meetup Events** (`event.create.meetup`)                                                                                               | **Allowed in `CA` only**                        | `geo_feature_rules` — one row, `allowed: true`, on the Canada node | `permission.location.edit` · `PUT /admin/geo-rules`              |
-| **Cost sharing on a Meetup**                                                                                                            | Same row. There is no separate dial — see below | as above                                                           | as above                                                         |
-| **Meetup cost-share schemes** (`ORGANIZER_ALL`, `EQUAL`, `CUSTOM`)                                                                      | `enabled_regions = ['CA']`, all three enabled   | `cost_share_schemes.enabled_regions`                               | `permission.config.edit` · `PATCH /admin/cost-share/schemes/:id` |
-| **Standard events** (`event.create.standard`)                                                                                           | Unrestricted — no rule                          | —                                                                  | —                                                                |
-| `masonry_home_v2`                                                                                                                       | `enabled` (P41b finished step 1)                | `feature_flags`                                                    | `permission.flag.edit` · `flag-rollout.sh`                       |
-| `date_events`                                                                                                                           | **`disabled`** — step 3, TASK-075               | `feature_flags`                                                    | as above                                                         |
-| `rps_challenge`                                                                                                                         | **`disabled`** — step 3, TASK-075               | `feature_flags`                                                    | as above                                                         |
-| `gift_this`                                                                                                                             | **`disabled`** — Phase 4, TASK-076              | `feature_flags`                                                    | as above                                                         |
-| `event_reviews`, `hybrid_events`, `member_dues`, `network_events`, `event_templates`, `community_events`, `elite_events`, `fundraising` | **`disabled`** — each is its own later task     | `feature_flags`                                                    | as above                                                         |
-| Entitlement cells (`event.create.*`, `events.per_month`, `attendees.max`)                                                               | Per plan, unchanged by the pilot                | `entitlements`                                                     | `permission.plan.edit`                                           |
+| Dial                                                                                                                                    | State in the pilot                                                     | Where it is written                                                | Who changes it                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| **Meetup Events** (`event.create.meetup`)                                                                                               | **Allowed in `CA` only**                                               | `geo_feature_rules` — one row, `allowed: true`, on the Canada node | `permission.location.edit` · `PUT /admin/geo-rules`              |
+| **Cost sharing on a Meetup**                                                                                                            | Same row. There is no separate dial — see below                        | as above                                                           | as above                                                         |
+| **Meetup cost-share schemes** (`ORGANIZER_ALL`, `EQUAL`, `CUSTOM`)                                                                      | `enabled_regions = ['CA']`, all three enabled                          | `cost_share_schemes.enabled_regions`                               | `permission.config.edit` · `PATCH /admin/cost-share/schemes/:id` |
+| **Standard events** (`event.create.standard`)                                                                                           | Unrestricted — no rule                                                 | —                                                                  | —                                                                |
+| `masonry_home_v2`                                                                                                                       | `enabled` (P41b finished step 1)                                       | `feature_flags`                                                    | `permission.flag.edit` · `flag-rollout.sh`                       |
+| `date_events` (`event.create.date`)                                                                                                     | **`enabled`** in `CA` × Toronto, Ottawa, Hamilton — step 3, P75        | `feature_flags.targeting_json` (`countries` AND `cities`)          | `permission.flag.edit` · `pilot-date-events.sh`                  |
+| `rps_challenge` (`rps.challenge`)                                                                                                       | **`enabled`** in `CA` × the same three cities — step 3, P75            | as above                                                           | as above                                                         |
+| `photo_verification`, `photo_verification_required` — "for verified users"                                                              | **`enabled`** in `CA` (country only)                                   | as above                                                           | as above                                                         |
+| **Date Event cost-share schemes** (`RPS_CHALLENGE`, `FIFTY_FIFTY`, `ORGANIZER_ALL`, `CUSTOM`)                                           | `enabled_regions = ['CA']`                                             | `cost_share_schemes.enabled_regions`                               | `permission.config.edit` · `pilot-date-events.sh`                |
+| `virtual_goods` (coins)                                                                                                                 | **`disabled`** — until `docs/legal/VIRTUAL-GOODS-SIGNOFF.md` is signed | `feature_flags`                                                    | both pilot scripts **fail** if it is on                          |
+| `gift_this`                                                                                                                             | **`disabled`** — Phase 4, TASK-076                                     | `feature_flags`                                                    | as above                                                         |
+| `event_reviews`, `hybrid_events`, `member_dues`, `network_events`, `event_templates`, `community_events`, `elite_events`, `fundraising` | **`disabled`** — each is its own later task                            | `feature_flags`                                                    | as above                                                         |
+| Entitlement cells (`event.create.*`, `events.per_month`, `attendees.max`)                                                               | Per plan, unchanged by the pilot                                       | `entitlements`                                                     | `permission.plan.edit`                                           |
 
-`pilot-region.sh --show` prints the first three rows live, and asserts the two
-step-3 flags are still off.
+`pilot-region.sh --show` prints the first three rows live;
+`pilot-date-events.sh --show` the step-3 rows. Both assert `virtual_goods` is
+still off.
+
+---
+
+## Step 3 — Date Events and RPS for verified daters in pilot cities (P75)
+
+PDD §19 step 3, as [`infra/release/pilot-date-events.sh`](../../infra/release/pilot-date-events.sh)
+writes it. Unlike step 2 this **is** an enable: `date_events` and
+`rps_challenge` have been off everywhere since Phase 1, so the pilot turns
+them on, narrowly. Three things about it are worth knowing before the first
+write:
+
+- **"Pilot cities" is AND, not OR.** The two flags are targeted at
+  `{countries: [CA], cities: [Toronto, Ottawa, Hamilton]}` — the country _and_
+  one of the cities. A caller whose edge supplied no `cf-ipcity` is outside
+  every pilot city, which on a deployment behind no edge is everybody. The
+  cities are the staging fixture's, a derivation rather than a launch decision
+  (PRD §12 q451).
+- **"Verified" is a mode rule, not a flag dimension.** Flag targeting has no
+  verification dimension, and does not need one: `photo_verification_required`
+  on in `CA` makes `VerificationModeHook` refuse every Date Mode capability —
+  `event.create.date` and `rps.challenge` among them — at `can()` step 3 for a
+  dater without `photo_verified`. P75 found the deck and likes escaped that rule
+  and closed it (q453).
+- **Every staging release switches it off.** The seed hook resets the step-1
+  flags on each release (PDD §19 step 1, q457), so `pilot-date-events.sh` runs
+  **after** each release, like `flag-rollout.sh`.
+
+The evidence is five `can()` probes as two seeded daters (`STAGING_DATER_KEYS`):
+verified in Toronto → allowed; unverified in Toronto → `mode`; verified in CA
+outside the cities, in the US, and with no edge headers → `flag`. The
+transcript is in `infra/release/evidence/p75-staging-release.txt`.
 
 ---
 

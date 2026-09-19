@@ -745,6 +745,21 @@ NULL`), never an unconditional UPDATE.
   status** (`?underage=true`, every status unless narrowed). A decision that stops its own form rendering
   **redirects** with a closed-list outcome (`?decided=<status>`), the P52 rule. An admin e2e that seeds
   accounts with `freshAccount(prefix)` needs an **email-safe prefix** (`p74dating-alice`, never a space).
+- **A gate walks the flow in the configuration it will ship in (Phase 3 gate, TASK-075).** Every earlier
+  spec had turned a safety rule off to reach its subject, so five defects sat in the seams between them:
+  walk the key flow **once with every default on** (the match rule, the region's verification) **and the
+  edge's headers present** — added by a `context.route` on the web origin only, because `extraHTTPHeaders`
+  also decorates the cross-origin game-server matchmake and trips its CORS. **Every hop forwards the edge
+  headers**: a Server Action or a `can()` client that calls the API without `forwardedFromHeaders()` judges
+  a region- or city-targeted capability from nowhere (`edge-forwarding.test.ts` sweeps it). **A rule that
+  is a precondition of a mode is asked by every surface the mode governs**, not only by the feature keys the
+  mode hook claims — the deck and likes carry no key (`viewerFactsOf(userId, now, place)`). **A state change
+  a second process decides announces the same domain event the first path does**, after commit, or every
+  listener misses that branch (`RPS_BINDING.announceConfirmed` → `event.confirmed` → the venue booking). **A
+  page opened from a link is tested signed out.** A pilot is a command with `can()` probes as two real
+  people (`pilot-date-events.sh`: verified in a pilot city allowed, unverified `mode`, elsewhere `flag`),
+  and a staging release resets it (q457) — run it after each deploy. Coins stay behind
+  `docs/legal/VIRTUAL-GOODS-SIGNOFF.md`, and both pilot scripts fail when `virtual_goods` is on.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
