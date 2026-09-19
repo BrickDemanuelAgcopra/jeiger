@@ -63,6 +63,13 @@ export class ReservationSettingsService {
         limit: rules.maxDaysAhead,
       });
     }
+    if (write.accepting && (await this.store.areasOf(businessId)).every((area) => !area.active)) {
+      throw invalid(
+        'areas',
+        'Add a seating area before taking reservations: without one there is nothing to book.',
+        {},
+      );
+    }
     if ((write.accepting || write.waitlistOpen) && facts.timezone === null) {
       throw new RestaurantRejectedError(
         'no_timezone',

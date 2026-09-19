@@ -86,12 +86,15 @@ export class ReservationAvailabilityService {
       (await this.capabilities.flagOn(flags)) &&
       (await this.capabilities.allows(facts, 'reservations'));
     const range = this.inventory.partyRange(inventory);
+    // No active seating area is no inventory: the page says "not taking
+    // bookings" rather than offering a date that answers with nothing.
+    const seats = inventory.areas.some((area) => area.active);
     return {
       inventory,
       options: {
         businessId,
         businessName: facts.name,
-        accepting: open && inventory.settings?.accepting === true,
+        accepting: open && seats && inventory.settings?.accepting === true,
         waitlistOpen: open && inventory.settings?.waitlistOpen === true,
         timezone: facts.timezone,
         minParty: range.minParty,

@@ -80,6 +80,19 @@ describe('a restaurant’s settings', () => {
     ).rejects.toMatchObject({ reason: 'invalid', details: { field: 'durations' } });
   });
 
+  it('refuses to open with no seating area to book', async () => {
+    const h = harness();
+    for (const area of h.store.areas.values()) area.active = false;
+    await expect(h.settings.put(BUSINESS, SETTINGS, HOST)).rejects.toMatchObject({
+      reason: 'invalid',
+      details: { field: 'areas' },
+    });
+    // The waitlist needs no seating: a line is people, not tables.
+    await expect(
+      h.settings.put(BUSINESS, { ...SETTINGS, accepting: false }, HOST),
+    ).resolves.toMatchObject({ accepting: false, waitlistOpen: true });
+  });
+
   it('refuses to open without a time zone, and always lets a restaurant stop', async () => {
     const h = harness({ timezone: null });
     await expect(h.settings.put(BUSINESS, SETTINGS, HOST)).rejects.toMatchObject({

@@ -120,6 +120,19 @@ describe('holding a table', () => {
     });
   });
 
+  it('says a restaurant with no seating is unconfigured, not that the time was taken', async () => {
+    // Without an area there is no inventory at all, so every start would answer
+    // `full` — "that time has just been taken" — which is untrue.
+    const h = harness();
+    for (const area of h.store.areas.values()) area.active = false;
+
+    await expect(h.reservations.hold(caller, BUSINESS, holdBody(), NOW)).rejects.toMatchObject({
+      reason: 'unconfigured',
+    });
+    // And the page says so rather than offering a date with nothing on it.
+    await expect(h.availability.options(BUSINESS, {})).resolves.toMatchObject({ accepting: false });
+  });
+
   it.each([
     ['party_too_large', { partySize: 9 }],
     ['misaligned', { startsAt: at('19:05').toISOString() }],

@@ -90,6 +90,10 @@ export class ReservationShiftRow {
   @Column({ name: 'max_party', type: 'int', nullable: true })
   maxParty!: number | null;
 
+  /** The order the business listed its shifts in; `created_at` ties within a write. */
+  @Column({ name: 'sort_order', type: 'int', default: 0 })
+  sortOrder!: number;
+
   @Column({ type: 'boolean', default: true })
   active!: boolean;
 

@@ -649,6 +649,205 @@ describe('the database’s own rules', () => {
   });
 });
 
+describe('the store’s own SQL', () => {
+  it('filters and pages the book, and answers one code per business', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 40);
+    for (const time of ['18:00', '19:00', '20:00']) {
+      const held = await reservations.hold(
+        caller(GUEST),
+        BUSINESS,
+        hold({ startsAt: at(time).toISOString() }),
+        NOW,
+      );
+      if (time !== '20:00') await reservations.confirm(caller(GUEST), held.id, confirm(), NOW);
+    }
+
+    await expect(
+      store.listReservations({ businessId: BUSINESS }, { limit: 2, offset: 0 }),
+    ).resolves.toMatchObject({ total: 3 });
+    const page = await store.listReservations({ businessId: BUSINESS }, { limit: 2, offset: 2 });
+    expect(page.items).toHaveLength(1);
+    await expect(
+      store.listReservations({ businessId: BUSINESS, status: 'held' }, { limit: 10, offset: 0 }),
+    ).resolves.toMatchObject({ total: 1 });
+    // A range is an overlap, not a containment: every booking running through
+    // it counts (the 18:00 and the 19:00 both still have the table at 19:30)…
+    await expect(
+      store.listReservations(
+        { businessId: BUSINESS, from: at('19:30'), to: at('19:45') },
+        { limit: 10, offset: 0 },
+      ),
+    ).resolves.toMatchObject({ total: 2 });
+    // …and one that has finished, or has not started, does not.
+    await expect(
+      store.listReservations(
+        { businessId: BUSINESS, from: at('21:30'), to: at('21:45') },
+        { limit: 10, offset: 0 },
+      ),
+    ).resolves.toMatchObject({ total: 1 });
+    await expect(store.reservationsOfUser(GUEST, { limit: 10, offset: 0 })).resolves.toMatchObject({
+      total: 3,
+    });
+
+    const first = (await store.listReservations({}, { limit: 1, offset: 0 })).items[0];
+    await expect(store.findByCode(BUSINESS, first?.code as string)).resolves.toMatchObject({
+      id: first?.id,
+    });
+    await expect(store.findByCode(OTHER_BUSINESS, first?.code as string)).resolves.toBeNull();
+    await store.transaction(async (manager) => {
+      await expect(store.isCodeTaken(BUSINESS, first?.code as string, manager)).resolves.toBe(true);
+      await expect(store.isCodeTaken(BUSINESS, 'ZZZZZZ', manager)).resolves.toBe(false);
+    });
+    // The sweep's page is bounded and ordered by what lapsed first.
+    await expect(store.lapsedHolds(new Date(NOW.getTime() + 60 * 60_000), 1)).resolves.toHaveLength(
+      1,
+    );
+  });
+
+  it('replaces shifts and areas the way each is meant to be replaced', async () => {
+    await settings();
+    const mainId = await area('Dining room', 20);
+    await store.transaction(async (manager) => {
+      await store.replaceShifts(
+        BUSINESS,
+        [
+          {
+            name: 'Lunch',
+            windows: { '2': [{ opens: '12:00', closes: '15:00' }] },
+            intervalMinutes: 30,
+            maxParty: 4,
+            active: true,
+          },
+          {
+            name: 'Dinner',
+            windows: { '2': [{ opens: '18:00', closes: '22:00' }] },
+            intervalMinutes: null,
+            maxParty: null,
+            active: true,
+          },
+        ],
+        manager,
+      );
+    });
+    const shifts = await store.shiftsOf(BUSINESS);
+    expect(shifts.map((shift) => shift.name)).toEqual(['Lunch', 'Dinner']);
+
+    await store.transaction(async (manager) => {
+      await store.replaceShifts(
+        BUSINESS,
+        [
+          {
+            id: shifts[0]?.id,
+            name: 'Brunch',
+            windows: {},
+            intervalMinutes: null,
+            maxParty: null,
+            active: false,
+          },
+        ],
+        manager,
+      );
+    });
+    // The one kept was updated in place; the other is gone — nothing points at a shift.
+    await expect(store.shiftsOf(BUSINESS)).resolves.toMatchObject([
+      { id: shifts[0]?.id, name: 'Brunch', active: false },
+    ]);
+
+    await store.transaction(async (manager) => {
+      await store.replaceAreas(
+        BUSINESS,
+        [
+          {
+            id: mainId,
+            name: 'Dining room',
+            covers: 30,
+            minParty: 2,
+            maxParty: 8,
+            sortOrder: 1,
+            active: true,
+          },
+        ],
+        manager,
+      );
+      await store.replaceAreas(
+        BUSINESS,
+        [{ name: 'Patio', covers: 6, minParty: 1, maxParty: 4, sortOrder: 0, active: true }],
+        manager,
+      );
+    });
+    const areas = await store.areasOf(BUSINESS);
+    // The area left out was retired, not deleted: a booking still names it.
+    expect(areas.map((row) => [row.name, row.active])).toEqual([
+      ['Patio', true],
+      ['Dining room', false],
+    ]);
+  });
+
+  it('keeps a kiosk’s token, its last-seen and its revocation', async () => {
+    const kiosk = await store.insertKiosk({
+      businessId: BUSINESS,
+      name: 'Front desk',
+      locale: 'en',
+      tokenHash: 'hash-1',
+      createdBy: HOST,
+    });
+    await expect(store.kioskByTokenHash('hash-1')).resolves.toMatchObject({ id: kiosk.id });
+    await store.touchKiosk(kiosk.id, NOW);
+    await expect(store.kiosksOf(BUSINESS)).resolves.toMatchObject([{ lastSeenAt: NOW }]);
+    await expect(store.listKiosks({ limit: 10, offset: 0 })).resolves.toMatchObject({ total: 1 });
+
+    await expect(store.revokeKiosk(BUSINESS, kiosk.id, NOW)).resolves.toBe(true);
+    // Revoking twice, or another business revoking it, changes nothing.
+    await expect(store.revokeKiosk(BUSINESS, kiosk.id, NOW)).resolves.toBe(false);
+    await expect(store.revokeKiosk(OTHER_BUSINESS, kiosk.id, NOW)).resolves.toBe(false);
+  });
+
+  it('stops intake, filters the line and replaces only a link a party was given', async () => {
+    await settings();
+    await store.closeIntake(BUSINESS, { accepting: false, waitlistOpen: false }, HOST);
+    await expect(store.settingsOf(BUSINESS)).resolves.toMatchObject({
+      accepting: false,
+      waitlistOpen: false,
+      updatedBy: HOST,
+    });
+    const saved = await store.settingsOf(BUSINESS);
+    await store.putSettings(
+      BUSINESS,
+      { ...(saved as object), waitlistOpen: true } as never,
+      HOST,
+    );
+
+    const account = await waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW);
+    const walkIn = await waitlist.join(
+      appJoin(null),
+      BUSINESS,
+      join({ phone: '+447700900456' }),
+      new Date(NOW.getTime() + 60_000),
+    );
+    await waitlist.hostAction(BUSINESS, account.party.id, 'remove', HOST, at('19:00'));
+
+    await expect(
+      store.listParties({ businessId: BUSINESS, status: 'waiting' }, { limit: 10, offset: 0 }),
+    ).resolves.toMatchObject({ total: 1 });
+    // Closed a while ago, so the front of house's window leaves it out.
+    await expect(
+      store.listParties(
+        { businessId: BUSINESS, closedSince: at('20:00') },
+        { limit: 10, offset: 0 },
+      ),
+    ).resolves.toMatchObject({ total: 1 });
+    await expect(store.partiesOfUser(GUEST)).resolves.toHaveLength(1);
+
+    // An account's party never had a bearer link, so nothing replaces one.
+    await store.updatePartyToken(account.party.id, 'hash-new');
+    expect((await store.findParty(account.party.id))?.statusTokenHash).toBeNull();
+    await store.updatePartyToken(walkIn.party.id, 'hash-new');
+    expect((await store.findParty(walkIn.party.id))?.statusTokenHash).toBe('hash-new');
+  });
+});
+
 describe('erasure (AUTH-6)', () => {
   it('cancels what is ahead, forgets the person and deletes their place in a line', async () => {
     await settings();

@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_RESERVATION_SETTINGS,
+  NOTIFICATION_TEMPLATES,
   HOLDING_RESERVATION_STATUSES,
   NO_FEE_POLICY,
   type CancellationPolicy,
@@ -29,6 +30,7 @@ import {
 } from '@jeiger/contracts';
 import { vi } from 'vitest';
 
+import { assertVariables } from '../../../../src/modules/notification/notifications.service.js';
 import type { ServiceProviderFacts } from '../../../../src/modules/business/service-providers/service-providers.port.js';
 import type {
   ReservationAreaRow,
@@ -185,7 +187,9 @@ export class FakeRestaurantStore {
   }
 
   async shiftsOf(businessId: string): Promise<ReservationShiftRow[]> {
-    return [...this.shifts.values()].filter((shift) => shift.businessId === businessId);
+    return [...this.shifts.values()]
+      .filter((shift) => shift.businessId === businessId)
+      .toSorted((left, right) => left.sortOrder - right.sortOrder);
   }
 
   async replaceShifts(
@@ -194,9 +198,14 @@ export class FakeRestaurantStore {
   ): Promise<void> {
     for (const [id, shift] of this.shifts)
       if (shift.businessId === businessId) this.shifts.delete(id);
-    for (const shift of shifts) {
+    for (const [index, shift] of shifts.entries()) {
       const id = (shift['id'] as string | undefined) ?? randomUUID();
-      this.shifts.set(id, { ...(shift as object), id, businessId } as ReservationShiftRow);
+      this.shifts.set(id, {
+        ...(shift as object),
+        id,
+        businessId,
+        sortOrder: index,
+      } as ReservationShiftRow);
     }
   }
 
@@ -361,7 +370,9 @@ export class FakeRestaurantStore {
     return { items: items.slice(page.offset, page.offset + page.limit), total: items.length };
   }
 
-  async guestHistories(): Promise<Map<string, { visits: number; noShows: number; lateCancels: number }>> {
+  async guestHistories(): Promise<
+    Map<string, { visits: number; noShows: number; lateCancels: number }>
+  > {
     return new Map();
   }
 
@@ -560,6 +571,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     windows: DINNER,
     intervalMinutes: null,
     maxParty: null,
+    sortOrder: 0,
     active: true,
     createdAt: NOW,
     updatedAt: NOW,
@@ -606,13 +618,30 @@ export function harness(options: HarnessOptions = {}): Harness {
       return config[key];
     },
   };
+  /**
+   * The engine's own front door, minus the queue: it looks the template up in
+   * the catalogue and **asserts its variables**, exactly as
+   * `NotificationsService.trigger` does. Without that, an announcer that
+   * forgets a variable the catalogue requires passes every unit test and sends
+   * nothing in production — the engine throws and the announcer's `safely()`
+   * swallows it (found by the P81a review).
+   */
   const notifications = {
     trigger: vi.fn(
-      async (_trigger: {
+      async (trigger: {
         templateKey: string;
         variables?: Record<string, unknown>;
         recipients: unknown[];
-      }) => ({ notificationId: 'n', enqueued: 1 }),
+      }) => {
+        const definition = NOTIFICATION_TEMPLATES.find(
+          (candidate) => candidate.key === trigger.templateKey,
+        );
+        if (definition === undefined) {
+          throw new Error(`no such template: ${trigger.templateKey}`);
+        }
+        assertVariables(definition.key, definition.variables, trigger.variables);
+        return { notificationId: 'n', enqueued: 1 };
+      },
     ),
   };
   const bus = {

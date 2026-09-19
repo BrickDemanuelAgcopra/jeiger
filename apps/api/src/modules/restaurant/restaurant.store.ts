@@ -182,7 +182,7 @@ export class RestaurantStore {
   shiftsOf(businessId: string, manager?: EntityManager): Promise<ReservationShiftRow[]> {
     return this.manager(manager)
       .getRepository(ReservationShiftRow)
-      .find({ where: { businessId }, order: { createdAt: 'ASC', id: 'ASC' } });
+      .find({ where: { businessId }, order: { sortOrder: 'ASC', id: 'ASC' } });
   }
 
   /**
@@ -198,13 +198,16 @@ export class RestaurantStore {
     const repository = manager.getRepository(ReservationShiftRow);
     const existing = new Set((await repository.find({ where: { businessId } })).map((s) => s.id));
     const kept = new Set<string>();
-    for (const shift of shifts) {
+    for (const [index, shift] of shifts.entries()) {
       const values = {
         businessId,
         name: shift.name,
         windows: shift.windows,
         intervalMinutes: shift.intervalMinutes,
         maxParty: shift.maxParty,
+        // The order the business listed them in: rows written in one
+        // transaction share `created_at`, so it cannot order them.
+        sortOrder: index,
         active: shift.active,
       };
       if (shift.id !== undefined && existing.has(shift.id)) {

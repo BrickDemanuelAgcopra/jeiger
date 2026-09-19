@@ -9,6 +9,9 @@
  *   and the duration each is kept, a narrower booking window, and its
  *   cancellation policy. A business with no row takes nothing.
  * - **`reservation_shifts`** — the weekly windows seatings may *start* in.
+ *   `sort_order` is the order the business listed them in: rows written in one
+ *   transaction share `created_at`, so without it the list comes back in
+ *   whatever order the ids happened to sort in.
  * - **`reservation_areas`** — seating areas and their covers: the inventory.
  * - **`reservation_links`** — booking links (feature map §22 "booking links,
  *   Google/Apple Maps/social booking"), each a code and where it is posted.
@@ -88,6 +91,7 @@ export class CreateRestaurantSuite1789006200000 implements MigrationInterface {
         windows          jsonb       NOT NULL DEFAULT '{}'::jsonb,
         interval_minutes int,
         max_party        int,
+        sort_order       int         NOT NULL DEFAULT 0,
         active           boolean     NOT NULL DEFAULT true,
         created_at       timestamptz NOT NULL DEFAULT now(),
         updated_at       timestamptz NOT NULL DEFAULT now(),

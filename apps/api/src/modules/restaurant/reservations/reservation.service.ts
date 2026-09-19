@@ -851,6 +851,17 @@ export class ReservationService {
         'This restaurant is not taking reservations here right now.',
       );
     }
+    // A restaurant with no active seating area has no inventory at all, and
+    // every start would be refused `full` — "that time has just been taken",
+    // which is untrue and unactionable (found by the P81a review). Its own
+    // reason, so the guest is told to try another way and the dashboard can say
+    // what is missing.
+    if (!inventory.areas.some((area) => area.active)) {
+      throw new RestaurantRejectedError(
+        'unconfigured',
+        'This restaurant has not finished setting up its seating, so nothing can be booked yet.',
+      );
+    }
   }
 
   /**

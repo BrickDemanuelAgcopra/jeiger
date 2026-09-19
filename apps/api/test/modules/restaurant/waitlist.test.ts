@@ -205,6 +205,37 @@ describe('the front of house works the line', () => {
     });
   });
 
+  it('draws the line from the live parties, not from the page of recent history', async () => {
+    // A venue that turns over more parties than the history page holds would
+    // otherwise show a short queue and the wrong places (the P81a review).
+    const h = harness({ config: { 'waitlist.max_parties': 9 } });
+    const joined = await h.waitlist.join(appCaller, BUSINESS, joinBody(), NOW);
+    for (let index = 0; index < 600; index += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- seeded in order, oldest first.
+      const stale = await h.store.insertParty({
+        businessId: BUSINESS,
+        userId: null,
+        source: 'host',
+        partySize: 2,
+        guestName: `Left ${index}`,
+        guestPhoneEncrypted: null,
+        guestPhoneIndex: null,
+        note: null,
+        quotedWaitMinutes: null,
+        quotedSource: null,
+        statusTokenHash: null,
+        joinedAt: new Date(NOW.getTime() - (index + 10) * 60_000),
+      });
+      Object.assign(stale, { status: 'seated', seatedAt: at(-1), closedAt: at(-1) });
+    }
+
+    const shown = await h.waitlist.listForBusiness(BUSINESS, at(1));
+    expect(shown.find((party) => party.id === joined.party.id)).toMatchObject({
+      status: 'waiting',
+      position: 1,
+    });
+  });
+
   it('shows the line with places, live estimates and the parties that left', async () => {
     const { h, first } = await line();
     await h.waitlist.hostAction(BUSINESS, first, 'remove', HOST, at(5));

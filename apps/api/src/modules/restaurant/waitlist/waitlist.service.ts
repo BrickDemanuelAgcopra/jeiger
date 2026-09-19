@@ -70,12 +70,14 @@ import { RestaurantRejectedError, parse } from '../restaurant.errors.js';
 import type { WaitlistClaimJob } from '../restaurant.jobs.js';
 import { RestaurantStore, type WaitlistPatch } from '../restaurant.store.js';
 import { RestaurantTimers } from '../restaurant-timers.service.js';
-import { toBusinessParty, toParty } from '../restaurant.views.js';
+import { toBusinessParty, toParty, type PartyPlace } from '../restaurant.views.js';
 import { WaitEstimator } from './wait-estimator.service.js';
 
 const MS_PER_HOUR = 3_600_000;
 /** How far back the front of house's list shows parties that already left. */
 const RECENT_HOURS = 12;
+/** How many of those it shows. The live line is never drawn from this page. */
+const RECENT_PAGE = 500;
 
 export interface WaitlistCaller {
   /** The account joining, or null for a kiosk or a host adding a walk-in. */
@@ -291,8 +293,7 @@ export class WaitlistService {
   }
 
   async listOwn(userId: string, now = new Date()): Promise<WaitlistParty[]> {
-    const rows = await this.store.partiesOfUser(userId);
-    return Promise.all(rows.map((row) => this.guestView(row, now)));
+    return this.viewPage(await this.store.partiesOfUser(userId), now);
   }
 
   async statusByToken(token: unknown, now = new Date()): Promise<WaitlistParty> {
@@ -318,29 +319,34 @@ export class WaitlistService {
 
   /* ======================================================= front of house */
 
+  /**
+   * The line, and the parties that left it in the last hours.
+   *
+   * The **line comes from `activeParties`**, which is unbounded, and the page
+   * only adds history: deriving it from a page of recent rows made a venue that
+   * turns over more parties than the page holds show a short queue and the
+   * wrong places (found by the P81a review).
+   */
   async listForBusiness(businessId: string, now = new Date()): Promise<BusinessWaitlistParty[]> {
+    const active = await this.store.activeParties(businessId);
     const { items } = await this.store.listParties(
       { businessId, closedSince: new Date(now.getTime() - RECENT_HOURS * MS_PER_HOUR) },
-      { limit: 500, offset: 0 },
+      { limit: RECENT_PAGE, offset: 0 },
     );
+    const live = new Set(active.map((party) => party.id));
+    const rows = [...active, ...items.filter((row) => !live.has(row.id))];
+
+    const line = waitlistLine(active);
     const facts = await this.capabilities.facts(businessId);
-    const line = waitlistLine(items);
     const estimate = await this.estimator.heuristicFor(businessId, now);
     const claimWindowMinutes = await this.claimWindow(facts);
-    return items.map((row) => {
-      const position = positionInLine(line, row.id);
-      return toBusinessParty(
+    return rows.map((row) =>
+      toBusinessParty(
         row,
-        {
-          businessName: facts?.name ?? null,
-          position,
-          partiesAhead: position === null ? null : position - 1,
-          estimatedWaitMinutes: position === null ? null : estimate(position - 1),
-          claimWindowMinutes,
-        },
+        this.placeIn(line, row, facts?.name ?? null, estimate, claimWindowMinutes),
         this.openPhone(row),
-      );
-    });
+      ),
+    );
   }
 
   /** §40's platform-wide list (P81): the party's own shape, no number. */
@@ -350,10 +356,7 @@ export class WaitlistService {
     now = new Date(),
   ): Promise<{ items: WaitlistParty[]; total: number }> {
     const result = await this.store.listParties(filter, page);
-    return {
-      items: await Promise.all(result.items.map((row) => this.guestView(row, now))),
-      total: result.total,
-    };
+    return { items: await this.viewPage(result.items, now), total: result.total };
   }
 
   /** Notify, seat, remove or record a no-show — never gated by a plan. */
@@ -588,6 +591,64 @@ export class WaitlistService {
       throw new RestaurantRejectedError('not_found', 'This waitlist link has expired.');
     }
     return row;
+  }
+
+  /**
+   * A page of parties, with **one set of reads per business** rather than per
+   * row: a hundred rows at one venue cost one facts read, one config read, one
+   * line and one pace (found by the P81a review).
+   */
+  private async viewPage(rows: readonly WaitlistPartyRow[], now: Date): Promise<WaitlistParty[]> {
+    const businessIds = [...new Set(rows.map((row) => row.businessId))];
+    const facts = await this.capabilities.describe(businessIds);
+    const perBusiness = new Map<
+      string,
+      { line: WaitlistPartyRow[]; estimate: (ahead: number) => number; claimWindowMinutes: number }
+    >();
+    for (const businessId of businessIds) {
+      /* eslint-disable no-await-in-loop -- one business at a time; a page holds a handful. */
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const line = waitlistLine(await this.store.activeParties(businessId));
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const estimate = await this.estimator.heuristicFor(businessId, now);
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      const claimWindowMinutes = await this.claimWindow(facts.get(businessId));
+      perBusiness.set(businessId, { line, estimate, claimWindowMinutes });
+      /* eslint-enable no-await-in-loop */
+    }
+    return rows.map((row) => {
+      const context = perBusiness.get(row.businessId);
+      /* c8 ignore next -- every row's business is in the map by construction. */
+      if (context === undefined) throw notFound();
+      return toParty(
+        row,
+        this.placeIn(
+          context.line,
+          row,
+          facts.get(row.businessId)?.name ?? null,
+          context.estimate,
+          context.claimWindowMinutes,
+        ),
+      );
+    });
+  }
+
+  /** Where a row sits in its venue's line, and what that is worth in minutes. */
+  private placeIn(
+    line: readonly WaitlistPartyRow[],
+    row: WaitlistPartyRow,
+    businessName: string | null,
+    estimate: (ahead: number) => number,
+    claimWindowMinutes: number,
+  ): PartyPlace {
+    const position = row.status === 'waiting' ? positionInLine(line, row.id) : null;
+    return {
+      businessName,
+      position,
+      partiesAhead: position === null ? null : position - 1,
+      estimatedWaitMinutes: position === null ? null : estimate(position - 1),
+      claimWindowMinutes,
+    };
   }
 
   private async guestView(row: WaitlistPartyRow, now: Date): Promise<WaitlistParty> {

@@ -178,6 +178,7 @@ export class RestaurantAnnouncer {
         startsAt: row.startsAt.toISOString(),
         partySize: String(row.partySize),
         code: row.code,
+        reservationId: row.id,
         reservationUrl: await this.reservationUrl(row),
       },
     );
@@ -199,6 +200,7 @@ export class RestaurantAnnouncer {
         businessName,
         startsAt: row.startsAt.toISOString(),
         update,
+        reservationId: row.id,
         reservationUrl: await this.reservationUrl(row),
       },
     );
@@ -267,6 +269,7 @@ export class RestaurantAnnouncer {
       {
         businessName,
         update,
+        partyId: row.id,
         statusUrl,
       },
     );
