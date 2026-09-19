@@ -139,7 +139,7 @@ export class AdInvoiceService {
   ): Promise<void> {
     const outcome = await this.store.transaction(async (manager) => {
       const invoice = await this.store.lockInvoice(manager, invoiceId);
-      if (invoice === null || invoice.status === 'paid' || invoice.status === 'void') return null;
+      if (invoice === null || invoice.status === 'paid') return null;
       if (invoice.transactionId !== null && invoice.transactionId !== transactionId) return null;
 
       if (status === 'succeeded') {

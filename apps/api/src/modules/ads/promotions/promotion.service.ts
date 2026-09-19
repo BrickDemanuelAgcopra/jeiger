@@ -14,7 +14,8 @@
  *    `boost`) — the row first, so a payment can never arrive for nothing;
  * 4. it enters review when the money has arrived — synchronously for a saved
  *    card, otherwise on `ad.payment.updated` — and its window starts when it
- *    is approved (`promotionWindow`). A failed or cancelled payment cancels it.
+ *    is approved (`promotionWindow`). A cancelled payment cancels it; a
+ *    declined card leaves it waiting for another (see `paymentSettled`).
  *
  * Served ahead of the auction in its placements — feature map §26's "ranking
  * override" — so a promotion buys a slot, not a bid (q502).
@@ -164,10 +165,9 @@ export class PromotionService {
     );
     await this.announcer.changed(campaign, 'created', { type: 'user', id: buyerId });
 
-    if (checkout.status === 'succeeded')
-      await this.paymentSettled(checkout.transactionId, 'succeeded');
-    if (checkout.status === 'cancelled')
-      await this.paymentSettled(checkout.transactionId, 'cancelled');
+    if (checkout.status === 'succeeded' || checkout.status === 'cancelled') {
+      await this.paymentSettled(checkout.transactionId, checkout.status);
+    }
 
     return {
       campaignId: campaign.id,
@@ -183,12 +183,26 @@ export class PromotionService {
    * A promotion's payment settled. Idempotent on the campaign's status: only
    * an `awaiting_payment` campaign moves, so a redelivery or a synchronous
    * answer followed by the webhook moves it once.
+   *
+   * Two rules from P77 (ADR-085 §4, PRD §12 q489):
+   *
+   * - **a declined card is not the end of an on-session payment** — the buyer's
+   *   browser may confirm the same intent with another card, so `failed`
+   *   leaves the promotion waiting; only a *cancelled* intent closes it;
+   * - **money that arrives for something no longer open is refunded** — a
+   *   promotion its buyer cancelled while the payment was still pending is
+   *   not kept.
    */
   async paymentSettled(transactionId: string, status: TransactionStatus): Promise<void> {
     const auto = (await this.config.get('ads.review_mode')) === 'auto';
+    let refund = false;
     const moved = await this.store.transaction(async (manager) => {
       const campaign = await this.store.lockCampaignByPayment(manager, transactionId);
-      if (campaign === null || campaign.status !== 'awaiting_payment') return null;
+      if (campaign === null) return null;
+      if (campaign.status !== 'awaiting_payment') {
+        refund = status === 'succeeded' && campaign.status === 'cancelled';
+        return null;
+      }
       if (status === 'succeeded') {
         await this.store.transition(
           manager,
@@ -217,7 +231,7 @@ export class PromotionService {
         }
         return { campaign, change: 'paid' as const };
       }
-      if (status === 'failed' || status === 'cancelled') {
+      if (status === 'cancelled') {
         await this.store.transition(
           manager,
           campaign,
@@ -231,6 +245,12 @@ export class PromotionService {
     });
     if (moved !== null) {
       await this.announcer.changed(moved.campaign, moved.change, { type: 'system', id: null });
+    }
+    if (refund) {
+      // Idempotent on the transaction: a redelivery finds nothing left to refund.
+      await this.billing.refund(transactionId, null).catch((error: unknown) => {
+        if ((error as { reason?: unknown }).reason !== 'too_large') throw error;
+      });
     }
   }
 

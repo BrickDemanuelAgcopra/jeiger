@@ -14,7 +14,7 @@
     "cancelled"
   ],
   "AD_CTA_KEYS": ["learn_more", "view", "book", "message", "shop"],
-  "AD_INVOICE_STATUSES": ["pending", "paid", "failed", "void"],
+  "AD_INVOICE_STATUSES": ["pending", "paid", "failed"],
   "AD_OBJECTIVES": ["awareness", "traffic", "leads", "conversions"],
   "AD_PACING_MODES": ["asap", "even"],
   "AD_PLACEMENTS": ["home_masonry", "search", "event_page", "group_page", "product_feed"],

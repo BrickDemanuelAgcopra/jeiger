@@ -27,7 +27,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Transaction } from '@jeiger/contracts';
 
-import { AdPaymentAnnouncer } from '../../ad-billing/ad-payment.announcer.js';
+import { AD_PAYMENT_TYPES, AdPaymentAnnouncer } from '../../ad-billing/ad-payment.announcer.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
@@ -87,9 +87,16 @@ export class PaymentIntentWebhookHandler {
       return;
     }
     if (type === 'payment_intent.payment_failed') {
+      // P79 · the P77 pay-link rule: an advertising payment a person confirms
+      // in the browser survives a declined card — they may try another on the
+      // same intent — so its row stays open for the success that can follow.
+      // (An off-session invoice charge's decline is recorded where it is made.)
+      if (AD_PAYMENT_TYPES.includes(existing.type)) {
+        await this.adPayments.announce(existing, 'failed', adReferenceOf(intent));
+        return;
+      }
       await this.ledger.advance(existing.id, 'failed');
       if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
-      await this.adPayments.announce(existing, 'failed', adReferenceOf(intent));
       this.logger.warn(
         `payment ${intentId} failed: ${str(nested(intent, 'last_payment_error'), 'code') ?? 'no code'}`,
       );

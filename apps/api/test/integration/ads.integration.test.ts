@@ -546,6 +546,27 @@ describe('billing completed days', () => {
     expect(await invoices.run(BILLED_AT)).toMatchObject({ advertisers: 0, invoices: 0 });
   });
 
+  it('carries spend worth less than a minor unit over until it is worth a charge', async () => {
+    const id = await spendYesterday(600);
+    expect(await invoices.run(BILLED_AT)).toMatchObject({ invoices: 0 });
+    expect(await advertisers.invoices(BAKERY)).toEqual([]);
+
+    // A second day's 600 millis makes 1 200: one penny, rounded down, never up.
+    await dataSource.query(
+      `INSERT INTO ad_daily_stats (campaign_id, day, placement, impressions, spend_millis)
+       VALUES ($1, '2026-09-19', 'home_masonry', 3, 600)`,
+      [id],
+    );
+    await invoices.run(new Date('2026-09-20T15:00:00Z'));
+    const [invoice] = await advertisers.invoices(BAKERY);
+    expect(invoice).toMatchObject({
+      amountMinor: 1,
+      periodStart: '2026-09-18',
+      periodEnd: '2026-09-19',
+      status: 'paid',
+    });
+  });
+
   it('makes a declined advertiser past due and unserved until it pays through the webhook', async () => {
     await spendYesterday(500_000);
     stripe.declineNextWith('card_declined');
@@ -629,6 +650,28 @@ describe('promotions (ADS-2)', () => {
       [bought.transactionId],
     )) as Record<string, unknown>[];
     expect(txn).toEqual({ type: 'boost', stream: 'boost', amount: 4900 });
+  });
+
+  it('keeps waiting through a declined card, and refunds money that arrives after its buyer cancelled', async () => {
+    const packageId = await featuredPackage();
+    const bought = await promotions.purchase({
+      businessId: BAKERY,
+      buyerId: OWNER,
+      request: {
+        packageId,
+        subject: { type: 'product', id: CAKE },
+        creative: { headline: 'Our famous cake', cta: 'shop' },
+        paymentMethodId: randomUUID(),
+      },
+    });
+    // The buyer's browser may try another card on the same intent.
+    await deliverPayment(bought.transactionId, 'payment_intent.payment_failed');
+    expect((await store.findCampaign(bought.campaignId))?.status).toBe('awaiting_payment');
+
+    await campaigns.cancel(BAKERY, bought.campaignId, OWNER);
+    await deliverPayment(bought.transactionId, 'payment_intent.succeeded');
+    expect((await store.findCampaign(bought.campaignId))?.status).toBe('cancelled');
+    expect(stripe.calls.filter((call) => call.method === 'refund')).toHaveLength(1);
   });
 
   it('is refunded in full when a reviewer rejects it', async () => {

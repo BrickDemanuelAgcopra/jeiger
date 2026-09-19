@@ -498,7 +498,7 @@ export class AdsStore {
     const rows = (await this.dataSource.query(
       `SELECT DISTINCT c.business_id
          FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
-        WHERE s.invoice_id IS NULL AND c.kind = 'auction'
+        WHERE s.invoice_id IS NULL AND c.kind = 'auction' AND s.spend_millis > 0
           AND s.day < ($1::timestamptz AT TIME ZONE c.timezone)::date
         LIMIT $2`,
       [now, limit],
@@ -523,6 +523,7 @@ export class AdsStore {
               sum(s.spend_millis)::text AS spend_millis
          FROM ad_daily_stats s JOIN ad_campaigns c ON c.id = s.campaign_id
         WHERE c.business_id = $1 AND c.kind = 'auction' AND s.invoice_id IS NULL
+          AND s.spend_millis > 0
           AND s.day < ($2::timestamptz AT TIME ZONE c.timezone)::date
         GROUP BY c.currency`,
       [businessId, now],
@@ -532,6 +533,9 @@ export class AdsStore {
     for (const group of groups) {
       const spendMillis = Number(group.spend_millis);
       const amount = toMinor(spendMillis);
+      // Less than a minor unit so far (a few CPM impressions): leave the rows
+      // unbilled and let them accumulate into a charge worth making.
+      if (amount === 0) continue;
       const repository = manager.getRepository(AdInvoiceRow);
       // oxlint-disable-next-line no-await-in-loop -- one per currency.
       const inserted = await repository.insert({
@@ -542,9 +546,7 @@ export class AdsStore {
         periodEnd: group.period_end,
         amountMinor: String(amount),
         spendMillis: String(spendMillis),
-        // Nothing to charge (a day of impressions worth less than a cent) is
-        // closed at once, so the rows it covers are not rescanned forever.
-        status: amount === 0 ? 'void' : 'pending',
+        status: 'pending',
       });
       const id = (inserted.identifiers[0] as { id: string }).id;
       // oxlint-disable-next-line no-await-in-loop

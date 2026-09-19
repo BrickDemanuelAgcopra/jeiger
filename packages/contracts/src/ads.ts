@@ -233,7 +233,7 @@ export const AD_ADVERTISER_STATUSES = ['active', 'past_due'] as const;
 export const AdAdvertiserStatusSchema = z.enum(AD_ADVERTISER_STATUSES);
 export type AdAdvertiserStatus = z.infer<typeof AdAdvertiserStatusSchema>;
 
-export const AD_INVOICE_STATUSES = ['pending', 'paid', 'failed', 'void'] as const;
+export const AD_INVOICE_STATUSES = ['pending', 'paid', 'failed'] as const;
 export const AdInvoiceStatusSchema = z.enum(AD_INVOICE_STATUSES);
 export type AdInvoiceStatus = z.infer<typeof AdInvoiceStatusSchema>;
 
