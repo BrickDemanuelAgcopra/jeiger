@@ -60,10 +60,12 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-064',
   // P68 · Subscriptions ▸ Consumables: the pack catalogue and its prices.
   'TASK-068',
+  // P74 · Dating (every child but Bee/Experiments) and Trust & Safety ▸ Verification.
+  'TASK-074',
 ];
 
 /** This task, for the sections it introduces. */
-export const THIS_TASK = 'TASK-064' satisfies NavTask;
+export const THIS_TASK = 'TASK-074' satisfies NavTask;
 
 /** P31's, which built the scaffold, Dashboard, Users and System. */
 const SCAFFOLD_TASK = 'TASK-031' satisfies NavTask;
@@ -266,7 +268,13 @@ const SECTIONS: readonly SectionSource[] = [
   {
     label: 'Dating',
     task: 'TASK-074',
-    permission: 'permission.config.read',
+    /*
+     * P74: the key every `/admin/dating/*` route asks, replacing the
+     * `permission.config.read` P31 borrowed before any of them existed (the
+     * P55 rule: a nav permission is what its routes ask). Non-mutating, so the
+     * Read-only Auditor holds it by derivation.
+     */
+    permission: 'permission.dating.read',
     children: [
       'People Feed',
       'Discover',
@@ -275,7 +283,13 @@ const SECTIONS: readonly SectionSource[] = [
       'Notes/SuperSwipes/Spotlights',
       'Travel/Snooze/Incognito',
       'Share Date',
-      'Bee/Experiments',
+      /*
+       * `DATE-7`'s Dates powered by Bee (AI assistant, questionnaire, invite-only
+       * pilot) and the experiments it would run under are both **TASK-105**'s
+       * (`Pending_Tasks.md`: "Experiments/A-B & cohorts; Bee AI dating assistant
+       * pilot"). Nothing exists to configure, so the page names the task.
+       */
+      { label: 'Bee/Experiments', task: 'TASK-105' },
     ],
   },
   {
@@ -432,7 +446,7 @@ const SECTIONS: readonly SectionSource[] = [
        * and conflating the two would put a licence queue in front of a
        * moderator looking for a selfie review.
        */
-      { label: 'Verification', task: 'TASK-074' },
+      { label: 'Verification', task: 'TASK-074', permission: 'permission.verification.read' },
       // The automated detectors are P85's. Until they exist, the signals this
       // screen would rank are not being produced.
       { label: 'Spam/Fraud/Deception', task: 'TASK-085' },

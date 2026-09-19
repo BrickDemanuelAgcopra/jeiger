@@ -32,6 +32,7 @@ export function SettingsScreen({
   settings,
   canEdit,
   prefixes,
+  keys,
   emptyMessage,
 }: {
   readonly settings: ReadResult<ConfigSetting[]>;
@@ -45,6 +46,15 @@ export function SettingsScreen({
    * prefix belongs there too without anybody being told.
    */
   readonly prefixes?: readonly string[];
+  /**
+   * Exact keys to show, in this order — P74. For a console that explains the
+   * rules one feature reads, where a family prefix is too wide (`dating.`
+   * holds the feed, Spotlight and the Date Mode effects) or too narrow (the
+   * People Feed also reads `quota.reset_timezone`). Takes precedence over
+   * {@link prefixes}; a key the catalogue does not hold is simply absent, and
+   * `test/unit/dating-consoles.test.ts` keeps the lists that use this honest.
+   */
+  readonly keys?: readonly string[];
   readonly emptyMessage: string;
 }): React.JSX.Element {
   if (!settings.ok) {
@@ -56,9 +66,11 @@ export function SettingsScreen({
   }
 
   const scoped =
-    prefixes === undefined
-      ? settings.data
-      : prefixes.flatMap((prefix) => underPrefix(settings.data, prefix));
+    keys !== undefined
+      ? keys.flatMap((key) => settings.data.filter((setting) => setting.key === key))
+      : prefixes === undefined
+        ? settings.data
+        : prefixes.flatMap((prefix) => underPrefix(settings.data, prefix));
 
   if (scoped.length === 0) {
     return (

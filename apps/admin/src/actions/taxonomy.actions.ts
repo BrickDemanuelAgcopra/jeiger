@@ -300,7 +300,15 @@ export async function mergeTopicAction(
 
 /* --------------------------------------------------------------- catalogs */
 
-const CATALOGS_PATH = '/profiles/prompts-opening-moves';
+/*
+ * Every screen that draws `CatalogScreen`: P74 put `snooze_statuses` on
+ * Dating ▸ Travel/Snooze/Incognito, beside the rules that read it.
+ */
+const CATALOGS_PATHS = ['/profiles/prompts-opening-moves', '/dating/travel-snooze-incognito'];
+
+function revalidateCatalogs(): void {
+  for (const path of CATALOGS_PATHS) revalidatePath(path);
+}
 
 export interface CatalogItemWriteResult {
   readonly id: string;
@@ -337,7 +345,7 @@ export async function createCatalogItemAction(
       forward: await forwardedFromHeaders(),
     });
 
-    revalidatePath(CATALOGS_PATH);
+    revalidateCatalogs();
     return success(created);
   } catch (error) {
     return apiFailure(error, 'That item could not be added.');
@@ -372,7 +380,7 @@ export async function updateCatalogItemAction(
       forward: await forwardedFromHeaders(),
     });
 
-    revalidatePath(CATALOGS_PATH);
+    revalidateCatalogs();
     return success(updated);
   } catch (error) {
     return apiFailure(error, 'That item could not be saved.');
@@ -406,7 +414,7 @@ export async function deleteCatalogItemAction(
       forward: await forwardedFromHeaders(),
     });
 
-    revalidatePath(CATALOGS_PATH);
+    revalidateCatalogs();
     return success({ id });
   } catch (error) {
     return apiFailure(error, 'That item could not be removed.');

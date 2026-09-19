@@ -114,7 +114,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the thirteen sections TASK-032, TASK-055 and TASK-064 add, and P31’s three, and nothing else', () => {
+  it('builds the fourteen sections TASK-032, TASK-055, TASK-064 and TASK-074 add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -134,6 +134,8 @@ describe('the §40 catalogue', () => {
         // P64 · §40's Games section.
         'Games',
         'RSVPs & Attendance',
+        // P74 · §40's Dating section.
+        'Dating',
         'Content',
         'Subscriptions',
         'Trust & Safety',
@@ -167,12 +169,13 @@ describe('the §40 catalogue', () => {
       '/rsvps-attendance/tickets': 'TASK-086',
       '/rsvps-attendance/qr-check-ins': 'TASK-086',
       '/rsvps-attendance/no-shows': 'TASK-086',
+      // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
+      '/dating/bee-experiments': 'TASK-105',
       '/content/q-a': 'TASK-083',
       '/content/business-posts': 'TASK-082',
       '/content/talk': 'TASK-088',
       '/content/comments': 'TASK-050',
       '/subscriptions/lifetime-plans': 'TASK-092',
-      '/trust-safety/verification': 'TASK-074',
       '/trust-safety/spam-fraud-deception': 'TASK-085',
       '/notifications/campaigns': 'TASK-088',
       '/system/experiments': 'TASK-105',

@@ -188,6 +188,7 @@ describe("'use server' modules", () => {
         // P68 · Subscriptions ▸ Consumables: create, price, on or off sale.
         'actions/consumables.actions.ts',
         'actions/content.actions.ts',
+        'actions/dating.actions.ts',
         'actions/feed.actions.ts',
         'actions/flags.actions.ts',
         // P64 · the Games console's one write, the leaderboard rebuild.
@@ -202,6 +203,7 @@ describe("'use server' modules", () => {
         'actions/taxonomy.actions.ts',
         'actions/trust.actions.ts',
         'actions/users.actions.ts',
+        'actions/verification.actions.ts',
       ].toSorted(),
     );
   });
