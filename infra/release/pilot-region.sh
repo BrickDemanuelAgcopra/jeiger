@@ -64,9 +64,10 @@
 # the deployment rather than hard-coded here, because a deployment behind a
 # different edge renames all five in one config write.
 #
-# It also asserts the **Phase-3 dials are still off**. PDD §19 step 3 — Date
-# Events and RPS for verified users — is TASK-075's, and a step-2 run that
-# silently turned one on would be found much later by somebody else.
+# It also asserts that **`virtual_goods` is still off**. Until P75 it asserted
+# the two step-3 flags were; step 3 is now `pilot-date-events.sh`'s, and the
+# coin economy is the one dial neither step may turn (PDD §19 step 3's legal
+# sign-off).
 #
 # ## Credentials
 #
@@ -351,15 +352,18 @@ this script that is evidence.'
 fi
 
 # ---------------------------------------------------------------------------
-# PDD §19 step 3 has not happened
+# PDD §19 step 3 is its own script, and coins stay off
 # ---------------------------------------------------------------------------
 
-for phase3 in date_events rps_challenge; do
-  state="$(admin GET "/admin/flags/${phase3}" | jq -r '.state')"
-  [[ $state == 'disabled' ]] &&
-    pass "${phase3} is still disabled — step 3 is TASK-075's" ||
-    fail "${phase3} is '${state}': PDD §19 step 3 (Date Events and RPS for verified users) has not been taken"
-done
+# P57 asserted that `date_events` and `rps_challenge` were still off, so a
+# step-2 run could not silently take step 3. P75 took step 3 with
+# `pilot-date-events.sh`, which owns those two flags now; what this script can
+# still check without knowing that pilot is the one thing both steps must
+# leave alone: the coin economy waits for the legal sign-off.
+state="$(admin GET '/admin/flags/virtual_goods' | jq -r '.state')"
+[[ $state == 'disabled' ]] &&
+  pass 'virtual_goods is still disabled — coins wait for docs/legal/VIRTUAL-GOODS-SIGNOFF.md' ||
+  fail "virtual_goods is '${state}': PDD §19 step 3 puts coins behind a legal sign-off"
 
 printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
 if ((FAILED)); then

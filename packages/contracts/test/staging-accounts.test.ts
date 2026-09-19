@@ -12,6 +12,7 @@ import {
   STAGING_ACCOUNT_DOMAIN,
   STAGING_ACCOUNTS,
   STAGING_SMOKE_ADMIN_KEY,
+  STAGING_DATER_KEYS,
   STAGING_SMOKE_USER_KEY,
   StagingAccountSchema,
   stagingAccount,
@@ -19,13 +20,17 @@ import {
 } from '../src/staging-accounts.js';
 
 describe('STAGING_ACCOUNTS', () => {
-  it('holds one account per catalogued role, plus the two plain consumers', () => {
+  it('holds one account per catalogued role, plus the two plain consumers and the two daters', () => {
     // The point of deriving from `ROLES`: a role added in a later prompt is an
     // account without anybody editing a list. This asserts the derivation,
     // which is why it counts against the three published totals rather than
     // against a number written here.
     expect(STAGING_ACCOUNT_COUNT).toBe(
-      INTERNAL_ROLE_COUNT + BUSINESS_ROLE_COUNT + ORGANIZER_ROLE_COUNT + 2,
+      INTERNAL_ROLE_COUNT +
+        BUSINESS_ROLE_COUNT +
+        ORGANIZER_ROLE_COUNT +
+        2 +
+        STAGING_DATER_KEYS.length,
     );
 
     const covered = new Set(
@@ -34,6 +39,12 @@ describe('STAGING_ACCOUNTS', () => {
     expect(covered.size).toBe(ROLES.length);
     for (const definition of ROLES) {
       expect(covered.has(definition.key), `no staging account for ${definition.key}`).toBe(true);
+    }
+  });
+
+  it('names every dater key as a role-less consumer account (P75)', () => {
+    for (const key of STAGING_DATER_KEYS) {
+      expect(stagingAccount(key)).toMatchObject({ role: null, userType: 'consumer' });
     }
   });
 

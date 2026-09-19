@@ -183,6 +183,9 @@ describe('infra/release', () => {
       'image-refs.sh',
       'kubeconfig.sh',
       'lib.sh',
+      // P75 · TASK-075. PDD §19 step 3 — Date Events and RPS for verified daters
+      // in pilot cities — as a command, with the can() probes that are its evidence.
+      'pilot-date-events.sh',
       // P57 · TASK-057. PDD §19 step 2's "enable for a pilot region" as a
       // command — which, as its header explains, is a market *restriction*
       // rather than an enable, and therefore the last thing anybody should be

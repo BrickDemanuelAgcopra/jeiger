@@ -133,7 +133,38 @@ const consumerAccounts: readonly StagingAccountDefinition[] = [
     role: null,
     purpose: 'The second party: a DM recipient, an invitee, a friend request’s other end.',
   },
+  /*
+   * P75 · PDD §19 step 3. Two daters, because the pilot's evidence is `can()`
+   * resolved for a real person and "verified" is a property one of them has and
+   * the other lacks. Date Mode is on for both (`ProfileStagingSeedContributor`);
+   * the `photo_verified` badge is **not** seeded — `pilot-date-events.sh`
+   * grants it to the primary through the audited admin route, the way an
+   * operator would, so a release never manufactures a verification.
+   */
+  {
+    key: 'dater-primary',
+    email: `staging-dater@${STAGING_ACCOUNT_DOMAIN}`,
+    displayName: 'Staging Dater',
+    userType: 'consumer',
+    role: null,
+    purpose:
+      'The verified pilot dater: Date Mode on; `pilot-date-events.sh` grants photo_verified and ' +
+      'resolves can(event.create.date, rps.challenge) for it inside and outside the pilot.',
+  },
+  {
+    key: 'dater-secondary',
+    email: `staging-dater-2@${STAGING_ACCOUNT_DOMAIN}`,
+    displayName: 'Staging Dater Two',
+    userType: 'consumer',
+    role: null,
+    purpose:
+      'The unverified pilot dater: Date Mode on and never verified, so the pilot must refuse it ' +
+      'at the mode step; also the other half of a staging match.',
+  },
 ];
+
+/** The staging accounts with Date Mode on (P75). */
+export const STAGING_DATER_KEYS = ['dater-primary', 'dater-secondary'] as const;
 
 /** Every account the staging seed creates. */
 export const STAGING_ACCOUNTS: readonly StagingAccountDefinition[] = [

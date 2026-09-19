@@ -102,6 +102,7 @@ import { MeSpotifyController } from './spotify/me-spotify.controller.js';
 import { SpotifyHttpClient } from './spotify/spotify-http.client.js';
 import { SpotifyService } from './spotify/spotify.service.js';
 import { SPOTIFY_CLIENT } from './spotify/spotify.types.js';
+import { ProfileStagingSeedContributor } from './seed/profile-staging-seed.contributor.js';
 import { ProfileStatRegistry } from './stats/profile-stat.registry.js';
 import { MeDatingTravelController } from './travel/me-dating-travel.controller.js';
 import { ProfileTravelRow } from './travel/profile-travel.entity.js';
@@ -146,6 +147,8 @@ import { TravelService } from './travel/travel.service.js';
      * it. In every process, for the reason `TrustEnforcementListener` records.
      */
     TrustBadgeListener,
+    // P75 · PDD §19 step 3. Date Mode for the two staging daters; injected by nothing.
+    ProfileStagingSeedContributor,
     SpotifyService,
     ProfileAgeService,
     ProfileAgeGuard,
