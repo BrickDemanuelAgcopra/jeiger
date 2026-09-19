@@ -1,5 +1,5 @@
 /**
- * The dating funnel's vocabulary (P75 · `ANA-1`, feature map §41 "Dating
+ * The dating funnel's vocabulary (P75 · `ANA-1`, feature map §34 "Dating
  * funnels": "likes, matches, chats, calls, Notes, SuperSwipes, Spotlights,
  * verification rates, feature adoption, A/B results").
  *

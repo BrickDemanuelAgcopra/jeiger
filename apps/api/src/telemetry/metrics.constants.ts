@@ -234,7 +234,7 @@ export const METRICS = {
   },
 
   /**
-   * The dating funnel (P75 · `ANA-1`; feature map §41 "Dating funnels"): likes,
+   * The dating funnel (P75 · `ANA-1`; feature map §34 "Dating funnels"): likes,
    * passes, SuperSwipes and Notes → matches → first move, and the verification
    * rates. `step` is `DATING_FUNNEL_STEPS`, closed in `@jeiger/contracts`; no
    * account, match or attempt id, ever. The same steps land in

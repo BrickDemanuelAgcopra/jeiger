@@ -1,7 +1,7 @@
 {
   "uid": "jeiger-dating-funnel",
   "title": "JEIGER / Dating funnel",
-  "description": "Feature map §41 “Dating funnels” and PRD ANA-1's dating slice, as far as the code exists (P75): likes, passes, SuperSwipes and Notes → matches → first move, the match lifecycle, photo/ID verification rates, and the handoff to Date Events and RPS. From `jeiger.dating.funnel{step}` (`DatingFunnelRecorder`), with the Event funnel's date rows and the game's match endings beside it. Calls and A/B results have no producer yet (SOC-3, P89) and so no panel.",
+  "description": "Feature map §34 “Dating funnels” and PRD ANA-1's dating slice, as far as the code exists (P75): likes, passes, SuperSwipes and Notes → matches → first move, the match lifecycle, photo/ID verification rates, and the handoff to Date Events and RPS. From `jeiger.dating.funnel{step}` (`DatingFunnelRecorder`), with the Event funnel's date rows and the game's match endings beside it. Calls and A/B results have no producer yet (SOC-3, P89) and so no panel.",
   "tags": ["jeiger", "pdd-17", "dating"],
   "timezone": "utc",
   "schemaVersion": 41,
@@ -34,7 +34,7 @@
   "panels": [
     {
       "type": "row",
-      "title": "Likes → matches → first move (feature map §41 “Dating funnels”)",
+      "title": "Likes → matches → first move (feature map §34 “Dating funnels”)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -43,12 +43,12 @@
         "y": 0
       },
       "panels": [],
-      "description": "Section: Likes → matches → first move (feature map §41 “Dating funnels”)"
+      "description": "Section: Likes → matches → first move (feature map §34 “Dating funnels”)"
     },
     {
       "type": "bargauge",
       "title": "Dating funnel in the selected range",
-      "description": "Feature map §41's likes → matches → chats, as `jeiger.dating.funnel` records them (P75, `DatingFunnelRecorder`). `liked` counts every like, a SuperSwipe or a Note included (each is also a like); `matched` is a mutual like that became a match; `first_move` is a match's first message — the moment it became a chat. Counted after the row commits, once, whether or not the domain event reached the bus.",
+      "description": "Feature map §34's likes → matches → chats, as `jeiger.dating.funnel` records them (P75, `DatingFunnelRecorder`). `liked` counts every like, a SuperSwipe or a Note included (each is also a like); `matched` is a mutual like that became a match; `first_move` is a match's first message — the moment it became a chat. Counted after the row commits, once, whether or not the domain event reached the bus.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -216,7 +216,7 @@
     {
       "type": "timeseries",
       "title": "Paid signals per hour",
-      "description": "SuperSwipes and Notes (feature map §41). Each is also a `liked`. Spotlights are an activation rather than a step between two people and are not in this funnel until P89 designs adoption rollups.",
+      "description": "SuperSwipes and Notes (feature map §34). Each is also a `liked`. Spotlights are an activation rather than a step between two people and are not in this funnel until P89 designs adoption rollups.",
       "gridPos": {
         "h": 8,
         "w": 12,

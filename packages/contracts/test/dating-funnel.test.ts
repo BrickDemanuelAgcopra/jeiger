@@ -1,5 +1,5 @@
 /**
- * The dating funnel's vocabulary (P75 · `ANA-1`, feature map §41).
+ * The dating funnel's vocabulary (P75 · `ANA-1`, feature map §34).
  *
  * Swept rather than sampled: every swipe kind with every signal, every match
  * change and every verification outcome maps into the closed list, and every

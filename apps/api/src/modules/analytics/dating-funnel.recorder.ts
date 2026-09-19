@@ -1,6 +1,6 @@
 /**
  * The dating funnel, recorded once for both of its readers (P75 · `ANA-1`;
- * feature map §41 "Dating funnels").
+ * feature map §34 "Dating funnels").
  *
  * The `EventFunnelRecorder` shape, deliberately: one call, two writes — the
  * `jeiger.dating.funnel{step}` counter the Grafana dashboard watches over
@@ -44,7 +44,7 @@ export class DatingFunnelRecorder {
   ) {
     this.counter = meter.createCounter(METRICS.datingFunnel.name, {
       description:
-        'Dating funnel steps (feature map §41): likes, passes, SuperSwipes, Notes, matches, first ' +
+        'Dating funnel steps (feature map §34): likes, passes, SuperSwipes, Notes, matches, first ' +
         'moves, expiries and the photo/ID verification outcomes.',
     });
   }

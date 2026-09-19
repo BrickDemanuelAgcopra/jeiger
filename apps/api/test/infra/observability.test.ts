@@ -57,7 +57,7 @@ const REQUIRED_DASHBOARDS = [
   'jeiger-queues.json',
   'jeiger-game.json',
   'jeiger-event-funnel.json',
-  // P75: feature map §41 "Dating funnels" (PRD ANA-1's dating slice).
+  // P75: feature map §34 "Dating funnels" (PRD ANA-1's dating slice).
   'jeiger-dating-funnel.json',
   'jeiger-commerce.json',
   'jeiger-data-stores.json',
