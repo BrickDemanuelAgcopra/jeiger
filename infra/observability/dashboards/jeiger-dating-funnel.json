@@ -1,0 +1,718 @@
+{
+  "uid": "jeiger-dating-funnel",
+  "title": "JEIGER / Dating funnel",
+  "description": "Feature map §41 “Dating funnels” and PRD ANA-1's dating slice, as far as the code exists (P75): likes, passes, SuperSwipes and Notes → matches → first move, the match lifecycle, photo/ID verification rates, and the handoff to Date Events and RPS. From `jeiger.dating.funnel{step}` (`DatingFunnelRecorder`), with the Event funnel's date rows and the game's match endings beside it. Calls and A/B results have no producer yet (SOC-3, P89) and so no panel.",
+  "tags": ["jeiger", "pdd-17", "dating"],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 1,
+  "id": null,
+  "editable": true,
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "type": "custom",
+        "label": "Environment",
+        "query": "staging,prod",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "prod|staging",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Likes → matches → first move (feature map §41 “Dating funnels”)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": [],
+      "description": "Section: Likes → matches → first move (feature map §41 “Dating funnels”)"
+    },
+    {
+      "type": "bargauge",
+      "title": "Dating funnel in the selected range",
+      "description": "Feature map §41's likes → matches → chats, as `jeiger.dating.funnel` records them (P75, `DatingFunnelRecorder`). `liked` counts every like, a SuperSwipe or a Note included (each is also a like); `matched` is a mutual like that became a match; `first_move` is a match's first message — the moment it became a chat. Counted after the row commits, once, whether or not the domain event reached the bus.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_dating_funnel_total{step=~\"liked|matched|first_move\",k8s_namespace_name=~\"$env\"}[$__range]))",
+          "instant": true,
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "no dating activity in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Likes → match",
+      "description": "Matches per like in the selected range. Both sides of a match liked, so this is at most 50% in a closed population.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_dating_funnel_total{step=\"matched\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_dating_funnel_total{step=\"liked\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Match → first move",
+      "description": "Matches whose first message was sent, per match made in the selected range. The complement is the silent matches the expiry window exists for (P67).",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_dating_funnel_total{step=\"first_move\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_dating_funnel_total{step=\"matched\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Swipes per hour",
+      "description": "Likes, passes and undos (Backtrack). A sudden drop in likes with passes steady is a feed problem, not a people problem.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_dating_funnel_total{step=~\"liked|passed|backtracked\",k8s_namespace_name=~\"$env\"}[1h]))",
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["sum"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Paid signals per hour",
+      "description": "SuperSwipes and Notes (feature map §41). Each is also a `liked`. Spotlights are an activation rather than a step between two people and are not in this funnel until P89 designs adoption rollups.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_dating_funnel_total{step=~\"superswiped|note_sent\",k8s_namespace_name=~\"$env\"}[1h]))",
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["sum"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Match lifecycle (DATE-4)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "panels": [],
+      "description": "Section: Match lifecycle (DATE-4)"
+    },
+    {
+      "type": "timeseries",
+      "title": "Match changes per hour",
+      "description": "What happened to matches after they were made: extended, expired, rematched, unmatched. A pause or resume (Date Mode or Snooze moving a window) is a person's mode, not a step, and is not counted.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_dating_funnel_total{step=~\"match_extended|match_expired|rematched|unmatched\",k8s_namespace_name=~\"$env\"}[1h]))",
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["sum"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Match expiry rate",
+      "description": "Matches that expired with no first move, per match made in the selected range.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 18
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_dating_funnel_total{step=\"match_expired\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_dating_funnel_total{step=\"matched\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Unmatch rate",
+      "description": "Unmatches per match made in the selected range.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 18
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_dating_funnel_total{step=\"unmatched\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_dating_funnel_total{step=\"matched\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Verification rates (VER-1)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "panels": [],
+      "description": "Section: Verification rates (VER-1)"
+    },
+    {
+      "type": "bargauge",
+      "title": "Verification attempts and outcomes",
+      "description": "Photo and ID verification started, approved and rejected (P70). With `photo_verification_required` on in a pilot region (PDD §19 step 3), a photo approval is what lets a dater create a Date Event or an RPS challenge there.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 27
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_dating_funnel_total{step=~\"photo_verification_started|photo_verification_approved|photo_verification_rejected|id_verification_started|id_verification_approved|id_verification_rejected\",k8s_namespace_name=~\"$env\"}[$__range]))",
+          "instant": true,
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "no dating activity in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Photo approval rate",
+      "description": "Approved per decided photo attempt in the selected range. Attempts still in review are in neither term.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 27
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_dating_funnel_total{step=\"photo_verification_approved\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_dating_funnel_total{step=\"photo_verification_approved\",k8s_namespace_name=~\"$env\"}[$__range])) + sum(increase(jeiger_dating_funnel_total{step=\"photo_verification_rejected\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "ID approval rate",
+      "description": "Approved per decided ID attempt in the selected range.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 27
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_dating_funnel_total{step=\"id_verification_approved\",k8s_namespace_name=~\"$env\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_dating_funnel_total{step=\"id_verification_approved\",k8s_namespace_name=~\"$env\"}[$__range])) + sum(increase(jeiger_dating_funnel_total{step=\"id_verification_rejected\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "row",
+      "title": "From a match to a confirmed date (PRD §7.1)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
+      "panels": [],
+      "description": "Section: From a match to a confirmed date (PRD §7.1)"
+    },
+    {
+      "type": "bargauge",
+      "title": "Date Events: created → sent → accepted → confirmed",
+      "description": "The Event funnel's date rows (`jeiger.event.funnel{event_type=\"date\"}`, P47) beside the dating funnel, so one page answers \"do matches become dates?\". Confirmed is reached by the invitee accepting, or by an RPS match deciding who pays (PRD §7.1 step 6).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 36
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (step) (increase(jeiger_event_funnel_total{event_type=\"date\",k8s_namespace_name=~\"$env\",step=~\"created|sent|accepted|confirmed\"}[$__range]))",
+          "instant": true,
+          "legendFormat": "{{step}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "no dating activity in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Date Events per match",
+      "description": "Date Events created per match made in the selected range — the handoff from the dating funnel to the event funnel.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 36
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_event_funnel_total{event_type=\"date\",k8s_namespace_name=~\"$env\",step=\"created\"}[$__range]))\n/\nclamp_min(sum(increase(jeiger_dating_funnel_total{step=\"matched\",k8s_namespace_name=~\"$env\"}[$__range])), 1)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "RPS matches decided",
+      "description": "RPS matches that ended with a winner in the selected range (`jeiger.game.matches.ended`, P60), against those that fell back to 50/50 because a game could not be played (PDD §9.2).",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 36
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jeiger_game_matches_ended_total{outcome=~\"decided|forfeit\",k8s_namespace_name=~\"$env\"}[$__range]))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "min": 0,
+          "noValue": "no denominator in this window"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "RPS match endings per hour",
+      "description": "How RPS challenges ended: decided, forfeit, cancelled or fallback (P60). A rise in `fallback` means the game server was out for longer than `rps.outage_grace_minutes`.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 44
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(jeiger_game_matches_ended_total{k8s_namespace_name=~\"$env\"}[1h]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["sum"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

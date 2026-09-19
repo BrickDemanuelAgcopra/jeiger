@@ -40,6 +40,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  datingFunnelStepOfVerification,
   FAILED_VERIFICATION_STATUSES,
   idDecisionFromProvider,
   photoCompareDecision,
@@ -60,6 +61,7 @@ import {
 } from '@jeiger/contracts';
 
 import { QueueService } from '../../../infra/queue/queue.service.js';
+import { DatingFunnelRecorder } from '../../analytics/dating-funnel.recorder.js';
 import { AuditService } from '../../config/audit.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { MEDIA_EVIDENCE, type MediaEvidencePort } from '../../content/media/media-evidence.port.js';
@@ -135,6 +137,7 @@ export class PersonVerificationService {
     @Inject(TRUST_DETECTIONS) private readonly detections: TrustDetectionsPort,
     @Inject(MEDIA_EVIDENCE) private readonly media: MediaEvidencePort,
     @Inject(MEDIA_LOOKUP) private readonly lookup: MediaLookupPort,
+    private readonly funnel: DatingFunnelRecorder,
   ) {}
 
   /* ------------------------------------------------------------ summary */
@@ -233,6 +236,11 @@ export class PersonVerificationService {
       if (error instanceof OpenAttemptExistsError) throw inProgress();
       throw error;
     }
+    await this.funnel.record(datingFunnelStepOfVerification('photo', 'started'), {
+      entityType: 'person_verification',
+      entityId: row.id,
+      region: actor.entitlement.country ?? null,
+    });
 
     const job: PhotoCompareJob = { attemptId: row.id, country: actor.entitlement.country ?? null };
     try {
@@ -376,6 +384,11 @@ export class PersonVerificationService {
       if (error instanceof OpenAttemptExistsError) throw inProgress();
       throw error;
     }
+    await this.funnel.record(datingFunnelStepOfVerification('id', 'started'), {
+      entityType: 'person_verification',
+      entityId: attemptId,
+      region: actor.entitlement.country ?? null,
+    });
     return { attemptId, url: session.url };
   }
 
@@ -618,8 +631,10 @@ export class PersonVerificationService {
   ): AfterCommit[] {
     const kindLabel = KIND_LABEL[row.kind];
     const key = `verification:${row.id}:${row.status}`;
+    const fact = { entityType: 'person_verification', entityId: row.id } as const;
     if (row.status === 'approved') {
       return [
+        async () => this.funnel.record(datingFunnelStepOfVerification(row.kind, 'approved'), fact),
         async () => {
           await this.badges.setVerified({
             userId: row.userId,
@@ -634,6 +649,7 @@ export class PersonVerificationService {
     }
     if ((FAILED_VERIFICATION_STATUSES as readonly string[]).includes(row.status)) {
       return [
+        async () => this.funnel.record(datingFunnelStepOfVerification(row.kind, 'rejected'), fact),
         async () => {
           const retryText = await this.retryText(row.userId, row.kind, now);
           const reasonText = VERIFICATION_REJECTION_MESSAGES[row.rejectionCode ?? 'other'];

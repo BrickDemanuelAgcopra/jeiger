@@ -48,10 +48,16 @@ async function refusal(work: Promise<unknown>): Promise<VerificationRefusedError
 
 describe('starting a selfie verification', () => {
   it('opens a processing attempt and enqueues its compare once, keyed by the attempt', async () => {
-    const { service, queues } = buildVerification();
+    const { service, queues, funnel } = buildVerification();
     const attempt = await service.startPhoto(actor('DE'), SELFIE);
 
     expect(attempt).toMatchObject({ kind: 'photo', status: 'processing', rejectionCode: null });
+    // P75: the dating funnel's verification rate starts here.
+    expect(funnel.record).toHaveBeenCalledWith('photo_verification_started', {
+      entityType: 'person_verification',
+      entityId: attempt.id,
+      region: 'DE',
+    });
     expect(queues.add).toHaveBeenCalledWith(
       'verification',
       'photo-compare',
@@ -267,14 +273,20 @@ describe('the review queue', () => {
   it('reads `underage` off a query string as a boolean, and refuses anything else', async () => {
     expect((await parseQueueQuery('true')).dto.underage).toBe(true);
     expect((await parseQueueQuery('false')).dto.underage).toBe(false);
-    expect((await parseQueueQuery('yes')).errors.map((error) => error.property)).toEqual(['underage']);
+    expect((await parseQueueQuery('yes')).errors.map((error) => error.property)).toEqual([
+      'underage',
+    ]);
   });
 
   it('approves: the badge, the notice and an audit row carrying the reason', async () => {
-    const { service, store, badges, notifications, audit } = buildVerification();
+    const { service, store, badges, notifications, audit, funnel } = buildVerification();
     const waiting = store.seed({ kind: 'photo', status: 'review' });
 
     const decided = await service.decide(REVIEWER, waiting.id, { decision: 'approve', reason });
+    expect(funnel.record).toHaveBeenCalledWith('photo_verification_approved', {
+      entityType: 'person_verification',
+      entityId: waiting.id,
+    });
 
     expect(decided).toMatchObject({ status: 'approved', decidedBy: REVIEWER, note: reason });
     expect(audit.record).toHaveBeenCalledWith(
@@ -300,7 +312,7 @@ describe('the review queue', () => {
   });
 
   it('rejects with a code, and the notice says why and whether to try again', async () => {
-    const { service, store, badges, notifications } = buildVerification();
+    const { service, store, badges, notifications, funnel } = buildVerification();
     const waiting = store.seed({ kind: 'photo', status: 'review' });
 
     await service.decide(REVIEWER, waiting.id, {
@@ -311,6 +323,10 @@ describe('the review queue', () => {
 
     expect(store.rows[0]).toMatchObject({ status: 'rejected', rejectionCode: 'face_mismatch' });
     expect(badges.setVerified).not.toHaveBeenCalled();
+    expect(funnel.record).toHaveBeenCalledWith('photo_verification_rejected', {
+      entityType: 'person_verification',
+      entityId: waiting.id,
+    });
     expect(notifications.trigger).toHaveBeenCalledWith(
       expect.objectContaining({
         templateKey: 'dating.verification_rejected',

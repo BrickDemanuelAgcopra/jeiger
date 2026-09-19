@@ -93,3 +93,4 @@ export * from './invitation-form.js';
 export * from './group-membership.js';
 export * from './dating-visibility.js';
 export * from './dating-presentation.js';
+export * from './dating-funnel.js';

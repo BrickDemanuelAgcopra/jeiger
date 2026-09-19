@@ -26,16 +26,19 @@
 import { Global, Module } from '@nestjs/common';
 
 import { AnalyticsEventsService } from './analytics-events.service.js';
+import { DatingFunnelRecorder } from './dating-funnel.recorder.js';
 import { EventFunnelRecorder } from './event-funnel.recorder.js';
 
 /*
  * P47 adds `EventFunnelRecorder` — PDD §17's Event funnel written to the counter
  * and to `analytics_events` in one call — because both `event` and `costshare`
- * produce steps and neither may own the other's metric.
+ * produce steps and neither may own the other's metric. P75 adds
+ * `DatingFunnelRecorder` for the same reason: `dating` and `trust` both produce
+ * dating-funnel steps.
  */
 @Global()
 @Module({
-  providers: [AnalyticsEventsService, EventFunnelRecorder],
-  exports: [AnalyticsEventsService, EventFunnelRecorder],
+  providers: [AnalyticsEventsService, EventFunnelRecorder, DatingFunnelRecorder],
+  exports: [AnalyticsEventsService, EventFunnelRecorder, DatingFunnelRecorder],
 })
 export class AnalyticsModule {}

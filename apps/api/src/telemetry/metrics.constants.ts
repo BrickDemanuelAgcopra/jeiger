@@ -73,6 +73,8 @@ export const METER_NAMES = {
   commerce: 'jeiger.commerce',
   /** P47: PDD §17's Event funnel. */
   event: 'jeiger.event',
+  /** P75: the dating funnel. */
+  dating: 'jeiger.dating',
   /** P09's, restated here so the registry is complete rather than partial. */
   notification: 'jeiger.notification',
   /** P60: the authoritative half of PDD §17's Game row. `apps/game` meters as `jeiger-game`. */
@@ -229,6 +231,20 @@ export const METRICS = {
     kind: 'counter',
     unit: '',
     attributes: ['step', 'event_type'],
+  },
+
+  /**
+   * The dating funnel (P75 · `ANA-1`; feature map §41 "Dating funnels"): likes,
+   * passes, SuperSwipes and Notes → matches → first move, and the verification
+   * rates. `step` is `DATING_FUNNEL_STEPS`, closed in `@jeiger/contracts`; no
+   * account, match or attempt id, ever. The same steps land in
+   * `analytics_events` (`dating_funnel.<step>`), the Event funnel's shape.
+   */
+  datingFunnel: {
+    name: 'jeiger.dating.funnel',
+    kind: 'counter',
+    unit: '',
+    attributes: ['step'],
   },
 
   /*

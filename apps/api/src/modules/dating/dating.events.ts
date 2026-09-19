@@ -13,16 +13,28 @@
  *
  * A failed publish is logged and never thrown — the row is committed, the
  * consumer is behind until the next write, the `ProfileEvents` trade.
+ *
+ * P75: every announcement here already runs once, after its row committed, so
+ * this is also where the **dating funnel** is counted (`DatingFunnelRecorder`,
+ * `datingFunnelStepsOfSwipe`, `datingFunnelStepOfMatchChange`) — one place,
+ * rather than a second call beside every publish, which the next caller could
+ * forget. The step is counted whether or not the publish
+ * succeeded: the funnel is about what happened, not about the bus.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { SwipeLogKind } from '@jeiger/contracts';
+import {
+  datingFunnelStepOfMatchChange,
+  datingFunnelStepsOfSwipe,
+  type DatingMatchChange,
+  type SwipeLogKind,
+} from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
+import { DatingFunnelRecorder } from '../analytics/dating-funnel.recorder.js';
 
 /** What `match.updated` says happened (P67). */
-export type MatchChange =
-  'first_move' | 'extended' | 'expired' | 'rematched' | 'unmatched' | 'paused' | 'resumed';
+export type MatchChange = DatingMatchChange;
 
 export interface SwipedEvent {
   readonly actorId: string;
@@ -41,9 +53,13 @@ export interface SwipedEvent {
 export class DatingEvents {
   private readonly logger = new Logger(DatingEvents.name);
 
-  constructor(private readonly events: EventBusPublisher) {}
+  constructor(
+    private readonly events: EventBusPublisher,
+    private readonly funnel: DatingFunnelRecorder,
+  ) {}
 
   async swiped(event: SwipedEvent): Promise<void> {
+    await this.funnel.recordAll(datingFunnelStepsOfSwipe(event));
     try {
       await this.events.publish({
         name: 'dating.swiped',
@@ -65,6 +81,7 @@ export class DatingEvents {
     readonly userIds: readonly [string, string];
     readonly expiresAt: Date;
   }): Promise<void> {
+    await this.funnel.record('matched', { entityType: 'match', entityId: event.matchId });
     try {
       await this.events.publish({
         name: 'match.created',
@@ -93,6 +110,10 @@ export class DatingEvents {
     /** The person whose act it was, or the platform (a timer, a toggle). */
     readonly actorId: string | null;
   }): Promise<void> {
+    const step = datingFunnelStepOfMatchChange(event.change);
+    if (step !== null) {
+      await this.funnel.record(step, { entityType: 'match', entityId: event.matchId });
+    }
     try {
       await this.events.publish({
         name: 'match.updated',

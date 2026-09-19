@@ -266,6 +266,7 @@ describe('P70 verification, findings and travel over PostgreSQL', () => {
         } as never,
         { describe: async () => null, reviewUrls: async () => new Map() } as never,
         { profileMediaIds: async () => [] } as never,
+        { record: async () => undefined } as never,
       );
       return { verification, badges, notifications };
     }

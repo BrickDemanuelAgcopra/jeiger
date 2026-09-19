@@ -254,6 +254,7 @@ export function buildVerification(options: BuildOptions = {}) {
     usable: vi.fn(() => (options.adapter === undefined ? null : options.adapter)),
   };
   const dataSource = { transaction: async <T>(work: (manager: unknown) => Promise<T>) => work({}) };
+  const funnel = { record: vi.fn(async () => undefined) };
 
   const service = new PersonVerificationService(
     dataSource as never,
@@ -269,9 +270,11 @@ export function buildVerification(options: BuildOptions = {}) {
     detections as never,
     media as never,
     lookup as never,
+    funnel as never,
   );
   return {
     service,
+    funnel,
     store,
     config,
     flags,
