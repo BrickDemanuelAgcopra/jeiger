@@ -119,7 +119,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 | Card meatball menu: **Like** | Like product | View likes analytics | Like CRUD, visualization, limits | N |
 | Meatball: **Wishlist** | Add to wishlist collection | View wishlist analytics | Wishlist CRUD, visualization, default collection | N Y |
 | Meatball: **Rate** | Rate/review product (1–5 + text + media) | Reply to product ratings | Rating CRUD, moderation, visualization | N Y M |
-| Meatball: **Gift this** | Send product as gift to another user/email/phone; pay via Stripe/app stores — **P76: `POST /gifts` (`gift.send`, `gift_this`), gift fee from `fee_schedule`, redeem code by email/SMS or "Show code" in the app** | Fulfil/redeem gift — **P76: `permission.gift.redeem`, redeem → Connect transfer minus commission** | Gift CRUD, gift policies, redemption, refund, visualization — **P76: `gift.*` config (limits, refund rules, breakage), `/admin/gifts` (list, GMV/breakage, refund, retry payout); surfaces TASK-076b** | N |
+| Meatball: **Gift this** | Send product as gift to another user/email/phone; pay via Stripe/app stores — **P76: `POST /gifts` (`gift.send`, `gift_this`), gift fee from `fee_schedule`, redeem code by email/SMS or "Show code" in the app** | Fulfil/redeem gift — **P76: `permission.gift.redeem`, redeem → Connect transfer minus commission** | Gift CRUD, gift policies, redemption, refund, visualization — **P76: `gift.*` config (limits, refund rules, breakage), `/admin/gifts` (list, GMV/breakage, refund, retry payout); **P76b:** web Gift this → `/gifts/new` (Stripe Elements), `/gifts/sent` (cancel/refund) and `/gifts/received/:id` (Show code); the phone opens the web checkout; business **Gifts** (redeem at the counter, list with payout); admin **Money ▸ Gifts** (totals, refund, retry payout) | N |
 | Meatball: **Create Event** (dropdown: Meetup Event / Date Event) | Opens event form pre-filled with product as Theme | Venue businesses receive event bookings | Event CRUD, visualization (see §13–17) | N |
 | Admin visualization for all card actions | — | Per-business charts | Global dashboards: likes/wishlists/ratings/gifts/events per product, business, category, region, time | N |
 
@@ -286,7 +286,7 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 | Save business/product/event, default "Want to go" & **Wishlist** collections | Save | Enable, default collections | Y M N |
 | Create/rename/describe collections, notes, public/private, share, follow, collaborative (invite/remove), notifications, report | Manage | Limits, naming rules, privacy, sharing, collaboration limits, moderation | Y |
 | Featured/city collections, Explore Weekly | Browse | Editorial CMS, geo mgmt, recommendation engine | Y |
-| Gift registry from Wishlist (others can "Gift this") — **P76: recipient `wishlist` (shared list + item → its owner, `new.wishlist_item_gifted`)** | Share | Gift rules | N |
+| Gift registry from Wishlist (others can "Gift this") — **P76: recipient `wishlist` (shared list + item → its owner, `new.wishlist_item_gifted`); a shared Wishlist you don't own offers "Gift this" per product** | Share | Gift rules | N |
 
 ## 19. Social: Friends, Followers, Messaging, Calls, Community
 

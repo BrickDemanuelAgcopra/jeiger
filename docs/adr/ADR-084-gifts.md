@@ -88,6 +88,21 @@ recipient and the log's actor — and deletes nothing: a gift is part of a finan
 counts a gift on its product when `change: 'sent'` arrives (`HOME-6`), so the counter is gifts
 paid for, not sheets opened.
 
+### 8. The surfaces (TASK-076b)
+
+- **Web**: the card's Gift this, a shared Wishlist's "Gift this" and the phone all lead to one page,
+  `/gifts/new`. It asks `can('gift.send')` before drawing anything, because the quote route is ungated.
+  It words a refusal by its step, and draws Stripe Elements only where a publishable key exists (CSP
+  widened for Stripe's three origins only then). The `Idempotency-Key` is minted when the person commits.
+  `/gifts/received/:id` issues a code; `/gifts/sent` cancels.
+- **Phone**: opens the web checkout in the system browser (q474). The gift and "Show code" are native.
+- **Business**: **Gifts** under `permission.gift.redeem`, a redeem form and the list with each
+  gift's payout. A code that is not this business's is the same sentence as a typo.
+- **Admin**: **Money ▸ Gifts** under `permission.finance.manage`, with per-currency GMV and breakage.
+  `permission.refund.issue` refunds and the finance permission retries a payout. The wire shape carries
+  `refundTransactionId`, so a refund that never reached Stripe reads "not issued — retry" instead
+  of "refund issued" (`giftAwaitsRefund`).
+
 ## Consequences
 
 - A business must finish Connect onboarding before it can be gifted; the masonry does not yet
