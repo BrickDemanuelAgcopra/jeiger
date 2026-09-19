@@ -1,0 +1,43 @@
+apps/api coverage at the Phase 3 gate — P75 · TASK-075 · recorded 2026-09-19
+
+Command: cd apps/api && pnpm test:cov -- --maxWorkers=4
+(both projects, unit + integration via Testcontainers, one merged report, thresholds enforced)
+
+ Test Files  434 passed (434)
+      Tests  7866 passed | 7 skipped (7873)
+All files          |   88.19 |     81.1 |    86.1 |   89.62 |
+exit 0
+
+Floor (vitest.config.ts): 80 / 80 / 80 / 80.
+
+First run of the gate, before any P75 test was added:
+ Test Files  422 passed (422)
+      Tests  7647 passed | 7 skipped (7654)
+All files          |   87.37 |    79.04 |   85.78 |   88.88 |
+ERROR: Coverage for branches (79.04%) does not meet global threshold (80%)
+  -> 14,218 / 17,988 branches; 173 more needed. P57 left 80.04%; Phase 3 added
+     code faster than branch tests.
+
+Twelve test files were added (commit c4552da), measured one source file at a time:
+
+  search/query/result-card.presenter.ts                  65/88  -> 88/88   +23
+  geo/import/geonames.parser.ts                          52/75  -> 69/75   +17
+  ai/ai.service.ts                                      59/100  -> 98/100  +39
+  social/messaging/conversations.controller.ts           52/82  -> 82/82   +30
+  social/messaging/conversation.service.ts               69/96  -> 93/96   +24
+  social/messaging/message.service.ts                  108/131  -> 131/131 +23
+  profile/directory/dating-profiles.service.ts           56/95  -> 95/95   +39
+  trust/verification/person-verification.service.ts   119/154  -> 152/154 +33
+  game/game.service.ts                                 110/146  -> 143/146 +33
+  identity/mfa/mfa.service.ts                            63/94  -> 93/94   +30
+  identity/oauth/openid-client.adapter.ts                21/56  -> 55/56   +34
+  infra/event-bus/event-bus.consumer.ts                  40/62  -> 60/62   +20
+  content/media/media.service.ts                         44/67  -> 66/67   +22
+
+No exclusion was added and no threshold changed. The largest remaining gaps are
+the TypeORM query-builder stores (business.store 75, event.store 60 uncovered),
+for the reason P57 gave: testing those with fakes measures the fake; they are
+covered by the integration suites' behaviour rather than line-by-line.
+
+A first full run at the default worker count was stopped by the machine running
+out of memory (the harness reaped it); --maxWorkers=4 completed.

@@ -1,0 +1,161 @@
+JEIGER — v0.3.0 to staging, and PDD §19 step 3
+===============================================
+
+P75 · TASK-075 · PDD §19 step 3 · docs/ops/CHECKLIST-release.md
+Recorded 2026-09-19. Driven by hand against the local k3s rehearsal cluster
+(infra/release/local/README.md lists its deviations from a real cluster).
+
+THE HEADLINE
+------------
+Released on the second attempt, then re-released with the migration the
+release needed. The first attempt FAILED at the gate and Helm rolled back —
+the second time in two phase gates that the gate has refused a real release.
+
+  revision  8  v0.2.0   (P57)
+  revision  9  v0.3.0   smoke 23/24 — colyseus crash loop; rolled back
+  revision 10  v0.2.0   Helm rollback; smoke 24/24 against the restored release
+  revision 11  v0.3.0   smoke 24/24 (the colyseus check still exempt)
+  revision 12  v0.3.0   tag moved to include the CHECK migration; smoke 25/25
+
+BEFORE THE TAG (docs/ops/CHECKLIST-release.md)
+----------------------------------------------
+  pnpm -r outdated                only the held pins (Expo/RN SDK 57 matrix,
+                                  React 19.3, jsdom 30.1.0, rrule-temporal 2.2.6)
+  turbo run lint typecheck        23/23 successful
+  turbo run test (non-api)        12/12 successful
+  pnpm --filter api test:cov      434 files, 7,866 passed, 7 skipped
+                                  88.19 stmts / 81.10 branch / 86.10 funcs / 89.62 lines (exit 0)
+                                  (79.04% branches on the first run — below the floor;
+                                  12 test files added, +344 branches measured per file)
+  pnpm format:check               clean — it had been failing since P74 (apps/admin/next-env.d.ts)
+  pnpm audit --audit-level=high   exit 0; 3 moderate
+  shellcheck --severity=warning   51 scripts, exit 0
+  infra/helm/jeiger/verify.sh     snapshot matches (3,397 lines)
+  migrations backward-compatible  one new migration, additive (widens two CHECKs)
+  new capability behind a flag    the dating funnel is a counter; step 3 is flags
+
+  git tag -a v0.3.0               annotated, local, unpushed (as v0.2.0)
+
+WHAT THE ENVIRONMENT NEEDED FIRST
+---------------------------------
+api-core had restarted 220 times over two days while Helm reported v0.2.0 as
+deployed: the rehearsal's hand-written EndpointSlices pin compose-container
+IPs and Docker had reassigned all five — P57's finding, recurring exactly as
+P57 said it would. Re-pointed:
+
+  postgres 172.25.0.10 -> .2   redis .7 -> .3   opensearch .6 -> .5
+  minio .4 -> .6               cassandra .8 -> .4
+
+(Later in the session Docker Desktop's engine stopped answering and was
+restarted, with the user's approval; the slices were re-pointed a second time
+to the addresses after that restart.)
+
+THE BUILD
+---------
+  infra/release/local/build-fleet.sh v0.3.0          eight images
+  infra/release/local/build-fleet.sh v0.3.0 api-core api-worker notification-worker indexer
+                                                     (again, after the tag moved)
+
+THE FIRST ATTEMPT, AND WHAT IT CAUGHT
+-------------------------------------
+  deploy.sh --environment staging --tag v0.3.0 \
+    --values infra/release/local/values-local.yaml \
+    --values infra/release/local/values-fleet.yaml
+
+  23 passed, 1 failed
+    · colyseus is not fully rolled out (desired 1, updated 1, ready 0, available 0)
+  ==> rolling back to revision 8 (v0.2.0)
+  ==> smoke passed against v0.2.0 in staging   (24/24)
+  ==> v0.3.0 was NOT released. staging is healthy on v0.2.0 again.
+
+v0.3.0 is the first release whose colyseus image is P59's room server; every
+earlier release shipped P06's placeholder. The chart now asks for
+GAME_SERVICE_TOKEN in jeiger-colyseus and jeiger-api-core (identical in both,
+SECRETS.md), and the rehearsal's Secrets had been written before the key
+existed. Two defects in infra/release/local/fleet-secrets.sh:
+
+  · it had no value for GAME_SERVICE_TOKEN (now a deterministic shared value);
+  · its parser ended a secretKeys list at the first comment line — P58 put
+    one before GAME_SERVICE_TOKEN in api-core's list — so re-running it
+    rewrote jeiger-api-core with 2 keys of 14. Caught on the script's own
+    output ("2 key(s)") within a minute; no pod restarted in that window.
+
+And infra/release/smoke.sh still exempted colyseus by name as "placeholder
+process until P59". It now asks GET colyseus /health/ready.
+
+THE SECOND AND THIRD ATTEMPTS
+-----------------------------
+  revision 11   24 passed, 0 failed   (colyseus rollout ready, no HTTP check yet)
+  revision 12   25 passed, 0 failed   incl. PASS GET colyseus /health/ready -> 200
+  smoke.sh after the API images restarted: 25 passed, 0 failed
+
+A DEFECT ONLY A LONG-LIVED DATABASE COULD SHOW
+----------------------------------------------
+Walking the verification flow on staging, POST /media for a selfie answered
+500: `media_owner_type_check` refused 'verification'. Migrations interpolate
+live catalogues into CHECKs (`${list(MEDIA_OWNER_TYPES)}`), so every fresh
+test database has every value while a database created earlier keeps its first
+list. An audit of all 112 catalogue-built CHECKs against the staging database
+found two drifted:
+
+  media_owner_type_check        missing conversation (P24), verification (P70)
+  catalog_items_catalog_check   missing review_liked, review_went_wrong
+
+So on any long-lived database no chat attachment could be sent and nobody could
+become photo-verified. 1789005600000-WidenDriftedCatalogueChecks rewrites both;
+its down/up was run inside a rolled-back transaction ("after down: narrowed /
+after up: widened"); the audit then read 0 drifted; and
+test/quality/check-catalogues.test.ts snapshots the 93 catalogues behind such
+CHECKs so the next change without a migration fails CI. The tag was moved to
+include it (revision 12).
+
+PDD §19 STEP 3
+--------------
+  pilot-date-events.sh --environment staging
+
+  First run: 12 passed, 10 failed — every can() probe read "absent": the script
+  sent ?keys=a,b; /me/can takes repeated keys= parameters. Fixed.
+
+  After the fix (revision 11):                           22 passed, 0 failed
+  After revision 12 — the release's seed hook had reset the two flags (q457):
+    --show: FAIL date_events reads back {"state":"disabled","targeting":{}}
+            FAIL rps_challenge reads back {"state":"disabled","targeting":{}}
+  Re-applied:                                            22 passed, 0 failed
+
+    PASS  PUT /admin/flags/date_events state=enabled targeting={"countries":["CA"],"cities":["Toronto","Ottawa","Hamilton"]}
+    PASS  PUT /admin/flags/rps_challenge state=enabled targeting={"countries":["CA"],"cities":["Toronto","Ottawa","Hamilton"]}
+    PASS  PUT /admin/flags/photo_verification state=enabled targeting={"countries":["CA"]}
+    PASS  PUT /admin/flags/photo_verification_required state=enabled targeting={"countries":["CA"]}
+    PASS  4 date schemes now offered in ["CA"]
+    PASS  virtual_goods is disabled — coins wait for docs/legal/VIRTUAL-GOODS-SIGNOFF.md
+    PASS  photo_verified granted to staging-dater@example.test through the audited admin route
+    PASS  verified, in Toronto: can(event.create.date) = true
+    PASS  verified, in Toronto: can(rps.challenge) = true
+    PASS  UNverified, in Toronto: can(event.create.date) = false (mode)
+    PASS  UNverified, in Toronto: can(rps.challenge) = false (mode)
+    PASS  verified, in CA outside the cities (Montreal): can(event.create.date) = false (flag)
+    PASS  verified, in CA outside the cities (Montreal): can(rps.challenge) = false (flag)
+    PASS  verified, in US: can(event.create.date) = false (flag)
+    PASS  verified, in US: can(rps.challenge) = false (flag)
+    PASS  verified, no edge headers: can(event.create.date) = false (flag)
+    PASS  verified, no edge headers: can(rps.challenge) = false (flag)
+
+REAL TRAFFIC THROUGH THE DEPLOYED API
+-------------------------------------
+As the two seeded daters, against staging's api-core:
+  like, like back -> 200, 200; the match's conversation appeared; first
+  message -> 201; unmatch -> 200; a selfie uploaded (after the migration),
+  a photo verification started -> processing -> review (api-worker's compare
+  job), a reviewer rejected it -> 201; twice.
+The dashboard check is docs/ops/evidence/dating-funnel-verified.txt.
+
+WHAT THIS DID NOT DO
+--------------------
+  · No GitHub Actions run; the tag is local and deploy.sh was driven by hand
+    (unchanged since P39/P41b — q202).
+  · The staging EndpointSlices still pin container IPs; rehearse.sh is the only
+    writer and they went stale again, exactly as P57 recorded.
+  · The Playwright and Detox suites ran against the local stack, not staging.
+  · The migration reached this database through `db:migrate` run locally (the
+    rehearsal shares the compose database), so revision 12's migrate hook
+    found nothing pending; the migration's own down/up was checked separately.

@@ -3,7 +3,7 @@
 **Status** Accepted · 2026-09-19 · P75 · TASK-075
 **References** PDD §17 · PDD §18 · PDD §19 step 3 · PRD §7.1 · PRD `ANA-1`, `VER-1`, `DATE-1..7`,
 `RPS-1..8` · ADR-065 (the Phase 2 gate) · ADR-067 (the room is a view) · ADR-078 (verification) ·
-PRD §12 q438, q441, q442, q450–q459
+PRD §12 q438, q441, q442, q450–q461
 
 ## Context
 
@@ -88,6 +88,15 @@ mid-match is refused its own seat for the reconnection window by P59's no-takeov
 `docs/legal/VIRTUAL-GOODS-SIGNOFF.md` is the checklist PDD §19 step 3's sign-off is made against,
 every answer blank. `virtual_goods` stays `disabled`, and both pilot scripts fail a run that finds
 it on.
+
+### 9. Releasing found what walking could not
+
+The first `v0.3.0` deploy was refused by the gate and rolled back: the rehearsal's Secrets could
+not run the real game server, and the smoke suite still exempted it (q460). Walking the
+verification flow on staging then found two CHECK constraints that long-lived databases never
+widened, because migrations interpolate live catalogues and every test database is fresh (q461).
+Both are fixed, and `check-catalogues.test.ts` turns the second class into a CI failure. The tag
+was moved to include the migration, as v0.2.0's was moved for its fix.
 
 ## Consequences
 

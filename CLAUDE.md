@@ -760,6 +760,12 @@ NULL`), never an unconditional UPDATE.
   people (`pilot-date-events.sh`: verified in a pilot city allowed, unverified `mode`, elsewhere `flag`),
   and a staging release resets it (q457) — run it after each deploy. Coins stay behind
   `docs/legal/VIRTUAL-GOODS-SIGNOFF.md`, and both pilot scripts fail when `virtual_goods` is on.
+  **A CHECK built from a live catalogue (`${list(X)}`) never widens on a long-lived database** —
+  every test database is fresh, so only staging shows it: changing such a catalogue needs a migration
+  that drops and re-adds the constraint (`RpsBadgeKeys`, `WidenDriftedCatalogueChecks`), and
+  `test/quality/check-catalogues.test.ts` fails CI until the snapshot is updated beside one. **A new
+  deployable, or the first real image of one, is a release event**: its Secret keys reach the rehearsal
+  through `fleet-secrets.sh` and its health through `smoke.sh`, and both had to be taught `colyseus`.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

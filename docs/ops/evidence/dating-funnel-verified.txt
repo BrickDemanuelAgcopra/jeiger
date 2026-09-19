@@ -1,0 +1,67 @@
+JEIGER — the Dating funnel dashboard, verified against live Prometheus
+=====================================================================
+
+P75 · TASK-075 · feature map §34 "Dating funnels" · PRD ANA-1 · PDD §17
+Recorded 2026-09-19 against staging (k3s rehearsal, revision 12, v0.3.0).
+Dashboard: infra/observability/dashboards/jeiger-dating-funnel.json, synced by
+infra/observability/03-dashboards.sh ("8 dashboard(s) synced").
+
+HOW
+---
+Real traffic through the deployed api-core as the two seeded daters
+(STAGING_DATER_KEYS): like, like back, the match's first message, an unmatch,
+and — after the CHECK migration let the selfie upload — a photo verification
+started, routed to review by api-worker's compare job, and rejected by a
+reviewer, twice. Then every panel expression, with $env=staging,
+$__range=6h and $__rate_interval=5m, run against the Prometheus query API.
+
+RESULT
+------
+  success  3 series  Dating funnel in the selected range: first_move=0, liked=0, matched=0
+  success  1 series  Likes → match: 0
+  success  1 series  Match → first move: 0
+  success  0 series  Swipes per hour
+  success  0 series  Paid signals per hour
+  success  0 series  Match changes per hour
+  success  0 series  Match expiry rate
+  success  1 series  Unmatch rate: 0
+  success  2 series  Verification attempts and outcomes: photo_verification_rejected=1.08, photo_verification_started=1.08
+  success  0 series  Photo approval rate
+  success  0 series  ID approval rate
+  success  0 series  Date Events: created → sent → accepted → confirmed
+  success  0 series  Date Events per match
+  success  0 series  RPS matches decided
+  success  0 series  RPS match endings per hour
+
+  15 query panels, 15 queries: every one parses and evaluates; 5 carry series.
+
+  The raw counter, from the current api-core:
+    jeiger_dating_funnel_total{step="photo_verification_rejected", k8s_namespace_name="staging"} 2
+    jeiger_dating_funnel_total{step="photo_verification_started",  k8s_namespace_name="staging"} 2
+
+WHAT THE NUMBERS MEAN, AND WHAT THEY DO NOT
+-------------------------------------------
+  · The path is proven end to end: DatingFunnelRecorder -> OTLP -> the
+    collector's prometheus exporter -> Prometheus, with the namespace label the
+    dashboard selects on; and the verification panel reads the second round's
+    increments (1.08 is increase()'s extrapolation over the window).
+
+  · The zeros are not "nobody liked anybody". increase() cannot see the FIRST
+    increment of a new counter series — there is no earlier sample to subtract —
+    so a series that appears at 1 and never moves reads 0. The like, match and
+    first-move series each saw one event, and api-core restarted twice in the
+    session (a redeploy, and a Docker Desktop restart), which starts every
+    counter again. Only the verification steps were repeated after a series
+    existed, which is why only they read non-zero. Low-volume staging traffic
+    will look like this; the denominator panels are the ones to read.
+
+  · No series for paid signals, expiries, Date Events or RPS endings: none of
+    that happened on staging in this window. The web journey drove all of them
+    locally, not against this Prometheus.
+
+  · Photo/ID approval rates have no series because no approval happened
+    (the rejected dater must stay unverified for the pilot's probe).
+
+This is P40's lesson applied: a panel over no series looks exactly like a
+healthy funnel nobody is using, so the denominators and raw counters are
+recorded beside the rates.
