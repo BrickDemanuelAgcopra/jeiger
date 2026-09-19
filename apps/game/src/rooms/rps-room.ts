@@ -214,6 +214,15 @@ export function createRpsRoom(deps: RpsRoomDependencies): new () => Room<{ state
     override onDrop(client: Client): void {
       const auth = client.auth as RpsSeatAuth | undefined;
       if (auth === undefined) return;
+      /*
+       * P75: Colyseus also drops a client whose `onJoin` threw — a second
+       * session refused a seat another session holds. That client holds
+       * nothing: marking the seat disconnected would lie about the real holder,
+       * and `allowReconnection` on a client that never joined throws
+       * `not joined`. Found by the Phase 3 gate's Detox run (a phone relaunched
+       * mid-match).
+       */
+      if (this.seats.get(auth.seat) !== client.sessionId) return;
       seatStateOf(this.state, auth.seat).connected = false;
       this.dropped.add(client.sessionId);
       // The seat stays reserved; `onLeave` follows if nobody comes back.

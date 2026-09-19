@@ -10,7 +10,7 @@
  * - **CORS.** Colyseus answers a matchmaking request with the caller's own
  *   `Origin` reflected back and credentials allowed — `*` in all but name, which
  *   CLAUDE.md forbids outright. Only `CORS_ALLOWED_ORIGINS` is reflected; a
- *   native app sends no `Origin` and needs no CORS at all.
+ *   native app's matchmake is not a browser request and needs no CORS at all.
  * - **Matchmaking methods.** `create`, `join` and `joinById` are closed, leaving
  *   `joinOrCreate` (by game id) and `reconnect`. PDD §9.2 matchmakes by game
  *   only; a client that could `create` could open a room nobody asked for.
@@ -20,7 +20,13 @@
  *   fewest rooms" would put the room on a pod neither player's socket reaches.
  *
  * The WebSocket upgrade checks `Origin` against the same list, so a page on
- * another site cannot open a socket with a token it has stolen.
+ * another site cannot open a socket with a token it has stolen — **plus the
+ * socket's own origin** (`upgradeOriginAllowed`). P59 assumed a native client
+ * sends no `Origin`; React Native's Android WebSocket sends
+ * `<http|https>://<the socket's own host>` by default (`WebSocketModule
+ * .getDefaultOrigin`), so every phone was refused its room with a 403 until
+ * the Phase 3 gate's Detox run (P75). A foreign page cannot claim that origin:
+ * the browser writes the page's own, and this server serves no pages.
  *
  * ## Listening before Redis answers
  *
@@ -113,6 +119,25 @@ export async function startGameServer(
   return { server, http, accepting: ready };
 }
 
+/**
+ * May a WebSocket upgrade with this `Origin` proceed (P75)?
+ *
+ * - no `Origin`: a native client that sends none (iOS, a Node client);
+ * - an allow-listed web origin (`CORS_ALLOWED_ORIGINS`);
+ * - **the socket's own origin**, either scheme, because React Native on Android
+ *   sends `http(s)://<host>` of the URL it dials, and TLS may end at the ingress.
+ */
+export function upgradeOriginAllowed(
+  origin: string | null,
+  host: string | null,
+  allowed: ReadonlySet<string>,
+): boolean {
+  if (origin === null) return true;
+  if (allowed.has(origin)) return true;
+  if (host === null || host.length === 0) return false;
+  return origin === `http://${host}` || origin === `https://${host}`;
+}
+
 export function buildGameServer(
   options: GameServerOptions,
   http: HttpServer,
@@ -155,8 +180,9 @@ export function buildGameServer(
       server: http,
       beforeUpgrade: (request) => {
         const origin = request.headers.get('origin');
-        // No Origin: a native client. A browser always sends one.
-        if (origin !== null && !allowed.has(origin)) return new Response(null, { status: 403 });
+        if (!upgradeOriginAllowed(origin, request.headers.get('host'), allowed)) {
+          return new Response(null, { status: 403 });
+        }
         return undefined;
       },
     }),

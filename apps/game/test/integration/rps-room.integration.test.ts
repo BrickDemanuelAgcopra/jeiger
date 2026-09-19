@@ -454,6 +454,21 @@ describe('RpsRoom (P59)', () => {
       expect(opponent.room?.sessionId).toBeDefined();
     });
 
+    it('a refused second session leaves the holder connected — it never held the seat (P75)', async () => {
+      const game = api.createGame();
+      const holder = await seat(game.gameId, game.challenger);
+      const relaunched = await seat(game.gameId, game.challenger, { join: false });
+      await expect(relaunched.join()).rejects.toThrow();
+
+      // The refused client's drop runs after the refusal; give its patch time to land.
+      const opponent = await seat(game.gameId, game.challengee);
+      expect(opponent.room?.sessionId).toBeDefined();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect((holder.state['challenger'] as { connected?: boolean } | undefined)?.connected).toBe(
+        true,
+      );
+    });
+
     it('refuses a game the API does not know', async () => {
       const game = api.createGame();
       api.games.delete(game.gameId);
@@ -518,6 +533,25 @@ describe('RpsRoom (P59)', () => {
         socket.on('error', () => undefined);
       });
       expect(status).toBe(403);
+    });
+
+    // P75: React Native on Android sends the socket's own origin by default;
+    // P59 assumed a native client sends none, and every phone got a 403.
+    it('admits the socket’s own origin, which is what React Native on Android sends', async () => {
+      const { WebSocket } = await import('ws');
+      const own = new URL(gameServerUrl);
+      const status = await new Promise<number>((resolve) => {
+        const socket = new WebSocket(`${gameServerUrl}/anything`, {
+          headers: { origin: `http://${own.host}` },
+        });
+        socket.on('unexpected-response', (_request, response) => resolve(response.statusCode ?? 0));
+        socket.on('open', () => {
+          socket.close();
+          resolve(101);
+        });
+        socket.on('error', () => undefined);
+      });
+      expect(status).not.toBe(403);
     });
   });
 });
