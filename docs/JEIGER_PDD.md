@@ -503,7 +503,7 @@ trigger event → template lookup → audience resolution → preference & suppr
 | Moderation | Private Detector and Review-Before-Send run before content persists/sends; thresholds in config |
 | Admin | RBAC with 16 internal roles; impersonation requires reason + is fully audited; immutable `admin_audit` |
 | Compliance | GDPR/CCPA export jobs, 28-day soft delete then hard erasure across Postgres, Cassandra, search and object store; lawful-basis flags for location history |
-| Identity verification (P70) | A selfie is private media (`verification` owner type, never public, reviewers see a signed URL); an ID document stays at the provider — JEIGER keeps its type, country and whether the holder was under age, never its number or the date of birth; the decision webhook is verified as an HMAC over the raw body; the last GPS fix for spoof detection is kept only where the location-history lawful basis allows (ADR-078) |
+| Identity verification (P70) | A selfie is private media (`verification` owner type, never public, reviewers see a signed URL); an ID document stays at the provider — JEIGER keeps its type, country and whether the holder was under age, never its number or the date of birth; the decision webhook is verified as an HMAC over the raw body; the last GPS fix for spoof detection is kept only where the location-history lawful basis allows (ADR-078); the review console (P74) lists under-age escalations in every status (`?underage=true`) and shows the evidence only through those signed URLs, never proxied (ADR-082, q447) |
 
 ## 16. Infrastructure and Deployment
 

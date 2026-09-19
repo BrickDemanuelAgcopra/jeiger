@@ -736,6 +736,15 @@ NULL`), never an unconditional UPDATE.
   lacks before the importer, and **run it on an emulator** (`plugins/with-detox.js`, the README's recipe)
   before calling a native dependency done. A Detox run on Android needs its permission sheets answered with
   `pm grant`, LogBox off (`EXPO_PUBLIC_E2E=1`), and `replaceText` over a fresh keyboard.
+- **Consoles over rules other surfaces own (`apps/admin` Dating, Verification, TASK-074).** A console for a
+  feature whose every figure is a config row, a flag or a plan cell is **explained, then edited through the
+  editor that already owns it**: the page reads the owner's explained view (`/admin/dating/*`), shows the same
+  keys through `SettingsScreen` (`keys` for an exact list), the flags read-only with targeting, and the grants
+  by name — all from **one typed table** (`lib/dating-consoles.ts`, `satisfies` the catalogues, swept with one
+  home per key). A queue filter that must survive a decision (**under-age escalations**) is a **query, not a
+  status** (`?underage=true`, every status unless narrowed). A decision that stops its own form rendering
+  **redirects** with a closed-list outcome (`?decided=<status>`), the P52 rule. An admin e2e that seeds
+  accounts with `freshAccount(prefix)` needs an **email-safe prefix** (`p74dating-alice`, never a space).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

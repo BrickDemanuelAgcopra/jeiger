@@ -255,6 +255,8 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 
 **Consumer phone (P73 · TASK-073, ADR-081):** the same routes and decisions as the web note above (`/dating`, `/dating/discover`, `/dating/liked-you`, `/dating/matches`, `/dating/filters`, `/dating/settings`, `/dating/safety`, `/settings/verification`, the match chat, the Share Date panel), plus what only a phone does: the People deck is a **swipe gesture** (right likes, left passes, the buttons send the same two actions); the photo check takes a **front-camera selfie in the app**; Share Date hands the link to the **OS share sheet**; a dating push while the app is open refreshes the screen on show (q445); the deck reports one GPS fix for spoof detection (q439); buying more credits is a placeholder until TASK-078 (q440). Detox: swipe → match → chat on Android.
 
+**Super Admin consoles (P74 · TASK-074, ADR-082):** §40's Dating section — People Feed, Discover, Matching Rules (with the match chat's Review Before You Send and extras, q446), Liked You, Notes/SuperSwipes/Spotlights, Travel/Snooze/Incognito (the Travel Mode destination catalogue, `snooze.durations`, the `snooze_statuses` catalogue) and Share Date (rules, the link list, revoke under `permission.dating.manage`) — each reads its `/admin/dating/*` view and shows the keys the feature reads **through the one config editor**, its flags read-only and its grants by name; Bee/Experiments is TASK-105's (q448). Playwright: an edit of `match.default_expiry_hours` on Matching Rules is the next match's expiry.
+
 ## 16. Reviews, Ratings & Recognition (businesses, products, events, groups, organizers)
 
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
@@ -396,6 +398,8 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 | Photo/selfie verification (mandatory by region), badge, auto compare + human review, retries, rejection, risk-triggered, under-age detection, ask match to verify | Verify | — | Console, geo rules, AI config, review queue, retry/enforcement — **P70 built the API** (ADR-078): `/me/verification`, the `/admin/verification` queue (`permission.verification.read`/`.review`), `photo_verification`/`photo_verification_required` flags, `verification.photo_rules` (no automatic decision until thresholds are set, q408), under-age → T&S case, ask match via `/me/dating/matches/:id/verification-request`; screens are TASK-072–074 | B |
 | Government ID (passport, license, permit) + selfie, third-party provider (e.g., Veriff), country availability, ID badge | Verify | — | Identity manager, accepted docs, provider config — **P70:** `verification.id_provider` (`veriff`, secrets in the environment), `verification.id_accepted_documents` per region, the `id_verification` flag as country availability, `POST /webhooks/veriff` | B |
 | Business verification, license verification, organizer verification | — | Submit | Workflows, validation — **P70:** organizers submit at `/me/verification/organizer`, decided in the existing `/admin/verifications` queue; no organizer badge is named yet (PRD §12 q416) | Y M |
+
+**Super Admin console (P74 · TASK-074, ADR-082):** Trust & Safety ▸ Verification — the review queue (tabs per status; **under-age escalations** in every status through `GET /admin/verification/attempts?underage=true`), the **compare view** (selfie beside the profile's photos behind signed URLs, score, signals, the under-age case link), approve/reject with a rejection code and an audited reason (`permission.verification.review`), the account's history and risk-triggered re-verification; the `verification.*` and `trust.location_spoof_rules` rows through the config editor and the three flags read-only.
 
 ## 31. Trust, Safety & Moderation (unified)
 
@@ -542,6 +546,8 @@ Locations        ├ Countries ├ States ├ Cities ├ Neighborhoods ├ Servi
 Integrations     ├ APIs/Keys/OAuth ├ Webhooks ├ Maps ├ Payments ├ Email/SMS/Push ├ AI Providers ├ POS/CRM ├ Zoom ├ Game Server
 System           ├ Feature Flags ├ Experiments ├ Global Settings ├ Roles & Permissions ├ Support Console ├ Audit Logs ├ Security ├ Cron ├ Health ├ Maintenance
 ```
+
+_P74 built Dating (every child but Bee/Experiments, which is TASK-105's) and Trust & Safety ▸ Verification; Dating's node now asks `permission.dating.read`, the key its routes ask._
 
 ## 41. Coverage checklist (source sections → this document)
 

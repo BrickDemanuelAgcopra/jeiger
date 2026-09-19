@@ -7,6 +7,13 @@ navigation tree, and the Dashboard, Users and System consoles. Sections §40 lis
 build render a page naming the task that will — `src/lib/nav.ts` is the single catalogue all of it
 reads. See `docs/adr/ADR-038-admin-console.md`.
 
+## Consoles over rules other surfaces own (P74)
+
+Dating and Trust & Safety ▸ Verification's rules panel are built from one table,
+`src/lib/dating-consoles.ts`: each page reads its explained API view, shows its config keys through
+the one config editor (`SettingsScreen` with `keys`), its flags read-only and its grants by name.
+`test/unit/dating-consoles.test.ts` sweeps the table against the catalogues. See ADR-082.
+
 ## The gate
 
 Three checks, in order, each failing closed:
