@@ -32,7 +32,13 @@
  * Step 4's "email + SMS" reach an invitee **by address**; an account-linked
  * invitee is told by push and inbox until q247 (P60's note), so the inbox is
  * what this spec reads — which needs `notification-worker` running beside
- * `api-core`. Step 7 (settlement) is TASK-077's and has no code.
+ * `api-core`.
+ *
+ * Step 7 (P77): `event.confirmed` opens the settlement — the loser owes 100%
+ * and the organizer's 0% is no charge. The charge itself needs Stripe test
+ * keys this repository does not have (PRD §12 q476), so the settlement is
+ * asserted **scheduled**, as a keyless `api-core` leaves it; the charge →
+ * webhook → transfer is `settlements.integration.test.ts`'s.
  *
  * Needs api-core, notification-worker, the game server and the local stores;
  * skips with the commands otherwise.
@@ -73,6 +79,7 @@ import {
   restoreDatingRules,
   seedDaters,
   seedListing,
+  settlementOf,
   userIdByDisplayName,
   venueBookingOf,
   type SeededListing,
@@ -210,7 +217,12 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
     await cleanUpEvents(PREFIX);
     await cleanUp(PREFIX);
     listing = await seedListing({ prefix: PREFIX, open: true });
-    await makeVenue(listing.businessId);
+    // Priced in the event's currency: a Suggest-a-Date draft takes
+    // `locale.default_currency` for the pilot country (USD, the catalogue
+    // default), and the listing's GBP products are excluded from a USD estimate
+    // (`currency_mismatch`) — an unpriced venue would leave a date that costs
+    // nothing, and a settlement with nothing to charge (`no_cost`).
+    await makeVenue(listing.businessId, 40, { currency: 'USD', perPerson: 2_500 });
     await enableFlag('masonry_home_v2');
     await clearFeedOrderCache();
     await allowDating();
@@ -367,6 +379,28 @@ test.describe('PRD §7.1 in the step-3 pilot (P75)', () => {
       await expect
         .poll(async () => venueBookingOf(eventId), { timeout: 30_000 })
         .toMatchObject({ businessId: listing.businessId, status: 'requested' });
+
+      /* --- §7.1 step 7: the settlement — the loser's 100%, nobody else's (CS-8) --- */
+      await expect
+        .poll(async () => settlementOf(eventId), { timeout: 30_000 })
+        .toMatchObject({ status: 'scheduled', decidedByRps: true });
+      const settlement = await settlementOf(eventId);
+      // Two people at $25.00 a head; the organizer's 0% is no charge.
+      expect(settlement?.totalAmount).toBe(5_000);
+      expect(settlement?.charges).toEqual([
+        { payerUserId: ben.userId, pct: 100, amount: 5_000, status: 'scheduled' },
+      ]);
+      await alice.page.getByRole('link', { name: 'Money' }).filter({ visible: true }).click();
+      await alice.page.waitForURL(new RegExp(`/events/${eventId}/money$`, 'u'));
+      await expect(shown(alice.page, 'money-lines')).toContainText('100%');
+      await expect(shown(alice.page, 'money-lines')).toContainText('Not charged yet');
+      await ben.page.goto('/settlements');
+      await expect(shown(ben.page, 'my-shares')).toContainText(TITLE);
+      await expect(shown(ben.page, 'my-shares')).toContainText('100%');
+      await expect(shown(ben.page, 'my-shares')).toContainText(
+        'decided by the Rock-Paper-Scissors Challenge',
+      );
+      await alice.page.goto(`/events/${eventId}`);
 
       /* --- §7.1 step 6: Share Date, populated from the live event (DATE-6) --- */
       const panel = shown(alice.page, 'share-date-panel');

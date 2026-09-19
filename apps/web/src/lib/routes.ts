@@ -77,6 +77,14 @@ const PUBLIC_PREFIXES: readonly string[] = [
    * found this prefix missing: every contact was sent to sign in instead.
    */
   '/share',
+  /*
+   * A pay link (P77 · `CS-8`). The page reads the share **without a session** —
+   * the mailed token is the identity — because a participant invited by
+   * address has no account to sign in with. Deliberately not claimed by the
+   * universal-link association: a phone opens it in the browser, where Stripe
+   * Elements runs (PRD §12 q488).
+   */
+  '/pay',
 ];
 
 /**

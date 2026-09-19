@@ -99,6 +99,22 @@ Question Game extras appear only where `myFlagsOf()` says their flag is on. The 
 `e2e/dating.spec.ts` (needs api-core; the match appears once the event bus delivers `dating.swiped`, about a
 tenth of a second — q432).
 
+## Paying a cost share (P77 · TASK-077b, ADR-085)
+
+| Route               | Who                         | Reads                                 |
+| ------------------- | --------------------------- | ------------------------------------- |
+| `/pay/:chargeId?t=` | anyone holding the link     | `GET /pay/:chargeId` — **no session** |
+| `/settlements`      | the signed-in account       | `GET /me/settlements`                 |
+| `/settlements/:id`  | the payer (push/inbox link) | `GET /me/settlements/charges/:id`     |
+| `/events/:id/money` | organizer, or a payer       | `GET /events/:id/settlement`          |
+
+`/pay` is a public prefix (`lib/routes.ts`); the page is `noindex` + `referrer: no-referrer`, and the token goes
+back **in the form body** to `openSharePayment` (`actions/settlement.actions.ts`), never in a query string the
+action builds. Every refusal is a sentence, and a link replaced by a newer reminder reads "not valid". Both
+doors confirm with Stripe Elements (`redirect: 'if_required'`); without
+`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` the page says card payments are not available here (q476). The e2e is
+`e2e/settlements.spec.ts` plus step 7 of `e2e/date-journey.spec.ts`.
+
 ## Testing
 
 `test` and `test:bundle` are separate Vitest projects because the second reads

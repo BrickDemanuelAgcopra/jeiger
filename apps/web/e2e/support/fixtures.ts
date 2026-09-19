@@ -381,12 +381,19 @@ export async function clearFeedOrderCache(): Promise<void> {
  * `pnpm --filter api search:reindex business`, the same `ReindexService` the
  * indexer runs — rather than writing a document shape by hand.
  */
-export async function makeVenue(businessId: string, capacity = 40): Promise<void> {
+export async function makeVenue(
+  businessId: string,
+  capacity = 40,
+  /** P77: a `VenuePricing` for the cost estimate — without one the venue line is unpriced. */
+  pricing: { readonly currency: string; readonly perPerson: number } | null = null,
+): Promise<void> {
   const client = await connect();
   try {
     await client.query(
-      `UPDATE businesses SET venue_capable = true, venue_capacity = $2 WHERE id = $1`,
-      [businessId, capacity],
+      `UPDATE businesses SET venue_capable = true, venue_capacity = $2,
+                             venue_pricing_json = COALESCE($3::jsonb, venue_pricing_json)
+        WHERE id = $1`,
+      [businessId, capacity, pricing === null ? null : JSON.stringify(pricing)],
     );
   } finally {
     await client.end();
@@ -813,6 +820,134 @@ export async function plantGift(options: {
       ],
     );
     return rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
+function sha256Hex(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+/**
+ * A cost-share settlement as `event.confirmed` would have opened it and its
+ * charge job moved it (P77 · TASK-077b): collecting, with a 60% share asked
+ * for through a pay link — its token planted as the API mints it, only the
+ * SHA-256 stored — and a 40% share already paid. The event id is invented, so
+ * the page reads "Untitled event"; the venue is a real listing, so its name
+ * shows. The web spec stands in for the mailbox with the returned token.
+ */
+export async function plantSettlement(options: {
+  readonly venueBusinessId: string;
+  /** The account the 60% share belongs to, or `null` for somebody invited by address. */
+  readonly payerUserId: string | null;
+}): Promise<{
+  readonly settlementId: string;
+  readonly chargeId: string;
+  readonly token: string;
+  readonly paidChargeId: string;
+  readonly paidToken: string;
+}> {
+  const token = randomBytes(32).toString('base64url');
+  const paidToken = randomBytes(32).toString('base64url');
+  const client = await connect();
+  try {
+    const { rows: settlement } = await client.query<{ id: string }>(
+      `INSERT INTO settlements (event_id, event_type, venue_business_id, region, currency,
+                                total_amount, stream, charge_policy, confirmed_at, charge_due_at,
+                                payout_due_at, status)
+       VALUES (gen_random_uuid(), 'meetup', $1, 'GB', 'GBP', 5000, 'commission_costshare',
+               'on_confirm', now() - interval '1 hour', now() - interval '1 hour',
+               now() + interval '3 days', 'collecting')
+       RETURNING id`,
+      [options.venueBusinessId],
+    );
+    const settlementId = settlement[0]?.id ?? '';
+    const { rows: asked } = await client.query<{ id: string }>(
+      `INSERT INTO settlement_charges (settlement_id, party, participant_id, payer_user_id,
+                                       share_pct, amount, status, asked_at, pay_by, pay_token_hash)
+       VALUES ($1, 'participant', gen_random_uuid(), $2, 60, 3000, 'action_required', now(),
+               now() + interval '72 hours', $3)
+       RETURNING id`,
+      [settlementId, options.payerUserId, sha256Hex(token)],
+    );
+    const { rows: tx } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payee_id, amount, fee_amount, currency, stream, surface,
+                                 provider, provider_ref, status)
+       VALUES ('settlement', $1, 2000, 0, 'GBP', 'commission_costshare', 'event', 'stripe', $2,
+               'succeeded')
+       RETURNING id`,
+      [options.venueBusinessId, `pi_e2e_${sha256Hex(paidToken).slice(0, 16)}`],
+    );
+    const { rows: paid } = await client.query<{ id: string }>(
+      `INSERT INTO settlement_charges (settlement_id, party, participant_id, share_pct, amount,
+                                       status, transaction_id, paid_at, pay_token_hash)
+       VALUES ($1, 'participant', gen_random_uuid(), 40, 2000, 'paid', $2, now(), $3)
+       RETURNING id`,
+      [settlementId, tx[0]?.id, sha256Hex(paidToken)],
+    );
+    return {
+      settlementId,
+      chargeId: asked[0]?.id ?? '',
+      token,
+      paidChargeId: paid[0]?.id ?? '',
+      paidToken,
+    };
+  } finally {
+    await client.end();
+  }
+}
+
+/** The settlement `event.confirmed` opened for an event, with its shares (P77), or `null`. */
+export async function settlementOf(eventId: string): Promise<{
+  readonly status: string;
+  readonly totalAmount: number;
+  readonly chargePolicy: string;
+  readonly decidedByRps: boolean;
+  readonly charges: {
+    readonly payerUserId: string | null;
+    readonly pct: number;
+    readonly amount: number;
+    readonly status: string;
+  }[];
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      total_amount: string;
+      charge_policy: string;
+      decided_by_rps: boolean;
+    }>(
+      `SELECT id, status, total_amount, charge_policy, decided_by_rps FROM settlements
+        WHERE event_id = $1`,
+      [eventId],
+    );
+    const [row] = rows;
+    if (row === undefined) return null;
+    const charges = await client.query<{
+      payer_user_id: string | null;
+      share_pct: number;
+      amount: string;
+      status: string;
+    }>(
+      `SELECT payer_user_id, share_pct, amount, status FROM settlement_charges
+        WHERE settlement_id = $1 ORDER BY share_pct DESC`,
+      [row.id],
+    );
+    return {
+      status: row.status,
+      totalAmount: Number(row.total_amount),
+      chargePolicy: row.charge_policy,
+      decidedByRps: row.decided_by_rps,
+      charges: charges.rows.map((charge) => ({
+        payerUserId: charge.payer_user_id,
+        pct: charge.share_pct,
+        amount: Number(charge.amount),
+        status: charge.status,
+      })),
+    };
   } finally {
     await client.end();
   }

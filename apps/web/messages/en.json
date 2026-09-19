@@ -1049,6 +1049,7 @@
       "saved": "Saved",
       "chat": "Event chat",
       "responses": "Responses",
+      "money": "Money",
       "myInvitation": "Your invitation"
     },
     "mine": {
@@ -2150,6 +2151,94 @@
       "cancelled": "Cancelled",
       "disputed": "On hold",
       "charged_back": "Unavailable"
+    }
+  },
+  "settlements": {
+    "title": "Payments",
+    "paidNotice": "Thanks — your payment is being confirmed. You'll get a receipt once it has gone through.",
+    "mine": "Your shares",
+    "mineEmpty": "You don't owe anything for an event.",
+    "untitled": "Untitled event",
+    "shareLine": "{pct}% · {amount}",
+    "rps": "decided by the Rock-Paper-Scissors Challenge",
+    "payNow": "Pay now",
+    "organized": "Events you organize",
+    "organizedEmpty": "None of your events has a cost share to settle.",
+    "collectedLine": "{collected} of {total} collected",
+    "back": "All payments",
+    "status": {
+      "scheduled": "Not charged yet",
+      "processing": "Being charged",
+      "action_required": "To pay",
+      "paid": "Paid",
+      "unpaid": "Not paid",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded",
+      "partially_refunded": "Partly refunded",
+      "disputed": "Disputed",
+      "charged_back": "Charged back"
+    },
+    "settlementStatus": {
+      "scheduled": "Charges scheduled",
+      "collecting": "Collecting",
+      "collected": "Collected",
+      "on_hold": "On hold",
+      "paid_out": "Venue paid",
+      "refunded": "Refunded",
+      "cancelled": "Cancelled",
+      "not_required": "Nothing to pay"
+    },
+    "pay": {
+      "title": "Pay your share",
+      "notFound": "This payment link isn't valid. Every reminder carries a new link — use the one in the newest message, or sign in to pay in the app.",
+      "untitled": "Untitled event",
+      "event": "Event",
+      "venue": "Venue",
+      "when": "When",
+      "share": "Your share",
+      "shareValue": "{pct}% — {amount}",
+      "payBy": "Pay by",
+      "alreadyPaid": "This share has already been paid. Thank you.",
+      "closed": "This share can no longer be paid here — the event was cancelled or the time to pay has passed.",
+      "notYet": "This share isn't due yet, or a payment for it is already being processed.",
+      "unavailable": "Card payments are not available on this site yet.",
+      "processing": "Your bank is still confirming this payment. You'll get a receipt once it has.",
+      "continue": "Continue to pay {total}",
+      "pay": "Pay {total}",
+      "payFailed": "The payment didn't go through. Try another card.",
+      "refused": {
+        "already_paid": "This share has already been paid.",
+        "closed": "This share can no longer be paid.",
+        "not_payable_yet": "This share isn't due yet, or a payment for it is already being processed.",
+        "payments_frozen": "Payments on your account are frozen. Contact support.",
+        "not_configured": "Card payments are not available on this site yet."
+      },
+      "doneTitle": "Payment received",
+      "doneBody": "Thank you. Your bank is confirming the payment; a receipt follows by email."
+    },
+    "event": {
+      "title": "Money",
+      "status": "Status",
+      "agreed": "Agreed",
+      "collected": "Collected",
+      "charged": "Charged",
+      "policy": {
+        "on_confirm": "when the event was confirmed ({date})",
+        "T-24h": "a day before the event ({date})",
+        "after_event": "after the event ({date})"
+      },
+      "venue": "Venue",
+      "venuePaid": {
+        "none": "{venue} is paid after the event ({date})",
+        "pending": "{venue} is being paid",
+        "paid": "{venue} has been paid",
+        "failed": "The payment to {venue} is being retried"
+      },
+      "decided": "Decided by",
+      "everyone": "Who has paid",
+      "yours": "Your share",
+      "you": "You",
+      "refunded": "{amount} refunded"
     }
   }
 }

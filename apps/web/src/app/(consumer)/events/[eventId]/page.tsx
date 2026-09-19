@@ -31,6 +31,7 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, Button, CostShareTable, formatMoney } from '@jeiger/ui';
@@ -256,6 +257,14 @@ export default async function EventPage({
           {!organizer && costShare !== null ? (
             <Button asChild size="sm">
               <Link href={myInvitationHref(event.id)}>{t('page.myInvitation')}</Link>
+            </Button>
+          ) : null}
+          {/* P77 · CS-8: once confirmed, the event's money — every line for the organizer, your own otherwise. */}
+          {(organizer || costShare !== null) &&
+          costShareKind &&
+          (state === 'Confirmed' || state === 'Cancelled') ? (
+            <Button asChild size="sm" variant="secondary">
+              <Link href={`/events/${event.id}/money` as Route}>{t('page.money')}</Link>
             </Button>
           ) : null}
           {signedIn && published ? (

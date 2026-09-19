@@ -1049,6 +1049,7 @@
       "saved": "Guardado",
       "chat": "Chat del evento",
       "responses": "Respuestas",
+      "money": "Dinero",
       "myInvitation": "Tu invitación"
     },
     "mine": {
@@ -2150,6 +2151,94 @@
       "cancelled": "Cancelado",
       "disputed": "Retenido",
       "charged_back": "No disponible"
+    }
+  },
+  "settlements": {
+    "title": "Pagos",
+    "paidNotice": "Gracias: tu pago se está confirmando. Recibirás un recibo cuando se complete.",
+    "mine": "Tus partes",
+    "mineEmpty": "No debes nada por ningún evento.",
+    "untitled": "Evento sin título",
+    "shareLine": "{pct}% · {amount}",
+    "rps": "decidido por el reto de piedra, papel o tijera",
+    "payNow": "Pagar ahora",
+    "organized": "Eventos que organizas",
+    "organizedEmpty": "Ninguno de tus eventos tiene un reparto de costes por liquidar.",
+    "collectedLine": "{collected} de {total} cobrado",
+    "back": "Todos los pagos",
+    "status": {
+      "scheduled": "Aún sin cobrar",
+      "processing": "Cobrando",
+      "action_required": "Por pagar",
+      "paid": "Pagado",
+      "unpaid": "Sin pagar",
+      "cancelled": "Cancelado",
+      "refunded": "Reembolsado",
+      "partially_refunded": "Reembolsado en parte",
+      "disputed": "En disputa",
+      "charged_back": "Contracargo"
+    },
+    "settlementStatus": {
+      "scheduled": "Cobros programados",
+      "collecting": "Cobrando",
+      "collected": "Cobrado",
+      "on_hold": "En espera",
+      "paid_out": "Local pagado",
+      "refunded": "Reembolsado",
+      "cancelled": "Cancelado",
+      "not_required": "Nada que pagar"
+    },
+    "pay": {
+      "title": "Paga tu parte",
+      "notFound": "Este enlace de pago no es válido. Cada recordatorio lleva un enlace nuevo: usa el del mensaje más reciente o inicia sesión para pagar en la app.",
+      "untitled": "Evento sin título",
+      "event": "Evento",
+      "venue": "Local",
+      "when": "Cuándo",
+      "share": "Tu parte",
+      "shareValue": "{pct}% — {amount}",
+      "payBy": "Paga antes del",
+      "alreadyPaid": "Esta parte ya está pagada. Gracias.",
+      "closed": "Esta parte ya no se puede pagar aquí: el evento se canceló o pasó el plazo.",
+      "notYet": "Esta parte aún no vence o ya se está procesando un pago.",
+      "unavailable": "Los pagos con tarjeta aún no están disponibles en este sitio.",
+      "processing": "Tu banco aún está confirmando este pago. Recibirás un recibo cuando termine.",
+      "continue": "Continuar para pagar {total}",
+      "pay": "Pagar {total}",
+      "payFailed": "El pago no se completó. Prueba con otra tarjeta.",
+      "refused": {
+        "already_paid": "Esta parte ya está pagada.",
+        "closed": "Esta parte ya no se puede pagar.",
+        "not_payable_yet": "Esta parte aún no vence o ya se está procesando un pago.",
+        "payments_frozen": "Los pagos de tu cuenta están congelados. Contacta con soporte.",
+        "not_configured": "Los pagos con tarjeta aún no están disponibles en este sitio."
+      },
+      "doneTitle": "Pago recibido",
+      "doneBody": "Gracias. Tu banco está confirmando el pago; recibirás un recibo por correo."
+    },
+    "event": {
+      "title": "Dinero",
+      "status": "Estado",
+      "agreed": "Acordado",
+      "collected": "Cobrado",
+      "charged": "Cobro",
+      "policy": {
+        "on_confirm": "al confirmarse el evento ({date})",
+        "T-24h": "un día antes del evento ({date})",
+        "after_event": "después del evento ({date})"
+      },
+      "venue": "Local",
+      "venuePaid": {
+        "none": "{venue} cobra después del evento ({date})",
+        "pending": "Se está pagando a {venue}",
+        "paid": "{venue} ya ha cobrado",
+        "failed": "Se está reintentando el pago a {venue}"
+      },
+      "decided": "Decidido por",
+      "everyone": "Quién ha pagado",
+      "yours": "Tu parte",
+      "you": "Tú",
+      "refunded": "{amount} reembolsado"
     }
   }
 }
