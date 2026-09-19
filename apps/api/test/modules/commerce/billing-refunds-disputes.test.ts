@@ -797,8 +797,14 @@ const disputeHarness = (parts: {
       advance: async (...args: unknown[]) => {
         advances.push(args);
       },
+      // P77 (q472): the ledger settles a closed dispute in one move.
+      closeDispute: async (reversalId: string, won: boolean) => {
+        advances.push(['closeDispute', reversalId, won]);
+      },
     } as never,
     // P76: the gift service, never reached by a non-gift charge.
+    {} as never,
+    // P77: the settlement service, never reached by a non-settlement charge.
     {} as never,
   );
 
@@ -888,9 +894,10 @@ describe('the dispute webhook', () => {
     expect(reversals).toEqual([]);
   });
 
-  it('records a pending chargeback on creation and marks the charge disputed', async () => {
+  it('records a pending chargeback on creation, which marks the charge disputed (q472)', async () => {
     // `pending` rather than `succeeded`: the money is gone but the outcome is
-    // undecided, and a won dispute releases the reversal.
+    // undecided, and a won dispute releases the reversal. The charge's move to
+    // `disputed` is `recordReversal`'s own (P77), not a second write here.
     const { handler, reversals, advances } = disputeHarness({});
 
     await handler.handle('charge.dispute.created', event());
@@ -905,7 +912,7 @@ describe('the dispute webhook', () => {
       surface: 'system',
       metadata: { reason: 'fraudulent' },
     });
-    expect(advances).toEqual([['tx_1', 'disputed']]);
+    expect(advances).toEqual([]);
   });
 
   it.each(['won', 'warning_closed'])(
@@ -915,19 +922,17 @@ describe('the dispute webhook', () => {
 
       await handler.handle('charge.dispute.closed', event({ status }));
 
-      expect(advances).toEqual([
-        ['tx_reversal', 'cancelled'],
-        ['tx_1', 'succeeded'],
-      ]);
+      expect(advances).toEqual([['closeDispute', 'tx_reversal', true]]);
     },
   );
 
-  it('still restores the charge when the reversal row is missing', async () => {
-    const { handler, advances } = disputeHarness({ reversal: null });
+  it('records the chargeback first when the close beats the creation (webhooks are not ordered)', async () => {
+    const { handler, advances, reversals } = disputeHarness({ reversal: null });
 
     await handler.handle('charge.dispute.closed', event({ status: 'won' }));
 
-    expect(advances).toEqual([['tx_1', 'succeeded']]);
+    expect(reversals).toHaveLength(1);
+    expect(advances).toEqual([['closeDispute', 'tx_reversal', true]]);
   });
 
   it('confirms the reversal and reverses the charge when a dispute is lost', async () => {
@@ -935,10 +940,7 @@ describe('the dispute webhook', () => {
 
     await handler.handle('charge.dispute.closed', event({ status: 'lost' }));
 
-    expect(advances).toEqual([
-      ['tx_reversal', 'succeeded'],
-      ['tx_1', 'reversed'],
-    ]);
+    expect(advances).toEqual([['closeDispute', 'tx_reversal', false]]);
   });
 
   it('does nothing to the ledger for a status that is neither open nor resolved', async () => {

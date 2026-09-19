@@ -33,7 +33,7 @@
 
 import { HANDLED_STRIPE_EVENT_PREFIXES } from '@jeiger/contracts';
 import { Injectable, Optional } from '@nestjs/common';
-import { metrics, type Counter, type Meter } from '@opentelemetry/api';
+import { metrics, type Counter, type Histogram, type Meter } from '@opentelemetry/api';
 
 import { METER_NAMES, METRICS } from '../../../telemetry/metrics.constants.js';
 
@@ -81,6 +81,8 @@ export function webhookEventLabel(type: string): string {
 @Injectable()
 export class CommerceMetrics {
   private readonly webhooks: Counter;
+  private readonly settlementLag: Histogram;
+  private readonly settlementPayouts: Counter;
 
   /**
    * @param meter injected by the tests; `@Optional()` is what makes the default
@@ -93,6 +95,24 @@ export class CommerceMetrics {
         'this counter at outcome=failed; "PaymentIntent success/failure" is it at the ' +
         'two payment_intent event types.',
     });
+    // P77 · PDD §17's settlement lag and payout status.
+    this.settlementLag = meter.createHistogram(METRICS.settlementLag.name, {
+      description:
+        'Seconds from an event being confirmed to its money moving: a share charged, the venue paid.',
+      unit: METRICS.settlementLag.unit,
+    });
+    this.settlementPayouts = meter.createCounter(METRICS.settlementPayouts.name, {
+      description: 'Settlement payouts to venues by outcome: paid, failed, held.',
+    });
+  }
+
+  /** One share was taken, or the venue was paid, `seconds` after confirmation. */
+  recordSettlementLag(stage: 'charged' | 'paid_out', seconds: number): void {
+    this.settlementLag.record(Math.max(0, seconds), { stage });
+  }
+
+  recordSettlementPayout(outcome: 'paid' | 'failed' | 'held'): void {
+    this.settlementPayouts.add(1, { outcome });
   }
 
   /** One delivery reached a terminal outcome. Called from the dispatcher only. */

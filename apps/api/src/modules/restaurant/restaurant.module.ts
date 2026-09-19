@@ -49,6 +49,8 @@ import { VenueBookingStore } from './venue-booking.store.js';
 import { AdminVenueBookingsController } from './admin-venue-bookings.controller.js';
 import { VenueBookingsController } from './venue-bookings.controller.js';
 import { VenueOccupancyProvider } from './venue-occupancy.provider.js';
+import { VENUE_BOOKING_FACTS } from './venue-booking-facts.port.js';
+import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
 
 @Global()
 @Module({
@@ -63,9 +65,12 @@ import { VenueOccupancyProvider } from './venue-occupancy.provider.js';
     VenueBookingTriggerListener,
     VenueOccupancyProvider,
     { provide: VENUE_OCCUPANCY, useExisting: VenueOccupancyProvider },
+    // P77 · `CS-8`: whether the venue accepted, for the settlement's payout and deposit.
+    VenueBookingFactsProvider,
+    { provide: VENUE_BOOKING_FACTS, useExisting: VenueBookingFactsProvider },
     // Registered into `DataRightsRegistry` in its own `onModuleInit`. Injected by nothing.
     RestaurantDataRightsContributor,
   ],
-  exports: [VENUE_OCCUPANCY],
+  exports: [VENUE_OCCUPANCY, VENUE_BOOKING_FACTS],
 })
 export class RestaurantModule {}

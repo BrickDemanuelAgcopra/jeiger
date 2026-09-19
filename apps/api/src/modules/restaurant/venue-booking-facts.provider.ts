@@ -1,0 +1,22 @@
+/** `VENUE_BOOKING_FACTS` over `VenueBookingStore.latestForEvent` (P77). */
+
+import { Injectable } from '@nestjs/common';
+
+import type { VenueBookingFact, VenueBookingFactsPort } from './venue-booking-facts.port.js';
+import { VenueBookingStore } from './venue-booking.store.js';
+
+@Injectable()
+export class VenueBookingFactsProvider implements VenueBookingFactsPort {
+  constructor(private readonly store: VenueBookingStore) {}
+
+  async bookingFor(eventId: string): Promise<VenueBookingFact | null> {
+    const row = await this.store.latestForEvent(eventId);
+    if (row === null) return null;
+    return {
+      bookingId: row.id,
+      businessId: row.businessId,
+      status: row.status,
+      decidedAt: row.decidedAt,
+    };
+  }
+}

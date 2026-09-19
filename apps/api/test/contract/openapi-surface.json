@@ -3357,6 +3357,117 @@
       }
     }
   },
+  "/api/v1/admin/settlements": {
+    "get": {
+      "operationId": "AdminSettlementsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:eventId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminSettlementListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/settlements/{settlementId}": {
+    "get": {
+      "operationId": "AdminSettlementsController_detail_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:settlementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminSettlementDetailResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/settlements/{settlementId}/cancel": {
+    "post": {
+      "operationId": "AdminSettlementsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:settlementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminSettlementResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/settlements/{settlementId}/payout": {
+    "post": {
+      "operationId": "AdminSettlementsController_payout_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:settlementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminSettlementResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/settlements/{settlementId}/refund": {
+    "post": {
+      "operationId": "AdminSettlementsController_refund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:settlementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminSettlementResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/settlements/{settlementId}/release": {
+    "post": {
+      "operationId": "AdminSettlementsController_release_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:settlementId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminSettlementResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/subscriptions/{id}": {
     "delete": {
       "operationId": "AdminPlansController_unsubscribe_v1",
@@ -5022,6 +5133,26 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/settlements": {
+    "get": {
+      "operationId": "BusinessSettlementsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BusinessSettlementListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -6810,6 +6941,23 @@
         "200": "application/json:SeriesCancelResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/events/{eventId}/settlement": {
+    "get": {
+      "operationId": "EventSettlementController_read_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EventSettlementResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -9947,6 +10095,57 @@
       }
     }
   },
+  "/api/v1/me/settlements": {
+    "get": {
+      "operationId": "MeSettlementsController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MySettlementsResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/settlements/charges/{chargeId}": {
+    "get": {
+      "operationId": "MeSettlementsController_charge_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:chargeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:MySettlementChargeResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/settlements/charges/{chargeId}/intent": {
+    "post": {
+      "operationId": "MeSettlementsController_intent_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:chargeId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PayIntentResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/subscriptions": {
     "get": {
       "operationId": "MeSubscriptionsController_list_v1",
@@ -10315,6 +10514,39 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:FeaturedOrganizersResponse"
+      }
+    }
+  },
+  "/api/v1/pay/{chargeId}": {
+    "get": {
+      "operationId": "PayLinkController_view_v1",
+      "security": [],
+      "parameters": [
+        "path:chargeId!:string",
+        "query:t!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PayLinkViewResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/pay/{chargeId}/intent": {
+    "post": {
+      "operationId": "PayLinkController_intent_v1",
+      "security": [],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:chargeId!:string"
+      ],
+      "requestBody": "application/json:PayIntentDto!",
+      "responses": {
+        "200": "application/json:PayIntentResponse",
+        "400": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
       }
     }
   },

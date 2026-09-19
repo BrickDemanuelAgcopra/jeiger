@@ -30,6 +30,7 @@ import type { CurrencyCode, DisputeStatus } from '@jeiger/contracts';
 import { DisputeRow } from '../../entities/commerce-ops.entity.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
+import { SettlementService } from '../../settlements/settlement.service.js';
 import { currencyOf, idOf, num, objectOf, seconds, str } from '../stripe-events.js';
 
 @Injectable()
@@ -40,6 +41,7 @@ export class DisputeWebhookHandler {
     @InjectRepository(DisputeRow) private readonly disputes: Repository<DisputeRow>,
     private readonly ledger: LedgerService,
     private readonly gifts: GiftService,
+    private readonly settlements: SettlementService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -82,11 +84,11 @@ export class DisputeWebhookHandler {
       return;
     }
 
-    if (type === 'charge.dispute.created') {
-      // The bank has already taken it. `pending` rather than `succeeded`: the
-      // money is gone but the outcome is undecided, and a won dispute releases
-      // the reversal.
-      await this.ledger.recordReversal({
+    // The bank has already taken it. `pending` rather than `succeeded`: the
+    // money is gone but the outcome is undecided, and a won dispute releases
+    // the reversal.
+    const recordChargeback = () =>
+      this.ledger.recordReversal({
         parentTransactionId: charge.id,
         type: 'chargeback',
         amount,
@@ -96,25 +98,32 @@ export class DisputeWebhookHandler {
         surface: 'system',
         metadata: { reason: str(dispute, 'reason') ?? 'unknown' },
       });
-      await this.ledger.advance(charge.id, 'disputed');
+
+    if (type === 'charge.dispute.created') {
+      await recordChargeback();
+      // PRD §12 q472 (P77): `recordReversal` has moved the charge to `disputed`
+      // itself, so a won dispute can still reinstate it.
       // P76 · "disputes → T&S": a disputed gift is held and filed.
       if (charge.type === 'gift') await this.gifts.disputeOpened(charge.id, stripeDisputeId);
+      // P77 · ADR-009 q2: a disputed settlement share holds its settlement and is filed.
+      if (charge.type === 'settlement') {
+        await this.settlements.disputeOpened(charge.id, stripeDisputeId);
+      }
       return;
     }
 
-    if (status === 'won' || status === 'warning_closed') {
-      const reversal = await this.ledger.findByProviderRef('stripe', stripeDisputeId);
-      if (reversal !== null) await this.ledger.advance(reversal.id, 'cancelled');
-      await this.ledger.advance(charge.id, 'succeeded');
-      if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, true);
-      return;
-    }
-
-    if (status === 'lost') {
-      const reversal = await this.ledger.findByProviderRef('stripe', stripeDisputeId);
-      if (reversal !== null) await this.ledger.advance(reversal.id, 'succeeded');
-      await this.ledger.advance(charge.id, 'reversed');
-      if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, false);
+    const won = status === 'won' || status === 'warning_closed';
+    if (won || status === 'lost') {
+      // Release (won) or settle (lost) the chargeback and recompute the charge
+      // from what is still live — one ledger rule (q472). Webhooks are not
+      // ordered: a `closed` that beats its `created` records the chargeback
+      // first, so a lost dispute is never money gone with no row.
+      const reversal =
+        (await this.ledger.findByProviderRef('stripe', stripeDisputeId)) ??
+        (await recordChargeback());
+      await this.ledger.closeDispute(reversal.id, won);
+      if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, won);
+      if (charge.type === 'settlement') await this.settlements.disputeClosed(charge.id, won);
     }
   }
 }

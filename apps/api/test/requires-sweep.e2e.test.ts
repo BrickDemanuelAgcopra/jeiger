@@ -130,6 +130,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * bound to one participant, expiring), checked inside the handler.
    */
   { controller: 'InvitationsController', handlers: 'all', reason: 'signed-callback' },
+  /*
+   * P77 · `CS-8`. The pay link: a payer invited by address has no account, and
+   * what authorises the intent is the mailed token (hashed at rest, bound to
+   * one share, rotated on every ask), checked inside the handler.
+   */
+  { controller: 'PayLinkController', handlers: 'all', reason: 'signed-callback' },
 
   // An account acting on itself.
   { controller: 'MeAccountController', handlers: 'all', reason: 'self-service' },
@@ -143,6 +149,11 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * `gift.refund_rules` — switching `gift_this` off must not trap either.
    */
   { controller: 'MeGiftsController', handlers: ['code', 'cancel'], reason: 'self-service' },
+  /*
+   * P77 · `CS-8`, `PAY-3`. Paying a share you already agreed to owe: a plan or
+   * a flag that could withhold it would strand the venue and the other payers.
+   */
+  { controller: 'MeSettlementsController', handlers: ['intent'], reason: 'self-service' },
   /*
    * P65 · `DATE-2`. The basic filters — age, distance, verified, languages,
    * similar interests — are a self-service preference with no catalogued key;

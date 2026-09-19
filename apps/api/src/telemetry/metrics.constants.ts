@@ -216,6 +216,26 @@ export const METRICS = {
   },
 
   /**
+   * PDD §17's Commerce row, the two signals P77 brings: **settlement lag** —
+   * "confirmed event to money moved" — in seconds, at two `stage`s (`charged`:
+   * one share was taken; `paid_out`: the venue was paid), and **payout status**,
+   * one increment per payout outcome (`paid`, `failed`, `held`). Both closed
+   * label sets; never an event, a charge or a business id.
+   */
+  settlementLag: {
+    name: 'jeiger.settlement.lag',
+    kind: 'histogram',
+    unit: 's',
+    attributes: ['stage'],
+  },
+  settlementPayouts: {
+    name: 'jeiger.settlement.payouts',
+    kind: 'counter',
+    unit: '',
+    attributes: ['outcome'],
+  },
+
+  /**
    * PDD §17's Event funnel row — "created → sent → accepted → confirmed,
    * counter-proposal rounds, expiry rate" — as one counter (P47 · `CS-6`).
    *

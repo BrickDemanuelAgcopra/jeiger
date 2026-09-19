@@ -69,6 +69,8 @@ import { CostShareCancelListener } from './negotiation/cost-share-cancel.listene
 import { InviteExpiryProcessor } from './negotiation/invite-expiry.processor.js';
 import { RPS_BINDING } from './binding/rps-binding.port.js';
 import { RpsBindingProvider } from './binding/rps-binding.provider.js';
+import { COST_SHARE_SETTLEMENT } from './settlement/cost-share-settlement.port.js';
+import { CostShareSettlementProvider } from './settlement/cost-share-settlement.provider.js';
 import { COSTSHARE_QUEUE, NegotiationService } from './negotiation/negotiation.service.js';
 import { ProposalDecisionService } from './negotiation/proposal-decision.service.js';
 import { ProposalsController } from './proposals.controller.js';
@@ -134,9 +136,12 @@ export class CostShareModule {
         // that costs. The port is declared here because the shares are here.
         RpsBindingProvider,
         { provide: RPS_BINDING, useExisting: RpsBindingProvider },
+        // P77 · `CS-8`: the agreed terms a settlement charges, read-only.
+        CostShareSettlementProvider,
+        { provide: COST_SHARE_SETTLEMENT, useExisting: CostShareSettlementProvider },
         ...(options.processors ? [InviteExpiryProcessor] : []),
       ],
-      exports: [RPS_BINDING],
+      exports: [RPS_BINDING, COST_SHARE_SETTLEMENT],
     };
   }
 }

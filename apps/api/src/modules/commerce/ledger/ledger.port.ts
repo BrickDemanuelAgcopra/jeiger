@@ -89,6 +89,12 @@ export interface LedgerPort {
    */
   recordReversal(input: LedgerReversalInput): Promise<Transaction>;
 
+  /**
+   * A card dispute closed: release (won) or settle (lost) its chargeback and
+   * recompute the charge (P77, PRD §12 q472).
+   */
+  closeDispute(reversalId: string, won: boolean): Promise<Transaction | null>;
+
   /** Advance a movement's status along `TRANSACTION_TRANSITIONS`. */
   advance(id: string, to: TransactionStatus, providerRef?: string): Promise<Transaction | null>;
 

@@ -93,14 +93,28 @@ export interface GatewayPaymentIntent {
   readonly status: string;
   /** For Stripe Elements to confirm. Returned to the payer and never logged. */
   readonly clientSecret: string | null;
+  /** P77: minor units, so a reused intent can be checked against the share it pays. */
+  readonly amount?: number | undefined;
 }
 
 export interface CreatePaymentIntentArgs {
-  readonly customerId: string;
+  /**
+   * The payer's Stripe customer. Optional since P77: a settlement share owed by
+   * somebody invited by address, with no account, is paid through the link as a
+   * guest — there is no customer to attach it to.
+   */
+  readonly customerId?: string | undefined;
   readonly amount: number;
   readonly currency: CurrencyCode;
   /** A saved method: the intent is confirmed at once. Absent, the client confirms. */
   readonly paymentMethodId?: string | undefined;
+  /**
+   * P77: the payer is not present (a scheduled settlement charge). Only with a
+   * saved method; Stripe then refuses rather than asking for 3-D Secure, which
+   * surfaces as a `StripeCallError` of kind `card_declined` and code
+   * `authentication_required`.
+   */
+  readonly offSession?: boolean | undefined;
   readonly idempotencyKey?: string | undefined;
   readonly metadata?: Readonly<Record<string, string>> | undefined;
 }
@@ -156,6 +170,14 @@ export interface ChangeSubscriptionArgs {
   readonly subscriptionId: string;
   readonly priceId: string;
   readonly prorationBehavior: 'create_prorations' | 'none' | 'always_invoice';
+}
+
+/** P77: confirm an existing intent with a saved method (a settlement retry). */
+export interface ConfirmPaymentIntentArgs {
+  readonly paymentIntentId: string;
+  readonly paymentMethodId: string;
+  readonly offSession: boolean;
+  readonly idempotencyKey?: string | undefined;
 }
 
 export interface StripeGatewayPort {
@@ -233,6 +255,23 @@ export interface StripeGatewayPort {
    */
   createPaymentIntent(args: CreatePaymentIntentArgs): Promise<GatewayPaymentIntent>;
 
+  /**
+   * P77: an intent as Stripe holds it now — how the pay page reuses an open
+   * intent (the client secret is returned to a secret-key caller) rather than
+   * creating a second one a stale tab could also pay.
+   */
+  retrievePaymentIntent(paymentIntentId: string): Promise<GatewayPaymentIntent>;
+
+  /** P77: confirm an open intent with a saved method. */
+  confirmPaymentIntent(args: ConfirmPaymentIntentArgs): Promise<GatewayPaymentIntent>;
+
+  /**
+   * P77: cancel an open intent, so a charge the platform no longer wants (an
+   * event cancelled, a share recorded unpaid) cannot be paid from a tab left
+   * open. Throws when Stripe refuses — typically because it already succeeded.
+   */
+  cancelPaymentIntent(paymentIntentId: string): Promise<GatewayPaymentIntent>;
+
   refund(args: {
     readonly paymentIntentId: string;
     /** Minor units; omitted refunds the whole charge. */
@@ -293,6 +332,12 @@ export class StripeCallError extends Error {
     message: string,
     readonly kind: 'card_declined' | 'invalid_request' | 'rate_limited' | 'provider' = 'provider',
     readonly declineCode: string | null = null,
+    /**
+     * P77: what Stripe attached to a card error — the intent it left in
+     * `requires_payment_method`, and the error code (`authentication_required`
+     * for an off-session charge that needs 3-D Secure). Ids and codes only.
+     */
+    readonly details: { readonly paymentIntentId?: string; readonly code?: string } = {},
   ) {
     super(message);
     this.name = 'StripeCallError';

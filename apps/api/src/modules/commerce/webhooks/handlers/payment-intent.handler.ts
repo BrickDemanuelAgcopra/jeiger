@@ -29,6 +29,7 @@ import type { Transaction } from '@jeiger/contracts';
 
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { GiftService } from '../../gifts/gift.service.js';
+import { SettlementService } from '../../settlements/settlement.service.js';
 import { ConsumablePurchaseService } from '../../wallet/consumable-purchase.service.js';
 import { idOf, nested, objectOf, str } from '../stripe-events.js';
 
@@ -40,6 +41,7 @@ export class PaymentIntentWebhookHandler {
     private readonly ledger: LedgerService,
     private readonly purchases: ConsumablePurchaseService,
     private readonly gifts: GiftService,
+    private readonly settlements: SettlementService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -56,6 +58,13 @@ export class PaymentIntentWebhookHandler {
       (await this.claimByMetadata(intent, intentId));
     if (existing === null) {
       this.logger.debug(`${type} for ${intentId}, which has no ledger row here`);
+      return;
+    }
+
+    // P77: a settlement share decides its own ledger moves — a pay-link intent
+    // stays open through a failed card, which the generic path below would end.
+    if (existing.type === 'settlement') {
+      await this.settlement(type, existing, intent);
       return;
     }
 
@@ -90,6 +99,24 @@ export class PaymentIntentWebhookHandler {
     }
   }
 
+  private async settlement(
+    type: string,
+    existing: Transaction,
+    intent: Record<string, unknown>,
+  ): Promise<void> {
+    if (type === 'payment_intent.succeeded') {
+      await this.ledger.advance(existing.id, 'succeeded');
+      await this.settlements.paymentSucceeded(existing.id);
+    } else if (type === 'payment_intent.payment_failed') {
+      const code = str(nested(intent, 'last_payment_error'), 'code') ?? 'payment_failed';
+      await this.settlements.paymentFailed(existing, code);
+    } else if (type === 'payment_intent.canceled') {
+      await this.settlements.paymentCanceled(existing);
+    } else if (type === 'payment_intent.requires_action') {
+      await this.ledger.advance(existing.id, 'requires_action');
+    }
+  }
+
   /**
    * The race P68 opens: the checkout records the row, creates the intent and
    * *then* cites the intent on the row, and a fast `payment_intent.succeeded`
@@ -106,7 +133,8 @@ export class PaymentIntentWebhookHandler {
     if (transactionId === null) return null;
     const row = await this.ledger.findById(transactionId).catch(() => null);
     // P76: a gift's charge is raised the same way and races the same way.
-    if (row === null || (row.type !== 'consumable' && row.type !== 'gift')) return null;
+    // P77: a settlement share's intent is raised the same way.
+    if (row === null || !['consumable', 'gift', 'settlement'].includes(row.type)) return null;
     if (row.providerRef !== null) return null;
     return this.ledger.attachProviderRef(row.id, intentId);
   }

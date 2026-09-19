@@ -39,6 +39,28 @@ import {
 } from './ledger.port.js';
 import { LedgerStore } from './ledger.store.js';
 
+/**
+ * The parent's status once `returned` of it is out (PRD §12 q472).
+ *
+ * A refund moves it along `refundedStatusFor`. A **chargeback** marks it
+ * `disputed` instead: the bank has taken the money, but the outcome is
+ * undecided, and a charge that read `refunded` could never be reinstated by a
+ * won dispute (`refunded` is terminal) nor be told apart from one the platform
+ * chose to return. `refunded_amount` counts the chargeback either way, which
+ * is what `ledgerViolations`' `refunded_total_matches` asks of it.
+ */
+export function reversedStatusFor(
+  parent: Pick<Transaction, 'amount' | 'status'>,
+  type: 'refund' | 'chargeback',
+  returned: number,
+): TransactionStatus {
+  if (type === 'chargeback' && canTransitionTransaction(parent.status, 'disputed')) {
+    return 'disputed';
+  }
+  if (parent.status === 'disputed') return 'disputed';
+  return refundedStatusFor(parent.amount, returned);
+}
+
 /** What a caller passes when it wants the fee resolved for it. */
 export interface UnpricedLedgerEntry extends Omit<LedgerEntryInput, 'feeAmount' | 'metadata'> {
   readonly metadata?: Readonly<Record<string, string>> | undefined;
@@ -154,12 +176,55 @@ export class LedgerService implements LedgerPort {
         await this.store.setRefunded(
           parent.id,
           returned,
-          refundedStatusFor(parent.amount, returned),
+          reversedStatusFor(parent, input.type, returned),
           manager,
         );
       }
 
       return reversal;
+    });
+  }
+
+  /**
+   * A dispute closed (PRD §12 q472, P77). The chargeback that
+   * `recordReversal` counted against its charge is settled one way or the other:
+   *
+   * - **won** — the reversal is released (`cancelled`, which the totals exclude)
+   *   and the charge's refunded total and status are recomputed from what is
+   *   still live: `succeeded` again, or `partially_refunded` if a refund had
+   *   already been issued before the dispute;
+   * - **lost** — the reversal is `succeeded` and the charge `reversed`.
+   *
+   * One transaction, parent locked first (the `recordReversal` order). The
+   * status is written here rather than through `advance`, because what it
+   * becomes is this rule's to decide: `disputed → partially_refunded` is not a
+   * move `TRANSACTION_TRANSITIONS` offers a caller, and must not be.
+   *
+   * Idempotent: a reversal already closed is left as it is.
+   */
+  async closeDispute(reversalId: string, won: boolean): Promise<Transaction | null> {
+    return this.dataSource.transaction(async (manager) => {
+      const reversal = await this.store.findById(reversalId, manager);
+      if (reversal?.parentTransactionId == null || reversal.type !== 'chargeback') return null;
+      const parent = await this.store.findForUpdate(reversal.parentTransactionId, manager);
+      if (parent === null) return null;
+      if (reversal.status !== 'pending') return parent;
+
+      await this.store.setStatus(reversal.id, won ? 'cancelled' : 'succeeded', { manager });
+      const live = (await this.store.reversalsOf(parent.id, manager)).filter(
+        (row) => row.status === 'succeeded' || row.status === 'pending',
+      );
+      const returned = live.reduce((total, row) => total + row.amount, 0);
+      const stillDisputed = live.some(
+        (row) => row.type === 'chargeback' && row.status === 'pending',
+      );
+      const status: TransactionStatus = stillDisputed
+        ? 'disputed'
+        : won
+          ? refundedStatusFor(parent.amount, returned)
+          : 'reversed';
+      await this.store.setRefunded(parent.id, returned, status, manager);
+      return this.store.findById(parent.id, manager);
     });
   }
 

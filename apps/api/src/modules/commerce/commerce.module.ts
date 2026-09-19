@@ -125,6 +125,24 @@ import {
   GiftsController,
   MeGiftsController,
 } from './gifts/gifts.controller.js';
+import { SettlementAnnouncer } from './settlements/settlement-announcer.js';
+import { SettlementDataRightsContributor } from './settlements/settlement-data-rights.contributor.js';
+import { SETTLEMENT_ENTITIES } from './settlements/settlement.entity.js';
+import { SettlementProcessor, SettlementSweepScheduler } from './settlements/settlement.jobs.js';
+import { SettlementEventListener } from './settlements/settlement.listener.js';
+import { SettlementPayService } from './settlements/settlement-pay.service.js';
+import { SettlementPayoutService } from './settlements/settlement-payout.service.js';
+import { SettlementScheduler } from './settlements/settlement-scheduler.js';
+import { SettlementService } from './settlements/settlement.service.js';
+import { SettlementStore } from './settlements/settlement.store.js';
+import { SettlementViewsService } from './settlements/settlement-views.service.js';
+import {
+  AdminSettlementsController,
+  BusinessSettlementsController,
+  EventSettlementController,
+  MeSettlementsController,
+  PayLinkController,
+} from './settlements/settlements.controller.js';
 import { AdminConsumablesController } from './wallet/admin-consumables.controller.js';
 import { ConsumableCatalogService } from './wallet/consumable-catalog.service.js';
 import { ConsumablePurchaseService } from './wallet/consumable-purchase.service.js';
@@ -136,7 +154,7 @@ import { WalletService } from './wallet/wallet.service.js';
 import { WalletStore } from './wallet/wallet.store.js';
 
 /** The queues this module drains. Must match the `@Processor()` names below. */
-export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet', 'gift'] as const;
+export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet', 'gift', 'settlement'] as const;
 
 /** P68 adds the wallet sweep and the scheduler that registers it — both worker-only. */
 const PROCESSORS = [
@@ -147,6 +165,9 @@ const PROCESSORS = [
   // P76 · the gift breakage sweep.
   GiftSweepProcessor,
   GiftSweepScheduler,
+  // P77 · settlement charge times, payouts and the sweep.
+  SettlementProcessor,
+  SettlementSweepScheduler,
 ];
 
 const ENTITIES = [
@@ -163,6 +184,7 @@ const ENTITIES = [
   WebhookEventRow,
   ...WALLET_ENTITIES,
   ...GIFT_ENTITIES,
+  ...SETTLEMENT_ENTITIES,
 ];
 
 export interface CommerceModuleOptions {
@@ -207,6 +229,12 @@ export class CommerceModule {
         MeGiftsController,
         BusinessGiftsController,
         AdminGiftsController,
+        // P77 · `CS-8`, `PAY-3`.
+        MeSettlementsController,
+        EventSettlementController,
+        PayLinkController,
+        BusinessSettlementsController,
+        AdminSettlementsController,
       ],
       providers: [
         // Stores — none of them exported.
@@ -247,6 +275,17 @@ export class CommerceModule {
         GiftCheckoutService,
         GiftViewsService,
         GiftDataRightsContributor,
+
+        // P77 · `CS-8`, `PAY-3`: cost-share settlements and the RPS-loser charge.
+        SettlementStore,
+        SettlementScheduler,
+        SettlementAnnouncer,
+        SettlementService,
+        SettlementPayoutService,
+        SettlementPayService,
+        SettlementViewsService,
+        SettlementEventListener,
+        SettlementDataRightsContributor,
 
         // The webhook pipeline.
         InvoiceWebhookHandler,

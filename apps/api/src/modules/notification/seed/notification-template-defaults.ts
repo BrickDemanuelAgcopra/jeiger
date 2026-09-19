@@ -49,6 +49,7 @@ import { VENUE_COPY } from './venue-copy.js';
 import { RPS_COPY } from './rps-copy.js';
 import { DATING_COPY } from './dating-copy.js';
 import { GIFT_COPY } from './gift-copy.js';
+import { SETTLEMENT_COPY } from './settlement-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -83,6 +84,8 @@ const SEEDED_COPY = {
   ...DATING_COPY,
   // P76 · the gift received, gift redeemed and wishlist-item-gifted notices.
   ...GIFT_COPY,
+  // P77 · what a cost-share payer owes, was charged and got back.
+  ...SETTLEMENT_COPY,
 };
 
 /**

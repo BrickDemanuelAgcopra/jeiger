@@ -33,6 +33,7 @@ import type { CurrencyCode, ProviderSubscriptionState, PlanInterval } from '@jei
 
 import type {
   ChangeSubscriptionArgs,
+  ConfirmPaymentIntentArgs,
   CreatePaymentIntentArgs,
   CreateSubscriptionArgs,
   GatewayConnectAccount,
@@ -348,30 +349,98 @@ export class FakeStripeGateway implements StripeGatewayPort {
   }
   private readonly intentsByKey = new Map<string, GatewayPaymentIntent>();
 
+  /** P77: the code the next decline carries (`authentication_required` for 3-D Secure). */
+  private declineCode = 'card_declined';
+
+  /** P77: make the next charge decline with Stripe's error code, as an off-session card would. */
+  declineNextWith(code: string): this {
+    this.declining = true;
+    this.declineCode = code;
+    return this;
+  }
+
   async createPaymentIntent(args: CreatePaymentIntentArgs): Promise<GatewayPaymentIntent> {
     this.record('createPaymentIntent', args);
     if (args.idempotencyKey !== undefined) {
       const seen = this.intentsByKey.get(args.idempotencyKey);
-      if (seen !== undefined) return seen;
+      if (seen !== undefined) return this.paymentIntents.get(seen.id) ?? seen;
     }
+    const id = `pi_${this.next()}`;
     if (this.declining) {
       this.declining = false;
+      // Stripe leaves the intent behind in `requires_payment_method` and names it
+      // on the error — which is how the caller cites it on the failed row.
+      this.paymentIntents.set(id, {
+        id,
+        status: 'requires_payment_method',
+        clientSecret: `${id}_secret_test`,
+        amount: args.amount,
+      });
+      const code = this.declineCode;
+      this.declineCode = 'card_declined';
       throw new StripeCallError(
         'paymentIntents.create',
         'Your card was declined.',
         'card_declined',
         'generic_decline',
+        { paymentIntentId: id, code },
       );
     }
-    const id = `pi_${this.next()}`;
     const intent: GatewayPaymentIntent = {
       id,
-      status: args.paymentMethodId === undefined ? 'requires_payment_method' : 'processing',
+      // P77: a saved card charged off-session with nothing to answer succeeds at once.
+      status:
+        args.paymentMethodId === undefined
+          ? 'requires_payment_method'
+          : args.offSession === true
+            ? 'succeeded'
+            : 'processing',
       clientSecret: `${id}_secret_test`,
+      amount: args.amount,
     };
     this.paymentIntents.set(id, intent);
     if (args.idempotencyKey !== undefined) this.intentsByKey.set(args.idempotencyKey, intent);
     return intent;
+  }
+
+  async retrievePaymentIntent(paymentIntentId: string): Promise<GatewayPaymentIntent> {
+    this.record('retrievePaymentIntent', paymentIntentId);
+    const intent = this.paymentIntents.get(paymentIntentId);
+    if (intent === undefined) {
+      throw new StripeCallError(
+        'paymentIntents.retrieve',
+        'No such payment_intent.',
+        'invalid_request',
+      );
+    }
+    return intent;
+  }
+
+  async confirmPaymentIntent(args: ConfirmPaymentIntentArgs): Promise<GatewayPaymentIntent> {
+    this.record('confirmPaymentIntent', args);
+    return this.settleIntent(args.paymentIntentId, 'succeeded');
+  }
+
+  async cancelPaymentIntent(paymentIntentId: string): Promise<GatewayPaymentIntent> {
+    this.record('cancelPaymentIntent', paymentIntentId);
+    const intent = await this.retrievePaymentIntent(paymentIntentId);
+    if (intent.status === 'succeeded') {
+      throw new StripeCallError(
+        'paymentIntents.cancel',
+        'This PaymentIntent has already succeeded.',
+        'invalid_request',
+      );
+    }
+    return this.settleIntent(paymentIntentId, 'canceled');
+  }
+
+  /** What a payer's browser does: confirm the intent (a test then replays its webhook). */
+  settleIntent(paymentIntentId: string, status: string): GatewayPaymentIntent {
+    const intent = this.paymentIntents.get(paymentIntentId);
+    if (intent === undefined) throw new Error(`no intent ${paymentIntentId}`);
+    const settled = { ...intent, status };
+    this.paymentIntents.set(paymentIntentId, settled);
+    return settled;
   }
 
   async refund(args: {

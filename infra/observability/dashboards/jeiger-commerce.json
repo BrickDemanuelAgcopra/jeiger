@@ -1,7 +1,7 @@
 {
   "uid": "jeiger-commerce",
   "title": "JEIGER / Commerce",
-  "description": "PDD §17 Commerce row. Two of its four signals exist today — PaymentIntent success/failure and webhook outcomes, both from jeiger_commerce_webhooks_total. Settlement lag and payout status are marked and empty: the code that would produce them is P77 (CS-8, PAY-3), and inventing counters for unwritten code would be inventing the code's shape.",
+  "description": "PDD §17 Commerce row. PaymentIntent success/failure and webhook outcomes come from jeiger_commerce_webhooks_total; settlement lag (confirmed event to money moved) from jeiger_settlement_lag_seconds and payout status from jeiger_settlement_payouts_total, both since P77 (CS-8, PAY-3). Revenue by stream is P89's (MON-5) and is marked as such.",
   "tags": ["jeiger", "pdd-17", "commerce"],
   "timezone": "utc",
   "schemaVersion": 41,
@@ -191,19 +191,75 @@
     },
     {
       "type": "row",
-      "title": "Settlement and payouts — filled by P77 (CS-8, PAY-3)",
+      "title": "Settlement and payouts (P77 · CS-8, PAY-3)",
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 20 },
       "collapsed": false,
       "panels": []
     },
     {
+      "type": "timeseries",
+      "title": "Settlement lag: confirmed → money moved",
+      "description": "p50 and p95 seconds from an event's confirmation to a share being charged (stage=charged) and to its venue being paid (stage=paid_out). Under event.charge_at = T-24h or after_event the charged stage is days by design; watch the trend, not the level.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 21 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, stage) (rate(jeiger_settlement_lag_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p50 {{stage}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate(jeiger_settlement_lag_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p95 {{stage}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s", "custom": { "fillOpacity": 10, "lineWidth": 2 } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Venue payouts by outcome",
+      "description": "One increment per payout attempt: paid (transferred), failed (Stripe refused; retry from Money ▸ Cost-Share Settlements), held (a dispute, an unpayable venue, or a booking the venue never accepted).",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (increase(jeiger_settlement_payouts_total[$__rate_interval]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "fillOpacity": 25, "lineWidth": 2 } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "failed" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "held" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "paid" },
+            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+          }
+        ]
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" } }
+    },
+    {
       "type": "text",
-      "title": "Settlement lag, payout status, revenue by stream",
+      "title": "Revenue by stream",
       "description": "A deliberate placeholder.",
-      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 21 },
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 29 },
       "options": {
         "mode": "markdown",
-        "content": "### Not yet instrumented, and deliberately empty\n\nPDD §17's Commerce row names four signals. Two are live above. These three are not, because **the code that would produce them does not exist yet**:\n\n| Signal | Arrives with |\n|---|---|\n| Settlement lag — confirmed event to money moved | **P77 · TASK-077** (`CS-8`, `PAY-3`) |\n| Payout status | **P77 · TASK-077** |\n| Revenue by stream | **P89 · TASK-089** (`MON-5`, `ANA-1`) |\n\nP40 could have added counters for them. It deliberately did not: an instrument invented ahead of the code it measures decides that code's shape, and CLAUDE.md is explicit that a behaviour absent from the PRD and PDD is not to be invented.\n\nWhat P40 *did* leave is the pattern to follow — `modules/commerce/webhooks/commerce-metrics.ts` — and the one rule that matters when adding to it: **the metric name goes in `apps/api/src/telemetry/metrics.constants.ts`**. That is what makes `test/infra/observability.test.ts` able to fail when a panel and an instrument disagree, and it is why this row is a note rather than four graphs drawing nothing."
+        "content": "### Revenue by stream — P89 · TASK-089 (`MON-5`, `ANA-1`)\n\nSettlement lag and payout status are live above since P77. Revenue by stream is a read model over the ledger that P89 builds; until then the finance console's `/admin/finance/revenue` answers it from `transactions` directly. Every metric name lives in `apps/api/src/telemetry/metrics.constants.ts`, which is what lets `test/infra/observability.test.ts` fail when a panel and an instrument disagree."
       }
     }
   ]

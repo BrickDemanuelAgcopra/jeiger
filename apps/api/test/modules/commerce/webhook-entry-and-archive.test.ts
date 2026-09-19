@@ -163,6 +163,8 @@ const harness = (
     { fulfil: async () => false } as never,
     // P76: the gift service, never reached by a non-gift row.
     {} as never,
+    // P77: the settlement service, never reached by a non-settlement row.
+    {} as never,
   );
 
   const logger = (

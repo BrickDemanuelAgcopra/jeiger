@@ -55,6 +55,7 @@ import {
   StripeCallError,
   StripeNotConfiguredError,
   type ChangeSubscriptionArgs,
+  type ConfirmPaymentIntentArgs,
   type CreatePaymentIntentArgs,
   type CreateTransferArgs,
   type CreateSubscriptionArgs,
@@ -368,19 +369,53 @@ export class StripeClient implements StripeGatewayPort {
         {
           amount: args.amount,
           currency: args.currency.toLowerCase(),
-          customer: args.customerId,
+          ...(args.customerId === undefined ? {} : { customer: args.customerId }),
           // Redirect-based methods would need a `return_url` this API has no
           // page for; a card or wallet confirms in place.
           automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
           ...(args.paymentMethodId === undefined
             ? {}
-            : { payment_method: args.paymentMethodId, confirm: true }),
+            : {
+                payment_method: args.paymentMethodId,
+                confirm: true,
+                // P77: a scheduled settlement charge. Stripe allows it only with
+                // `confirm: true`, which the line above sets.
+                ...(args.offSession === true ? { off_session: true } : {}),
+              }),
           ...(args.metadata === undefined ? {} : { metadata: { ...args.metadata } }),
         },
         args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey },
       );
-      return { id: intent.id, status: intent.status, clientSecret: intent.client_secret };
+      return toIntent(intent);
     });
+  }
+
+  async retrievePaymentIntent(paymentIntentId: string): Promise<GatewayPaymentIntent> {
+    return this.call('paymentIntents.retrieve', async () =>
+      toIntent(await this.client().paymentIntents.retrieve(paymentIntentId)),
+    );
+  }
+
+  async confirmPaymentIntent(args: ConfirmPaymentIntentArgs): Promise<GatewayPaymentIntent> {
+    return this.call('paymentIntents.confirm', async () =>
+      toIntent(
+        await this.client().paymentIntents.confirm(
+          args.paymentIntentId,
+          { payment_method: args.paymentMethodId, off_session: args.offSession },
+          args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey },
+        ),
+      ),
+    );
+  }
+
+  async cancelPaymentIntent(paymentIntentId: string): Promise<GatewayPaymentIntent> {
+    return this.call('paymentIntents.cancel', async () =>
+      toIntent(
+        await this.client().paymentIntents.cancel(paymentIntentId, {
+          cancellation_reason: 'abandoned',
+        }),
+      ),
+    );
   }
 
   async createTransfer(args: CreateTransferArgs): Promise<GatewayTransfer> {
@@ -531,6 +566,12 @@ export class StripeClient implements StripeGatewayPort {
           // coalescing never fires. A caller branching on `declineCode !== null`
           // would then render an empty reason as a present one.
           error.decline_code.length === 0 ? null : error.decline_code,
+          {
+            ...(error.payment_intent?.id === undefined
+              ? {}
+              : { paymentIntentId: error.payment_intent.id }),
+            ...(error.code === undefined ? {} : { code: error.code }),
+          },
         );
       }
       if (error instanceof Stripe.errors.StripeInvalidRequestError) {
@@ -546,6 +587,16 @@ export class StripeClient implements StripeGatewayPort {
       throw new StripeCallError(operation, 'The payment provider could not be reached.');
     }
   }
+}
+
+/** A PaymentIntent as this module reads it. The client secret is never logged. */
+function toIntent(intent: Stripe.PaymentIntent): GatewayPaymentIntent {
+  return {
+    id: intent.id,
+    status: intent.status,
+    clientSecret: intent.client_secret,
+    amount: intent.amount,
+  };
 }
 
 /**
