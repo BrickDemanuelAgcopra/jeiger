@@ -364,6 +364,19 @@ const sectionGatedKeys = [
     // switches an operator must remember to flip together.
     gates: ['event.create.fundraising'],
   }),
+  define({
+    key: 'ads',
+    description:
+      'Advertising (P79): businesses creating campaigns and buying promotions, and sponsored ' +
+      'units being served into search, the home masonry and the page placements. Off: nothing ' +
+      'is sold and nothing is served.',
+    source:
+      'PRD ADS-1, ADS-2; feature map §26; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    // Serving asks the flag directly (it has no feature key of its own — a
+    // viewer does not *hold* the right to see an advertisement); selling is
+    // `ads.campaigns`, which this flag gates at `can()` step 1.
+    gates: ['ads.campaigns'],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

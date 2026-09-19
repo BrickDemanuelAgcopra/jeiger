@@ -151,6 +151,9 @@ describe('placeholder and transactional flags', () => {
       // P44's venue request and theme notice fire from `modules/restaurant`.
       'business.venue_request',
       'business.theme_product_used',
+      // P79's review outcome and failed-charge notices fire from `modules/ads`.
+      'business.ad_reviewed',
+      'business.ad_payment_failed',
       // Catalogue order, not prompt order: P43's `events.new_event` is declared
       // before P42's two join templates.
       'events.new_event',

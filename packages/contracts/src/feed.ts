@@ -55,6 +55,7 @@
 
 import { z } from 'zod';
 
+import { AdTrackingSchema } from './ad-tracking.js';
 import { CursorSchema } from './pagination.js';
 import { DecisionSchema } from './entitlement.js';
 import { MediaVariantNameSchema } from './media.js';
@@ -633,6 +634,15 @@ export const MasonryCardSchema = z
     visitUrl: z.url().nullable(),
     /** Paid placement (`masonry.featured.buy`), so a surface can label it. */
     featured: z.boolean(),
+    /**
+     * P79 · `ADS-1`/`ADS-2`: a unit the ads module placed on this page — an
+     * auction winner or a Featured-masonry promotion — which a surface must
+     * label "Sponsored". Distinct from `featured`, which is `HOME-1`'s plan
+     * placement and is ordered, not sold per impression.
+     */
+    sponsored: z.boolean(),
+    /** The unit's click tracking; present exactly when `sponsored`. */
+    ad: AdTrackingSchema.optional(),
   })
   .strict();
 export type MasonryCard = z.infer<typeof MasonryCardSchema>;

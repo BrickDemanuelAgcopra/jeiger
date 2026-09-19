@@ -1,0 +1,1132 @@
+/**
+ * Advertising — campaigns, promotions, the auction, pacing and invalid clicks
+ * (`ADS-1`, `ADS-2`; PDD §13 "Ad auction"; feature map §26, §39; P79, ADR-087).
+ *
+ * The wire shapes and every **rule** the ads module applies, as pure
+ * functions: the API locks, reads counters, asks these, writes. A rule that a
+ * dashboard also draws (a lifecycle button, a floor refusal, the spacing of a
+ * sponsored card) is here so the two cannot decide differently — the P56 test.
+ *
+ * ## The auction, written out
+ *
+ * PDD §13 states `rank = bid × quality × relevance` and nothing else. Three
+ * definitions make that computable, and each is the least that does:
+ *
+ * - **bid** is normalised to value *per impression* (`effectiveCpm`), because a
+ *   CPC bid and a CPM bid are not comparable otherwise: CPM is the bid, CPC is
+ *   `bid × pCTR × 1000` with `pCTR` smoothed by a prior (`expectedCtr`).
+ * - **quality** is a per-creative score in `(0, 1]`, 1 until something — the
+ *   AI optimiser hook or an administrator — says otherwise. CTR is *not* in it:
+ *   it is already in a CPC bid's value, and counting it twice would make a CPC
+ *   campaign outbid a CPM one for having been clicked.
+ * - **relevance** is *specificity*: `(1 + Σ w·matched) / (1 + Σ w·answerable)`
+ *   over keyword, category, geo and interest. An untargeted campaign is
+ *   eligible everywhere and scores `1 / (1 + Σ w·answerable)`; one that named
+ *   what this request is about scores up to 1. With every weight at zero it is
+ *   1 for everybody and the auction is on bid alone.
+ *
+ * The weights and the prior are `ads.weights`, which has **no default**: no
+ * document states a number, so an auction nobody has configured serves nothing
+ * (PRD §12 q500). Targeting itself is a hard filter (`targetingMatches`) — a
+ * campaign aimed at "pizza" never appears on "sushi" however high it bids.
+ *
+ * ## Money
+ *
+ * Bids and budgets are integer minor units. One CPM impression costs a
+ * thousandth of a minor unit, so spend is accrued in **milli-minor units**
+ * (`chargeMillis`), still integers, and rounded *down* to minor units only when
+ * an invoice is raised — the advertiser is never charged for a fraction the
+ * counters rounded up.
+ */
+
+import { z } from 'zod';
+import { AdImpressionIdSchema } from './ad-tracking.js';
+import { FlagPlatformSchema, type FlagPlatform } from './flags.js';
+import { MasonryImageSchema } from './feed.js';
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  IdSchema,
+  IsoDateTimeSchema,
+  MinorUnitsSchema,
+} from './primitives.js';
+import { normaliseSearchText } from './search.js';
+import { isTimeZone, isoToZonedLocal, zonedLocalToIso } from './zoned-time.js';
+
+/*
+ * ---------------------------------------------------------------------------
+ * Vocabulary
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Where a sponsored unit can appear — feature map §26 "Placements: homepage,
+ * search, event page, group page, mobile, product feed".
+ *
+ * **"Mobile" is not a placement.** It is the same five surfaces drawn by the
+ * phone, so it is the `platforms` targeting dimension (PRD §12 q505) — a
+ * placement called `mobile` would be a sixth inventory that overlaps the other
+ * five.
+ */
+export const AD_PLACEMENTS = [
+  'home_masonry',
+  'search',
+  'event_page',
+  'group_page',
+  'product_feed',
+] as const;
+export const AdPlacementSchema = z.enum(AD_PLACEMENTS);
+export type AdPlacement = z.infer<typeof AdPlacementSchema>;
+
+/**
+ * What a unit promotes. A campaign always promotes something on JEIGER — the
+ * business's own listing, one of its products, or an event at its venue — so a
+ * click lands on a moderated page, never an arbitrary URL (q503).
+ */
+export const AD_SUBJECT_TYPES = ['business', 'product', 'event'] as const;
+export const AdSubjectTypeSchema = z.enum(AD_SUBJECT_TYPES);
+export type AdSubjectType = z.infer<typeof AdSubjectTypeSchema>;
+
+/**
+ * Which subjects a placement can draw. The masonry is a grid of product
+ * pictures (`HOME-1`) and the product feed is products; search returns every
+ * type; an event or group page has a sidebar that can hold any card.
+ */
+export const PLACEMENT_SUBJECTS: Readonly<Record<AdPlacement, readonly AdSubjectType[]>> = {
+  home_masonry: ['product'],
+  search: ['business', 'product', 'event'],
+  event_page: ['business', 'product', 'event'],
+  group_page: ['business', 'product', 'event'],
+  product_feed: ['product'],
+};
+
+export function placementAccepts(placement: AdPlacement, subject: AdSubjectType): boolean {
+  return PLACEMENT_SUBJECTS[placement].includes(subject);
+}
+
+/** Feature map §26 "objective". Reporting groups by it; the bid model is chosen separately. */
+export const AD_OBJECTIVES = ['awareness', 'traffic', 'leads', 'conversions'] as const;
+export const AdObjectiveSchema = z.enum(AD_OBJECTIVES);
+export type AdObjective = z.infer<typeof AdObjectiveSchema>;
+
+/** Feature map §26 "CPM/CPC". */
+export const AD_BID_MODELS = ['cpc', 'cpm'] as const;
+export const AdBidModelSchema = z.enum(AD_BID_MODELS);
+export type AdBidModel = z.infer<typeof AdBidModelSchema>;
+
+/**
+ * `asap` spends the daily budget as demand arrives; `even` holds spend to the
+ * share of the day that has passed. PDD §13 says only "pacing via Redis
+ * budgets"; both are hard-capped by the budget either way.
+ */
+export const AD_PACING_MODES = ['asap', 'even'] as const;
+export const AdPacingModeSchema = z.enum(AD_PACING_MODES);
+export type AdPacingMode = z.infer<typeof AdPacingModeSchema>;
+
+/**
+ * An auction campaign, or one of `ADS-2`'s promotion SKUs.
+ *
+ * Spotlight is not here: it is P68's consumable (a wallet pack), and a second
+ * implementation would be a second counter for one thing (q502).
+ */
+export const AD_CAMPAIGN_KINDS = ['auction', 'event_boost', 'featured_masonry'] as const;
+export const AdCampaignKindSchema = z.enum(AD_CAMPAIGN_KINDS);
+export type AdCampaignKind = z.infer<typeof AdCampaignKindSchema>;
+
+/** The promotion kinds, i.e. every kind sold as a package rather than bid. */
+export const AD_PROMOTION_KINDS = ['event_boost', 'featured_masonry'] as const;
+export const AdPromotionKindSchema = z.enum(AD_PROMOTION_KINDS);
+export type AdPromotionKind = z.infer<typeof AdPromotionKindSchema>;
+
+/** An auction is billed after the fact; a promotion is paid for first (q501). */
+export type AdFunding = 'postpaid' | 'prepaid';
+export function fundingOf(kind: AdCampaignKind): AdFunding {
+  return kind === 'auction' ? 'postpaid' : 'prepaid';
+}
+
+/** What each promotion kind promotes and where it runs. */
+export const PROMOTION_RULES: Readonly<
+  Record<
+    AdPromotionKind,
+    { readonly subject: AdSubjectType; readonly placements: readonly AdPlacement[] }
+  >
+> = {
+  event_boost: { subject: 'event', placements: ['search', 'event_page', 'group_page'] },
+  featured_masonry: { subject: 'product', placements: ['home_masonry'] },
+};
+
+export const AD_CAMPAIGN_STATUSES = [
+  'draft',
+  /** A promotion waiting for its payment. */
+  'awaiting_payment',
+  'in_review',
+  'rejected',
+  'active',
+  'paused',
+  /** Stopped by an administrator. */
+  'suspended',
+  'completed',
+  'cancelled',
+] as const;
+export const AdCampaignStatusSchema = z.enum(AD_CAMPAIGN_STATUSES);
+export type AdCampaignStatus = z.infer<typeof AdCampaignStatusSchema>;
+
+export const AD_CAMPAIGN_TERMINAL: readonly AdCampaignStatus[] = ['completed', 'cancelled'];
+
+export const AD_ACTORS = ['advertiser', 'admin', 'system'] as const;
+export type AdActor = (typeof AD_ACTORS)[number];
+
+/**
+ * The lifecycle, in full. Who may move a campaign from where to where.
+ *
+ * Two rules the table makes visible: an administrator's suspension can only be
+ * lifted by an administrator, and a rejected campaign goes back to `draft` to
+ * be edited rather than straight back into review.
+ */
+export const AD_CAMPAIGN_TRANSITIONS: Readonly<
+  Record<AdCampaignStatus, Partial<Record<AdCampaignStatus, readonly AdActor[]>>>
+> = {
+  draft: { in_review: ['advertiser'], cancelled: ['advertiser'] },
+  awaiting_payment: { in_review: ['system'], cancelled: ['advertiser', 'system'] },
+  in_review: {
+    active: ['admin', 'system'],
+    rejected: ['admin'],
+    cancelled: ['advertiser', 'admin'],
+  },
+  rejected: { draft: ['advertiser'], cancelled: ['advertiser', 'system'] },
+  active: {
+    paused: ['advertiser'],
+    suspended: ['admin'],
+    completed: ['system'],
+    cancelled: ['advertiser', 'admin'],
+  },
+  paused: {
+    active: ['advertiser'],
+    suspended: ['admin'],
+    completed: ['system'],
+    cancelled: ['advertiser', 'admin'],
+  },
+  suspended: { active: ['admin'], cancelled: ['advertiser', 'admin'], completed: ['system'] },
+  completed: {},
+  cancelled: {},
+};
+
+export function canTransitionCampaign(
+  from: AdCampaignStatus,
+  to: AdCampaignStatus,
+  actor: AdActor,
+): boolean {
+  return AD_CAMPAIGN_TRANSITIONS[from][to]?.includes(actor) ?? false;
+}
+
+/** Feature map §26 "moderation": a creative is reviewed before it serves. */
+export const AD_REVIEW_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export const AdReviewStatusSchema = z.enum(AD_REVIEW_STATUSES);
+export type AdReviewStatus = z.infer<typeof AdReviewStatusSchema>;
+
+/** A closed list of buttons, so a creative cannot say anything in its call to action. */
+export const AD_CTA_KEYS = ['learn_more', 'view', 'book', 'message', 'shop'] as const;
+export const AdCtaSchema = z.enum(AD_CTA_KEYS);
+export type AdCta = z.infer<typeof AdCtaSchema>;
+
+export const AD_ADVERTISER_STATUSES = ['active', 'past_due'] as const;
+export const AdAdvertiserStatusSchema = z.enum(AD_ADVERTISER_STATUSES);
+export type AdAdvertiserStatus = z.infer<typeof AdAdvertiserStatusSchema>;
+
+export const AD_INVOICE_STATUSES = ['pending', 'paid', 'failed', 'void'] as const;
+export const AdInvoiceStatusSchema = z.enum(AD_INVOICE_STATUSES);
+export type AdInvoiceStatus = z.infer<typeof AdInvoiceStatusSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Configuration shapes (`ads.*` config keys)
+ * ---------------------------------------------------------------------------
+ */
+
+/** One placement's inventory: feature map §26 "ad inventory manager", "impression/click limits". */
+export const AdPlacementInventorySchema = z
+  .object({
+    enabled: z.boolean(),
+    /** Most sponsored units in one response. */
+    slots: z.int().min(0).max(10),
+    /** Most impressions of one campaign for one viewer per day; `null` is no cap. */
+    frequencyCapPerDay: z.int().positive().nullable(),
+    bidModels: z.array(AdBidModelSchema).min(1),
+  })
+  .strict();
+export type AdPlacementInventory = z.infer<typeof AdPlacementInventorySchema>;
+
+export const AdInventorySchema = z
+  .object(
+    Object.fromEntries(
+      AD_PLACEMENTS.map((placement) => [placement, AdPlacementInventorySchema]),
+    ) as {
+      [K in AdPlacement]: typeof AdPlacementInventorySchema;
+    },
+  )
+  .strict();
+export type AdInventory = z.infer<typeof AdInventorySchema>;
+
+/** Inventory nobody opened: every placement off. The shipped default (q504). */
+export const CLOSED_AD_INVENTORY: AdInventory = Object.fromEntries(
+  AD_PLACEMENTS.map((placement) => [
+    placement,
+    { enabled: false, slots: 0, frequencyCapPerDay: null, bidModels: ['cpc', 'cpm'] },
+  ]),
+) as AdInventory;
+
+export const AD_RELEVANCE_DIMENSIONS = ['keyword', 'category', 'geo', 'interest'] as const;
+export type AdRelevanceDimension = (typeof AD_RELEVANCE_DIMENSIONS)[number];
+
+/** `ads.weights` — no default (q500). */
+export const AdWeightsSchema = z
+  .object({
+    relevance: z
+      .object({
+        keyword: z.number().min(0).max(100),
+        category: z.number().min(0).max(100),
+        geo: z.number().min(0).max(100),
+        interest: z.number().min(0).max(100),
+      })
+      .strict(),
+    /** The prior a CPC campaign's click-through rate is smoothed toward. */
+    ctrPrior: z
+      .object({ clicks: z.number().positive(), impressions: z.number().positive() })
+      .strict()
+      .refine((prior) => prior.clicks <= prior.impressions, {
+        message: 'A prior cannot have more clicks than impressions.',
+      }),
+  })
+  .strict();
+export type AdWeights = z.infer<typeof AdWeightsSchema>;
+
+/** `ads.invalid_click_rules` — PDD §13 "invalid-click filtering by device/IP heuristics". */
+export const InvalidClickRulesSchema = z
+  .object({
+    /** How long a served unit stays clickable. */
+    clickWindowMinutes: z
+      .int()
+      .min(1)
+      .max(24 * 60),
+    /** A click sooner than this after the unit was served is a bot, not a person. */
+    minMsAfterServe: z.int().min(0).max(60_000),
+    maxClicksPerViewerPerCampaignPerDay: z.int().min(1).max(1000),
+    maxClicksPerIpPerHour: z.int().min(1).max(100_000),
+  })
+  .strict();
+export type InvalidClickRules = z.infer<typeof InvalidClickRulesSchema>;
+
+/** `ads.budget_limits` — region-scoped, no default: "a low daily minimum" names no number (q506). */
+export const AdBudgetLimitsSchema = z
+  .object({
+    currency: CurrencyCodeSchema,
+    minDailyMinor: MinorUnitsSchema.positive(),
+    maxDailyMinor: MinorUnitsSchema.positive(),
+  })
+  .strict()
+  .refine((limits) => limits.minDailyMinor <= limits.maxDailyMinor, {
+    message: 'The minimum daily budget must not exceed the maximum.',
+    path: ['minDailyMinor'],
+  });
+export type AdBudgetLimits = z.infer<typeof AdBudgetLimitsSchema>;
+
+export const AD_REVIEW_MODES = ['manual', 'auto'] as const;
+export const AdReviewModeSchema = z.enum(AD_REVIEW_MODES);
+export type AdReviewMode = z.infer<typeof AdReviewModeSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire — campaigns
+ * ---------------------------------------------------------------------------
+ */
+
+export const AdSubjectSchema = z.object({ type: AdSubjectTypeSchema, id: IdSchema }).strict();
+export type AdSubject = z.infer<typeof AdSubjectSchema>;
+
+/**
+ * Feature map §26 "geo/keyword/category/interest targeting". An empty list is
+ * "any" on that dimension.
+ */
+export const AdTargetingSchema = z
+  .object({
+    countries: z.array(CountryCodeSchema).max(50).default([]),
+    locationIds: z.array(IdSchema).max(100).default([]),
+    keywords: z.array(z.string().trim().min(1).max(80)).max(100).default([]),
+    categoryIds: z.array(IdSchema).max(50).default([]),
+    /** Interest catalogue keys, matched against a viewer's *public* interests (q507). */
+    interests: z.array(z.string().trim().min(1).max(64)).max(50).default([]),
+    platforms: z.array(FlagPlatformSchema).max(3).default([]),
+  })
+  .strict();
+export type AdTargeting = z.infer<typeof AdTargetingSchema>;
+
+export const AdCreativeInputSchema = z
+  .object({
+    headline: z.string().trim().min(1).max(60),
+    body: z.string().trim().max(140).nullish(),
+    /** An image the business (or the promoted product) owns. Served only while approved. */
+    imageMediaId: IdSchema.nullish(),
+    cta: AdCtaSchema,
+  })
+  .strict();
+export type AdCreativeInput = z.infer<typeof AdCreativeInputSchema>;
+
+export const AdCreativeSchema = z
+  .object({
+    id: IdSchema,
+    headline: z.string(),
+    body: z.string().nullable(),
+    imageMediaId: IdSchema.nullable(),
+    cta: AdCtaSchema,
+    reviewStatus: AdReviewStatusSchema,
+    reviewNote: z.string().nullable(),
+    quality: z.number().positive().max(1),
+  })
+  .strict();
+export type AdCreative = z.infer<typeof AdCreativeSchema>;
+
+export const AdLimitsSchema = z
+  .object({
+    impressionsPerDay: z.int().positive().nullable().default(null),
+    clicksPerDay: z.int().positive().nullable().default(null),
+  })
+  .strict();
+export type AdLimits = z.infer<typeof AdLimitsSchema>;
+
+/** The write body of an auction campaign — create and update take the same shape. */
+export const AdCampaignWriteSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    objective: AdObjectiveSchema,
+    subject: AdSubjectSchema,
+    placements: z.array(AdPlacementSchema).min(1).max(AD_PLACEMENTS.length),
+    targeting: AdTargetingSchema.default(AdTargetingSchema.parse({})),
+    bidModel: AdBidModelSchema,
+    bidMinor: MinorUnitsSchema.positive(),
+    dailyBudgetMinor: MinorUnitsSchema.positive(),
+    monthlyBudgetMinor: MinorUnitsSchema.positive().nullish(),
+    pacing: AdPacingModeSchema.default('asap'),
+    limits: AdLimitsSchema.default({ impressionsPerDay: null, clicksPerDay: null }),
+    startsAt: IsoDateTimeSchema.nullish(),
+    endsAt: IsoDateTimeSchema.nullish(),
+    creative: AdCreativeInputSchema,
+  })
+  .strict()
+  .refine((body) => new Set(body.placements).size === body.placements.length, {
+    message: 'A placement is listed twice.',
+    path: ['placements'],
+  })
+  .refine((body) => body.placements.every((p) => placementAccepts(p, body.subject.type)), {
+    message: 'A chosen placement cannot show this kind of subject.',
+    path: ['placements'],
+  })
+  .refine((body) => body.startsAt == null || body.endsAt == null || body.startsAt < body.endsAt, {
+    message: 'A campaign ends after it starts.',
+    path: ['endsAt'],
+  })
+  .refine(
+    (body) => body.monthlyBudgetMinor == null || body.monthlyBudgetMinor >= body.dailyBudgetMinor,
+    {
+      message: 'A monthly budget below the daily budget would stop the campaign on day one.',
+      path: ['monthlyBudgetMinor'],
+    },
+  );
+export type AdCampaignWrite = z.infer<typeof AdCampaignWriteSchema>;
+
+export const AdCampaignSchema = z
+  .object({
+    id: IdSchema,
+    businessId: IdSchema,
+    kind: AdCampaignKindSchema,
+    status: AdCampaignStatusSchema,
+    name: z.string(),
+    objective: AdObjectiveSchema,
+    subject: AdSubjectSchema,
+    placements: z.array(AdPlacementSchema),
+    targeting: AdTargetingSchema,
+    bidModel: AdBidModelSchema.nullable(),
+    bidMinor: MinorUnitsSchema.nullable(),
+    dailyBudgetMinor: MinorUnitsSchema.nullable(),
+    monthlyBudgetMinor: MinorUnitsSchema.nullable(),
+    pacing: AdPacingModeSchema,
+    limits: AdLimitsSchema,
+    currency: CurrencyCodeSchema,
+    timezone: z.string(),
+    startsAt: IsoDateTimeSchema.nullable(),
+    endsAt: IsoDateTimeSchema.nullable(),
+    /** A promotion's package and the price it was sold at. */
+    packageId: IdSchema.nullable(),
+    priceMinor: MinorUnitsSchema.nullable(),
+    creative: AdCreativeSchema,
+    statusNote: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    updatedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdCampaign = z.infer<typeof AdCampaignSchema>;
+
+export const AdCampaignListSchema = z.object({ items: z.array(AdCampaignSchema) }).strict();
+
+export const AdAdvertiserSchema = z
+  .object({
+    businessId: IdSchema,
+    billingUserId: IdSchema.nullable(),
+    status: AdAdvertiserStatusSchema,
+    /** Whether the billing person has a saved card the daily invoice can use. */
+    hasPaymentMethod: z.boolean(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdAdvertiser = z.infer<typeof AdAdvertiserSchema>;
+
+export const AdInvoiceSchema = z
+  .object({
+    id: IdSchema,
+    businessId: IdSchema,
+    periodStart: z.iso.date(),
+    periodEnd: z.iso.date(),
+    amountMinor: MinorUnitsSchema.nonnegative(),
+    currency: CurrencyCodeSchema,
+    status: AdInvoiceStatusSchema,
+    transactionId: IdSchema.nullable(),
+    attempts: z.int().nonnegative(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdInvoice = z.infer<typeof AdInvoiceSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire — promotion packages (`ADS-2`)
+ * ---------------------------------------------------------------------------
+ */
+
+export const AdPackagePriceSchema = z
+  .object({
+    /** `null` is the global price; a country price wins where it exists. */
+    country: CountryCodeSchema.nullable(),
+    currency: CurrencyCodeSchema,
+    amountMinor: MinorUnitsSchema.positive(),
+  })
+  .strict();
+export type AdPackagePrice = z.infer<typeof AdPackagePriceSchema>;
+
+export const AdPackageWriteSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9][a-z0-9_-]{1,62}$/u, 'Lower-case letters, digits, _ and -'),
+    kind: AdPromotionKindSchema,
+    name: z.string().trim().min(1).max(80),
+    description: z.string().trim().max(500).nullish(),
+    durationDays: z.int().min(1).max(365),
+    active: z.boolean().default(true),
+    prices: z.array(AdPackagePriceSchema).min(1).max(100),
+  })
+  .strict()
+  .refine(
+    (body) => new Set(body.prices.map((price) => price.country ?? '')).size === body.prices.length,
+    { message: 'A country is priced twice.', path: ['prices'] },
+  );
+export type AdPackageWrite = z.infer<typeof AdPackageWriteSchema>;
+
+export const AdPackageSchema = z
+  .object({
+    id: IdSchema,
+    code: z.string(),
+    kind: AdPromotionKindSchema,
+    name: z.string(),
+    description: z.string().nullable(),
+    durationDays: z.int(),
+    placements: z.array(AdPlacementSchema),
+    active: z.boolean(),
+    prices: z.array(AdPackagePriceSchema),
+  })
+  .strict();
+export type AdPackage = z.infer<typeof AdPackageSchema>;
+
+/** The price a country pays: its own row, else the global one, else not on sale there. */
+export function packagePriceFor(
+  prices: readonly AdPackagePrice[],
+  country: string | undefined,
+): AdPackagePrice | null {
+  if (country !== undefined) {
+    const own = prices.find((price) => price.country === country);
+    if (own !== undefined) return own;
+  }
+  return prices.find((price) => price.country === null) ?? null;
+}
+
+export const AdPromotionPurchaseSchema = z
+  .object({
+    packageId: IdSchema,
+    subject: AdSubjectSchema,
+    creative: AdCreativeInputSchema,
+    targeting: AdTargetingSchema.pick({ countries: true, locationIds: true, platforms: true })
+      .partial()
+      .strict()
+      .optional(),
+    /** A saved card of the buyer's; omitted, the client confirms with the returned secret. */
+    paymentMethodId: IdSchema.optional(),
+  })
+  .strict();
+export type AdPromotionPurchase = z.infer<typeof AdPromotionPurchaseSchema>;
+
+export const AdPromotionPurchaseResultSchema = z
+  .object({
+    campaignId: IdSchema,
+    transactionId: IdSchema,
+    status: z.enum(['pending', 'requires_action', 'succeeded', 'cancelled']),
+    clientSecret: z.string().nullable(),
+    amountMinor: MinorUnitsSchema,
+    currency: CurrencyCodeSchema,
+  })
+  .strict();
+export type AdPromotionPurchaseResult = z.infer<typeof AdPromotionPurchaseResultSchema>;
+
+/** When a promotion runs: from the moment it goes live, for its package's days. */
+export function promotionWindow(
+  liveAt: Date,
+  durationDays: number,
+): { readonly startsAt: Date; readonly endsAt: Date } {
+  return { startsAt: liveAt, endsAt: new Date(liveAt.getTime() + durationDays * 86_400_000) };
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire — serving and clicks
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * One sponsored unit as `GET /ads/serve` returns it. `sponsored` is the literal
+ * `true` so no surface can render a unit without the label (`SRCH-5`, `ADS-1`).
+ */
+export const AdUnitSchema = z
+  .object({
+    impressionId: AdImpressionIdSchema,
+    sponsored: z.literal(true),
+    placement: AdPlacementSchema,
+    campaignId: IdSchema,
+    businessId: IdSchema,
+    subject: AdSubjectSchema,
+    headline: z.string(),
+    body: z.string().nullable(),
+    cta: AdCtaSchema,
+    image: MasonryImageSchema.nullable(),
+    /** The in-app path a click opens (`/products/:id`, `/events/:id`, `/businesses/:id`). */
+    destination: z.string(),
+  })
+  .strict();
+export type AdUnit = z.infer<typeof AdUnitSchema>;
+
+export const AdServeResponseSchema = z
+  .object({
+    units: z.array(AdUnitSchema),
+    /** The viewer holds `ads.free`; no unit was served (`ADS-2`). */
+    adFree: z.boolean(),
+  })
+  .strict();
+export type AdServeResponse = z.infer<typeof AdServeResponseSchema>;
+
+export const AdClickRequestSchema = z.object({ impressionId: AdImpressionIdSchema }).strict();
+/** The same answer for a valid and an invalid click — a fraudster learns nothing (q509). */
+export const AdClickResponseSchema = z.object({ destination: z.string().nullable() }).strict();
+
+/** Where a subject's page is, on every surface. */
+export function adDestinationOf(subject: AdSubject): string {
+  const segment = subject.type === 'business' ? 'businesses' : `${subject.type}s`;
+  return `/${segment}/${subject.id}`;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Wire — reporting (feature map §26 "click/lead/spend/conversion reports")
+ * ---------------------------------------------------------------------------
+ */
+
+export const AdDailyStatSchema = z
+  .object({
+    day: z.iso.date(),
+    placement: AdPlacementSchema,
+    impressions: z.int().nonnegative(),
+    clicks: z.int().nonnegative(),
+    invalidClicks: z.int().nonnegative(),
+    spendMinor: MinorUnitsSchema.nonnegative(),
+    leads: z.int().nonnegative(),
+    conversions: z.int().nonnegative(),
+  })
+  .strict();
+export type AdDailyStat = z.infer<typeof AdDailyStatSchema>;
+
+export const AdReportSchema = z
+  .object({
+    campaignId: IdSchema,
+    currency: CurrencyCodeSchema,
+    from: z.iso.date(),
+    to: z.iso.date(),
+    totals: AdDailyStatSchema.omit({ day: true, placement: true }),
+    days: z.array(AdDailyStatSchema),
+  })
+  .strict();
+export type AdReport = z.infer<typeof AdReportSchema>;
+
+export const AdSuggestionSchema = z
+  .object({
+    kind: z.enum(['bid', 'budget', 'targeting', 'creative']),
+    message: z.string(),
+  })
+  .strict();
+export type AdSuggestion = z.infer<typeof AdSuggestionSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Targeting and relevance
+ * ---------------------------------------------------------------------------
+ */
+
+/** What a request can say about itself. Every field optional: absent is "cannot answer". */
+export interface AdRequestFacts {
+  readonly placement: AdPlacement;
+  readonly country?: string | undefined;
+  /** The place asked about and its ancestors (a city search matches a region-targeted campaign). */
+  readonly locationIds?: readonly string[] | undefined;
+  /** The search as typed. Only search can answer a keyword. */
+  readonly query?: string | undefined;
+  readonly categoryIds?: readonly string[] | undefined;
+  /** The viewer's public interest keys. */
+  readonly interests?: readonly string[] | undefined;
+  readonly platform?: FlagPlatform | undefined;
+}
+
+export interface AdTargetingMatch {
+  readonly eligible: boolean;
+  /** Relevance dimensions the campaign targeted and this request matched. */
+  readonly matched: ReadonlySet<AdRelevanceDimension>;
+  /** Relevance dimensions this request could answer at all. */
+  readonly answerable: ReadonlySet<AdRelevanceDimension>;
+}
+
+function intersects(a: readonly string[], b: readonly string[] | undefined): boolean {
+  if (b === undefined || b.length === 0) return false;
+  const set = new Set(b);
+  return a.some((value) => set.has(value));
+}
+
+/**
+ * Does a keyword match a query? Whole words, in order: "pizza" matches "best
+ * pizza near me" and not "pizzeria". Both sides normalised with the one
+ * spelling search uses (`normaliseSearchText`).
+ */
+export function keywordMatches(keyword: string, query: string): boolean {
+  const words = normaliseSearchText(keyword).split(' ').filter(Boolean);
+  const text = normaliseSearchText(query).split(' ').filter(Boolean);
+  if (words.length === 0 || words.length > text.length) return false;
+  for (let start = 0; start + words.length <= text.length; start += 1) {
+    if (words.every((word, offset) => text[start + offset] === word)) return true;
+  }
+  return false;
+}
+
+/**
+ * A hard filter, then the facts relevance needs.
+ *
+ * A dimension the campaign targets must be *answered and matched*; a dimension
+ * the request cannot answer does not match — the rule the flag evaluator uses,
+ * and the one that keeps a city-targeted campaign off a request nobody could
+ * place.
+ */
+export function targetingMatches(targeting: AdTargeting, facts: AdRequestFacts): AdTargetingMatch {
+  const answerable = new Set<AdRelevanceDimension>();
+  if (facts.query !== undefined && normaliseSearchText(facts.query) !== '')
+    answerable.add('keyword');
+  if ((facts.categoryIds?.length ?? 0) > 0) answerable.add('category');
+  if (facts.country !== undefined || (facts.locationIds?.length ?? 0) > 0) answerable.add('geo');
+  if ((facts.interests?.length ?? 0) > 0) answerable.add('interest');
+
+  const matched = new Set<AdRelevanceDimension>();
+  const refuse = { eligible: false, matched, answerable } as const;
+
+  if (targeting.platforms.length > 0) {
+    if (facts.platform === undefined || !targeting.platforms.includes(facts.platform))
+      return refuse;
+  }
+  if (targeting.countries.length > 0) {
+    if (facts.country === undefined || !targeting.countries.includes(facts.country)) return refuse;
+    matched.add('geo');
+  }
+  if (targeting.locationIds.length > 0) {
+    if (!intersects(targeting.locationIds, facts.locationIds)) return refuse;
+    matched.add('geo');
+  }
+  if (targeting.keywords.length > 0) {
+    const query = facts.query;
+    if (
+      query === undefined ||
+      !targeting.keywords.some((keyword) => keywordMatches(keyword, query))
+    ) {
+      return refuse;
+    }
+    matched.add('keyword');
+  }
+  if (targeting.categoryIds.length > 0) {
+    if (!intersects(targeting.categoryIds, facts.categoryIds)) return refuse;
+    matched.add('category');
+  }
+  if (targeting.interests.length > 0) {
+    if (!intersects(targeting.interests, facts.interests)) return refuse;
+    matched.add('interest');
+  }
+
+  return { eligible: true, matched, answerable };
+}
+
+/** `(1 + Σ w·matched) / (1 + Σ w·answerable)`, in `(0, 1]`. See the header. */
+export function adRelevance(match: AdTargetingMatch, weights: AdWeights['relevance']): number {
+  let numerator = 1;
+  let denominator = 1;
+  for (const dimension of AD_RELEVANCE_DIMENSIONS) {
+    const weight = weights[dimension];
+    if (match.answerable.has(dimension)) denominator += weight;
+    if (match.matched.has(dimension)) numerator += weight;
+  }
+  // A matched dimension is always answerable, so this is ≤ 1; the min guards
+  // against a caller handing in a match built some other way.
+  return Math.min(1, numerator / denominator);
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * The auction
+ * ---------------------------------------------------------------------------
+ */
+
+export interface AdPerformance {
+  readonly impressions: number;
+  readonly clicks: number;
+}
+
+/** Smoothed click-through rate: `(clicks + prior) / (impressions + prior)`. */
+export function expectedCtr(performance: AdPerformance, prior: AdWeights['ctrPrior']): number {
+  const impressions = Math.max(0, performance.impressions);
+  const clicks = Math.min(Math.max(0, performance.clicks), impressions);
+  return (clicks + prior.clicks) / (impressions + prior.impressions);
+}
+
+/** A bid's value per thousand impressions, in minor units (a score, not a charge). */
+export function effectiveCpm(bidModel: AdBidModel, bidMinor: number, ctr: number): number {
+  return bidModel === 'cpm' ? bidMinor : bidMinor * ctr * 1000;
+}
+
+export interface AdAuctionCandidate {
+  readonly campaignId: string;
+  readonly businessId: string;
+  readonly subject: AdSubject;
+  readonly bidModel: AdBidModel;
+  /** The bid after the floor/ceiling clamp — what a win would be charged at. */
+  readonly bidMinor: number;
+  readonly quality: number;
+  readonly relevance: number;
+  readonly performance: AdPerformance;
+}
+
+export interface RankedAdCandidate<T extends AdAuctionCandidate> {
+  readonly candidate: T;
+  readonly rank: number;
+}
+
+/**
+ * Rank a set of candidates: `rank = eCPM × quality × relevance`, descending.
+ *
+ * A **total order**: equal ranks break on a hash of the request's seed and the
+ * campaign id (the masonry's `shuffleRank` shape, so equal bidders rotate
+ * between requests instead of the older campaign always winning), then on the
+ * id itself.
+ */
+export function rankAdCandidates<T extends AdAuctionCandidate>(
+  candidates: readonly T[],
+  prior: AdWeights['ctrPrior'],
+  seed: string,
+): RankedAdCandidate<T>[] {
+  const scored = candidates.map((candidate) => ({
+    candidate,
+    rank:
+      effectiveCpm(
+        candidate.bidModel,
+        candidate.bidMinor,
+        expectedCtr(candidate.performance, prior),
+      ) *
+      candidate.quality *
+      candidate.relevance,
+    tie: seededFraction(seed, candidate.campaignId),
+  }));
+  scored.sort(
+    (a, b) =>
+      b.rank - a.rank ||
+      b.tie - a.tie ||
+      (a.candidate.campaignId < b.candidate.campaignId
+        ? -1
+        : a.candidate.campaignId > b.candidate.campaignId
+          ? 1
+          : 0),
+  );
+  return scored.map(({ candidate, rank }) => ({ candidate, rank }));
+}
+
+/**
+ * Take the winners for `slots` from a ranked list, at most one per business and
+ * one per subject — two units for one shop in a three-slot rail is one shop
+ * buying the rail.
+ */
+export function selectAdWinners<
+  T extends { readonly businessId: string; readonly subject: AdSubject },
+>(ranked: readonly T[], slots: number): T[] {
+  const businesses = new Set<string>();
+  const subjects = new Set<string>();
+  const winners: T[] = [];
+  for (const entry of ranked) {
+    if (winners.length >= slots) break;
+    const subjectKey = `${entry.subject.type}:${entry.subject.id}`;
+    if (businesses.has(entry.businessId) || subjects.has(subjectKey)) continue;
+    businesses.add(entry.businessId);
+    subjects.add(subjectKey);
+    winners.push(entry);
+  }
+  return winners;
+}
+
+/** FNV-1a over `seed:id`, as a fraction in `[0, 1)`. */
+export function seededFraction(seed: string, id: string): number {
+  const input = `${seed}:${id}`;
+  let hash = 0x81_1c_9d_c5;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index) & 0xff;
+    hash = (hash + ((hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24))) >>> 0;
+  }
+  return hash / 0x1_00_00_00_00;
+}
+
+/**
+ * What a bid is charged at, against the `fee_schedule` floor and ceiling
+ * (feature map §39 "CPC floors/ceilings").
+ *
+ * First price: the bid, capped at the ceiling. A bid under the floor is not
+ * charged less — it does not enter the auction (q508). `null` bounds are
+ * absent: the table ships empty and "no floor" is what nobody pricing it means.
+ */
+export function clearingPrice(
+  bidMinor: number,
+  floorMinor: number | null,
+  ceilingMinor: number | null,
+): { readonly eligible: boolean; readonly priceMinor: number } {
+  if (floorMinor !== null && bidMinor < floorMinor) return { eligible: false, priceMinor: 0 };
+  const priceMinor = ceilingMinor === null ? bidMinor : Math.min(bidMinor, ceilingMinor);
+  return { eligible: priceMinor > 0, priceMinor };
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Money units, pacing and the campaign's day
+ * ---------------------------------------------------------------------------
+ */
+
+/** Milli-minor units per minor unit. */
+export const MILLIS_PER_MINOR = 1000;
+
+/**
+ * What one billable event costs, in milli-minor units: a CPM impression costs
+ * `price` millis (price per thousand), a CPC click `price × 1000`. The other
+ * event of each model costs nothing.
+ */
+export function chargeMillis(
+  bidModel: AdBidModel,
+  event: 'impression' | 'click',
+  priceMinor: number,
+): number {
+  if (bidModel === 'cpm') return event === 'impression' ? priceMinor : 0;
+  return event === 'click' ? priceMinor * MILLIS_PER_MINOR : 0;
+}
+
+/** Minor units owed for accrued millis — rounded down, never up (header). */
+export function millisToMinor(millis: number): number {
+  return Math.floor(Math.max(0, millis) / MILLIS_PER_MINOR);
+}
+
+/**
+ * The campaign's calendar day, and how much of it has passed, in its own zone.
+ * DST-correct: a 23- or 25-hour day is measured as it is.
+ */
+export function campaignDayOf(
+  at: Date,
+  timeZone: string,
+): { readonly day: string; readonly month: string; readonly fraction: number } {
+  const zone = isTimeZone(timeZone) ? timeZone : 'UTC';
+  const local = isoToZonedLocal(at.toISOString(), zone);
+  const day = local?.date ?? at.toISOString().slice(0, 10);
+  const start = Date.parse(
+    zonedLocalToIso({ date: day, time: '00:00' }, zone) ?? `${day}T00:00:00Z`,
+  );
+  const next = nextDay(day);
+  const end = Date.parse(
+    zonedLocalToIso({ date: next, time: '00:00' }, zone) ?? `${next}T00:00:00Z`,
+  );
+  const fraction =
+    end > start ? Math.min(1, Math.max(0, (at.getTime() - start) / (end - start))) : 1;
+  return { day, month: day.slice(0, 7), fraction };
+}
+
+function nextDay(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+export interface PacingState {
+  readonly spentTodayMillis: number;
+  readonly spentMonthMillis: number;
+  readonly dailyBudgetMinor: number;
+  readonly monthlyBudgetMinor: number | null;
+  readonly pacing: AdPacingMode;
+  /** Share of the campaign's day already passed, `[0, 1]`. */
+  readonly dayFraction: number;
+}
+
+/**
+ * May the campaign take on `costMillis` more right now? PDD §13 "pacing via
+ * Redis budgets".
+ *
+ * - The budget is a hard cap: spend plus this cost never passes it.
+ * - `even` also holds spend to the day's elapsed share of the budget, so a
+ *   campaign does not spend its day by breakfast.
+ *
+ * A CPC serve passes `costMillis = 0` (the charge comes with the click), which
+ * asks only "is any budget left", strictly: a spent budget serves nothing.
+ */
+export function paceAllows(state: PacingState, costMillis: number): boolean {
+  const daily = state.dailyBudgetMinor * MILLIS_PER_MINOR;
+  if (state.spentTodayMillis + costMillis > daily || state.spentTodayMillis >= daily) return false;
+  if (state.monthlyBudgetMinor !== null) {
+    const monthly = state.monthlyBudgetMinor * MILLIS_PER_MINOR;
+    if (state.spentMonthMillis + costMillis > monthly || state.spentMonthMillis >= monthly)
+      return false;
+  }
+  if (state.pacing === 'even' && state.spentTodayMillis > daily * state.dayFraction) return false;
+  return true;
+}
+
+/**
+ * The part of a click's price the budget can still absorb. A click on a unit
+ * served just before the budget ran out is a real click the advertiser paid
+ * for with the rest of the day, not a charge past the cap.
+ */
+export function affordableMillis(state: PacingState, costMillis: number): number {
+  const daily = state.dailyBudgetMinor * MILLIS_PER_MINOR - state.spentTodayMillis;
+  const monthly =
+    state.monthlyBudgetMinor === null
+      ? Number.POSITIVE_INFINITY
+      : state.monthlyBudgetMinor * MILLIS_PER_MINOR - state.spentMonthMillis;
+  return Math.max(0, Math.min(costMillis, daily, monthly));
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Invalid clicks
+ * ---------------------------------------------------------------------------
+ */
+
+export const INVALID_CLICK_REASONS = [
+  'expired',
+  'duplicate',
+  'viewer_mismatch',
+  'self_click',
+  'too_fast',
+  'viewer_velocity',
+  'ip_velocity',
+] as const;
+export type InvalidClickReason = (typeof INVALID_CLICK_REASONS)[number];
+
+export interface ClickFacts {
+  /** The impression this click names; `null` when it has expired from the store. */
+  readonly servedAt: Date | null;
+  readonly servedViewerKey: string | null;
+  readonly clickedAt: Date;
+  readonly viewerKey: string;
+  /** Somebody already clicked this impression. */
+  readonly alreadyClicked: boolean;
+  /** The viewer is a member of the business that is advertising. */
+  readonly advertiserMember: boolean;
+  /** Valid clicks by this viewer on this campaign today, before this one. */
+  readonly viewerClicksToday: number;
+  /** Clicks from this network address in the last hour, including this one. */
+  readonly ipClicksLastHour: number;
+}
+
+/**
+ * PDD §13 "invalid-click filtering by device/IP heuristics". `null` is a
+ * valid click. The order is the cheapest certain answer first: an expired or
+ * repeated impression is invalid whatever else is true.
+ */
+export function classifyClick(
+  facts: ClickFacts,
+  rules: InvalidClickRules,
+): InvalidClickReason | null {
+  if (facts.servedAt === null) return 'expired';
+  if (facts.clickedAt.getTime() - facts.servedAt.getTime() > rules.clickWindowMinutes * 60_000) {
+    return 'expired';
+  }
+  if (facts.alreadyClicked) return 'duplicate';
+  if (facts.servedViewerKey !== null && facts.servedViewerKey !== facts.viewerKey)
+    return 'viewer_mismatch';
+  if (facts.advertiserMember) return 'self_click';
+  if (facts.clickedAt.getTime() - facts.servedAt.getTime() < rules.minMsAfterServe)
+    return 'too_fast';
+  if (facts.viewerClicksToday >= rules.maxClicksPerViewerPerCampaignPerDay)
+    return 'viewer_velocity';
+  if (facts.ipClicksLastHour > rules.maxClicksPerIpPerHour) return 'ip_velocity';
+  return null;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Where sponsored units go in a list
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * Positions in the combined list (organic + sponsored) for `slots` units,
+ * spread evenly and never first: `floor(i × total / (slots + 1))`. An empty
+ * page gets none — a page of nothing but advertising is not a page.
+ */
+export function adSlotPositions(pageLength: number, slots: number): number[] {
+  if (pageLength <= 0 || slots <= 0) return [];
+  const total = pageLength + slots;
+  const positions: number[] = [];
+  for (let index = 1; index <= slots; index += 1) {
+    const position = Math.max(1, Math.floor((index * total) / (slots + 1)));
+    const previous = positions.at(-1);
+    positions.push(previous !== undefined && position <= previous ? previous + 1 : position);
+  }
+  return positions.filter((position) => position < total);
+}
+
+/** Insert `units` into `items` at `adSlotPositions`, preserving both orders. */
+export function interleaveSponsored<T>(items: readonly T[], units: readonly T[]): T[] {
+  const positions = adSlotPositions(items.length, units.length);
+  const result: T[] = [];
+  let organic = 0;
+  let sponsored = 0;
+  const total = items.length + positions.length;
+  for (let index = 0; index < total; index += 1) {
+    if (sponsored < positions.length && positions[sponsored] === index) {
+      const unit = units[sponsored];
+      if (unit !== undefined) result.push(unit);
+      sponsored += 1;
+    } else {
+      const item = items[organic];
+      if (item !== undefined) result.push(item);
+      organic += 1;
+    }
+  }
+  return result;
+}

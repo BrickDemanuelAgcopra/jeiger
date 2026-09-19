@@ -99,6 +99,12 @@ import {
 export const FEE_STREAMS = [
   /** `MON-2` "ad auction/CPC"; feature map §39 row 1. P79. */
   'ad_cpc',
+  /**
+   * P79 · feature map §26 "CPM/CPC". The per-thousand-impressions twin of
+   * `ad_cpc`: its row's `min`/`max` are the CPM floor and ceiling a bid is
+   * checked against (PRD §12 q508).
+   */
+  'ad_cpm',
   /** `MON-2` "page upgrades"; feature map §25. P82. */
   'page_upgrade',
   /** `MON-2` "consumer … subscriptions". P26 — this prompt. */

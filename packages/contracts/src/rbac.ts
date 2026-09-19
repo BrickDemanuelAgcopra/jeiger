@@ -633,6 +633,19 @@ const internalPermissions = [
     source: 'Feature map §31; §38 role "Trust & Safety"',
   }),
   permission({
+    key: 'permission.ad.read',
+    label: 'Read the advertising consoles',
+    description:
+      'Advertisers, campaigns, promotion packages, the review queue and the auction rules. ' +
+      'Reading only; deciding is `permission.ad.manage`.',
+    mutating: false,
+    scopes: INTERNAL,
+    gates: [],
+    // P79: the P55 split — a non-mutating key is what lets the derived
+    // Read-only Auditor see §40's Advertising section at all.
+    source: 'Feature map §26, §40 (Advertising); P55 (read/manage split)',
+  }),
+  permission({
     key: 'permission.ad.manage',
     label: 'Administer advertising',
     description: 'Campaigns, placements, pacing and invalid-click review.',
@@ -1345,7 +1358,12 @@ const internalRoles = [
     scope: 'internal',
     label: 'Advertising',
     description: 'Campaigns, placements, pacing and invalid-click review.',
-    permissions: ['permission.admin.access', 'permission.ad.manage', 'permission.analytics.view'],
+    permissions: [
+      'permission.admin.access',
+      'permission.ad.read',
+      'permission.ad.manage',
+      'permission.analytics.view',
+    ],
     source: 'Feature map §38; §26',
   }),
   role({

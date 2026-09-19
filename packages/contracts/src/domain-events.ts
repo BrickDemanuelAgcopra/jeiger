@@ -339,6 +339,22 @@ export const DOMAIN_EVENT_NAMES = [
    * or a payer.
    */
   'settlement.updated',
+  /*
+   * P79 · `ADS-1`, `ADS-2`. Anything that happens to a campaign or promotion,
+   * with `payload.change` saying which (`created | updated | submitted |
+   * approved | rejected | paused | resumed | suspended | reinstated |
+   * completed | cancelled | paid`). Subject `ad_campaign`; payload
+   * `{ campaignId, businessId, kind, change }` — ids only, never a bid.
+   */
+  'ad_campaign.updated',
+  /*
+   * P79. Commerce saw a payment for advertising settle: an `ad_spend` invoice
+   * charge or a `boost` promotion purchase. Subject `transaction`; payload
+   * `{ transactionId, type, status, reference }` where `reference` is the
+   * invoice or campaign id the ads module set in the intent's metadata. It is
+   * how the ads module learns an outcome without reading `transactions`.
+   */
+  'ad.payment.updated',
   'subscription.changed',
   'flag.updated',
 ] as const;

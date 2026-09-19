@@ -40,6 +40,7 @@
  */
 
 import { z } from 'zod';
+import { AdTrackingSchema } from './ad-tracking.js';
 import { CoordinatesSchema } from './geo.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { OpenStateNameSchema } from './business-hours.js';
@@ -591,6 +592,12 @@ export const SearchResultCardSchema = z
 
     /** `SRCH-5`: every pinned result says so, and nothing else does. */
     sponsored: z.boolean(),
+    /**
+     * P79 · `ADS-1`: present on a sponsored result an *auction* placed, so the
+     * client can report its click (`POST /ads/clicks`). An editorial slot has
+     * none — it is not billed.
+     */
+    ad: AdTrackingSchema.optional(),
 
     business: z
       .object({

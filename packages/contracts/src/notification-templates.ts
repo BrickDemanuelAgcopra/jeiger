@@ -532,6 +532,37 @@ const businessTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P79 · `ADS-1`, `ADS-2`. Feature map §26 "moderation" and "billing": the
+   * member who submitted a campaign or bought a promotion hears the review's
+   * outcome, and the business's billing member hears that a day of spend could
+   * not be charged (campaigns stop serving until it is). Copy ships with the
+   * trigger. The payment notice is not transactional in the `account` sense —
+   * it is about a business's bill, not the person's account — so it stays in
+   * the Business family, where a preference could mute it; the dashboard's
+   * `past_due` banner is what cannot be muted.
+   */
+  define({
+    key: 'business.ad_reviewed',
+    category: 'business',
+    description: 'A campaign or promotion was approved, or rejected with a reason.',
+    source: 'Feature map §26 ("moderation", "Promotion products, approval"); PRD ADS-1, ADS-2',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'campaignName', 'approved', 'note', 'campaignUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
+  define({
+    key: 'business.ad_payment_failed',
+    category: 'business',
+    description:
+      'A day of advertising spend could not be charged; campaigns are paused until it is paid.',
+    source: 'Feature map §26 ("billing"); PRD ADS-1; PDD §13',
+    channels: ['email', 'push', 'inbox'],
+    variables: ['businessName', 'amount', 'billingUrl'],
+    transactional: false,
+    placeholder: false,
+  }),
 ] as const;
 
 /*

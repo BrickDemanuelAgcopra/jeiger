@@ -68,6 +68,14 @@ import {
 } from './group.js';
 import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
 import {
+  AdBudgetLimitsSchema,
+  AdInventorySchema,
+  AdReviewModeSchema,
+  AdWeightsSchema,
+  CLOSED_AD_INVENTORY,
+  InvalidClickRulesSchema,
+} from './ads.js';
+import {
   DatingWeightsSchema,
   DEFAULT_DATING_WEIGHTS,
   DEFAULT_MATCH_FIRST_MOVE_RULES,
@@ -2685,12 +2693,135 @@ const moderationAndWeightKeys = [
     source: 'Feature map §38 ("recommendation … weights"); PRD SRCH-4 — no documented value',
     description: 'Weighted scoring inputs for personalized discovery modules.',
   }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P79 · `ADS-1`, `ADS-2` — advertising (feature map §26, §39; ADR-087)
+ *
+ * Three postures, and each key says which it is:
+ *
+ * - **no default** where the value is a commercial or ranking decision no
+ *   document states — the auction's weights and prior (`ads.weights`, P21's
+ *   entry, now typed) and the self-serve budget bounds (`ads.budget_limits`).
+ *   An auction nobody has weighted serves nothing; a campaign cannot be
+ *   submitted where nobody has said what a day's budget may be (q500, q506);
+ * - **closed** where the default is "nobody decided to sell this": every
+ *   placement in `ads.inventory` ships disabled with no slots (q504);
+ * - **working defaults** for the operational rules, each erring toward the
+ *   advertiser — an invalid-click rule that fires too often costs JEIGER an
+ *   unbilled click, never costs a business a charge it did not owe (q509).
+ * ---------------------------------------------------------------------------
+ */
+const adsKeys = [
   define({
     key: 'ads.weights',
-    schema: z.record(z.string().min(1), z.number()),
+    schema: AdWeightsSchema,
     scope: 'global',
-    source: 'Feature map §38 ("ad weights"); PRD ADS-1 auction — no documented value',
-    description: 'Weighted inputs for the ad auction’s ranking score.',
+    source:
+      'Feature map §38 ("ad weights"), §39 ("bid × quality × relevance"); PDD §13 — no documented value (PRD §12 q500)',
+    description:
+      'The auction’s relevance weights (keyword, category, geo, interest) and the click-through prior a CPC bid is valued with. Unset: no auction ads are served.',
+  }),
+  define({
+    key: 'ads.inventory',
+    schema: AdInventorySchema,
+    default: CLOSED_AD_INVENTORY,
+    scope: 'region',
+    source:
+      'Feature map §26 ("ad inventory manager", "impression/click limits"), §39 ("placement inventory") — closed until opened (PRD §12 q504)',
+    description:
+      'Per placement: whether it sells, how many sponsored units one response may carry, a per-viewer daily frequency cap, and which bid models it takes.',
+  }),
+  define({
+    key: 'ads.budget_limits',
+    schema: AdBudgetLimitsSchema,
+    scope: 'region',
+    source:
+      'Feature map §26 ("budget limits"), §39 ("self-service from a low daily minimum") — no documented value (PRD §12 q506)',
+    description:
+      'The currency campaigns in this region are priced in, and the smallest and largest daily budget a self-serve campaign may set. Unset: campaigns cannot be submitted.',
+  }),
+  define({
+    key: 'ads.invalid_click_rules',
+    schema: InvalidClickRulesSchema,
+    /*
+     * A served unit is clickable for an hour; a click inside half a second of
+     * the page arriving is not a person; three clicks by one viewer on one
+     * campaign in a day and twenty from one network in an hour are the points
+     * past which JEIGER stops charging. Each errs toward not billing.
+     */
+    default: {
+      clickWindowMinutes: 60,
+      minMsAfterServe: 500,
+      maxClicksPerViewerPerCampaignPerDay: 3,
+      maxClicksPerIpPerHour: 20,
+    },
+    scope: 'global',
+    source:
+      'PDD §13 ("invalid-click filtering by device/IP heuristics") — ADR-087 working default (PRD §12 q509)',
+    description:
+      'When a click is not billed: outside the click window, sooner than the minimum after serving, or past the per-viewer and per-network limits.',
+  }),
+  define({
+    key: 'ads.attribution_window_hours',
+    schema: z
+      .int()
+      .min(1)
+      .max(24 * 30),
+    default: 24,
+    scope: 'global',
+    source:
+      'Feature map §26 ("click/lead/… conversion reports"), §40 ("Attribution") — ADR-087 working default (PRD §12 q511)',
+    description:
+      'How long after a valid click a lead (a message to the business) or a conversion (an RSVP to the promoted event) is credited to the campaign.',
+  }),
+  define({
+    key: 'ads.review_mode',
+    schema: AdReviewModeSchema,
+    default: 'manual',
+    scope: 'global',
+    source:
+      'Feature map §26 ("moderation"), "Promotion products, approval" — ADR-087 working default (PRD §12 q510)',
+    description:
+      'Whether a submitted campaign or paid promotion waits for an administrator (manual) or goes live on submission (auto).',
+  }),
+  define({
+    key: 'ads.billing_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Daily, after every campaign zone's midnight has passed for the day being billed.
+    default: '30 14 * * *',
+    scope: 'global',
+    source: 'ADR-087 working default (PRD §12 q501)',
+    description:
+      'When each advertiser’s completed days of auction spend are invoiced and charged (UTC).',
+  }),
+  define({
+    key: 'ads.flush_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    default: '* * * * *',
+    scope: 'global',
+    source: 'ADR-087 working default',
+    description:
+      'How often the Redis pacing counters are copied into the daily statistics the reports and invoices read (UTC).',
+  }),
+  define({
+    key: 'ads.cache_seconds',
+    schema: z.int().min(1).max(600),
+    default: 30,
+    scope: 'global',
+    source:
+      'PDD §13 ("computed at query time from cached campaign state") — ADR-087 working default',
+    description:
+      'How long the auction’s cached campaign state lives. A pause or a suspension reaches serving within this many seconds.',
   }),
 ] as const;
 
@@ -5284,6 +5415,7 @@ export const CONFIG_KEYS = [
   ...groupKeys,
   ...communityKeys,
   ...feedKeys,
+  ...adsKeys,
 ] as const satisfies readonly ConfigKeyDefinition[];
 
 export type ConfigKey = (typeof CONFIG_KEYS)[number]['key'];

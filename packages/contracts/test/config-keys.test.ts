@@ -189,6 +189,13 @@ describe('CONFIG_KEYS', () => {
     // forces — an added key with no default fails here rather than silently
     // becoming unreadable at runtime.
     expect(CONFIG_KEYS_WITHOUT_DEFAULT.toSorted()).toEqual([
+      // P79. Feature map §39's "low daily minimum" names no number, and a
+      // budget cap is what bounds a postpaid advertiser's exposure — a
+      // commercial decision (PRD §12 q506). Campaigns cannot be submitted
+      // until it is set.
+      'ads.budget_limits',
+      // P21's entry, typed by P79: the auction's weights and CTR prior. An
+      // unweighted auction serves nothing (PRD §12 q500).
       'ads.weights',
       // P27. Which vendor answers each capability, and what a model costs.
       // Both are purchasing decisions — the first is also a data-residency
