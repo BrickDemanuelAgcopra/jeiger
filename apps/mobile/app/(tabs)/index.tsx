@@ -40,6 +40,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import type {
   FeedProduct,
   GateOutcome,
@@ -52,6 +53,7 @@ import { Icon, IconButton, MasonryFeed, useTheme } from '@jeiger/ui-native';
 import { CardActionsSheet } from '@/components/CardActionsSheet';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
+import { giftCheckoutUrl } from '@/lib/api/gifts';
 import {
   FEED_DISABLED,
   cardAvailability,
@@ -180,11 +182,9 @@ export default function HomeScreen() {
           return;
 
         case 'gift':
-          // `HOME-5` is P76's. The row is offered because `can()` allowed it,
-          // and the API refuses `gift` by name until payments exist — "a
-          // counter for a gift nobody can pay for is a number that means
-          // nothing".
-          setNotice('Gifting arrives with payments.');
+          // P76 · `HOME-5`: the web checkout, in the system browser — the
+          // phone takes no card itself until P78's native billing (q474).
+          await WebBrowser.openBrowserAsync(giftCheckoutUrl(product.id));
           return;
 
         case 'create-meetup-event':

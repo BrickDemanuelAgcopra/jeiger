@@ -18,6 +18,7 @@
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import {
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
   type FeatureKey,
@@ -30,6 +31,7 @@ import { Gate } from '@/components/Gate';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { product } from '@/lib/api/discovery';
+import { giftCheckoutUrl } from '@/lib/api/gifts';
 import { createEventDraft, recordProductAction } from '@/lib/api/feed';
 import { gateAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
@@ -214,13 +216,12 @@ export default function ProductScreen() {
             <Button
               variant="secondary"
               fullWidth
-              disabled
-              // Deliberately disabled rather than hidden: `can()` allowed it,
-              // so hiding it would contradict the platform. `HOME-5` is P76's,
-              // and the API refuses `gift` by name until then.
+              // P76 · `HOME-5`: opens the web checkout in the system browser;
+              // the phone takes no card itself until P78 (PRD §12 q474).
+              onPress={() => void WebBrowser.openBrowserAsync(giftCheckoutUrl(String(productId)))}
               testID="product-gift"
             >
-              Gift this — coming with payments
+              Gift this
             </Button>
           </Gate>
         </View>
