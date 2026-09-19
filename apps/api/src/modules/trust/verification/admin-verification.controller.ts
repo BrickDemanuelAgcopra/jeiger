@@ -34,9 +34,11 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  PERSON_VERIFICATION_STATUSES,
   PersonVerificationDecisionSchema,
   ReverificationRequestSchema,
   type AdminPersonVerification,
+  type PersonVerificationStatus,
 } from '@jeiger/contracts';
 
 import { asSubmitted } from '../../../common/dto/as-submitted.js';
@@ -79,7 +81,8 @@ export class AdminVerificationController {
     summary: 'The verification review queue, oldest first (VER-1).',
     description:
       'Defaults to `status=review`: the attempts waiting for a person. Any status may be listed. ' +
-      '`open` counts every open attempt per status.',
+      '`underage=true` is the under-age escalations, in every status unless `status` is given ' +
+      '(P74). `open` counts every open attempt per status.',
   })
   @ApiOkResponse({ type: AdminVerificationPageResponse })
   async queue(
@@ -87,8 +90,9 @@ export class AdminVerificationController {
   ): Promise<AdminVerificationPageResponse> {
     const [page, open] = await Promise.all([
       this.store.queue({
-        statuses: [query.status ?? 'review'],
+        statuses: queueStatuses(query),
         kind: query.kind,
+        underage: query.underage,
         limit: query.limit ?? DEFAULT_LIMIT,
         offset: query.offset ?? 0,
       }),
@@ -193,6 +197,20 @@ export class AdminVerificationController {
       this.verification.reverify(principal.id, params.userId, parsed.data.kind, parsed.data.reason),
     );
   }
+}
+
+/**
+ * Which statuses a queue read lists: the one asked for, else `review` — except
+ * for the under-age escalations, which are every status. An escalation whose
+ * attempt a reviewer already rejected is still an open Trust & Safety case, and
+ * a list that dropped it at the decision would hide the case's evidence.
+ */
+export function queueStatuses(query: {
+  readonly status?: PersonVerificationStatus | undefined;
+  readonly underage?: boolean | undefined;
+}): readonly PersonVerificationStatus[] {
+  if (query.status !== undefined) return [query.status];
+  return query.underage === true ? PERSON_VERIFICATION_STATUSES : ['review'];
 }
 
 export function adminView(row: PersonVerificationRow): AdminPersonVerification {

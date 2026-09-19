@@ -10,6 +10,8 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
+  AdminPersonVerificationPageSchema,
+  AdminUserVerificationsSchema,
   ageOn,
   configKey,
   DEFAULT_PHOTO_VERIFICATION_RULES,
@@ -256,5 +258,46 @@ describe('config rows and wire shapes', () => {
     expect(MyVerificationSchema.safeParse({ ...summary, dateOfBirth: '1990-01-01' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('the review console wire shapes (P74)', () => {
+  const attempt = {
+    id: 'aaaaaaaa-0000-4000-8000-000000000001',
+    userId: 'aaaaaaaa-0000-4000-8000-000000000002',
+    kind: 'photo',
+    status: 'review',
+    provider: 'none',
+    compareScore: 0.62,
+    underageSuspected: true,
+    signals: ['age_estimate'],
+    documentType: null,
+    documentCountry: null,
+    rejectionCode: null,
+    note: null,
+    decidedBy: null,
+    decidedAt: null,
+    caseId: null,
+    createdAt: '2026-09-18T10:00:00.000Z',
+    updatedAt: '2026-09-18T10:00:00.000Z',
+  };
+
+  it('parses a queue page with open counts per status, and refuses a status it does not know', () => {
+    expect(
+      AdminPersonVerificationPageSchema.safeParse({
+        items: [attempt],
+        total: 1,
+        open: { review: 1, processing: 2 },
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminPersonVerificationPageSchema.safeParse({ items: [], total: 0, open: { waiting: 1 } })
+        .success,
+    ).toBe(false);
+  });
+
+  it('parses an account history and refuses an extra field', () => {
+    expect(AdminUserVerificationsSchema.safeParse({ items: [attempt] }).success).toBe(true);
+    expect(AdminUserVerificationsSchema.safeParse({ items: [], total: 0 }).success).toBe(false);
   });
 });

@@ -165,6 +165,8 @@ export class PersonVerificationStore {
   async queue(filter: {
     readonly statuses: readonly PersonVerificationStatus[];
     readonly kind?: PersonVerificationKind | undefined;
+    /** `true`: only attempts whose age signal fired (P74's under-age escalations). */
+    readonly underage?: boolean | undefined;
     readonly limit: number;
     readonly offset: number;
   }): Promise<{ items: PersonVerificationRow[]; total: number }> {
@@ -172,6 +174,7 @@ export class PersonVerificationStore {
       where: {
         status: In([...filter.statuses]),
         ...(filter.kind === undefined ? {} : { kind: filter.kind }),
+        ...(filter.underage === undefined ? {} : { underageSuspected: filter.underage }),
       },
       order: { createdAt: 'ASC', id: 'ASC' },
       take: filter.limit,

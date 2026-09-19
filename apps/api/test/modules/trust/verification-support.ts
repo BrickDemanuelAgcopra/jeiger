@@ -158,12 +158,14 @@ export class InMemoryVerificationStore {
   async queue(filter: {
     statuses: readonly PersonVerificationStatus[];
     kind?: PersonVerificationKind | undefined;
+    underage?: boolean | undefined;
     limit: number;
     offset: number;
   }): Promise<{ items: PersonVerificationRow[]; total: number }> {
     const matching = this.rows
       .filter((row) => filter.statuses.includes(row.status))
       .filter((row) => filter.kind === undefined || row.kind === filter.kind)
+      .filter((row) => filter.underage === undefined || row.underageSuspected === filter.underage)
       .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     return {
       items: matching.slice(filter.offset, filter.offset + filter.limit),

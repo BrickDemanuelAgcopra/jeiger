@@ -6,8 +6,9 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -97,7 +98,9 @@ export class MyVerificationResponse {
 export class AdminVerificationQueueQueryDto {
   @ApiPropertyOptional({
     enum: PERSON_VERIFICATION_STATUSES,
-    description: 'Default `review` — the attempts waiting for a person.',
+    description:
+      'Default `review` — the attempts waiting for a person — unless `underage=true`, which ' +
+      'defaults to every status.',
   })
   @IsOptional()
   @IsIn(PERSON_VERIFICATION_STATUSES)
@@ -107,6 +110,21 @@ export class AdminVerificationQueueQueryDto {
   @IsOptional()
   @IsIn(PERSON_VERIFICATION_KINDS)
   kind?: PersonVerificationKind;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'P74. `true` lists the under-age escalations — attempts whose age signal fired, each with ' +
+      'its Trust & Safety case — in **every** status unless `status` narrows it.',
+  })
+  @IsOptional()
+  // A query value is a string: `'true'`/`'false'` only, anything else stays a
+  // string and fails `@IsBoolean()` rather than silently meaning "no filter".
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  underage?: boolean;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 25 })
   @IsOptional()

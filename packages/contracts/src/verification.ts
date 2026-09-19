@@ -521,6 +521,26 @@ export const AdminPersonVerificationDetailSchema = z
   .strict();
 export type AdminPersonVerificationDetail = z.infer<typeof AdminPersonVerificationDetailSchema>;
 
+/**
+ * `GET /admin/verification/attempts` — one page of the queue, and how many
+ * attempts are open per status (the console's header). P74 names the shape
+ * so the console parses what the API answers rather than casting it.
+ */
+export const AdminPersonVerificationPageSchema = z
+  .object({
+    items: z.array(AdminPersonVerificationSchema),
+    total: z.int().nonnegative(),
+    open: z.partialRecord(PersonVerificationStatusSchema, z.int().nonnegative()),
+  })
+  .strict();
+export type AdminPersonVerificationPage = z.infer<typeof AdminPersonVerificationPageSchema>;
+
+/** `GET /admin/verification/users/:userId` — every attempt of one account, newest first. */
+export const AdminUserVerificationsSchema = z
+  .object({ items: z.array(AdminPersonVerificationSchema) })
+  .strict();
+export type AdminUserVerifications = z.infer<typeof AdminUserVerificationsSchema>;
+
 export const PersonVerificationDecisionSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('approve'), reason: AdminReasonSchema }).strict(),
   z

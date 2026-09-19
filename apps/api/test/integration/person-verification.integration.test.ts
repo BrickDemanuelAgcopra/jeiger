@@ -221,6 +221,28 @@ describe('P70 verification, findings and travel over PostgreSQL', () => {
     });
   });
 
+  describe('the under-age escalations (P74)', () => {
+    it('lists only attempts whose age signal fired, in every status the caller asks for', async () => {
+      await insertAttempt({});
+      await insertAttempt({ userId: SAM });
+      await dataSource.query(
+        `UPDATE person_verifications SET underage_suspected = true WHERE user_id = $1`,
+        [SAM],
+      );
+      const escalated = await store.queue({
+        statuses: ['review', 'rejected'],
+        underage: true,
+        limit: 10,
+        offset: 0,
+      });
+      expect(escalated.items.map((row) => row.userId)).toEqual([SAM]);
+      expect(escalated.total).toBe(1);
+
+      const unfiltered = await store.queue({ statuses: ['review'], limit: 10, offset: 0 });
+      expect(unfiltered.total).toBe(2);
+    });
+  });
+
   describe('the review queue under real row locks', () => {
     function service() {
       const badges = {

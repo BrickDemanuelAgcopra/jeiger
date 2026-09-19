@@ -10,9 +10,14 @@
  * and a risk-triggered re-verification takes the badge back.
  */
 
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { PERSON_VERIFICATION_STATUSES } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { FakeConfig } from '../identity/support/fakes.js';
+import { queueStatuses } from '../../../src/modules/trust/verification/admin-verification.controller.js';
+import { AdminVerificationQueueQueryDto } from '../../../src/modules/trust/verification/dto/verification.dto.js';
 import { VerificationRefusedError } from '../../../src/modules/trust/verification/verification-errors.js';
 import {
   actor,
@@ -215,6 +220,52 @@ describe('the review queue', () => {
     const page = await store.queue({ statuses: ['review'], limit: 10, offset: 0 });
     expect(page.items.map((row) => row.id)).toEqual([older.id, newer.id]);
     expect(await store.openCounts()).toEqual({ review: 2 });
+  });
+
+  it('lists the under-age escalations in every status, unless a status narrows them (P74)', async () => {
+    const { store } = buildVerification();
+    const waiting = store.seed({ kind: 'photo', status: 'review', underageSuspected: true });
+    const rejected = store.seed({
+      kind: 'id',
+      status: 'rejected',
+      underageSuspected: true,
+      userId: OTHER,
+      rejectionCode: 'underage',
+    });
+    store.seed({ kind: 'photo', status: 'review', userId: OTHER });
+
+    const all = await store.queue({
+      statuses: queueStatuses({ underage: true }),
+      underage: true,
+      limit: 10,
+      offset: 0,
+    });
+    expect(all.items.map((row) => row.id).toSorted()).toEqual([waiting.id, rejected.id].toSorted());
+
+    const narrowed = await store.queue({
+      statuses: queueStatuses({ underage: true, status: 'review' }),
+      underage: true,
+      limit: 10,
+      offset: 0,
+    });
+    expect(narrowed.items.map((row) => row.id)).toEqual([waiting.id]);
+  });
+
+  it('defaults a queue read to review, and an escalations read to every status', () => {
+    expect(queueStatuses({})).toEqual(['review']);
+    expect(queueStatuses({ status: 'approved' })).toEqual(['approved']);
+    expect(queueStatuses({ underage: false })).toEqual(['review']);
+    expect(queueStatuses({ underage: true })).toEqual(PERSON_VERIFICATION_STATUSES);
+  });
+
+  it('reads `underage` off a query string as a boolean, and refuses anything else', async () => {
+    const parse = async (value: string) => {
+      const dto = plainToInstance(AdminVerificationQueueQueryDto, { underage: value });
+      return { dto, errors: await validate(dto) };
+    };
+    expect((await parse('true')).dto.underage).toBe(true);
+    expect((await parse('false')).dto.underage).toBe(false);
+    expect((await parse('yes')).errors.map((error) => error.property)).toEqual(['underage']);
   });
 
   it('approves: the badge, the notice and an audit row carrying the reason', async () => {
