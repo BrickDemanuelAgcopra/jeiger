@@ -329,6 +329,12 @@ export class FakeRpsBinding {
   });
 
   awaitsGame = vi.fn(async () => true);
+
+  /** P75: what the game announces after a binding committed. */
+  readonly announced: string[] = [];
+  announceConfirmed = vi.fn(async (eventId: string) => {
+    this.announced.push(eventId);
+  });
 }
 
 /** The domain-event emitter, as spies. */

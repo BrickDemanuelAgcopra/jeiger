@@ -249,7 +249,13 @@ function build(config: Record<string, unknown> = {}) {
   );
 
   // The game, as `api-core` and `api-worker` build it.
-  const binding = new RpsBindingProvider(dataSource, store, port);
+  const binding = new RpsBindingProvider(
+    dataSource,
+    store,
+    port,
+    new CostShareEvents(bus as never),
+    { record: vi.fn(async () => undefined) } as never,
+  );
   const gameStore = new RpsGameStore(dataSource);
   const events = new GameEvents(bus as never, notifications as never, port);
   const metrics = new GameMetrics();
@@ -550,6 +556,13 @@ describe('the RPS challenge lifecycle (PRD §7.1, RPS-1)', () => {
     expect(
       (await row<{ state: string }>(`SELECT state FROM events WHERE id = $1`, [eventId]))?.state,
     ).toBe('Confirmed');
+    // P75: the confirmation is announced — the venue's booking trigger (PDD §8.5,
+    // §7.1 step 6) listens for exactly this, and before P75 nothing published it.
+    expect(
+      world.published
+        .filter((envelope) => envelope.name === 'event.confirmed')
+        .map((envelope) => (envelope.payload as { eventId?: string }).eventId),
+    ).toEqual([eventId]);
     expect(
       world.triggers
         .filter((trigger) => trigger.templateKey === 'new.rps_result')

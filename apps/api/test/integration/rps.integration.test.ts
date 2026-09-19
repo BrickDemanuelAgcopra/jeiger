@@ -161,7 +161,13 @@ function build(config: Record<string, unknown> = {}): World {
     } as never,
     { updated: vi.fn(async () => undefined) } as never,
   );
-  const binding = new RpsBindingProvider(dataSource, new CostShareStore(dataSource), negotiation);
+  const binding = new RpsBindingProvider(
+    dataSource,
+    new CostShareStore(dataSource),
+    negotiation,
+    { confirmed: vi.fn(async () => undefined) } as never,
+    { record: vi.fn(async () => undefined) } as never,
+  );
 
   let lastSeen: Date | null = null;
   const heartbeat = { lastSeenAt: async () => lastSeen, beat: async () => undefined };

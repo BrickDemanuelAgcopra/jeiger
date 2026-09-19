@@ -502,6 +502,8 @@ describe('a cycle resolves when the second reveal lands', () => {
     ]);
     expect(harness.log.kinds()).toContain('match_decided');
     expect(harness.events.result).toHaveBeenCalled();
+    // P75: the confirmation is announced once, after commit (the venue's trigger).
+    expect(harness.binding.announced).toEqual([EVENT_ID]);
     // The deadline mirror is cleared: there is nothing left to close.
     expect(harness.redis.values.has(`rps:deadline:${GAME_ID}`)).toBe(false);
   });
@@ -663,6 +665,8 @@ describe('the outage fallback', () => {
     expect(harness.binding.bound).toHaveLength(0);
     expect(game?.winnerId).toBeNull();
     expect(harness.log.kinds()).toContain('fallback');
+    // A 50-50 confirmation is a confirmation too: the venue is asked (P75).
+    expect(harness.binding.announced).toEqual([EVENT_ID]);
   });
 
   it('a recent heartbeat means no outage, so the window forfeits normally', async () => {

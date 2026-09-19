@@ -65,7 +65,11 @@ import { verifyRpsReveal } from '@jeiger/contracts/crypto';
 import type { RedisKeyValue } from '../../infra/redis/redis.types.js';
 import { QueueService } from '../../infra/queue/queue.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
-import { RPS_BINDING, type RpsBindingPort } from '../costshare/binding/rps-binding.port.js';
+import {
+  RPS_BINDING,
+  type RpsBindingPort,
+  type RpsBindingResult,
+} from '../costshare/binding/rps-binding.port.js';
 import { RpsGameRow } from './entities/rps-game.entity.js';
 import { GameEvents } from './game.events.js';
 import { CYCLE_CLOSE_JOB, GAME_FORFEIT_QUEUE, type CycleCloseJob } from './game.jobs.js';
@@ -598,6 +602,7 @@ export class GameService {
     await this.afterCommit(manager, async () => {
       this.metrics.fellBack(reason);
     });
+    await this.announceIfConfirmed(game, bound, manager);
 
     this.logger.warn(
       `game ${game.id} fell back (${reason}); event ${game.eventId} → ${bound.state}`,
@@ -832,6 +837,24 @@ export class GameService {
     this.logger.log(`game ${game.id} decided: ${winnerId} beat ${loserId}; event → ${bound.state}`);
     await this.afterCommit(manager, async () => {
       await this.events.result(game, { winnerId, loserId, byForfeit: options.forfeit });
+    });
+    await this.announceIfConfirmed(game, bound, manager);
+  }
+
+  /**
+   * P75: the binding confirmed the event, so cost share announces it after
+   * commit — `event.confirmed` (the venue's booking trigger, PDD §8.5) and the
+   * Event funnel's `confirmed` step. Before P75 an RPS-confirmed Date Event
+   * reached neither, and the venue of every such date was never asked.
+   */
+  private async announceIfConfirmed(
+    game: RpsGameRow,
+    bound: RpsBindingResult,
+    manager: EntityManager,
+  ): Promise<void> {
+    if (!bound.applied || bound.state !== 'Confirmed') return;
+    await this.afterCommit(manager, async () => {
+      await this.binding.announceConfirmed(game.eventId);
     });
   }
 

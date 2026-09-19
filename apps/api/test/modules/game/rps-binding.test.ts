@@ -100,8 +100,16 @@ function build(
     }),
   };
 
-  const provider = new RpsBindingProvider({} as never, store as never, events as never);
-  return { provider, store, events, applied, saved, transitions };
+  const bus = { confirmed: vi.fn(async (..._args: unknown[]) => undefined) };
+  const funnel = { record: vi.fn(async (..._args: unknown[]) => undefined) };
+  const provider = new RpsBindingProvider(
+    {} as never,
+    store as never,
+    events as never,
+    bus as never,
+    funnel as never,
+  );
+  return { provider, store, events, applied, saved, transitions, bus, funnel };
 }
 
 const MANAGER = {} as never;
@@ -198,6 +206,27 @@ describe('binding a result (RPS-5)', () => {
 
     expect(result).toEqual({ state: 'Confirmed', applied: false });
     expect(harness.saved).toHaveLength(0);
+  });
+
+  /*
+   * P75, found by the Phase 3 gate: an RPS-confirmed Date Event published no
+   * `event.confirmed`, so its venue was never asked (PDD §8.5, PRD §7.1 step 6)
+   * and the Event funnel never counted it.
+   */
+  it('announces a confirmation as the negotiation paths do: event.confirmed and the funnel step', async () => {
+    const harness = build();
+    await harness.provider.announceConfirmed(EVENT);
+
+    expect(harness.bus.confirmed).toHaveBeenCalledWith({
+      eventId: EVENT,
+      actorId: null,
+      state: 'Confirmed',
+    });
+    expect(harness.funnel.record).toHaveBeenCalledWith('confirmed', {
+      eventId: EVENT,
+      eventType: 'date',
+      properties: { decidedBy: 'rps' },
+    });
   });
 
   it('refuses when the organizer changed the scheme while the game ran', async () => {

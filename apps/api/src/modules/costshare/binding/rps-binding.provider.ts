@@ -54,6 +54,8 @@ import {
   type EventNegotiationPort,
   type NegotiationSnapshot,
 } from '../../event/negotiation/event-negotiation.port.js';
+import { EventFunnelRecorder } from '../../analytics/event-funnel.recorder.js';
+import { CostShareEvents } from '../cost-share.events.js';
 import { CostShareStore } from '../cost-share.store.js';
 import { eventTransition } from '../negotiation/negotiation.service.js';
 import { nextEventState } from '../engine/event-state-machine.js';
@@ -67,7 +69,19 @@ export class RpsBindingProvider implements RpsBindingPort {
     private readonly dataSource: DataSource,
     private readonly store: CostShareStore,
     @Inject(EVENT_NEGOTIATION) private readonly events: EventNegotiationPort,
+    private readonly bus: CostShareEvents,
+    private readonly funnel: EventFunnelRecorder,
   ) {}
+
+  /** See the port. After commit; a Date Event is the only kind a game decides. */
+  async announceConfirmed(eventId: string): Promise<void> {
+    await this.bus.confirmed({ eventId, actorId: null, state: 'Confirmed' });
+    await this.funnel.record('confirmed', {
+      eventId,
+      eventType: 'date',
+      properties: { decidedBy: 'rps' },
+    });
+  }
 
   async awaitsGame(eventId: string, manager?: EntityManager): Promise<boolean> {
     const terms = await this.store.termsFor(eventId, manager);

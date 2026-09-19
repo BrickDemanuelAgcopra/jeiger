@@ -80,6 +80,23 @@ export interface RpsBindingPort {
    * scheme. Cost share answers it because `cost_share_schemes` is its table.
    */
   awaitsGame(eventId: string, manager?: EntityManager): Promise<boolean>;
+
+  /**
+   * P75 — tell everybody who waits for a confirmed event that this one is.
+   *
+   * `bindResult` and `fallBackToFiftyFifty` move the event to `Confirmed`
+   * inside the game's transaction and, until P75, that was all: no
+   * `event.confirmed` was published, so the venue was never asked for the
+   * booking (PDD §8.5, PRD §7.1 step 6), and the Event funnel never counted a
+   * date an RPS match confirmed. The negotiation paths publish and count on
+   * their own confirmation; this is the same pair for the game's.
+   *
+   * **Call it after the caller's transaction commits**, and only for a binding
+   * that reported `applied: true` and `Confirmed` — a redelivered job that
+   * found the event already confirmed announces nothing a second time. Never
+   * throws: a failed publish is logged, as `CostShareEvents` does everywhere.
+   */
+  announceConfirmed(eventId: string): Promise<void>;
 }
 
 export const RPS_BINDING = Symbol.for('jeiger:costshare:rps-binding');
