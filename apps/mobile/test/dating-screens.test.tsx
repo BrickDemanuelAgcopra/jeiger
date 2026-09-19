@@ -6,8 +6,9 @@
  * - the deck: the Like button sends the same `swipe` the gesture does, a
  *   mutual like is "It's a match" in the section's outcome banner, a quota
  *   refusal is a sentence carrying when likes come back, a refused Backtrack is
- *   the step's upgrade notice, and a spent credit is the buy-more placeholder
- *   that names no plan;
+ *   the step's upgrade notice, and a spent credit offers the store's packs at
+ *   the store's price (P78) — or one sentence naming no plan when there is no
+ *   store to buy from — and a bought pack re-reads the wallet;
  * - a match card: the first-move sentence and the countdown from the match;
  * - a match chat: the lock sentence *instead of* a composer, and Review Before
  *   You Send's "Send anyway" resending the same words and token.
@@ -50,6 +51,12 @@ jest.mock('@/lib/api/dating', () => {
   };
 });
 jest.mock('@/lib/api/location', () => ({ reportLocationFix: jest.fn(async () => undefined) }));
+// P78: the one store session. `null` is "no store on this device"; a test that
+// buys installs a session with a pack and captures the listener.
+const mockStore: { session: unknown } = { session: null };
+jest.mock('@/lib/billing/store-session', () => ({
+  storeSession: async () => mockStore.session,
+}));
 jest.mock('@/lib/dating/device-location', () => ({
   deviceLocation: { requestPermission: async () => false, currentFix: async () => null },
 }));
@@ -206,16 +213,77 @@ describe('the deck', () => {
     expect(screen.getByText('Alice')).toBeTruthy();
   });
 
-  it('draws a refused Backtrack as the step’s notice and a spent credit as the placeholder', async () => {
+  it('draws a refused Backtrack as the step’s notice and, with no store, a spent credit as a sentence', async () => {
+    mockStore.session = null;
     deckAnswers({ backtrackAllowed: false, superswipes: 0 });
     await render(wrap(<DeckScreen />));
 
     expect(await screen.findByText('Backtrack is part of a paid plan.')).toBeTruthy();
     expect(screen.queryByTestId('deck-backtrack')).toBeNull();
     expect(screen.getByText('SuperSwipe · none left')).toBeTruthy();
-    // SuperSwipes are spent and the wallet has no Note row (0): one placeholder each.
-    expect(screen.getAllByTestId('buy-more-placeholder')).toHaveLength(2);
-    expect(screen.getAllByText('Buying more in the app is coming soon.')).toHaveLength(2);
+    // SuperSwipes are spent and the wallet has no Note row (0): one sentence each.
+    expect(await screen.findAllByTestId('buy-more-unavailable')).toHaveLength(2);
+    expect(screen.getAllByText('Buying more is not available in this app right now.')).toHaveLength(
+      2,
+    );
+  });
+
+  it('offers the store’s pack at the store’s price, and a bought pack re-reads the wallet', async () => {
+    const listeners = new Set<(event: unknown) => void>();
+    const emit = (event: unknown) => {
+      for (const listener of listeners) listener(event);
+    };
+    const buy = jest.fn(async () => undefined);
+    mockStore.session = {
+      store: 'apple',
+      plans: [],
+      packs: [
+        {
+          sku: 'superswipes-3',
+          kind: 'superswipe',
+          quantity: 3,
+          productId: 'jeiger.ss.3',
+          displayPrice: '£2.99',
+        },
+      ],
+      subscribe: (listener: (event: unknown) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      buy,
+      restore: jest.fn(),
+      manage: jest.fn(),
+    };
+    deckAnswers({ superswipes: 0 });
+    await render(wrap(<DeckScreen />));
+
+    await fireEvent.press(await screen.findByTestId('buy-pack-superswipes-3'));
+    expect(buy).toHaveBeenCalledWith('jeiger.ss.3', 'consumable');
+    expect(screen.getByLabelText('Buy 3 SuperSwipes for £2.99')).toBeTruthy();
+
+    const readsBefore = mockDating.wallet.mock.calls.length;
+    emit({
+      type: 'settled',
+      result: {
+        store: 'apple',
+        productId: 'jeiger.ss.3',
+        kind: 'consumable',
+        outcome: 'applied',
+        environment: 'production',
+        subscription: null,
+        consumable: { sku: 'superswipes-3', kind: 'superswipe', quantity: 3 },
+        finish: true,
+      },
+    });
+
+    // The new balance is the outcome: the screen re-reads the wallet rather
+    // than adding the credits itself.
+    await waitFor(() => expect(mockDating.wallet.mock.calls.length).toBeGreaterThan(readsBefore));
+
+    // A store that could not complete the purchase says so where the button is.
+    emit({ type: 'failed', message: 'The store could not complete the purchase.' });
+    expect(await screen.findByText('The store could not complete the purchase.')).toBeTruthy();
+    mockStore.session = null;
   });
 
   it('says Date Mode is off when the pipeline answers mode', async () => {

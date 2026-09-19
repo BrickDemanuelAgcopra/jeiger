@@ -49,6 +49,13 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
     testID: 'settings-notifications',
   },
   { href: '/settings/devices', label: 'Devices', icon: 'send', testID: 'settings-devices' },
+  // `PAY-1` mobile (P78): store plans, packs' home, Restore purchases.
+  {
+    href: '/settings/purchases',
+    label: 'Plans & purchases',
+    icon: 'star',
+    testID: 'settings-purchases',
+  },
   { href: '/settings/privacy', label: 'Privacy', icon: 'lock', testID: 'settings-privacy' },
   // `VER-1` (P73) — also where every verification notice deep-links.
   {

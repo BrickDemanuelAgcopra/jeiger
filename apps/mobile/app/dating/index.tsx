@@ -342,7 +342,9 @@ export default function DeckScreen() {
             >
               {`SuperSwipe · ${creditsSentence(credits.superswipe)}`}
             </Button>
-            {credits.superswipe === 0 ? <BuyMore what="SuperSwipes" /> : null}
+            {credits.superswipe === 0 ? (
+              <BuyMore what="SuperSwipes" kind="superswipe" onBought={() => void read.reload()} />
+            ) : null}
 
             {noteOpen ? (
               <View style={{ gap: theme.space[2] }}>
@@ -376,7 +378,9 @@ export default function DeckScreen() {
                 {`Note · ${creditsSentence(credits.note)}`}
               </Button>
             )}
-            {credits.note === 0 ? <BuyMore what="Notes" /> : null}
+            {credits.note === 0 ? (
+              <BuyMore what="Notes" kind="note" onBought={() => void read.reload()} />
+            ) : null}
           </View>
         </View>
       )}
@@ -429,7 +433,9 @@ export default function DeckScreen() {
           >
             {`${spot.active ? 'Add another Spotlight' : 'Start Spotlight'} · ${creditsSentence(credits.spotlight)}`}
           </Button>
-          {credits.spotlight === 0 ? <BuyMore what="Spotlights" /> : null}
+          {credits.spotlight === 0 ? (
+            <BuyMore what="Spotlights" kind="spotlight" onBought={() => void read.reload()} />
+          ) : null}
         </View>
       )}
     </ScrollView>

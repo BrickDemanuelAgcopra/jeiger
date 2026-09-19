@@ -110,5 +110,8 @@ export const ID_DOCUMENT_COPY: Readonly<Record<IdDocumentType, string>> = {
   RESIDENCE_PERMIT: 'Residence permit',
 };
 
-/** A purchase is not wired yet: TASK-078 (store billing) is what makes this a button. */
-export const BUY_MORE_PLACEHOLDER = 'Buying more in the app is coming soon.';
+/**
+ * Where there is nothing to buy (P78): no store on this device or build, or no
+ * pack of this kind sold at this store. A sentence, not a disabled button (q440).
+ */
+export const BUY_MORE_UNAVAILABLE = 'Buying more is not available in this app right now.';

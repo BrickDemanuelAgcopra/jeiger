@@ -21,7 +21,7 @@ import {
 } from '@jeiger/contracts';
 
 import {
-  BUY_MORE_PLACEHOLDER,
+  BUY_MORE_UNAVAILABLE,
   FIRST_MOVE_COPY,
   ID_DOCUMENT_COPY,
   LOCK_COPY,
@@ -128,7 +128,7 @@ describe('copy tables over the contracts enums', () => {
     );
     for (const sentence of sentences) expect(sentence).toMatch(/^.*Backtrack.*\.$/u);
     // The notice names the step, never a tier to buy.
-    for (const sentence of [...sentences, BUY_MORE_PLACEHOLDER]) {
+    for (const sentence of [...sentences, BUY_MORE_UNAVAILABLE]) {
       expect(sentence).not.toMatch(/\b(premium|gold|plus|platinum|pro)\b/iu);
     }
   });

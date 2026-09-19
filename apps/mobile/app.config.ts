@@ -138,6 +138,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-secure-store',
     'expo-web-browser',
+    // P78 · `PAY-1` mobile: StoreKit 2 and Play Billing (ADR-086 §7). No
+    // options: JEIGER uses neither Onside nor the Amazon/Horizon stores.
+    'expo-iap',
     [
       'expo-local-authentication',
       { faceIDPermission: 'Unlock JEIGER and confirm sensitive actions with Face ID.' },

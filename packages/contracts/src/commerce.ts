@@ -629,6 +629,12 @@ export const BillingSubscriptionSchema = z
   .strict();
 export type BillingSubscription = z.infer<typeof BillingSubscriptionSchema>;
 
+/** `GET /me/subscriptions` — everything the account has held (P78: the phone parses it). */
+export const BillingSubscriptionListSchema = z
+  .object({ items: z.array(BillingSubscriptionSchema) })
+  .strict();
+export type BillingSubscriptionList = z.infer<typeof BillingSubscriptionListSchema>;
+
 /** `POST /me/subscriptions`. */
 export const CreateSubscriptionInputSchema = z
   .object({

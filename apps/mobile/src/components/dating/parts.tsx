@@ -11,23 +11,27 @@
  * plan name appears anywhere in this app (CLAUDE.md), and there is no plan
  * screen to link to yet (TASK-094 on the web).
  *
- * ## Buying credits is a placeholder until TASK-078
+ * ## Buying credits is a store purchase (P78)
  *
- * Store purchases (Apple and Google consumables, receipt validation, the
- * webhook that credits the wallet) are TASK-078's. Until then `BuyMore` is a
- * sentence in the place the button will go — not a disabled button, which
- * would read as "you may not", and not a link to the web's checkout, which
- * App Store and Play rules forbid for digital goods.
+ * `BuyMore` offers the packs the store sells for that kind, at the store's own
+ * localised price, through the one store session (`lib/billing`). The server
+ * records the purchase and credits the wallet; the screen then re-reads the
+ * wallet (`onBought`) rather than adding the credits itself. Where there is no
+ * store to buy from — no native module, no packs mapped for this store — it is
+ * one sentence, never a disabled button (which reads as "you may not") and never
+ * a link to the web's checkout, which App Store and Play rules forbid for
+ * digital goods (q440).
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, usePathname } from 'expo-router';
-import { splitMinutes, minutesLeft } from '@jeiger/contracts';
+import { splitMinutes, minutesLeft, type ConsumableKind } from '@jeiger/contracts';
 import { Button, useTheme } from '@jeiger/ui-native';
 
 import type { Refused } from '@/lib/api/dating';
-import { BUY_MORE_PLACEHOLDER, timeLeftSentence, upgradeSentence } from '@/lib/dating/copy';
+import { useStoreSession } from '@/lib/billing/use-store-session';
+import { BUY_MORE_UNAVAILABLE, timeLeftSentence, upgradeSentence } from '@/lib/dating/copy';
 
 /** The dating sections, in the web's order. Paths are the deep-link space. */
 export const DATING_SECTIONS = [
@@ -192,16 +196,57 @@ export function Countdown({ expiresAt, testID }: { expiresAt: string; testID?: s
   );
 }
 
-/** Where "buy more" goes once TASK-078 wires store purchases. See the header. */
-export function BuyMore({ what }: { what: string }) {
+/** The store's packs for one kind, or a sentence when there is none to buy. See the header. */
+export function BuyMore({
+  what,
+  kind,
+  onBought,
+}: {
+  what: string;
+  kind: ConsumableKind;
+  onBought?: () => void;
+}) {
   const theme = useTheme();
+  const { session, busy, notice, buy } = useStoreSession(onBought);
+  if (session === undefined) return null;
+  const packs = session?.packs.filter((pack) => pack.kind === kind) ?? [];
+
+  if (packs.length === 0) {
+    return (
+      <Text
+        style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
+        testID="buy-more-unavailable"
+        accessibilityLabel={`${what}: ${BUY_MORE_UNAVAILABLE}`}
+      >
+        {BUY_MORE_UNAVAILABLE}
+      </Text>
+    );
+  }
   return (
-    <Text
-      style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}
-      testID="buy-more-placeholder"
-      accessibilityLabel={`${what}: ${BUY_MORE_PLACEHOLDER}`}
-    >
-      {BUY_MORE_PLACEHOLDER}
-    </Text>
+    <View style={{ gap: theme.space[2] }} testID={`buy-more-${kind}`}>
+      {packs.map((pack) => (
+        <Button
+          key={pack.productId}
+          size="sm"
+          variant="outline"
+          loading={busy === pack.productId}
+          disabled={busy !== null}
+          onPress={() => void buy(pack.productId, 'consumable')}
+          accessibilityLabel={`Buy ${pack.quantity} ${what} for ${pack.displayPrice}`}
+          testID={`buy-pack-${pack.sku}`}
+        >
+          {`${pack.quantity} ${what} · ${pack.displayPrice}`}
+        </Button>
+      ))}
+      {notice === null ? null : (
+        <Text
+          style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+          accessibilityLiveRegion="polite"
+          testID="buy-more-notice"
+        >
+          {notice}
+        </Text>
+      )}
+    </View>
   );
 }
