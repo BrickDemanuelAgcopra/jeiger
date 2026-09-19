@@ -64,6 +64,8 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-074',
   // P76 · Money ▸ Gifts, ahead of the rest of Money (TASK-095).
   'TASK-076',
+  // P77 · Money ▸ Cost-Share Settlements, Refunds, Payouts and Disputes.
+  'TASK-077',
 ];
 
 /** This task, for the sections it introduces. */
@@ -429,10 +431,13 @@ const SECTIONS: readonly SectionSource[] = [
       // P76 · `HOME-5`: list, GMV and breakage, refund, retry payout. Inherits
       // `permission.finance.manage` — the finance console's read permission.
       { label: 'Gifts', task: 'TASK-076' },
-      'Cost-Share Settlements',
-      'Refunds',
-      'Payouts',
-      'Disputes',
+      // P77 · `CS-8`, `PAY-3`: settlements with their decisions, and three read
+      // views over the ledger (refund and payout rows, card disputes). All four
+      // read with `permission.finance.manage`, the section's permission.
+      { label: 'Cost-Share Settlements', task: 'TASK-077' },
+      { label: 'Refunds', task: 'TASK-077' },
+      { label: 'Payouts', task: 'TASK-077' },
+      { label: 'Disputes', task: 'TASK-077' },
       'Revenue',
     ],
   },

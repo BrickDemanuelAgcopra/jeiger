@@ -779,6 +779,38 @@ export async function plantGift(options: {
   }
 }
 
+/**
+ * A cost-share settlement **on hold** because its venue cannot be paid, as the
+ * charge job leaves one (P77) — for Money ▸ Cost-Share Settlements. One 100%
+ * share, not yet charged. The event and venue ids are random, so the console
+ * reads "Untitled event"; the spec opens the settlement by its id. Left behind
+ * after the run: a settlement's history is append-only.
+ */
+export async function plantHeldSettlement(): Promise<string> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO settlements (event_id, event_type, venue_business_id, region, currency,
+                                total_amount, stream, decided_by_rps, charge_policy, confirmed_at,
+                                charge_due_at, payout_due_at, status, hold_reason, held_from)
+       VALUES (gen_random_uuid(), 'date', gen_random_uuid(), 'GB', 'GBP', 4200, 'commission_rps',
+               true, 'on_confirm', now() - interval '1 hour', now() - interval '1 hour',
+               now() + interval '2 days', 'on_hold', 'venue_not_payable', 'scheduled')
+       RETURNING id`,
+    );
+    const id = rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO settlement_charges (settlement_id, party, participant_id, payer_user_id,
+                                       share_pct, amount, status)
+       VALUES ($1, 'participant', gen_random_uuid(), gen_random_uuid(), 100, 4200, 'scheduled')`,
+      [id],
+    );
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
 async function connect(): Promise<Client> {
   const url = process.env['DATABASE_URL'];
   if (url === undefined) throw new Error(STACK_REQUIRED);

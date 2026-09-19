@@ -200,6 +200,8 @@ describe("'use server' modules", () => {
         'actions/profiles.actions.ts',
         'actions/roles.actions.ts',
         'actions/session.actions.ts',
+        // P77 · Money ▸ Cost-Share Settlements' four decisions.
+        'actions/settlements.actions.ts',
         'actions/subscriptions.actions.ts',
         'actions/taxonomy.actions.ts',
         'actions/trust.actions.ts',
