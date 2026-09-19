@@ -114,6 +114,8 @@ import {
 import { CollectionReportRow } from './collections/entities/collection-report.entity.js';
 import { CollectionRow } from './collections/entities/collection.entity.js';
 import { CONTENT_QUICK_ACTIONS } from './quick-actions.port.js';
+import { WISHLIST_GIFTS } from './collections/wishlist-gifts.port.js';
+import { WishlistGiftsService } from './collections/wishlist-gifts.service.js';
 import { QuickActionsService } from './quick-actions.service.js';
 import { AdminReviewsController } from './reviews/admin-reviews.controller.js';
 import { ReviewAggregateRow } from './reviews/entities/review-aggregate.entity.js';
@@ -276,6 +278,9 @@ export class ContentModule {
         QuickActionsService,
         { provide: REVIEW_AGGREGATE_LOOKUP, useExisting: ReviewAggregateService },
         { provide: CONTENT_QUICK_ACTIONS, useExisting: QuickActionsService },
+        // P76 · `COL-2`: who a shared Wishlist item would be a gift to.
+        WishlistGiftsService,
+        { provide: WISHLIST_GIFTS, useExisting: WishlistGiftsService },
 
         ...(options.processors ? PROCESSORS : []),
       ],
@@ -292,6 +297,7 @@ export class ContentModule {
         ContentSubjectRegistry,
         REVIEW_AGGREGATE_LOOKUP,
         CONTENT_QUICK_ACTIONS,
+        WISHLIST_GIFTS,
       ],
     };
   }

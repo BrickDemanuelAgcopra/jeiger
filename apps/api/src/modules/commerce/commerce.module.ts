@@ -111,6 +111,20 @@ import { StripeWebhookController } from './webhooks/stripe-webhook.controller.js
 import { CommerceMetrics } from './webhooks/commerce-metrics.js';
 import { WebhookDispatcherService } from './webhooks/webhook-dispatcher.service.js';
 import { WebhookLogStore } from './webhooks/webhook-log.store.js';
+import { GiftAnnouncer } from './gifts/gift-announcer.js';
+import { GiftCheckoutService } from './gifts/gift-checkout.service.js';
+import { GiftDataRightsContributor } from './gifts/gift-data-rights.contributor.js';
+import { GIFT_ENTITIES } from './gifts/gift.entity.js';
+import { GiftSweepProcessor, GiftSweepScheduler } from './gifts/gift.jobs.js';
+import { GiftService } from './gifts/gift.service.js';
+import { GiftStore } from './gifts/gift.store.js';
+import { GiftViewsService } from './gifts/gift-views.service.js';
+import {
+  AdminGiftsController,
+  BusinessGiftsController,
+  GiftsController,
+  MeGiftsController,
+} from './gifts/gifts.controller.js';
 import { AdminConsumablesController } from './wallet/admin-consumables.controller.js';
 import { ConsumableCatalogService } from './wallet/consumable-catalog.service.js';
 import { ConsumablePurchaseService } from './wallet/consumable-purchase.service.js';
@@ -122,7 +136,7 @@ import { WalletService } from './wallet/wallet.service.js';
 import { WalletStore } from './wallet/wallet.store.js';
 
 /** The queues this module drains. Must match the `@Processor()` names below. */
-export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet'] as const;
+export const COMMERCE_QUEUE_NAMES = ['billing', 'invoice', 'wallet', 'gift'] as const;
 
 /** P68 adds the wallet sweep and the scheduler that registers it — both worker-only. */
 const PROCESSORS = [
@@ -130,6 +144,9 @@ const PROCESSORS = [
   InvoicePdfProcessor,
   WalletSweepProcessor,
   WalletSweepScheduler,
+  // P76 · the gift breakage sweep.
+  GiftSweepProcessor,
+  GiftSweepScheduler,
 ];
 
 const ENTITIES = [
@@ -145,6 +162,7 @@ const ENTITIES = [
   DisputeRow,
   WebhookEventRow,
   ...WALLET_ENTITIES,
+  ...GIFT_ENTITIES,
 ];
 
 export interface CommerceModuleOptions {
@@ -184,6 +202,11 @@ export class CommerceModule {
         AdminCouponsController,
         MeWalletController,
         AdminConsumablesController,
+        // P76 · `HOME-5`, `COL-2`.
+        GiftsController,
+        MeGiftsController,
+        BusinessGiftsController,
+        AdminGiftsController,
       ],
       providers: [
         // Stores — none of them exported.
@@ -216,6 +239,14 @@ export class CommerceModule {
         { provide: WALLET, useExisting: WalletService },
         ConsumableCatalogService,
         ConsumablePurchaseService,
+
+        // P76 · `HOME-5`: gifts, their redemption, payout, refunds and breakage.
+        GiftStore,
+        GiftAnnouncer,
+        GiftService,
+        GiftCheckoutService,
+        GiftViewsService,
+        GiftDataRightsContributor,
 
         // The webhook pipeline.
         InvoiceWebhookHandler,

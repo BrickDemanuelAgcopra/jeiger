@@ -161,6 +161,8 @@ const harness = (
     } as never,
     // P68: the consumable fulfiller, never reached by a non-consumable row.
     { fulfil: async () => false } as never,
+    // P76: the gift service, never reached by a non-gift row.
+    {} as never,
   );
 
   const logger = (

@@ -106,9 +106,13 @@ export interface ProductActionResult {
   readonly url?: string;
 }
 
-/** The action types P20 records. `gift` is P76's and is refused by name. */
+/**
+ * Action types this route does not take. `gift` is a payment (P76): it is sent
+ * through `POST /gifts`, and counted here by {@link ProductActionService.recordGift}
+ * only once it has been paid for.
+ */
 const DEFERRED: Partial<Record<ProductActionType, string>> = {
-  gift: 'Gifting a product arrives with the payment flow; nothing is recorded yet.',
+  gift: 'A gift is sent through POST /gifts; it is counted here once it has been paid for.',
 };
 
 @Injectable()
@@ -159,6 +163,23 @@ export class ProductActionService {
 
     const url = action.type === 'visit' ? await this.visitUrl(product) : undefined;
     return { recorded: true, type: action.type, ...(url === undefined ? {} : { url }) };
+  }
+
+  /**
+   * Count a gift that was paid for (P76 · `HOME-6` "per-product … gifts").
+   *
+   * Called by `ProductGiftListener` on `gift.updated` with `change: 'sent'` —
+   * the moment the money arrived, not the moment somebody opened the sheet,
+   * so the counter is gifts rather than intentions. The same two log rows and
+   * the same debounced roll-up as a tap. A product archived since the gift was
+   * bought is still counted: the gift happened.
+   */
+  async recordGift(productId: string, senderId: string, at = new Date()): Promise<void> {
+    const product = await this.products.get(productId).catch(() => null);
+    if (product === null) return;
+    const day = utcDay(at);
+    await this.write(product, { type: 'gift' }, senderId, null, at, day);
+    await this.scheduleRollup(productId, day);
   }
 
   /**

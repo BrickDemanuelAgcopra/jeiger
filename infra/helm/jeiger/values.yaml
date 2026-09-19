@@ -559,6 +559,8 @@ deployables:
       # P64 · `RPS-7`: the nightly standings job and the admin rebuild.
       - game-standings
       - geo-import
+      # P76 · `HOME-5`: the gift breakage sweep.
+      - gift
       - group-insights
       - invoice
       - media

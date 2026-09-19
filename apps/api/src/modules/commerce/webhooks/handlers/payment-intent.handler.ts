@@ -17,7 +17,8 @@
  * stream is worse than no row, because it lands in a revenue report as
  * something it is not. The reconciliation report counts these instead.
  *
- * P68's consumable packs are the first PaymentIntents JEIGER raises itself;
+ * P68's consumable packs are the first PaymentIntents JEIGER raises itself and
+ * P76's gifts the second;
  * before them the only producer was Stripe's own subscription billing, whose
  * intents belong to invoices — which is why an intent with no row is logged at
  * `debug` rather than `warn`.
@@ -27,6 +28,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Transaction } from '@jeiger/contracts';
 
 import { LedgerService } from '../../ledger/ledger.service.js';
+import { GiftService } from '../../gifts/gift.service.js';
 import { ConsumablePurchaseService } from '../../wallet/consumable-purchase.service.js';
 import { idOf, nested, objectOf, str } from '../stripe-events.js';
 
@@ -37,6 +39,7 @@ export class PaymentIntentWebhookHandler {
   constructor(
     private readonly ledger: LedgerService,
     private readonly purchases: ConsumablePurchaseService,
+    private readonly gifts: GiftService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -63,10 +66,15 @@ export class PaymentIntentWebhookHandler {
       // or an intent the checkout already fulfilled synchronously — credits
       // once.
       if (existing.type === 'consumable') await this.purchases.fulfil(existing.id);
+      // P76: a gift is activated — its code minted and the recipient told —
+      // when, and only when, the money has arrived. Idempotent on the gift's
+      // status, so a redelivery or a synchronous success activates once.
+      if (existing.type === 'gift') await this.gifts.activate(existing.id);
       return;
     }
     if (type === 'payment_intent.payment_failed') {
       await this.ledger.advance(existing.id, 'failed');
+      if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       this.logger.warn(
         `payment ${intentId} failed: ${str(nested(intent, 'last_payment_error'), 'code') ?? 'no code'}`,
       );
@@ -74,6 +82,7 @@ export class PaymentIntentWebhookHandler {
     }
     if (type === 'payment_intent.canceled') {
       await this.ledger.advance(existing.id, 'cancelled');
+      if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       return;
     }
     if (type === 'payment_intent.requires_action') {
@@ -96,7 +105,9 @@ export class PaymentIntentWebhookHandler {
     const transactionId = str(nested(intent, 'metadata'), 'jeiger_transaction_id');
     if (transactionId === null) return null;
     const row = await this.ledger.findById(transactionId).catch(() => null);
-    if (row === null || row.type !== 'consumable' || row.providerRef !== null) return null;
+    // P76: a gift's charge is raised the same way and races the same way.
+    if (row === null || (row.type !== 'consumable' && row.type !== 'gift')) return null;
+    if (row.providerRef !== null) return null;
     return this.ledger.attachProviderRef(row.id, intentId);
   }
 }

@@ -349,7 +349,8 @@ describe('a purchase', () => {
       wallet,
       stripe,
     );
-    const handler = new PaymentIntentWebhookHandler(ledger, purchases);
+    // P76: the gift half is never reached by a consumable row.
+    const handler = new PaymentIntentWebhookHandler(ledger, purchases, {} as never);
 
     const result = await purchases.purchase({
       userId: ANNA,

@@ -2233,6 +2233,62 @@
       }
     }
   },
+  "/api/v1/admin/gifts": {
+    "get": {
+      "operationId": "AdminGiftsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminGiftListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/gifts/{giftId}/payout": {
+    "post": {
+      "operationId": "AdminGiftsController_payout_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:giftId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminGiftResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/gifts/{giftId}/refund": {
+    "post": {
+      "operationId": "AdminGiftsController_refund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:giftId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminGiftResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/groups": {
     "get": {
       "operationId": "AdminGroupsController_list_v1",
@@ -4460,6 +4516,47 @@
         "200": "application/json:ClosureResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/gifts": {
+    "get": {
+      "operationId": "BusinessGiftsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:BusinessGiftListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/gifts/redeem": {
+    "post": {
+      "operationId": "BusinessGiftsController_redeem_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:GiftRedeemDto!",
+      "responses": {
+        "200": "application/json:BusinessGiftResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -7407,6 +7504,44 @@
       }
     }
   },
+  "/api/v1/gifts": {
+    "post": {
+      "operationId": "GiftsController_send_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string"
+      ],
+      "requestBody": "application/json:GiftCreateDto!",
+      "responses": {
+        "201": "application/json:GiftPurchaseResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/gifts/quote": {
+    "get": {
+      "operationId": "GiftsController_quote_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GiftQuoteResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups": {
     "post": {
       "operationId": "GroupsController_create_v1",
@@ -9094,6 +9229,88 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:EventPageResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/gifts/{giftId}/cancel": {
+    "post": {
+      "operationId": "MeGiftsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:giftId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/gifts/{giftId}/code": {
+    "post": {
+      "operationId": "MeGiftsController_code_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:giftId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GiftCodeRevealResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/gifts/received": {
+    "get": {
+      "operationId": "MeGiftsController_received_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ReceivedGiftListResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/gifts/received/{giftId}": {
+    "get": {
+      "operationId": "MeGiftsController_receivedOne_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:giftId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ReceivedGiftResponse",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/gifts/sent": {
+    "get": {
+      "operationId": "MeGiftsController_sent_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SentGiftListResponse",
         "401": "application/json:ErrorResponseDto"
       }
     }

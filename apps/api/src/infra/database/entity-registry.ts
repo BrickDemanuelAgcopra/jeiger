@@ -161,6 +161,7 @@ import { DatingVisibilityRow } from '../../modules/dating/visibility/dating-visi
 import { DatingSwipeRow } from '../../modules/dating/swipes/dating-swipe.entity.js';
 import { MatchRow } from '../../modules/dating/matches/match.entity.js';
 import { WALLET_ENTITIES } from '../../modules/commerce/wallet/wallet.entity.js';
+import { GIFT_ENTITIES } from '../../modules/commerce/gifts/gift.entity.js';
 import { DATING_CONSUMABLE_ENTITIES } from '../../modules/dating/consumables/dating-consumables.entity.js';
 import { DATE_SHARE_ENTITIES } from '../../modules/dating/share-date/date-share.entity.js';
 import { DeviceTokenRow } from '../../modules/notification/devices/device-token.entity.js';
@@ -226,6 +227,8 @@ export const ENTITIES = [
   MatchRow,
   // P68 · `PAY-2`, `DATE-5`, `DATE-3`.
   ...WALLET_ENTITIES,
+  // P76 · `HOME-5`.
+  ...GIFT_ENTITIES,
   ...DATING_CONSUMABLE_ENTITIES,
   // P69 · Share Date's links and their trusted contacts.
   ...DATE_SHARE_ENTITIES,

@@ -1,6 +1,6 @@
 # `commerce` module
 
-**PRD areas:** `PAY-1` (web), `PLAN-3`, `PAY-2` · **Implemented by:** P26 · TASK-026, P68 · TASK-068 (the wallet) · **Source of truth:** PDD §4, §13 · ADR-033, ADR-076
+**PRD areas:** `PAY-1` (web), `PLAN-3`, `PAY-2`, `HOME-5`/`COL-2`/`PAY-3` (gifts) · **Implemented by:** P26 · TASK-026, P68 · TASK-068 (the wallet), P76 · TASK-076a (gifts) · **Source of truth:** PDD §4, §13 · ADR-033, ADR-076, ADR-084
 
 Stripe, billing profiles and saved methods, the subscription lifecycle, Stripe Connect Express, the
 ledger, refunds, and the Super Admin finance console.
@@ -13,7 +13,7 @@ PDD §4 files six things here. Two are built:
 | -------------------------------------- | ---------------------------------------------------------------- |
 | Stripe web billing (`PAY-1`)           | App-store billing (`PAY-1` mobile) — **P78**                     |
 | The subscription lifecycle (`PLAN-3`)  | Coins (`RPS-8`) — **P102**                                       |
-| The ledger, refunds, disputes, payouts | Gifts (`HOME-5`) — **P76**                                       |
+| The ledger, refunds, disputes, payouts | ~~Gifts (`HOME-5`)~~ — built by **P76** (`gifts/`, ADR-084)      |
 | Connect Express onboarding             | Settlements and the RPS-loser charge (`CS-8`, `PAY-3`) — **P77** |
 
 The **fee engine** is not here: `MON-1`'s `fee_schedule` is `modules/monetization`, because eight
@@ -77,6 +77,9 @@ refunds/         a new row, never an edit
 webhooks/        the claim, the dispatcher and five handlers
 invoices/        Stripe's PDF, archived into the private bucket
 finance/         MON-5's read models, /admin/finance
+gifts/           P76 · HOME-5, COL-2: checkout (gift fee), activation on payment_intent.succeeded, redeem →
+                 Connect transfer, cancel/refund, breakage sweep, dispute hold → T&S, /gifts /me/gifts
+                 /businesses/:id/gifts /admin/gifts
 wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/append-only ledger store,
                  the SKU catalogue and regional prices (/admin/consumables), the Stripe pack purchase
                  (/me/wallet/purchases) credited on payment_intent.succeeded, the hourly wallet-sweep
@@ -105,3 +108,15 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
 - Every admin route carries `@AdminOnly()` **and** names its permission; `test/admin-routes.e2e.test.ts`
   sweeps the shipped router to prove it.
 - Every fee resolves through `FEE_ENGINE`. There is no amount in this module's code.
+
+## Gifts (P76, ADR-084)
+
+- **Money to the platform, only for a payable business.** Price + `gift_fee` on the PaymentIntent; the
+  business is paid on redemption by Connect transfer of price − `commission_gift`, both fees resolved for the
+  sender's region and fixed on the gift. No payouts-enabled Connect account → 409 `business_not_payable`.
+- **The code is a credential.** 60 bits, SHA-256 stored (unique), sent by email/SMS only; "Show code" rotates it.
+- **Decide, commit, then move money.** Lock → re-read → `GIFT_TRANSITIONS` → write + `gift_transitions` row
+  (append-only) → commit → transfer/refund/announce. `gift-payout:<id>` / `gift-refund:<id>` make retries safe.
+- **Expiry on every touch**; `gift-sweep` (`gift.expiry_sweep_cron`) is bookkeeping; a refusal after a
+  settlement is raised outside the transaction. `gift.breakage_policy` refunds the sender unless set to `retain`.
+- **Disputes** hold an active gift and file through `TRUST_DETECTIONS`; **erasure** unlinks, deletes nothing.

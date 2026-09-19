@@ -33,7 +33,10 @@ export type ContactField =
   | 'event_participants.phone'
   // P69 · Share Date's trusted contacts: typed in by a dater, never accounts.
   | 'date_share_contacts.email'
-  | 'date_share_contacts.phone';
+  | 'date_share_contacts.phone'
+  // P76 · a gift addressed to an address or a number rather than an account.
+  | 'gifts.recipient_email'
+  | 'gifts.recipient_phone';
 
 /** What a sealed value is stored as. */
 export interface SealedContact {

@@ -42,6 +42,8 @@ import type {
   GatewayPrice,
   GatewayRefund,
   GatewaySubscription,
+  GatewayTransfer,
+  CreateTransferArgs,
   StripeGatewayPort,
 } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import { StripeCallError } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
@@ -313,6 +315,37 @@ export class FakeStripeGateway implements StripeGatewayPort {
 
   /** Intents created, keyed by id — a test settles one by replaying its webhook. */
   readonly paymentIntents = new Map<string, GatewayPaymentIntent>();
+  /** P76: every transfer made, by id. */
+  readonly transfers = new Map<string, GatewayTransfer>();
+  private readonly transfersByKey = new Map<string, GatewayTransfer>();
+  private failingTransfer = false;
+
+  /** Make the next transfer fail, as an account with payouts paused would. */
+  failNextTransfer(): this {
+    this.failingTransfer = true;
+    return this;
+  }
+
+  async createTransfer(args: CreateTransferArgs): Promise<GatewayTransfer> {
+    this.record('createTransfer', args);
+    if (args.idempotencyKey !== undefined) {
+      const seen = this.transfersByKey.get(args.idempotencyKey);
+      if (seen !== undefined) return seen;
+    }
+    if (this.failingTransfer) {
+      this.failingTransfer = false;
+      throw new StripeCallError('transfers.create', 'The destination cannot receive transfers.');
+    }
+    const transfer: GatewayTransfer = {
+      id: `tr_${this.next()}`,
+      amount: args.amount,
+      currency: args.currency,
+      destination: args.destination,
+    };
+    this.transfers.set(transfer.id, transfer);
+    if (args.idempotencyKey !== undefined) this.transfersByKey.set(args.idempotencyKey, transfer);
+    return transfer;
+  }
   private readonly intentsByKey = new Map<string, GatewayPaymentIntent>();
 
   async createPaymentIntent(args: CreatePaymentIntentArgs): Promise<GatewayPaymentIntent> {

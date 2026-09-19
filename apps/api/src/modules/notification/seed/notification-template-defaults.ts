@@ -48,6 +48,7 @@ import { COMMUNITY_COPY } from './community-copy.js';
 import { VENUE_COPY } from './venue-copy.js';
 import { RPS_COPY } from './rps-copy.js';
 import { DATING_COPY } from './dating-copy.js';
+import { GIFT_COPY } from './gift-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -80,6 +81,8 @@ const SEEDED_COPY = {
   ...RPS_COPY,
   // P67 · the match, the match message and the expiring-match notice.
   ...DATING_COPY,
+  // P76 · the gift received, gift redeemed and wishlist-item-gifted notices.
+  ...GIFT_COPY,
 };
 
 /**

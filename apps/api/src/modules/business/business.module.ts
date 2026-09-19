@@ -142,6 +142,7 @@ import { BusinessProductsController } from './products/business-products.control
 import { ProductStatsDailyRow, ProductStatsRow } from './products/entities/product-stats.entity.js';
 import { ProductRow } from './products/entities/product.entity.js';
 import { ProductActionService } from './products/product-action.service.js';
+import { ProductGiftListener } from './products/product-gift.listener.js';
 import { ProductDataRightsContributor } from './products/product-data-rights.contributor.js';
 import { ProductMediaOwnerContributor } from './products/product-media-owner.contributor.js';
 import { ProductSearchService } from './products/product-search.service.js';
@@ -249,6 +250,8 @@ export class BusinessModule {
         ProductService,
         ProductSearchService,
         ProductActionService,
+        // P76 · counts a paid gift on its product (`HOME-6`).
+        ProductGiftListener,
         // Attached at the class by `@WithBusinessCategoryContext()`; Nest resolves a
         // guard class from the module that declares the controller, so it has to be
         // a provider here.

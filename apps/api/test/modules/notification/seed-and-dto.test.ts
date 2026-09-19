@@ -22,6 +22,7 @@ import { SAVED_EVENT_COPY } from '../../../src/modules/notification/seed/saved-e
 import { COMMUNITY_COPY } from '../../../src/modules/notification/seed/community-copy.js';
 import { RPS_COPY } from '../../../src/modules/notification/seed/rps-copy.js';
 import { DATING_COPY } from '../../../src/modules/notification/seed/dating-copy.js';
+import { GIFT_COPY } from '../../../src/modules/notification/seed/gift-copy.js';
 import { VENUE_COPY } from '../../../src/modules/notification/seed/venue-copy.js';
 import { EVENT_COPY } from '../../../src/modules/notification/seed/event-copy.js';
 import { GROUP_COPY } from '../../../src/modules/notification/seed/group-copy.js';
@@ -135,6 +136,8 @@ describe('the Account copy', () => {
       ...RPS_COPY,
       // P67 · the match, the match message and the expiring-match notice.
       ...DATING_COPY,
+      // P76 · the gift family.
+      ...GIFT_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();

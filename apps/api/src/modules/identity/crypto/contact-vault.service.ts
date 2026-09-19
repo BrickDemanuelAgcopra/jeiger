@@ -35,6 +35,7 @@ export class ContactVaultService implements ContactVault {
   }
 }
 
+/** `….email` and P76's `gifts.recipient_email` are addresses; the rest are numbers. */
 function isEmailField(field: ContactField): boolean {
-  return field.endsWith('.email');
+  return field.endsWith('email');
 }

@@ -1,0 +1,40 @@
+/**
+ * `WISHLIST_GIFTS` — the one question `modules/commerce` asks about a
+ * collection (P76 · `COL-2`: "Gift registry — others can 'Gift this' from a
+ * shared Wishlist").
+ *
+ * A gift from a wishlist is addressed to the list's **owner**, whom the sender
+ * knows only by the list. So commerce hands over the list and the item and is
+ * told who that is, and nothing more: it never reads `collections`, and the
+ * sender never learns an account id through the answer (the gift's own views
+ * name the recipient by display name).
+ *
+ * The rules are content's, stated once here:
+ *  - the collection is somebody's **Wishlist** (`kind`, not name — the owner
+ *    may have renamed it, the reason `kind` exists);
+ *  - the sender can see it: it is shareable (`unlisted` or `public` — the
+ *    link is how a registry is shared) or they are a collaborator;
+ *  - the item is on it and is a **product**;
+ *  - the sender is not the owner — gifting yourself your own wishlist is a
+ *    purchase, not a gift.
+ *
+ * Every refusal is `null`: commerce answers 404 whichever rule failed, so the
+ * port cannot be used to probe a private list.
+ */
+
+import type { Principal } from '../../identity/identity.types.js';
+
+export interface WishlistGiftTarget {
+  readonly ownerId: string;
+  readonly productId: string;
+}
+
+export interface WishlistGiftsPort {
+  giftTarget(
+    principal: Principal,
+    collectionId: string,
+    itemId: string,
+  ): Promise<WishlistGiftTarget | null>;
+}
+
+export const WISHLIST_GIFTS = Symbol.for('jeiger:content:wishlist-gifts');

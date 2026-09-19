@@ -138,6 +138,12 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeDatingTravelController', handlers: ['clear'], reason: 'self-service' },
   { controller: 'MeAppealsController', handlers: 'all', reason: 'self-service' },
   /*
+   * P76 · `HOME-5`. The recipient issuing a fresh code for a gift somebody
+   * else paid for, and the sender cancelling their own unredeemed gift under
+   * `gift.refund_rules` — switching `gift_this` off must not trap either.
+   */
+  { controller: 'MeGiftsController', handlers: ['code', 'cancel'], reason: 'self-service' },
+  /*
    * P65 · `DATE-2`. The basic filters — age, distance, verified, languages,
    * similar interests — are a self-service preference with no catalogued key;
    * the advanced route beside it carries `@Requires('filters.advanced')`.

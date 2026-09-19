@@ -70,6 +70,12 @@ export const QUEUE_NAMES = [
    * touch; this writes the `expire` rows for wallets nobody touched.
    */
   'wallet',
+  /**
+   * The gift breakage sweep (`HOME-5`, PDD §13 "breakage policy after
+   * `gift.expiry_days`"), P76. Expiry is settled lazily under the gift's row
+   * lock on every touch; this settles the gifts nobody touches.
+   */
+  'gift',
   /** CDC into OpenSearch (PDD §11). */
   'indexer',
   /** Media transcode and the moderation pipeline (MED-1). */

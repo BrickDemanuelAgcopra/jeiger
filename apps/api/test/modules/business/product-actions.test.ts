@@ -52,6 +52,14 @@ class FakeProducts {
     }
     return row;
   }
+
+  /** Any status: a gift counted after its product was archived still happened (P76). */
+  async get(id: string) {
+    const row = await this.store.findById(id);
+    if (row === undefined)
+      throw Object.assign(new Error('No such product.'), { reason: 'not_found' });
+    return row;
+  }
 }
 
 class FakeBusinesses {
@@ -160,6 +168,19 @@ describe('the action log', () => {
     await expect(
       actions.record('draft', { type: 'like' }, ACTOR_PRINCIPAL, null),
     ).rejects.toThrow();
+  });
+
+  it('counts a paid gift for its sender through recordGift (P76), and ignores an unknown product', async () => {
+    const { actions, store, cassandra } = build();
+    const product = liveProduct(store);
+
+    await actions.recordGift(product.id, ACTOR_PRINCIPAL.id, new Date('2026-09-19T10:00:00.000Z'));
+    await actions.recordGift('no-such-product', ACTOR_PRINCIPAL.id);
+
+    expect(cassandra.batches).toHaveLength(1);
+    const params = cassandra.batches[0]?.[0]?.params ?? [];
+    expect(params).toContain('gift');
+    expect(params).toContain(ACTOR_PRINCIPAL.id);
   });
 
   it('refuses `gift` by name rather than logging a number nobody can pay for', async () => {

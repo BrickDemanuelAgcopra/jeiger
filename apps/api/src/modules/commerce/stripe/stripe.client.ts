@@ -56,6 +56,7 @@ import {
   StripeNotConfiguredError,
   type ChangeSubscriptionArgs,
   type CreatePaymentIntentArgs,
+  type CreateTransferArgs,
   type CreateSubscriptionArgs,
   type GatewayConnectAccount,
   type GatewayInvoice,
@@ -64,6 +65,7 @@ import {
   type GatewayPrice,
   type GatewayRefund,
   type GatewaySubscription,
+  type GatewayTransfer,
   type StripeGatewayPort,
 } from './stripe.gateway.js';
 
@@ -378,6 +380,30 @@ export class StripeClient implements StripeGatewayPort {
         args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey },
       );
       return { id: intent.id, status: intent.status, clientSecret: intent.client_secret };
+    });
+  }
+
+  async createTransfer(args: CreateTransferArgs): Promise<GatewayTransfer> {
+    return this.call('transfers.create', async () => {
+      const transfer = await this.client().transfers.create(
+        {
+          amount: args.amount,
+          currency: args.currency.toLowerCase(),
+          destination: args.destination,
+          ...(args.transferGroup === undefined ? {} : { transfer_group: args.transferGroup }),
+          ...(args.metadata === undefined ? {} : { metadata: { ...args.metadata } }),
+        },
+        args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey },
+      );
+      return {
+        id: transfer.id,
+        amount: transfer.amount,
+        currency: transfer.currency.toUpperCase() as CurrencyCode,
+        destination:
+          typeof transfer.destination === 'string'
+            ? transfer.destination
+            : (transfer.destination?.id ?? args.destination),
+      };
     });
   }
 

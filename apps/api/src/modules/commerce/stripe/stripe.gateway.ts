@@ -105,6 +105,25 @@ export interface CreatePaymentIntentArgs {
   readonly metadata?: Readonly<Record<string, string>> | undefined;
 }
 
+/** A Connect transfer (P76 · a redeemed gift's payout), as this module reads it. */
+export interface GatewayTransfer {
+  readonly id: string;
+  readonly amount: number;
+  readonly currency: CurrencyCode;
+  readonly destination: string;
+}
+
+export interface CreateTransferArgs {
+  /** The connected account (`acct_…`) to pay. */
+  readonly destination: string;
+  /** Minor units, positive. */
+  readonly amount: number;
+  readonly currency: CurrencyCode;
+  readonly transferGroup?: string | undefined;
+  readonly idempotencyKey?: string | undefined;
+  readonly metadata?: Readonly<Record<string, string>> | undefined;
+}
+
 export interface GatewayConnectAccount {
   readonly id: string;
   readonly country: string;
@@ -247,6 +266,15 @@ export interface StripeGatewayPort {
   }): Promise<string>;
 
   fetchConnectAccount(accountId: string): Promise<GatewayConnectAccount>;
+
+  /**
+   * Move platform funds to a connected account — PDD §13's "payout uses Stripe
+   * Connect transfers minus commission" (P76 gifts first; P77's settlements
+   * next). The caller records the `payout` row `pending` first and passes an
+   * idempotency key derived from what is being paid for, so a retry can never
+   * pay twice.
+   */
+  createTransfer(args: CreateTransferArgs): Promise<GatewayTransfer>;
 }
 
 /**

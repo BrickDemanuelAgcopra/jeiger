@@ -28,6 +28,7 @@ import { Repository } from 'typeorm';
 import type { CurrencyCode, DisputeStatus } from '@jeiger/contracts';
 
 import { DisputeRow } from '../../entities/commerce-ops.entity.js';
+import { GiftService } from '../../gifts/gift.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
 import { currencyOf, idOf, num, objectOf, seconds, str } from '../stripe-events.js';
 
@@ -38,6 +39,7 @@ export class DisputeWebhookHandler {
   constructor(
     @InjectRepository(DisputeRow) private readonly disputes: Repository<DisputeRow>,
     private readonly ledger: LedgerService,
+    private readonly gifts: GiftService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -95,6 +97,8 @@ export class DisputeWebhookHandler {
         metadata: { reason: str(dispute, 'reason') ?? 'unknown' },
       });
       await this.ledger.advance(charge.id, 'disputed');
+      // P76 · "disputes → T&S": a disputed gift is held and filed.
+      if (charge.type === 'gift') await this.gifts.disputeOpened(charge.id, stripeDisputeId);
       return;
     }
 
@@ -102,6 +106,7 @@ export class DisputeWebhookHandler {
       const reversal = await this.ledger.findByProviderRef('stripe', stripeDisputeId);
       if (reversal !== null) await this.ledger.advance(reversal.id, 'cancelled');
       await this.ledger.advance(charge.id, 'succeeded');
+      if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, true);
       return;
     }
 
@@ -109,6 +114,7 @@ export class DisputeWebhookHandler {
       const reversal = await this.ledger.findByProviderRef('stripe', stripeDisputeId);
       if (reversal !== null) await this.ledger.advance(reversal.id, 'succeeded');
       await this.ledger.advance(charge.id, 'reversed');
+      if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, false);
     }
   }
 }

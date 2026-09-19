@@ -798,6 +798,8 @@ const disputeHarness = (parts: {
         advances.push(args);
       },
     } as never,
+    // P76: the gift service, never reached by a non-gift charge.
+    {} as never,
   );
 
   const logger = (handler as unknown as { logger: { warn: (m: string) => void } }).logger;

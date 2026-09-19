@@ -78,6 +78,13 @@ export type PiiField =
   | 'date_share_contacts.email'
   | 'date_share_contacts.phone'
   /**
+   * P76, `HOME-5`. A gift's recipient when the sender addressed it by email
+   * or phone rather than to an account. Sealed through `CONTACT_VAULT`, with
+   * AADs of their own for the reason the participant columns give.
+   */
+  | 'gifts.recipient_email'
+  | 'gifts.recipient_phone'
+  /**
    * P49, `EVT-8`/`EVT-9`. A Zoom or Google Calendar OAuth token a person
    * connected, sealed through `CREDENTIAL_VAULT`. One AAD per token kind, so an
    * access token can never be replayed as a refresh token by moving bytes.
