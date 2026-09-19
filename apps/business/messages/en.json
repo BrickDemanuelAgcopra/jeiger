@@ -763,5 +763,40 @@
       "paid": "Paid",
       "failed": "Retrying"
     }
+  },
+  "money": {
+    "title": "Money",
+    "subtitle": "What you are owed for events held here: each event's cost share, collected from the people who went and paid to your payout account after the event.",
+    "listTitle": "Event payouts",
+    "listHint": "JEIGER collects each person's share and pays you after the event, once you accepted the booking, less its commission. Set up where the money goes on Billing.",
+    "empty": "No events held here have been paid for yet.",
+    "untitled": "Untitled event",
+    "commission": "after {amount} commission",
+    "deposit": "includes a {amount} deposit kept after a cancellation",
+    "due": "Due {date}",
+    "paidOn": "Paid {date}",
+    "columns": {
+      "event": "Event",
+      "status": "Status",
+      "agreed": "Agreed",
+      "collected": "Collected",
+      "payout": "Your payout",
+      "when": "When"
+    },
+    "status": {
+      "scheduled": "Not charged yet",
+      "collecting": "Collecting",
+      "collected": "Collected — paid after the event",
+      "on_hold": "On hold",
+      "paid_out": "Paid",
+      "refunded": "Refunded",
+      "cancelled": "Cancelled",
+      "not_required": "Nothing to pay"
+    },
+    "hold": {
+      "dispute": "A card payment is being disputed.",
+      "venue_not_payable": "Finish setting up payouts on Billing to be paid.",
+      "venue_booking_not_accepted": "The booking was not accepted, so JEIGER is reviewing it."
+    }
   }
 }

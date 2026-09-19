@@ -822,6 +822,59 @@ export async function plantGift(options: {
   }
 }
 
+/**
+ * A cost-share settlement **paid out** to this business (P77) — for Money: one
+ * 100% share paid (£60.00), and the payout's ledger row as the transfer leaves
+ * it — gross £60.00, £6.00 commission, so £54.00 reached the venue. The event
+ * id is random, so the page reads "Untitled event". Left behind after the run:
+ * a settlement's history is append-only.
+ */
+export async function plantPaidOutSettlement(businessId: string): Promise<string> {
+  const ref = randomBytes(8).toString('hex');
+  const client = await connect();
+  try {
+    const { rows: charge } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payee_id, amount, fee_amount, currency, stream, surface,
+                                 provider, provider_ref, status)
+       VALUES ('settlement', $1, 6000, 0, 'GBP', 'commission_costshare', 'event', 'stripe', $2,
+               'succeeded')
+       RETURNING id`,
+      [businessId, `pi_e2e_${ref}`],
+    );
+    const { rows: payout } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payee_id, amount, fee_amount, currency, stream, surface,
+                                 provider, provider_ref, status)
+       VALUES ('payout', $1, 6000, 600, 'GBP', 'commission_venue_booking', 'system', 'stripe', $2,
+               'succeeded')
+       RETURNING id`,
+      [businessId, `tr_e2e_${ref}`],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO settlements (event_id, event_type, venue_business_id, region, currency,
+                                total_amount, stream, charge_policy, confirmed_at, charge_due_at,
+                                payout_due_at, status, payout_status, payout_transaction_id,
+                                paid_out_at, closed_at)
+       VALUES (gen_random_uuid(), 'meetup', $1, 'GB', 'GBP', 6000, 'commission_costshare',
+               'on_confirm', now() - interval '3 days', now() - interval '3 days',
+               now() - interval '1 day', 'paid_out', 'paid', $2, now() - interval '1 day',
+               now() - interval '1 day')
+       RETURNING id`,
+      [businessId, payout[0]?.id],
+    );
+    const id = rows[0]?.id ?? '';
+    await client.query(
+      `INSERT INTO settlement_charges (settlement_id, party, participant_id, share_pct, amount,
+                                       status, transaction_id, paid_at)
+       VALUES ($1, 'participant', gen_random_uuid(), 100, 6000, 'paid', $2,
+               now() - interval '3 days')`,
+      [id, charge[0]?.id],
+    );
+    return id;
+  } finally {
+    await client.end();
+  }
+}
+
 async function connect(): Promise<Client> {
   const url = process.env['DATABASE_URL'] ?? '';
   const client = new Client(clientConfig(url));

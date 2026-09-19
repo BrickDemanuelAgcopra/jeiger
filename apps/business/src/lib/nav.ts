@@ -36,7 +36,7 @@ import type { PermissionKey } from '@jeiger/contracts';
 export type NavTask = `TASK-${string}`;
 
 /** The tasks whose sections render a real screen today. */
-export const BUILT_TASKS: readonly NavTask[] = ['TASK-033', 'TASK-054', 'TASK-076'];
+export const BUILT_TASKS: readonly NavTask[] = ['TASK-033', 'TASK-054', 'TASK-076', 'TASK-077'];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
 
@@ -227,12 +227,18 @@ const SECTIONS: readonly NavSource[] = [
     permission: 'permission.marketing.manage',
     task: PHASE_FOUR,
   },
+  /*
+   * P77 · `CS-8`, `PAY-3` "Receive payouts" (feature map §28): the cost-share
+   * payouts a venue is owed and was paid, beside the payout account on Billing
+   * and under the same permission. Built ahead of the rest of Phase 4, as Gifts
+   * was; TASK-093 adds ticket sales and dues to the same screen.
+   */
   {
     label: 'Money',
     segment: 'money',
     messageKey: 'nav.money',
     permission: 'permission.billing.manage',
-    task: PHASE_FOUR,
+    task: 'TASK-077',
   },
 ];
 

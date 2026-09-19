@@ -763,5 +763,40 @@
       "paid": "Cobrado",
       "failed": "Reintentando"
     }
+  },
+  "money": {
+    "title": "Dinero",
+    "subtitle": "Lo que se te debe por los eventos celebrados aquí: la parte de cada asistente, cobrada y pagada a tu cuenta de pagos después del evento.",
+    "listTitle": "Pagos de eventos",
+    "listHint": "JEIGER cobra la parte de cada persona y te paga después del evento, si aceptaste la reserva, menos su comisión. Configura dónde recibes el dinero en Facturación.",
+    "empty": "Todavía no se ha pagado ningún evento celebrado aquí.",
+    "untitled": "Evento sin título",
+    "commission": "tras {amount} de comisión",
+    "deposit": "incluye un depósito de {amount} retenido tras una cancelación",
+    "due": "Vence el {date}",
+    "paidOn": "Pagado el {date}",
+    "columns": {
+      "event": "Evento",
+      "status": "Estado",
+      "agreed": "Acordado",
+      "collected": "Cobrado",
+      "payout": "Tu pago",
+      "when": "Cuándo"
+    },
+    "status": {
+      "scheduled": "Aún sin cobrar",
+      "collecting": "Cobrando",
+      "collected": "Cobrado — se paga tras el evento",
+      "on_hold": "En espera",
+      "paid_out": "Pagado",
+      "refunded": "Reembolsado",
+      "cancelled": "Cancelado",
+      "not_required": "Nada que pagar"
+    },
+    "hold": {
+      "dispute": "Un pago con tarjeta está en disputa.",
+      "venue_not_payable": "Termina de configurar los pagos en Facturación para cobrar.",
+      "venue_booking_not_accepted": "La reserva no se aceptó, así que JEIGER la está revisando."
+    }
   }
 }
