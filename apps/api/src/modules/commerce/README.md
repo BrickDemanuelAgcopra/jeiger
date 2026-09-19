@@ -1,6 +1,6 @@
 # `commerce` module
 
-**PRD areas:** `PAY-1` (web), `PLAN-3`, `PAY-2`, `HOME-5`/`COL-2`/`PAY-3` (gifts), `CS-8`/`PAY-3` (settlements) · **Implemented by:** P26 · TASK-026, P68 · TASK-068 (the wallet), P76 · TASK-076a (gifts), P77 · TASK-077a (settlements) · **Source of truth:** PDD §4, §13 · ADR-033, ADR-076, ADR-084, ADR-085
+**PRD areas:** `PAY-1` (web, and mobile since P78), `PLAN-3`, `PAY-2`, `HOME-5`/`COL-2`/`PAY-3` (gifts), `CS-8`/`PAY-3` (settlements) · **Implemented by:** P26 · TASK-026, P68 · TASK-068 (the wallet), P76 · TASK-076a (gifts), P77 · TASK-077a (settlements), P78 · TASK-078 (store billing) · **Source of truth:** PDD §4, §13 · ADR-033, ADR-076, ADR-084, ADR-085, ADR-086
 
 Stripe, billing profiles and saved methods, the subscription lifecycle, Stripe Connect Express, the
 ledger, refunds, and the Super Admin finance console.
@@ -11,7 +11,7 @@ PDD §4 files six things here. Two are built:
 
 | Built (P26)                            | Not yet                                                                               |
 | -------------------------------------- | ------------------------------------------------------------------------------------- |
-| Stripe web billing (`PAY-1`)           | App-store billing (`PAY-1` mobile) — **P78**                                          |
+| Stripe web billing (`PAY-1`)           | ~~App-store billing (`PAY-1` mobile)~~ — built by **P78** (`store/`, ADR-086)         |
 | The subscription lifecycle (`PLAN-3`)  | Coins (`RPS-8`) — **P102**                                                            |
 | The ledger, refunds, disputes, payouts | ~~Gifts (`HOME-5`)~~ — built by **P76** (`gifts/`, ADR-084)                           |
 | Connect Express onboarding             | ~~Settlements and the RPS-loser charge~~ — built by **P77** (`settlements/`, ADR-085) |
@@ -24,7 +24,7 @@ modules read it and none of them should have to import this one.
 | Export           | Asked by                                                                          | Answers                                                                   |
 | ---------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `LEDGER`         | gifts (P76), settlements (P77), tickets (P86), boosts (P87), virtual goods (P102) | record this money movement, with its fee resolved and its invariants held |
-| `STRIPE_GATEWAY` | mobile billing (P78) for receipts, settlements (P77) for transfers                | talk to Stripe through a narrow port                                      |
+| `STRIPE_GATEWAY` | settlements (P77) for transfers                                                   | talk to Stripe through a narrow port                                      |
 | `WALLET`         | dating (P68) for SuperSwipes, Spotlights and Notes                                | spend a consumable credit before the caller's write, release it after     |
 
 No store is exported and no service is. A module that wants to charge somebody records a ledger row
@@ -85,6 +85,9 @@ settlements/     P77 · CS-8, PAY-3: open on event.confirmed, charge at event.ch
 gifts/           P76 · HOME-5, COL-2: checkout (gift fee), activation on payment_intent.succeeded, redeem →
                  Connect transfer, cancel/refund, breakage sweep, dispute hold → T&S, /gifts /me/gifts
                  /businesses/:id/gifts /admin/gifts
+store/           P78 · PAY-1 mobile: /me/store (products, account-token, purchases, restore), /webhooks/apple and
+                 /webhooks/google, /admin/finance/store-parity; AppleSignedData (Apple's verifier, committed roots),
+                 GooglePushVerifier (Pub/Sub OIDC), APP_STORE_GATEWAY and PLAY_GATEWAY, one StoreBillingService
 wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/append-only ledger store,
                  the SKU catalogue and regional prices (/admin/consumables), the Stripe pack purchase
                  (/me/wallet/purchases) credited on payment_intent.succeeded, the hourly wallet-sweep
@@ -113,6 +116,19 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
 - Every admin route carries `@AdminOnly()` **and** names its permission; `test/admin-routes.e2e.test.ts`
   sweeps the shipped router to prove it.
 - Every fee resolves through `FEE_ENGINE`. There is no amount in this module's code.
+
+## Store billing (P78, ADR-086)
+
+- **One decider, state not events.** The phone's verify, a restore, Apple's Server Notifications v2 and Play's RTDN
+  all end in `StoreBillingService.applySubscription`/`applyConsumable`. A subscription is re-derived from what the
+  store says now; `store_state_at` refuses an older snapshot; `(store, store_original_id)` is one row whoever presents it.
+- **Verification is not behind a port.** Apple's own `SignedDataVerifier` against `apps/api/assets/apple-roots`; the
+  Pub/Sub push's OIDC token through `OAuth2Client`; a Play token is read back from the Developer API. The suites run
+  both verifiers unmodified over keys they generate.
+- **Ownership** is the account's `store_accounts.app_account_token`, signed back into the purchase (q491). Store
+  subscriptions are managed at the store: cancel/snooze/resume/change answer `409 managed_by_store`.
+- **Money**: each store charge one `transactions` row on `(provider, provider_ref)`, a sandbox one at zero (q493);
+  a pack credited once and revoked on refund (`revoke`, q494); store-price parity recorded on every charge (q496).
 
 ## Settlements (P77, ADR-085)
 

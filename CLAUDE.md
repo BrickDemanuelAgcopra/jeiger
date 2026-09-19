@@ -797,6 +797,24 @@ NULL`), never an unconditional UPDATE.
   longer open is refunded**, keyed on the transaction, never kept. An **undecided reversal counts against its parent but
   does not close it**: a chargeback marks the charge `disputed` and `LedgerService.closeDispute` recomputes it from what
   is still live (q472) — a status the processor can still reverse must never be a terminal one.
+- **A purchase a third party already made, and its notifications (`modules/commerce/store`, TASK-078).** When a
+  store (App Store, Play) takes the money before JEIGER hears of it, **record what was sold, never refuse it**: map
+  the product through the catalogue whatever the plan's status (`planForStoreProduct`), and treat every door —
+  the phone's verify, a restore, each store's webhook — as **one decider applying state, not events**: re-derive
+  the subscription from what the store says now, key it on the store's own id (`(store, store_original_id)`),
+  and refuse only a snapshot older than the stored `store_state_at`, so order and replays stop mattering. A
+  signed receipt is a **bearer credential until bound**: hand the store an opaque per-account token
+  (`store_accounts.app_account_token`) that it signs back, and let `ownerOf` answer for all four doors (first
+  presenter owns a tokenless one, q491). **Verification stays outside the port and runs unmodified in tests**:
+  Apple's `SignedDataVerifier` against committed public roots, fed a chain the suite generates with Apple's
+  policy OIDs (`test/support/apple-signing.ts`); a Pub/Sub push's OIDC token through `OAuth2Client` with the
+  suite's own key — and check the token was minted **for the configured service account**, not just by Google.
+  A vendor library may refuse to build what the docs imply (no production verifier without the app id) — find
+  out from the library, not the docs. A catalogue that feeds a CHECK gained a value (`revoke`) → its own
+  migration file beside the table (`WalletRevokeReason`), so suites that only borrow the billing table need not
+  apply the wallet's. On the phone, a native store SDK is **imported inside a `try`** and **one session per
+  signed-in account** holds the account token and the only listener; the server records before
+  `finishTransaction`, and a pending purchase is never finished.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

@@ -179,6 +179,7 @@ plans(id, audience, name, price_json, interval, geo_pricing_json, trial_days, st
 entitlements(plan_id, feature_key, value_json)         -- e.g. ('date_events', true), ('events_per_month', 10)
 user_subscriptions(user_id, plan_id, status, renews_at, store, external_id)
 quotas(user_id, feature_key, used, resets_at)
+store_accounts(user_id PK, app_account_token uuid UNIQUE)   -- P78 (ADR-086): signed back into every store purchase
 
 fee_schedule(id, stream, region, plan_id NULL, partner_id NULL, effective_date,
              fee_type, value, currency, min, max, active)
@@ -521,6 +522,21 @@ trigger event → template lookup → audience resolution → preference & suppr
     sender (default) or retains. The sender may cancel an unredeemed gift (`gift.refund_rules`); a card dispute
     holds it and files a Trust & Safety case. PRD §12 q462–q473.
 - **Mobile billing:** subscriptions and consumables purchased in-app use store SKUs mapped in `plans.store_products`; receipts validated server-side; entitlements updated on webhook.
+  - **As built (P78, ADR-086).** `StoreBillingService` is the one decider for the phone's verify
+    (`POST /me/store/purchases`), a restore (`POST /me/store/restore`), App Store Server Notifications v2
+    (`POST /webhooks/apple`) and Play RTDN (`POST /webhooks/google`), each delivery claimed in `webhook_events`.
+    Apple's signed transactions are verified with Apple's own `SignedDataVerifier` against the committed roots;
+    a Play token is read back from the Developer API and the Pub/Sub push is authenticated by its OIDC token.
+    State, not events: `billing_subscriptions` gains `store`, `store_original_id` (unique together),
+    `store_product_id`, `store_environment`, `store_state_at` (older snapshots skipped) and `auto_renew`, then the
+    P26 projection; Apple's billing grace period and Play's `IN_GRACE_PERIOD` are `grace` (entitling), billing
+    retry, `ON_HOLD` and `PAUSED` are `past_due` (q492). A product maps to a plan through
+    `PLAN_PRICING.planForStoreProduct` (any non-draft plan, q499) or to a pack through
+    `consumable_skus.store_products`; each store charge is a `transactions` row on `(provider, provider_ref)` with
+    its store-price parity in the metadata; a sandbox purchase is honoured at amount 0 (q493); a refund revokes
+    what is left of the pack (`wallet_ledger` reason `revoke`). Ownership is the account's
+    `store_accounts.app_account_token`, signed back by the store (q491). Store subscriptions are managed at the
+    store (`409 managed_by_store`). PRD §12 q491–q499.
 - **Ledger:** every money movement is a `transactions` row; wallet/coins use append-only `coin_ledger` with balance snapshots.
   - **As built for consumables (P68, ADR-076).** The wallet is `wallet_lots` + the `wallet_balances` snapshot + the
     append-only `wallet_ledger`, one per-account advisory lock over all three, `walletViolations` the invariant.

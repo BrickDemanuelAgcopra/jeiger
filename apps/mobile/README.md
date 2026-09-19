@@ -147,7 +147,7 @@ stored path must open the same screen on both surfaces.
 | Camera selfie                    | `app/settings/verification.tsx`                                                                       | An in-app `CameraView` (front, no EXIF), uploaded as `verification` media, then `POST /me/verification/photo`; ID opens the provider's page                                     |
 | Share Date                       | `src/components/events/ShareDatePanel.tsx`                                                            | The link goes straight to the OS share sheet (`Share.share`): it is returned once and never kept                                                                                |
 | The GPS fix                      | `src/lib/dating/location-report.ts`                                                                   | One fix per app session, on opening the deck, with permission — spoof detection only (PRD §12 q418, q439)                                                                       |
-| Buying more                      | `BuyMore` in `src/components/dating/parts.tsx`                                                        | A sentence where the button will be: store purchases are **TASK-078**                                                                                                           |
+| Buying more                      | `BuyMore` in `src/components/dating/parts.tsx`                                                        | The store's packs for that kind at the store's price (P78, `lib/billing`); a sentence when there is no store to buy from                                                        |
 
 **Permissions** are asked when the feature is used (the selfie, a voice note, the deck's fix), never at
 launch. In `app.config.ts` the `expo-audio` plugin is listed **before** `expo-camera`: the camera's
@@ -163,6 +163,23 @@ on the device, sees "It's a match", finds the chat locked until Alice writes (AP
 the reply after a cold start on the chat's deep link.
 
 ---
+
+## Store billing (P78)
+
+`PAY-1`'s mobile half (ADR-086). The phone sends only what the store handed it — the StoreKit 2 signed
+transaction, or Play's product id and purchase token — and `POST /me/store/purchases` decides what it bought.
+
+| Piece       | Where                                   | Rule                                                                                                                                                 |
+| ----------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The store   | `src/lib/billing/store-adapter.ts`      | `expo-iap`, **imported inside a `try`**: no native module (Expo Go, Jest) or no connection is "no store", never a crash of every route (P73)         |
+| One session | `src/lib/billing/store-session.ts`      | One connection and one purchase listener per **signed-in account** (it holds that account's `app_account_token`); a new account closes the old first |
+| The order   | `src/lib/billing/purchase-flow.ts`      | Server first, `finishTransaction` second; a pending purchase is never finished; a refused one is left for the store to replay                        |
+| Pure rules  | `src/lib/billing/store-logic.ts`        | Wire shape, the idempotency key (store + state + transaction id), only store-priced products shown, the Play base-plan offer token                   |
+| Screens     | `app/settings/purchases.tsx`, `BuyMore` | The store's localised price only; a store subscription's control is the store's manage page (the API refuses `managed_by_store`)                     |
+
+A real purchase needs App Store Connect / Play Console products and sandbox testers (IMPLEMENTATION_PLAN §5);
+`e2e/purchases.test.ts` proves the build boots with the native module and a deployment with no store
+configured reads as a sentence.
 
 ## Certificate pinning
 
