@@ -323,7 +323,12 @@ beforeEach(async () => {
     new WebhookLogStore(dataSource.getRepository(WebhookEventRow)),
     noop as never,
     noop as never,
-    new PaymentIntentWebhookHandler(ledger, { fulfil: async () => false } as never, gifts, {} as never),
+    new PaymentIntentWebhookHandler(
+      ledger,
+      { fulfil: async () => false } as never,
+      gifts,
+      {} as never,
+    ),
     new DisputeWebhookHandler(dataSource.getRepository(DisputeRow), ledger, gifts, {} as never),
     { handleAccountUpdated: async () => undefined, handlePayout: async () => undefined } as never,
   );

@@ -8,7 +8,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { isCostShareEventType, ORGANIZER_PARTY } from '@jeiger/contracts';
 
-import { EVENT_BOOKINGS, type EventBookingsPort } from '../../event/bookings/event-bookings.port.js';
+import {
+  EVENT_BOOKINGS,
+  type EventBookingsPort,
+} from '../../event/bookings/event-bookings.port.js';
 import {
   EVENT_NEGOTIATION,
   type EventNegotiationPort,
