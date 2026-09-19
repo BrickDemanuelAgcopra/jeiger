@@ -1,0 +1,1080 @@
+/**
+ * Reservations — feature map §22 row 1 (P81 · `RST-1`; ADR-089).
+ *
+ * ## Every write that changes who is seated when takes the venue's lock
+ *
+ * A table is a question about several rows — the area's and the room's peak
+ * over the slot, venue bookings included — so a hold, a modification and a
+ * front-of-house booking each take `RestaurantStore.lockVenue` (the key P44's
+ * acceptance takes), read the holdings **under** it, ask the pure
+ * `reservationFit`, and write. Two guests racing for the last covers end as one
+ * hold and one `slot_refused`.
+ *
+ * ## The business's capability is asked of the business, at the act
+ *
+ * `can('reservations')` on the owner's plan (flag, `TAX-4` category, plan) at
+ * the hold, again at the confirmation and again at a modification (P61):
+ * a plan that lapsed a minute after the hold stops the confirmation. The guest's
+ * side asks the `restaurant` flag directly; a guest holds no plan that sells
+ * this. Every such question runs before any lock (P60).
+ *
+ * ## A lapsed hold is settled where it is found
+ *
+ * A hold counts only while `hold_expires_at` is ahead, so it frees its covers
+ * on its own. A confirmation that finds its hold lapsed marks it `expired`,
+ * **commits**, and raises `hold_expired` outside the transaction — a throw
+ * inside would roll the settlement back with it (P58). The sweep only tidies
+ * holds nobody touched.
+ *
+ * ## The terms are fixed when the table is confirmed
+ *
+ * The business's cancellation policy is copied onto the row at confirmation;
+ * a later edit to the business's terms never moves a booking already made (the
+ * P76 rule). The policy's fees are computed and recorded, never charged (q537).
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  HostReservationCreateSchema,
+  NO_FEE_POLICY,
+  RESERVATION_CODE_ALPHABET,
+  RESERVATION_CODE_LENGTH,
+  RESERVATION_HOST_ACTION_STATUS,
+  ReservationConfirmSchema,
+  ReservationHoldRequestSchema,
+  ReservationModifySchema,
+  canTransitionReservation,
+  cancellationCharge,
+  cardRequiredFor,
+  isModifiableReservation,
+  noShowAllowed,
+  noShowCharge,
+  normaliseReservationCode,
+  reservationFit,
+  type BusinessReservation,
+  type FlagContext,
+  type KioskCheckInResult,
+  type Reservation,
+  type ReservationHostActionName,
+  type ReservationRefusal,
+  type ReservationStatus,
+} from '@jeiger/contracts';
+import { randomInt } from 'node:crypto';
+import type { EntityManager } from 'typeorm';
+
+import type { ServiceProviderFacts } from '../../business/service-providers/service-providers.port.js';
+import { CARD_HOLDS, type CardHoldsPort } from '../../commerce/card-holds/card-holds.port.js';
+import { ConfigStore } from '../../config/config-store.service.js';
+import { CONTACT_VAULT, type ContactVault } from '../../identity/crypto/contact-vault.port.js';
+import type { ReservationRow } from '../entities/restaurant.entities.js';
+import {
+  RestaurantAnnouncer,
+  type GuestContact,
+  type RestaurantActor,
+} from '../restaurant.announcer.js';
+import { RestaurantCapabilities } from '../restaurant-capabilities.service.js';
+import { RestaurantRejectedError, parse } from '../restaurant.errors.js';
+import type { ReservationReminderJob } from '../restaurant.jobs.js';
+import {
+  RestaurantStore,
+  guestKeyOf,
+  type Page,
+  type ReservationFilter,
+  type ReservationPatch,
+} from '../restaurant.store.js';
+import { RestaurantTimers } from '../restaurant-timers.service.js';
+import { EMPTY_GUEST_HISTORY, toBusinessReservation, toReservation } from '../restaurant.views.js';
+import {
+  ReservationInventoryService,
+  type ReservationInventory,
+} from './reservation-inventory.service.js';
+import { ReservationPartnerRegistry } from './reservation-partners.js';
+
+const MS_PER_MINUTE = 60_000;
+const MS_PER_HOUR = 60 * MS_PER_MINUTE;
+/** How early before its start a reservation may be checked in at a kiosk (PRD §12 q536). */
+const CHECK_IN_LEAD_MS = 2 * MS_PER_HOUR;
+
+/** Who is asking, from the authenticated request. */
+export interface ReservationCaller {
+  readonly userId: string;
+  readonly flags: FlagContext;
+}
+
+/** Outcomes a timer or a sweep reports, for logs and tests. */
+export type ReminderOutcome = 'sent' | 'stale' | 'missing';
+
+@Injectable()
+export class ReservationService {
+  private readonly logger = new Logger(ReservationService.name);
+
+  constructor(
+    private readonly store: RestaurantStore,
+    private readonly inventory: ReservationInventoryService,
+    private readonly capabilities: RestaurantCapabilities,
+    private readonly announcer: RestaurantAnnouncer,
+    private readonly timers: RestaurantTimers,
+    private readonly partners: ReservationPartnerRegistry,
+    private readonly config: ConfigStore,
+    @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
+    @Inject(CARD_HOLDS) private readonly cards: CardHoldsPort,
+  ) {}
+
+  /* =================================================================== guest */
+
+  /** Hold a table while the guest fills in their details (`reservation.hold_minutes`). */
+  async hold(
+    caller: ReservationCaller,
+    businessId: string,
+    body: unknown,
+    now = new Date(),
+  ): Promise<Reservation> {
+    await this.assertFlag(caller.flags);
+    const request = parse(ReservationHoldRequestSchema, body);
+    const facts = await this.bookable(businessId, caller.userId);
+    const inventory = await this.inventory.load(facts);
+    this.assertAccepting(inventory);
+
+    let linkId: string | null = null;
+    if (request.linkCode !== null) {
+      const link = await this.store.linkByCode(request.linkCode);
+      if (link === null || link.businessId !== businessId || !link.active) {
+        throw new RestaurantRejectedError('link_inactive', 'That booking link no longer works.', {
+          field: 'linkCode',
+        });
+      }
+      linkId = link.id;
+    }
+
+    const startsAt = new Date(request.startsAt);
+    const row = await this.store.transaction(async (manager) => {
+      await this.store.lockUser(caller.userId, manager);
+      const holds = await this.store.countLiveHolds(caller.userId, now, manager);
+      if (holds >= inventory.rules.maxLiveHoldsPerUser) {
+        throw new RestaurantRejectedError(
+          'too_many_holds',
+          'You are already holding as many tables as you can. Confirm or let one go first.',
+          { limit: inventory.rules.maxLiveHoldsPerUser },
+        );
+      }
+      const placed = await this.place(
+        inventory,
+        startsAt,
+        request.partySize,
+        {
+          areaId: request.areaId,
+          guaranteed: request.guaranteeArea,
+        },
+        now,
+        null,
+        {},
+        manager,
+      );
+      return this.store.insertReservation(
+        {
+          businessId,
+          userId: caller.userId,
+          code: await this.freshCode(businessId, manager),
+          status: 'held',
+          source: linkId === null ? 'app' : 'link',
+          linkId,
+          partnerKey: null,
+          partnerRef: null,
+          startsAt,
+          endsAt: placed.end,
+          partySize: request.partySize,
+          areaId: placed.areaId,
+          requestedAreaId: request.areaId,
+          areaGuaranteed: request.guaranteeArea,
+          guestName: null,
+          guestPhoneEncrypted: null,
+          guestPhoneIndex: null,
+          guestEmailEncrypted: null,
+          specialRequests: null,
+          hostNote: null,
+          holdExpiresAt: new Date(now.getTime() + inventory.holdMinutes * MS_PER_MINUTE),
+          cardMethodId: null,
+          cardHeldAt: null,
+          policy: { ...(inventory.settings?.policy ?? NO_FEE_POLICY) },
+          feeDueMinor: 0,
+          feeCurrency: null,
+          lateCancel: false,
+          cancelledBy: null,
+        },
+        manager,
+      );
+    });
+
+    await this.announcer.reservationChanged(row, 'held', { type: 'user', id: caller.userId });
+    return this.guestView(row, facts, inventory);
+  }
+
+  /** Confirm a hold with the guest's details — and, when the policy asks, a card. */
+  async confirm(
+    caller: ReservationCaller,
+    reservationId: string,
+    body: unknown,
+    now = new Date(),
+  ): Promise<Reservation> {
+    await this.assertFlag(caller.flags);
+    const details = parse(ReservationConfirmSchema, body);
+    const found = await this.ownRow(caller.userId, reservationId);
+    if (found.status !== 'held') {
+      throw invalidTransition(found.status, 'confirmed');
+    }
+    const facts = await this.bookable(found.businessId, caller.userId);
+    const inventory = await this.inventory.load(facts);
+    this.assertAccepting(inventory);
+
+    const policy = inventory.settings?.policy ?? NO_FEE_POLICY;
+    let cardMethodId: string | null = null;
+    if (cardRequiredFor(policy, found.partySize)) {
+      if (details.paymentMethodId === null) {
+        throw new RestaurantRejectedError(
+          'card_required',
+          'This restaurant holds a card for a party this size. Add a card to confirm.',
+          { field: 'paymentMethodId' },
+        );
+      }
+      const card = await this.cards.describe(caller.userId, details.paymentMethodId);
+      if (card === null) {
+        throw new RestaurantRejectedError('unknown_card', 'That is not one of your saved cards.', {
+          field: 'paymentMethodId',
+        });
+      }
+      cardMethodId = card.paymentMethodId;
+    }
+    const phone = this.vault.seal('reservations.guest_phone', details.phone);
+    const email =
+      details.email === null ? null : this.vault.seal('reservations.guest_email', details.email);
+
+    const outcome = await this.store.transaction(async (manager) => {
+      await this.store.lockUser(caller.userId, manager);
+      const row = await this.store.lockReservation(reservationId, manager);
+      if (row === null || row.userId !== caller.userId) return { kind: 'missing' as const };
+      if (row.status !== 'held') return { kind: 'moved' as const, status: row.status };
+      if (row.holdExpiresAt === null || row.holdExpiresAt.getTime() <= now.getTime()) {
+        await this.store.updateReservation(row.id, { status: 'expired', closedAt: now }, manager);
+        return { kind: 'lapsed' as const, row: Object.assign(row, { status: 'expired' as const }) };
+      }
+      const upcoming = await this.store.countUpcoming(caller.userId, now, manager);
+      if (upcoming >= inventory.rules.maxUpcomingPerUser) {
+        return { kind: 'too_many' as const };
+      }
+      const patch: ReservationPatch = {
+        status: 'confirmed',
+        guestName: details.guestName,
+        guestPhoneEncrypted: phone.envelope,
+        guestPhoneIndex: phone.index,
+        guestEmailEncrypted: email?.envelope ?? null,
+        specialRequests: details.specialRequests,
+        cardMethodId,
+        cardHeldAt: cardMethodId === null ? null : now,
+        policy: { ...policy },
+        confirmedAt: now,
+      };
+      await this.store.updateReservation(row.id, patch, manager);
+      return { kind: 'confirmed' as const, row: Object.assign(row, patch) };
+    });
+
+    switch (outcome.kind) {
+      case 'missing':
+        throw notFound();
+      case 'moved':
+        throw invalidTransition(outcome.status, 'confirmed');
+      case 'too_many':
+        throw new RestaurantRejectedError(
+          'too_many_reservations',
+          'You already have as many upcoming reservations as you can hold.',
+          { limit: inventory.rules.maxUpcomingPerUser },
+        );
+      case 'lapsed':
+        await this.announcer.reservationChanged(outcome.row, 'expired', {
+          type: 'system',
+          id: null,
+        });
+        throw new RestaurantRejectedError(
+          'hold_expired',
+          'The table was only held for a few minutes and has been released. Choose a time again.',
+        );
+      default:
+        break;
+    }
+
+    const row = outcome.row;
+    await this.afterConfirmed(row, facts, { type: 'user', id: caller.userId });
+    return this.guestView(row, facts, inventory);
+  }
+
+  /** Move a confirmed booking: another time, another party size, another area. */
+  async modify(
+    caller: ReservationCaller,
+    reservationId: string,
+    body: unknown,
+    now = new Date(),
+  ): Promise<Reservation> {
+    await this.assertFlag(caller.flags);
+    const change = parse(ReservationModifySchema, body);
+    const found = await this.ownRow(caller.userId, reservationId);
+    if (!isModifiableReservation(found.status)) {
+      throw new RestaurantRejectedError(
+        'not_modifiable',
+        `A ${found.status} reservation cannot be changed.`,
+        { status: found.status },
+      );
+    }
+    const facts = await this.bookable(found.businessId, caller.userId);
+    const inventory = await this.inventory.load(facts);
+    this.assertAccepting(inventory);
+
+    const startsAt = change.startsAt === undefined ? found.startsAt : new Date(change.startsAt);
+    const partySize = change.partySize ?? found.partySize;
+    const areaId = change.areaId === undefined ? found.requestedAreaId : change.areaId;
+    const guaranteed = areaId !== null && (change.guaranteeArea ?? found.areaGuaranteed);
+    if (cardRequiredFor(found.policy, partySize) && found.cardMethodId === null) {
+      throw new RestaurantRejectedError(
+        'card_required',
+        'A party this size needs a card held. Book again with a card to add guests.',
+        { field: 'partySize' },
+      );
+    }
+
+    const previous = { id: found.id, startsAt: found.startsAt };
+    const row = await this.store.transaction(async (manager) => {
+      const locked = await this.lockedOwn(caller.userId, reservationId, manager, inventory);
+      if (!isModifiableReservation(locked.status)) {
+        throw new RestaurantRejectedError(
+          'not_modifiable',
+          `A ${locked.status} reservation cannot be changed.`,
+          { status: locked.status },
+        );
+      }
+      const placed = await this.place(
+        inventory,
+        startsAt,
+        partySize,
+        { areaId, guaranteed },
+        now,
+        locked.id,
+        {},
+        manager,
+      );
+      const patch: ReservationPatch = {
+        startsAt,
+        endsAt: placed.end,
+        partySize,
+        areaId: placed.areaId,
+        requestedAreaId: areaId,
+        areaGuaranteed: guaranteed,
+        ...(change.specialRequests === undefined
+          ? {}
+          : { specialRequests: change.specialRequests }),
+      };
+      await this.store.updateReservation(locked.id, patch, manager);
+      return Object.assign(locked, patch);
+    });
+
+    if (row.startsAt.getTime() !== previous.startsAt.getTime()) {
+      await this.timers.cancelReminders(previous);
+      await this.timers.scheduleReminders(row, now);
+    }
+    await this.announcer.reservationUpdate(
+      row,
+      facts.name,
+      this.contactOf(row),
+      `Your reservation is now for ${row.partySize} at ${row.startsAt.toISOString()}.`,
+      `modified:${row.updatedAt.getTime()}:${row.startsAt.getTime()}:${row.partySize}`,
+    );
+    await this.announcer.reservationChanged(row, 'modified', { type: 'user', id: caller.userId });
+    await this.partners.changed(row, 'modified');
+    return this.guestView(row, facts, inventory);
+  }
+
+  /** The guest cancels. Inside the policy's free window it is free; after it, the fee is recorded. */
+  async cancelOwn(userId: string, reservationId: string, now = new Date()): Promise<Reservation> {
+    await this.ownRow(userId, reservationId);
+    const row = await this.store.transaction(async (manager) => {
+      const locked = await this.store.lockReservation(reservationId, manager);
+      if (locked === null || locked.userId !== userId) throw notFound();
+      if (!canTransitionReservation(locked.status, 'cancelled')) {
+        throw invalidTransition(locked.status, 'cancelled');
+      }
+      const charge =
+        locked.status === 'held'
+          ? { late: false, feeMinor: 0, currency: null }
+          : cancellationCharge(locked.policy, locked.partySize, locked.startsAt, now);
+      const patch: ReservationPatch = {
+        status: 'cancelled',
+        cancelledBy: 'guest',
+        lateCancel: charge.late,
+        feeDueMinor: charge.feeMinor,
+        feeCurrency: charge.currency,
+        closedAt: now,
+      };
+      await this.store.updateReservation(locked.id, patch, manager);
+      return { row: Object.assign(locked, patch), wasConfirmed: locked.confirmedAt !== null };
+    });
+
+    const facts = await this.capabilities.facts(row.row.businessId);
+    if (row.wasConfirmed) {
+      await this.timers.cancelReminders(row.row);
+      await this.partners.changed(row.row, 'cancelled');
+    }
+    await this.announcer.reservationChanged(row.row, 'cancelled', { type: 'user', id: userId });
+    return toReservation(row.row, {
+      businessName: facts?.name ?? null,
+      areaName: await this.areaName(row.row),
+    });
+  }
+
+  async getOwn(userId: string, reservationId: string): Promise<Reservation> {
+    const row = await this.ownRow(userId, reservationId);
+    const facts = await this.capabilities.facts(row.businessId);
+    return toReservation(row, {
+      businessName: facts?.name ?? null,
+      areaName: await this.areaName(row),
+    });
+  }
+
+  async listOwn(userId: string, page: Page): Promise<{ items: Reservation[]; total: number }> {
+    const result = await this.store.reservationsOfUser(userId, page);
+    const [facts, areaNames] = await Promise.all([
+      this.capabilities.describe([...new Set(result.items.map((row) => row.businessId))]),
+      this.areaNames(result.items),
+    ]);
+    return {
+      items: result.items.map((row) =>
+        toReservation(row, {
+          businessName: facts.get(row.businessId)?.name ?? null,
+          areaName: row.areaId === null ? null : (areaNames.get(row.areaId) ?? null),
+        }),
+      ),
+      total: result.total,
+    };
+  }
+
+  /* ========================================================= front of house */
+
+  /** A booking taken by phone or at the door. No notice applies; the room's rules do. */
+  async hostCreate(
+    businessId: string,
+    body: unknown,
+    actorId: string,
+    now = new Date(),
+  ): Promise<BusinessReservation> {
+    const request = parse(HostReservationCreateSchema, body);
+    const facts = await this.capabilities.facts(businessId);
+    if (facts === undefined) throw notFound();
+    const inventory = await this.inventory.load(facts);
+    if (inventory.timezone === null) throw noTimezone();
+
+    const phone =
+      request.phone === null ? null : this.vault.seal('reservations.guest_phone', request.phone);
+    const email =
+      request.email === null ? null : this.vault.seal('reservations.guest_email', request.email);
+    const startsAt = new Date(request.startsAt);
+    const policy = inventory.settings?.policy ?? NO_FEE_POLICY;
+
+    const row = await this.store.transaction(async (manager) => {
+      const placed = await this.place(
+        inventory,
+        startsAt,
+        request.partySize,
+        { areaId: request.areaId, guaranteed: request.guaranteeArea },
+        now,
+        null,
+        { host: true },
+        manager,
+      );
+      return this.store.insertReservation(
+        {
+          businessId,
+          userId: null,
+          code: await this.freshCode(businessId, manager),
+          status: 'confirmed',
+          source: 'host',
+          linkId: null,
+          partnerKey: null,
+          partnerRef: null,
+          startsAt,
+          endsAt: placed.end,
+          partySize: request.partySize,
+          areaId: placed.areaId,
+          requestedAreaId: request.areaId,
+          areaGuaranteed: request.guaranteeArea,
+          guestName: request.guestName,
+          guestPhoneEncrypted: phone?.envelope ?? null,
+          guestPhoneIndex: phone?.index ?? null,
+          guestEmailEncrypted: email?.envelope ?? null,
+          specialRequests: request.specialRequests,
+          hostNote: null,
+          holdExpiresAt: null,
+          cardMethodId: null,
+          cardHeldAt: null,
+          policy: { ...policy },
+          feeDueMinor: 0,
+          feeCurrency: null,
+          lateCancel: false,
+          cancelledBy: null,
+          confirmedAt: now,
+        },
+        manager,
+      );
+    });
+
+    await this.afterConfirmed(row, facts, { type: 'business', id: actorId });
+    return (await this.businessViews(businessId, [row], facts))[0] as BusinessReservation;
+  }
+
+  /**
+   * A booking a reservation partner made (feature map §22 "partner APIs"). The
+   * partner's key must be one `reservation.partner_providers` enables; no route
+   * reaches this until a partner adapter ships (PRD §12 q538).
+   */
+  async bookFromPartner(
+    partnerKey: string,
+    partnerRef: string,
+    businessId: string,
+    body: unknown,
+    now = new Date(),
+  ): Promise<BusinessReservation> {
+    if (!(await this.partners.isEnabled(partnerKey))) {
+      throw new RestaurantRejectedError('disabled', `Partner ${partnerKey} is not enabled.`);
+    }
+    const request = parse(HostReservationCreateSchema, body);
+    const facts = await this.capabilities.facts(businessId);
+    if (facts === undefined) throw notFound();
+    if (!(await this.capabilities.allows(facts, 'reservations'))) throw notEligible();
+    const inventory = await this.inventory.load(facts);
+    this.assertAccepting(inventory);
+    const phone =
+      request.phone === null ? null : this.vault.seal('reservations.guest_phone', request.phone);
+    const startsAt = new Date(request.startsAt);
+    const policy = inventory.settings?.policy ?? NO_FEE_POLICY;
+
+    const row = await this.store.transaction(async (manager) => {
+      const placed = await this.place(
+        inventory,
+        startsAt,
+        request.partySize,
+        { areaId: request.areaId, guaranteed: request.guaranteeArea },
+        now,
+        null,
+        {},
+        manager,
+      );
+      return this.store.insertReservation(
+        {
+          businessId,
+          userId: null,
+          code: await this.freshCode(businessId, manager),
+          status: 'confirmed',
+          source: 'partner',
+          linkId: null,
+          partnerKey,
+          partnerRef,
+          startsAt,
+          endsAt: placed.end,
+          partySize: request.partySize,
+          areaId: placed.areaId,
+          requestedAreaId: request.areaId,
+          areaGuaranteed: request.guaranteeArea,
+          guestName: request.guestName,
+          guestPhoneEncrypted: phone?.envelope ?? null,
+          guestPhoneIndex: phone?.index ?? null,
+          guestEmailEncrypted: null,
+          specialRequests: request.specialRequests,
+          hostNote: null,
+          holdExpiresAt: null,
+          cardMethodId: null,
+          cardHeldAt: null,
+          policy: { ...policy },
+          feeDueMinor: 0,
+          feeCurrency: null,
+          lateCancel: false,
+          cancelledBy: null,
+          confirmedAt: now,
+        },
+        manager,
+      );
+    });
+    await this.afterConfirmed(row, facts, { type: 'system', id: null });
+    return (await this.businessViews(businessId, [row], facts))[0] as BusinessReservation;
+  }
+
+  /**
+   * Arrive, seat, complete, no-show or cancel — never gated by a plan: a
+   * business whose plan lapsed still clears its book.
+   */
+  async hostAction(
+    businessId: string,
+    reservationId: string,
+    action: ReservationHostActionName,
+    note: string | null,
+    actorId: string,
+    now = new Date(),
+  ): Promise<BusinessReservation> {
+    const target = RESERVATION_HOST_ACTION_STATUS[action];
+    const grace = await this.config.get('reservation.no_show_grace_minutes');
+    const row = await this.store.transaction(async (manager) => {
+      const locked = await this.store.lockReservation(reservationId, manager);
+      if (locked === null || locked.businessId !== businessId) throw notFound();
+      if (!canTransitionReservation(locked.status, target)) {
+        throw invalidTransition(locked.status, target);
+      }
+      const patch: ReservationPatch = note === null ? {} : { hostNote: note };
+      switch (action) {
+        case 'arrive':
+          Object.assign(patch, { status: target, arrivedAt: now });
+          break;
+        case 'seat':
+          Object.assign(patch, {
+            status: target,
+            seatedAt: now,
+            arrivedAt: locked.arrivedAt ?? now,
+          });
+          break;
+        case 'complete':
+          Object.assign(patch, { status: target, closedAt: now });
+          break;
+        case 'no_show': {
+          if (!noShowAllowed(locked.startsAt, now, grace)) {
+            throw new RestaurantRejectedError(
+              'too_early',
+              `A booking can be marked a no-show ${grace} minutes after it starts.`,
+              { graceMinutes: grace },
+            );
+          }
+          const charge = noShowCharge(locked.policy, locked.partySize);
+          Object.assign(patch, {
+            status: target,
+            feeDueMinor: charge.feeMinor,
+            feeCurrency: charge.currency,
+            closedAt: now,
+          });
+          break;
+        }
+        default:
+          Object.assign(patch, { status: target, cancelledBy: 'business', closedAt: now });
+      }
+      await this.store.updateReservation(locked.id, patch, manager);
+      return Object.assign(locked, patch);
+    });
+
+    const facts = await this.capabilities.facts(businessId);
+    const actor: RestaurantActor = { type: 'business', id: actorId };
+    if (action === 'cancel' || action === 'no_show') {
+      await this.timers.cancelReminders(row);
+      await this.partners.changed(row, action === 'cancel' ? 'cancelled' : 'no_show');
+      await this.announcer.reservationUpdate(
+        row,
+        facts?.name ?? 'The restaurant',
+        this.contactOf(row),
+        action === 'cancel'
+          ? 'The restaurant cancelled your reservation.'
+          : 'The restaurant recorded that your party did not arrive.',
+        row.status,
+      );
+    }
+    await this.announcer.reservationChanged(row, CHANGE_OF[action], actor);
+    return (await this.businessViews(businessId, [row], facts))[0] as BusinessReservation;
+  }
+
+  /**
+   * A guest checks in at a kiosk with their confirmation code (feature map §22
+   * row 4). Idempotent: an arrived party checking in again sees the same
+   * answer. Only within two hours before the start and until the table's end.
+   */
+  async checkInByCode(
+    businessId: string,
+    rawCode: string,
+    now = new Date(),
+  ): Promise<KioskCheckInResult> {
+    const code = normaliseReservationCode(rawCode);
+    if (code === null) throw notFound();
+    const found = await this.store.findByCode(businessId, code);
+    if (found === null) throw notFound();
+    if (
+      now.getTime() < found.startsAt.getTime() - CHECK_IN_LEAD_MS ||
+      now.getTime() >= found.endsAt.getTime()
+    ) {
+      throw new RestaurantRejectedError(
+        'too_early',
+        'This reservation cannot be checked in right now. Please see the host.',
+      );
+    }
+    const row = await this.store.transaction(async (manager) => {
+      const locked = await this.store.lockReservation(found.id, manager);
+      if (locked === null) throw notFound();
+      if (locked.status === 'arrived' || locked.status === 'seated')
+        return { row: locked, moved: false };
+      if (locked.status !== 'confirmed') throw invalidTransition(locked.status, 'arrived');
+      await this.store.updateReservation(locked.id, { status: 'arrived', arrivedAt: now }, manager);
+      return {
+        row: Object.assign(locked, { status: 'arrived' as const, arrivedAt: now }),
+        moved: true,
+      };
+    });
+    if (row.moved) {
+      await this.announcer.reservationChanged(row.row, 'arrived', {
+        type: 'business',
+        id: businessId,
+      });
+    }
+    return {
+      reservationId: row.row.id,
+      status: row.row.status,
+      partySize: row.row.partySize,
+      startsAt: row.row.startsAt.toISOString(),
+      areaName: await this.areaName(row.row),
+    };
+  }
+
+  async listForBusiness(
+    businessId: string,
+    filter: Omit<ReservationFilter, 'businessId'>,
+    page: Page,
+  ): Promise<{ items: BusinessReservation[]; total: number }> {
+    const result = await this.store.listReservations({ ...filter, businessId }, page);
+    const facts = await this.capabilities.facts(businessId);
+    return {
+      items: await this.businessViews(businessId, result.items, facts),
+      total: result.total,
+    };
+  }
+
+  /**
+   * §40's platform-wide list (P81). The guest's own shape: no number, no
+   * address — support reads what happened, not how to reach the guest.
+   */
+  async listAll(
+    filter: ReservationFilter,
+    page: Page,
+  ): Promise<{ items: Reservation[]; total: number }> {
+    const result = await this.store.listReservations(filter, page);
+    const [facts, areaNames] = await Promise.all([
+      this.capabilities.describe([...new Set(result.items.map((row) => row.businessId))]),
+      this.areaNames(result.items),
+    ]);
+    return {
+      items: result.items.map((row) =>
+        toReservation(row, {
+          businessName: facts.get(row.businessId)?.name ?? null,
+          areaName: row.areaId === null ? null : (areaNames.get(row.areaId) ?? null),
+        }),
+      ),
+      total: result.total,
+    };
+  }
+
+  async getForBusiness(businessId: string, reservationId: string): Promise<BusinessReservation> {
+    const row = await this.store.findReservation(reservationId);
+    if (row === null || row.businessId !== businessId) throw notFound();
+    const facts = await this.capabilities.facts(businessId);
+    return (await this.businessViews(businessId, [row], facts))[0] as BusinessReservation;
+  }
+
+  /* ================================================================= timers */
+
+  /**
+   * A reminder fell due. Re-checks the row — still confirmed, still at the
+   * start the reminder was scheduled for — and sends once (the notification's
+   * idempotency key is the job's). No lock: nothing is written, and the
+   * composition reads through the pool (P60).
+   */
+  async deliverReminder(job: ReservationReminderJob): Promise<ReminderOutcome> {
+    const row = await this.store.findReservation(job.reservationId);
+    if (row === null) return 'missing';
+    if (row.status !== 'confirmed' || row.startsAt.toISOString() !== job.startsAt) return 'stale';
+    const facts = await this.capabilities.facts(row.businessId);
+    await this.announcer.reservationReminder(
+      row,
+      facts?.name ?? 'The restaurant',
+      this.contactOf(row),
+      job.offsetMinutes,
+    );
+    return 'sent';
+  }
+
+  /** Marks lapsed holds expired. Bookkeeping: a lapsed hold already holds nothing. */
+  async expireLapsedHolds(now: Date, batchSize: number): Promise<number> {
+    const ids = await this.store.lapsedHolds(now, batchSize);
+    let expired = 0;
+    for (const id of ids) {
+      // oxlint-disable-next-line no-await-in-loop -- one short transaction per hold, a batch at a time.
+      const row = await this.store.transaction(async (manager) => {
+        const locked = await this.store.lockReservation(id, manager);
+        if (locked?.status !== 'held' || locked.holdExpiresAt === null) return null;
+        if (locked.holdExpiresAt.getTime() > now.getTime()) return null;
+        await this.store.updateReservation(
+          locked.id,
+          { status: 'expired', closedAt: now },
+          manager,
+        );
+        return Object.assign(locked, { status: 'expired' as const });
+      });
+      if (row === null) continue;
+      expired += 1;
+      // oxlint-disable-next-line no-await-in-loop -- as above.
+      await this.announcer.reservationChanged(row, 'expired', { type: 'system', id: null });
+    }
+    return expired;
+  }
+
+  /* ================================================================ private */
+
+  private async assertFlag(flags: FlagContext): Promise<void> {
+    if (!(await this.capabilities.flagOn(flags))) {
+      throw new RestaurantRejectedError('disabled', 'Reservations are not available here yet.');
+    }
+  }
+
+  /** A published listing whose owner's plan allows reservations, not run by this guest. */
+  private async bookable(businessId: string, guestId: string): Promise<ServiceProviderFacts> {
+    const facts = await this.capabilities.facts(businessId);
+    if (facts === undefined || !facts.published) throw notFound();
+    if (await this.capabilities.worksBook(guestId, businessId, true)) {
+      throw new RestaurantRejectedError(
+        'own_business',
+        'You cannot book a table at your own restaurant.',
+      );
+    }
+    if (!(await this.capabilities.allows(facts, 'reservations'))) throw notEligible();
+    if (facts.timezone === null) throw noTimezone();
+    return facts;
+  }
+
+  private assertAccepting(inventory: ReservationInventory): void {
+    if (inventory.settings?.accepting !== true) {
+      throw new RestaurantRejectedError(
+        'not_accepting',
+        'This restaurant is not taking reservations here right now.',
+      );
+    }
+  }
+
+  /**
+   * The table itself: holdings under the lock the caller's transaction takes
+   * here, the pure rule, the refusal as a structured `slot_refused`.
+   */
+  private async place(
+    inventory: ReservationInventory,
+    startsAt: Date,
+    partySize: number,
+    preference: { areaId: string | null; guaranteed: boolean },
+    now: Date,
+    excludeId: string | null,
+    options: { host?: boolean },
+    manager: EntityManager,
+  ): Promise<{ areaId: string; end: Date }> {
+    await this.store.lockVenue(inventory.businessId, manager);
+    // The longest a table is kept bounds every booking that could overlap.
+    const window = new Date(startsAt.getTime() + 24 * MS_PER_HOUR);
+    const holdings = await this.inventory.holdings(
+      inventory.businessId,
+      startsAt,
+      window,
+      now,
+      excludeId,
+      manager,
+    );
+    const context = this.inventory.contextFor(inventory, holdings, now, options);
+    const fit = reservationFit(context, startsAt, partySize, preference);
+    if (!fit.ok) {
+      throw new RestaurantRejectedError('slot_refused', REFUSAL_MESSAGE[fit.refusal], {
+        slot: fit.refusal,
+        field: FIELD_OF[fit.refusal],
+      });
+    }
+    return { areaId: fit.areaId, end: fit.end };
+  }
+
+  /**
+   * A code no other booking at this business holds. Asked under the venue
+   * lock, which every insert for this business takes, so the check and the
+   * insert cannot be separated by another's insert.
+   */
+  private async freshCode(businessId: string, manager: EntityManager): Promise<string> {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const code = Array.from(
+        { length: RESERVATION_CODE_LENGTH },
+        () => RESERVATION_CODE_ALPHABET[randomInt(RESERVATION_CODE_ALPHABET.length)],
+      ).join('');
+      // oxlint-disable-next-line no-await-in-loop -- almost always one iteration.
+      const taken = await manager.query<{ n: number }[]>(
+        'SELECT count(*)::int AS n FROM reservations WHERE business_id = $1 AND code = $2',
+        [businessId, code],
+      );
+      if (Number(taken[0]?.n ?? 0) === 0) return code;
+    }
+    /* c8 ignore next -- 31^6 codes per business; ten collisions in a row is a broken RNG. */
+    throw new Error('could not find a free confirmation code');
+  }
+
+  private async afterConfirmed(
+    row: ReservationRow,
+    facts: ServiceProviderFacts,
+    actor: RestaurantActor,
+  ): Promise<void> {
+    await this.timers.scheduleReminders(row);
+    await this.announcer.reservationConfirmed(row, facts.name, this.contactOf(row));
+    await this.announcer.reservationChanged(row, 'confirmed', actor);
+    await this.partners.changed(row, 'confirmed');
+  }
+
+  private async ownRow(userId: string, reservationId: string): Promise<ReservationRow> {
+    const row = await this.store.findReservation(reservationId);
+    if (row === null || row.userId !== userId) throw notFound();
+    return row;
+  }
+
+  private async lockedOwn(
+    userId: string,
+    reservationId: string,
+    manager: EntityManager,
+    inventory: ReservationInventory,
+  ): Promise<ReservationRow> {
+    // The venue lock first, then the row — the order every writer takes.
+    await this.store.lockVenue(inventory.businessId, manager);
+    const row = await this.store.lockReservation(reservationId, manager);
+    if (row === null || row.userId !== userId) throw notFound();
+    return row;
+  }
+
+  /** The guest's own contact, opened for their notices. A damaged envelope sends nothing to it. */
+  private contactOf(row: ReservationRow): GuestContact {
+    return {
+      userId: row.userId,
+      phone: this.openQuietly('reservations.guest_phone', row.guestPhoneEncrypted, row.id),
+      email: this.openQuietly('reservations.guest_email', row.guestEmailEncrypted, row.id),
+    };
+  }
+
+  private openQuietly(
+    field: 'reservations.guest_phone' | 'reservations.guest_email',
+    envelope: Buffer | null,
+    id: string,
+  ): string | null {
+    if (envelope === null) return null;
+    try {
+      return this.vault.open(field, envelope);
+    } catch (error) {
+      this.logger.error(
+        `could not open ${field} on reservation ${id}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return null;
+    }
+  }
+
+  private async guestView(
+    row: ReservationRow,
+    facts: ServiceProviderFacts,
+    inventory: ReservationInventory,
+  ): Promise<Reservation> {
+    return toReservation(row, {
+      businessName: facts.name,
+      areaName: inventory.areas.find((area) => area.id === row.areaId)?.name ?? null,
+    });
+  }
+
+  private async areaName(row: ReservationRow): Promise<string | null> {
+    if (row.areaId === null) return null;
+    return (await this.areaNames([row])).get(row.areaId) ?? null;
+  }
+
+  private async areaNames(rows: readonly ReservationRow[]): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    const businesses = [...new Set(rows.map((row) => row.businessId))];
+    const areas = await Promise.all(businesses.map((id) => this.store.areasOf(id)));
+    for (const area of areas.flat()) names.set(area.id, area.name);
+    return names;
+  }
+
+  private async businessViews(
+    businessId: string,
+    rows: readonly ReservationRow[],
+    facts: ServiceProviderFacts | undefined,
+  ): Promise<BusinessReservation[]> {
+    const [areas, histories] = await Promise.all([
+      this.store.areasOf(businessId),
+      this.store.guestHistories(
+        businessId,
+        rows.map((row) => ({ userId: row.userId, phoneIndex: row.guestPhoneIndex })),
+      ),
+    ]);
+    const areaNames = new Map(areas.map((area) => [area.id, area.name]));
+    return rows.map((row) => {
+      const contact = this.contactOf(row);
+      const key = guestKeyOf({ userId: row.userId, phoneIndex: row.guestPhoneIndex });
+      return toBusinessReservation(row, {
+        businessName: facts?.name ?? null,
+        areaName: row.areaId === null ? null : (areaNames.get(row.areaId) ?? null),
+        guestPhone: contact.phone,
+        guestEmail: contact.email,
+        guestHistory: (key === null ? undefined : histories.get(key)) ?? EMPTY_GUEST_HISTORY,
+      });
+    });
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+
+const CHANGE_OF = {
+  arrive: 'arrived',
+  seat: 'seated',
+  complete: 'completed',
+  no_show: 'no_show',
+  cancel: 'cancelled',
+} as const satisfies Record<ReservationHostActionName, string>;
+
+const REFUSAL_MESSAGE: Readonly<Record<ReservationRefusal, string>> = {
+  party_too_small: 'That party is smaller than this restaurant books.',
+  party_too_large: 'That party is larger than this restaurant books online. Call them instead.',
+  too_soon: 'That time is too soon to book.',
+  too_far: 'That time is too far ahead to book.',
+  not_in_shift: 'The restaurant does not seat at that time.',
+  misaligned: 'That is not one of the times this restaurant offers.',
+  area_unavailable: 'That area is full at that time.',
+  full: 'That time has just been taken.',
+};
+
+const FIELD_OF: Readonly<Record<ReservationRefusal, string>> = {
+  party_too_small: 'partySize',
+  party_too_large: 'partySize',
+  too_soon: 'startsAt',
+  too_far: 'startsAt',
+  not_in_shift: 'startsAt',
+  misaligned: 'startsAt',
+  area_unavailable: 'areaId',
+  full: 'startsAt',
+};
+
+function notFound(): RestaurantRejectedError {
+  return new RestaurantRejectedError('not_found', 'No such reservation.');
+}
+
+function notEligible(): RestaurantRejectedError {
+  return new RestaurantRejectedError(
+    'not_eligible',
+    'This restaurant cannot take reservations right now.',
+  );
+}
+
+function noTimezone(): RestaurantRejectedError {
+  return new RestaurantRejectedError(
+    'no_timezone',
+    'This restaurant’s calendar has no time zone yet.',
+  );
+}
+
+function invalidTransition(
+  from: ReservationStatus,
+  to: ReservationStatus,
+): RestaurantRejectedError {
+  return new RestaurantRejectedError(
+    'invalid_transition',
+    `A ${from} reservation cannot become ${to}.`,
+    { from, to },
+  );
+}

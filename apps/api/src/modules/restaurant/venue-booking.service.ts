@@ -20,7 +20,9 @@
  * A request is only a request: a venue may hold three for one Friday and accept
  * the one that fits. Accepting takes the venue's advisory lock, sums the places
  * other accepted bookings hold for an overlapping slot, and refuses with
- * `capacity` when this party does not fit in `venue_capacity`. The declared
+ * `capacity` when this party does not fit in `venue_capacity`. Since P81 the
+ * room's reservations count too — their peak over the slot, read under the same
+ * lock every reservation write takes (ADR-089 §3). The declared
  * availability is a hint the search shows, never a refusal here — the venue
  * is the one who knows whether Friday's 23:00 close is negotiable.
  *
@@ -46,6 +48,7 @@ import {
   VENUE_BOOKING_DECISION_STATUS,
   VenueBookingProposeTimeSchema,
   canTransitionVenueBooking,
+  peakOccupancy,
   type ConfigContext,
   type EventState,
   type PermissionKey,
@@ -71,6 +74,7 @@ import {
   type BusinessThreadsPort,
 } from '../social/inbox/business-threads.port.js';
 import type { VenueBookingRow } from './entities/venue-booking.entity.js';
+import { RestaurantStore } from './restaurant.store.js';
 import { ThemeNoticeService } from './theme-notice.service.js';
 import { VenueBookingRejectedError } from './venue-booking-errors.js';
 import { VenueBookingEvents } from './venue-booking.events.js';
@@ -138,6 +142,7 @@ export class VenueBookingService {
     private readonly config: ConfigStore,
     private readonly notices: ThemeNoticeService,
     private readonly rbac: RbacService,
+    private readonly reservations: RestaurantStore,
   ) {}
 
   /*
@@ -389,18 +394,34 @@ export class VenueBookingService {
       assertTransition(row.status, target);
 
       if (capacity !== null) {
-        const held = await this.store.placesHeld(
+        const bookings = await this.store.placesHeld(
           businessId,
           row.slotStart,
           row.slotEnd,
           row.id,
           manager,
         );
+        // P81: the room's reservations draw on the same places (ADR-089 §3).
+        // Their peak over the slot, under the same lock every reservation write
+        // takes, so a table booked a moment ago is counted.
+        const reserved = peakOccupancy(
+          await this.reservations.reservationHoldings(
+            businessId,
+            row.slotStart,
+            row.slotEnd,
+            now,
+            null,
+            manager,
+          ),
+          row.slotStart,
+          row.slotEnd,
+        );
+        const held = bookings + reserved;
         if (held + row.partySize > capacity) {
           throw new VenueBookingRejectedError(
             'capacity',
             `Accepting this would put ${held + row.partySize} people in a venue for ${capacity}.`,
-            { capacity, held, partySize: row.partySize },
+            { capacity, held, reserved, partySize: row.partySize },
           );
         }
       }

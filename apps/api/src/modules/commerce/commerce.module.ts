@@ -23,6 +23,7 @@
  * | `STRIPE_GATEWAY` | mobile billing (P78) for receipt validation, settlements (P77) for transfers | talk to Stripe through a narrow port |
  * | `WALLET` | dating (P68) for SuperSwipes, Spotlights and Notes | spend a consumable credit, or hand one back |
  * | `AD_BILLING` | ads (P79) | charge an advertiser's billing member for a day of spend, sell a promotion, refund one |
+ * | `CARD_HOLDS` | restaurant (P81) | is this one of the guest's own saved cards, for a reservation's card hold |
  *
  * No store is exported and no service is. A module that wants to charge
  * somebody records a ledger row and calls the gateway; a module that wants to
@@ -65,6 +66,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdBillingService } from './ad-billing/ad-billing.service.js';
 import { AD_BILLING } from './ad-billing/ad-billing.port.js';
+import { CARD_HOLDS } from './card-holds/card-holds.port.js';
+import { CardHoldsService } from './card-holds/card-holds.service.js';
 import { AdPaymentAnnouncer } from './ad-billing/ad-payment.announcer.js';
 import { BillingService } from './billing/billing.service.js';
 import { BillingStore } from './billing/billing.store.js';
@@ -307,6 +310,10 @@ export class CommerceModule {
         { provide: AD_BILLING, useExisting: AdBillingService },
         AdPaymentAnnouncer,
 
+        // P81 · `RST-1`: a reservation's card hold names one of the guest's saved methods.
+        CardHoldsService,
+        { provide: CARD_HOLDS, useExisting: CardHoldsService },
+
         // The webhook pipeline.
         InvoiceWebhookHandler,
         SubscriptionWebhookHandler,
@@ -329,13 +336,15 @@ export class CommerceModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The four seams, and nothing else.
+        // The seams, and nothing else.
         LEDGER,
         STRIPE_GATEWAY,
         // P68: what `modules/dating` spends SuperSwipes, Spotlights and Notes through.
         WALLET,
         // P79: what `modules/ads` bills an advertiser's member and sells a promotion through.
         AD_BILLING,
+        // P81: whether a reservation's card hold names one of the guest's own saved cards.
+        CARD_HOLDS,
       ],
     };
   }

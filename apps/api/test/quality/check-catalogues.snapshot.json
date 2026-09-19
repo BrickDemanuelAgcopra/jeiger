@@ -1,7 +1,18 @@
 {
-  "AD_ACTORS": ["advertiser", "admin", "system"],
-  "AD_ADVERTISER_STATUSES": ["active", "past_due"],
-  "AD_CAMPAIGN_KINDS": ["auction", "event_boost", "featured_masonry"],
+  "AD_ACTORS": [
+    "advertiser",
+    "admin",
+    "system"
+  ],
+  "AD_ADVERTISER_STATUSES": [
+    "active",
+    "past_due"
+  ],
+  "AD_CAMPAIGN_KINDS": [
+    "auction",
+    "event_boost",
+    "featured_masonry"
+  ],
   "AD_CAMPAIGN_STATUSES": [
     "draft",
     "awaiting_payment",
@@ -13,19 +24,83 @@
     "completed",
     "cancelled"
   ],
-  "AD_CTA_KEYS": ["learn_more", "view", "book", "message", "shop"],
-  "AD_INVOICE_STATUSES": ["pending", "paid", "failed"],
-  "AD_OBJECTIVES": ["awareness", "traffic", "leads", "conversions"],
-  "AD_PACING_MODES": ["asap", "even"],
-  "AD_PLACEMENTS": ["home_masonry", "search", "event_page", "group_page", "product_feed"],
-  "AD_PROMOTION_KINDS": ["event_boost", "featured_masonry"],
-  "AD_REVIEW_STATUSES": ["pending", "approved", "rejected"],
-  "AD_SUBJECT_TYPES": ["business", "product", "event"],
-  "AI_CAPABILITIES": ["chat", "embed", "vision", "transcribe", "speak"],
-  "APPEAL_STATUSES": ["none", "requested", "under_review", "upheld", "overturned", "withdrawn"],
-  "APPOINTMENT_MODES": ["off", "booking_url", "jeiger"],
-  "APPOINTMENT_STATUSES": ["requested", "confirmed", "declined", "cancelled", "completed"],
-  "ATTRIBUTE_TYPES": ["boolean", "single_select", "multi_select", "number", "text"],
+  "AD_CTA_KEYS": [
+    "learn_more",
+    "view",
+    "book",
+    "message",
+    "shop"
+  ],
+  "AD_INVOICE_STATUSES": [
+    "pending",
+    "paid",
+    "failed"
+  ],
+  "AD_OBJECTIVES": [
+    "awareness",
+    "traffic",
+    "leads",
+    "conversions"
+  ],
+  "AD_PACING_MODES": [
+    "asap",
+    "even"
+  ],
+  "AD_PLACEMENTS": [
+    "home_masonry",
+    "search",
+    "event_page",
+    "group_page",
+    "product_feed"
+  ],
+  "AD_PROMOTION_KINDS": [
+    "event_boost",
+    "featured_masonry"
+  ],
+  "AD_REVIEW_STATUSES": [
+    "pending",
+    "approved",
+    "rejected"
+  ],
+  "AD_SUBJECT_TYPES": [
+    "business",
+    "product",
+    "event"
+  ],
+  "AI_CAPABILITIES": [
+    "chat",
+    "embed",
+    "vision",
+    "transcribe",
+    "speak"
+  ],
+  "APPEAL_STATUSES": [
+    "none",
+    "requested",
+    "under_review",
+    "upheld",
+    "overturned",
+    "withdrawn"
+  ],
+  "APPOINTMENT_MODES": [
+    "off",
+    "booking_url",
+    "jeiger"
+  ],
+  "APPOINTMENT_STATUSES": [
+    "requested",
+    "confirmed",
+    "declined",
+    "cancelled",
+    "completed"
+  ],
+  "ATTRIBUTE_TYPES": [
+    "boolean",
+    "single_select",
+    "multi_select",
+    "number",
+    "text"
+  ],
   "BADGE_KEYS": [
     "elite_gold",
     "elite_black",
@@ -37,10 +112,39 @@
     "rps_hot_streak",
     "rps_veteran"
   ],
-  "BADGE_STATUSES": ["active", "revoked"],
-  "BUSINESS_REPORT_KINDS": ["duplicate", "fraud", "suggested_edit"],
-  "BUSINESS_REPORT_STATUSES": ["open", "investigating", "actioned", "dismissed"],
-  "BUSINESS_STATUSES": ["draft", "pending", "published", "rejected", "suspended", "removed"],
+  "BADGE_STATUSES": [
+    "active",
+    "revoked"
+  ],
+  "BOOKING_LINK_SOURCES": [
+    "website",
+    "google",
+    "apple_maps",
+    "instagram",
+    "facebook",
+    "tiktok",
+    "email",
+    "other"
+  ],
+  "BUSINESS_REPORT_KINDS": [
+    "duplicate",
+    "fraud",
+    "suggested_edit"
+  ],
+  "BUSINESS_REPORT_STATUSES": [
+    "open",
+    "investigating",
+    "actioned",
+    "dismissed"
+  ],
+  "BUSINESS_STATUSES": [
+    "draft",
+    "pending",
+    "published",
+    "rejected",
+    "suspended",
+    "removed"
+  ],
   "BUSINESS_SUBMISSION_KINDS": [
     "add",
     "claim",
@@ -69,17 +173,68 @@
     "product",
     "gift"
   ],
-  "CASE_PRIORITIES": ["urgent", "high", "normal", "low"],
-  "CASE_QUEUES": ["content", "reviews", "business", "trust_safety"],
-  "CASE_STATUSES": ["open", "in_review", "escalated", "actioned", "dismissed", "reopened"],
-  "CATEGORY_KINDS": ["business", "group", "event", "product"],
-  "CLOSURE_KINDS": ["temporary", "permanent"],
-  "CLOSURE_REQUEST_STATUSES": ["requested", "approved", "rejected", "reopened"],
-  "COLLECTION_EDITORIAL_KINDS": ["featured", "city", "explore_weekly"],
-  "COLLECTION_ENTITY_TYPES": ["business", "product", "event"],
-  "COLLECTION_INVITE_STATUSES": ["pending", "accepted", "declined", "revoked"],
-  "COLLECTION_KINDS": ["want_to_go", "wishlist", "custom"],
-  "COLLECTION_VISIBILITIES": ["private", "unlisted", "public"],
+  "CASE_PRIORITIES": [
+    "urgent",
+    "high",
+    "normal",
+    "low"
+  ],
+  "CASE_QUEUES": [
+    "content",
+    "reviews",
+    "business",
+    "trust_safety"
+  ],
+  "CASE_STATUSES": [
+    "open",
+    "in_review",
+    "escalated",
+    "actioned",
+    "dismissed",
+    "reopened"
+  ],
+  "CATEGORY_KINDS": [
+    "business",
+    "group",
+    "event",
+    "product"
+  ],
+  "CLOSURE_KINDS": [
+    "temporary",
+    "permanent"
+  ],
+  "CLOSURE_REQUEST_STATUSES": [
+    "requested",
+    "approved",
+    "rejected",
+    "reopened"
+  ],
+  "COLLECTION_EDITORIAL_KINDS": [
+    "featured",
+    "city",
+    "explore_weekly"
+  ],
+  "COLLECTION_ENTITY_TYPES": [
+    "business",
+    "product",
+    "event"
+  ],
+  "COLLECTION_INVITE_STATUSES": [
+    "pending",
+    "accepted",
+    "declined",
+    "revoked"
+  ],
+  "COLLECTION_KINDS": [
+    "want_to_go",
+    "wishlist",
+    "custom"
+  ],
+  "COLLECTION_VISIBILITIES": [
+    "private",
+    "unlisted",
+    "public"
+  ],
   "COMMERCE_SURFACES": [
     "home_masonry",
     "search",
@@ -93,8 +248,17 @@
     "api",
     "system"
   ],
-  "CONNECT_ACCOUNT_STATUSES": ["pending", "restricted", "enabled", "disabled"],
-  "CONSUMABLE_KINDS": ["superswipe", "spotlight", "note"],
+  "CONNECT_ACCOUNT_STATUSES": [
+    "pending",
+    "restricted",
+    "enabled",
+    "disabled"
+  ],
+  "CONSUMABLE_KINDS": [
+    "superswipe",
+    "spotlight",
+    "note"
+  ],
   "CONTENT_CATALOGS": [
     "prompts",
     "photo_prompts",
@@ -109,13 +273,43 @@
     "review_liked",
     "review_went_wrong"
   ],
-  "CONVERSATION_KINDS": ["direct", "group", "member_organizer", "user_business", "match", "event"],
-  "CONVERSATION_PARTICIPANT_ROLES": ["member", "owner", "business"],
-  "COST_SHARE_EVENT_TYPES": ["meetup", "date"],
-  "COST_SHARE_SCHEMES": ["ORGANIZER_ALL", "EQUAL", "CUSTOM", "FIFTY_FIFTY", "RPS_CHALLENGE"],
-  "COUPON_DURATIONS": ["once", "repeating", "forever"],
-  "COUPON_KINDS": ["pct", "fixed"],
-  "DATING_LIKE_SIGNALS": ["superswipe", "note"],
+  "CONVERSATION_KINDS": [
+    "direct",
+    "group",
+    "member_organizer",
+    "user_business",
+    "match",
+    "event"
+  ],
+  "CONVERSATION_PARTICIPANT_ROLES": [
+    "member",
+    "owner",
+    "business"
+  ],
+  "COST_SHARE_EVENT_TYPES": [
+    "meetup",
+    "date"
+  ],
+  "COST_SHARE_SCHEMES": [
+    "ORGANIZER_ALL",
+    "EQUAL",
+    "CUSTOM",
+    "FIFTY_FIFTY",
+    "RPS_CHALLENGE"
+  ],
+  "COUPON_DURATIONS": [
+    "once",
+    "repeating",
+    "forever"
+  ],
+  "COUPON_KINDS": [
+    "pct",
+    "fixed"
+  ],
+  "DATING_LIKE_SIGNALS": [
+    "superswipe",
+    "note"
+  ],
   "DISPUTE_STATUSES": [
     "warning_needs_response",
     "warning_under_review",
@@ -125,14 +319,49 @@
     "won",
     "lost"
   ],
-  "EVENT_DRAFT_TYPES": ["meetup", "date"],
-  "EVENT_FORMATS": ["online", "in_person", "hybrid"],
-  "EVENT_HOST_ROLES": ["host", "speaker"],
-  "EVENT_INTEGRATION_PROVIDERS": ["zoom", "google_calendar"],
-  "EVENT_PARTICIPANT_STATUSES": ["Invited", "Accepted", "Rejected", "CounterProposed"],
-  "EVENT_SERIES_STATUSES": ["draft", "active", "ended", "cancelled"],
-  "EVENT_STATES": ["Draft", "Sent", "PartiallyAccepted", "Confirmed", "Cancelled", "Expired"],
-  "EVENT_STATUSES": ["draft", "published", "cancelled", "archived"],
+  "EVENT_DRAFT_TYPES": [
+    "meetup",
+    "date"
+  ],
+  "EVENT_FORMATS": [
+    "online",
+    "in_person",
+    "hybrid"
+  ],
+  "EVENT_HOST_ROLES": [
+    "host",
+    "speaker"
+  ],
+  "EVENT_INTEGRATION_PROVIDERS": [
+    "zoom",
+    "google_calendar"
+  ],
+  "EVENT_PARTICIPANT_STATUSES": [
+    "Invited",
+    "Accepted",
+    "Rejected",
+    "CounterProposed"
+  ],
+  "EVENT_SERIES_STATUSES": [
+    "draft",
+    "active",
+    "ended",
+    "cancelled"
+  ],
+  "EVENT_STATES": [
+    "Draft",
+    "Sent",
+    "PartiallyAccepted",
+    "Confirmed",
+    "Cancelled",
+    "Expired"
+  ],
+  "EVENT_STATUSES": [
+    "draft",
+    "published",
+    "cancelled",
+    "archived"
+  ],
   "EVENT_TYPES": [
     "standard",
     "meetup",
@@ -163,11 +392,34 @@
     "virtual_goods",
     "boost"
   ],
-  "FEE_TYPES": ["pct", "fixed", "tiered"],
-  "FOLLOW_TARGET_TYPES": ["user", "collection", "business"],
-  "FRIENDSHIP_STATES": ["pending", "accepted", "declined", "removed"],
-  "GIFT_PAYOUT_STATUSES": ["none", "pending", "paid", "failed"],
-  "GIFT_RECIPIENT_KINDS": ["user", "email", "phone", "wishlist"],
+  "FEE_TYPES": [
+    "pct",
+    "fixed",
+    "tiered"
+  ],
+  "FOLLOW_TARGET_TYPES": [
+    "user",
+    "collection",
+    "business"
+  ],
+  "FRIENDSHIP_STATES": [
+    "pending",
+    "accepted",
+    "declined",
+    "removed"
+  ],
+  "GIFT_PAYOUT_STATUSES": [
+    "none",
+    "pending",
+    "paid",
+    "failed"
+  ],
+  "GIFT_RECIPIENT_KINDS": [
+    "user",
+    "email",
+    "phone",
+    "wishlist"
+  ],
   "GIFT_STATUSES": [
     "pending",
     "active",
@@ -178,15 +430,56 @@
     "disputed",
     "charged_back"
   ],
-  "GIFT_TRANSITION_ACTORS": ["user", "business", "admin", "system", "provider"],
-  "GROUP_MEMBERSHIP_POLICIES": ["open", "approval"],
-  "GROUP_MEMBER_STATUSES": ["pending", "active", "left", "removed", "banned"],
-  "GROUP_STATUSES": ["pending", "approved", "rejected", "closed", "suspended", "deleted"],
-  "GROUP_VISIBILITIES": ["public", "private"],
-  "INTEGRATION_CONNECTION_STATUSES": ["active", "error"],
-  "INVOICE_STATUSES": ["draft", "open", "paid", "uncollectible", "void"],
-  "LEADERBOARD_PERIODS": ["weekly", "all_time"],
-  "MEDIA_KINDS": ["image", "video", "audio"],
+  "GIFT_TRANSITION_ACTORS": [
+    "user",
+    "business",
+    "admin",
+    "system",
+    "provider"
+  ],
+  "GROUP_MEMBERSHIP_POLICIES": [
+    "open",
+    "approval"
+  ],
+  "GROUP_MEMBER_STATUSES": [
+    "pending",
+    "active",
+    "left",
+    "removed",
+    "banned"
+  ],
+  "GROUP_STATUSES": [
+    "pending",
+    "approved",
+    "rejected",
+    "closed",
+    "suspended",
+    "deleted"
+  ],
+  "GROUP_VISIBILITIES": [
+    "public",
+    "private"
+  ],
+  "INTEGRATION_CONNECTION_STATUSES": [
+    "active",
+    "error"
+  ],
+  "INVOICE_STATUSES": [
+    "draft",
+    "open",
+    "paid",
+    "uncollectible",
+    "void"
+  ],
+  "LEADERBOARD_PERIODS": [
+    "weekly",
+    "all_time"
+  ],
+  "MEDIA_KINDS": [
+    "image",
+    "video",
+    "audio"
+  ],
   "MEDIA_OWNER_TYPES": [
     "profile",
     "business",
@@ -198,11 +491,35 @@
     "verification",
     "service_project"
   ],
-  "MEDIA_STATUSES": ["pending", "approved", "rejected"],
-  "PAYMENT_PROVIDERS": ["stripe", "apple", "google", "internal"],
-  "PAYOUT_ACCOUNT_OWNERS": ["business", "user"],
-  "PAYOUT_STATUSES": ["pending", "in_transit", "paid", "failed", "canceled"],
-  "PRODUCT_STATUSES": ["draft", "pending", "active", "rejected", "archived"],
+  "MEDIA_STATUSES": [
+    "pending",
+    "approved",
+    "rejected"
+  ],
+  "PAYMENT_PROVIDERS": [
+    "stripe",
+    "apple",
+    "google",
+    "internal"
+  ],
+  "PAYOUT_ACCOUNT_OWNERS": [
+    "business",
+    "user"
+  ],
+  "PAYOUT_STATUSES": [
+    "pending",
+    "in_transit",
+    "paid",
+    "failed",
+    "canceled"
+  ],
+  "PRODUCT_STATUSES": [
+    "draft",
+    "pending",
+    "active",
+    "rejected",
+    "archived"
+  ],
   "PROFILE_FIELD_TYPES": [
     "date",
     "text",
@@ -214,25 +531,132 @@
     "opening_moves",
     "external_list"
   ],
-  "PROFILE_FIELD_VISIBILITIES": ["public", "matches", "hidden"],
-  "PROPOSAL_ROUND_KINDS": ["counter"],
-  "PROPOSAL_ROUND_STATUSES": ["pending", "approved", "rejected", "expired"],
-  "REPLY_VISIBILITIES": ["public", "private"],
-  "REPORT_STATES": ["open", "actioned", "dismissed"],
-  "RESTRICTION_KINDS": ["messaging", "event_creation", "payments_frozen"],
-  "REVIEW_ENTITY_TYPES": ["business", "product", "event", "group"],
-  "REVIEW_FEEDBACK_KINDS": ["liked", "went_wrong"],
-  "REVIEW_STATUSES": ["published", "pending", "removed"],
-  "RPS_CHEAT_KINDS": ["mismatched_reveal", "timing_anomaly"],
-  "RPS_GAME_STATES": ["Created", "InProgress", "Finished", "Cancelled", "Fallback"],
-  "RSVP_STATUSES": ["going", "maybe", "not_going", "removed"],
-  "SEARCH_ENTITY_TYPES": ["business", "product", "group", "event", "people"],
-  "SERVICE_LEAD_SOURCES": ["direct", "nearby"],
-  "SERVICE_LEAD_STATUSES": ["new", "viewed", "quoted", "declined", "won", "lost", "cancelled"],
-  "SERVICE_PROJECT_STATUSES": ["draft", "open", "hired", "closed", "cancelled", "expired"],
-  "SERVICE_PROJECT_TIMINGS": ["flexible", "asap", "on_date"],
-  "SERVICE_QUOTE_PRICE_TYPES": ["fixed", "range", "hourly", "on_site"],
-  "SETTLEMENT_CHARGE_POLICIES": ["on_confirm", "T-24h", "after_event"],
+  "PROFILE_FIELD_VISIBILITIES": [
+    "public",
+    "matches",
+    "hidden"
+  ],
+  "PROPOSAL_ROUND_KINDS": [
+    "counter"
+  ],
+  "PROPOSAL_ROUND_STATUSES": [
+    "pending",
+    "approved",
+    "rejected",
+    "expired"
+  ],
+  "REPLY_VISIBILITIES": [
+    "public",
+    "private"
+  ],
+  "REPORT_STATES": [
+    "open",
+    "actioned",
+    "dismissed"
+  ],
+  "RESERVATION_CANCELLERS": [
+    "guest",
+    "business",
+    "system"
+  ],
+  "RESERVATION_SOURCES": [
+    "app",
+    "link",
+    "host",
+    "kiosk",
+    "partner"
+  ],
+  "RESERVATION_STATUSES": [
+    "held",
+    "confirmed",
+    "arrived",
+    "seated",
+    "completed",
+    "cancelled",
+    "no_show",
+    "expired"
+  ],
+  "RESTRICTION_KINDS": [
+    "messaging",
+    "event_creation",
+    "payments_frozen"
+  ],
+  "REVIEW_ENTITY_TYPES": [
+    "business",
+    "product",
+    "event",
+    "group"
+  ],
+  "REVIEW_FEEDBACK_KINDS": [
+    "liked",
+    "went_wrong"
+  ],
+  "REVIEW_STATUSES": [
+    "published",
+    "pending",
+    "removed"
+  ],
+  "RPS_CHEAT_KINDS": [
+    "mismatched_reveal",
+    "timing_anomaly"
+  ],
+  "RPS_GAME_STATES": [
+    "Created",
+    "InProgress",
+    "Finished",
+    "Cancelled",
+    "Fallback"
+  ],
+  "RSVP_STATUSES": [
+    "going",
+    "maybe",
+    "not_going",
+    "removed"
+  ],
+  "SEARCH_ENTITY_TYPES": [
+    "business",
+    "product",
+    "group",
+    "event",
+    "people"
+  ],
+  "SERVICE_LEAD_SOURCES": [
+    "direct",
+    "nearby"
+  ],
+  "SERVICE_LEAD_STATUSES": [
+    "new",
+    "viewed",
+    "quoted",
+    "declined",
+    "won",
+    "lost",
+    "cancelled"
+  ],
+  "SERVICE_PROJECT_STATUSES": [
+    "draft",
+    "open",
+    "hired",
+    "closed",
+    "cancelled",
+    "expired"
+  ],
+  "SERVICE_PROJECT_TIMINGS": [
+    "flexible",
+    "asap",
+    "on_date"
+  ],
+  "SERVICE_QUOTE_PRICE_TYPES": [
+    "fixed",
+    "range",
+    "hourly",
+    "on_site"
+  ],
+  "SETTLEMENT_CHARGE_POLICIES": [
+    "on_confirm",
+    "T-24h",
+    "after_event"
+  ],
   "SETTLEMENT_CHARGE_STATUSES": [
     "scheduled",
     "processing",
@@ -245,7 +669,12 @@
     "disputed",
     "charged_back"
   ],
-  "SETTLEMENT_PAYOUT_STATUSES": ["none", "pending", "paid", "failed"],
+  "SETTLEMENT_PAYOUT_STATUSES": [
+    "none",
+    "pending",
+    "paid",
+    "failed"
+  ],
   "SETTLEMENT_STATUSES": [
     "scheduled",
     "collecting",
@@ -256,15 +685,54 @@
     "cancelled",
     "not_required"
   ],
-  "SETTLEMENT_TRANSITION_ACTORS": ["user", "admin", "system", "provider"],
-  "SETTLEMENT_TRANSITION_SUBJECTS": ["settlement", "charge"],
-  "STOCK_STATUSES": ["in_stock", "out_of_stock", "preorder", "discontinued"],
-  "STORE_ENVIRONMENTS": ["production", "sandbox"],
-  "SUBMISSION_STATUSES": ["pending", "needs_info", "approved", "rejected", "withdrawn"],
-  "SUBSCRIPTION_STATUSES": ["trialing", "active", "grace", "past_due", "cancelled", "expired"],
-  "TAXONOMY_STATUSES": ["active", "disabled"],
-  "TOPIC_ENTITY_TYPES": ["event", "group"],
-  "TOPIC_STATUSES": ["active", "disabled", "merged"],
+  "SETTLEMENT_TRANSITION_ACTORS": [
+    "user",
+    "admin",
+    "system",
+    "provider"
+  ],
+  "SETTLEMENT_TRANSITION_SUBJECTS": [
+    "settlement",
+    "charge"
+  ],
+  "STOCK_STATUSES": [
+    "in_stock",
+    "out_of_stock",
+    "preorder",
+    "discontinued"
+  ],
+  "STORE_ENVIRONMENTS": [
+    "production",
+    "sandbox"
+  ],
+  "SUBMISSION_STATUSES": [
+    "pending",
+    "needs_info",
+    "approved",
+    "rejected",
+    "withdrawn"
+  ],
+  "SUBSCRIPTION_STATUSES": [
+    "trialing",
+    "active",
+    "grace",
+    "past_due",
+    "cancelled",
+    "expired"
+  ],
+  "TAXONOMY_STATUSES": [
+    "active",
+    "disabled"
+  ],
+  "TOPIC_ENTITY_TYPES": [
+    "event",
+    "group"
+  ],
+  "TOPIC_STATUSES": [
+    "active",
+    "disabled",
+    "merged"
+  ],
   "TRANSACTION_STATUSES": [
     "pending",
     "requires_action",
@@ -294,7 +762,11 @@
     "payout",
     "adjustment"
   ],
-  "TRANSITION_ACTOR_KINDS": ["organizer", "participant", "system"],
+  "TRANSITION_ACTOR_KINDS": [
+    "organizer",
+    "participant",
+    "system"
+  ],
   "USER_REPORT_REASONS": [
     "spam",
     "harassment",
@@ -304,11 +776,50 @@
     "underage",
     "other"
   ],
-  "USER_REPORT_STATES": ["open", "actioned", "dismissed"],
-  "VENUE_BOOKING_STATUSES": ["requested", "accepted", "declined", "proposed_time", "cancelled"],
-  "VERIFICATION_KINDS": ["business", "license", "organizer"],
-  "VERIFICATION_STATUSES": ["pending", "approved", "rejected", "expired"],
-  "VERIFICATION_SUBJECT_TYPES": ["business", "user"],
+  "USER_REPORT_STATES": [
+    "open",
+    "actioned",
+    "dismissed"
+  ],
+  "VENUE_BOOKING_STATUSES": [
+    "requested",
+    "accepted",
+    "declined",
+    "proposed_time",
+    "cancelled"
+  ],
+  "VERIFICATION_KINDS": [
+    "business",
+    "license",
+    "organizer"
+  ],
+  "VERIFICATION_STATUSES": [
+    "pending",
+    "approved",
+    "rejected",
+    "expired"
+  ],
+  "VERIFICATION_SUBJECT_TYPES": [
+    "business",
+    "user"
+  ],
+  "WAITLIST_SOURCES": [
+    "app",
+    "kiosk",
+    "host"
+  ],
+  "WAITLIST_STATUSES": [
+    "waiting",
+    "notified",
+    "seated",
+    "no_show",
+    "cancelled",
+    "removed"
+  ],
+  "WAIT_ESTIMATE_SOURCES": [
+    "ai",
+    "heuristic"
+  ],
   "WALLET_LEDGER_REASONS": [
     "grant",
     "purchase",
@@ -318,7 +829,21 @@
     "expire",
     "revoke"
   ],
-  "WALLET_LOT_SOURCES": ["grant", "purchase", "adjustment"],
-  "WEBHOOK_PROVIDERS": ["stripe", "apple", "google"],
-  "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"]
+  "WALLET_LOT_SOURCES": [
+    "grant",
+    "purchase",
+    "adjustment"
+  ],
+  "WEBHOOK_PROVIDERS": [
+    "stripe",
+    "apple",
+    "google"
+  ],
+  "WEBHOOK_STATUSES": [
+    "received",
+    "processed",
+    "duplicate",
+    "ignored",
+    "failed"
+  ]
 }

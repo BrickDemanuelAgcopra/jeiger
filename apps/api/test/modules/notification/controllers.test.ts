@@ -269,10 +269,10 @@ describe('AdminNotificationTemplatesController', () => {
   it('marks a template whose copy belongs to a later prompt as a placeholder', async () => {
     const { controller } = adminController([]);
     // `new.event_invitation` was this example until P46 shipped its copy,
-    // `new.rps_challenge` until P60 did, `new.gift_received` until P76, and
-    // `business.lead` until P80.
+    // `new.rps_challenge` until P60 did, `new.gift_received` until P76,
+    // `business.lead` until P80 and `business.reservation_confirmed` until P81.
     const pending = (await controller.list()).find(
-      (entry) => entry.key === 'business.reservation_confirmed',
+      (entry) => entry.key === 'business.ad_threshold',
     );
     expect(pending).toMatchObject({ placeholder: true, transactional: false, enabled: false });
   });

@@ -3263,6 +3263,81 @@
       }
     }
   },
+  "/api/v1/admin/restaurant/kiosks": {
+    "get": {
+      "operationId": "AdminRestaurantController_listKiosks_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/restaurant/reservations": {
+    "get": {
+      "operationId": "AdminRestaurantController_listReservations_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:from?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/restaurant/rules": {
+    "get": {
+      "operationId": "AdminRestaurantController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/restaurant/waitlists": {
+    "get": {
+      "operationId": "AdminRestaurantController_listWaitlists_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/restrictions/users/{userId}": {
     "get": {
       "operationId": "AdminRestrictionsController_list_v1",
@@ -5597,6 +5672,57 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/kiosks": {
+    "get": {
+      "operationId": "BusinessKiosksController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessKiosksController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:KioskWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/kiosks/{kioskId}/revoke": {
+    "post": {
+      "operationId": "BusinessKiosksController_revoke_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:kioskId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/payouts/account": {
     "get": {
       "operationId": "BusinessPayoutsController_account_v1",
@@ -5826,6 +5952,249 @@
         "201": "application/json:ReportResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations": {
+    "get": {
+      "operationId": "BusinessReservationsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:from?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessReservationsController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:HostReservationCreateDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/{reservationId}": {
+    "get": {
+      "operationId": "BusinessReservationsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:reservationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/{reservationId}/action": {
+    "post": {
+      "operationId": "BusinessReservationsController_act_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:reservationId!:string"
+      ],
+      "requestBody": "application/json:ReservationHostActionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/areas": {
+    "get": {
+      "operationId": "BusinessReservationsController_areas_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessReservationsController_putAreas_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ReservationAreaListDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/links": {
+    "get": {
+      "operationId": "BusinessReservationsController_links_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessReservationsController_createLink_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:BookingLinkWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/links/{linkId}": {
+    "put": {
+      "operationId": "BusinessReservationsController_setLink_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:linkId!:string"
+      ],
+      "requestBody": "application/json:BookingLinkActiveDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/settings": {
+    "get": {
+      "operationId": "BusinessReservationsController_getSettings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessReservationsController_putSettings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ReservationSettingsWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/settings/pause": {
+    "post": {
+      "operationId": "BusinessReservationsController_pause_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/reservations/shifts": {
+    "get": {
+      "operationId": "BusinessReservationsController_shifts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "BusinessReservationsController_putShifts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ReservationShiftListDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -6350,6 +6719,78 @@
       "requestBody": "application/json:SubmitVerificationDto!",
       "responses": {
         "201": "application/json:VerificationResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/waitlist": {
+    "get": {
+      "operationId": "BusinessWaitlistController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/waitlist/{partyId}/action": {
+    "post": {
+      "operationId": "BusinessWaitlistController_act_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:partyId!:string"
+      ],
+      "requestBody": "application/json:WaitlistHostActionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/waitlist/notify-next": {
+    "post": {
+      "operationId": "BusinessWaitlistController_notifyNext_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:WaitlistNotifyNextDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/waitlist/parties": {
+    "post": {
+      "operationId": "BusinessWaitlistController_add_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:WaitlistJoinDto!",
+      "responses": {
+        "200": "empty",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
@@ -9519,6 +9960,47 @@
       }
     }
   },
+  "/api/v1/kiosk/check-in": {
+    "post": {
+      "operationId": "KioskController_checkIn_v1",
+      "security": [],
+      "parameters": [
+        "header:x-jeiger-kiosk-token!:string"
+      ],
+      "requestBody": "application/json:KioskCheckInDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/kiosk/session": {
+    "get": {
+      "operationId": "KioskController_session_v1",
+      "security": [],
+      "parameters": [
+        "header:x-jeiger-kiosk-token!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/kiosk/waitlist": {
+    "post": {
+      "operationId": "KioskController_join_v1",
+      "security": [],
+      "parameters": [
+        "header:x-jeiger-kiosk-token!:string"
+      ],
+      "requestBody": "application/json:WaitlistJoinDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/account": {
     "delete": {
       "operationId": "MeAccountController_remove_v1",
@@ -11094,6 +11576,87 @@
       }
     }
   },
+  "/api/v1/me/reservations": {
+    "get": {
+      "operationId": "MeReservationsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/reservations/{reservationId}": {
+    "get": {
+      "operationId": "MeReservationsController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:reservationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "MeReservationsController_modify_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:reservationId!:string"
+      ],
+      "requestBody": "application/json:ReservationModifyDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/reservations/{reservationId}/cancel": {
+    "post": {
+      "operationId": "MeReservationsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:reservationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/reservations/{reservationId}/confirm": {
+    "post": {
+      "operationId": "MeReservationsController_confirm_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:reservationId!:string"
+      ],
+      "requestBody": "application/json:ReservationConfirmDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/roles": {
     "get": {
       "operationId": "MeRolesController_mine_v1",
@@ -11595,6 +12158,52 @@
       }
     }
   },
+  "/api/v1/me/waitlist": {
+    "get": {
+      "operationId": "MeWaitlistController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/waitlist/{partyId}": {
+    "get": {
+      "operationId": "MeWaitlistController_get_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partyId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/waitlist/{partyId}/cancel": {
+    "post": {
+      "operationId": "MeWaitlistController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:partyId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/wallet": {
     "get": {
       "operationId": "MeWalletController_view_v1",
@@ -11980,6 +12589,92 @@
       }
     }
   },
+  "/api/v1/restaurants/{businessId}/reservations": {
+    "post": {
+      "operationId": "RestaurantsController_hold_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ReservationHoldDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/restaurants/{businessId}/reservations/availability": {
+    "get": {
+      "operationId": "RestaurantsController_slots_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string",
+        "query:date!:string",
+        "query:partySize!:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/restaurants/{businessId}/reservations/options": {
+    "get": {
+      "operationId": "RestaurantsController_options_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/restaurants/{businessId}/waitlist": {
+    "get": {
+      "operationId": "RestaurantsController_waitlistSummary_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    },
+    "post": {
+      "operationId": "RestaurantsController_join_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:WaitlistJoinDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/restaurants/booking-links/{code}": {
+    "get": {
+      "operationId": "RestaurantsController_link_v1",
+      "security": [],
+      "parameters": [
+        "path:code!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
   "/api/v1/reviews/{entityType}/{entityId}": {
     "get": {
       "operationId": "ReviewsController_list_v1",
@@ -12321,6 +13016,31 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:TrendingTopicResponse[]"
+      }
+    }
+  },
+  "/api/v1/waitlist/status": {
+    "get": {
+      "operationId": "WaitlistStatusController_get_v1",
+      "security": [],
+      "parameters": [
+        "query:t!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/waitlist/status/cancel": {
+    "post": {
+      "operationId": "WaitlistStatusController_cancel_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:StatusTokenBodyDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto"
       }
     }
   }

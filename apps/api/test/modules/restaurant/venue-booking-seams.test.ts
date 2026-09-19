@@ -148,10 +148,19 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
     );
     const registry = { register: vi.fn() };
     const dataSource = { transaction: async <T>(run: (m: unknown) => Promise<T>) => run({}) };
+    // P81's reservations and waitlist: nothing of this person's here.
+    const restaurant = {
+      detachUser: async () => 0,
+      forgetStaff: async () => 0,
+      deletePartiesOfUser: async () => 0,
+      reservationRowsOfUser: async () => [],
+      waitlistRowsOfUser: async () => [],
+    };
     const contributor = new RestaurantDataRightsContributor(
       registry as never,
       dataSource as never,
       store as never,
+      restaurant as never,
     );
     contributor.onModuleInit();
     expect(registry.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'restaurant' }));
@@ -166,11 +175,19 @@ describe('RestaurantDataRightsContributor (AUTH-6)', () => {
           decidedAt: STARTS_AT.toISOString(),
         },
       ],
+      reservations: [],
+      waitlistParties: [],
     });
 
-    expect(await contributor.erase(MANAGER)).toEqual({ removed: {}, retained: { postgres: 1 } });
+    expect(await contributor.erase(MANAGER)).toEqual({
+      removed: { postgres: 0 },
+      retained: { postgres: 1 },
+    });
     expect(store.rows.get(decided.id)).toMatchObject({ status: 'declined', decidedBy: null });
-    expect(await contributor.erase(MANAGER)).toEqual({ removed: {}, retained: { postgres: 0 } });
+    expect(await contributor.erase(MANAGER)).toEqual({
+      removed: { postgres: 0 },
+      retained: { postgres: 0 },
+    });
   });
 });
 

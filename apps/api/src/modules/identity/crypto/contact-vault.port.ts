@@ -36,7 +36,11 @@ export type ContactField =
   | 'date_share_contacts.phone'
   // P76 · a gift addressed to an address or a number rather than an account.
   | 'gifts.recipient_email'
-  | 'gifts.recipient_phone';
+  | 'gifts.recipient_phone'
+  // P81 · a reservation's and a waitlist party's contact: the guest's own, for SMS updates.
+  | 'reservations.guest_phone'
+  | 'reservations.guest_email'
+  | 'waitlist_parties.guest_phone';
 
 /** What a sealed value is stored as. */
 export interface SealedContact {

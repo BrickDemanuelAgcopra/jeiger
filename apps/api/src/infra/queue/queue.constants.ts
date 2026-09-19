@@ -199,6 +199,15 @@ export const QUEUE_NAMES = [
    * front of anything JEIGER alone decides.
    */
   'verification',
+  /**
+   * The Restaurant Suite's timers (`RST-1`), P81: reservation reminders, a
+   * notified waitlist party's claim window, and the hold sweep.
+   *
+   * Its own queue because the claim window moves state (an unclaimed table
+   * becomes a no-show) and its normal state is full of delayed reminders a day
+   * out; neither belongs in front of another module's work.
+   */
+  'restaurant',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

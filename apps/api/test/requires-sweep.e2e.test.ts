@@ -47,7 +47,7 @@ import {
 /**
  * Why a mutating route carries no capability and no permission.
  *
- * Eight reasons, and each one asserts something about the route rather than only
+ * Nine reasons, and each one asserts something about the route rather than only
  * labelling it — a waiver that could say anything would be a comment.
  *
  * - `no-principal` — the route *is* authentication. The pipeline's first
@@ -85,6 +85,12 @@ import {
  *   there is no principal to resolve a capability for and nothing to grant.
  *   Must be `@Public()`: a beacon that needed a session would lose every
  *   visitor's click.
+ * - `device` — a business's own device is calling, not a person (P81: a
+ *   restaurant's self check-in kiosk). There is no `Principal` to resolve a
+ *   capability for, so the route is `@Public()` to the JWT guard; what makes
+ *   this reason mean something is that the controller must carry `KioskGuard`
+ *   — the device token *is* the authentication — and the service re-asks
+ *   `can('kiosk')` on the business owner's plan at every request.
  */
 type WaiverReason =
   | 'no-principal'
@@ -94,7 +100,8 @@ type WaiverReason =
   | 'universal'
   | 'wallet'
   | 'service-token'
-  | 'beacon';
+  | 'beacon'
+  | 'device';
 
 interface GateWaiver {
   readonly controller: string;
@@ -421,6 +428,23 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeAppointmentsController', handlers: 'all', reason: 'universal' },
   /* The Colyseus server, not a person. See `service-token` above. */
   { controller: 'GameInternalController', handlers: 'all', reason: 'service-token' },
+  /*
+   * P81 · `RST-1`. Booking a table or joining a waitlist is something every
+   * account may do: feature map §29 sells `reservations` and `kiosk` to
+   * *businesses*, so `@Requires('reservations')` would refuse every guest at
+   * the plan step. The capability in play is the restaurant's, asked
+   * service-side of it (`can('reservations')` on the owner's plan, at the act)
+   * behind the `restaurant` flag; the dashboard routes carry
+   * `@Requires('reservations')` themselves. Cancelling is gated by nothing at
+   * all — nobody may be kept in a booking by a plan.
+   */
+  { controller: 'RestaurantsController', handlers: ['hold', 'join'], reason: 'universal' },
+  { controller: 'MeReservationsController', handlers: 'all', reason: 'universal' },
+  { controller: 'MeWaitlistController', handlers: 'all', reason: 'universal' },
+  /* The waitlist status link: a bearer token, verified in the handler. */
+  { controller: 'WaitlistStatusController', handlers: 'all', reason: 'signed-callback' },
+  /* A restaurant's kiosk, not a person. See `device` above. */
+  { controller: 'KioskController', handlers: ['join', 'checkIn'], reason: 'device' },
 ];
 
 /** Reasons that describe an unauthenticated caller. */
@@ -429,6 +453,7 @@ const PUBLIC_REASONS: ReadonlySet<WaiverReason> = new Set([
   'signed-callback',
   'service-token',
   'beacon',
+  'device',
 ]);
 
 /** `Controller.handler` keys a waiver applies to, resolved against the sweep. */
@@ -584,6 +609,23 @@ describe('every mutating endpoint is gated', () => {
       );
       if (source === undefined || !source[1].includes('WALLET')) {
         wrong.push(`${waiver.controller}: waived as 'wallet' but never names WALLET`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('waives a route as `device` only in a controller guarded by KioskGuard', () => {
+    // The assertion that makes the reason mean something: the device token is
+    // the whole of the authentication, so a controller that lost the guard
+    // while keeping `@Public()` fails here rather than quietly opening.
+    const sources = controllerSources();
+    const wrong: string[] = [];
+    for (const waiver of GATE_WAIVERS.filter((entry) => entry.reason === 'device')) {
+      const source = [...sources].find(([, text]) =>
+        new RegExp(`class ${waiver.controller}\\b`).test(text),
+      );
+      if (source === undefined || !source[1].includes('UseGuards(KioskGuard)')) {
+        wrong.push(`${waiver.controller}: waived as 'device' but never names KioskGuard`);
       }
     }
     expect(wrong).toEqual([]);

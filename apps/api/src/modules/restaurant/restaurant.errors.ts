@@ -1,0 +1,99 @@
+/**
+ * Every refusal the Restaurant Suite raises, and the status a client can act
+ * on (P81 · `RST-1`). One error type with a closed `reason` — the
+ * `ServicesRejectedError` shape. P44's venue bookings keep their own
+ * (`VenueBookingRejectedError`).
+ *
+ * `not_found` covers another business's row as well as a missing one: which
+ * bookings a venue holds is nobody else's business.
+ */
+
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { z } from 'zod';
+
+export type RestaurantRejectReason =
+  | 'not_found'
+  | 'disabled'
+  | 'invalid'
+  | 'not_accepting'
+  | 'not_eligible'
+  | 'own_business'
+  | 'unconfigured'
+  | 'no_timezone'
+  | 'slot_refused'
+  | 'hold_expired'
+  | 'too_many_holds'
+  | 'too_many_reservations'
+  | 'card_required'
+  | 'unknown_card'
+  | 'invalid_transition'
+  | 'not_modifiable'
+  | 'too_early'
+  | 'waitlist_closed'
+  | 'waitlist_full'
+  | 'already_waiting'
+  | 'nobody_waiting'
+  | 'link_inactive';
+
+export class RestaurantRejectedError extends Error {
+  constructor(
+    readonly reason: RestaurantRejectReason,
+    message: string,
+    readonly details: Readonly<Record<string, unknown>> = {},
+  ) {
+    super(message);
+    this.name = 'RestaurantRejectedError';
+  }
+}
+
+/** The HTTP answer for a refusal. Anything else propagates unchanged. */
+export function mapRestaurantError(error: unknown): unknown {
+  if (!(error instanceof RestaurantRejectedError)) return error;
+  const body = { message: error.message, reason: error.reason, ...error.details };
+  switch (error.reason) {
+    case 'not_found':
+    case 'link_inactive':
+      return new NotFoundException(body);
+    case 'disabled':
+    case 'not_accepting':
+    case 'not_eligible':
+    case 'own_business':
+    case 'waitlist_closed':
+      return new ForbiddenException(body);
+    case 'invalid':
+    case 'slot_refused':
+    case 'card_required':
+    case 'unknown_card':
+      return new BadRequestException(body);
+    case 'unconfigured':
+    case 'no_timezone':
+      return new ServiceUnavailableException(body);
+    default:
+      return new ConflictException(body);
+  }
+}
+
+/** Run a handler and map its refusal. */
+export async function answer<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    throw mapRestaurantError(error);
+  }
+}
+
+/** Parse a body with its contracts schema; the first issue becomes a field error. */
+export function parse<S extends z.ZodType>(schema: S, body: unknown): z.output<S> {
+  const parsed = schema.safeParse(body);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  throw new RestaurantRejectedError('invalid', issue?.message ?? 'Invalid request.', {
+    field: issue === undefined ? null : issue.path.map(String).join('.'),
+  });
+}

@@ -3,7 +3,13 @@
  * (PDD §4 `restaurant`: "Reservations, waitlist, Guest Manager, kiosk, menus,
  * **venue bookings**"; §8.5).
  *
- * P81 builds the rest of the Restaurant Suite here. P44 takes only the slice
+ * P81 adds reservations, the remote waitlist and kiosk basics (`RST-1`;
+ * ADR-089): seven tables of its own, the guest's, the dashboard's, the kiosk's
+ * and the Super Admin's routes, and the `restaurant` queue — whose worker,
+ * `RestaurantJobsModule`, is imported by `api-worker` alone. A reservation and
+ * a venue booking draw on one room under one lock, which is why both live here.
+ *
+ * P44 took only the slice
  * the event engine needs now: `venue_bookings`, its inbox routing and its
  * capacity rule, and `venue_theme_notices`. ADR-052 records why the bookings
  * are this module's and not `event`'s — PDD §4 names them here, and a venue's
@@ -16,12 +22,18 @@
  * defines the port, the module with the rows answers it, and neither imports
  * the other.
  *
+ * `ReservationService` and `WaitlistService` are exported for one importer,
+ * `RestaurantJobsModule` (the `DatingModule`/`MatchService` arrangement);
+ * no other module injects them.
+ *
  * ## What it reaches for
  *
  * `EVENT_BOOKINGS` (`@Global()` `EventModule`), `BUSINESS_THREADS`
  * (`@Global()` `SocialModule`), `VenueService` and `ProductService`
  * (`@Global()` `BusinessModule`), `NotificationsService`, `ConfigStore`,
- * `EventBusPublisher`, `DataRightsRegistry`. Every one an exported port or
+ * `EventBusPublisher`, `DataRightsRegistry`; since P81 also `SERVICE_PROVIDERS`
+ * (business), `CARD_HOLDS` (commerce), `CONTACT_VAULT` (identity), `AI_ENGINE`,
+ * `EntitlementResolver`, `FlagsService` and `QueueService`. Every one an exported port or
  * service; nothing here reads `events`, `conversations`, `businesses` or
  * `products`.
  *
@@ -36,6 +48,34 @@
 
 import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+
+import { AdminRestaurantController } from './admin-restaurant.controller.js';
+import {
+  BusinessKiosksController,
+  BusinessReservationsController,
+  BusinessWaitlistController,
+} from './business-reservations.controller.js';
+import { RESTAURANT_SUITE_ENTITIES } from './entities/restaurant.entities.js';
+import { KioskController } from './kiosk/kiosk.controller.js';
+import { KioskGuard } from './kiosk/kiosk.guard.js';
+import { KioskService } from './kiosk/kiosk.service.js';
+import {
+  MeReservationsController,
+  MeWaitlistController,
+  WaitlistStatusController,
+} from './me-restaurant.controller.js';
+import { RestaurantAnnouncer } from './restaurant.announcer.js';
+import { RestaurantCapabilities } from './restaurant-capabilities.service.js';
+import { RestaurantStore } from './restaurant.store.js';
+import { RestaurantTimers } from './restaurant-timers.service.js';
+import { RestaurantsController } from './restaurants.controller.js';
+import { ReservationAvailabilityService } from './reservations/reservation-availability.service.js';
+import { ReservationInventoryService } from './reservations/reservation-inventory.service.js';
+import { ReservationPartnerRegistry } from './reservations/reservation-partners.js';
+import { ReservationSettingsService } from './reservations/reservation-settings.service.js';
+import { ReservationService } from './reservations/reservation.service.js';
+import { WaitEstimator } from './waitlist/wait-estimator.service.js';
+import { WaitlistService } from './waitlist/waitlist.service.js';
 
 import { VENUE_OCCUPANCY } from '../business/venue/venue-occupancy.port.js';
 import { VenueBookingRow, VenueThemeNoticeRow } from './entities/venue-booking.entity.js';
@@ -54,10 +94,41 @@ import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
 
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([VenueBookingRow, VenueThemeNoticeRow])],
-  // P55 · §40's Events ▸ Venue Bookings, platform-wide.
-  controllers: [VenueBookingsController, EventVenueBookingController, AdminVenueBookingsController],
+  imports: [
+    TypeOrmModule.forFeature([VenueBookingRow, VenueThemeNoticeRow, ...RESTAURANT_SUITE_ENTITIES]),
+  ],
+  controllers: [
+    VenueBookingsController,
+    EventVenueBookingController,
+    // P55 · §40's Events ▸ Venue Bookings, platform-wide.
+    AdminVenueBookingsController,
+    // P81 · `RST-1`: the guest, the account, the status link, the dashboard, the kiosk, §40.
+    RestaurantsController,
+    MeReservationsController,
+    MeWaitlistController,
+    WaitlistStatusController,
+    BusinessReservationsController,
+    BusinessWaitlistController,
+    BusinessKiosksController,
+    KioskController,
+    AdminRestaurantController,
+  ],
   providers: [
+    // P81 · `RST-1`: reservations, the remote waitlist, kiosk basics.
+    RestaurantStore,
+    RestaurantCapabilities,
+    RestaurantAnnouncer,
+    RestaurantTimers,
+    ReservationInventoryService,
+    ReservationPartnerRegistry,
+    ReservationSettingsService,
+    ReservationAvailabilityService,
+    ReservationService,
+    WaitEstimator,
+    WaitlistService,
+    KioskService,
+    KioskGuard,
+
     VenueBookingStore,
     VenueBookingEvents,
     ThemeNoticeService,
@@ -71,6 +142,12 @@ import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
     // Registered into `DataRightsRegistry` in its own `onModuleInit`. Injected by nothing.
     RestaurantDataRightsContributor,
   ],
-  exports: [VENUE_OCCUPANCY, VENUE_BOOKING_FACTS],
+  exports: [
+    VENUE_OCCUPANCY,
+    VENUE_BOOKING_FACTS,
+    // For `RestaurantJobsModule` alone (see the header).
+    ReservationService,
+    WaitlistService,
+  ],
 })
 export class RestaurantModule {}

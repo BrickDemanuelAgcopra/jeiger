@@ -299,6 +299,13 @@ export interface HarnessOptions {
   readonly assignments?: readonly { userId: string }[];
   /** Which permissions each of them actually resolves to. */
   readonly grants?: Readonly<Record<string, readonly string[]>>;
+  /** P81 · the room's reservations over the slot, as holdings. */
+  readonly reservationHoldings?: readonly {
+    start: Date;
+    end: Date;
+    partySize: number;
+    areaId: string | null;
+  }[];
 }
 
 export function harness(options: HarnessOptions = {}): Harness {
@@ -359,6 +366,9 @@ export function harness(options: HarnessOptions = {}): Harness {
     },
   };
   const configStore = { get: async (key: string) => config[key] };
+  const reservations = {
+    reservationHoldings: vi.fn(async () => [...(options.reservationHoldings ?? [])]),
+  };
   const dataSource = {
     transaction: async <T>(run: (manager: unknown) => Promise<T>): Promise<T> => run({}),
   };
@@ -382,6 +392,8 @@ export function harness(options: HarnessOptions = {}): Harness {
     configStore as never,
     notices,
     rbac as never,
+    // P81: the room's reservations, as holdings. None unless a test supplies them.
+    reservations as never,
   );
 
   return {

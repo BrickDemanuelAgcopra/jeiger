@@ -79,6 +79,7 @@ import { TrustModule } from './modules/trust/trust.module.js';
 import { TrustJobsModule } from './modules/trust/trust-jobs.module.js';
 import { CostShareModule } from './modules/costshare/costshare.module.js';
 import { RestaurantModule } from './modules/restaurant/restaurant.module.js';
+import { RestaurantJobsModule } from './modules/restaurant/restaurant-jobs.module.js';
 import { GameModule } from './modules/game/game.module.js';
 import { GameJobsModule } from './modules/game/game-jobs.module.js';
 import { RsvpModule } from './modules/rsvp/rsvp.module.js';
@@ -239,6 +240,13 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * `GroupEnforcementListener` does.
      */
     RestaurantModule,
+    /*
+     * P81 · `RST-1`. The `restaurant` queue's worker: reservation reminders, a
+     * notified waitlist party's claim window and the hold sweep. Here alone —
+     * `RestaurantModule` is in every process that serves or erases, and the
+     * processor must not be.
+     */
+    RestaurantJobsModule,
     /*
      * P45. Not for erasure — `modules/costshare` holds no personal data and
      * contributes nothing to `DataRightsRegistry` — but for the two things only

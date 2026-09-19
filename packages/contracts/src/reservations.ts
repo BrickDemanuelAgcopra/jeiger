@@ -839,7 +839,7 @@ export const ReservationModifySchema = z
     specialRequests: z.string().trim().min(1).max(500).nullable().optional(),
   })
   .strict()
-  .refine((request) => Object.keys(request).length > 0, {
+  .refine((request) => Object.values(request).some((value) => value !== undefined), {
     message: 'Say what should change.',
   });
 export type ReservationModify = z.infer<typeof ReservationModifySchema>;

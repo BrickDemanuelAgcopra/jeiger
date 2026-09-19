@@ -1,0 +1,105 @@
+/**
+ * Whether a business may take a reservation, a waitlist party or a kiosk
+ * request right now (P81 · `RST-1`, `TAX-4`; ADR-089 §2) — the P80
+ * `ServiceTargetsService` shape applied to the Restaurant Suite.
+ *
+ * `reservations` and `kiosk` are **business** capabilities: feature map §29
+ * sells them to businesses, `TAX-4` confines `reservations` to categories, and
+ * the `restaurant` flag gates both. A guest holds none of them, so the guest's
+ * routes carry no `@Requires()` and the capability is asked here, **of the
+ * business, at the act**: `can(key)` on the owner's `business` plan with the
+ * listing's categories and country. It is asked again at every act that uses
+ * it — hold, confirm, modify, join — so a rule written or a plan lapsed since
+ * the business switched reservations on stops the next booking (the P61 rule).
+ * A throw is a denial.
+ *
+ * Every lookup here runs **before** any row lock (the P60 rule).
+ */
+
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { FeatureKey, FlagContext, PermissionKey } from '@jeiger/contracts';
+
+import {
+  SERVICE_PROVIDERS,
+  type ServiceProviderFacts,
+  type ServiceProvidersPort,
+} from '../business/service-providers/service-providers.port.js';
+import { RbacService } from '../config/rbac/rbac.service.js';
+import { EntitlementResolver } from '../entitlement/can/entitlement-resolver.service.js';
+import { FlagsService } from '../flags/flags.service.js';
+
+/** The key a reservation, a waitlist and a kiosk are worked under at a business. */
+export const RESERVATION_PERMISSION = 'permission.reservation.manage' satisfies PermissionKey;
+
+export type RestaurantCapability = Extract<FeatureKey, 'reservations' | 'kiosk'>;
+
+@Injectable()
+export class RestaurantCapabilities {
+  private readonly logger = new Logger(RestaurantCapabilities.name);
+
+  constructor(
+    @Inject(SERVICE_PROVIDERS) private readonly providers: ServiceProvidersPort,
+    private readonly resolver: EntitlementResolver,
+    private readonly rbac: RbacService,
+    private readonly flags: FlagsService,
+  ) {}
+
+  /** Is the Restaurant Suite on for this caller? The guest's side asks the flag directly. */
+  async flagOn(context: FlagContext): Promise<boolean> {
+    try {
+      return await this.flags.isOn('restaurant', context);
+    } catch {
+      return false;
+    }
+  }
+
+  async facts(businessId: string): Promise<ServiceProviderFacts | undefined> {
+    return (await this.providers.describe([businessId])).get(businessId);
+  }
+
+  async describe(ids: readonly string[]): Promise<ReadonlyMap<string, ServiceProviderFacts>> {
+    return ids.length === 0 ? new Map() : this.providers.describe(ids);
+  }
+
+  /** A published, claimed listing whose owner's plan allows the key. */
+  async allows(
+    facts: ServiceProviderFacts | undefined,
+    key: RestaurantCapability,
+  ): Promise<boolean> {
+    if (facts === undefined || !facts.published || facts.ownerUserId === null) return false;
+    try {
+      const roles = await this.rbac.rolesOf(facts.ownerUserId);
+      const decision = await this.resolver.can(
+        {
+          userId: facts.ownerUserId,
+          audience: 'business',
+          roles,
+          categoryIds: facts.categoryIds,
+          ...(facts.country === null ? {} : { country: facts.country }),
+        },
+        key,
+        { consume: false },
+      );
+      return decision.allowed;
+    } catch (error) {
+      this.logger.error(
+        `could not ask can('${key}') for ${facts.businessId}; treated as not allowed: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Does this account run this business's book? A guest who does is refused a
+   * booking of their own venue (it would count toward its own figures). The
+   * caller chooses the failure direction.
+   */
+  async worksBook(userId: string, businessId: string, whenUnknown: boolean): Promise<boolean> {
+    try {
+      return await this.rbac.can(userId, RESERVATION_PERMISSION, businessId);
+    } catch {
+      return whenUnknown;
+    }
+  }
+}

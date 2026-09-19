@@ -164,6 +164,7 @@ import { MatchRow } from '../../modules/dating/matches/match.entity.js';
 import { WALLET_ENTITIES } from '../../modules/commerce/wallet/wallet.entity.js';
 import { ADS_ENTITIES } from '../../modules/ads/entities/ads.entities.js';
 import { SERVICES_ENTITIES } from '../../modules/services/entities/services.entities.js';
+import { RESTAURANT_SUITE_ENTITIES } from '../../modules/restaurant/entities/restaurant.entities.js';
 import { GIFT_ENTITIES } from '../../modules/commerce/gifts/gift.entity.js';
 import { SETTLEMENT_ENTITIES } from '../../modules/commerce/settlements/settlement.entity.js';
 import { DATING_CONSUMABLE_ENTITIES } from '../../modules/dating/consumables/dating-consumables.entity.js';
@@ -239,6 +240,8 @@ export const ENTITIES = [
   ...ADS_ENTITIES,
   // P80 · `SVC-1`.
   ...SERVICES_ENTITIES,
+  // P81 · `RST-1`.
+  ...RESTAURANT_SUITE_ENTITIES,
   ...DATING_CONSUMABLE_ENTITIES,
   // P69 · Share Date's links and their trusted contacts.
   ...DATE_SHARE_ENTITIES,

@@ -24,6 +24,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   ACTIVE_VENUE_BOOKING_STATUSES,
+  type ReservationHolding,
   type VenueBookingStatus,
   type VenuePreorderItem,
 } from '@jeiger/contracts';
@@ -188,6 +189,35 @@ export class VenueBookingStore {
       [businessId, slotStart, slotEnd, excludeBookingId],
     );
     return rows[0]?.held ?? 0;
+  }
+
+  /**
+   * Accepted bookings overlapping `[from, to)`, as holdings of the **room** —
+   * P81's reservations count them against the venue, not against an area.
+   */
+  async acceptedHoldings(
+    businessId: string,
+    from: Date,
+    to: Date,
+    manager?: EntityManager,
+  ): Promise<ReservationHolding[]> {
+    const rows = await this.manager(manager).query<
+      { slot_start: Date; slot_end: Date; party_size: number }[]
+    >(
+      `SELECT slot_start, slot_end, party_size
+         FROM venue_bookings
+        WHERE business_id = $1
+          AND status = 'accepted'
+          AND slot_start < $3
+          AND slot_end > $2`,
+      [businessId, from, to],
+    );
+    return rows.map((row) => ({
+      start: new Date(row.slot_start),
+      end: new Date(row.slot_end),
+      partySize: Number(row.party_size),
+      areaId: null,
+    }));
   }
 
   /** `placesHeld` for many venues at once — the availability hint's read. */

@@ -85,6 +85,16 @@ export type PiiField =
   | 'gifts.recipient_email'
   | 'gifts.recipient_phone'
   /**
+   * P81, `RST-1`. A reservation's and a waitlist party's contact details: the
+   * number the guest gave for SMS updates and reminders (a walk-in at a kiosk
+   * has no account), and the address a booking confirmation may go to. Sealed
+   * through `CONTACT_VAULT`, with AADs of their own for the reason the
+   * participant columns give.
+   */
+  | 'reservations.guest_phone'
+  | 'reservations.guest_email'
+  | 'waitlist_parties.guest_phone'
+  /**
    * P49, `EVT-8`/`EVT-9`. A Zoom or Google Calendar OAuth token a person
    * connected, sealed through `CREDENTIAL_VAULT`. One AAD per token kind, so an
    * access token can never be replayed as a refresh token by moving bytes.

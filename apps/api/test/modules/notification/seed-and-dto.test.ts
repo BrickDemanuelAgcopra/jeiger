@@ -25,6 +25,7 @@ import { DATING_COPY } from '../../../src/modules/notification/seed/dating-copy.
 import { GIFT_COPY } from '../../../src/modules/notification/seed/gift-copy.js';
 import { SETTLEMENT_COPY } from '../../../src/modules/notification/seed/settlement-copy.js';
 import { ADS_COPY } from '../../../src/modules/notification/seed/ads-copy.js';
+import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
 import { VENUE_COPY } from '../../../src/modules/notification/seed/venue-copy.js';
 import { EVENT_COPY } from '../../../src/modules/notification/seed/event-copy.js';
@@ -147,6 +148,8 @@ describe('the Account copy', () => {
       ...ADS_COPY,
       // P80 · the Request-a-Quote lead, quote and appointment notices.
       ...SERVICES_COPY,
+      // P81 · the reservation and waitlist notices.
+      ...RESTAURANT_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();

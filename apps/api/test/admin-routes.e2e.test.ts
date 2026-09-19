@@ -117,6 +117,7 @@ describe('the admin surface', () => {
         // cases, and the per-account dossier.
         'AdminCasesController',
         'AdminAppealsController',
+        'AdminRestaurantController',
         'AdminRestrictionsController',
         'AdminModerationQueuesController',
         'AdminSupportController',

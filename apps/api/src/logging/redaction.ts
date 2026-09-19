@@ -80,6 +80,8 @@ export const REDACT_PATHS: readonly string[] = [
   'req.headers["proxy-authorization"]',
   'req.headers["x-api-key"]',
   'req.headers["x-jeiger-invite-token"]',
+  // P81 · a restaurant kiosk's device token (`KioskGuard`).
+  'req.headers["x-jeiger-kiosk-token"]',
   'res.headers["set-cookie"]',
   ...CONTAINERS.flatMap((container) => SENSITIVE_KEYS.map((key) => `${container}.${key}`)),
 ];
