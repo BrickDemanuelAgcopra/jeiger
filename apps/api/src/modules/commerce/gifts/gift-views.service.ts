@@ -173,5 +173,6 @@ export function toAdminGift(row: GiftRow): AdminGift {
     recipientUserId: row.recipientUserId,
     transactionId: row.transactionId,
     payoutTransactionId: row.payoutTransactionId,
+    refundTransactionId: row.refundTransactionId,
   };
 }

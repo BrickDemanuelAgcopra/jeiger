@@ -22,6 +22,7 @@ import {
   giftChargeFor,
   giftIsExpired,
   giftPayoutFor,
+  giftAwaitsRefund,
   giftRefundAmount,
   maskGiftContact,
   normalizeRedeemCode,
@@ -196,5 +197,28 @@ describe('recipients', () => {
     expect(maskGiftContact('email', 'broken')).toBe('•••');
     expect(maskGiftContact('phone', '+447700900123')).toBe('•••0123');
     expect(maskGiftContact('phone', '123')).toBe('•••');
+  });
+});
+
+describe('giftAwaitsRefund', () => {
+  const base = { transactionId: ID, refundTransactionId: null, breakageAmount: 0 } as const;
+  it('offers a refund on an active gift, and a retry on a closed one still owed', () => {
+    expect(giftAwaitsRefund({ ...base, status: 'active' })).toBe(true);
+    expect(giftAwaitsRefund({ ...base, status: 'refunded' })).toBe(true);
+    expect(giftAwaitsRefund({ ...base, status: 'expired' })).toBe(true);
+  });
+  it('offers nothing once the refund is issued, under retain, or with no charge', () => {
+    expect(giftAwaitsRefund({ ...base, status: 'refunded', refundTransactionId: ID })).toBe(false);
+    expect(giftAwaitsRefund({ ...base, status: 'expired', breakageAmount: 2500 })).toBe(false);
+    expect(giftAwaitsRefund({ ...base, status: 'refunded', transactionId: null })).toBe(false);
+    for (const status of [
+      'redeemed',
+      'cancelled',
+      'disputed',
+      'charged_back',
+      'pending',
+    ] as const) {
+      expect(giftAwaitsRefund({ ...base, status })).toBe(false);
+    }
   });
 });

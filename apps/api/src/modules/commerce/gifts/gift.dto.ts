@@ -223,6 +223,13 @@ export class AdminGiftResponse extends BusinessGiftResponse {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) transactionId!: string | null;
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) payoutTransactionId!:
     string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'uuid',
+    description: 'The refund row; null on a refunded gift means the refund has not gone through.',
+  })
+  refundTransactionId!: string | null;
 }
 
 export class GiftTotalsResponse {

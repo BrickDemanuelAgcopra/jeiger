@@ -658,6 +658,17 @@ export const consumerEnvSchema = webEnvSchema.extend({
         'definition; both the upload and the Play-managed certificate are listed during a ' +
         'Play App Signing migration.',
     ),
+  /*
+   * P76 · `HOME-5`: "Gift this" is paid with Stripe Elements on the consumer
+   * site, the second surface to render them — the move `businessEnvSchema`'s
+   * header said would come. Optional for the same reason: without it the gift
+   * checkout says it cannot take payments, and every other page works.
+   */
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Stripe Elements’ publishable key. Public by definition; the secret is the API’s.'),
 });
 
 /**
@@ -665,9 +676,9 @@ export const consumerEnvSchema = webEnvSchema.extend({
  *
  * ## Why it is not in `nextPublicEnv`
  *
- * Only this surface renders Stripe Elements today. `PAY-1`'s web half is the
- * business dashboard's billing screen (`PLAN-1`, `PLAN-3`), and the consumer
- * app's own purchase flows are P94's. A value in `nextPublicEnv` is required by
+ * `PAY-1`'s web half is the business dashboard's billing screen (`PLAN-1`,
+ * `PLAN-3`); since P76 the consumer site's gift checkout renders Elements too,
+ * and `consumerEnvSchema` carries the same optional key. A value in `nextPublicEnv` is required by
  * `apps/web` and `apps/admin` as well, and an unused-but-required variable is
  * how a wrong one survives to production unnoticed — the argument
  * `adminEnvSchema` makes for omitting three values it has no use for. It moves

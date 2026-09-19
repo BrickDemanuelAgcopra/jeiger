@@ -9,6 +9,7 @@ import {
   ENV_SCHEMAS,
   adminEnvSchema,
   businessEnvSchema,
+  consumerEnvSchema,
   apiEnvSchema,
   expoPublicEnv,
   gameEnvSchema,
@@ -280,6 +281,12 @@ describe('businessEnvSchema', () => {
     // Requiring it would make a local developer supply a Stripe key to edit
     // opening hours. The billing screen says the card form is not configured.
     expect(requiredKeysOf(businessEnvSchema)).not.toContain('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY');
+  });
+
+  it('is carried, optional, by the consumer site too since P76 (the gift checkout)', () => {
+    expect(keysOf(consumerEnvSchema)).toContain('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY');
+    expect(requiredKeysOf(consumerEnvSchema)).not.toContain('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY');
+    expect(keysOf(consumerEnvSchema)).not.toContain('STRIPE_SECRET_KEY');
   });
 
   it('keeps everything the consumer app needs — the dashboard renders media and maps', () => {

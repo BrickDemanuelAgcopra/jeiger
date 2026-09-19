@@ -460,9 +460,28 @@ export const AdminGiftSchema = z
     recipientUserId: IdSchema.nullable(),
     transactionId: IdSchema.nullable(),
     payoutTransactionId: IdSchema.nullable(),
+    /**
+     * The refund row, once one was issued. A refunded (or refund-on-breakage)
+     * gift with `null` here is a refund that has not gone through yet — the
+     * console says so and offers the retry.
+     */
+    refundTransactionId: IdSchema.nullable(),
   })
   .strict();
 export type AdminGift = z.infer<typeof AdminGiftSchema>;
+
+/**
+ * Whether the finance console should offer "Refund" on a gift: an active gift
+ * (close and refund), or a closed one whose policy owed a refund that was never
+ * issued (retry). The API's `refundByAdmin` applies the same rule.
+ */
+export function giftAwaitsRefund(
+  gift: Pick<AdminGift, 'status' | 'refundTransactionId' | 'transactionId' | 'breakageAmount'>,
+): boolean {
+  if (gift.status === 'active') return true;
+  if (gift.refundTransactionId !== null || gift.transactionId === null) return false;
+  return gift.status === 'refunded' || (gift.status === 'expired' && gift.breakageAmount === 0);
+}
 
 export const AdminGiftListSchema = z
   .object({
