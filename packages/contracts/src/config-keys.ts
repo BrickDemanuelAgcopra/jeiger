@@ -101,6 +101,7 @@ import {
   AiProviderNameSchema,
 } from './ai.js';
 import { ProrationBehaviorSchema } from './commerce.js';
+import { GiftBreakagePolicySchema, GiftLimitsSchema, GiftRefundRulesSchema } from './gifts.js';
 import { COLLECTION_VISIBILITIES } from './collections.js';
 import { REPLY_VISIBILITIES, REVIEW_SORTS } from './reviews.js';
 import {
@@ -960,6 +961,73 @@ const walletKeys = [
     scope: 'global',
     source: 'ADR-076; mirrors quota.reconcile_batch_size',
     description: 'How many wallets one expiry sweep settles before re-enqueuing itself.',
+  }),
+] as const;
+
+/*
+ * P76 · `HOME-5`, `CFG-1` ("gift limits"); ADR-084. `gift.expiry_days` (PDD §21)
+ * stays with the cost-share block where P07 catalogued it. Every value below is
+ * a working default recorded in PRD §12 (q462–q466): the documents name "gift
+ * limits", a "refund policy" and a "breakage policy" and give none of them.
+ */
+const giftKeys = [
+  define({
+    key: 'gift.limits',
+    schema: GiftLimitsSchema,
+    default: { perSenderPerDay: 10, openPerSender: 50 },
+    scope: 'region',
+    source: 'PRD CFG-1 ("gift limits"); feature map §38 — ADR-084 working default (PRD §12 q463)',
+    description: 'Gifts one sender may buy per UTC day, and hold open at once.',
+  }),
+  define({
+    key: 'gift.breakage_policy',
+    schema: GiftBreakagePolicySchema,
+    default: 'refund_sender',
+    scope: 'region',
+    source:
+      'PDD §13 ("breakage policy"); feature map §39 ("unredeemed-gift policy, breakage accounting") — ADR-084 working default (PRD §12 q464)',
+    description:
+      'What happens to an expired, unredeemed gift: refund the sender, or retain it as breakage.',
+  }),
+  define({
+    key: 'gift.refund_rules',
+    schema: GiftRefundRulesSchema,
+    default: { senderMayCancel: true, refundGiftFee: true },
+    scope: 'region',
+    source: 'PRD HOME-5 ("refund policy") — ADR-084 working default (PRD §12 q465)',
+    description:
+      'Whether a sender may cancel an unredeemed gift, and whether a refund returns the gift fee.',
+  }),
+  define({
+    key: 'gift.dispute_report_reason',
+    schema: z.string().min(1).max(100),
+    default: 'payment_dispute',
+    scope: 'global',
+    source: 'ADR-084; mirrors rps.cheat_report_reason (PRD §12 q467)',
+    description:
+      'The report_reasons key a card dispute on a gift is filed to Trust & Safety under.',
+  }),
+  define({
+    key: 'gift.expiry_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Hourly. Every touch of a gift settles its expiry under the row lock, so
+    // a redemption can never succeed on an expired gift whatever this says.
+    default: '40 * * * *',
+    scope: 'global',
+    source: 'ADR-084; mirrors wallet.expiry_sweep_cron',
+    description: 'When the gift breakage sweep runs (UTC).',
+  }),
+  define({
+    key: 'gift.expiry_sweep_batch_size',
+    schema: z.int().min(1).max(10_000),
+    default: 200,
+    scope: 'global',
+    source: 'ADR-084; mirrors wallet.expiry_sweep_batch_size',
+    description: 'How many expired gifts one sweep settles before re-enqueuing itself.',
   }),
 ] as const;
 
@@ -5057,6 +5125,7 @@ export const CONFIG_KEYS = [
   ...rsvpKeys,
   ...datingKeys,
   ...walletKeys,
+  ...giftKeys,
   ...brandingKeys,
   ...localeKeys,
   ...searchSettingsKeys,

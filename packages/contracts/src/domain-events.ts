@@ -29,6 +29,7 @@
  * | `dating.swiped`                | PDD §10, §14; `docs/IMPLEMENTATION_PLAN.md` P66 |
  * | `dating.visibility_changed`   | PRD DATE-7; feature map §15 (Snooze, Incognito); P71 |
  * | `gift.redeemed`                | PDD §12         |
+ * | `gift.updated`                 | PDD §14 ("every mutating endpoint … emits a domain event"); P76 |
  * | `subscription.changed`         | PDD §6 (cache invalidation) |
  * | `flag.updated`                 | PRD `FLAG-1`    |
  * | `user.mode_changed`            | PRD `AUTH-5`; P11 prompt |
@@ -313,7 +314,21 @@ export const DOMAIN_EVENT_NAMES = [
   'dating.visibility_changed',
 
   // Commerce, entitlement and flags
+  /*
+   * P76 · `HOME-5`. A business redeemed a gift. Subject `gift`; payload
+   * `{ giftId, productId, businessId }` — ids only, never the code, the
+   * sender or the recipient.
+   */
   'gift.redeemed',
+  /*
+   * P76 · `HOME-5`, `COL-2`. Any other change to a gift, with
+   * `payload.change` saying which (`sent | cancelled | refunded | expired |
+   * disputed | reinstated | charged_back`) — the `rsvp.updated` shape.
+   * `sent` is the moment the payment succeeded and the recipient was told;
+   * `modules/business` counts it on the product (`HOME-6`). Payload
+   * `{ giftId, productId, businessId, change, fromWishlist }`.
+   */
+  'gift.updated',
   'subscription.changed',
   'flag.updated',
 ] as const;

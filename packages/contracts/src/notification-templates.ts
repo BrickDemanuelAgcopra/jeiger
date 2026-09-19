@@ -998,13 +998,30 @@ const newFamilyTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P76 · `HOME-5`, `COL-2`. The code rides the **email and SMS** only: push
+   * and inbox link to `/gifts/received/:giftId`, where a signed-in recipient
+   * issues a fresh code (the P46 rule — a credential never goes on an inbox
+   * row). A `{ userId }` recipient therefore reaches the code in the app
+   * until q247 lets the engine resolve an account's address; the email copy
+   * says nothing about a code when `redeemCode` is empty.
+   */
   define({
     key: 'new.gift_received',
     category: 'new',
     description: 'Someone sent you a product as a gift.',
     source: 'PDD §12 (`gift.received`); feature map §32 (New); PRD HOME-5',
-    channels: ['email', 'push', 'inbox'],
-    ...pending,
+    channels: ['email', 'sms', 'push', 'inbox'],
+    variables: [
+      'giftId',
+      'productName',
+      'businessName',
+      'senderName',
+      'expiresInDays',
+      'redeemCode',
+    ],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'new.gift_redeemed',
@@ -1012,7 +1029,9 @@ const newFamilyTemplates = [
     description: 'A gift you sent was redeemed.',
     source: 'PDD §12 (`gift.redeemed`); feature map §32 (New); PRD HOME-5',
     channels: ['email', 'inbox'],
-    ...pending,
+    variables: ['giftId', 'productName', 'businessName'],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'new.wishlist_item_gifted',
@@ -1020,7 +1039,16 @@ const newFamilyTemplates = [
     description: 'An item on your wishlist was gifted to you.',
     source: 'PDD §12 (`wishlist.item_gifted`); feature map §32 (New); PRD COL-2',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: [
+      'giftId',
+      'productName',
+      'businessName',
+      'senderName',
+      'expiresInDays',
+      'redeemCode',
+    ],
+    transactional: false,
+    placeholder: false,
   }),
 ] as const;
 

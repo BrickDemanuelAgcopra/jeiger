@@ -189,6 +189,10 @@ describe('placeholder and transactional flags', () => {
       'new.rps_countdown',
       'new.rps_result',
       'new.rps_fallback',
+      // P76 · the gift family.
+      'new.gift_received',
+      'new.gift_redeemed',
+      'new.wishlist_item_gifted',
     ]);
   });
 

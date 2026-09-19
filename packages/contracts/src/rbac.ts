@@ -91,6 +91,7 @@ export const BUSINESS_MODULES = [
   'inbox',
   'reservations',
   'menu',
+  'gifts',
   'marketing',
   'analytics',
   'billing',
@@ -1128,6 +1129,22 @@ const businessPermissions = [
     module: 'menu',
     source: 'Feature map §22 ("Menu & ordering", "Menu Vision")',
   }),
+  /*
+   * P76 · `HOME-5` ("business fulfils/redeems"). Its own permission rather than
+   * `permission.product.manage`: redeeming happens at the counter, and the
+   * Customer Service and Restaurant Host roles that stand there do not edit
+   * the catalogue (PRD §12 q466).
+   */
+  permission({
+    key: 'permission.gift.redeem',
+    label: 'Redeem gifts',
+    description: 'See the gifts bought for this business’s products and redeem a gift’s code.',
+    mutating: true,
+    scopes: BUSINESS,
+    gates: [],
+    module: 'gifts',
+    source: 'Feature map §6 (Gift this — Dashboard: "Fulfil/redeem gift"); PRD HOME-5',
+  }),
   permission({
     key: 'permission.business.analytics',
     label: 'View business analytics',
@@ -1539,6 +1556,7 @@ const businessRoles = [
       'permission.marketing.manage',
       'permission.reservation.manage',
       'permission.menu.manage',
+      'permission.gift.redeem',
       'permission.business.analytics',
     ],
     source: 'Feature map §38',
@@ -1560,16 +1578,24 @@ const businessRoles = [
     scope: 'business',
     label: 'Customer Service',
     description: 'The inbox and the booking book.',
-    permissions: ['permission.inbox.manage', 'permission.reservation.manage'],
-    source: 'Feature map §38; §24',
+    permissions: [
+      'permission.inbox.manage',
+      'permission.reservation.manage',
+      'permission.gift.redeem',
+    ],
+    source: 'Feature map §38; §24; P76 (gift redemption at the counter)',
   }),
   role({
     key: 'business.restaurant_host',
     scope: 'business',
     label: 'Restaurant Host',
     description: 'Front of house: reservations, waitlist, guest manager, kiosk and the menu.',
-    permissions: ['permission.reservation.manage', 'permission.menu.manage'],
-    source: 'Feature map §38; §22',
+    permissions: [
+      'permission.reservation.manage',
+      'permission.menu.manage',
+      'permission.gift.redeem',
+    ],
+    source: 'Feature map §38; §22; P76 (gift redemption at the counter)',
   }),
   role({
     key: 'business.analyst',
