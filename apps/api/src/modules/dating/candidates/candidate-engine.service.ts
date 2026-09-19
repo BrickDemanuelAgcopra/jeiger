@@ -76,7 +76,7 @@ import { PEOPLE_INDEX, type PeopleIndexPort } from '../../search/query/people-in
 import type { SearchHit } from '../../search/index/search-index.service.js';
 import { SOCIAL_GRAPH, type SocialGraph } from '../../social/blocks/social-graph.port.js';
 import { DatingRejectedError, modeOff } from '../dating-errors.js';
-import { configContextOf, type DatingActor } from '../dating.types.js';
+import { configContextOf, placeOf, type DatingActor } from '../dating.types.js';
 import { DatingConsumablesStore } from '../consumables/dating-consumables.store.js';
 import { DatingVisibilityStore } from '../visibility/dating-visibility.store.js';
 import { ConfigValueUnavailableError } from '../../config/config-store.types.js';
@@ -246,7 +246,7 @@ export class CandidateEngine {
     weights: DatingWeights;
     ttl: number;
   } | null> {
-    const viewer = await this.profiles.viewerFactsOf(actor.userId, now);
+    const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
     if (viewer === null || !viewer.datingEnabled) throw modeOff();
     if (viewer.location === null) return null;
 

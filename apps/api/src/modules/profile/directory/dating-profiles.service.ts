@@ -22,12 +22,14 @@ import {
 import { LocationNotFoundError, LocationService } from '../../geo/locations/location.service.js';
 import { TravelCatalogService } from '../../geo/travel/travel-catalog.service.js';
 import { ageInYears, BIRTHDATE_FIELD_KEY } from '../age/profile-age.service.js';
+import { DateModeVerificationRule } from '../mode/date-mode-verification.rule.js';
 import type {
   DatingProfileAnswer,
   DatingProfileFacts,
   DatingProfiles,
   MatchProfileFacts,
   ViewerDatingFacts,
+  ViewerPlace,
 } from './dating-profiles.port.js';
 
 const GENDER_FIELD_KEY = 'gender';
@@ -82,6 +84,7 @@ export class DatingProfilesService implements DatingProfiles {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly locations: LocationService,
     private readonly catalog: TravelCatalogService,
+    private readonly verification: DateModeVerificationRule,
   ) {}
 
   async candidateFactsOf(
@@ -119,7 +122,11 @@ export class DatingProfilesService implements DatingProfiles {
     return collectFacts(profiles, answers, badges, countries);
   }
 
-  async viewerFactsOf(userId: string, now: Date = new Date()): Promise<ViewerDatingFacts | null> {
+  async viewerFactsOf(
+    userId: string,
+    now: Date = new Date(),
+    place?: ViewerPlace,
+  ): Promise<ViewerDatingFacts | null> {
     const [profiles, answers] = await Promise.all([
       this.profileRows([userId]),
       this.dataSource.query<AnswerFactRow[]>(
@@ -140,7 +147,19 @@ export class DatingProfilesService implements DatingProfiles {
         ? new Map<string, string | null>()
         : await this.countriesOf([profile.home_location_id]);
 
-    return collectViewer(profile, answers, countries, now);
+    const facts = collectViewer(profile, answers, countries, now);
+    // P75: the region's mandatory verification, asked where the request is.
+    if (
+      place !== undefined &&
+      facts.datingEnabled &&
+      (await this.verification.blocks(userId, {
+        ...(place.country === undefined ? {} : { country: place.country }),
+        ...(place.city === undefined ? {} : { city: place.city }),
+      }))
+    ) {
+      return { ...facts, datingEnabled: false };
+    }
+    return facts;
   }
 
   /**

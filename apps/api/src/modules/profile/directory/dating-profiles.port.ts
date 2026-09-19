@@ -104,13 +104,30 @@ export interface MatchProfileFacts {
   readonly country: string | null;
 }
 
+/** Where a request is: the edge's country and city (never the profile's home). */
+export interface ViewerPlace {
+  readonly country?: string | undefined;
+  readonly city?: string | undefined;
+}
+
 export interface DatingProfiles {
   /** Facts keyed by user id; an id with no profile row is absent. Throws on failure. */
   candidateFactsOf(userIds: readonly string[]): Promise<ReadonlyMap<string, DatingProfileFacts>>;
   /** The first-move rule's inputs, keyed by user id; an id with no profile row is absent. Throws on failure. */
   matchFactsOf(userIds: readonly string[]): Promise<ReadonlyMap<string, MatchProfileFacts>>;
-  /** The viewer's own facts, or `null` when they have no profile row. Throws on failure. */
-  viewerFactsOf(userId: string, now?: Date): Promise<ViewerDatingFacts | null>;
+  /**
+   * The viewer's own facts, or `null` when they have no profile row. Throws on failure.
+   *
+   * P75: given `place` — the request's country and city — `datingEnabled` is
+   * **false** where the region makes a photo verification mandatory and the
+   * viewer holds none (`DateModeVerificationRule`, `VER-1`). The mode hook
+   * answers that for every Date Mode *feature key*; the deck, a like, Discover,
+   * Liked You and Spotlight carry no key of their own and asked only this, so
+   * a dater already in Date Mode when the region opted in could go on swiping
+   * (found by the Phase 3 gate's journey). Omit `place` for a question that is
+   * not the viewer acting (the filters view).
+   */
+  viewerFactsOf(userId: string, now?: Date, place?: ViewerPlace): Promise<ViewerDatingFacts | null>;
   /**
    * Ids of profiles with Date Mode on, ascending, after `cursor` — the
    * reindex walk. A page shorter than `size` is the end.

@@ -43,7 +43,7 @@ import {
   modeOff,
   spotlightUnconfigured,
 } from '../dating-errors.js';
-import { configContextOf, type DatingActor } from '../dating.types.js';
+import { configContextOf, placeOf, type DatingActor } from '../dating.types.js';
 import { SwipeStore } from '../swipes/swipe.store.js';
 import { DatingConsumablesStore } from './dating-consumables.store.js';
 
@@ -63,7 +63,7 @@ export class SpotlightService {
   ) {}
 
   async use(actor: DatingActor, now = new Date()): Promise<DatingSpotlightResult> {
-    const viewer = await this.profiles.viewerFactsOf(actor.userId, now);
+    const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
     if (viewer === null || !viewer.datingEnabled) throw modeOff();
 
     const rules = await this.rulesFor(actor);

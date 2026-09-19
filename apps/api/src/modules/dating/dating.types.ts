@@ -24,6 +24,19 @@ export function configContextOf(actor: DatingActor): ConfigContext {
  * `liked_you`, `discover`) — the same server-side facts `buildFlagContext`
  * reads, taken from the entitlement context the actor already carries.
  */
+/**
+ * Where the request is, for `DATING_PROFILES.viewerFactsOf` (P75): the edge's
+ * country and city, so a region's mandatory verification applies to the deck
+ * and a like the way the mode hook applies it to every feature key.
+ */
+export function placeOf(actor: DatingActor): { country?: string; city?: string } {
+  const { country, city } = actor.entitlement;
+  return {
+    ...(country === undefined ? {} : { country }),
+    ...(city === undefined ? {} : { city }),
+  };
+}
+
 export function flagContextOf(actor: DatingActor): FlagContext {
   const { audience, country, city } = actor.entitlement;
   return {

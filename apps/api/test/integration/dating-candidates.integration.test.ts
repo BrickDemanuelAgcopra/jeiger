@@ -491,9 +491,13 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
       }
     }
 
-    profiles = new DatingProfilesService(dataSource, fakeLocations, {
-      offered: async () => null,
-    } as never);
+    profiles = new DatingProfilesService(
+      dataSource,
+      fakeLocations,
+      { offered: async () => null } as never,
+      // P75: no region requires a verification in this suite.
+      { blocks: async () => false } as never,
+    );
     preferences = new DatingPreferencesStore(dataSource);
     fieldService = new ProfileFieldService(dataSource, new AuditService(dataSource));
     visibility = new CandidateVisibilityRegistry();

@@ -59,7 +59,7 @@ import {
 } from '../../profile/directory/dating-profiles.port.js';
 import { SOCIAL_GRAPH, type SocialGraph } from '../../social/blocks/social-graph.port.js';
 import { DatingRejectedError, modeOff, surfaceOff } from '../dating-errors.js';
-import { configContextOf, flagContextOf, type DatingActor } from '../dating.types.js';
+import { configContextOf, flagContextOf, placeOf, type DatingActor } from '../dating.types.js';
 import { DatingConsumablesStore, type IncomingLike } from './dating-consumables.store.js';
 
 /**
@@ -95,7 +95,7 @@ export class LikedYouService {
     now = new Date(),
   ): Promise<DatingLikedYouPage> {
     if (!(await this.flagOn(actor))) throw surfaceOff();
-    const viewer = await this.profiles.viewerFactsOf(actor.userId, now);
+    const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
     if (viewer === null || !viewer.datingEnabled) throw modeOff();
 
     const [full, candidates] = await Promise.all([

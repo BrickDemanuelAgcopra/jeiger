@@ -46,7 +46,7 @@ import {
 import { SOCIAL_GRAPH, type SocialGraph } from '../../social/blocks/social-graph.port.js';
 import { CandidateEngine } from '../candidates/candidate-engine.service.js';
 import { DatingRejectedError, modeOff, surfaceOff } from '../dating-errors.js';
-import { configContextOf, flagContextOf, type DatingActor } from '../dating.types.js';
+import { configContextOf, flagContextOf, placeOf, type DatingActor } from '../dating.types.js';
 import { SwipeStore } from '../swipes/swipe.store.js';
 import { DatingConsumablesStore, type StoredDiscoverSet } from './dating-consumables.store.js';
 
@@ -71,7 +71,7 @@ export class DiscoverService {
 
   async page(actor: DatingActor, now = new Date()): Promise<DatingDiscoverPage> {
     if (!(await this.flagOn(actor))) throw surfaceOff();
-    const viewer = await this.profiles.viewerFactsOf(actor.userId, now);
+    const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
     if (viewer === null || !viewer.datingEnabled) throw modeOff();
 
     const window = await this.dayOf(actor, now);

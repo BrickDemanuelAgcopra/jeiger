@@ -54,7 +54,7 @@ import {
   targetNotFound,
 } from '../dating-errors.js';
 import { DatingEvents } from '../dating.events.js';
-import { configContextOf, type DatingActor } from '../dating.types.js';
+import { configContextOf, placeOf, type DatingActor } from '../dating.types.js';
 import { LikeQuotaService } from './like-quota.service.js';
 import { SwipeLogService } from './swipe-log.service.js';
 import { SwipeStore, type SwipeRow } from './swipe.store.js';
@@ -242,7 +242,7 @@ export class SwipeService {
   /* ---------------------------------------------------------------- private */
 
   private async assertViewerInMode(actor: DatingActor, now: Date): Promise<void> {
-    const viewer = await this.profiles.viewerFactsOf(actor.userId, now);
+    const viewer = await this.profiles.viewerFactsOf(actor.userId, now, placeOf(actor));
     if (viewer === null || !viewer.datingEnabled) throw modeOff();
   }
 

@@ -151,7 +151,8 @@ const ANSWERS: StoredAnswer[] = [
   },
 ];
 
-function build(options: { failAnswers?: boolean } = {}) {
+function build(options: { failAnswers?: boolean; blocks?: boolean } = {}) {
+  const verification = { blocks: vi.fn(async () => options.blocks ?? false) };
   const query = vi.fn(async (sql: string, params: unknown[]) => {
     if (sql.includes('FROM profiles p')) {
       const ids = params[0] as string[];
@@ -209,11 +210,15 @@ function build(options: { failAnswers?: boolean } = {}) {
   });
   const locations = { ancestors } as unknown as LocationService;
   return {
-    service: new DatingProfilesService(dataSource, locations, {
-      offered: async () => null,
-    } as never),
+    service: new DatingProfilesService(
+      dataSource,
+      locations,
+      { offered: async () => null } as never,
+      verification as never,
+    ),
     query,
     ancestors,
+    verification,
   };
 }
 
@@ -288,6 +293,36 @@ describe('DatingProfilesService.viewerFactsOf', () => {
   it('answers null for an account with no profile row', async () => {
     const { service } = build();
     expect(await service.viewerFactsOf(GHOST, NOW)).toBeNull();
+  });
+
+  /*
+   * P75, found by the Phase 3 gate's journey: the deck, a like, Discover,
+   * Liked You and Spotlight ask only this for "is the viewer in Date Mode", so
+   * the region's mandatory photo verification has to be answered here too.
+   */
+  it('reports Date Mode off where the region requires a verification the viewer lacks', async () => {
+    const { service, verification } = build({ blocks: true });
+    const viewer = await service.viewerFactsOf(A, NOW, { country: 'CA', city: 'Toronto' });
+
+    expect(viewer?.datingEnabled).toBe(false);
+    expect(verification.blocks).toHaveBeenCalledWith(A, { country: 'CA', city: 'Toronto' });
+  });
+
+  it('leaves Date Mode on where the rule does not block, and asks nothing without a place', async () => {
+    const allowed = build({ blocks: false });
+    expect((await allowed.service.viewerFactsOf(A, NOW, { country: 'CA' }))?.datingEnabled).toBe(
+      true,
+    );
+
+    const unasked = build({ blocks: true });
+    expect((await unasked.service.viewerFactsOf(A, NOW))?.datingEnabled).toBe(true);
+    expect(unasked.verification.blocks).not.toHaveBeenCalled();
+  });
+
+  it('never asks the rule for somebody whose Date Mode is already off', async () => {
+    const { service, verification } = build({ blocks: true });
+    expect((await service.viewerFactsOf(B, NOW, { country: 'CA' }))?.datingEnabled).toBe(false);
+    expect(verification.blocks).not.toHaveBeenCalled();
   });
 });
 
