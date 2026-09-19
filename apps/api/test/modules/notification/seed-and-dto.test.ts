@@ -8,7 +8,11 @@
  * fired must not start sending because a migration created it.
  */
 
-import { NOTIFICATION_TEMPLATES, templateChannelPairs } from '@jeiger/contracts';
+import {
+  DeepLinkTemplateSchema,
+  NOTIFICATION_TEMPLATES,
+  templateChannelPairs,
+} from '@jeiger/contracts';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { describe, expect, it } from 'vitest';
@@ -576,5 +580,105 @@ describe('the RPS copy', () => {
       if (sms === undefined || !sms.body.includes('{{deepLink}}')) continue;
       expect(sms.deepLinkTpl, key).toBeDefined();
     }
+  });
+});
+
+/**
+ * Seeded rows whose `deep_link_tpl` is a whole URL in a variable rather than a
+ * path, and which `TemplateStore` therefore reads as **having no deep link at
+ * all** — a push that opens the app's front door instead of the thing it is
+ * about (PRD §12 q541, found by P81's SMS integration run, which logged
+ * "no longer satisfies its schema and is treated as unset").
+ *
+ * `DeepLinkTemplateSchema` takes a path so the apps and the web can each put
+ * their own origin in front of it, so the fix is a literal path with the id as
+ * a variable — `/reservations/{{reservationId}}`, the shape P81's copy uses.
+ * The list is committed so that **nothing new joins it**, and so that a prompt
+ * that fixes a family has to shorten it in the same commit.
+ */
+const DEEP_LINKS_READ_AS_UNSET: readonly string[] = [
+  'business.ad_payment_failed/email',
+  'business.ad_payment_failed/inbox',
+  'business.ad_payment_failed/push',
+  'business.ad_reviewed/email',
+  'business.ad_reviewed/inbox',
+  'business.ad_reviewed/push',
+  'business.appointment_requested/email',
+  'business.appointment_requested/inbox',
+  'business.appointment_requested/push',
+  'business.appointment_update/email',
+  'business.appointment_update/inbox',
+  'business.appointment_update/push',
+  'business.lead/email',
+  'business.lead/inbox',
+  'business.lead/push',
+  'business.lead_update/email',
+  'business.lead_update/inbox',
+  'business.lead_update/push',
+  'business.quote_received/email',
+  'business.quote_received/inbox',
+  'business.quote_received/push',
+  'business.quote_reply/email',
+  'business.quote_reply/inbox',
+  'business.quote_reply/push',
+  'business.theme_product_used/email',
+  'business.theme_product_used/inbox',
+  'business.venue_request/email',
+  'business.venue_request/inbox',
+  'business.venue_request/push',
+  'events.cancelled/email',
+  'events.cancelled/inbox',
+  'events.cancelled/push',
+  'events.join_approved/email',
+  'events.join_approved/inbox',
+  'events.join_approved/push',
+  'events.join_request/email',
+  'events.join_request/inbox',
+  'events.join_request/push',
+  'events.new_event/email',
+  'events.new_event/inbox',
+  'events.new_event/push',
+  'events.reminder/email',
+  'events.reminder/push',
+  'events.rsvp_confirmed/email',
+  'events.rsvp_confirmed/inbox',
+  'events.saved_event_updated/inbox',
+  'events.saved_event_updated/push',
+  'events.updated/email',
+  'events.updated/inbox',
+  'events.updated/push',
+  'events.venue_booking_decision/email',
+  'events.venue_booking_decision/inbox',
+  'events.venue_booking_decision/push',
+  'reviews_content.collection_invite/email',
+  'reviews_content.collection_invite/inbox',
+  'reviews_content.collection_invite/push',
+  'reviews_content.comment/inbox',
+  'reviews_content.comment/push',
+  'reviews_content.discussion/email',
+  'reviews_content.discussion/inbox',
+  'reviews_content.discussion/push',
+  'reviews_content.like/inbox',
+  'reviews_content.like/push',
+  'reviews_content.new_review/email',
+  'reviews_content.new_review/inbox',
+  'reviews_content.new_review/push',
+  'reviews_content.reply/inbox',
+  'reviews_content.reply/push',
+];
+
+describe('deep links', () => {
+  it('are paths, or are on the list of the ones read as unset', () => {
+    const unusable = templateDefaultRows()
+      .filter(
+        (row) =>
+          row.deepLinkTpl !== null && !DeepLinkTemplateSchema.safeParse(row.deepLinkTpl).success,
+      )
+      .map((row) => `${row.key}/${row.channel}`);
+
+    expect(
+      [...new Set(unusable)].toSorted(),
+      'a deep link must be a path (`/events/{{eventId}}`), not a variable holding a URL',
+    ).toEqual([...DEEP_LINKS_READ_AS_UNSET]);
   });
 });

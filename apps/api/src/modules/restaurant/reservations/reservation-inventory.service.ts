@@ -173,10 +173,18 @@ export class ReservationInventoryService {
     excludeReservationId: string | null,
     manager?: EntityManager,
   ): Promise<ReservationHolding[]> {
-    const [reservations, bookings] = await Promise.all([
-      this.store.reservationHoldings(businessId, from, to, now, excludeReservationId, manager),
-      this.venueBookings.acceptedHoldings(businessId, from, to, manager),
-    ]);
+    // Sequential, not `Promise.all`: inside a transaction both run on the one
+    // connection the manager holds, and `pg` deprecates a second query issued
+    // while the first is in flight (it becomes an error in pg 9).
+    const reservations = await this.store.reservationHoldings(
+      businessId,
+      from,
+      to,
+      now,
+      excludeReservationId,
+      manager,
+    );
+    const bookings = await this.venueBookings.acceptedHoldings(businessId, from, to, manager);
     return [...reservations, ...bookings];
   }
 

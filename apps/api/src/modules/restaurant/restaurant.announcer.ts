@@ -13,6 +13,13 @@
  * engine) and the number and address the guest typed for this booking, opened
  * from `CONTACT_VAULT` by the caller. A guest who gave no number gets no SMS.
  * Times are ISO instants: the engine does not know the recipient's zone (P60).
+ *
+ * Two kinds of link leave here and they are not interchangeable: `statusUrl`
+ * and `reservationUrl` are **absolute**, for an email or an SMS body, and may
+ * be empty (a guest with no account has no page); `reservationId` and
+ * `partyId` are what a template's **push deep link** is built from, because
+ * `DeepLinkTemplateSchema` takes a path and reads a whole URL as no link at
+ * all (PRD §12 q541).
  */
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -150,6 +157,7 @@ export class RestaurantAnnouncer {
         startsAt: row.startsAt.toISOString(),
         partySize: String(row.partySize),
         code: row.code,
+        reservationId: row.id,
         reservationUrl: await this.reservationUrl(row),
       },
     );
@@ -211,6 +219,7 @@ export class RestaurantAnnouncer {
       partySize: String(row.partySize),
       position: String(position),
       waitMinutes: waitMinutes === null ? '' : String(waitMinutes),
+      partyId: row.id,
       statusUrl,
     });
   }
@@ -223,6 +232,7 @@ export class RestaurantAnnouncer {
   ): Promise<void> {
     await this.notify('business.waitlist_ready', contact, `waitlist-ready:${row.id}`, {
       businessName,
+      partyId: row.id,
       statusUrl,
     });
   }
@@ -239,7 +249,7 @@ export class RestaurantAnnouncer {
       'business.table_ready',
       contact,
       `table-ready:${row.id}:${notifiedAt.toISOString()}`,
-      { businessName, claimMinutes: String(claimMinutes), statusUrl },
+      { businessName, claimMinutes: String(claimMinutes), partyId: row.id, statusUrl },
     );
   }
 

@@ -108,6 +108,7 @@ export class KioskService {
     kiosk: RestaurantKioskRow,
     body: unknown,
     flags: FlagContext,
+    now = new Date(),
   ): Promise<KioskWaitlistResult> {
     await this.assertAllowed(kiosk, flags);
     const result = await this.waitlist.join(
@@ -119,6 +120,7 @@ export class KioskService {
       },
       kiosk.businessId,
       body,
+      now,
     );
     return {
       partyId: result.party.id,
@@ -133,10 +135,11 @@ export class KioskService {
     kiosk: RestaurantKioskRow,
     body: unknown,
     flags: FlagContext,
+    now = new Date(),
   ): Promise<KioskCheckInResult> {
     await this.assertAllowed(kiosk, flags);
     const request = parse(KioskCheckInSchema, body);
-    return this.reservations.checkInByCode(kiosk.businessId, request.code);
+    return this.reservations.checkInByCode(kiosk.businessId, request.code, now);
   }
 
   private async assertAllowed(kiosk: RestaurantKioskRow, flags: FlagContext) {

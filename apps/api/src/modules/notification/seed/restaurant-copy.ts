@@ -18,9 +18,14 @@
  * No fee is ever quoted in a notice: what a cancellation costs is on the
  * reservation, beside the policy it was fixed with.
  *
- * `{{statusUrl}}` and `{{reservationUrl}}` are `{{#if}}`-guarded everywhere: a
- * guest with no account has no page to sign in to, and a status link is minted
- * only for a party with no account.
+ * `{{statusUrl}}` and `{{reservationUrl}}` are absolute links for the email and
+ * SMS bodies, and are `{{#if}}`-guarded everywhere: a guest with no account has
+ * no page to sign in to, and a status link is minted only for a party with no
+ * account. A **push** deep link is a different thing — `DeepLinkTemplateSchema`
+ * takes a path, so that the apps and the web can each put their own origin in
+ * front of it — so those are `/reservations/{{reservationId}}` and
+ * `/waitlist/{{partyId}}`, and a row whose deep link is a whole URL is read as
+ * having none at all (PRD §12 q541).
  */
 
 import type { AccountCopy } from './account-copy.js';
@@ -73,7 +78,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
         {{#if reservationUrl}}${button('See the booking')}{{/if}}`,
         GUEST_FOOTER,
       ),
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
     sms: {
       body: '{{siteName}}: {{businessName}} has your table for {{partySize}} on {{startsAt}}. Code {{code}}.{{#if reservationUrl}} {{{reservationUrl}}}{{/if}}',
@@ -81,12 +86,12 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
     push: {
       subject: 'Table booked',
       body: '{{businessName}} · {{partySize}} on {{startsAt}}',
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
     inbox: {
       subject: 'Your table at {{businessName}} is booked',
       body: 'A table for {{partySize}} on {{startsAt}}. Confirmation code {{code}}.',
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
   },
   'business.reservation_reminder': {
@@ -98,7 +103,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
         {{#if reservationUrl}}${button('See the booking')}{{/if}}`,
         GUEST_FOOTER,
       ),
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
     sms: {
       body: '{{siteName}}: a reminder — {{businessName}} expects {{partySize}} on {{startsAt}}. Code {{code}}.{{#if reservationUrl}} {{{reservationUrl}}}{{/if}}',
@@ -106,7 +111,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
     push: {
       subject: 'Table coming up',
       body: '{{businessName}} · {{partySize}} on {{startsAt}}',
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
   },
   'business.reservation_update': {
@@ -118,7 +123,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
         {{#if reservationUrl}}${button('See the booking')}{{/if}}`,
         GUEST_FOOTER,
       ),
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
     sms: {
       body: '{{siteName}} · {{businessName}}: {{update}} ({{startsAt}}){{#if reservationUrl}} {{{reservationUrl}}}{{/if}}',
@@ -126,12 +131,12 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
     push: {
       subject: '{{businessName}}',
       body: '{{update}}',
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
     inbox: {
       subject: 'An update about your table at {{businessName}}',
       body: '{{update}} The booking was for {{startsAt}}.',
-      deepLinkTpl: '{{reservationUrl}}',
+      deepLinkTpl: '/reservations/{{reservationId}}',
     },
   },
   'business.waitlist_joined': {
@@ -141,7 +146,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
     push: {
       subject: 'You are on the waitlist',
       body: '{{businessName}} · number {{position}} in the queue',
-      deepLinkTpl: '{{statusUrl}}',
+      deepLinkTpl: '/waitlist/{{partyId}}',
     },
   },
   'business.waitlist_ready': {
@@ -151,7 +156,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
     push: {
       subject: 'You are next',
       body: 'Your party is next in the queue at {{businessName}}.',
-      deepLinkTpl: '{{statusUrl}}',
+      deepLinkTpl: '/waitlist/{{partyId}}',
     },
   },
   'business.table_ready': {
@@ -161,7 +166,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
     push: {
       subject: 'Your table is ready',
       body: '{{businessName}} · please see the host within {{claimMinutes}} min',
-      deepLinkTpl: '{{statusUrl}}',
+      deepLinkTpl: '/waitlist/{{partyId}}',
     },
   },
   'business.waitlist_update': {
@@ -171,7 +176,7 @@ export const RESTAURANT_COPY: Readonly<Record<string, Readonly<Record<string, Ac
     push: {
       subject: '{{businessName}}',
       body: '{{update}}',
-      deepLinkTpl: '{{statusUrl}}',
+      deepLinkTpl: '/waitlist/{{partyId}}',
     },
   },
 };

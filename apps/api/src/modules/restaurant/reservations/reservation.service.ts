@@ -901,11 +901,7 @@ export class ReservationService {
         () => RESERVATION_CODE_ALPHABET[randomInt(RESERVATION_CODE_ALPHABET.length)],
       ).join('');
       // oxlint-disable-next-line no-await-in-loop -- almost always one iteration.
-      const taken = await manager.query<{ n: number }[]>(
-        'SELECT count(*)::int AS n FROM reservations WHERE business_id = $1 AND code = $2',
-        [businessId, code],
-      );
-      if (Number(taken[0]?.n ?? 0) === 0) return code;
+      if (!(await this.store.isCodeTaken(businessId, code, manager))) return code;
     }
     /* c8 ignore next -- 31^6 codes per business; ten collisions in a row is a broken RNG. */
     throw new Error('could not find a free confirmation code');

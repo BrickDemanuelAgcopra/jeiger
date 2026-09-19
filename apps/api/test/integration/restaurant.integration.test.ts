@@ -1,0 +1,727 @@
+/* oxlint-disable no-await-in-loop -- steps here run in the order the assertions depend on. */
+/**
+ * The Restaurant Suite against a real PostgreSQL (P81 · `RST-1`; feature map
+ * §22; ADR-089).
+ *
+ * The store's SQL and the database's own rules are what these prove: two
+ * guests racing for the last covers end as one booking and one refusal under
+ * the venue's advisory lock; a venue booking's acceptance and a reservation
+ * draw on the same room in both directions; the waitlist's partial unique
+ * indexes allow one live entry per account and per number; the line's order
+ * and the claim window's no-show are what the fake store's tests said they
+ * were; a guest's record at a restaurant is one query over the real rows; the
+ * CHECKs refuse the rows the schemas refuse; and erasure cancels what is ahead,
+ * forgets the person and deletes their place in a line.
+ *
+ * What is faked is what belongs to other modules: the listing facts
+ * (`SERVICE_PROVIDERS`), `can()`, the vault, the queue, notifications, the
+ * event bus and the config ladder.
+ */
+
+import { DataSource } from 'typeorm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
+import { CreateVenueBookings1789002600000 } from '../../src/migrations/1789002600000-CreateVenueBookings.js';
+import { CreateRestaurantSuite1789006200000 } from '../../src/migrations/1789006200000-CreateRestaurantSuite.js';
+import { RestaurantAnnouncer } from '../../src/modules/restaurant/restaurant.announcer.js';
+import { RestaurantDataRightsContributor } from '../../src/modules/restaurant/restaurant-data-rights.contributor.js';
+import { RestaurantRejectedError } from '../../src/modules/restaurant/restaurant.errors.js';
+import { RestaurantStore } from '../../src/modules/restaurant/restaurant.store.js';
+import { ReservationAvailabilityService } from '../../src/modules/restaurant/reservations/reservation-availability.service.js';
+import { ReservationInventoryService } from '../../src/modules/restaurant/reservations/reservation-inventory.service.js';
+import { ReservationPartnerRegistry } from '../../src/modules/restaurant/reservations/reservation-partners.js';
+import { ReservationService } from '../../src/modules/restaurant/reservations/reservation.service.js';
+import { VenueBookingEvents } from '../../src/modules/restaurant/venue-booking.events.js';
+import { VenueBookingService } from '../../src/modules/restaurant/venue-booking.service.js';
+import { VenueBookingStore } from '../../src/modules/restaurant/venue-booking.store.js';
+import { WaitEstimator } from '../../src/modules/restaurant/waitlist/wait-estimator.service.js';
+import { WaitlistService } from '../../src/modules/restaurant/waitlist/waitlist.service.js';
+
+const env = {
+  DATABASE_URL: process.env['DATABASE_URL'] ?? '',
+  DATABASE_POOL_MAX: 20,
+  OTEL_SERVICE_NAME: 'jeiger-api-integration',
+};
+
+const BUSINESS = '81818181-aaaa-4aaa-8aaa-000000000001';
+const OTHER_BUSINESS = '81818181-aaaa-4aaa-8aaa-000000000002';
+const GUEST = '81818181-bbbb-4bbb-8bbb-000000000001';
+const OTHER_GUEST = '81818181-bbbb-4bbb-8bbb-000000000002';
+const HOST = '81818181-bbbb-4bbb-8bbb-000000000003';
+const EVENT = '81818181-cccc-4ccc-8ccc-000000000001';
+const ZONE = 'Europe/London';
+
+/** Monday 2026-06-15, 09:00 London. */
+const NOW = new Date('2026-06-15T08:00:00Z');
+const DAY_START = new Date('2026-06-15T23:00:00Z').getTime();
+const at = (hhmm: string): Date => {
+  const [hours, minutes] = hhmm.split(':').map(Number) as [number, number];
+  return new Date(DAY_START + (hours * 60 + minutes) * 60_000);
+};
+
+const CONFIG: Record<string, unknown> = {
+  'reservation.booking_rules': {
+    minNoticeMinutes: 30,
+    maxDaysAhead: 60,
+    maxLiveHoldsPerUser: 5,
+    maxUpcomingPerUser: 20,
+  },
+  'reservation.interval_minutes': 15,
+  'reservation.max_party_size': 12,
+  'reservation.hold_minutes': 5,
+  'reservation.reminder_offsets_minutes': [120],
+  'reservation.no_show_grace_minutes': 15,
+  'reservation.partner_providers': [],
+  'waitlist.max_parties': 50,
+  'waitlist.claim_window_minutes': 10,
+  'waitlist.status_link_hours': 12,
+  'waitlist.estimate_rules': {
+    defaultMinutesPerParty: 10,
+    lookbackMinutes: 120,
+    minSamples: 3,
+    maxMinutes: 240,
+  },
+  'waitlist.estimate_prompt_key': 'restaurant.wait_estimate',
+  'waitlist.estimate_timeout_ms': 200,
+  'notification.web_base_url': 'https://jeiger.test',
+  'venue.request_on_send': false,
+};
+
+let dataSource: DataSource;
+let store: RestaurantStore;
+let bookings: VenueBookingStore;
+let reservations: ReservationService;
+let waitlist: WaitlistService;
+let availability: ReservationAvailabilityService;
+let venueBookings: VenueBookingService;
+let erasure: RestaurantDataRightsContributor;
+let notifications: { trigger: ReturnType<typeof vi.fn> };
+/** Covers a venue declares beyond its areas, or null for "the areas are the room". */
+let venueCapacity: number | null;
+
+const caller = (userId = GUEST) => ({ userId, flags: {} });
+const facts = (businessId = BUSINESS) => ({
+  businessId,
+  name: 'The Old Hall',
+  published: true,
+  ownerUserId: HOST,
+  categoryIds: ['restaurants'],
+  coordinates: null,
+  country: 'GB',
+  timezone: ZONE,
+});
+
+/**
+ * A store whose `reservationHoldings` pauses the first caller *inside* its
+ * transaction, so two holds genuinely overlap. `Promise.all` makes requests
+ * concurrent, not simultaneous (the P57 rule); this makes them simultaneous.
+ */
+class PausingStore extends RestaurantStore {
+  pauses = 0;
+  private release: (() => void) | null = null;
+
+  override async reservationHoldings(
+    ...args: Parameters<RestaurantStore['reservationHoldings']>
+  ): ReturnType<RestaurantStore['reservationHoldings']> {
+    const holdings = await super.reservationHoldings(...args);
+    if (this.pauses > 0) {
+      this.pauses -= 1;
+      await new Promise<void>((resolve) => {
+        this.release = resolve;
+        setTimeout(resolve, 400);
+      });
+    } else this.release?.();
+    return holdings;
+  }
+}
+
+function services(withStore: RestaurantStore) {
+  const config = {
+    get: async (key: string) => {
+      if (!(key in CONFIG)) throw new Error(`no config for ${key}`);
+      return CONFIG[key];
+    },
+  };
+  const capabilities = {
+    flagOn: async () => true,
+    facts: async (businessId: string) => facts(businessId),
+    describe: async (ids: readonly string[]) => new Map(ids.map((id) => [id, facts(id)])),
+    allows: async () => true,
+    worksBook: async () => false,
+  };
+  const venues = {
+    bookingProfile: async () => ({
+      id: BUSINESS,
+      name: 'The Old Hall',
+      bookable: true,
+      capacity: venueCapacity,
+      availability: null,
+      timezone: ZONE,
+    }),
+  };
+  const vault = {
+    seal: (field: string, value: string) => ({
+      envelope: Buffer.from(`${field}:${value}`),
+      index: `idx:${value}`,
+    }),
+    open: (_field: string, envelope: Buffer) => envelope.toString().split(':').slice(1).join(':'),
+  };
+  notifications = { trigger: vi.fn(async () => ({ notificationId: 'n', enqueued: 1 })) };
+  const announcer = new RestaurantAnnouncer(
+    { publish: async () => ({ id: 'e' }) } as never,
+    notifications as never,
+    config as never,
+  );
+  const timers = {
+    scheduleReminders: async () => 1,
+    cancelReminders: async () => undefined,
+    scheduleClaimExpiry: async () => undefined,
+    cancelClaimExpiry: async () => undefined,
+  };
+  const inventory = new ReservationInventoryService(
+    withStore,
+    bookings,
+    venues as never,
+    config as never,
+  );
+  const partners = new ReservationPartnerRegistry(config as never);
+  const estimator = new WaitEstimator(
+    withStore,
+    config as never,
+    {
+      isEnabled: async () => false,
+      run: async () => ({ text: '' }),
+    } as never,
+  );
+
+  return {
+    reservations: new ReservationService(
+      withStore,
+      inventory,
+      capabilities as never,
+      announcer,
+      timers as never,
+      partners,
+      config as never,
+      vault as never,
+      { describe: async () => null } as never,
+    ),
+    waitlist: new WaitlistService(
+      withStore,
+      capabilities as never,
+      estimator,
+      announcer,
+      timers as never,
+      config as never,
+      vault as never,
+    ),
+    availability: new ReservationAvailabilityService(inventory, capabilities as never),
+    venueBookings: new VenueBookingService(
+      dataSource,
+      bookings,
+      new VenueBookingEvents({ publish: async () => ({}) } as never),
+      { factsFor: async () => undefined, titlesFor: async () => new Map() } as never,
+      {
+        openSystemThread: async () => ({ conversationId: null, created: false }),
+        postSystemLine: async () => undefined,
+        businessTeam: async () => [],
+      } as never,
+      venues as never,
+      { getPublic: async () => undefined } as never,
+      { trigger: async () => ({}) } as never,
+      config as never,
+      { notify: async () => 0 } as never,
+      { assignmentsAt: async () => [], can: async () => false } as never,
+      withStore,
+    ),
+  };
+}
+
+async function settings(overrides: Record<string, unknown> = {}): Promise<void> {
+  await store.putSettings(
+    BUSINESS,
+    {
+      accepting: true,
+      waitlistOpen: true,
+      intervalMinutes: null,
+      minParty: 1,
+      maxParty: 8,
+      durations: [{ maxParty: 8, minutes: 120 }],
+      minNoticeMinutes: null,
+      maxDaysAhead: null,
+      policy: {
+        freeCancelMinutes: 24 * 60,
+        lateCancelFeeMinorPerPerson: 1000,
+        noShowFeeMinorPerPerson: 2000,
+        currency: 'GBP',
+        cardRequired: 'never',
+        cardRequiredFromParty: null,
+      },
+      ...overrides,
+    } as never,
+    HOST,
+  );
+}
+
+async function area(name: string, covers: number, sortOrder = 0): Promise<string> {
+  const rows = await dataSource.query<{ id: string }[]>(
+    `INSERT INTO reservation_areas (business_id, name, covers, sort_order)
+     VALUES ($1, $2, $3, $4) RETURNING id`,
+    [BUSINESS, name, covers, sortOrder],
+  );
+  return rows[0]?.id as string;
+}
+
+async function dinnerShift(): Promise<void> {
+  await dataSource.query(
+    `INSERT INTO reservation_shifts (business_id, name, windows)
+     VALUES ($1, 'Dinner', $2::jsonb)`,
+    [BUSINESS, JSON.stringify({ '2': [{ opens: '18:00', closes: '22:00' }] })],
+  );
+}
+
+function hold(overrides: Record<string, unknown> = {}) {
+  return {
+    startsAt: at('19:00').toISOString(),
+    partySize: 2,
+    areaId: null,
+    guaranteeArea: false,
+    linkCode: null,
+    ...overrides,
+  };
+}
+
+function confirm(overrides: Record<string, unknown> = {}) {
+  return {
+    guestName: 'Ada Lovelace',
+    phone: '+447700900123',
+    email: null,
+    specialRequests: null,
+    paymentMethodId: null,
+    ...overrides,
+  };
+}
+
+function join(overrides: Record<string, unknown> = {}) {
+  return { partySize: 2, guestName: 'Ada', phone: '+447700900123', note: null, ...overrides };
+}
+
+const appJoin = (userId: string | null = GUEST) => ({
+  userId,
+  flags: {},
+  source: userId === null ? ('kiosk' as const) : ('app' as const),
+  actor:
+    userId === null
+      ? { type: 'business' as const, id: BUSINESS }
+      : { type: 'user' as const, id: userId },
+});
+
+beforeAll(async () => {
+  dataSource = new DataSource(dataSourceOptionsFrom(env));
+  await dataSource.initialize();
+  await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+  const runner = dataSource.createQueryRunner();
+  for (const Migration of [CreateVenueBookings1789002600000, CreateRestaurantSuite1789006200000]) {
+    await new Migration().up(runner);
+  }
+  await runner.release();
+}, 120_000);
+
+afterAll(async () => {
+  if (dataSource?.isInitialized) await dataSource.destroy();
+});
+
+beforeEach(async () => {
+  await dataSource.query(
+    `TRUNCATE reservations, waitlist_parties, reservation_links, reservation_areas,
+              reservation_shifts, reservation_settings, restaurant_kiosks, venue_bookings CASCADE`,
+  );
+  venueCapacity = null;
+  store = new RestaurantStore(dataSource);
+  bookings = new VenueBookingStore(dataSource);
+  const built = services(store);
+  reservations = built.reservations;
+  waitlist = built.waitlist;
+  availability = built.availability;
+  venueBookings = built.venueBookings;
+  erasure = new RestaurantDataRightsContributor(
+    { register: () => undefined } as never,
+    dataSource,
+    bookings,
+    store,
+  );
+});
+
+describe('the last covers', () => {
+  it('go to exactly one of two guests who ask at the same instant', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 2);
+
+    const pausing = new PausingStore(dataSource);
+    pausing.pauses = 1;
+    const racing = services(pausing).reservations;
+
+    const outcomes = await Promise.allSettled([
+      racing.hold(caller(GUEST), BUSINESS, hold(), NOW),
+      racing.hold(caller(OTHER_GUEST), BUSINESS, hold(), NOW),
+    ]);
+    const held = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+    const refused = outcomes.find((outcome) => outcome.status === 'rejected');
+
+    expect(held).toHaveLength(1);
+    expect((refused as PromiseRejectedResult).reason).toMatchObject({
+      reason: 'slot_refused',
+      details: { slot: 'full' },
+    });
+    const rows = await dataSource.query<{ n: number }[]>(
+      `SELECT count(*)::int AS n FROM reservations WHERE status = 'held'`,
+    );
+    expect(rows[0]?.n).toBe(1);
+  });
+
+  it('come back when a hold runs out, without a sweep', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 2);
+
+    await reservations.hold(caller(GUEST), BUSINESS, hold(), NOW);
+    const later = new Date(NOW.getTime() + 6 * 60_000);
+    await expect(
+      reservations.hold(caller(OTHER_GUEST), BUSINESS, hold(), later),
+    ).resolves.toMatchObject({ status: 'held' });
+  });
+});
+
+describe('one room, two books', () => {
+  it('refuses a venue booking the restaurant’s tables have filled', async () => {
+    venueCapacity = 10;
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 10);
+    const held = await reservations.hold(caller(GUEST), BUSINESS, hold({ partySize: 8 }), NOW);
+    await reservations.confirm(caller(GUEST), held.id, confirm(), NOW);
+
+    const booking = await bookings.insert({
+      eventId: EVENT,
+      businessId: BUSINESS,
+      slotStart: at('19:30'),
+      slotEnd: at('21:00'),
+      partySize: 4,
+      preorder: [],
+    });
+
+    await expect(
+      venueBookings.decide(BUSINESS, booking.id, 'accept', {}, HOST, NOW),
+    ).rejects.toMatchObject({ reason: 'capacity', details: { reserved: 8 } });
+  });
+
+  it('refuses a table the accepted venue booking has filled', async () => {
+    venueCapacity = 10;
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 10);
+
+    const booking = await bookings.insert({
+      eventId: EVENT,
+      businessId: BUSINESS,
+      slotStart: at('18:30'),
+      slotEnd: at('21:30'),
+      partySize: 9,
+      preorder: [],
+    });
+    await venueBookings.decide(BUSINESS, booking.id, 'accept', {}, HOST, NOW);
+
+    await expect(
+      reservations.hold(caller(GUEST), BUSINESS, hold({ partySize: 2 }), NOW),
+    ).rejects.toMatchObject({ reason: 'slot_refused', details: { slot: 'full' } });
+    await expect(
+      reservations.hold(caller(GUEST), BUSINESS, hold({ partySize: 1 }), NOW),
+    ).resolves.toMatchObject({ status: 'held' });
+    // And the page offers nothing it would then refuse.
+    const slots = await availability.availability(BUSINESS, '2026-06-16', 2, {}, NOW);
+    expect(slots.slots.map((slot) => slot.startsAt)).not.toContain(at('19:00').toISOString());
+    expect(slots.slots.map((slot) => slot.startsAt)).toContain(at('21:30').toISOString());
+  });
+});
+
+describe('the book', () => {
+  it('keeps a guest’s record at this restaurant, by account and by number', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 20);
+
+    // A visit, a no-show and a late cancellation, all the same guest.
+    const first = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ startsAt: at('18:00').toISOString() }),
+      NOW,
+    );
+    await reservations.confirm(caller(GUEST), first.id, confirm(), NOW);
+    await reservations.hostAction(BUSINESS, first.id, 'seat', null, HOST, at('18:05'));
+    await reservations.hostAction(BUSINESS, first.id, 'complete', null, HOST, at('20:00'));
+
+    const second = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ startsAt: at('18:15').toISOString() }),
+      NOW,
+    );
+    await reservations.confirm(caller(GUEST), second.id, confirm(), NOW);
+    await reservations.hostAction(BUSINESS, second.id, 'no_show', null, HOST, at('18:40'));
+
+    const third = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ startsAt: at('18:30').toISOString() }),
+      NOW,
+    );
+    await reservations.confirm(caller(GUEST), third.id, confirm(), NOW);
+    await reservations.cancelOwn(GUEST, third.id, at('18:00'));
+
+    const book = await reservations.listForBusiness(BUSINESS, {}, { limit: 20, offset: 0 });
+    expect(book.items[0]?.guestHistory).toEqual({ visits: 1, noShows: 1, lateCancels: 1 });
+    expect(book.items[0]?.guestPhone).toBe('+447700900123');
+    // The fee the policy fixed on the row, recorded and not charged.
+    expect(book.items.map((row) => row.feeDueMinor).toSorted()).toEqual([0, 2000, 4000]);
+  });
+
+  it('counts a booking link’s bookings', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 20);
+    const link = await store.insertLink({
+      businessId: BUSINESS,
+      code: 'AbCdEfGhIj',
+      label: 'Instagram',
+      source: 'instagram',
+      createdBy: HOST,
+    });
+
+    const held = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ linkCode: link.code }),
+      NOW,
+    );
+    expect((await store.linksOf(BUSINESS))[0]?.reservations).toBe(0);
+    await reservations.confirm(caller(GUEST), held.id, confirm(), NOW);
+    expect((await store.linksOf(BUSINESS))[0]?.reservations).toBe(1);
+  });
+});
+
+describe('the line', () => {
+  it('allows one live entry per account and per number, by index', async () => {
+    await settings();
+    await waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW);
+
+    await expect(waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW)).rejects.toMatchObject({
+      reason: 'already_waiting',
+    });
+    // The index is the last word, whatever the service checked.
+    await expect(
+      dataSource.query(
+        `INSERT INTO waitlist_parties (business_id, user_id, source, party_size, guest_name,
+                                       guest_phone_encrypted, guest_phone_index, joined_at)
+         VALUES ($1, $2, 'app', 2, 'Ada', '\\x00'::bytea, 'idx:+447700900123', now())`,
+        [BUSINESS, GUEST],
+      ),
+    ).rejects.toThrow(/waitlist_parties_live_user_key/u);
+
+    // The same number with no account is refused by the other index.
+    await expect(
+      dataSource.query(
+        `INSERT INTO waitlist_parties (business_id, source, party_size, guest_name,
+                                       guest_phone_encrypted, guest_phone_index, joined_at)
+         VALUES ($1, 'kiosk', 2, 'Ada', '\\x00'::bytea, 'idx:+447700900123', now())`,
+        [BUSINESS],
+      ),
+    ).rejects.toThrow(/waitlist_parties_live_phone_key/u);
+
+    // A party that left makes room for the next.
+    const live = (await store.activeParties(BUSINESS))[0];
+    await waitlist.hostAction(BUSINESS, live?.id as string, 'seat', HOST, at('19:00'));
+    await expect(waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW)).resolves.toMatchObject({
+      party: { position: 1 },
+    });
+  });
+
+  it('keeps its order, tells the new head once, and times a table out', async () => {
+    await settings();
+    const first = await waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW);
+    const second = await waitlist.join(
+      appJoin(null),
+      BUSINESS,
+      join({ phone: '+447700900456' }),
+      new Date(NOW.getTime() + 60_000),
+    );
+    expect(second.party.position).toBe(2);
+    notifications.trigger.mockClear();
+
+    const notified = await waitlist.notifyNext(BUSINESS, null, HOST, at('19:00'));
+    expect(notified.id).toBe(first.party.id);
+    const told = notifications.trigger.mock.calls.map(
+      ([trigger]) => (trigger as { templateKey: string }).templateKey,
+    );
+    expect(told).toEqual(['business.table_ready', 'business.waitlist_ready']);
+
+    await expect(
+      waitlist.expireClaim(
+        { partyId: first.party.id, notifiedAt: at('19:00').toISOString() },
+        at('19:11'),
+      ),
+    ).resolves.toBe('no_show');
+    const row = await store.findParty(first.party.id);
+    expect(row).toMatchObject({ status: 'no_show' });
+    expect(row?.closedAt).not.toBeNull();
+
+    // The second party is now first, and the pace is measured from real seatings.
+    const line = await waitlist.listForBusiness(BUSINESS, at('19:12'));
+    expect(line.find((party) => party.id === second.party.id)).toMatchObject({ position: 1 });
+  });
+});
+
+describe('the database’s own rules', () => {
+  it.each([
+    [
+      'a held booking with no expiry',
+      `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at, party_size, policy)
+       VALUES ($1, 'ABC2D3', 'held', 'app', now(), now() + interval '1 hour', 2, '{}'::jsonb)`,
+      /reservations_hold_check/u,
+    ],
+    [
+      'a cancelled booking with nobody cancelling it',
+      `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at, party_size, policy)
+       VALUES ($1, 'ABC2D4', 'cancelled', 'app', now(), now() + interval '1 hour', 2, '{}'::jsonb)`,
+      /reservations_cancelled_check/u,
+    ],
+    [
+      'a fee with no currency',
+      `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at, party_size, policy, fee_due_minor)
+       VALUES ($1, 'ABC2D5', 'completed', 'app', now(), now() + interval '1 hour', 2, '{}'::jsonb, 500)`,
+      /reservations_fee_check/u,
+    ],
+    [
+      'a booking that ends before it starts',
+      `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at, party_size, policy)
+       VALUES ($1, 'ABC2D6', 'completed', 'app', now(), now() - interval '1 hour', 2, '{}'::jsonb)`,
+      /reservations_slot_check/u,
+    ],
+    [
+      'a status nothing catalogues',
+      `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at, party_size, policy)
+       VALUES ($1, 'ABC2D7', 'pencilled', 'app', now(), now() + interval '1 hour', 2, '{}'::jsonb)`,
+      /reservations_status_check/u,
+    ],
+    [
+      'a waitlist party closed while still waiting',
+      `INSERT INTO waitlist_parties (business_id, source, status, party_size, guest_name, joined_at, closed_at)
+       VALUES ($1, 'host', 'waiting', 2, 'Ada', now(), now())`,
+      /waitlist_parties_closed_check/u,
+    ],
+  ])('refuses %s', async (_case, sql, constraint) => {
+    await expect(dataSource.query(sql, [BUSINESS])).rejects.toThrow(constraint);
+  });
+
+  it('allows one code per business, and the same code at another', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 20);
+    const held = await reservations.hold(caller(GUEST), BUSINESS, hold(), NOW);
+    const row = await store.findReservation(held.id);
+
+    await expect(
+      dataSource.query(
+        `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at, party_size, policy)
+         VALUES ($1, $2, 'completed', 'app', now(), now() + interval '1 hour', 2, '{}'::jsonb)`,
+        [BUSINESS, row?.code],
+      ),
+    ).rejects.toThrow(/reservations_code_key/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO reservations (business_id, code, status, source, starts_at, ends_at, party_size, policy)
+         VALUES ($1, $2, 'completed', 'app', now(), now() + interval '1 hour', 2, '{}'::jsonb)`,
+        [OTHER_BUSINESS, row?.code],
+      ),
+    ).resolves.toBeDefined();
+  });
+});
+
+describe('erasure (AUTH-6)', () => {
+  it('cancels what is ahead, forgets the person and deletes their place in a line', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 20);
+
+    const past = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ startsAt: at('18:00').toISOString() }),
+      NOW,
+    );
+    await reservations.confirm(caller(GUEST), past.id, confirm(), NOW);
+    await reservations.hostAction(BUSINESS, past.id, 'seat', null, HOST, at('18:05'));
+    await reservations.hostAction(BUSINESS, past.id, 'complete', null, HOST, at('20:00'));
+
+    const ahead = await reservations.hold(
+      caller(GUEST),
+      BUSINESS,
+      hold({ startsAt: at('20:30').toISOString() }),
+      NOW,
+    );
+    await reservations.confirm(caller(GUEST), ahead.id, confirm(), NOW);
+    await waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW);
+    await store.insertLink({
+      businessId: BUSINESS,
+      code: 'ZzZzZzZzZz',
+      label: 'Site',
+      source: 'website',
+      createdBy: GUEST,
+    });
+
+    const exported = await erasure.exportFor(GUEST);
+    expect(exported.reservations).toHaveLength(2);
+    expect(exported.waitlistParties).toHaveLength(1);
+
+    const outcome = await erasure.erase(GUEST, at('21:00'));
+    expect(outcome).toEqual({ removed: { postgres: 1 }, retained: { postgres: 3 } });
+
+    const rows = await dataSource.query<
+      {
+        status: string;
+        user_id: string | null;
+        guest_name: string | null;
+        guest_phone_index: string | null;
+      }[]
+    >(`SELECT status, user_id, guest_name, guest_phone_index FROM reservations ORDER BY starts_at`);
+    expect(rows).toEqual([
+      { status: 'completed', user_id: null, guest_name: null, guest_phone_index: null },
+      { status: 'cancelled', user_id: null, guest_name: null, guest_phone_index: null },
+    ]);
+    expect(await store.waitlistRowsOfUser(GUEST)).toEqual([]);
+    const link = (await store.linksOf(BUSINESS))[0];
+    expect(link?.row.createdBy).toBeNull();
+  });
+});
+
+describe('a refusal is not a rollback', () => {
+  it('keeps the expiry it settled before refusing a lapsed hold (the P58 rule)', async () => {
+    await settings();
+    await dinnerShift();
+    await area('Dining room', 20);
+    const held = await reservations.hold(caller(GUEST), BUSINESS, hold(), NOW);
+
+    const later = new Date(NOW.getTime() + 10 * 60_000);
+    await expect(
+      reservations.confirm(caller(GUEST), held.id, confirm(), later),
+    ).rejects.toBeInstanceOf(RestaurantRejectedError);
+
+    const rows = await dataSource.query<{ status: string }[]>(
+      `SELECT status FROM reservations WHERE id = $1`,
+      [held.id],
+    );
+    expect(rows[0]?.status).toBe('expired');
+  });
+});

@@ -326,6 +326,15 @@ export class RestaurantStore {
       .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
   }
 
+  /** Does any booking at this business already hold this code? Asked under the venue lock. */
+  async isCodeTaken(businessId: string, code: string, manager: EntityManager): Promise<boolean> {
+    const rows = await manager.query<{ n: number }[]>(
+      'SELECT count(*)::int AS n FROM reservations WHERE business_id = $1 AND code = $2',
+      [businessId, code],
+    );
+    return Number(rows[0]?.n ?? 0) > 0;
+  }
+
   findByCode(businessId: string, code: string): Promise<ReservationRow | null> {
     return this.manager().getRepository(ReservationRow).findOne({ where: { businessId, code } });
   }
@@ -674,14 +683,18 @@ export class RestaurantStore {
 
   /** Forget which staff member set a setting, made a link or a kiosk; the rows stay. */
   async forgetStaff(userId: string, manager: EntityManager): Promise<number> {
-    const results = await Promise.all([
-      manager
-        .getRepository(ReservationSettingsRow)
-        .update({ updatedBy: userId }, { updatedBy: null }),
-      manager.getRepository(ReservationLinkRow).update({ createdBy: userId }, { createdBy: null }),
-      manager.getRepository(RestaurantKioskRow).update({ createdBy: userId }, { createdBy: null }),
-    ]);
-    return results.reduce((sum, result) => sum + (result.affected ?? 0), 0);
+    // Sequential: inside a transaction every query runs on one connection, and
+    // `pg` deprecates a second issued while the first is in flight.
+    const settings = await manager
+      .getRepository(ReservationSettingsRow)
+      .update({ updatedBy: userId }, { updatedBy: null });
+    const links = await manager
+      .getRepository(ReservationLinkRow)
+      .update({ createdBy: userId }, { createdBy: null });
+    const kiosks = await manager
+      .getRepository(RestaurantKioskRow)
+      .update({ createdBy: userId }, { createdBy: null });
+    return [settings, links, kiosks].reduce((sum, result) => sum + (result.affected ?? 0), 0);
   }
 
   async deletePartiesOfUser(userId: string, manager: EntityManager): Promise<number> {
