@@ -107,5 +107,14 @@ A settlement is paid by card on the web; the phone opens the web pay page (q488,
   by name, a payer only their own.
 - PDD §17's settlement lag and payout status are live (`jeiger.settlement.lag`,
   `jeiger.settlement.payouts`) on the Commerce dashboard.
+- **Surfaces (TASK-077b).** The pay link is read without the session and sends the token back in the
+  form body (the P53 rule); the in-app page is the one push and inbox open. The admin console offers a
+  decision only when the API's `actions` allow it and the operator holds its permission, and every
+  decision redirects with `?done=<decision>` because each one changes which controls the page offers
+  (P52). Money ▸ Refunds, ▸ Payouts and ▸ Disputes read two narrow commerce routes
+  (`/admin/finance/transactions`, `/admin/finance/disputes`, `permission.finance.manage`). PRD §7.1 is
+  walked through step 7 by `date-journey.spec.ts`, which prices the venue in the event's currency: a
+  Suggest-a-Date draft takes `locale.default_currency`, so a theme product priced in another currency
+  is excluded (`currency_mismatch`) and an unpriced date opens `not_required` (`no_cost`) — PRD §12 q490.
 - The acceptance runs against `FakeStripeGateway` with the webhook's real signature verification; the
   repository still has no Stripe test keys (q476).
