@@ -73,6 +73,7 @@ export class ProfileStagingSeedContributor implements StagingSeedContributor, On
       // Declarative on every run: a release puts the daters back in Date Mode
       // even if somebody turned it off on staging last week (the P41a rule for
       // flags — staging is long-lived and people toggle things in it).
+      // oxlint-disable-next-line no-await-in-loop -- two rows; one statement at a time is the point.
       await this.dataSource.query(
         `INSERT INTO profiles (user_id, display_name, dating_enabled, dating_changed_at, home_location_id)
          VALUES ($1, $2, true, now(), $3)
