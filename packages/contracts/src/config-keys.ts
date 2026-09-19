@@ -2961,6 +2961,24 @@ const billingKeys = [
     description: 'The longest a subscriber may pause billing while keeping their entitlements.',
   }),
   define({
+    key: 'billing.store_sandbox_accepted',
+    schema: z.boolean(),
+    /*
+     * P78 · ADR-086 §4. Apple reviews an app's purchases in the **sandbox
+     * against the production server**, and TestFlight testers buy there too;
+     * a production server that refused sandbox receipts would fail App Review.
+     * Only a developer-created sandbox account can buy in the sandbox, so the
+     * exposure is the team's own testers. A sandbox purchase is recorded with a
+     * zero amount (no money moved) and its environment on the row. PRD §12 q493.
+     */
+    default: true,
+    scope: 'global',
+    source:
+      "No document states it; Apple's App Review guidance (sandbox receipts against production) — ADR-086 working default, PRD §12 q493",
+    description:
+      'Whether App Store and Play sandbox (test) purchases grant what they bought. Off refuses them with sandbox_refused.',
+  }),
+  define({
     key: 'billing.refund_window_days',
     schema: z.int().min(0).max(365),
     /*

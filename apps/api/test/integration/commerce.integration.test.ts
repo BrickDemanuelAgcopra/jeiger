@@ -51,6 +51,7 @@ import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.opti
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
+import { StoreBilling1789005900000 } from '../../src/migrations/1789005900000-StoreBilling.js';
 import {
   BillingProfileRow,
   BillingSubscriptionRow,
@@ -136,6 +137,8 @@ beforeAll(async () => {
     // `billing_subscriptions.plan_id` references `plans`, which is P14's.
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
+    // P78: `BillingSubscriptionRow` maps the store columns.
+    StoreBilling1789005900000,
   ]) {
     await new Migration().up(runner);
   }

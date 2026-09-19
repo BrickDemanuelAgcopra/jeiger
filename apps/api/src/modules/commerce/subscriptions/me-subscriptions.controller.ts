@@ -244,6 +244,13 @@ export function mapSubscriptionError(error: unknown): unknown {
       return new NotFoundException(error.message);
     case 'already_subscribed':
       return new ConflictException({ message: error.message, reason: error.reason });
+    case 'managed_by_store':
+      // P78: `store` names where the subscriber manages it (`storeManageUrl`).
+      return new ConflictException({
+        message: error.message,
+        reason: error.reason,
+        store: error.detail,
+      });
     default:
       return new BadRequestException({
         message: error.message,

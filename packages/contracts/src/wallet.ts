@@ -74,7 +74,9 @@ export type WalletLotSource = z.infer<typeof WalletLotSourceSchema>;
  * Why a ledger row exists. `grant`, `purchase` and `adjustment` open a lot;
  * `spend` takes one credit out, `release` puts a spent credit back when the
  * thing it was spent on did not happen, `expire` removes what is left of a
- * lot whose `expires_at` has passed.
+ * lot whose `expires_at` has passed, and `revoke` (P78) removes what is left of
+ * a purchase lot whose purchase the store refunded — never more than is left,
+ * so a refund of spent credits takes nothing back that was already used.
  */
 export const WALLET_LEDGER_REASONS = [
   'grant',
@@ -83,6 +85,7 @@ export const WALLET_LEDGER_REASONS = [
   'spend',
   'release',
   'expire',
+  'revoke',
 ] as const;
 export const WalletLedgerReasonSchema = z.enum(WALLET_LEDGER_REASONS);
 export type WalletLedgerReason = z.infer<typeof WalletLedgerReasonSchema>;
@@ -95,6 +98,7 @@ export const WALLET_REASON_SIGN: Readonly<Record<WalletLedgerReason, 1 | -1>> = 
   release: 1,
   spend: -1,
   expire: -1,
+  revoke: -1,
 };
 
 /**

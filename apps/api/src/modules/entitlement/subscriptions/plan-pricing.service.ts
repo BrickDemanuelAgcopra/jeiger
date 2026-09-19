@@ -25,10 +25,11 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
+import type { BillingStore } from '@jeiger/contracts';
 
 import { Plan } from '../entities/plan.entity.js';
-import type { PlanPricingPort, ResolvedPlanPrice } from './plan-pricing.port.js';
+import type { PlanPricingPort, ResolvedPlanPrice, StorePlan } from './plan-pricing.port.js';
 
 @Injectable()
 export class PlanPricingService implements PlanPricingPort {
@@ -80,4 +81,43 @@ export class PlanPricingService implements PlanPricingPort {
       countryEligibility: plan.countryEligibility,
     };
   }
+
+  async planForStoreProduct(store: BillingStore, productId: string): Promise<StorePlan | null> {
+    // JSONB containment, so the lookup is the column's own shape rather than a
+    // path expression; a product id mapped to two plans is a catalogue mistake
+    // and the older plan wins deterministically.
+    const plan = await this.plans
+      .createQueryBuilder('plan')
+      .where('plan.store_products_json @> CAST(:needle AS jsonb)', {
+        needle: JSON.stringify({ [store]: productId }),
+      })
+      .andWhere("plan.status <> 'draft'")
+      .andWhere('plan.is_default = false')
+      .orderBy('plan.created_at', 'ASC')
+      .getOne();
+    return plan === null ? null : toStorePlan(plan, store);
+  }
+
+  async storeCatalogue(store: BillingStore): Promise<readonly StorePlan[]> {
+    const plans = await this.plans.find({
+      where: { status: 'active', isDefault: false, storeProductsJson: Not(IsNull()) },
+      order: { createdAt: 'ASC' },
+    });
+    return plans
+      .map((plan) => toStorePlan(plan, store))
+      .filter((plan): plan is StorePlan => plan !== null);
+  }
+}
+
+function toStorePlan(plan: Plan, store: BillingStore): StorePlan | null {
+  const productId = plan.storeProductsJson?.[store];
+  if (productId == null) return null;
+  return {
+    planId: plan.id,
+    name: plan.name,
+    audience: plan.audience,
+    interval: plan.interval,
+    productId,
+    graceDays: plan.graceDays,
+  };
 }

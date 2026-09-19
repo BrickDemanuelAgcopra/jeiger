@@ -82,7 +82,9 @@ export const StoreRestoreRequestSchema = z.discriminatedUnion('store', [
       store: z.literal('google'),
       purchases: z
         .array(
-          z.object({ productId: StoreProductIdSchema, purchaseToken: PurchaseTokenSchema }).strict(),
+          z
+            .object({ productId: StoreProductIdSchema, purchaseToken: PurchaseTokenSchema })
+            .strict(),
         )
         .max(STORE_RESTORE_MAX),
     })
@@ -120,7 +122,11 @@ export const StorePurchaseResultSchema = z
       .strict()
       .nullable(),
     consumable: z
-      .object({ sku: ConsumableSkuCodeSchema, kind: ConsumableKindSchema, quantity: z.int().min(1) })
+      .object({
+        sku: ConsumableSkuCodeSchema,
+        kind: ConsumableKindSchema,
+        quantity: z.int().min(1),
+      })
       .strict()
       .nullable(),
     /**

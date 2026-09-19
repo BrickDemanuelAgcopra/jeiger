@@ -29,7 +29,12 @@
  */
 
 import { Stripe } from 'stripe';
-import type { CurrencyCode, ProviderSubscriptionState, PlanInterval } from '@jeiger/contracts';
+import type {
+  BillingStore,
+  CurrencyCode,
+  ProviderSubscriptionState,
+  PlanInterval,
+} from '@jeiger/contracts';
 
 import type {
   ChangeSubscriptionArgs,
@@ -48,7 +53,10 @@ import type {
   StripeGatewayPort,
 } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import { StripeCallError } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
-import type { ResolvedPlanPrice } from '../../../../src/modules/entitlement/subscriptions/plan-pricing.port.js';
+import type {
+  ResolvedPlanPrice,
+  StorePlan,
+} from '../../../../src/modules/entitlement/subscriptions/plan-pricing.port.js';
 import type {
   SubscriptionWriteResult,
   SubscriptionWriterPort,
@@ -573,6 +581,33 @@ export class FakePlanPricing {
       ...plan,
     });
     return this;
+  }
+
+  /** P78 · product id → plan, per store. Set with {@link mapStoreProduct}. */
+  private readonly storeProducts = new Map<string, StorePlan>();
+
+  mapStoreProduct(store: BillingStore, productId: string, planId: string): this {
+    const plan = this.plans.get(planId);
+    if (plan === undefined) throw new Error(`set plan ${planId} first`);
+    this.storeProducts.set(`${store}:${productId}`, {
+      planId,
+      name: plan.name,
+      audience: plan.audience,
+      interval: plan.interval,
+      productId,
+      graceDays: plan.graceDays,
+    });
+    return this;
+  }
+
+  async planForStoreProduct(store: BillingStore, productId: string): Promise<StorePlan | null> {
+    return this.storeProducts.get(`${store}:${productId}`) ?? null;
+  }
+
+  async storeCatalogue(store: BillingStore): Promise<readonly StorePlan[]> {
+    return [...this.storeProducts.entries()]
+      .filter(([key]) => key.startsWith(`${store}:`))
+      .map(([, plan]) => plan);
   }
 
   async priceFor(planId: string, country?: string): Promise<ResolvedPlanPrice | null> {

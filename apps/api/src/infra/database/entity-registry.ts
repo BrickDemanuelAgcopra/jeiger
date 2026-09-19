@@ -85,6 +85,7 @@ import {
   BillingProfileRow,
   BillingSubscriptionRow,
   PaymentMethodRow,
+  StoreAccountRow,
 } from '../../modules/commerce/entities/billing.entity.js';
 import {
   CouponRedemptionRow,
@@ -342,6 +343,7 @@ export const ENTITIES = [
   BillingProfileRow,
   PaymentMethodRow,
   BillingSubscriptionRow,
+  StoreAccountRow,
   InvoiceRow,
   CouponRow,
   CouponRedemptionRow,

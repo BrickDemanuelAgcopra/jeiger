@@ -60,6 +60,7 @@ import { CouponStore } from './coupons/coupon.store.js';
 import { TransactionRow } from './entities/transaction.entity.js';
 import { InvoiceStore, toInvoice } from './invoices/invoice.store.js';
 import { toContract } from './ledger/ledger.store.js';
+import { StoreAccountStore } from './store/store-account.store.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from './stripe/stripe.gateway.js';
 import { SubscriptionStore, toBillingSubscription } from './subscriptions/subscription.store.js';
 import { WalletStore } from './wallet/wallet.store.js';
@@ -79,6 +80,7 @@ export class CommerceDataRightsContributor implements OnModuleInit {
     private readonly coupons: CouponStore,
     private readonly connect: ConnectStore,
     private readonly wallet: WalletStore,
+    private readonly storeAccounts: StoreAccountStore,
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
   ) {}
@@ -103,6 +105,10 @@ export class CommerceDataRightsContributor implements OnModuleInit {
     removed['billing_subscriptions'] = await this.subscriptions.eraseFor(userId);
     removed['coupon_redemptions'] = await this.coupons.eraseFor(userId);
     removed['payout_accounts'] = await this.connect.eraseFor(userId);
+    // P78: the store binding. A store subscription's row went with
+    // `billing_subscriptions`; the store keeps billing until the person cancels
+    // there, and its later notifications find no owner and are ignored.
+    removed['store_accounts'] = await this.storeAccounts.eraseFor(userId);
 
     // Retained and detached: the financial record. See the header.
     retained['invoices'] = await this.invoices.detachFrom(userId);

@@ -121,6 +121,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
 
   // Signed callbacks: a Stripe signature and a mailed unsubscribe token.
   { controller: 'StripeWebhookController', handlers: 'all', reason: 'signed-callback' },
+  // P78: Apple's signed payload and Play's Pub/Sub OIDC push, verified in full.
+  { controller: 'StoreWebhookController', handlers: 'all', reason: 'signed-callback' },
   { controller: 'UnsubscribeController', handlers: 'all', reason: 'signed-callback' },
   // P70 · `VER-1`. The ID provider's decision, verified by its HMAC over the raw body.
   { controller: 'VeriffWebhookController', handlers: 'all', reason: 'signed-callback' },
@@ -239,6 +241,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeSubscriptionsController', handlers: 'all', reason: 'acquisition' },
   // P68 · `PAY-2`. Buying a consumable pack is how an account acquires credits.
   { controller: 'MeWalletController', handlers: 'all', reason: 'acquisition' },
+  // P78: recording what the App Store or Play already sold — a plan or a pack.
+  { controller: 'MeStoreController', handlers: 'all', reason: 'acquisition' },
   // P70 · `VER-2`. Being verified as an organizer is standing an account
   // acquires, like claiming a listing — a plan cannot sell the door to itself.
   { controller: 'MeOrganizerVerificationController', handlers: ['submit'], reason: 'acquisition' },

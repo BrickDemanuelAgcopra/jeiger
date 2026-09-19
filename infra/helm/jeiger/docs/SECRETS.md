@@ -166,6 +166,15 @@ Third-party credentials (`STRIPE_*`, `TWILIO_*`) come from those providers'
 dashboards and differ between staging and production — a staging deployment
 holding a live Stripe key is a real charge away from being a problem.
 
+Store billing (P78, ADR-086) is optional per store and `api-core` only. The
+identifiers (`APPLE_BUNDLE_ID`, `APPLE_APP_APPLE_ID`, `APPLE_API_ISSUER_ID`,
+`APPLE_API_KEY_ID`, `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_RTDN_AUDIENCE`,
+`GOOGLE_RTDN_SERVICE_ACCOUNT`) are plain values; the App Store Server API `.p8`
+key and the Play service-account JSON are **files**, mounted like the key
+material below and named by `APPLE_API_PRIVATE_KEY_PATH` and
+`GOOGLE_PLAY_SERVICE_ACCOUNT_KEY_PATH`. Without them the store routes answer
+503 and both store webhooks refuse every delivery.
+
 ---
 
 ## 2. Key material — mounted as files, not as environment variables

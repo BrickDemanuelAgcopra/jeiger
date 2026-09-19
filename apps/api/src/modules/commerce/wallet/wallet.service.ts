@@ -294,6 +294,43 @@ export class WalletService implements WalletPort {
     });
   }
 
+  /**
+   * Take back what is left of a refunded purchase (P78: a store refund or
+   * revocation; ADR-086 §5). Never more than is left — credits already spent
+   * stay spent, because a refund cannot un-send a SuperSwipe — and idempotent
+   * on the transaction (`revoke:<id>`), so a redelivered refund revokes once.
+   * Answers the credits removed.
+   */
+  async revokePurchase(transactionId: string, now = new Date()): Promise<number> {
+    return this.store.transaction(async (manager) => {
+      const probe = await this.store.lotByTransaction(manager, transactionId);
+      if (probe?.userId == null) return 0;
+      await this.store.lock(manager, probe.userId);
+      const key = `revoke:${transactionId}`;
+      if ((await this.store.ledgerByKey(manager, key)) !== null) return 0;
+      await this.settle(manager, probe.userId, now);
+
+      // Re-read under the lock: a spend or an expiry may have moved it.
+      const lot = await this.store.lotByTransaction(manager, transactionId);
+      if (lot === null || lot.userId === null || lot.remaining === 0) return 0;
+      const taken = lot.remaining;
+      await this.store.moveLot(manager, lot.id, -taken);
+      const balanceAfter = await this.store.moveBalance(manager, lot.userId, lot.kind, -taken, now);
+      await this.store.appendLedger(manager, {
+        userId: lot.userId,
+        kind: lot.kind,
+        lotId: lot.id,
+        reason: 'revoke',
+        delta: -taken,
+        balanceAfter,
+        reference: `transaction:${transactionId}`,
+        idempotencyKey: key,
+        at: now,
+      });
+      return taken;
+    });
+  }
+
   /** The sweep: settle expiry for up to `limit` wallets that have something due. */
   async settleDue(now: Date, limit: number): Promise<number> {
     const due = await this.store.walletsDue(now, limit);

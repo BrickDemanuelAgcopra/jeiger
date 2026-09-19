@@ -167,6 +167,16 @@ export class WalletStore {
     return rows[0]?.id ?? null;
   }
 
+  /** The purchase lot a ledger transaction credited, or `null` (P78: a store refund revokes it). */
+  async lotByTransaction(manager: EntityManager, transactionId: string): Promise<StoredLot | null> {
+    const rows = await manager.query<LotRecord[]>(
+      `SELECT ${LOT_COLUMNS} FROM wallet_lots WHERE transaction_id = $1`,
+      [transactionId],
+    );
+    const row = rows[0];
+    return row === undefined ? null : toLot(row);
+  }
+
   /** Move a lot's `remaining` by `delta`; the CHECK refuses anything outside `[0, quantity]`. */
   async moveLot(manager: EntityManager, lotId: string, delta: number): Promise<number> {
     const rows = await manager.query<{ remaining: number }[]>(

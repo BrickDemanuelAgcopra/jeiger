@@ -615,6 +615,14 @@ export const BillingSubscriptionSchema = z
     dunningAttempt: z.int().nonnegative(),
     nextRetryAt: IsoDateTimeSchema.nullable(),
     currency: CurrencyCodeSchema,
+    /**
+     * Who bills it (P78). A store subscription is managed at the store — JEIGER
+     * cannot cancel, snooze or change it — so a client shows the store's manage
+     * link (`storeManageUrl`) instead of those controls.
+     */
+    store: z.enum(['web', 'apple', 'google']),
+    storeProductId: z.string().nullable(),
+    autoRenew: z.boolean(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })

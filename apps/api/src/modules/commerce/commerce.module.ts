@@ -6,7 +6,7 @@
  * P0.** PDD §4 files six things under this module — "Stripe/app billing,
  * wallet/ledger, consumables, gifts, settlements, payouts, refunds, fee engine"
  * — and four of them belong to later prompts: the consumables wallet is P68,
- * gifts are P76, settlements are P77, app-store billing is P78. The fee engine
+ * gifts are P76, settlements are P77, app-store billing is P78 (`store/`). The fee engine
  * is `modules/monetization`, because `MON-1`'s table is read by eight modules
  * and not one of them should have to import this one.
  *
@@ -76,6 +76,7 @@ import {
   BillingProfileRow,
   BillingSubscriptionRow,
   PaymentMethodRow,
+  StoreAccountRow,
 } from './entities/billing.entity.js';
 import {
   CouponRedemptionRow,
@@ -144,6 +145,7 @@ import {
   MeSettlementsController,
   PayLinkController,
 } from './settlements/settlements.controller.js';
+import { STORE_CONTROLLERS, STORE_PROVIDERS } from './store/store.providers.js';
 import { AdminConsumablesController } from './wallet/admin-consumables.controller.js';
 import { ConsumableCatalogService } from './wallet/consumable-catalog.service.js';
 import { ConsumablePurchaseService } from './wallet/consumable-purchase.service.js';
@@ -176,6 +178,7 @@ const ENTITIES = [
   BillingProfileRow,
   PaymentMethodRow,
   BillingSubscriptionRow,
+  StoreAccountRow,
   InvoiceRow,
   CouponRow,
   CouponRedemptionRow,
@@ -238,6 +241,8 @@ export class CommerceModule {
         PayLinkController,
         BusinessSettlementsController,
         AdminSettlementsController,
+        // P78 · `PAY-1` mobile: /me/store, the two store webhooks, store-price parity.
+        ...STORE_CONTROLLERS,
       ],
       providers: [
         // Stores — none of them exported.
@@ -289,6 +294,9 @@ export class CommerceModule {
         SettlementViewsService,
         SettlementEventListener,
         SettlementDataRightsContributor,
+
+        // P78 · `PAY-1` mobile: App Store and Google Play purchases.
+        ...STORE_PROVIDERS,
 
         // The webhook pipeline.
         InvoiceWebhookHandler,

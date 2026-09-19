@@ -139,6 +139,13 @@ const harness = (parts: {
       lotsForExport: async () => [],
       recentLedger: async () => [],
     } as never,
+    // P78: the store binding — deleted with the person.
+    {
+      eraseFor: async () => {
+        order.push('store_accounts');
+        return 1;
+      },
+    } as never,
     {
       createQueryBuilder: () => {
         order.push('ledger');
@@ -211,6 +218,8 @@ describe('erasure', () => {
         billing_subscriptions: 3,
         coupon_redemptions: 5,
         payout_accounts: 6,
+        // P78: the store binding.
+        store_accounts: 1,
         // P68: the balance snapshot is only ever a derived figure.
         wallet_balances: 1,
       },

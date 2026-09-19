@@ -234,6 +234,13 @@ export const METRICS = {
     unit: '',
     attributes: ['outcome'],
   },
+  /** P78 · store-price parity (`storePriceParity`), one per recorded store charge. */
+  storePriceParity: {
+    name: 'jeiger.commerce.store_price_parity',
+    kind: 'counter',
+    unit: '',
+    attributes: ['store', 'result'],
+  },
 
   /**
    * PDD §17's Event funnel row — "created → sent → accepted → confirmed,

@@ -82,7 +82,8 @@ export class SubscriptionRejectedError extends Error {
       | 'not_found'
       | 'same_plan'
       | 'snooze_too_long'
-      | 'card_declined',
+      | 'card_declined'
+      | 'managed_by_store',
     message: string,
     readonly detail: string | null = null,
   ) {
@@ -218,7 +219,7 @@ export class SubscriptionService {
     readonly planId: string;
     readonly region?: string | undefined;
   }): Promise<BillingSubscription> {
-    const existing = await this.owned(args.userId, args.subscriptionId);
+    const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
     if (existing.planId === args.planId) {
       throw new SubscriptionRejectedError(
         'same_plan',
@@ -280,7 +281,7 @@ export class SubscriptionService {
     readonly subscriptionId: string;
     readonly input: CancelSubscriptionInput;
   }): Promise<BillingSubscription> {
-    const existing = await this.owned(args.userId, args.subscriptionId);
+    const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
 
     if (existing.stripeSubscriptionId !== null && this.stripe.isConfigured()) {
       const remote = await this.stripe.cancelSubscription(
@@ -326,7 +327,7 @@ export class SubscriptionService {
     readonly subscriptionId: string;
     readonly days: number;
   }): Promise<BillingSubscription> {
-    const existing = await this.owned(args.userId, args.subscriptionId);
+    const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
     const max = await this.config.get('billing.snooze_max_days', { planId: existing.planId });
     if (args.days > max) {
       throw new SubscriptionRejectedError(
@@ -356,7 +357,7 @@ export class SubscriptionService {
     readonly userId: string;
     readonly subscriptionId: string;
   }): Promise<BillingSubscription> {
-    const existing = await this.owned(args.userId, args.subscriptionId);
+    const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
 
     if (existing.stripeSubscriptionId !== null && this.stripe.isConfigured()) {
       const remote = await this.stripe.resumeSubscription(existing.stripeSubscriptionId);
@@ -396,8 +397,13 @@ export class SubscriptionService {
             ? null
             : row.currentPeriodEnd.toISOString(),
         endsAt: endsAtFor(row.status, row),
-        store: 'web',
-        externalId: row.stripeSubscriptionId ?? row.id,
+        // P78: a store row projects under its store and the store's own id, so
+        // `(store, external_id)` is the same key whichever path wrote it.
+        store: row.store,
+        externalId:
+          row.store === 'web'
+            ? (row.stripeSubscriptionId ?? row.id)
+            : (row.storeOriginalId ?? row.id),
       });
     } catch (error) {
       this.logger.error(
@@ -410,6 +416,26 @@ export class SubscriptionService {
   /** Used by the webhook handlers, which own the provider's view of the truth. */
   findByStripeId(stripeSubscriptionId: string) {
     return this.store.findByStripeId(stripeSubscriptionId);
+  }
+
+  /**
+   * `owned`, for the four verbs only Stripe can carry out (P78). A store
+   * subscription is a billing agreement between the subscriber and Apple or
+   * Google: JEIGER cannot cancel, pause or re-price it, and a local "cancelled"
+   * would stop the entitlement while the store kept charging.
+   */
+  private async ownedAtStripe(userId: string, subscriptionId: string) {
+    const row = await this.owned(userId, subscriptionId);
+    if (row.store !== 'web') {
+      throw new SubscriptionRejectedError(
+        'managed_by_store',
+        row.store === 'apple'
+          ? 'This subscription is managed in the App Store.'
+          : 'This subscription is managed in Google Play.',
+        row.store,
+      );
+    }
+    return row;
   }
 
   private async owned(userId: string, subscriptionId: string) {

@@ -21,6 +21,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
+  type BillingStore,
   priceFor,
   type AdminCreateConsumableSku,
   type AdminUpdateConsumableSku,
@@ -107,6 +108,32 @@ export class ConsumableCatalogService {
     if (row === undefined) return null;
     const prices = await this.pricesOf([row.id]);
     return toSku(row, prices.get(row.id) ?? []);
+  }
+
+  /**
+   * P78 · the SKU a store product id is mapped to, active or not: the store has
+   * already sold it, so a pack taken off sale since is still credited
+   * (`PLAN_PRICING.planForStoreProduct` makes the same choice for plans).
+   */
+  async byStoreProduct(store: BillingStore, productId: string): Promise<ConsumableSku | null> {
+    const rows = await this.dataSource.query<SkuRecord[]>(
+      `SELECT ${SKU_COLUMNS} FROM consumable_skus
+        WHERE store_products @> $1::jsonb
+        ORDER BY created_at, id
+        LIMIT 1`,
+      [JSON.stringify({ [store]: productId })],
+    );
+    const row = rows[0];
+    if (row === undefined) return null;
+    const prices = await this.pricesOf([row.id]);
+    return toSku(row, prices.get(row.id) ?? []);
+  }
+
+  /** P78 · every active SKU sold at `store` — the phone's pack list. */
+  async storePacks(store: BillingStore): Promise<ConsumableSku[]> {
+    return (await this.list()).filter(
+      (sku) => sku.active && typeof sku.storeProducts[store] === 'string',
+    );
   }
 
   /** Every active SKU that has a price for `country`, priced for it. */

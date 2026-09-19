@@ -16,6 +16,7 @@ import {
 import type {
   BillingSubscription,
   CurrencyCode,
+  StoreEnvironment,
   SubscriptionCancelReason,
   SubscriptionStatus,
 } from '@jeiger/contracts';
@@ -106,11 +107,78 @@ export class SubscriptionStore {
       dunningAttempt: number;
       nextRetryAt: Date | null;
       couponId: string | null;
+      // P78 · a store row's snapshot.
+      storeProductId: string | null;
+      storeStateAt: Date | null;
+      autoRenew: boolean;
+      userId: string;
     }>,
     manager?: EntityManager,
   ): Promise<void> {
     const repository = (manager ?? this.dataSource.manager).getRepository(BillingSubscriptionRow);
     await repository.update({ id }, patch);
+  }
+
+  /**
+   * P78 · a store subscription, locked for the caller's transaction.
+   *
+   * The advisory lock comes first and is keyed on the store's own id, so the
+   * phone's verify, a restore and the store's notification — which can all
+   * arrive in the same second for a new purchase — serialise *before* any of
+   * them looks for the row. Without it two first inserts race, and in
+   * PostgreSQL the loser's unique violation aborts its whole transaction.
+   */
+  async lockStore(
+    manager: EntityManager,
+    store: 'apple' | 'google',
+    storeOriginalId: string,
+  ): Promise<BillingSubscriptionRow | null> {
+    await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+      `store-subscription:${store}:${storeOriginalId}`,
+    ]);
+    return manager.getRepository(BillingSubscriptionRow).findOne({
+      where: { store, storeOriginalId },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
+  findByStoreId(
+    store: 'apple' | 'google',
+    storeOriginalId: string,
+  ): Promise<BillingSubscriptionRow | null> {
+    return this.rows.findOne({ where: { store, storeOriginalId } });
+  }
+
+  async createStore(
+    manager: EntityManager,
+    input: {
+      readonly userId: string;
+      readonly planId: string;
+      readonly status: SubscriptionStatus;
+      readonly store: 'apple' | 'google';
+      readonly storeOriginalId: string;
+      readonly storeProductId: string;
+      readonly storeEnvironment: StoreEnvironment;
+      readonly storeStateAt: Date;
+      readonly autoRenew: boolean;
+      readonly currentPeriodStart: Date | null;
+      readonly currentPeriodEnd: Date | null;
+      readonly trialEndsAt: Date | null;
+      readonly graceEndsAt: Date | null;
+      readonly currency: CurrencyCode;
+    },
+  ): Promise<BillingSubscriptionRow> {
+    const repository = manager.getRepository(BillingSubscriptionRow);
+    return repository.save(
+      repository.create({
+        ...input,
+        stripeSubscriptionId: null,
+        stripeCustomerId: null,
+        cancelAtPeriodEnd: !input.autoRenew,
+        couponId: null,
+        dunningAttempt: 0,
+      }),
+    );
   }
 
   /** What the dunning sweep drains: retries that have come due. */
@@ -164,6 +232,9 @@ export function toBillingSubscription(row: BillingSubscriptionRow): BillingSubsc
     dunningAttempt: row.dunningAttempt,
     nextRetryAt: row.nextRetryAt?.toISOString() ?? null,
     currency: row.currency,
+    store: row.store,
+    storeProductId: row.storeProductId,
+    autoRenew: row.autoRenew,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

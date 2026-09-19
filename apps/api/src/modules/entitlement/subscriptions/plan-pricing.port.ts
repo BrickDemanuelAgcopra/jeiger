@@ -20,7 +20,7 @@
  * price by guessing its id.
  */
 
-import type { CurrencyCode, FeatureAudience, PlanInterval } from '@jeiger/contracts';
+import type { BillingStore, CurrencyCode, FeatureAudience, PlanInterval } from '@jeiger/contracts';
 
 export const PLAN_PRICING = Symbol('PLAN_PRICING');
 
@@ -55,4 +55,30 @@ export interface PlanPricingPort {
    * would make an unlocatable visitor unable to buy anything at all.
    */
   priceFor(planId: string, country?: string): Promise<ResolvedPlanPrice | null>;
+
+  /**
+   * P78 · the plan an App Store or Play product id is mapped to
+   * (`plans.store_products_json`), or `null` when no plan names it.
+   *
+   * **Neither status nor country is a reason to answer `null` here**, unlike
+   * {@link priceFor}: by the time this is asked the store has already sold the
+   * product and taken the money, and a renewal of a plan an administrator has
+   * since retired is still a renewal of something somebody bought. Refusing
+   * would leave a paying subscriber with nothing. Only a draft (never sold) and
+   * the audience default (never bought) are excluded.
+   */
+  planForStoreProduct(store: BillingStore, productId: string): Promise<StorePlan | null>;
+
+  /** P78 · every sellable plan with a product id at `store` — the phone's catalogue. */
+  storeCatalogue(store: BillingStore): Promise<readonly StorePlan[]>;
+}
+
+/** A plan as a store product maps to it. */
+export interface StorePlan {
+  readonly planId: string;
+  readonly name: string;
+  readonly audience: FeatureAudience;
+  readonly interval: PlanInterval;
+  readonly productId: string;
+  readonly graceDays: number;
 }

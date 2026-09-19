@@ -118,7 +118,7 @@ WORKDIR /app
 # executing. This is also why `--read-only` works — the image needs no writable
 # path of its own, and /tmp is supplied as a tmpfs by whoever runs it.
 #
-# Three explicit paths rather than the whole of /deploy: `pnpm deploy` copies
+# Explicit paths rather than the whole of /deploy: `pnpm deploy` copies
 # the package directory as-is, and `apps/api` has no `files` field, so a plain
 # copy would ship `src/`, `test/`, `vitest.config.ts` and a 1 MB
 # `tsconfig.tsbuildinfo` into production. Naming what the image needs keeps that
@@ -126,6 +126,9 @@ WORKDIR /app
 COPY --from=build --chown=root:root /deploy/package.json ./package.json
 COPY --from=build --chown=root:root /deploy/node_modules ./node_modules
 COPY --from=build --chown=root:root /deploy/dist ./dist
+# P78: Apple's public root certificates, which `AppleSignedData` verifies App
+# Store signatures against (`dist/…/store` resolves `../../../../assets`).
+COPY --from=build --chown=root:root /deploy/assets ./assets
 
 # uid 1000, shipped by the base image (CLAUDE.md, Docker: `USER node`).
 USER node

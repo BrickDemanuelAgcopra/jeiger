@@ -43,6 +43,13 @@ class FakeSubscriptionStore {
     this.sequence += 1;
     const row = {
       id: `sub-row-${this.sequence}`,
+      // P78: a Stripe row, as the database defaults it.
+      store: 'web',
+      storeOriginalId: null,
+      storeProductId: null,
+      storeEnvironment: null,
+      storeStateAt: null,
+      autoRenew: true,
       dunningAttempt: 0,
       nextRetryAt: null,
       graceEndsAt: null,

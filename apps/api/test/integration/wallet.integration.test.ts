@@ -41,6 +41,7 @@ import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/178
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { CreateWallet1789004300000 } from '../../src/migrations/1789004300000-CreateWallet.js';
+import { WalletRevokeReason1789005910000 } from '../../src/migrations/1789005910000-WalletRevokeReason.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { TransactionRow } from '../../src/modules/commerce/entities/transaction.entity.js';
 import { LedgerService } from '../../src/modules/commerce/ledger/ledger.service.js';
@@ -115,6 +116,8 @@ beforeAll(async () => {
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
     CreateWallet1789004300000,
+    // P78: the `revoke` reason, so the invariant runs against today's constraints.
+    WalletRevokeReason1789005910000,
   ]) {
     await new Migration().up(runner);
   }

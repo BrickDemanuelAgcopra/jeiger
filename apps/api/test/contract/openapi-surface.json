@@ -1948,6 +1948,23 @@
       }
     }
   },
+  "/api/v1/admin/finance/store-parity": {
+    "get": {
+      "operationId": "AdminStoreParityController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:StoreParityListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/finance/tax": {
     "get": {
       "operationId": "AdminFinanceController_tax_v1",
@@ -10182,6 +10199,75 @@
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto",
         "410": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/store/account-token": {
+    "get": {
+      "operationId": "MeStoreController_accountToken_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:StoreAccountTokenResponse",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/store/products": {
+    "get": {
+      "operationId": "MeStoreController_products_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:store!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:StoreCatalogResponse",
+        "401": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/store/purchases": {
+    "post": {
+      "operationId": "MeStoreController_purchase_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string"
+      ],
+      "requestBody": "application/json:StorePurchaseDto!",
+      "responses": {
+        "201": "application/json:StorePurchaseResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/store/restore": {
+    "post": {
+      "operationId": "MeStoreController_restore_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string"
+      ],
+      "requestBody": "application/json:StoreRestoreDto!",
+      "responses": {
+        "201": "application/json:StoreRestoreResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },

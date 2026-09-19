@@ -110,6 +110,25 @@ export class LedgerStore {
     return found === null ? null : found.metadata;
   }
 
+  /**
+   * P78 · store purchases whose charged price differed from the catalogue's —
+   * the parity read model. The comparison was made and written into the row's
+   * metadata when the purchase was recorded, so this reads it back rather than
+   * re-pricing history against today's catalogue.
+   */
+  async storeParityMismatches(
+    limit: number,
+  ): Promise<{ transaction: Transaction; metadata: Readonly<Record<string, string>> }[]> {
+    const found = await this.rows
+      .createQueryBuilder('t')
+      .where("t.provider IN ('apple', 'google')")
+      .andWhere("t.metadata ->> 'price_parity' = 'mismatch'")
+      .orderBy('t.created_at', 'DESC')
+      .take(limit)
+      .getMany();
+    return found.map((row) => ({ transaction: toContract(row), metadata: row.metadata }));
+  }
+
   /** Locks the parent, so two concurrent reversals serialise rather than both passing. */
   async findForUpdate(id: string, manager: EntityManager): Promise<Transaction | null> {
     const found = await manager.findOne(TransactionRow, {

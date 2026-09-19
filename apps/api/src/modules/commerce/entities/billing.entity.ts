@@ -31,7 +31,13 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { CurrencyCode, SubscriptionCancelReason, SubscriptionStatus } from '@jeiger/contracts';
+import type {
+  BillingStore,
+  CurrencyCode,
+  StoreEnvironment,
+  SubscriptionCancelReason,
+  SubscriptionStatus,
+} from '@jeiger/contracts';
 
 import { Plan } from '../../entitlement/entities/plan.entity.js';
 
@@ -184,6 +190,32 @@ export class BillingSubscriptionRow {
   @Column({ type: 'char', length: 3 })
   currency!: CurrencyCode;
 
+  /**
+   * Who bills it (P78): `web` is Stripe, `apple` and `google` the stores. A CHECK
+   * pairs each with its identifiers — a store row carries no Stripe id and a web
+   * row no store id.
+   */
+  @Column({ type: 'text', default: 'web' })
+  store!: 'web' | BillingStore;
+
+  /** Apple's `originalTransactionId`, Play's first purchase token. Unique per store. */
+  @Column({ name: 'store_original_id', type: 'text', nullable: true })
+  storeOriginalId!: string | null;
+
+  @Column({ name: 'store_product_id', type: 'text', nullable: true })
+  storeProductId!: string | null;
+
+  @Column({ name: 'store_environment', type: 'text', nullable: true })
+  storeEnvironment!: StoreEnvironment | null;
+
+  /** The signed instant of the store snapshot last applied; an older one is skipped. */
+  @Column({ name: 'store_state_at', type: 'timestamptz', nullable: true })
+  storeStateAt!: Date | null;
+
+  /** Whether the store will renew it. Stripe rows mirror `!cancelAtPeriodEnd`. */
+  @Column({ name: 'auto_renew', type: 'boolean', default: true })
+  autoRenew!: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
@@ -202,4 +234,20 @@ export class BillingSubscriptionRow {
   @ManyToOne(() => Plan, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'plan_id' })
   plan?: Plan;
+}
+
+/**
+ * P78 · the UUID an account's store purchases carry (StoreKit `appAccountToken`,
+ * Play `obfuscatedAccountId`) — see the `StoreBilling` migration.
+ */
+@Entity({ name: 'store_accounts' })
+export class StoreAccountRow {
+  @PrimaryColumn({ name: 'user_id', type: 'uuid' })
+  userId!: string;
+
+  @Column({ name: 'app_account_token', type: 'uuid', unique: true })
+  appAccountToken!: string;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
 }

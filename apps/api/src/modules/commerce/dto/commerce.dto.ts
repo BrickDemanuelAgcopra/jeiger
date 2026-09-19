@@ -198,6 +198,14 @@ export class SubscriptionResponse {
   dunningAttempt!: number;
   @ApiProperty({ nullable: true }) nextRetryAt!: string | null;
   @ApiProperty() currency!: string;
+  @ApiProperty({
+    enum: ['web', 'apple', 'google'],
+    description:
+      'Who bills it (P78). A store subscription is managed at the store: cancel, snooze and plan changes answer 409 `managed_by_store`.',
+  })
+  store!: 'web' | 'apple' | 'google';
+  @ApiProperty({ nullable: true }) storeProductId!: string | null;
+  @ApiProperty() autoRenew!: boolean;
   @ApiProperty() createdAt!: string;
 }
 

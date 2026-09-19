@@ -229,6 +229,7 @@
   "SETTLEMENT_TRANSITION_SUBJECTS": ["settlement", "charge"],
   "STOCK_STATUSES": ["in_stock", "out_of_stock", "preorder", "discontinued"],
   "SUBMISSION_STATUSES": ["pending", "needs_info", "approved", "rejected", "withdrawn"],
+  "STORE_ENVIRONMENTS": ["production", "sandbox"],
   "SUBSCRIPTION_STATUSES": ["trialing", "active", "grace", "past_due", "cancelled", "expired"],
   "TAXONOMY_STATUSES": ["active", "disabled"],
   "TOPIC_ENTITY_TYPES": ["event", "group"],
@@ -277,7 +278,7 @@
   "VERIFICATION_KINDS": ["business", "license", "organizer"],
   "VERIFICATION_STATUSES": ["pending", "approved", "rejected", "expired"],
   "VERIFICATION_SUBJECT_TYPES": ["business", "user"],
-  "WALLET_LEDGER_REASONS": ["grant", "purchase", "adjustment", "spend", "release", "expire"],
+  "WALLET_LEDGER_REASONS": ["grant", "purchase", "adjustment", "spend", "release", "expire", "revoke"],
   "WALLET_LOT_SOURCES": ["grant", "purchase", "adjustment"],
   "WEBHOOK_PROVIDERS": ["stripe", "apple", "google"],
   "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"]

@@ -83,6 +83,7 @@ export class CommerceMetrics {
   private readonly webhooks: Counter;
   private readonly settlementLag: Histogram;
   private readonly settlementPayouts: Counter;
+  private readonly storePriceParity: Counter;
 
   /**
    * @param meter injected by the tests; `@Optional()` is what makes the default
@@ -104,6 +105,27 @@ export class CommerceMetrics {
     this.settlementPayouts = meter.createCounter(METRICS.settlementPayouts.name, {
       description: 'Settlement payouts to venues by outcome: paid, failed, held.',
     });
+    // P78 · store-price parity: what the store charged against the catalogue.
+    this.storePriceParity = meter.createCounter(METRICS.storePriceParity.name, {
+      description:
+        'App Store and Play charges by whether the store charged the catalogue price: match, mismatch, unknown.',
+    });
+  }
+
+  /**
+   * P78 · a store delivery. The label is bounded by the caller — Apple's closed
+   * `NotificationTypeV2` enum (else `other`), Play's four notification kinds —
+   * so the stores, like Stripe, cannot decide how many series exist.
+   */
+  recordStoreWebhook(provider: 'apple' | 'google', label: string, outcome: string): void {
+    this.webhooks.add(1, { provider, event_type: label, outcome });
+  }
+
+  recordStorePriceParity(
+    store: 'apple' | 'google',
+    result: 'match' | 'mismatch' | 'unknown',
+  ): void {
+    this.storePriceParity.add(1, { store, result });
   }
 
   /** One share was taken, or the venue was paid, `seconds` after confirmation. */

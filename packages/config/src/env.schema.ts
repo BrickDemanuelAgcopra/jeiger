@@ -350,6 +350,34 @@ export const verificationEnv = {
 } as const;
 
 /**
+ * App Store and Google Play billing (`PAY-1` mobile, P78 · ADR-086).
+ *
+ * Every value is optional and each store is **unavailable, not broken**
+ * without its own: the store routes answer 503 `store_unavailable` and the
+ * webhooks refuse every delivery rather than accepting an unverifiable one.
+ * The Apple root certificates are public and committed
+ * (`apps/api/assets/apple-roots/`); `APPLE_ROOT_CERTS_DIR` only overrides them.
+ * The two key files are mounted like `PII_ENCRYPTION_KEY_PATH`, never inlined.
+ */
+export const storeBillingEnv = {
+  APPLE_BUNDLE_ID: z.string().min(1).optional(),
+  /** App Store Connect's numeric app id; production notifications are checked against it. */
+  APPLE_APP_APPLE_ID: z.coerce.number().int().positive().optional(),
+  APPLE_ROOT_CERTS_DIR: z.string().min(1).optional(),
+  /** OCSP revocation checks on Apple's chain. Off only for tests with a generated chain. */
+  APPLE_ONLINE_CHECKS: z.enum(['true', 'false']).optional(),
+  /** App Store Server API credentials (subscription status on verify and restore). */
+  APPLE_API_ISSUER_ID: z.string().min(1).optional(),
+  APPLE_API_KEY_ID: z.string().min(1).optional(),
+  APPLE_API_PRIVATE_KEY_PATH: z.string().min(1).optional(),
+  GOOGLE_PLAY_PACKAGE_NAME: z.string().min(1).optional(),
+  GOOGLE_PLAY_SERVICE_ACCOUNT_KEY_PATH: z.string().min(1).optional(),
+  /** Pub/Sub push: the audience its OIDC token names, and the account that signs it. */
+  GOOGLE_RTDN_AUDIENCE: z.string().min(1).optional(),
+  GOOGLE_RTDN_SERVICE_ACCOUNT: z.email().optional(),
+} as const;
+
+/**
  * Chat extras (`SOC-2`, P71). The GIF provider's key; `messaging.gif_provider`
  * chooses the provider and an absent key resolves it unavailable, not broken.
  */
@@ -485,6 +513,7 @@ export const apiEnvSchema = z.object({
   ...aiEnv,
   ...mapsEnv,
   ...verificationEnv,
+  ...storeBillingEnv,
   ...chatExtrasEnv,
   ...conferencingEnv,
   ...gameClientEnv,
