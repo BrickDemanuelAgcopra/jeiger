@@ -314,11 +314,11 @@ Merges Yelp Community/Elite events, Meetup events, Bumble IRL events, and the ne
 
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
 |---|---|---|---|---|
-| Request a Quote: project questionnaire, description, category, location, date, budget, photos, AI photo recognition & service suggestion | Submit | Receive | Category eligibility, dynamic form builder, taxonomy, vision model, classifier | Y |
-| Send to one / multiple businesses (Nearby Jobs), business responses, quote amount, availability, compare quotes, message providers | Use | Respond | Matching & lead-distribution rules, comparison engine | Y |
-| Project lifecycle: save, status, hire, close/cancel, broadcast updates | Manage | Update lead status, mark won | Status taxonomy, lifecycle rules | Y |
-| Response time/rate/quality metrics, Guaranteed program | See | Auto-measured, guided responses | Calculation, AI scoring, guarantee rules | Y |
-| Appointment scheduling / booking | Book | Calendar/URL | Provider integrations | Y |
+| Request a Quote: project questionnaire, description, category, location, date, budget, photos, AI photo recognition & service suggestion | Submit — **P80 API: `/me/service-projects` (draft, answers checked against the category's questionnaire and frozen on the project, photos as private `service_project` media), `POST /services/suggest` (a model via `services.suggest_prompt_key`, else names and synonyms; photos not read by a model, q526)** | Receive | Category eligibility, dynamic form builder, taxonomy, vision model, classifier — **P80: `TAX-4`'s `raq` rule refuses a closed category at draft and send; `/admin/services/questionnaires` (one per category, most specific on the path wins, audited, versioned; `permission.services.manage`)** | Y |
+| Send to one / multiple businesses (Nearby Jobs), business responses, quote amount, availability, compare quotes, message providers | Use — **P80: `POST …/send` delivers to each business `can('raq')` allows on its owner's plan and that accepts leads, the rest refused with reasons; `GET …/quotes` ranks by `compareQuotes`; each lead is a `service_lead` inbox thread** | Respond — **P80: `/businesses/:id/services/leads` (quote, decline, won), `nearby-jobs` + claim; `@Requires('raq')` on taking work, never on saying no** | Matching & lead-distribution rules, comparison engine — **P80: `services.lead_rules` (q520), `planLeadDistribution`, Nearby Jobs by pin radius and category path; explained at `/admin/services/rules`** | Y |
+| Project lifecycle: save, status, hire, close/cancel, broadcast updates | Manage — **P80: draft → open → hired → closed, cancelled, expired on touch; hire, close, cancel, broadcast** | Update lead status, mark won — **P80: viewed on open, quoted, declined, won (q525)** | Status taxonomy, lifecycle rules — **P80: the two transition tables in contracts** | Y |
+| Response time/rate/quality metrics, Guaranteed program | See | Auto-measured, guided responses — **P80: first response from a quote, decline or thread message, recomputed metrics at `…/services/metrics`** | Calculation, AI scoring, guarantee rules — **P80: `services.metrics_rules` (q523); `services.guarantee_rules` ships unset (q524); quality score `null` (q526)** | Y |
+| Appointment scheduling / booking | Book — **P80: `GET /businesses/:id/appointments/options`, `POST /businesses/:id/appointments`, `/me/appointments`** | Calendar/URL — **P80: `appointment_mode` `booking_url` or `jeiger` (weekly windows, slot length, confirm/decline)** | Provider integrations — **P80: a provider registry; no third-party calendar yet (q528)** | Y |
 
 ## 22. Restaurant Suite: Reservations, Waitlist, Guest Manager, Kiosk, Menu & Ordering
 
@@ -550,6 +550,8 @@ System           ├ Feature Flags ├ Experiments ├ Global Settings ├ Roles
 ```
 
 _P74 built Dating (every child but Bee/Experiments, which is TASK-105's) and Trust & Safety ▸ Verification; Dating's node now asks `permission.dating.read`, the key its routes ask._
+
+_P80 built the API behind Services Marketplace (`/admin/services/*`: questionnaires, projects, leads and quotes, appointments, rules, a business's metrics); its node now asks `permission.services.read`; the console is TASK-095's._
 
 ## 41. Coverage checklist (source sections → this document)
 

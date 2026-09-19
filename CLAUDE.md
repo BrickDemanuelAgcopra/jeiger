@@ -833,6 +833,20 @@ NULL`), never an unconditional UPDATE.
   and refund money that arrives for something already cancelled (the ADR-085 rules). A number no document
   states (auction weights, budget bounds) has **no default and a closed or empty shipped state**, so a fresh
   install sells and serves nothing until an operator decides.
+- **A capability the other party holds, asked at the act (`modules/services`, TASK-080).** When a consumer
+  exercises something a **business** buys (`raq`: receiving a quote request), the consumer's route carries **no
+  `@Requires()`** (waived `universal`) and the business's capability is asked **service-side of each business,
+  at the act**: `EntitlementResolver.can({ userId: owner, audience: 'business', roles, categoryIds, country },
+key, { consume: false })` — one question answering flag, `TAX-4` category and plan in the pipeline's order,
+  a throw being "no". Its facts come from a narrow read port on the owner of the rows (`SERVICE_PROVIDERS`),
+  and every such question runs **before** the row lock (P60); the decision under it is a **pure contracts
+  function over the verdicts** (`planLeadDistribution`) with a unique key as the last word. The dashboard side
+  carries `@Requires(key)` only on taking on work, never on saying no. A **figure measured from an act** (first
+  response) is **one conditional update** fed by every door that can answer (the quote route and a
+  `message.sent` listener on the lead's thread), and the rate is recomputed, never incremented. A **consumer's
+  location** is rounded before it is stored and a business's view builder simply has no field for it. A
+  **concurrency test forces the overlap** it is about — a store wrapper that pauses inside the transaction —
+  and is mutation-checked: without the pause, `Promise.allSettled` never overlapped and a removed lock passed.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

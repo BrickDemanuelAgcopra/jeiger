@@ -96,6 +96,10 @@ P44's booking flow ("is this a bookable venue") and P21's indexer ("open now, at
 `ProductService` for P21's `product_index` and P43's Theme picker. All four are service interfaces;
 no repository leaves this folder.
 
+**P80 adds `SERVICE_PROVIDERS`** (`service-providers/`): the facts `modules/services` needs about a
+listing that takes Request-a-Quote leads — published, owner, categories, pin, country, zone — in one
+batch, and nothing else. The owner of the rows answers; the services module decides.
+
 **It is a `forRoot`.** `products/` ships a `@Processor('product-stats')`, and
 `BullModule.registerQueue` is what turns a `@Processor()` provider into a running worker — without it
 the class is instantiated, drains nothing, and no error says so. `api-core` takes

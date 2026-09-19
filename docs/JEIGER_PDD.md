@@ -240,6 +240,23 @@ ad_daily_stats(campaign_id, day, placement, impressions, clicks, invalid_clicks,
 ad_invoices(id, business_id, billing_user_id, currency, period_start, period_end, amount_minor, spend_millis,
             status pending|paid|failed, transaction_id, attempts, last_error, paid_at)
 
+-- P80 · SVC-1 (ADR-088): Request a Quote. No foreign key leaves the module.
+service_questionnaires(id, category_id UNIQUE, version, active, questions jsonb, updated_by)
+service_settings(business_id PK, accepting_leads, nearby_jobs, appointment_mode off|booking_url|jeiger,
+                 booking_url, slot_minutes, windows jsonb)   -- no row = takes nothing
+service_projects(id, user_id, category_id, category_path uuid[], status draft|open|hired|closed|cancelled|expired,
+                 title, description, answers jsonb, questions jsonb, questionnaire_version, timing, desired_date,
+                 budget_min_minor, budget_max_minor, budget_currency, location_label, geom Point (rounded),
+                 photo_media_ids, nearby_opt_in, region, hired_lead_id, opened_at, expires_at, closed_at)
+service_leads(id, project_id, business_id, source direct|nearby, status new|viewed|quoted|declined|won|lost|cancelled,
+              conversation_id, delivered_at, viewed_at, first_response_at, responded_via quote|message|decline,
+              decline_reason, decided_by, decided_at)   -- UNIQUE (project_id, business_id)
+service_quotes(id, lead_id UNIQUE, business_id, price_type fixed|range|hourly|on_site, amount_minor,
+               max_amount_minor, currency, earliest_start, availability_note, message, revision, valid_until)
+service_project_updates(id, project_id, body)
+service_appointments(id, business_id, user_id, lead_id, starts_at, ends_at,
+                     status requested|confirmed|declined|cancelled|completed, note, decided_by, decided_at)
+
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
 feature_flags(key, state, rollout_pct, targeting_json, updated_by)
@@ -363,6 +380,23 @@ Validation errors are returned as structured field errors so the form can highli
 
 ### 8.5 Venue booking
 `event.confirmed` (or `event.sent` if config `venue.request_on_send=true`) → `venue_bookings` row → routed into the business inbox as a "Venue request" thread with Accept / Decline / Propose time actions. Acceptance blocks capacity for the slot; Restaurant Suite integration can later map this to tables/rooms.
+
+### 8.6 Request a Quote (`SVC-1`; P80, ADR-088)
+- **Project:** `draft` (save) → `open` (send) → `hired` → `closed`; `cancelled` from any of the three live
+  states; `open` → `expired` after `services.lead_rules.projectOpenDays`, settled by whichever read or write
+  reaches it first. **Lead:** `new` → `viewed` → `quoted` (revisable) → `won`/`lost`/`declined`/`cancelled`.
+  Both tables are pure functions in `@jeiger/contracts`; every move locks the project, then the lead.
+- **Distribution:** the consumer names businesses; each is asked `can('raq')` on its owner's business plan with
+  the listing's categories and country (flag → `TAX-4` category → plan) plus its own `accepting_leads`, before
+  the lock; `planLeadDistribution` decides under it, up to `maxBusinessesPerProject`. **Nearby Jobs:** an
+  opted-in open project is offered to businesses within `nearbyRadiusKm` of the (rounded) work point whose
+  categories meet the project's frozen `category_path`, claimed up to `maxNearbyLeadsPerProject`.
+- **Inbox:** each lead is a `service_lead` thread via `BUSINESS_THREADS`; quotes, hires, broadcasts and
+  cancellations write system lines. **Metrics:** `first_response_at` set once by the first quote, decline or
+  business message in the thread (`message.sent`); response rate and median time recomputed from the rows
+  (`services.metrics_rules`); Guaranteed standing against `services.guarantee_rules` (no default).
+- **Appointments:** a provider per `appointment_mode` (`booking_url`, `jeiger`); JEIGER's slots come from the
+  hours engine in the listing's zone, and a request holds its slot under a per-business advisory lock.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
@@ -865,6 +899,11 @@ Slack, `ticket` to Slack only.
 | `ads.review_mode` | `manual` | Whether submitted campaigns and paid promotions wait for an administrator — P79 (q510) |
 | `ads.billing_cron` / `ads.flush_cron` | `30 14 * * *` / `* * * * *` | The daily invoice run (after every zone's midnight) and the counter flush (UTC) — P79 |
 | `ads.cache_seconds` | 30 | Lifetime of the auction's cached campaign state — P79 |
+| `services.lead_rules` (region) | `{ maxBusinessesPerProject: 10, nearbyRadiusKm: 40, maxNearbyLeadsPerProject: 5, projectOpenDays: 30, maxLiveProjectsPerUser: 10, maxSendsPerDay: 5 }` | Request a Quote distribution and consumer limits — P80, ADR-088 (PRD §12 q520, working default) |
+| `services.metrics_rules` | `{ windowDays: 90, graceHours: 24, minLeads: 3 }` | Response time/rate window, grace and minimum — P80 (q523, working default) |
+| `services.guarantee_rules` (region) | — (no default; nobody Guaranteed until set) | Minimum counted leads, response rate and slowest median response — P80 (q524) |
+| `services.appointment_rules` (region) | `{ minNoticeMinutes: 60, maxDaysAhead: 60 }` | JEIGER-calendar appointment notice and horizon — P80 (q527, working default) |
+| `services.suggest_prompt_key` / `services.suggest_timeout_ms` | `services.suggest` / 2000 | The service-suggestion prompt and the wait before the taxonomy answers — P80 (q526) |
 | `venue.request_on_send` | false | Request venue availability at send vs confirm |
 | `dating.weights` | `{ priority: 1, likedYou: 1, proximity: 0, recency: 0, sharedInterests: 0, verified: 0 }` | The six candidate ranking terms; ships as §10's "Premium+ priority and fast-track likes", the levers inert — P65, ADR-073 |
 | `dating.candidate_pool_size` | 500 | Nearest eligible people retrieved and ranked per viewer before the ordering is cached — P65 |
