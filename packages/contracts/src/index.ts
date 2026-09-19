@@ -75,6 +75,7 @@ export * from './trust.js';
 export * from './fees.js';
 export * from './commerce.js';
 export * from './wallet.js';
+export * from './store-billing.js';
 export * from './gifts.js';
 export * from './settlements.js';
 export * from './share-date.js';
