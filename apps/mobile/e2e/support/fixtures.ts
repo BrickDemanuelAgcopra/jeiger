@@ -339,15 +339,18 @@ export async function allowEventCreation(
         [organizer.userId],
       );
     }
-    // `date_events` and `rps_challenge` ship off (PDD §19 step 1) and a Date
-    // Event is gated on the first of them. A Meetup needs neither: its kind has
-    // no flag at all (`EVENT_TYPE_RULES`).
-    for (const key of ['date_events', 'rps_challenge']) {
-      await client.query(`UPDATE feature_flags SET state = 'enabled' WHERE key = $1`, [key]);
-    }
   } finally {
     await client.end();
   }
+  // `date_events` and `rps_challenge` ship off (PDD §19 step 1) and a Date
+  // Event is gated on the first of them. A Meetup needs neither: its kind has
+  // no flag at all (`EVENT_TYPE_RULES`). Through `setFlagState`, which also
+  // drops the flag's cache — P75's first run found the UPDATE alone losing to
+  // an "off" another suite had cached a minute earlier — and untargeted, so a
+  // pilot's city targeting left by the web journey cannot refuse a caller with
+  // no edge headers.
+  for (const key of ['date_events', 'rps_challenge']) await setFlagState(key, 'enabled');
+  await redisDel([`entitlement:v1:${organizer.userId}`]);
 }
 
 export interface SentMeetup {
@@ -830,7 +833,10 @@ async function removeGlobalConfig(key: string): Promise<void> {
 async function setFlagState(key: string, state: 'enabled' | 'disabled'): Promise<void> {
   const client = await connect();
   try {
-    await client.query(`UPDATE feature_flags SET state = $2 WHERE key = $1`, [key, state]);
+    await client.query(
+      `UPDATE feature_flags SET state = $2, targeting_json = '{}'::jsonb WHERE key = $1`,
+      [key, state],
+    );
   } finally {
     await client.end();
   }
@@ -949,3 +955,119 @@ export function grantAndroidPermissions(deviceId: string, permissions: readonly 
 
 /** `app.config.ts`'s `BUNDLE_ID`. */
 const ANDROID_PACKAGE = 'app.jeiger.consumer';
+
+/* ------------------------------------------------------------ P75: the other player */
+
+/**
+ * The organizer's side of a match, played from Node while the phone plays the
+ * invitee (P75 · PDD §18 E2E "product → Date Event → RPS → **confirmed**").
+ *
+ * P63's spec stopped at the phone's first commit because nothing played the
+ * other seat. This does, the way `apps/game/test/support/player.ts` does and
+ * for the reason ADR-067 gives: a move is the player's own **API** call (commit,
+ * then reveal), followed by a `{ cycleNo }` **nudge to the room** so it re-reads
+ * the truth. Without the nudge the room would not learn of this player's move
+ * until the cycle's deadline, and the phone would wait half an hour.
+ *
+ * Three values are restated rather than imported, because `@jeiger/contracts`
+ * is an ES module this Jest (CommonJS through `babel-jest`) cannot require:
+ * the room name `rps` and routing parameter `game` (`rps-room.ts`), and the
+ * commit — `sha256(pick || nonce)` in hex over 32 random bytes
+ * (`rpsCommitHash`, `RPS_NONCE_BYTES`). `apps/game`'s room refuses a join or a
+ * commit that disagrees, so a drift fails loudly here.
+ */
+export type Hand = 'rock' | 'paper' | 'scissors';
+
+export class RoomOpponent {
+  private room:
+    | { send(type: string, message: unknown): void; leave(consented?: boolean): Promise<unknown> }
+    | undefined;
+  private sealed: { pick: Hand; nonce: string } | undefined;
+
+  constructor(
+    private readonly player: Organizer,
+    private readonly gameId: string,
+  ) {}
+
+  /** Mint a room token on the API and join the room as this player. */
+  async join(): Promise<void> {
+    const minted = await call<{ token: string; url: string }>(`/games/${this.gameId}/room-token`, {
+      token: this.player.accessToken,
+    });
+    // Required here, not at the top: only this spec needs the SDK, and a
+    // module-level import would make every other suite load it.
+    // oxlint-disable-next-line typescript/no-require-imports
+    const { Client } = require('@colyseus/sdk') as typeof import('@colyseus/sdk');
+    const gameId = this.gameId;
+    const client = new Client(minted.url, {
+      urlBuilder: (target: URL) => {
+        target.searchParams.set('game', gameId);
+        return target.toString();
+      },
+    });
+    client.http.authToken = minted.token;
+    const room = await client.joinOrCreate('rps', { gameId });
+    room.reconnection.enabled = false;
+    this.room = room;
+  }
+
+  async commit(pick: Hand, cycleNo: number): Promise<void> {
+    const nonce = randomBytes(32).toString('hex');
+    this.sealed = { pick, nonce };
+    const commit = createHash('sha256').update(`${pick}${nonce}`, 'utf8').digest('hex');
+    await call(`/games/${this.gameId}/commit`, {
+      method: 'POST',
+      token: this.player.accessToken,
+      body: { commit },
+    });
+    this.room?.send('commit', { cycleNo });
+  }
+
+  async reveal(cycleNo: number): Promise<void> {
+    if (this.sealed === undefined) throw new Error('commit before revealing');
+    await call(`/games/${this.gameId}/reveal`, {
+      method: 'POST',
+      token: this.player.accessToken,
+      body: { pick: this.sealed.pick, nonce: this.sealed.nonce },
+    });
+    this.room?.send('reveal', { cycleNo });
+  }
+
+  async leave(): Promise<void> {
+    await this.room?.leave(true).catch(() => undefined);
+  }
+}
+
+/** Poll the open cycle until `predicate` holds (both seals in, a new cycle opened…). */
+export async function cycleWhere(
+  gameId: string,
+  predicate: (cycle: NonNullable<Awaited<ReturnType<typeof openCycle>>>) => boolean,
+  timeoutMs = 30_000,
+): Promise<NonNullable<Awaited<ReturnType<typeof openCycle>>>> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const cycle = await openCycle(gameId);
+    if (cycle !== null && predicate(cycle)) return cycle;
+    if (Date.now() > deadline) throw new Error(`cycle condition not met: ${JSON.stringify(cycle)}`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/**
+ * `rps.render_mode = '2d'` for a Detox run of the arena (P75).
+ *
+ * The 3D arena cannot load on the Android emulator (PRD §12 q441: the
+ * `@react-three/fiber/native` require yields `undefined`); the arena's error
+ * boundary falls back to 2D, but the development LogBox still raises a
+ * full-screen "Render Error" over it, which Detox cannot see past. The pick
+ * panel is one tree in both modes (P63), so the §7.1 journey is the same
+ * journey in 2D — asked the way an administrator would, through the platform's
+ * own rule. `restoreRenderMode` removes the row.
+ */
+export async function preferTwoDimensionalArena(): Promise<void> {
+  await writeGlobalConfig('rps.render_mode', '2d');
+}
+
+export async function restoreRenderMode(): Promise<void> {
+  await removeGlobalConfig('rps.render_mode');
+}

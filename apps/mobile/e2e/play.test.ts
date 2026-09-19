@@ -49,10 +49,15 @@ import {
   allowEventCreation,
   cleanUpEvent,
   cleanUpGame,
+  cycleWhere,
+  eventProgress,
   freshOrganizer,
   gameIdByEvent,
   openCycle,
+  preferTwoDimensionalArena,
   restoreDateEventMatchRule,
+  restoreRenderMode,
+  RoomOpponent,
   sentRpsChallenge,
   stackIsReady,
   STACK_REQUIRED,
@@ -80,6 +85,7 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
     // `date_event.require_match` refuses every Date Event invitee until P67
     // registers the check (PRD §12 q346); the web spec turns it off the same way.
     await allowDateEventWithoutMatch();
+    await preferTwoDimensionalArena();
     invitee = await freshOrganizer('detox-rps-invitee');
     sent = await sentRpsChallenge(organizer, INVITEE, invitee.userId);
     // The invitee accepts by the mailed link; `RpsChallengeListener` creates
@@ -93,6 +99,7 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
     await cleanUpGame(sent.eventId);
     await cleanUpEvent(sent.eventId);
     await restoreDateEventMatchRule();
+    await restoreRenderMode();
   });
 
   const itWhenReady = (name: string, body: () => Promise<void>): void => {
@@ -187,6 +194,84 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
       await waitFor(element(by.text('Committed')))
         .toBeVisible()
         .withTimeout(TIMEOUT);
+    },
+  );
+
+  /*
+   * P75 · PDD §18 E2E "… → RPS → **confirmed**" on the phone. The organizer's
+   * seat is played from Node (`RoomOpponent`: API move, then a room nudge —
+   * ADR-067), and the phone plays the invitee's hand exactly as a person does:
+   * the seal from the keychain, the reveal when the room asks, the next pick by
+   * a tap. Rock beats scissors twice, so the phone wins and the organizer pays.
+   */
+  itWhenReady(
+    'the organizer answers through the API; the phone plays the match to its result and the event is Confirmed',
+    async () => {
+      /*
+       * A challenge of its own. The cold start above leaves the first game's
+       * seat held for the killed process's reconnection (300 s), and a new
+       * session is refused a held seat by design (P59; PRD §12 q458) — which
+       * is a question about relaunching, not about §7.1.
+       */
+      const second = await sentRpsChallenge(organizer, 'Sam', invitee.userId);
+      await acceptByLink(second);
+      const matchId = await gameIdByEvent(second.eventId);
+      await device.openURL({ url: `jeiger://play/${matchId}` });
+      await waitFor(element(by.id('rps-room-connected')))
+        .toExist()
+        .withTimeout(TIMEOUT);
+
+      const opponent = new RoomOpponent(organizer, matchId);
+      await opponent.join();
+      try {
+        /* --- Cycle 1: the phone seals rock; the organizer seals scissors ------ */
+        await element(by.id('rps-tile-rock')).tap();
+        await element(by.id('rps-commit')).tap();
+        await opponent.commit('scissors', 1);
+        await cycleWhere(
+          matchId,
+          (c) => c.cycleNo === 1 && c.p1Commit !== null && c.p2Commit !== null,
+        );
+        await opponent.reveal(1);
+        await waitFor(element(by.id('rps-result-sheet')))
+          .toBeVisible()
+          .withTimeout(TIMEOUT);
+        await element(by.id('rps-next-cycle')).tap();
+
+        /* --- Cycle 2 ----------------------------------------------------------- */
+        await cycleWhere(matchId, (c) => c.cycleNo === 2);
+        await waitFor(element(by.id('rps-tile-rock')))
+          .toBeVisible()
+          .withTimeout(TIMEOUT);
+        await element(by.id('rps-tile-rock')).tap();
+        await element(by.id('rps-commit')).tap();
+        await opponent.commit('scissors', 2);
+        await cycleWhere(
+          matchId,
+          (c) => c.cycleNo === 2 && c.p1Commit !== null && c.p2Commit !== null,
+        );
+        await opponent.reveal(2);
+
+        /* --- The match is decided, and the Date Event is Confirmed (§7.1 step 6) - */
+        await waitFor(element(by.id('rps-sheet-open-event')))
+          .toBeVisible()
+          .withTimeout(TIMEOUT);
+        const deadline = Date.now() + TIMEOUT;
+        let progress = await eventProgress(second.eventId);
+        while (progress.state !== 'Confirmed' && Date.now() < deadline) {
+          // oxlint-disable-next-line no-await-in-loop -- polling is the point
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          // oxlint-disable-next-line no-await-in-loop -- polling is the point
+          progress = await eventProgress(second.eventId);
+        }
+        if (progress.state !== 'Confirmed') {
+          throw new Error(`Expected the Date Event Confirmed, got ${progress.state}`);
+        }
+      } finally {
+        await opponent.leave();
+        await cleanUpGame(second.eventId);
+        await cleanUpEvent(second.eventId);
+      }
     },
   );
 });
