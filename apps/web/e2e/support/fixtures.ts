@@ -765,6 +765,59 @@ export async function cleanUpGroups(prefix: string): Promise<void> {
 
 /* ------------------------------------------------------------------ helpers */
 
+/* ------------------------------------------------------------------- gifts */
+
+/**
+ * An **active** gift sent to an account (P76).
+ *
+ * The purchase is the API's integration subject (a real webhook signature);
+ * the recipient's page is this suite's. So it plants what a paid checkout
+ * leaves: a succeeded `gift` charge, and the gift pointing at it with the
+ * SHA-256 of a random code — the only form of a code the database holds, which
+ * is also why the recipient's "Show code" issues a new one rather than showing
+ * this. Left behind after the run: a gift's log is append-only.
+ */
+export async function plantGift(options: {
+  readonly recipientUserId: string;
+  readonly businessId: string;
+  readonly productId: string;
+  readonly productName: string;
+  readonly businessName: string;
+}): Promise<string> {
+  const hash = createHash('sha256').update(randomBytes(16)).digest('hex');
+  const client = await connect();
+  try {
+    const { rows: charge } = await client.query<{ id: string }>(
+      `INSERT INTO transactions (type, payee_id, amount, fee_amount, currency, stream, surface,
+                                 provider, provider_ref, status)
+       VALUES ('gift', $1, 2650, 150, 'GBP', 'gift_fee', 'home_masonry', 'stripe', $2, 'succeeded')
+       RETURNING id`,
+      [options.businessId, `pi_e2e_${hash.slice(0, 16)}`],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO gifts (product_id, business_id, product_name, business_name, recipient_kind,
+                          recipient_user_id, currency, region, price_amount, gift_fee_amount,
+                          commission_amount, status, redeem_code_hash, code_issued_at, expires_at,
+                          transaction_id, activated_at)
+       VALUES ($1, $2, $3, $4, 'user', $5, 'GBP', 'GB', 2500, 150, 250, 'active', $6, now(),
+               now() + interval '30 days', $7, now())
+       RETURNING id`,
+      [
+        options.productId,
+        options.businessId,
+        options.productName,
+        options.businessName,
+        options.recipientUserId,
+        hash,
+        charge[0]?.id,
+      ],
+    );
+    return rows[0]?.id ?? '';
+  } finally {
+    await client.end();
+  }
+}
+
 async function connect(): Promise<Client> {
   const url = process.env['DATABASE_URL'];
   if (url === undefined) throw new Error(DATABASE_REQUIRED);

@@ -25,11 +25,10 @@
  *
  * ## `gift` is deliberately not here
  *
- * `apps/api` refuses it by name rather than logging it — "a counter for a gift
- * nobody can pay for is a number that means nothing" — and `HOME-5` arrives
- * with P76's Stripe flow. The card hides the entry when `gift_this` is off,
- * which is its shipped state, so this is belt and braces rather than the only
- * thing stopping it.
+ * A gift is a payment, not a card action: the card opens `/gifts/new` and
+ * `gift.actions.ts` sends it through `POST /gifts` (P76). The API refuses
+ * `gift` on `/products/:id/actions` by name and counts a gift on its product
+ * only once it has been paid for.
  */
 
 import {

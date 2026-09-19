@@ -368,7 +368,6 @@
     "likeLimitReached": "You've reached today's like limit.",
     "upgradeToCreate": "Your plan doesn't include this yet.",
     "upgradeLabel": "Upgrade",
-    "giftUnavailable": "Gifting isn't available yet.",
     "rate": {
       "title": "Rate {name}",
       "description": "One to five stars. You can add a written review on the business page.",
@@ -731,7 +730,9 @@
       "inviteLabel": "Invite someone by account id",
       "inviteHint": "They'll be able to add and remove entries.",
       "invite": "Invite"
-    }
+    },
+    "gift": "Gift this",
+    "giftThis": "Gift {name}"
   },
   "events": {
     "new": {
@@ -2070,6 +2071,85 @@
         "explain": "Where it is switched on, a message that may hurt is flagged before it is sent.",
         "link": "Your messages"
       }
+    }
+  },
+  "gifts": {
+    "checkout": {
+      "title": "Gift this",
+      "notFound": "That product can't be gifted — it may no longer be on sale.",
+      "yourGifts": "Your gifts",
+      "unavailable": "Gifts can't be paid for on this site yet.",
+      "fee": "Gift fee",
+      "total": "Total",
+      "expires": "The gift can be redeemed at {business} for {days} days.",
+      "sendBy": "Send it by",
+      "email": "Email",
+      "phone": "Text message",
+      "emailLabel": "Their email address",
+      "phoneLabel": "Their mobile number",
+      "phoneHint": "With the country code, for example +44 7700 900123.",
+      "toWishlistOwner": "This gift goes to the owner of the wishlist. They'll get a code to redeem it.",
+      "continue": "Continue to payment · {total}",
+      "pay": "Pay {total}",
+      "payFailed": "The payment didn't go through. Nothing was charged; try again.",
+      "refused": {
+        "limit_reached": "You've reached today's limit for sending gifts.",
+        "business_not_payable": "This business isn't set up to receive gifts yet.",
+        "not_priced": "This product has no price, so it can't be gifted.",
+        "out_of_stock": "This product isn't available right now.",
+        "fee_currency_mismatch": "Gifting isn't available in this product's currency here yet.",
+        "recipient_not_found": "That person can't be sent a gift.",
+        "self_gift": "You can't send a gift to yourself.",
+        "card_declined": "Your card was declined.",
+        "plan": "Sending gifts isn't included in your plan.",
+        "flag": "Gifting isn't available yet.",
+        "geo": "Gifting isn't available where you are.",
+        "mode": "Gifting isn't available in your current mode.",
+        "other": "You can't send gifts right now."
+      }
+    },
+    "sent": {
+      "title": "Gifts you sent",
+      "toReceived": "Gifts sent to you",
+      "empty": "You haven't sent any gifts yet.",
+      "line": "{business} · to {recipient} · {total}",
+      "sentNotice": "Payment received — your gift is on its way. The recipient gets a code once the payment clears.",
+      "cancelledNotice": "The gift was cancelled and a refund issued.",
+      "cancel": "Cancel and refund",
+      "cancelLabel": "Cancel the {product} gift and refund it"
+    },
+    "received": {
+      "title": "Gifts sent to you",
+      "toSent": "Gifts you sent",
+      "empty": "Nobody has sent you a gift yet.",
+      "from": "From {sender} · redeem at {business}",
+      "someone": "someone",
+      "notFound": "That gift couldn't be found.",
+      "back": "All gifts sent to you",
+      "expiresOn": "Redeem it by {date}.",
+      "codeWarning": "Showing the code issues a new one: the code in your email or text will stop working.",
+      "codeLabel": "Your redeem code",
+      "showCode": "Show code",
+      "newCode": "Issue another code",
+      "closed": {
+        "redeemed": "This gift has been redeemed. Enjoy!",
+        "expired": "This gift expired before it was redeemed.",
+        "refunded": "This gift was cancelled by the sender.",
+        "disputed": "This gift is on hold while a payment is reviewed.",
+        "charged_back": "This gift is no longer available.",
+        "pending": "This gift isn't ready yet.",
+        "cancelled": "This gift was never completed."
+      }
+    },
+    "status": {
+      "pending": "Awaiting payment",
+      "active": "Ready to redeem",
+      "redeemed": "Redeemed",
+      "expired": "Expired",
+      "refunded": "Refunded",
+      "cancelled": "Cancelled",
+      "disputed": "On hold",
+      "charged_back": "Unavailable"
     }
   }
 }

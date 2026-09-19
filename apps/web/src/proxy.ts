@@ -76,6 +76,8 @@ export default function proxy(request: NextRequest): NextResponse {
     apiOrigin: originOf(process.env['NEXT_PUBLIC_API_URL']),
     socketOrigin: originOf(process.env['NEXT_PUBLIC_COLYSEUS_URL']),
     cdnOrigin: originOf(process.env['NEXT_PUBLIC_CDN_URL']),
+    // P76: the gift checkout's card form, only where a publishable key exists.
+    stripe: (process.env['NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY'] ?? '').length > 0,
   });
 
   /*

@@ -89,3 +89,13 @@ export function publicEnv(): {
 export function apiBaseUrl(): string {
   return `${serverEnv().API_INTERNAL_URL.replace(/\/+$/u, '')}/api/v1`;
 }
+
+/**
+ * Stripe Elements' publishable key for the gift checkout (P76), or `undefined`
+ * on a deployment without one — the checkout then says it cannot take
+ * payments. Public by definition; `consumerEnvSchema` catalogues it.
+ */
+export function stripePublishableKey(): string | undefined {
+  const value = process.env['NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY']?.trim() ?? '';
+  return value.length > 0 ? value : undefined;
+}

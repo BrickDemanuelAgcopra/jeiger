@@ -368,7 +368,6 @@
     "likeLimitReached": "Has alcanzado el límite de «me gusta» de hoy.",
     "upgradeToCreate": "Tu plan todavía no incluye esto.",
     "upgradeLabel": "Mejorar",
-    "giftUnavailable": "Regalar aún no está disponible.",
     "rate": {
       "title": "Valorar {name}",
       "description": "De una a cinco estrellas. Puedes escribir una reseña en la página del negocio.",
@@ -731,7 +730,9 @@
       "inviteLabel": "Invitar por identificador de cuenta",
       "inviteHint": "Podrá añadir y quitar entradas.",
       "invite": "Invitar"
-    }
+    },
+    "gift": "Regalar",
+    "giftThis": "Regalar {name}"
   },
   "events": {
     "new": {
@@ -2070,6 +2071,85 @@
         "explain": "Donde está activado, un mensaje que puede herir se señala antes de enviarse.",
         "link": "Tus mensajes"
       }
+    }
+  },
+  "gifts": {
+    "checkout": {
+      "title": "Regalar",
+      "notFound": "Ese producto no se puede regalar; puede que ya no esté a la venta.",
+      "yourGifts": "Tus regalos",
+      "unavailable": "Todavía no se pueden pagar regalos en este sitio.",
+      "fee": "Tarifa de regalo",
+      "total": "Total",
+      "expires": "El regalo se puede canjear en {business} durante {days} días.",
+      "sendBy": "Enviarlo por",
+      "email": "Correo electrónico",
+      "phone": "Mensaje de texto",
+      "emailLabel": "Su correo electrónico",
+      "phoneLabel": "Su número de móvil",
+      "phoneHint": "Con el prefijo del país, por ejemplo +34 612 345 678.",
+      "toWishlistOwner": "Este regalo es para la persona dueña de la lista de deseos. Recibirá un código para canjearlo.",
+      "continue": "Continuar al pago · {total}",
+      "pay": "Pagar {total}",
+      "payFailed": "El pago no se completó. No se ha cobrado nada; inténtalo de nuevo.",
+      "refused": {
+        "limit_reached": "Has alcanzado el límite de regalos de hoy.",
+        "business_not_payable": "Este negocio aún no puede recibir regalos.",
+        "not_priced": "Este producto no tiene precio, así que no se puede regalar.",
+        "out_of_stock": "Este producto no está disponible ahora.",
+        "fee_currency_mismatch": "Aún no se puede regalar en la moneda de este producto aquí.",
+        "recipient_not_found": "No se puede enviar un regalo a esa persona.",
+        "self_gift": "No puedes enviarte un regalo a ti mismo.",
+        "card_declined": "Tu tarjeta fue rechazada.",
+        "plan": "Enviar regalos no está incluido en tu plan.",
+        "flag": "Regalar aún no está disponible.",
+        "geo": "Regalar no está disponible donde estás.",
+        "mode": "Regalar no está disponible en tu modo actual.",
+        "other": "Ahora mismo no puedes enviar regalos."
+      }
+    },
+    "sent": {
+      "title": "Regalos que enviaste",
+      "toReceived": "Regalos que te enviaron",
+      "empty": "Aún no has enviado ningún regalo.",
+      "line": "{business} · para {recipient} · {total}",
+      "sentNotice": "Pago recibido: tu regalo está en camino. Quien lo recibe obtiene un código cuando se confirma el pago.",
+      "cancelledNotice": "El regalo se canceló y se emitió un reembolso.",
+      "cancel": "Cancelar y reembolsar",
+      "cancelLabel": "Cancelar el regalo de {product} y reembolsarlo"
+    },
+    "received": {
+      "title": "Regalos que te enviaron",
+      "toSent": "Regalos que enviaste",
+      "empty": "Nadie te ha enviado un regalo todavía.",
+      "from": "De {sender} · canjéalo en {business}",
+      "someone": "alguien",
+      "notFound": "No se encontró ese regalo.",
+      "back": "Todos los regalos que te enviaron",
+      "expiresOn": "Canjéalo antes del {date}.",
+      "codeWarning": "Mostrar el código emite uno nuevo: el código de tu correo o mensaje dejará de funcionar.",
+      "codeLabel": "Tu código de canje",
+      "showCode": "Mostrar código",
+      "newCode": "Emitir otro código",
+      "closed": {
+        "redeemed": "Este regalo ya se canjeó. ¡Que lo disfrutes!",
+        "expired": "Este regalo caducó antes de canjearse.",
+        "refunded": "Quien lo envió canceló este regalo.",
+        "disputed": "Este regalo está retenido mientras se revisa un pago.",
+        "charged_back": "Este regalo ya no está disponible.",
+        "pending": "Este regalo aún no está listo.",
+        "cancelled": "Este regalo nunca se completó."
+      }
+    },
+    "status": {
+      "pending": "Pendiente de pago",
+      "active": "Listo para canjear",
+      "redeemed": "Canjeado",
+      "expired": "Caducado",
+      "refunded": "Reembolsado",
+      "cancelled": "Cancelado",
+      "disputed": "Retenido",
+      "charged_back": "No disponible"
     }
   }
 }

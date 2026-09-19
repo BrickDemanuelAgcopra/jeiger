@@ -71,7 +71,19 @@ export interface CspOptions {
   readonly socketOrigin?: string | undefined;
   /** The CDN serving media (MED-*). */
   readonly cdnOrigin?: string | undefined;
+  /**
+   * P76 · the gift checkout's Stripe Elements. On only when the deployment has
+   * a publishable key: three origins allowed for a card form that is not
+   * rendered is the "it was in the template" allowance an audit exists to find
+   * (the business dashboard's rule, `apps/business/src/lib/security/csp.ts`).
+   */
+  readonly stripe?: boolean | undefined;
 }
+
+/** Stripe.js itself; its card iframe and the 3-D Secure one; where the iframe tokenises. */
+export const STRIPE_SCRIPT_ORIGIN = 'https://js.stripe.com';
+export const STRIPE_FRAME_ORIGINS = ['https://js.stripe.com', 'https://hooks.stripe.com'] as const;
+export const STRIPE_API_ORIGIN = 'https://api.stripe.com';
 
 /** `ws://host` → `http://host`, `wss://host` → `https://host`; anything else unchanged. */
 export function httpTwinOf(origin: string | undefined): string | undefined {
@@ -100,14 +112,19 @@ export const GIPHY_MEDIA = 'https://*.giphy.com';
  * domain to a list somebody forgot to review.
  */
 export function buildCsp(nonce: string, options: CspOptions): string {
-  const { dev, apiOrigin, socketOrigin, cdnOrigin } = options;
+  const { dev, apiOrigin, socketOrigin, cdnOrigin, stripe = false } = options;
 
   // The socket origin twice: the Colyseus SDK match-makes over HTTP on the
   // same host before it upgrades, and `connect-src` matches by scheme — a
   // `wss:` source does not admit the `https:` POST that precedes it (P62).
-  const connect = ["'self'", apiOrigin, socketOrigin, httpTwinOf(socketOrigin), cdnOrigin].filter(
-    isPresent,
-  );
+  const connect = [
+    "'self'",
+    apiOrigin,
+    socketOrigin,
+    httpTwinOf(socketOrigin),
+    cdnOrigin,
+    ...(stripe ? [STRIPE_API_ORIGIN] : []),
+  ].filter(isPresent);
   // Media comes from the CDN and from `blob:`/`data:` for a local preview of a
   // file the user has picked but not yet uploaded.
   //
@@ -123,6 +140,7 @@ export function buildCsp(nonce: string, options: CspOptions): string {
       "'self'",
       `'nonce-${nonce}'`,
       "'strict-dynamic'",
+      ...(stripe ? [STRIPE_SCRIPT_ORIGIN] : []),
       ...(dev ? ["'unsafe-eval'"] : []),
     ],
     /*
@@ -168,7 +186,7 @@ export function buildCsp(nonce: string, options: CspOptions): string {
     'form-action': ["'self'"],
     // Clickjacking. `X-Frame-Options` says the same thing for older agents.
     'frame-ancestors': ["'none'"],
-    'frame-src': ["'none'"],
+    'frame-src': stripe ? [...STRIPE_FRAME_ORIGINS] : ["'none'"],
     'report-uri': [CSP_REPORT_PATH],
   };
 

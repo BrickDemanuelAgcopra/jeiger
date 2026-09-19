@@ -184,6 +184,36 @@ describe('buildCsp', () => {
   });
 });
 
+/**
+ * P76 · the gift checkout. Stripe Elements needs exactly three origins and gets
+ * them only where the deployment has a publishable key — the business
+ * dashboard's rule and its test, restated for the consumer site.
+ */
+describe('the Stripe widening', () => {
+  const withStripe = buildCsp('NONCE', { dev: false, stripe: true });
+  const withoutStripe = buildCsp('NONCE', { dev: false });
+
+  it('adds Stripe.js to script-src only when asked', () => {
+    expect(directive(withStripe, 'script-src')).toContain('https://js.stripe.com');
+    expect(directive(withoutStripe, 'script-src')).not.toContain('https://js.stripe.com');
+  });
+
+  it('opens the card iframe and the 3-D Secure one, and only those', () => {
+    expect(directive(withStripe, 'frame-src')).toEqual([
+      'https://js.stripe.com',
+      'https://hooks.stripe.com',
+    ]);
+    expect(directive(withoutStripe, 'frame-src')).toEqual(["'none'"]);
+  });
+
+  it('lets the iframe tokenise, and widens nothing else', () => {
+    expect(directive(withStripe, 'connect-src')).toEqual(["'self'", 'https://api.stripe.com']);
+    expect(directive(withoutStripe, 'connect-src')).toEqual(["'self'"]);
+    expect(directive(withStripe, 'img-src')).toEqual(directive(withoutStripe, 'img-src'));
+    expect(directive(withStripe, 'frame-ancestors')).toEqual(["'none'"]);
+  });
+});
+
 describe('createNonce', () => {
   it('is unpredictable and never repeats', () => {
     const nonces = new Set(Array.from({ length: 500 }, () => createNonce()));

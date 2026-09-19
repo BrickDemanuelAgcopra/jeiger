@@ -82,6 +82,7 @@ export default async function SharedCollectionPage({
         // page, which requires the relation the API answers with there.
         editable={false}
         locale={locale}
+        giftable={found.kind === 'wishlist' && found.relation !== 'owner'}
       />
     </div>
   );

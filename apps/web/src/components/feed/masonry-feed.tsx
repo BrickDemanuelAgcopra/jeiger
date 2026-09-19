@@ -320,9 +320,10 @@ export function MasonryFeed({
           setRating({ id: card.productId, name: card.name });
           break;
         case 'gift':
-          // Unreachable while `gift_this` is off, which is its shipped state —
-          // the entry is absent from the menu. `HOME-5` is P76's.
-          setStatus({ text: t('giftUnavailable'), tone: 'error' });
+          // P76 · `HOME-5`: the checkout is a page, not a dialog — the phone
+          // opens the same page, and a card form inside a masonry grid would be
+          // one more place Stripe's iframe has to survive a re-render.
+          router.push(`/gifts/new?productId=${encodeURIComponent(card.productId)}`);
           break;
         case 'create-meetup-event':
           startEvent(card.productId, 'meetup');
@@ -332,7 +333,7 @@ export function MasonryFeed({
           break;
       }
     },
-    [availability, items, record, startEvent, t, toggle],
+    [availability, items, record, router, startEvent, t, toggle],
   );
 
   /** `MasonryCard` → the presentational shape `packages/ui` renders. */

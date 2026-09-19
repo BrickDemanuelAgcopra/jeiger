@@ -39,6 +39,12 @@ export interface CollectionEntriesProps {
   /** Owner or collaborator: only they may remove an entry. */
   readonly editable: boolean;
   readonly locale: string;
+  /**
+   * P76 · `COL-2`: somebody else's Wishlist — each product offers "Gift this",
+   * addressed by the list and the item (the API resolves the owner; the page
+   * never needs to know who that is). The API is the check; this is the offer.
+   */
+  readonly giftable?: boolean;
 }
 
 interface ResolvedEntry {
@@ -55,6 +61,7 @@ export async function CollectionEntries({
   items,
   editable,
   locale,
+  giftable = false,
 }: CollectionEntriesProps): Promise<React.JSX.Element> {
   const t = await getTranslations('collections');
 
@@ -106,6 +113,21 @@ export async function CollectionEntries({
               <p className="mt-1 text-sm text-foreground-muted italic">{entry.item.note}</p>
             )}
           </div>
+
+          {giftable && entry.item.entityType === 'product' && entry.href !== undefined ? (
+            <Link
+              href={`/gifts/new?${new URLSearchParams({
+                productId: entry.item.entityId,
+                collectionId,
+                itemId: entry.item.id,
+              }).toString()}`}
+              className="shrink-0 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-muted"
+              aria-label={t('giftThis', { name: entry.title })}
+              data-testid="wishlist-gift"
+            >
+              {t('gift')}
+            </Link>
+          ) : null}
 
           {editable ? (
             <RemoveEntryButton
