@@ -144,6 +144,7 @@ export default function SettingsScreen() {
       <ScreenHeader title="Settings" subtitle={`Connected to ${buildProfile()}`} />
 
       <ScrollView
+        testID="settings-scroll"
         contentContainerStyle={{
           paddingHorizontal: theme.space[4],
           paddingBottom: theme.space[10],

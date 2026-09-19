@@ -278,7 +278,15 @@
   "VERIFICATION_KINDS": ["business", "license", "organizer"],
   "VERIFICATION_STATUSES": ["pending", "approved", "rejected", "expired"],
   "VERIFICATION_SUBJECT_TYPES": ["business", "user"],
-  "WALLET_LEDGER_REASONS": ["grant", "purchase", "adjustment", "spend", "release", "expire", "revoke"],
+  "WALLET_LEDGER_REASONS": [
+    "grant",
+    "purchase",
+    "adjustment",
+    "spend",
+    "release",
+    "expire",
+    "revoke"
+  ],
   "WALLET_LOT_SOURCES": ["grant", "purchase", "adjustment"],
   "WEBHOOK_PROVIDERS": ["stripe", "apple", "google"],
   "WEBHOOK_STATUSES": ["received", "processed", "duplicate", "ignored", "failed"]

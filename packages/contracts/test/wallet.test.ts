@@ -64,9 +64,11 @@ describe('vocabulary', () => {
     expect(Object.keys(WALLET_REASON_SIGN).toSorted()).toEqual(
       [...WALLET_LEDGER_REASONS].toSorted(),
     );
+    // P78: `revoke` takes back what is left of a refunded store pack.
     expect(WALLET_LEDGER_REASONS.filter((reason) => WALLET_REASON_SIGN[reason] === -1)).toEqual([
       'spend',
       'expire',
+      'revoke',
     ]);
   });
 
