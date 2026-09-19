@@ -70,7 +70,7 @@
     "@expo/config-plugins": "57.0.9",
     "@testing-library/react-native": "14.0.1",
     "@types/jest": "30.0.0",
-    "@types/node": "26.6.1",
+    "@types/node": "26.6.2",
     "@types/pg": "8.23.1",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
