@@ -492,6 +492,39 @@ const sectionGatedKeys = [
       'PRD QA-1; feature map §20 row 2 ("AI business Q&A (RAG over business data & reviews)"); §33',
     gates: [],
   }),
+  /*
+   * P84a · `AI-1`. Feature map §33's "New:" row gives the planner and gift
+   * suggestions one administrator control between them — "Prompt config,
+   * flags" — so each gets a flag and neither gets a feature key: §29's matrix
+   * sells "AI events" (which is `event.ai_generate`, the planner's gate) and
+   * "gifts" (`gift.send`), and a *new* key for either would refuse every
+   * account at `can()`'s `plan` step rather than gate anything (q543).
+   *
+   * Both therefore gate nothing in the pipeline and are read in the service
+   * with `FlagsService.isOn()` — the `ai_business_qa` arrangement one prompt
+   * earlier. Seeded off, which is what lets the prompts be written, previewed
+   * and priced before anybody is offered the feature. `ai.enabled` is above
+   * both and switches them off whatever their targeting says.
+   */
+  define({
+    key: 'ai_event_planner',
+    description:
+      'The AI event planner: a suggested venue, theme products and cost split for a draft. ' +
+      'Off: the route answers that no plan is available. The capability §29 sells is ' +
+      '`event.ai_generate`, the same quota the description drafter spends.',
+    source:
+      'PRD AI-1; feature map §33 ("New: AI event planner (suggest venue/products/cost split)")',
+    gates: [],
+  }),
+  define({
+    key: 'ai_gift_suggestions',
+    description:
+      'AI gift suggestions: products to give somebody, drawn from what the platform already ' +
+      'offers the sender and grounded only in what is publicly readable about the recipient. ' +
+      'Off: no suggestions are offered. Sending a gift at all is `gift.send`.',
+    source: 'PRD AI-1, HOME-5; feature map §33 ("New: AI gift suggestions")',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

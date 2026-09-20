@@ -589,6 +589,83 @@ const eventKeys = [
       'Zoom and Google Calendar connections: enabled, client id, endpoints, scopes and redirect URI. ' +
       'Client secrets are environment values, never rows.',
   }),
+  /*
+   * P84a · `EVT-3`'s "AI generation" and feature map §33's "AI event planner".
+   * §11's Super Admin column says "AI config" and names nothing; §33 says
+   * "Prompts, token & daily limits, plan entitlement, quotas". The entitlement
+   * and the quota are `event.ai_generate` in the matrix, and the token and
+   * daily limits are the `ai_prompts` row's own columns — so what is left for
+   * this module to hold is *which prompt*, *how long a request may wait*, and
+   * *how much is shown to the model*. ADR-096.
+   *
+   * Both prompt keys ship **named but unregistered**: `ai_prompts` is empty on
+   * a fresh deployment, so gate 2 refuses at `unknown_prompt` — before `can()`,
+   * so nothing is spent — and an administrator reading the key knows what to
+   * call the prompt they write. The `qa.rag_prompt_key` posture.
+   */
+  define({
+    key: 'event.ai_draft_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'event.draft',
+    scope: 'global',
+    source:
+      'Feature map §11 ("AI generation", "AI config"); §33; PRD EVT-3 — P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key that drafts an event; must answer {"title","description"} within event.title_max_length and event.description_max_length. With no such prompt, POST /events/ai-generate refuses and the quota is handed back.',
+  }),
+  define({
+    key: 'event.ai_draft_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    /*
+     * Ten seconds: twice `qa.rag_timeout_ms`, because a description is prose
+     * of several paragraphs rather than a sentence, and still far below
+     * `ai.timeout_ms`'s sixty — this is a synchronous HTTP handler and an API
+     * replica holding one open for a minute is a replica serving nobody.
+     */
+    default: 10_000,
+    scope: 'global',
+    source: 'Feature map §11 ("AI config") — no number documented; ADR-096 working default',
+    description: 'How long an event draft waits for the model before it is refused.',
+  }),
+  define({
+    key: 'event.ai_plan_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'event.plan',
+    scope: 'global',
+    source:
+      'Feature map §33 ("AI event planner (suggest venue/products/cost split)", "Prompt config")',
+    description:
+      'The `ai_prompts` key that plans an event; must answer venue, product and split picks by the tags it was offered. With no such prompt, no plan is offered.',
+  }),
+  define({
+    key: 'event.ai_plan_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    // Longer than a draft: the planner reads a list of venues and products
+    // before it answers three sections rather than two fields.
+    default: 15_000,
+    scope: 'global',
+    source: 'Feature map §33 ("Prompt config") — no number documented; ADR-096 working default',
+    description: 'How long an event plan waits for the model before it is refused.',
+  }),
+  define({
+    key: 'event.ai_plan_candidates',
+    schema: z
+      .object({ venues: z.int().min(0).max(50), products: z.int().min(0).max(100) })
+      .strict(),
+    /*
+     * Ten venues and twenty products — a prompt of roughly a page, which
+     * `ai.max_input_tokens` bounds above. This is also the cost lever: what a
+     * plan costs is mostly what was shown to the model, and setting either to
+     * zero drops that section from the prompt entirely rather than turning the
+     * planner off, which is how a deployment offers a venue suggestion without
+     * sending its product catalogue to a vendor.
+     */
+    default: { venues: 10, products: 20 },
+    scope: 'region',
+    source: 'Feature map §33 ("Prompt config") — no numbers documented; ADR-096 working defaults',
+    description:
+      'How many venues and products the planner offers the model to choose between. Zero for either drops that section from the prompt.',
+  }),
 ] as const;
 
 const rsvpKeys = [
@@ -1069,6 +1146,46 @@ const giftKeys = [
     scope: 'global',
     source: 'ADR-084; mirrors wallet.expiry_sweep_batch_size',
     description: 'How many expired gifts one sweep settles before re-enqueuing itself.',
+  }),
+  /*
+   * P84a · feature map §33's "AI gift suggestions", whose only documented
+   * administrator control is "Prompt config, flags". ADR-096.
+   */
+  define({
+    key: 'gift.suggest_prompt_key',
+    schema: AiPromptKeySchema,
+    // Named but unregistered, like every other prompt key — see
+    // `event.ai_draft_prompt_key` for the whole argument.
+    default: 'gift.suggest',
+    scope: 'global',
+    source: 'Feature map §33 ("AI gift suggestions", "Prompt config") — P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key that suggests gifts; must answer {"suggestions":[{"product":"<tag>","why":…}]} naming only the tags it was offered. With no such prompt, no suggestions are offered.',
+  }),
+  define({
+    key: 'gift.suggest_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    // Between a classifier and a description: it ranks a short list and writes
+    // one line about each. A synchronous handler, so far below ai.timeout_ms.
+    default: 8_000,
+    scope: 'global',
+    source: 'Feature map §33 ("Prompt config") — no number documented; ADR-096 working default',
+    description: 'How long a gift suggestion waits for the model before it is refused.',
+  }),
+  define({
+    key: 'gift.suggest_candidates',
+    schema: z.int().min(0).max(100),
+    /*
+     * Twenty-four products offered, at most ten suggested back. Zero switches
+     * the feature off by starving it — there is nothing to pick from — which
+     * is a second, narrower switch than the `ai_gift_suggestions` flag and is
+     * deliberately not the one an operator is meant to reach for.
+     */
+    default: 24,
+    scope: 'region',
+    source: 'Feature map §33 ("Prompt config") — no number documented; ADR-096 working default',
+    description:
+      'How many candidate products a gift suggestion offers the model to choose between.',
   }),
 ] as const;
 
@@ -2830,10 +2947,12 @@ const aiRuntimeKeys = [
      * prompt takes tens of seconds, and a timeout below that turns a working
      * feature into an intermittent one.
      *
-     * It is also why `AiService.run` is documented as unsuitable for a
-     * synchronous HTTP handler without a shorter caller-side bound — an API
-     * replica holding a request open for a minute is a replica not serving
-     * anything else. P84 owns whether its generation is queued.
+     * It is also why `AiService.run` is unsuitable for a synchronous HTTP
+     * handler without a shorter caller-side bound — an API replica holding a
+     * request open for a minute is a replica not serving anything else. P84a
+     * gave `run()` that bound (`AiRunOptions.timeoutMs`, which may lower this
+     * and never raise it) and decided against a queue: its three callers are
+     * all somebody waiting on a form. PRD §12 q112.
      */
     default: 60_000,
     scope: 'global',
