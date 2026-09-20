@@ -8000,6 +8000,48 @@
       }
     }
   },
+  "/api/v1/discovery": {
+    "get": {
+      "operationId": "DiscoveryController_shelves_v1",
+      "security": [],
+      "parameters": [
+        "query:lat?:number",
+        "query:limit?:number",
+        "query:lon?:number",
+        "query:shelves?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:DiscoveryResponseDto"
+      }
+    }
+  },
+  "/api/v1/discovery/interests": {
+    "get": {
+      "operationId": "DiscoveryController_suggestedInterests_v1",
+      "security": [],
+      "parameters": [
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SuggestedInterestsResponseDto"
+      }
+    }
+  },
+  "/api/v1/discovery/related": {
+    "get": {
+      "operationId": "DiscoveryController_relatedQueries_v1",
+      "security": [],
+      "parameters": [
+        "query:q!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:RelatedQueriesResponseDto"
+      }
+    }
+  },
   "/api/v1/event-comment-reports/{reportId}/decision": {
     "post": {
       "operationId": "EventCommentReportsController_decide_v1",
