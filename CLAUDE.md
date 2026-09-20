@@ -1058,6 +1058,39 @@ false` a reader could act on. Send the model public text and nothing about a per
   safety rule found to be **narrower than its description** (`scrubPii` misses a five-digit phone prefix,
   so `/search/suggest` has always published one) is **pinned by a test that fails when it is fixed** and
   raised as a question — not widened inside a prompt that owns one of its callers.
+- **Building the first caller of an API (`apps/web`/`business`/`admin` Q&A, search, discovery,
+  TASK-083d).** Four defects shipped past typecheck, lint and the unit suites, and each had a **green
+  assertion over it** — so the rule is the old one with teeth: **run the flow in a browser, and assert
+  the thing the server stored rather than the text on screen**. `getByText(<answer>)` matched the
+  composer's own textarea while the page still said "No answers yet"; the assertion is the answer
+  **card**, and a console decision is checked in the **row**. **`revalidatePath` refreshes nothing on a
+  dynamic, uncached page** — there is no cache entry and the router keeps its payload — so a Server
+  Action whose write the page must show calls `redirect()` (P52). Its sibling: **a form whose success
+  removes it cannot report that success**, and the three instances have three different right answers —
+  redirect to the page (the form survives), a **closed-list outcome in the URL** the _page_ renders (the
+  form unmounts with the row it decided), or **nothing at all** (the thing itself arrives, and a
+  "Saved." that never renders is copy to delete). **A capability the header denies fails silently**:
+  `Permissions-Policy` still said `microphone=()`/`geolocation=()` under a comment promising a grant
+  "when those features ship", so `getUserMedia` rejected and `getCurrentPosition` took the error path,
+  for ever, with nothing in any log — grant `(self)` (the browser still asks) and assert in the CSP spec
+  both the grants **and** that the rest stay closed. **`Number(null)` is `0`**: presence and finiteness
+  are different questions, and a coordinate read without asking the first put every reader on Null
+  Island. A new band, shelf or panel is **added to** the page it lives on, never substituted for it —
+  replacing `/search`'s results with browse took the filter panel and the result count with them. A
+  client component using **`useSearchParams` needs a `<Suspense>` boundary this repo does not have** (a
+  `loading.tsx` chunk ships without the CSP nonce), and without it the section simply does not render:
+  take the address bar as a prop. `getByRole`'s `name` is a **substring** match, so two controls whose
+  names contain one another are one problem for the spec and for a screen reader — rename, do not
+  `.first()`. A **rule two surfaces apply** is a pure function in the module that owns the vocabulary
+  (`pinInterpretation` in `lib/search-params.ts`, where **explicit wins over inferred**), mutation-checked.
+  A **rule a composer may not set** is read from the owner (`…/qa/rules`), because a `.strict()` list
+  response cannot answer "may I write?" and a config limit far below the wire ceiling turns a form built
+  from the ceiling into a 400. A nav node names **what its routes actually ask** — Q&A asks no
+  permission, so its node names none and the test says why three nodes are ungated. And two suite-level
+  costs: `THROTTLE_BUCKETS.auth` is **twenty logins a minute**, so a spec signs in once per file and a
+  suite already at the ceiling breaks a _different_ spec with a 429 that looks like a navigation
+  timeout; and a failure blamed on your branch is **proved** by checking out the earlier source and
+  running it (the reindex script fails identically on both).
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
