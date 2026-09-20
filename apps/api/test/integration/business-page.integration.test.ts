@@ -295,6 +295,79 @@ describe('business posts against a real PostgreSQL', () => {
     });
   });
 
+  describe('re-running a post that already went live', () => {
+    it('publishes an expired post again, and forgets the old instant', async () => {
+      // `expired -> publish` is in the transition table because a seasonal post
+      // is re-run next year rather than copied — copying would lose its stats
+      // and its case history. The old `published_at` is a lie once it does.
+      const at = new Date(NOON.getTime() - 2 * HOUR);
+      const id = await scheduled(at, new Date(NOON.getTime() - HOUR));
+      await service.settle(id, { publishAt: at, expiresAt: new Date(NOON.getTime() - HOUR) }, NOON);
+      expect((await store.find(id))?.status).toBe('expired');
+      const first = (await store.find(id))?.publishedAt;
+
+      const again = await service.publishNow(id);
+      expect(again.status).toBe('published');
+      expect(again.publishedAt).not.toEqual(first);
+    });
+
+    it('re-schedules an expired post through an edit', async () => {
+      const at = new Date(NOON.getTime() - 2 * HOUR);
+      const id = await scheduled(at, new Date(NOON.getTime() - HOUR));
+      await service.settle(id, { publishAt: at, expiresAt: new Date(NOON.getTime() - HOUR) }, NOON);
+
+      const next = new Date(Date.now() + 30 * 86_400_000);
+      const updated = await service.update(
+        id,
+        {
+          kind: 'seasonal',
+          title: 'Closed on Monday',
+          body: 'We are away for the bank holiday.',
+          mediaIds: [],
+          cta: null,
+          productId: null,
+          publishAt: next,
+          expiresAt: null,
+          promoteFollowers: false,
+        },
+        OWNER,
+      );
+
+      expect(updated.status).toBe('scheduled');
+      expect(updated.publishedAt).toBeNull();
+      expect(updated.publishAt).toEqual(next);
+    });
+
+    it('leaves a published post published when its copy is edited', async () => {
+      // Editing live copy is exactly what an author needs to fix a typo, and it
+      // must not re-announce or move the instant it went live.
+      const at = new Date(NOON.getTime() - HOUR);
+      const id = await scheduled(at);
+      await service.settle(id, { publishAt: at }, NOON);
+      const went = (await store.find(id))?.publishedAt;
+
+      const updated = await service.update(
+        id,
+        {
+          kind: 'update',
+          title: 'Closed on Tuesday',
+          body: 'Corrected.',
+          mediaIds: [],
+          cta: null,
+          productId: null,
+          publishAt: at,
+          expiresAt: null,
+          promoteFollowers: false,
+        },
+        OWNER,
+      );
+
+      expect(updated.status).toBe('published');
+      expect(updated.publishedAt).toEqual(went);
+      expect(updated.title).toBe('Closed on Tuesday');
+    });
+  });
+
   /* ----------------------------------------------------------------- sweep */
 
   describe('the sweep — what a lost job left behind', () => {

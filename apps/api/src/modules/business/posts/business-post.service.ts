@@ -217,6 +217,18 @@ export class BusinessPostService {
           ? 'pending'
           : locked.reviewStatus;
 
+      /*
+       * A draft or an expired post given an instant in the future becomes
+       * `scheduled` — the transition table's `expired → schedule`, which is how
+       * a seasonal post is re-run next year without losing its stats or its
+       * case history. `publishedAt` is cleared with it: the row is waiting to
+       * be published again, and the old instant would be a lie (and a CHECK
+       * violation).
+       */
+      const rescheduling =
+        (locked.status === 'draft' || locked.status === 'expired') &&
+        publishDueAt({ publishAt: write.publishAt, expiresAt: write.expiresAt }, new Date()) !== null;
+
       await this.store.update(
         postId,
         {
@@ -230,6 +242,7 @@ export class BusinessPostService {
           expiresAt: write.expiresAt,
           promoteFollowers: write.promoteFollowers,
           reviewStatus,
+          ...(rescheduling ? { status: 'scheduled' as const, publishedAt: null } : {}),
         },
         manager,
       );
@@ -256,9 +269,22 @@ export class BusinessPostService {
       const again = postPublishable(locked.status, locked.reviewStatus);
       if (!again.ok) return null;
 
-      // Claim through the same conditional update the job uses, so a button
-      // pressed twice and a job arriving at once cannot both announce.
-      await this.store.update(postId, { status: 'scheduled', publishAt: locked.publishAt }, manager);
+      /*
+       * Claim through the same conditional update the job uses, so a button
+       * pressed twice and a job arriving at once cannot both announce — which
+       * means first moving the row to `scheduled`, the only status that update
+       * claims from.
+       *
+       * **`publishedAt` is cleared on the way through.** Re-running a seasonal
+       * post (`expired → publish`) is a *new* publication, so the old instant
+       * would be a lie; and `business_posts_published_at_check` refuses a
+       * `scheduled` row that still carries one, which is how this was found.
+       */
+      await this.store.update(
+        postId,
+        { status: 'scheduled', publishAt: locked.publishAt, publishedAt: null },
+        manager,
+      );
       const took = await this.store.claimForPublish(postId, locked.publishAt, now, manager);
       return took ? this.store.find(postId, manager) : null;
     });

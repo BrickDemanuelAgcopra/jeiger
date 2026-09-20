@@ -339,9 +339,29 @@ describe('the business module', () => {
         expect(rows.map((row) => row.table_name)).not.toContain('businesses');
 
         await new CreateBusinessTables1789001200000().up(runner);
+        /*
+         * P82: and everything applied *after* it, or this test leaves the
+         * schema at P19's shape while `BusinessRow` declares P82's columns —
+         * which fails every test below it, not this one. A suite that builds
+         * its schema from a hand-listed subset drifts (the P57 rule); a suite
+         * that *rebuilds* a table mid-run has to replay the whole list.
+         */
+        await new CreateBusinessPageUpgrades1789006300000().up(runner);
       } finally {
         await runner.release();
       }
+    });
+
+    it('leaves the schema the entity expects, so the tests after it still run', async () => {
+      // The assertion the previous test needs and cannot make about itself:
+      // `BusinessRow` maps these three, so a rebuild that forgot them turns
+      // every later insert into "column … does not exist".
+      const rows: { column_name: string }[] = await dataSource.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'businesses'",
+      );
+      expect(rows.map((row) => row.column_name)).toEqual(
+        expect.arrayContaining(['logo_media_id', 'cta_json', 'slideshow_media_ids']),
+      );
     });
   });
 

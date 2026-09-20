@@ -158,27 +158,31 @@ describe('PageUpgradesService — asked on the owner’s plan, never the reader�
   });
 });
 
-describe('the public projection — what `branding` actually toggles', () => {
-  function controllerWith(upgrades: Record<string, boolean>, listing = row()) {
-    return new BusinessesController(
-      {
-        getByIdOrSlug: async () => listing,
-        aggregate: async () => ({
-          coordinates: { latitude: 51.5, longitude: -0.1 },
-          categories: [{ categoryId: 'dddddddd-0000-4000-8000-00000000000a', isPrimary: true }],
-          attributes: [],
-        }),
-        configContext: async () => ({ region: 'GB' }),
-      } as never,
-      { openState: async () => null, timezoneOf: async () => 'Europe/London' } as never,
-      { isEligibleVenue: async () => false } as never,
-      { badgesOf: async () => [] } as never,
-      { upgradesFor: async () => upgrades } as never,
-      { listPublic: async () => ({ items: [], total: 0 }) } as never,
-      { listFor: async () => [] } as never,
-    );
-  }
+/** The public controller over one listing, with the upgrades already decided. */
+function controllerWith(
+  upgrades: Record<string, boolean>,
+  listing = row(),
+): BusinessesController {
+  return new BusinessesController(
+    {
+      getByIdOrSlug: async () => listing,
+      aggregate: async () => ({
+        coordinates: { latitude: 51.5, longitude: -0.1 },
+        categories: [{ categoryId: 'dddddddd-0000-4000-8000-00000000000a', isPrimary: true }],
+        attributes: [],
+      }),
+      configContext: async () => ({ region: 'GB' }),
+    } as never,
+    { openState: async () => null, timezoneOf: async () => 'Europe/London' } as never,
+    { isEligibleVenue: async () => false } as never,
+    { badgesOf: async () => [] } as never,
+    { upgradesFor: async () => upgrades } as never,
+    { listPublic: async () => ({ items: [], total: 0 }) } as never,
+    { listFor: async () => [] } as never,
+  );
+}
 
+describe('the public projection — what `branding` actually toggles', () => {
   const GRANTED = {
     branding: true,
     highlights: false,
