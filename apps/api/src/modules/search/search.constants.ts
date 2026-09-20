@@ -263,10 +263,34 @@ export const INDEXER_JOBS = {
   reindex: 'search.reindex',
   refreshOpenWindows: 'search.refresh-open-windows',
   rebuild: 'search.rebuild',
+  /** P83e · `SRCH-4` — the nightly "People also search for" build. */
+  relatedQueries: 'search.related-queries',
 } as const;
 
 /** The repeatable schedule for the open-window refresh: daily, off the hour. */
 export const OPEN_WINDOW_REFRESH_CRON = '17 3 * * *';
+
+/**
+ * The repeatable schedule for the related-query build: daily, before the
+ * open-window refresh and well after midnight UTC.
+ *
+ * Off the hour for `OPEN_WINDOW_REFRESH_CRON`'s reason, and at a *different*
+ * minute from it because the two run in the same process on the same queue:
+ * a shared minute would have a run of two hundred searches competing with the
+ * hours re-expansion for the same cluster, every night, for no reason.
+ */
+export const RELATED_QUERIES_CRON = '43 2 * * *';
+
+/**
+ * The most topic buckets one "suggested interests" aggregation will ask for.
+ *
+ * A **query bound**, not a product rule, which is why it is a constant here and
+ * not a config row — the `VIEWER_AFFINITY_MAX_TERMS` argument: the answer is
+ * already bounded by `search.max_result_count`, and this exists so that an
+ * administrator raising *that* ceiling cannot accidentally ask the cluster for
+ * a bucket per topic in the catalogue.
+ */
+export const SUGGESTED_INTEREST_CANDIDATES = 200;
 
 export const SEARCH_AUDIT_ACTIONS = {
   settingWrite: 'search.setting.write',

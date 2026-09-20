@@ -364,6 +364,34 @@ export class SearchIndexService implements OnApplicationBootstrap {
   }
 
   /**
+   * Run an aggregation and return only what it aggregated (P83e).
+   *
+   * Separate from {@link search} rather than an extra field on `SearchHits`,
+   * because the two answer different questions and every existing caller wants
+   * hits: widening the hit type would put an always-`undefined` field on four
+   * call sites to serve one.
+   *
+   * The result is `unknown` on purpose. An aggregation's shape is decided by
+   * the body the caller sent — buckets, a cardinality, a nested agg — so this
+   * method cannot know it, and a type asserted here would be a guess applied to
+   * every future caller. The caller that built the body narrows it, once, the
+   * way `search` narrows `hits`.
+   */
+  async aggregate(
+    indexes: readonly SearchEntityType[],
+    body: Record<string, unknown>,
+  ): Promise<unknown> {
+    const response = await this.opensearch.client.search({
+      index: indexes.map((index) => this.opensearch.nameOf(index)),
+      ignore_unavailable: true,
+      allow_no_indices: true,
+      body,
+    });
+
+    return (response.body as { aggregations?: unknown }).aggregations;
+  }
+
+  /**
    * Make recent writes visible.
    *
    * Every write above passes `refresh: false`, because OpenSearch's own

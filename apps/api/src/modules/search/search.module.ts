@@ -59,10 +59,16 @@ import { Global, Module, type DynamicModule, type Provider } from '@nestjs/commo
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AdminSearchController } from './admin-search.controller.js';
+import { DiscoveryController } from './discovery/discovery.controller.js';
+import { DiscoveryService } from './discovery/discovery.service.js';
+import { RelatedQueriesBuilder } from './discovery/related-queries.builder.js';
+import { RelatedQueriesService } from './discovery/related-queries.service.js';
+import { SuggestedInterestsService } from './discovery/suggested-interests.service.js';
 import { SearchAnalyticsService } from './analytics/search-analytics.service.js';
 import { SearchCdcConsumer } from './cdc/search-cdc.consumer.js';
 import { SearchFeaturedSlotRow } from './entities/search-featured-slot.entity.js';
 import { SearchQueryStatRow } from './entities/search-query-stat.entity.js';
+import { SearchRelatedQueryRow } from './entities/search-related-query.entity.js';
 import { FeaturedSlotService } from './featured/featured-slot.service.js';
 import { DocumentEmbedder } from './index/document-embedder.service.js';
 import { SearchDocumentRegistry } from './index/document-source.registry.js';
@@ -101,18 +107,35 @@ export interface SearchModuleOptions {
 export class SearchModule {
   static forRoot(options: SearchModuleOptions): DynamicModule {
     const indexerProviders: Provider[] = options.indexer
-      ? [SearchCdcConsumer, ReindexService, RebuildService, IndexerProcessor, IndexerScheduler]
+      ? [
+          SearchCdcConsumer,
+          ReindexService,
+          RebuildService,
+          // P83e · `SRCH-4`. The "People also search for" relation is rebuilt
+          // by a nightly job: one search per published phrase and then every
+          // pair compared, which is exactly the work PDD §16 puts in this image
+          // rather than in `api-core`.
+          RelatedQueriesBuilder,
+          IndexerProcessor,
+          IndexerScheduler,
+        ]
       : [];
 
     return {
       module: SearchModule,
       imports: [
-        TypeOrmModule.forFeature([SearchFeaturedSlotRow, SearchQueryStatRow]),
+        TypeOrmModule.forFeature([
+          SearchFeaturedSlotRow,
+          SearchQueryStatRow,
+          SearchRelatedQueryRow,
+        ]),
         // The registration that turns `@Processor('indexer')` into a running
         // worker. Only in the deployable that drains it.
         ...(options.indexer ? [BullModule.registerQueue({ name: 'indexer' })] : []),
       ],
-      controllers: options.indexer ? [] : [SearchController, AdminSearchController],
+      controllers: options.indexer
+        ? []
+        : [SearchController, DiscoveryController, AdminSearchController],
       providers: [
         SearchDocumentRegistry,
         /*
@@ -153,6 +176,14 @@ export class SearchModule {
               // P83c. The *reader* of the registry, and query-side only: the
               // indexer never asks what a viewer is interested in.
               ViewerAffinityService,
+              /*
+               * P83e · `SRCH-4`'s discovery shelves. Query-side only, for the
+               * reason above them: the indexer answers no request, and these
+               * three exist to answer one.
+               */
+              DiscoveryService,
+              SuggestedInterestsService,
+              RelatedQueriesService,
             ]),
         SearchService,
         VenueIndexService,

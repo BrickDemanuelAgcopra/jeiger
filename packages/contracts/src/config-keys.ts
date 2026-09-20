@@ -142,6 +142,11 @@ import {
   SearchRankingWeightsSchema,
 } from './search-ranking.js';
 import {
+  DEFAULT_RECOMMENDATION_RELATED_SETTINGS,
+  RecommendationRelatedSettingsSchema,
+  RecommendationWeightsSchema,
+} from './search-discovery.js';
+import {
   SearchHybridSchema,
   SearchNaturalLanguageSchema,
   SearchSuggestionsSettingsSchema,
@@ -2985,10 +2990,62 @@ const moderationAndWeightKeys = [
   }),
   define({
     key: 'recommendation.weights',
-    schema: z.record(z.string().min(1), z.number()),
+    schema: RecommendationWeightsSchema,
+    /*
+     * P83e · `SRCH-4`. **No default, and the six terms are now typed** — the
+     * same move P83c made on `ranking.weights`, one key later and for the same
+     * two reasons.
+     *
+     * The P21 placeholder was `z.record(z.string(), z.number())`, which accepts
+     * `{ engagemnt: 3 }` and weighs nothing. The schema is now
+     * `SearchRankingWeightsSchema` itself, not a copy of its fields: feature
+     * map §5 row 6 gives one list of terms for "Ranking/recommendation models &
+     * weights" and §38 lists the three weight keys side by side, so a second
+     * vocabulary would be an administrator learning two names for one idea —
+     * and `engagement` has to be refused in both places for one reason (q572).
+     *
+     * **No default**, for `ranking.weights`' argument (q571) and q79's rule:
+     * `feed.masonry_weights` is the one weight key that may ship numbers,
+     * because `HOME-1` states the masonry's shipped ordering in full. Nothing
+     * states a discovery shelf's. With no row, a shelf is its pool in a stable
+     * per-region daily shuffle — what its name promises and nothing more.
+     *
+     * **`region`-scoped**, where the P21 placeholder said `global`. A market
+     * with fifty listings wants proximity and recency to count for far less
+     * than one with fifty thousand, which is exactly why `ranking.weights` and
+     * `ranking.scales` are region-scoped — and the pools these weights order
+     * are measured against `ranking.scales`, so a global weight over a regional
+     * scale would be half a judgement.
+     */
+    scope: 'region',
+    source:
+      'Feature map §5 row 6 ("Ranking/recommendation models & weights"), §38 ("ranking/recommendation/ad weights"); PRD SRCH-4 — no documented value (PRD §12 q574)',
+    description:
+      'How much each term counts when ordering a discovery shelf — the same six terms as `ranking.weights`, each normalised to 0–1 first, so only the ratios between these numbers affect the order. Unset: each shelf is its own pool in a stable daily shuffle.',
+  }),
+  define({
+    key: 'recommendation.related',
+    schema: RecommendationRelatedSettingsSchema,
+    /*
+     * P83e · `SRCH-4`. The bounds the nightly "People also search for" build
+     * runs under — and every field is an **operational bound** rather than an
+     * ordering, which is why this ships working values beside a weights key
+     * that ships none. `search.hybrid`'s `knnK` and `paginationDepth` are the
+     * precedent, and `ranking.scales`' argument is the same one: a bound cannot
+     * invent an order.
+     *
+     * `enabled: true` with an empty table is a correct shipped state. The
+     * relation is built from public aggregates by a job in the `indexer`
+     * deployable, so the route answers no related phrases until it has run
+     * once — which is a directory that has not been asked enough questions yet,
+     * not a broken feature.
+     */
+    default: DEFAULT_RECOMMENDATION_RELATED_SETTINGS,
     scope: 'global',
-    source: 'Feature map §38 ("recommendation … weights"); PRD SRCH-4 — no documented value',
-    description: 'Weighted scoring inputs for personalized discovery modules.',
+    source:
+      'Feature map §5 row 6 ("People also search for"); PDD §11 — ADR-094 working defaults (PRD §12 q574)',
+    description:
+      'The nightly build of related search phrases: how many published phrases it considers, how many documents it compares per phrase, the smallest overlap that counts as related, and how many related phrases are kept for each one.',
   }),
 ] as const;
 

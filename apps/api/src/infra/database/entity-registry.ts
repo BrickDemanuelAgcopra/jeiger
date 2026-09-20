@@ -119,6 +119,7 @@ import { UserBlockRow } from '../../modules/social/entities/user-block.entity.js
 import { UserReportRow } from '../../modules/social/entities/user-report.entity.js';
 import { SearchFeaturedSlotRow } from '../../modules/search/entities/search-featured-slot.entity.js';
 import { SearchQueryStatRow } from '../../modules/search/entities/search-query-stat.entity.js';
+import { SearchRelatedQueryRow } from '../../modules/search/entities/search-related-query.entity.js';
 import { CollectionEditorialSlotRow } from '../../modules/content/collections/entities/collection-editorial-slot.entity.js';
 import { CollectionItemRow } from '../../modules/content/collections/entities/collection-item.entity.js';
 import {
@@ -346,6 +347,7 @@ export const ENTITIES = [
   OrganizerReputationRow,
   SearchFeaturedSlotRow,
   SearchQueryStatRow,
+  SearchRelatedQueryRow,
   // P24 · `SOC-1`, `INB-1`.
   FriendshipRow,
   FollowRow,
