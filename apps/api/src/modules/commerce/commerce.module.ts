@@ -122,6 +122,7 @@ import { WebhookDispatcherService } from './webhooks/webhook-dispatcher.service.
 import { WebhookLogStore } from './webhooks/webhook-log.store.js';
 import { GiftAnnouncer } from './gifts/gift-announcer.js';
 import { GiftCheckoutService } from './gifts/gift-checkout.service.js';
+import { GiftSuggestionsService } from './gifts/gift-suggestions.service.js';
 import { GiftDataRightsContributor } from './gifts/gift-data-rights.contributor.js';
 import { GIFT_ENTITIES } from './gifts/gift.entity.js';
 import { GiftSweepProcessor, GiftSweepScheduler } from './gifts/gift.jobs.js';
@@ -289,6 +290,8 @@ export class CommerceModule {
         GiftService,
         GiftCheckoutService,
         GiftViewsService,
+        // P84a · `AI-1`: what to give somebody, from public facts only.
+        GiftSuggestionsService,
         GiftDataRightsContributor,
 
         // P77 · `CS-8`, `PAY-3`: cost-share settlements and the RPS-loser charge.

@@ -127,11 +127,16 @@ describe('mapGiftError', () => {
 
 describe('POST /gifts', () => {
   it('refuses a recipient with another kind’s field before anything is priced', async () => {
-    const controller = new GiftsController({
-      purchase: async () => {
-        throw new Error('must not be reached');
-      },
-    } as never);
+    const controller = new GiftsController(
+      {
+        purchase: async () => {
+          throw new Error('must not be reached');
+        },
+      } as never,
+      // P84a: the suggestions service is a second constructor argument and is
+      // not reached on this path.
+      {} as never,
+    );
     await expect(
       controller.send(
         { id: SENDER } as never,

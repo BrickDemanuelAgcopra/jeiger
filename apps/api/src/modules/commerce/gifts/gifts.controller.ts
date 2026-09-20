@@ -57,7 +57,9 @@ import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-u
 import type { Principal } from '../../identity/identity.types.js';
 import { idempotencyKeyOf, regionOf, type CommerceRequestContext } from '../commerce-context.js';
 import { mapPurchaseError } from '../wallet/me-wallet.controller.js';
+import { AiThrottle } from '../../../security/throttle-buckets.js';
 import { GiftCheckoutService } from './gift-checkout.service.js';
+import { GiftSuggestionsService } from './gift-suggestions.service.js';
 import {
   AdminGiftListQueryDto,
   AdminGiftListResponse,
@@ -71,6 +73,8 @@ import {
   GiftQuoteQueryDto,
   GiftQuoteResponse,
   GiftRedeemDto,
+  GiftSuggestionsQueryDto,
+  GiftSuggestionsResponse,
   ReceivedGiftListResponse,
   ReceivedGiftResponse,
   SentGiftListResponse,
@@ -114,7 +118,43 @@ async function answer<T>(work: () => Promise<T>): Promise<T> {
 @ApiBearerAuth()
 @Controller({ path: 'gifts', version: '1' })
 export class GiftsController {
-  constructor(private readonly checkout: GiftCheckoutService) {}
+  constructor(
+    private readonly checkout: GiftCheckoutService,
+    private readonly suggestions: GiftSuggestionsService,
+  ) {}
+
+  /**
+   * Feature map §33's AI gift suggestions.
+   *
+   * Declared **before** anything parameterised on this controller, the P54
+   * rule. `@Requires('gift.send')` because §29 sells "gifts" and nothing
+   * narrower: you may only be suggested a gift you could send, and inventing a
+   * key the matrix does not sell would refuse every account at `can()`'s
+   * `plan` step (q543). It is a boolean, so nothing is consumed and every
+   * refusal is an ordinary `available: false`.
+   */
+  @Get('suggestions')
+  @AiThrottle()
+  @Requires('gift.send')
+  @ApiOperation({
+    summary: 'What to give somebody (AI-1, HOME-5).',
+    description:
+      'Grounded only in what is publicly readable about the recipient — their shareable ' +
+      'Wishlists and their public interests — and drawn only from products the platform ' +
+      'already offers. Behind the `ai_gift_suggestions` flag, which ships off.',
+  })
+  @ApiOkResponse({ type: GiftSuggestionsResponse })
+  async suggest(
+    @CurrentUser() principal: Principal,
+    @Req() request: GiftRequest,
+    @Query() query: GiftSuggestionsQueryDto,
+  ): Promise<GiftSuggestionsResponse> {
+    return this.suggestions.suggest({
+      principal,
+      recipientUserId: query.recipientUserId,
+      region: regionOf(request) ?? null,
+    });
+  }
 
   @Get('quote')
   @ApiOperation({

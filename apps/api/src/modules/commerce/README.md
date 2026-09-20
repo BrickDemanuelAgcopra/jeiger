@@ -168,3 +168,11 @@ wallet/          P68 · PAY-2: WALLET (spend/release/view), the lots/balances/ap
 - **Expiry on every touch**; `gift-sweep` (`gift.expiry_sweep_cron`) is bookkeeping; a refusal after a
   settlement is raised outside the transaction. `gift.breakage_policy` refunds the sender unless set to `retain`.
 - **Disputes** hold an active gift and file through `TRUST_DETECTIONS`; **erasure** unlinks, deletes nothing.
+- **Suggestions (P84a, ADR-096).** `GET /gifts/suggestions?recipientUserId=` behind the `ai_gift_suggestions`
+  flag (off). The model is shown products the platform already offers the _sender_ and, about the recipient,
+  **only what is publicly readable**: `WISHLIST_GIFTS.publicWishlistProducts` — a method on content's port,
+  because whether this sender may see that list is a collections rule — and the interest keys
+  `PROFILE_ATTRIBUTES` calls public. It **picks by tag**, so an invented product is dropped; with nothing
+  public the answer is `available: false` rather than a fallback about what the _sender_ likes. It answers
+  rather than throwing, unlike the two event AI routes, because `gift.send` is a boolean and the guard
+  spent nothing.

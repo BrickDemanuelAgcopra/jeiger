@@ -94,6 +94,33 @@ export class GiftQuoteQueryDto {
   productId!: string;
 }
 
+/** P84a · `GET /gifts/suggestions`. See `GiftSuggestionRequest` for why one id. */
+export class GiftSuggestionsQueryDto {
+  @ApiProperty({ format: 'uuid', description: 'Whose public wishlist and interests to read.' })
+  @IsUUID()
+  recipientUserId!: string;
+}
+
+export class GiftSuggestionResponse {
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() productName!: string;
+  @ApiProperty({ format: 'uuid' }) businessId!: string;
+  @ApiProperty() businessName!: string;
+  @ApiProperty({ description: 'One line, in the model’s words.' }) why!: string;
+}
+
+export class GiftSuggestionsResponse {
+  @ApiProperty({
+    description:
+      'False for every refusal alike — AI off, unflagged, no registered prompt, refused, too ' +
+      'slow, or nothing publicly readable about the recipient. Nothing is charged either way.',
+  })
+  available!: boolean;
+
+  @ApiProperty({ type: [GiftSuggestionResponse] })
+  items!: GiftSuggestionResponse[];
+}
+
 export class GiftRedeemDto {
   @ApiProperty({
     description: 'The code as the recipient shows it; case, spaces and hyphens are ignored.',

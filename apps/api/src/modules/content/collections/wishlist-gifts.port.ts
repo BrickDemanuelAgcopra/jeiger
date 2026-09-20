@@ -35,6 +35,27 @@ export interface WishlistGiftsPort {
     collectionId: string,
     itemId: string,
   ): Promise<WishlistGiftTarget | null>;
+
+  /**
+   * The product ids on somebody's **publicly readable** Wishlists (P84a).
+   *
+   * What grounds an AI gift suggestion, and the reason it is a method here
+   * rather than a query there: whether this sender may see that list is a
+   * collections rule, and `modules/commerce` asking it directly would be the
+   * second place the rule lives. The same four checks `giftTarget` applies,
+   * minus the item — a Wishlist by `kind`, shareable or collaborated on, not
+   * the sender's own.
+   *
+   * A **private** wishlist is simply absent, so a suggestion can never
+   * disclose one — not even by being suspiciously well chosen. An empty array
+   * is the answer for "nothing public", and the caller offers no suggestion
+   * rather than falling back on what the *sender* likes.
+   */
+  publicWishlistProducts(
+    principal: Principal,
+    ownerId: string,
+    limit: number,
+  ): Promise<readonly string[]>;
 }
 
 export const WISHLIST_GIFTS = Symbol.for('jeiger:content:wishlist-gifts');
