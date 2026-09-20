@@ -138,6 +138,20 @@ describe('peakOccupancy', () => {
 });
 
 describe('reservationSlots and reservationFit agree', () => {
+  /*
+   * Twenty seconds, against vitest's five-second default.
+   *
+   * 150 runs × 156 minute-steps × a full `reservationSlots` computation is
+   * genuinely 4.5–5.3 s on an idle machine, so under the CPU contention of a
+   * parallel `turbo run test` it tips over the default and fails — recorded
+   * as a flake by P83d and seen again by P84a, which is two prompts' worth of
+   * a red gate nobody caused.
+   *
+   * A **timeout** rather than a smaller `numRuns`: the property is the one
+   * thing holding "offered" and "accepted" together for arbitrary bookings,
+   * and buying determinism by shrinking its search space would be paying for
+   * a green suite with the coverage that makes it worth running.
+   */
   it('offers exactly the starts reservationFit accepts, for any bookings already made', () => {
     fc.assert(
       fc.property(
@@ -169,7 +183,7 @@ describe('reservationSlots and reservationFit agree', () => {
       ),
       { numRuns: 150 },
     );
-  });
+  }, 20_000);
 
   it('lists an area for a slot exactly when a guarantee of that area would be accepted', () => {
     const ctx = context({ holdings: [holding('19:00', 120, 7, 'area-patio')] });
