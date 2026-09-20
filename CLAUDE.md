@@ -975,6 +975,39 @@ false` a reader could act on. Send the model public text and nothing about a per
   database finds: a new entity absent from `ENTITIES` throws on the first `getRepository` while every
   boot test stays green, and a grounding half that was never excerpted — so **mutation-check the test
   that caught it** and make the fixture long enough to fail without the fix.
+- **A vendor's query shape, an index whose mapping must change, and a floor that counts the wrong
+  thing (`modules/search`, `modules/ai`, TASK-083b).** **Probe the engine before designing the
+  feature**: a `knn` clause with the administrator's weights as boosts runs and does not blend, because
+  BM25 is unbounded and a vector score is not — and three facts found on the cluster decided everything
+  else. A `hybrid` query with **no** normalization pipeline returns its sub-queries _concatenated_, with
+  sentinel scores and the same document twice, so the pipeline travels **inline with every query**
+  rather than being a stored one somebody could delete; with **one** sub-query and `min_max` it scores
+  everything `1.0`, so a zero-weighted blend must never reach that shape; and it **refuses `_score`
+  beside any other sort**, so `search_after` is impossible and the cursor is an offset. A **second
+  ordering of one query is a second ordering**: the mode goes into `fingerprintOf`, or flipping a
+  setting mid-scroll resumes a stranger's ordering at this reader's position — and a cursor whose
+  inputs cannot be reproduced **ends the scroll**, because resuming the other ordering is a lie about
+  what is on screen and re-serving page one reads as a jump to the top. **A setting that shapes an
+  index is not a setting that shapes a query**: a `dynamic: 'strict'` mapping _rejects the whole
+  document_ over one unknown field, so turning a mapping switch on and running an in-place reindex does
+  not fail to add the field — it stops indexing every row it touched. The rebuild that can change a
+  mapping buys its alias swap back by **dual-writing through a second alias** (the marker lives in the
+  store's own metadata, so there is nothing to keep in step), and closes its one cache race **by
+  arithmetic** — wait twice the cache lifetime before walking, and prove it with **two service
+  instances**, because one instance clears its own cache and would pass either way. A **non-idempotent
+  job is `UnrecoverableError` on any failure**, which is how a job that cannot offer what
+  `JeigerWorkerHost` retries for stays honest. **Every model call on a hot read path is cached by a
+  normalised key, bounded by the _caller's_ own race, and degrades to what the platform did before** —
+  and check the port actually offers that bound: `embed` takes no caller timeout while `transcribe`
+  does. A call **§29 sells no tier of** names a `null` feature key (`AiGateKey`) rather than inventing
+  one that would refuse everybody at `plan`; `null` skips `can()` and nothing else, and what replaces it
+  is on the route where a reviewer sees it — a session and a bucket sized for a _vendor bill_. A waiver
+  reason shared by sixty routes **cannot assert what is specific to one**, so assert it in the module's
+  own test. **A refusal cached to stop a run asking again must be cleared by every caller that walks a
+  corpus**, or one outage silences a pod for its lifetime. And a floor over an aggregate that carries
+  no account id counts **searches, not searchers**: it is not k-anonymity, it cannot be without
+  attributing a query to somebody, and saying so is the difference between a privacy rule and a
+  privacy claim — the scrubber is the half no count can do.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
