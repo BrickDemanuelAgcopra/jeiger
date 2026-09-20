@@ -1,12 +1,14 @@
 # `search` module
 
 **PRD areas:** `SRCH-1`, `SRCH-2`, `SRCH-3`, `SRCH-4`, `SRCH-5`, `BIZ-6` (data side) ·
-**Implemented by:** P21 · TASK-021; P83b · TASK-083b (`SRCH-2`); P83c · TASK-083c (`SRCH-4` ranking) ·
+**Implemented by:** P21 · TASK-021; P83b · TASK-083b (`SRCH-2`); P83c · TASK-083c (`SRCH-4` ranking);
+P83e · TASK-083e (`SRCH-4` discovery shelves) ·
 **Source of truth:** PDD §11, §5.1 OpenSearch, §16 · feature map §5, §40 (Discovery) · ADR-028, ADR-092,
-ADR-093
+ADR-093, ADR-094
 
 Indexing pipeline, query parsing, filters, ranking, sponsored slots, semantic and natural-language
-search, suggestions, query analytics and the administrator settings behind all of it.
+search, suggestions, the discovery shelves, query analytics and the administrator settings behind all
+of it.
 
 ## The two seams other modules touch
 
@@ -143,6 +145,48 @@ _reindex_ would not merely fail to add vectors — it would stop indexing every 
 touched. Turning it on is `POST /admin/search/rebuild`. `search.hybrid`, `search.nl`, `search.voice`
 and `search.suggestions` are read per search and are live on the next one.
 
+## The discovery shelves (`discovery/`, P83e)
+
+`GET /discovery` draws the six card shelves feature map §5 row 6 names, `GET /discovery/interests`
+answers taxonomy topics and `GET /discovery/related` answers phrases — three routes because those are
+three shapes, and one polymorphic `/discovery/:module` would make a client parse a union to find out
+what it asked for. All three are `@Public()` and none carries `@Requires()`: §29 sells no tier of
+browsing, so a feature key would refuse every account at `can()`'s `plan` step. No waiver is filed
+either, because `requires-sweep.e2e.test.ts` sweeps mutating routes only.
+
+**A shelf is a pool and an order, and they are different things.** The pool is a filter and it is what
+the shelf's name promises — `hot_and_new` is `createdAt` inside `ranking.scales.recencyScaleDays`,
+`popular` is a count above `popularityReference`, `near_you` is inside `locationScaleKm`. The order is
+`recommendation.weights`, applied inside the pool by the same `applyRanking` the search path uses.
+Keeping them apart is the point: turn `popularity` up to 100 and Hot & New is **still only new
+things**, because Hot & New is not a sort.
+
+**The pools read `ranking.scales`, deliberately.** "How far is nearby", "how long is new" and "how
+many is popular" each have one answer per market and that file already states all three. A
+`recommendation.scales` beside them would be two answers to one question — the argument that made
+`locationScaleKm` equal `feed.proximity_radius_km`. For the same reason `RecommendationWeightsSchema`
+**is** `SearchRankingWeightsSchema`, not a copy: one vocabulary, so `engagement` is refused in both
+places for one reason (PRD §12 q572).
+
+**With no weights a shelf is its pool in a seeded daily shuffle.** A wordless filter-only query scores
+every hit `0.0`, so "no weights" cannot mean "no ordering clause" or a shelf comes back in document-id
+order. `orderPool` asks `applyRanking` whether it actually built a wrapper (`ranked !== pool`) rather
+than re-deriving the condition — which is what catches "weights are set but every weighted term is
+unanswerable for this request". The seed carries the **shelf** (two shelves on one page must not
+agree) and not the **viewer** (q576).
+
+**"People also search for" is not co-occurrence, and cannot be.** `search_query_stats` carries no
+account id and no session id (q67), so nothing here can say two phrases were typed by one reader.
+`search_related_queries` holds how far two phrases' **result sets** overlap, rebuilt nightly by
+`RelatedQueriesBuilder` in the `indexer` deployable and replaced whole in one transaction. Every input
+is already public, so the table holds no personal data and has **no erasure contributor** — which is
+the test of that claim rather than a convenience. Say so wherever it is described; the shelf's name
+promises the other thing. PRD §12 q574.
+
+**A shelf has no cursor** (q577), **one failing shelf does not fail the page**, and
+`PUBLIC_SEARCH_TYPES` is applied before `search.index_rules` so no config row can put a dating profile
+on a browse shelf.
+
 ## Operating it
 
 ```
@@ -198,11 +242,11 @@ it was, so a failed rebuild costs staleness and never a search.
 
 ## Not here, and where it is
 
-|                                                    |                                                                                                                               |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| The discovery modules and `recommendation.weights` | `SRCH-4` · P83e — Recommended, Hot & New, Popular, "People also search for", suggested events/groups/interests, "Near you"    |
-| The consumer and console surfaces for `SRCH-2`     | P83d — the suggestion panel, the interpretation chips, the microphone                                                         |
-| The ads auction behind sponsored slots             | `ADS-1` · P79 — `modules/ads`' `SPONSORED_UNITS`, injected `@Optional()`; its units are pinned after the editorial slots here |
-| `rating` / `reviewCount` values                    | `REV-1` · P22 (the fields are indexed, unfilled)                                                                              |
-| `group`, `event`, `people` documents               | P42, P43, P65 — `people` is maintained here and read only through `PEOPLE_INDEX`, never `/search`                             |
-| Analytics ingestion API and rollups                | `ANA-1` · P89 (`analytics_events` and one writer are here)                                                                    |
+|                                                   |                                                                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| The consumer and console surfaces for the shelves | `SRCH-4` · P83d (consumer), P95 (Discovery ▸ Recommendations); `recommendation.weights` is written through `/admin/config` until then |
+| The consumer and console surfaces for `SRCH-2`    | P83d — the suggestion panel, the interpretation chips, the microphone                                                                 |
+| The ads auction behind sponsored slots            | `ADS-1` · P79 — `modules/ads`' `SPONSORED_UNITS`, injected `@Optional()`; its units are pinned after the editorial slots here         |
+| `rating` / `reviewCount` values                   | `REV-1` · P22 (the fields are indexed, unfilled)                                                                                      |
+| `group`, `event`, `people` documents              | P42, P43, P65 — `people` is maintained here and read only through `PEOPLE_INDEX`, never `/search`                                     |
+| Analytics ingestion API and rollups               | `ANA-1` · P89 (`analytics_events` and one writer are here)                                                                            |

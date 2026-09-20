@@ -1032,6 +1032,32 @@ false` a reader could act on. Send the model public text and nothing about a per
   `SearchDocumentRegistry`), answering in the vocabulary the index actually carries, with a throwing
   contributor **left out** (`EventAttendanceRegistry`'s posture, not `GroupSignalRegistry`'s: less
   personalisation, never a failed search) — and a vocabulary nobody has bridged is not bridged by guessing.
+- **A shelf whose name is a promise, and a relation the data cannot support (`modules/search/discovery`,
+  TASK-083e).** When a document names a feature and states nothing about it, the work is mostly deciding
+  what **not** to invent. A browse shelf is a **pool** and an **order**, and they must stay apart: the pool
+  is a filter and is what the shelf's name promises ("new", "near", "popular"), the order is the
+  administrator's weights applied _inside_ it — so turning `popularity` up cannot silently reorder Hot &
+  New by popularity, which is exactly what pinning each shelf's own term at weight one would do the moment
+  anybody tuned anything. A **filter-only query scores `0.0`**, so "no weights" cannot mean "no ordering
+  clause" or the shelf comes back in document-id order: unweighted, it is a `random_score` seeded from
+  `(shelf, region, day)` — `HOME-1`'s "random across businesses" generalised — and the fallback is chosen
+  by asking whether the wrapper was **actually built** (`ranked !== pool`) rather than by re-deriving the
+  condition, which is what catches "weights are set but every weighted term is unanswerable here". A seed
+  carries the **shelf** (two shelves on one page must not visibly agree) and not the **viewer** (with
+  nothing weighted there is no personalisation to express, and seeding on an account makes an
+  unpersonalised shelf _look_ personal). A **second set of scales is two answers to one question**: "how
+  far is nearby" already has one per market, so a new pool reads `ranking.scales`, and a second weights key
+  reuses the **same schema object** rather than a copy of its fields, so a term refused in one place is
+  refused in both for one reason. When the obvious implementation of a feature **requires data the platform
+  deliberately does not keep** — "people also search for" over an aggregate with no account or session id —
+  compute the honest neighbour from public rows (two phrases are related when their _results_ overlap),
+  say so on the type, the route and the table's `COMMENT`, and let "it needs no erasure contributor" be the
+  test of the claim rather than a convenience. A **ranked set is replaced whole in one transaction**, so a
+  phrase that fell below the floor stops being answered. A shelf **has no cursor**: promising a position in
+  an ordering that rotates daily and moves when a reader joins a group is a promise nothing can keep. A
+  safety rule found to be **narrower than its description** (`scrubPii` misses a five-digit phone prefix,
+  so `/search/suggest` has always published one) is **pinned by a test that fails when it is fixed** and
+  raised as a question — not widened inside a prompt that owns one of its callers.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
