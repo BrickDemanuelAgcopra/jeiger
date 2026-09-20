@@ -924,6 +924,31 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
 NULL)` refuses an *expired* row that did go live, and a window measured against `published_at` refuses
   a post whose job ran late — measure against the instant the **author** chose. And a **backtick inside
   a template literal ends the string**, so SQL comments in a migration use `--`.
+- **Surfaces over an API nothing had called yet (`apps/business` Posts, Portfolio, group Branding and
+  Sponsors, TASK-082b).** Building the first caller is what finds out whether an API works, and four
+  things were wrong in ways no unit test could see. **Two controllers can shadow each other**: Nest
+  matches in declaration order and does not fall through, so a dashboard `GET /x/:ownerId/posts`
+  registered after a `@Public()` `GET /x/:idOrSlug/posts` is answered by the *visitor's* route — 200,
+  wrong projection, `?status=` refused as a property that should not exist. That is P54's rule across
+  **controllers**, and `test/route-shadowing.e2e.test.ts` now holds every method+pattern pair in the
+  shipped router to a list with its reason. **A flag with an empty `gates` list has nobody to ask it**:
+  a route carrying no `@Requires()` is a route the guard never runs, so the flag must be asked in the
+  service (`flagOn`, the `AdServerService` precedent) or the capability ships on. **A CHECK that reads
+  "a tombstone has no body" is an implication, never an equivalence** — the reverse refuses a title-only
+  row — and it takes its own migration, because a CHECK is created once and every test database is
+  fresh. **A contract stated on a shared DTO binds every route that takes it**: "an instant already past
+  publishes now" was true of `create` and not of `update`, and the fix is to call the same `settle` the
+  delayed job calls rather than to write a second path. On the surfaces themselves: a **`.strict()`
+  schema nothing parses with has already drifted** (P51 again — two fields and a whole missing post
+  schema); a **rule the console may not edit is read from the owner** (`…/page/portfolio/rules`) rather
+  than restated; a **control that offers nothing must say why**, and where the only way to get something
+  is an upload the screen has to carry one (a group has no gallery screen, so its Branding screen owns
+  the uploader); a **row's "edit" link is labelled Edit**, not the same words as the form's submit, or a
+  spec — and a person — clicks the wrong one; and **`fill()` before a client navigation lands types into
+  the screen being replaced**, so the save that follows submits the unchanged row and every message says
+  success (P81b's rule, second sighting). Above all: **run the flow in a browser**, and when something
+  fails, prove whose it is — stash the branch and re-run against the committed build before calling a
+  failure pre-existing.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

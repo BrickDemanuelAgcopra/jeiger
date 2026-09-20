@@ -292,7 +292,9 @@ business_posts(id, business_id, kind update|promotion|seasonal|new_product,
                title, body, media_ids uuid[], cta_json, product_id, publish_at, expires_at, published_at,
                promote_followers, promoted_count, removal_reason, removed_by, removed_at, created_by)
                -- P82: publication is `status`, moderation is `review_status` (the ad_campaigns split).
-               --   A tombstone has no body; draft/scheduled have no published_at and published/expired do;
+               --   A tombstone has no body -- an IMPLICATION, not an equivalence: a post with no body is
+               --   not a tombstone, and "Closed Monday" with no paragraph is the shortest useful post
+               --   (P82b, PRD q551). Draft/scheduled have no published_at and published/expired do;
                --   a window is measured against publish_at, the instant the author chose. The delayed
                --   publish and expiry jobs and the sweep share one `settle` under the row lock, and the
                --   claim is one conditional UPDATE, so a redelivery cannot announce twice.

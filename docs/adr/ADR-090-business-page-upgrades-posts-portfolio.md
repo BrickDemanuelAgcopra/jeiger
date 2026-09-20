@@ -209,3 +209,24 @@ and the validation are real, and nothing is selectable until an administrator wr
 - Eight integration suites that hand-list migrations and map `BusinessRow` or `GroupRow` needed the two new
   column migrations — the P69 rule, again, and the reason `CreateGroupBranding` is its own file (P67).
 - Nothing renders any of this yet. TASK-082b is the surfaces.
+
+### What TASK-082b found when it built them
+
+Four of these decisions were right and unreachable, which is its own lesson: **a design that nothing
+exercises is a design nobody has checked.**
+
+- **Two of the dashboard's reads were dead.** `GET /businesses/:businessId/posts` and `…/portfolio` are
+  shadowed by the `@Public()` `:idOrSlug` routes on `BusinessesController`, which is registered first, and
+  Nest does not fall through. They answered 200 with the *visitor's* projection. They moved to
+  `page/posts` and `page/portfolio`, and `test/route-shadowing.e2e.test.ts` holds every GET pair in the
+  shipped router to a list (PRD §12 q550).
+- **The `business_posts` flag was read by nobody** — §4 above says it is half the gate and no code asked
+  it, so the capability was on for anyone holding the permission. `BusinessPostService.flagOn` asks it
+  now (q553).
+- **`business_posts_tombstone_check` refused a title-only post**, because it was written as an
+  equivalence (q551) — the third CHECK in this feature to be written that way.
+- **`update` did not honour its own DTO's "an instant already past publishes now"** (q552).
+
+And one thing §8 did not think through: a group's logo has to be one of the group's own photos, and
+`apps/business` has no group gallery screen — so until TASK-082b put an uploader on the Branding and
+Sponsors screens, the picker had nothing to pick (q554).
