@@ -54,6 +54,7 @@ import { ADS_COPY } from './ads-copy.js';
 import { BUSINESS_PAGE_COPY } from './business-page-copy.js';
 import { RESTAURANT_COPY } from './restaurant-copy.js';
 import { SERVICES_COPY } from './services-copy.js';
+import { QA_COPY } from './qa-copy.js';
 
 /**
  * The templates that ship with copy.
@@ -98,6 +99,8 @@ const SEEDED_COPY = {
   ...RESTAURANT_COPY,
   // P82 · `PAGE-1`: the business post notice.
   ...BUSINESS_PAGE_COPY,
+  // P83a · `QA-1`: the new-answer notice, to the asker and the followers.
+  ...QA_COPY,
 };
 
 /**

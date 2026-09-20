@@ -137,6 +137,12 @@ import {
   ReviewVoteRow,
 } from '../../modules/content/reviews/entities/review-thread.entity.js';
 import { ReviewRow } from '../../modules/content/reviews/entities/review.entity.js';
+import {
+  BusinessAnswerRow,
+  BusinessAnswerVoteRow,
+  BusinessQuestionFollowRow,
+  BusinessQuestionRow,
+} from '../../modules/content/qa/entities/qa.entity.js';
 import { EligibilityRuleRow } from '../../modules/config/eligibility/entities/eligibility-rule.entity.js';
 import { AdminAudit } from '../../modules/config/entities/admin-audit.entity.js';
 import { ConfigSetting } from '../../modules/config/entities/config-setting.entity.js';
@@ -374,4 +380,9 @@ export const ENTITIES = [
   // P27 · `AI-1`.
   AiPromptRow,
   AiUsageDailyRow,
+  // P83a · `QA-1`: business Q&A.
+  BusinessQuestionRow,
+  BusinessAnswerRow,
+  BusinessAnswerVoteRow,
+  BusinessQuestionFollowRow,
 ] as const;
