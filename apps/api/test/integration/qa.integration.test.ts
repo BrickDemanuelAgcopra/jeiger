@@ -182,10 +182,10 @@ describe('business Q&A against a real PostgreSQL', () => {
 
       // The primary key, not the service: a raw second insert is refused.
       await expect(
-        dataSource.query(
-          'INSERT INTO business_answer_votes (answer_id, user_id) VALUES ($1, $2)',
-          [answerId, VOTER],
-        ),
+        dataSource.query('INSERT INTO business_answer_votes (answer_id, user_id) VALUES ($1, $2)', [
+          answerId,
+          VOTER,
+        ]),
       ).rejects.toThrow(/business_answer_votes_pkey/u);
     });
 
@@ -296,9 +296,7 @@ describe('business Q&A against a real PostgreSQL', () => {
     it('leaves tombstones out unless a moderator asks for them', async () => {
       const questionId = await askQuestion();
       const answerId = await writeAnswer(questionId);
-      await dataSource.transaction(async (manager) =>
-        store.tombstone('answer', answerId, manager),
-      );
+      await dataSource.transaction(async (manager) => store.tombstone('answer', answerId, manager));
 
       const page = { sort: 'helpful' as const, perQuestion: null, includeTombstones: false };
       expect(await store.listAnswers([questionId], page)).toHaveLength(0);
@@ -353,7 +351,10 @@ describe('business Q&A against a real PostgreSQL', () => {
     return rows[0]!.id;
   }
 
-  async function writeAnswer(questionId: string, body = 'Yes, behind the building.'): Promise<string> {
+  async function writeAnswer(
+    questionId: string,
+    body = 'Yes, behind the building.',
+  ): Promise<string> {
     const rows = await dataSource.query<{ id: string }[]>(
       `INSERT INTO business_answers (question_id, business_id, author_id, body)
        VALUES ($1, $2, $3, $4) RETURNING id`,

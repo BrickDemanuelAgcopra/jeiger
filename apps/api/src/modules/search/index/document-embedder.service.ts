@@ -87,12 +87,17 @@ export class DocumentEmbedder {
   private readonly logger = new Logger(DocumentEmbedder.name);
 
   /**
-   * Refusals this process has already been given, so it stops asking.
+   * A refusal this process has already been given, so it stops asking.
    *
-   * Per process rather than per run: an operator who turns `ai.enabled` back on
-   * mid-outage wants the *next* run to work, and a run is minutes while a pod
-   * is days — so it is cleared at the start of every batch pass instead
-   * (`begin`), which is also what makes a retried job try again.
+   * It is deliberately **not** per process forever: an operator who turns
+   * `ai.enabled` back on mid-outage wants the next run to embed, and a run is
+   * minutes while a pod is days. `begin()` is what clears it, and the two
+   * things that walk a whole corpus — `ReindexService.reindex` and
+   * `RebuildService.rebuild` — both call it before they start.
+   *
+   * A change-data-capture write does not, and that is the right trade: it
+   * touches one document, so asking a vendor that has just said no costs a
+   * round trip per event rather than per ten thousand.
    */
   private refusedFor: string | null = null;
 
@@ -112,15 +117,15 @@ export class DocumentEmbedder {
   /**
    * Whether this process would write vectors at all.
    *
-   * Read by `RebuildService` to decide whether a rebuild has anything to gain,
-   * and by `SearchService` to decide whether a query may run the kNN half
-   * against documents that might all be unembedded.
+   * Private: the *query* side reads `search.vector` for itself
+   * (`SearchService.resolveSemantic`), because what it needs to know is whether
+   * to build a different query body rather than what the indexer would do.
    */
-  async settings(): Promise<SearchVector> {
+  private async settings(): Promise<SearchVector> {
     return this.config.get('search.vector');
   }
 
-  /** Forget a refusal, so a new run asks the vendor again. */
+  /** Forget a refusal, so a new corpus walk asks the vendor again. */
   begin(): void {
     this.refusedFor = null;
   }

@@ -82,7 +82,8 @@ export class PortfolioAiService {
       // A permutation or nothing: an order missing an album would hide it, and
       // one naming an id we did not send is a model that invented a row.
       const isPermutation =
-        proposed.length === known.size && proposed.every((id) => known.has(id)) &&
+        proposed.length === known.size &&
+        proposed.every((id) => known.has(id)) &&
         new Set(proposed).size === proposed.length;
 
       if (!isPermutation) {

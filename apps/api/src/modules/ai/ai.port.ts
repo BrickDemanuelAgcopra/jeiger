@@ -110,12 +110,14 @@ export interface AiTranscribeResult {
  * embeds with no account at all, so there are no plans to resolve against in
  * the first place.
  *
- * What gates a `null` call instead: `ai.enabled`, whether a provider for the
- * capability is configured, the prompt-free daily accounting, and — for a call
- * a *person* triggers — the route's session requirement and throttle bucket.
- * Those are what stop an anonymous request costing money, and they are
- * assertions a reviewer can check on the controller rather than a row in a
- * matrix nobody wrote.
+ * What gates a `null` call instead: `ai.enabled`, and whether a provider for
+ * the capability is configured. **There is no daily cap on these two methods** —
+ * `ai_prompts.daily_limit` is a property of a prompt row and they have none, so
+ * a call is recorded in `ai_usage_daily` and never refused by it. For a call a
+ * *person* triggers the bound is therefore on the route, where a reviewer can
+ * check it: the session requirement and the throttle bucket. For the indexer it
+ * is the corpus, which is finite, and the fingerprint that stops it re-embedding
+ * what has not changed.
  */
 export type AiGateKey = string | null;
 

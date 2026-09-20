@@ -103,11 +103,7 @@ export class BusinessPostStore {
   }
 
   /** The same conditional claim for expiry. */
-  async claimForExpiry(
-    id: string,
-    expiresAt: Date,
-    manager: EntityManager,
-  ): Promise<boolean> {
+  async claimForExpiry(id: string, expiresAt: Date, manager: EntityManager): Promise<boolean> {
     const rows = await manager.query<{ id: string }[]>(
       `WITH updated AS (
          UPDATE business_posts
@@ -142,7 +138,10 @@ export class BusinessPostStore {
   countLive(businessId: string, manager?: EntityManager): Promise<number> {
     return this.manager(manager)
       .getRepository(BusinessPostRow)
-      .countBy({ businessId, status: In(['published', 'scheduled'] satisfies BusinessPostStatus[]) });
+      .countBy({
+        businessId,
+        status: In(['published', 'scheduled'] satisfies BusinessPostStatus[]),
+      });
   }
 
   /** The sweep's two questions, in one statement each. */

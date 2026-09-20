@@ -100,7 +100,12 @@ describe('compareQaAnswers', () => {
     const at = '2026-09-01T00:00:00.000Z';
     const rows = [answer('b', 1, at), answer('a', 1, at)];
     expect(rows.toSorted(compareQaAnswers).map((row) => row.id)).toEqual(['a', 'b']);
-    expect(rows.toReversed().toSorted(compareQaAnswers).map((row) => row.id)).toEqual(['a', 'b']);
+    expect(
+      rows
+        .toReversed()
+        .toSorted(compareQaAnswers)
+        .map((row) => row.id),
+    ).toEqual(['a', 'b']);
   });
 });
 
@@ -140,8 +145,9 @@ describe('parseRagAnswer', () => {
   it('reads an answer the model wrapped in prose or a fence', () => {
     const fenced = '```json\n{"answer":"Yes.","citations":["L1"]}\n```';
     expect(parseRagAnswer(fenced, sources)?.answer).toBe('Yes.');
-    expect(parseRagAnswer('Sure! {"answer":"Yes.","citations":["L1"]} Hope that helps.', sources))
-      .not.toBeNull();
+    expect(
+      parseRagAnswer('Sure! {"answer":"Yes.","citations":["L1"]} Hope that helps.', sources),
+    ).not.toBeNull();
   });
 
   it('drops a tag nobody supplied but keeps an answer that also cited a real one', () => {

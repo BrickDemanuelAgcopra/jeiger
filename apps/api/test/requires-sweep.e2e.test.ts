@@ -47,7 +47,7 @@ import {
 /**
  * Why a mutating route carries no capability and no permission.
  *
- * Nine reasons, and each one asserts something about the route rather than only
+ * Ten reasons, and each one asserts something about the route rather than only
  * labelling it — a waiver that could say anything would be a comment.
  *
  * - `no-principal` — the route *is* authentication. The pipeline's first

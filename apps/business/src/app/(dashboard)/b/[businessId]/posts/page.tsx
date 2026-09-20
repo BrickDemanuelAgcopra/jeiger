@@ -110,10 +110,7 @@ export default async function PostsPage({
         />
         {editing === undefined ? null : (
           <p className="mt-3 text-sm">
-            <Link
-              href={businessPath(businessId, 'posts')}
-              className="underline underline-offset-4"
-            >
+            <Link href={businessPath(businessId, 'posts')} className="underline underline-offset-4">
               {t('cancel')}
             </Link>
           </p>

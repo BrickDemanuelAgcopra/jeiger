@@ -51,8 +51,7 @@ const DELIBERATE: Readonly<Record<string, string>> = {
     'The listing itself. The same projection either way, so the public route ' +
     'winning costs the dashboard nothing.',
   'GET businesses/:p/hours': 'The schedule. Identical for an owner and a visitor.',
-  'GET groups/:p/questions':
-    'The membership questions, which carry no answers — the private half.',
+  'GET groups/:p/questions': 'The membership questions, which carry no answers — the private half.',
 };
 
 /**
@@ -95,7 +94,10 @@ describe('the shipped router', () => {
 
     const shadowed = [...byShape.entries()]
       .filter(([shape, group]) => group.length > 1 && DELIBERATE[shape] === undefined)
-      .map(([shape, group]) => `${shape} — ${group.map((r) => `${r.controller}.${r.handler}`).join(' then ')}`);
+      .map(
+        ([shape, group]) =>
+          `${shape} — ${group.map((r) => `${r.controller}.${r.handler}`).join(' then ')}`,
+      );
 
     expect(
       shadowed,

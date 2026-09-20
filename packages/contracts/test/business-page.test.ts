@@ -259,7 +259,10 @@ describe('postScheduleViolations', () => {
       },
       bounds,
     );
-    expect(errors.map((error) => error.code)).toEqual(['publish_at_too_far', 'expires_before_publish']);
+    expect(errors.map((error) => error.code)).toEqual([
+      'publish_at_too_far',
+      'expires_before_publish',
+    ]);
   });
 });
 
@@ -270,7 +273,9 @@ describe('publishDueAt and postJobKey — the scheduler’s two rules', () => {
 
   it('is null for an instant already reached, so the caller publishes inline', () => {
     expect(publishDueAt({ publishAt: NOW, expiresAt: null }, NOW)).toBeNull();
-    expect(publishDueAt({ publishAt: new Date(NOW.getTime() - 1), expiresAt: null }, NOW)).toBeNull();
+    expect(
+      publishDueAt({ publishAt: new Date(NOW.getTime() - 1), expiresAt: null }, NOW),
+    ).toBeNull();
   });
 
   it('is the instant when it is still ahead', () => {
@@ -518,9 +523,9 @@ describe('the wire schemas a surface parses with (P82b)', () => {
     };
 
     expect(OwnerBusinessPostSchema.safeParse(ownerPost).success).toBe(true);
-    expect(
-      OwnerBusinessPostPageSchema.safeParse({ items: [ownerPost], total: 1 }).success,
-    ).toBe(true);
+    expect(OwnerBusinessPostPageSchema.safeParse({ items: [ownerPost], total: 1 }).success).toBe(
+      true,
+    );
   });
 
   it('parses a tombstone, which keeps its title and loses its body', () => {

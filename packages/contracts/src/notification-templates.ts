@@ -511,7 +511,8 @@ const businessTemplates = [
     key: 'business.post_published',
     category: 'business',
     description: 'A business somebody follows published a post.',
-    source: 'Feature map §32 (Business family), §25 row 2 ("feed reach, email promotion"); PRD PAGE-1',
+    source:
+      'Feature map §32 (Business family), §25 row 2 ("feed reach, email promotion"); PRD PAGE-1',
     channels: ['email', 'push', 'inbox'],
     // P82: copy ships with the prompt that fires it. The deep link is built
     // from `businessSlug` and `postId` rather than from a variable holding a

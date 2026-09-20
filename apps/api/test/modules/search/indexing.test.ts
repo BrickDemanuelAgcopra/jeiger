@@ -443,6 +443,10 @@ describe('ReindexService', () => {
       registry,
       index as unknown as SearchIndexService,
       config as unknown as ConfigStore,
+      // P83b: the reindex clears the embedder's refusal before it walks, so a
+      // run that follows an outage asks the vendor again. Only `begin()` is
+      // reached from here; the embedding itself happens inside `bulk`.
+      { begin: () => undefined } as never,
     );
   });
 

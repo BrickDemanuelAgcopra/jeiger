@@ -78,13 +78,13 @@ function build() {
     { find: async () => store.venueRows.map((row) => row['id'] as string) },
   );
 
-/** P82: nothing bought and nothing verified — the shipped state of a Free page. */
-const NO_UPGRADES = {
-  branding: false,
-  highlights: false,
-  verifiedLicense: false,
-  portfolio: false,
-} as const;
+  /** P82: nothing bought and nothing verified — the shipped state of a Free page. */
+  const NO_UPGRADES = {
+    branding: false,
+    highlights: false,
+    verifiedLicense: false,
+    portfolio: false,
+  } as const;
 
   const controller = new BusinessesController(
     businesses,

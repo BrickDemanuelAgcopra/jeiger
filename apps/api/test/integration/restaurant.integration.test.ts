@@ -813,11 +813,7 @@ describe('the store’s own SQL', () => {
       updatedBy: HOST,
     });
     const saved = await store.settingsOf(BUSINESS);
-    await store.putSettings(
-      BUSINESS,
-      { ...(saved as object), waitlistOpen: true } as never,
-      HOST,
-    );
+    await store.putSettings(BUSINESS, { ...(saved as object), waitlistOpen: true } as never, HOST);
 
     const account = await waitlist.join(appJoin(GUEST), BUSINESS, join(), NOW);
     const walkIn = await waitlist.join(

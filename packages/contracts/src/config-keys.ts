@@ -1649,12 +1649,14 @@ const searchSettingsKeys = [
     key: 'search.suggestions',
     schema: SearchSuggestionsSettingsSchema,
     /*
-     * The two floors are the k-anonymity rule `rsvp.insights_min_cohort`
-     * states, and five is that key's own number: `search_query_stats` counts
-     * phrases with no account attached, which makes them safe to count and not
-     * safe to publish. Three characters before the panel answers, because a
-     * client sends one request per keystroke and a one-letter prefix matches
-     * the whole directory.
+     * The two floors are in the spirit of `rsvp.insights_min_cohort`, and five
+     * is that key's own number: `search_query_stats` counts phrases with no
+     * account attached, which makes them safe to count and not safe to publish.
+     * They bound **searches** rather than searchers — counting people would
+     * mean attributing a query to one, which is exactly what the table avoids —
+     * so `isPublishableQueryText` is what catches the phrase no count can.
+     * Three characters before the panel answers, because a client sends one
+     * request per keystroke and a one-letter prefix matches the whole directory.
      */
     default: {
       enabled: true,
@@ -1669,7 +1671,7 @@ const searchSettingsKeys = [
     source:
       'Feature map §5 row 2 ("Search suggestions, trending searches", "Suggestion & trending algorithms"); the floors mirror `rsvp.insights_min_cohort` — ADR-092, PRD §12 q127',
     description:
-      'The type-ahead panel and the trending list: how many suggestions, the shortest prefix answered, and how many people must have searched a phrase before it may be shown to anybody else.',
+      'The type-ahead panel and the trending list: how many suggestions, the shortest prefix answered, and how many searches a phrase needs before it may be shown to anybody else. A floor on searches rather than on searchers — the aggregate carries no account id, so distinct people cannot be counted.',
   }),
   define({
     key: 'search.time_of_day_bands',
@@ -1924,7 +1926,8 @@ const qaKeys = [
      */
     default: [],
     scope: 'global',
-    source: 'Feature map §20 ("Enable by category") — the control is documented, the list is an administrator’s',
+    source:
+      'Feature map §20 ("Enable by category") — the control is documented, the list is an administrator’s',
     description:
       'Categories whose businesses have a Q&A section. Empty means every category; a non-empty list is an allow-list matched against a business’s category path.',
   }),
@@ -1963,7 +1966,8 @@ const qaKeys = [
      */
     default: 'qa.business_answer',
     scope: 'global',
-    source: 'Feature map §20 ("AI business Q&A (RAG over business data & reviews)", "RAG settings"); P71 prompt-key pattern',
+    source:
+      'Feature map §20 ("AI business Q&A (RAG over business data & reviews)", "RAG settings"); P71 prompt-key pattern',
     description:
       'The `ai_prompts` key the RAG answer runs; must answer {"answer","citations":["<tag>"]} citing only the supplied tags. With no such prompt, no AI answer is offered.',
   }),
@@ -1994,7 +1998,8 @@ const qaKeys = [
      */
     default: { reviews: 10, answers: 10, excerpt: 400 },
     scope: 'global',
-    source: 'Feature map §20 ("RAG over business data & reviews", "RAG settings") — no sizes documented; ADR-091 working defaults (q561)',
+    source:
+      'Feature map §20 ("RAG over business data & reviews", "RAG settings") — no sizes documented; ADR-091 working defaults (q561)',
     description:
       'How many reviews and prior answers ground the AI answer, and how much of each is quoted to the model. The listing is bounded per line, so a long history cannot push its opening hours out.',
   }),

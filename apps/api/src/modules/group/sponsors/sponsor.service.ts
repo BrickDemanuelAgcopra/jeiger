@@ -29,7 +29,12 @@
  * two policies — the argument that function's own header makes.
  */
 
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import {
   isProductUrlAllowed,
@@ -109,7 +114,11 @@ export class SponsorService {
   }
 
   /** Edit a sponsor. An approved one goes back into the queue — see the header. */
-  async update(sponsorId: string, write: SponsorWrite, context: ConfigContext = {}): Promise<SponsorRow> {
+  async update(
+    sponsorId: string,
+    write: SponsorWrite,
+    context: ConfigContext = {},
+  ): Promise<SponsorRow> {
     await this.assertUrlAllowed(write.url, context);
 
     const updated = await this.dataSource.transaction(async (manager) => {
@@ -190,7 +199,11 @@ export class SponsorService {
   ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       await this.lockScope(scope, scopeId, manager);
-      const live = await this.store.listForScope(scope, scopeId, ['pending', 'approved', 'rejected']);
+      const live = await this.store.listForScope(scope, scopeId, [
+        'pending',
+        'approved',
+        'rejected',
+      ]);
       const known = new Set(live.map((row) => row.id));
       if (sponsorIds.length !== known.size || sponsorIds.some((id) => !known.has(id))) {
         throw new BadRequestException({
@@ -251,7 +264,9 @@ export class SponsorService {
 
   /** Only the three things a reader sees put a sponsor back in the queue. */
   private changesWhatWasApproved(row: SponsorRow, write: SponsorWrite): boolean {
-    return row.name !== write.name || row.logoMediaId !== write.logoMediaId || row.url !== write.url;
+    return (
+      row.name !== write.name || row.logoMediaId !== write.logoMediaId || row.url !== write.url
+    );
   }
 
   private async assertUrlAllowed(url: string | null, context: ConfigContext): Promise<void> {

@@ -156,17 +156,21 @@ export class SearchAnalyticsService {
    * `SRCH-2`: phrases beginning with `prefix` that enough people searched for.
    *
    * The aggregate this table already keeps is exactly what a suggestion list
-   * wants — what a *population* searched for — and the two things that make it
-   * safe to publish are both here. **`minSearches` is a k-anonymity floor**:
-   * a phrase one person searched for is that person's, and suggesting it would
-   * publish a browsing history this table deliberately does not attribute to
-   * anybody (the rule `rsvp.insights_min_cohort` states). The second half,
-   * `isPublishableQueryText`, is the caller's, because no count fixes a phone
-   * number two hundred people searched for.
+   * wants — what a *population* searched for — and one of the two things that
+   * make it safe to publish is here. **`minSearches` is a volume floor**: a
+   * phrase searched once is far more likely to be one person's than a phrase
+   * searched two hundred times, and publishing it would surface a browsing
+   * history this table deliberately does not attribute to anybody.
    *
-   * Summed across entity types and across days, so a phrase searched five times
-   * on five days clears a floor of five — the question is how many people, not
-   * how many on the busiest day.
+   * **It counts searches, not searchers**, and it cannot count searchers:
+   * `search_query_stats` has no account id, which is the design (PRD §12 q67).
+   * One determined person clears any floor. `isPublishableQueryText` — the
+   * caller's half — is what catches the phrase no count can, because an address
+   * five hundred people searched for is still an address.
+   *
+   * Summed across entity types and across days rather than taken from the
+   * busiest day, so a phrase searched five times over five days clears a floor
+   * of five.
    */
   async completions(
     prefix: string,
@@ -201,7 +205,8 @@ export class SearchAnalyticsService {
    * The same floor and the same summing as `completions`, with no prefix. It is
    * a *population* figure in the strictest sense: `search_query_stats` carries
    * no account id in any form, by the design PRD §12 question 67 records, so
-   * there is nothing here to attribute and nothing to erase.
+   * there is nothing here to attribute and nothing to erase — and, for the same
+   * reason, nothing to count distinct people by.
    */
   async trending(from: string, minSearches: number, limit: number): Promise<SearchTrendingTerm[]> {
     const rows = await this.dataSource.query<{ query: string; searches: string }[]>(

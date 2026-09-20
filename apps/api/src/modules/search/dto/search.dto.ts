@@ -314,7 +314,10 @@ export class FilterPanelQueryDto {
  * `GET /search/suggest` — `SRCH-2`'s type-ahead.
  *
  * `types` narrows only the `entity` suggestions; a category or a phrase belongs
- * to no index. `people` is refused here as it is everywhere else.
+ * to no index. `people` is *accepted* by the enum and then dropped by the
+ * service (`PUBLIC_SEARCH_TYPES`), exactly as `/search` drops it — asking for a
+ * type the platform does not search is an empty section, not a malformed
+ * request.
  */
 export class SuggestQueryDto {
   @ApiProperty({ description: 'The prefix typed so far.' })

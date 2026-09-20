@@ -603,7 +603,11 @@ Result → cost-share binding (winner 0%, loser 100%) → event.confirmed → no
 
 - Change-data-capture via domain events (`business.updated`, `product.updated`, `event.published`, `profile.updated`) → indexer workers upsert documents.
 - Filters map from `attributes/options` taxonomy to index fields at indexing time so admin-added attributes become filterable without code changes.
-- Semantic search: embeddings generated through the `ai` module provider abstraction and stored as `dense_vector`; hybrid BM25 + kNN scoring with admin-tunable blend.
+- Semantic search: embeddings generated through the `ai` module provider abstraction and stored as a `knn_vector` field (`dense_vector` is Elasticsearch's name for it and does not exist on OpenSearch); hybrid BM25 + kNN scoring with admin-tunable blend.
+- **P83b (`SRCH-2`), ADR-092.** The blend is OpenSearch's `hybrid` query plus an **inline** `normalization-processor`: a `knn` clause with boosts would not blend, because BM25 is unbounded and a vector score is not. `hybrid` refuses `_score` beside any other sort, so its cursor is an offset bounded by `search.hybrid.paginationDepth` and `fingerprintOf` carries the mode — a keyword ordering and a hybrid ordering of one query are two orderings.
+- **`search.vector` is a mapping and needs the index rebuilt**; `search.hybrid`, `search.nl`, `search.voice` and `search.suggestions` are read per search. `RebuildService` builds a new index with the current settings and moves the alias atomically, dual-writing change-data capture into it through a `<alias>-building` marker so nothing landing mid-run is lost.
+- Natural-language search resolves a model's answer against the taxonomy and the geography this deployment actually carries; anything unresolved is dropped, and the interpretation is returned so a reader can take it back off. Voice search transcribes through the same provider abstraction and **stores no audio**.
+- Suggestions and trending read `search_query_stats`, which carries no account id: a phrase is published only above a k-anonymity floor and only once the PII scrubber leaves it unchanged.
 
 ## 12. Notification Engine (`NOT-*`)
 

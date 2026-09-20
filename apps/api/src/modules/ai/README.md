@@ -18,7 +18,7 @@ search, so a key would refuse **every** account at `can()`'s `plan` step rather 
 (P83a's rule), and the indexer embeds with no account at all, so there are no plans to resolve
 against in the first place. `AiGateKey` is where that argument is written out. `null` skips `can()`
 and nothing else: the kill switch still refuses, an unconfigured provider still refuses, and a
-*mistyped* key is still `not_entitled` rather than a silent ungating. What stands in for the
+_mistyped_ key is still `not_entitled` rather than a silent ungating. What stands in for the
 capability on a call a person triggers is the route's session requirement and its throttle bucket —
 assertions a reviewer checks on the controller, rather than a row in a matrix nobody wrote.
 

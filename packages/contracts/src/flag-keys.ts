@@ -488,7 +488,8 @@ const sectionGatedKeys = [
       'The AI answer above a business’s Q&A: a grounded answer over the listing, its existing ' +
       'answers and its reviews, with citations. Off: the section is not offered. Also off in ' +
       'effect wherever `ai.enabled` is false or no `qa.rag_prompt_key` prompt is registered.',
-    source: 'PRD QA-1; feature map §20 row 2 ("AI business Q&A (RAG over business data & reviews)"); §33',
+    source:
+      'PRD QA-1; feature map §20 row 2 ("AI business Q&A (RAG over business data & reviews)"); §33',
     gates: [],
   }),
 ] as const;

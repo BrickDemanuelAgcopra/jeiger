@@ -99,9 +99,7 @@ export async function BusinessPostCard({
         </ul>
       )}
 
-      {post.cta === null ? null : (
-        <p className="text-sm font-medium">{post.cta.label}</p>
-      )}
+      {post.cta === null ? null : <p className="text-sm font-medium">{post.cta.label}</p>}
 
       <p className="text-xs text-foreground-subtle">
         {post.publishedAt === null

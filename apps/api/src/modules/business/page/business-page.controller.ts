@@ -65,7 +65,12 @@ import {
   ReorderDto,
 } from './business-page.dto.js';
 import { PageBrandingService, type BrandingView } from './page-branding.service.js';
-import { toAlbum, toOwnerPost, type OwnerPostView, type PortfolioAlbumView } from './business-page.views.js';
+import {
+  toAlbum,
+  toOwnerPost,
+  type OwnerPostView,
+  type PortfolioAlbumView,
+} from './business-page.views.js';
 import type { PortfolioRulesView } from '../portfolio/portfolio.service.js';
 
 const EDIT = 'permission.business.edit' as const;
@@ -122,7 +127,8 @@ export class BusinessPageController {
   @RequiresPermission(EDIT, SCOPE)
   @ApiOperation({
     summary: 'Clear the logo, the custom call to action and the slideshow.',
-    description: 'Never gated by a plan: a lapsed listing must be able to take its own branding down.',
+    description:
+      'Never gated by a plan: a lapsed listing must be able to take its own branding down.',
   })
   @ApiNoContentResponse()
   async clearBranding(
@@ -277,7 +283,7 @@ export class BusinessPageController {
   @ApiOperation({
     summary: 'Add an album of past work.',
     description:
-      '`@Requires(\'portfolio\')` resolves the plan cell **and** TAX-4’s category rule, with this ' +
+      "`@Requires('portfolio')` resolves the plan cell **and** TAX-4’s category rule, with this " +
       'listing’s categories put on the request by the class guard.',
   })
   @ApiOkResponse({ description: 'The album.' })

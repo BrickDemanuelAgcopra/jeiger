@@ -159,9 +159,7 @@ describe('embeddingTextOf', () => {
   it('is stable: the same document embeds to the same string', () => {
     fc.assert(
       fc.property(fc.string(), fc.string(), (name, description) => {
-        expect(embeddingTextOf({ name, description })).toBe(
-          embeddingTextOf({ name, description }),
-        );
+        expect(embeddingTextOf({ name, description })).toBe(embeddingTextOf({ name, description }));
       }),
     );
   });
@@ -255,7 +253,9 @@ describe('readSearchInterpretation', () => {
   });
 
   it('is null when nothing was understood and nothing is left to search on', () => {
-    expect(readSearchInterpretation({ text: '   ', categories: ['martian'] }, catalogue)).toBeNull();
+    expect(
+      readSearchInterpretation({ text: '   ', categories: ['martian'] }, catalogue),
+    ).toBeNull();
   });
 
   it('is an interpretation when the phrase was all filters and no words', () => {

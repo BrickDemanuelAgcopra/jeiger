@@ -60,8 +60,7 @@ export default async function BusinessPostPage({
     publishedPost(slug, postId),
   ]);
 
-  const images =
-    post === null ? new Map() : await cachedImages([...new Set(post.mediaIds)]);
+  const images = post === null ? new Map() : await cachedImages([...new Set(post.mediaIds)]);
 
   return (
     <section className="flex flex-col gap-4">

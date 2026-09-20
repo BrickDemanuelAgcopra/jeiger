@@ -908,7 +908,7 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   `@Requires` says whether the plan sells it. A **click stays on JEIGER**: a "custom CTA" is a label
   over the closed `BUSINESS_ACTIONS` set, never a URL, and it hides itself when the action it names is
   unavailable. **A delayed job's idempotency key must carry the instant it was scheduled for** —
-  `QueueService.add` turns the key into BullMQ's `jobId` and BullMQ *silently ignores* an `add` whose id
+  `QueueService.add` turns the key into BullMQ's `jobId` and BullMQ _silently ignores_ an `add` whose id
   exists, so keying on the row alone makes a reschedule a no-op with no error anywhere; keyed on both,
   the stale job finds a row that disagrees and does nothing, and removing it is hygiene. Two job names
   that can fall due together share **one `settle`** applying them in a fixed order under one lock, and
@@ -921,14 +921,14 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   P50's "report with a second reader" **drops to just the enforcement listener** when the author is the
   subject: a queue on the business's own console would hand the accused the complaints. Two traps the
   gates caught and a reviewer would not: a CHECK saying `(status = 'published') = (published_at IS NOT
-NULL)` refuses an *expired* row that did go live, and a window measured against `published_at` refuses
+NULL)` refuses an _expired_ row that did go live, and a window measured against `published_at` refuses
   a post whose job ran late — measure against the instant the **author** chose. And a **backtick inside
   a template literal ends the string**, so SQL comments in a migration use `--`.
 - **Surfaces over an API nothing had called yet (`apps/business` Posts, Portfolio, group Branding and
   Sponsors, TASK-082b).** Building the first caller is what finds out whether an API works, and four
   things were wrong in ways no unit test could see. **Two controllers can shadow each other**: Nest
   matches in declaration order and does not fall through, so a dashboard `GET /x/:ownerId/posts`
-  registered after a `@Public()` `GET /x/:idOrSlug/posts` is answered by the *visitor's* route — 200,
+  registered after a `@Public()` `GET /x/:idOrSlug/posts` is answered by the _visitor's_ route — 200,
   wrong projection, `?status=` refused as a property that should not exist. That is P54's rule across
   **controllers**, and `test/route-shadowing.e2e.test.ts` now holds every method+pattern pair in the
   shipped router to a list with its reason. **A flag with an empty `gates` list has nobody to ask it**:
@@ -950,7 +950,7 @@ NULL)` refuses an *expired* row that did go live, and a window measured against 
   fails, prove whose it is — stash the branch and re-run against the committed build before calling a
   failure pre-existing.
 - **A capability §29 sells no tier of, and a model that must show its working (`modules/content/qa`,
-  TASK-083a).** When a feature's *only* per-category control is a closed list that refuses it
+  TASK-083a).** When a feature's _only_ per-category control is a closed list that refuses it
   (`CATEGORY_ELIGIBILITY_KEYS` is `TAX-4`'s five), **do not add a sixth feature key**: §29's matrix
   sells no tier, so the key would refuse every account at `can()`'s `plan` step rather than gate
   anything (q543, one prompt later). The feature owns its rule as a config row plus a pure contracts
@@ -959,16 +959,16 @@ NULL)` refuses an *expired* row that did go live, and a window measured against 
   **only the write asks it** — turning a category off must stop new content, not hide what people
   already wrote. Its flags then gate nothing, so per P82b the **service** asks them with `isOn()` and
   every mutating route is waived `universal`. A route whose gate is an `ai_prompts` row's own
-  `feature_key` gets its own waiver reason (`ai-prompt`) with teeth: the controller must *say* it runs
+  `feature_key` gets its own waiver reason (`ai-prompt`) with teeth: the controller must _say_ it runs
   through `AI_ENGINE`, so a route that stops running a prompt and keeps the waiver fails the sweep.
   **A grounded answer is only grounded if a citation resolves**: tag each source (`L1`, `R1` — never a
   uuid a model must retype), and refuse an answer whose citations name nothing supplied, because an
   invented source reads exactly like a real one; drop unknown tags but refuse an empty set, and collapse
   every other failure — off, unregistered, refused, too slow, prose — into the **one** `available:
-  false` a reader could act on. Send the model public text and nothing about a person, excerpt **per
+false` a reader could act on. Send the model public text and nothing about a person, excerpt **per
   line** where the block's tail is its most answerable part (hours), and let a count of `0` switch a
   whole source off without switching the feature off. A label about who is talking is **derived per
-  read** (`assignmentsAt`), never frozen on the row, and is the *role's* catalogue label rather than a
+  read** (`assignmentsAt`), never frozen on the row, and is the _role's_ catalogue label rather than a
   free-text job title the subject wrote. A report whose subject is the thing complained about has **no
   second reader** (P50's queue drops to the enforcement listener alone), and erasure **tombstones**
   rather than deletes wherever the row is the root of other people's words. Two things only a real

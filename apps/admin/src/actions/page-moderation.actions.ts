@@ -52,9 +52,7 @@ const ReviewSchema = z
   })
   .strict();
 
-const RemoveSchema = z
-  .object({ reason: z.union([z.string().trim().max(500), z.null()]) })
-  .strict();
+const RemoveSchema = z.object({ reason: z.union([z.string().trim().max(500), z.null()]) }).strict();
 
 const DecisionSchema = z
   .object({

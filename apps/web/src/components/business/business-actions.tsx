@@ -189,11 +189,7 @@ export function BusinessActions({
 
     const promoted = customCta !== undefined && customCta.action === action;
     const label =
-      action === 'save' && saved
-        ? t('saved')
-        : promoted
-          ? customCta.label
-          : t(LABELS[action]);
+      action === 'save' && saved ? t('saved') : promoted ? customCta.label : t(LABELS[action]);
     const icon = <Icon name={ICONS[action]} className="size-4" />;
 
     if (outcome === 'signin') {

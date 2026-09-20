@@ -11,23 +11,23 @@ Both draw on one room, under one lock.
 
 ## Layout
 
-| File / folder                           | What it owns                                                                                 |
-| --------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `restaurant.store.ts`                   | The only reader of the seven `RST-1` tables; the three advisory locks                        |
-| `restaurant-capabilities.service.ts`    | `can('reservations')` / `can('kiosk')` of the business, at the act, behind the `restaurant` flag |
-| `reservations/reservation-inventory.*`  | Settings, shifts, areas and the room's holdings → the pure engine's context                  |
-| `reservations/reservation.service.ts`   | Hold, confirm, modify, cancel, the front of house, the partner door, check-in, the timers     |
-| `reservations/reservation-settings.*`   | Settings, shifts, seating areas, booking links                                                |
-| `reservations/reservation-availability.*`| What a guest may book: the options and one date's slots                                      |
-| `reservations/reservation-partners.ts`  | The partner registry — no adapter ships (PRD §12 q538)                                        |
-| `waitlist/waitlist.service.ts`          | The line, the SMS updates, the claim window, the status link                                  |
-| `waitlist/wait-estimator.service.ts`    | The model's minutes, else the heuristic                                                       |
-| `kiosk/`                                | The device token, its guard, and what a kiosk may do                                          |
-| `restaurant.jobs.ts` / `-timers.service` | The `restaurant` queue's names, keys and delayed jobs                                        |
-| `restaurant-jobs.module.ts`             | Its worker — imported by `api-worker` alone                                                   |
-| `restaurant.announcer.ts`               | `reservation.updated`, `waitlist.updated` and every notice, best-effort after commit          |
-| `venue-booking.*`                       | P44: the request at the trigger, the three decisions, withdrawal, reconciliation              |
-| `restaurant-data-rights.contributor.ts` | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line           |
+| File / folder                             | What it owns                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `restaurant.store.ts`                     | The only reader of the seven `RST-1` tables; the three advisory locks                            |
+| `restaurant-capabilities.service.ts`      | `can('reservations')` / `can('kiosk')` of the business, at the act, behind the `restaurant` flag |
+| `reservations/reservation-inventory.*`    | Settings, shifts, areas and the room's holdings → the pure engine's context                      |
+| `reservations/reservation.service.ts`     | Hold, confirm, modify, cancel, the front of house, the partner door, check-in, the timers        |
+| `reservations/reservation-settings.*`     | Settings, shifts, seating areas, booking links                                                   |
+| `reservations/reservation-availability.*` | What a guest may book: the options and one date's slots                                          |
+| `reservations/reservation-partners.ts`    | The partner registry — no adapter ships (PRD §12 q538)                                           |
+| `waitlist/waitlist.service.ts`            | The line, the SMS updates, the claim window, the status link                                     |
+| `waitlist/wait-estimator.service.ts`      | The model's minutes, else the heuristic                                                          |
+| `kiosk/`                                  | The device token, its guard, and what a kiosk may do                                             |
+| `restaurant.jobs.ts` / `-timers.service`  | The `restaurant` queue's names, keys and delayed jobs                                            |
+| `restaurant-jobs.module.ts`               | Its worker — imported by `api-worker` alone                                                      |
+| `restaurant.announcer.ts`                 | `reservation.updated`, `waitlist.updated` and every notice, best-effort after commit             |
+| `venue-booking.*`                         | P44: the request at the trigger, the three decisions, withdrawal, reconciliation                 |
+| `restaurant-data-rights.contributor.ts`   | `AUTH-6`: cancels what is ahead, detaches the person, deletes their place in a line              |
 
 ## Rules this module holds
 
@@ -36,7 +36,7 @@ Both draw on one room, under one lock.
 - **Availability is peak occupancy** — per seating area and for the room — and the slots a page offers are
   the same rule the hold asks (`reservationSlots` is `reservationFit` over a date). The rules are pure
   functions in `@jeiger/contracts`; this module locks, reads, asks, writes and announces.
-- **One room, one lock.** Every reservation write takes `lockVenue` — *the same key* P44's acceptance takes
+- **One room, one lock.** Every reservation write takes `lockVenue` — _the same key_ P44's acceptance takes
   — and each side counts the other: a reservation counts accepted venue bookings as holding the room, and
   an acceptance adds the reservations' peak over its slot.
 - **A hold frees itself.** `held` counts only while `hold_expires_at` is ahead; the sweep is bookkeeping. A

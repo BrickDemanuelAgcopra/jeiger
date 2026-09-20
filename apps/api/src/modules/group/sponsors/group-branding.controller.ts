@@ -39,10 +39,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
-import {
-  ReorderDto,
-  SponsorWriteDto,
-} from '../../business/page/business-page.dto.js';
+import { ReorderDto, SponsorWriteDto } from '../../business/page/business-page.dto.js';
 import { toSponsor, type SponsorView } from '../../business/page/business-page.views.js';
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';

@@ -116,16 +116,16 @@ export default async function ListingPage({
           </Panel>
 
           {/*
-            * P82b · §25 row 1. Here rather than on a section of its own, because
-            * the logo, the custom button and the slideshow are the **listing's
-            * own presentation** — `permission.business.edit`, beside the photos
-            * and the highlights — while a post and an album are Marketing's.
-            * The panel is drawn whether or not the plan includes branding: the
-            * write's `can()` needs the listing's categories, which the guard
-            * puts on the write request alone, so nothing here could decide in
-            * advance and a form hidden on a guess would be hidden from
-            * businesses that do hold the key.
-            */}
+           * P82b · §25 row 1. Here rather than on a section of its own, because
+           * the logo, the custom button and the slideshow are the **listing's
+           * own presentation** — `permission.business.edit`, beside the photos
+           * and the highlights — while a post and an album are Marketing's.
+           * The panel is drawn whether or not the plan includes branding: the
+           * write's `can()` needs the listing's categories, which the guard
+           * puts on the write request alone, so nothing here could decide in
+           * advance and a form hidden on a guess would be hidden from
+           * businesses that do hold the key.
+           */}
           <Panel title={tu('title')} description={tu('subtitle')}>
             <BrandingForm
               businessId={businessId}

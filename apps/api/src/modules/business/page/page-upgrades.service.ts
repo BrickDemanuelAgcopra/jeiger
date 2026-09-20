@@ -96,7 +96,10 @@ export class PageUpgradesService {
   /** The same question about several listings, in one pass. */
   async upgradesForMany(rows: readonly BusinessRow[]): Promise<ReadonlyMap<string, PageUpgrades>> {
     const answers = await Promise.all(
-      rows.map(async (row): Promise<[string, PageUpgrades]> => [row.id, await this.upgradesFor(row)]),
+      rows.map(async (row): Promise<[string, PageUpgrades]> => [
+        row.id,
+        await this.upgradesFor(row),
+      ]),
     );
     return new Map(answers);
   }

@@ -35,7 +35,7 @@ shows.
 Feature map §29's entitlement matrix is the list `FEATURE_KEYS` was built from, and it names **none** of
 logo, CTA or slideshow. The catalogued `branding` key — audience `['business', 'organizer']`, gating
 nothing before now — is what turns them on: on a listing it is the logo, the custom call to action and the
-photo slideshow; on a group it is the logo and the website. That the key carries *both* audiences is
+photo slideshow; on a group it is the logo and the website. That the key carries _both_ audiences is
 exactly the shape §25 needs, because the same purchase means "brand your page" on a listing and on a group.
 
 Adding `page.logo`, `page.cta` and `page.slideshow` would put three rows in the matrix that no document
@@ -59,7 +59,7 @@ rather than asking a business to upload it twice, and that is what makes the ent
 than a destructive switch.
 
 Naming the audience is also why this works today at all: `EntitlementMatrixService.resolve` takes the
-audience as a *parameter*, so the public page resolves the business Free-page plan whatever
+audience as a _parameter_, so the public page resolves the business Free-page plan whatever
 `users.user_type` says. The **dashboard write** routes go through the guard, which reads the column, and
 still deny `plan` until an administrator promotes the owner — **q543**, unchanged.
 
@@ -95,7 +95,7 @@ business whose plan lapsed must still be able to take its own content down.
 ### 5. One `settle`, two job names, and the instant in the key
 
 Publishing and expiring both **move state**, so `business-post` is its own queue (the `costshare`
-argument). Both delayed jobs and the sweep call one `settle`, which applies publish *then* expiry under one
+argument). Both delayed jobs and the sweep call one `settle`, which applies publish _then_ expiry under one
 lock: a post scheduled for noon and expiring at noon ends the same way whichever job ran first, and a lost
 publish job means the sweep does both at once (the P47 rule).
 
@@ -106,7 +106,7 @@ matched", and the announcement can only happen once. (Through `manager.query`, a
 hands back `[rows, affected]`; the CTE makes it a `SELECT` — P50.)
 
 **The idempotency key carries the instant.** `QueueService.add` turns an `idempotencyKey` into BullMQ's
-`jobId`, and BullMQ *silently ignores* an `add` whose `jobId` already exists. Keyed on the post alone,
+`jobId`, and BullMQ _silently ignores_ an `add` whose `jobId` already exists. Keyed on the post alone,
 moving `publish_at` would be a no-op with no error anywhere and the post would fire at the instant the
 author had just changed. Keyed on both, a reschedule enqueues a second job and the first finds a row that
 disagrees and does nothing. Removal of the old job is hygiene, not the guarantee.
@@ -117,7 +117,7 @@ for**. It is bookkeeping — it calls the same `settle` — and its only other j
 administrator approved after its instant had already passed.
 
 Two CHECKs were written the wrong way round and the integration suite refused them within a minute, which
-is the argument for the suite: `(status = 'published') = (published_at IS NOT NULL)` refused an *expired*
+is the argument for the suite: `(status = 'published') = (published_at IS NOT NULL)` refused an _expired_
 post, which did go live and keeps the instant it did; and a window measured against `published_at` refused
 a post whose publish job ran late. Both now read as they should.
 
@@ -133,13 +133,13 @@ a table being written skips somebody and shows somebody else twice; and it **thr
 because a promotion that silently reached nobody and recorded itself as done is worse than one that
 retries.
 
-Fan-out is **one trigger per page**, not per recipient. P60's rule is about a message whose *sentence*
+Fan-out is **one trigger per page**, not per recipient. P60's rule is about a message whose _sentence_
 differs per recipient; a post promotion says the same thing to everyone, so the governing precedent is
 `EventService.announce`. The idempotency key carries the **page index**, not the cursor, which shifts
 between attempts.
 
 **Nothing is emailed yet, and the log says so.** q247 — the engine sends email and SMS only to addresses
-the *trigger* supplies — means a `{ userId }` recipient gets push and inbox and the dispatcher writes a
+the _trigger_ supplies — means a `{ userId }` recipient gets push and inbox and the dispatcher writes a
 `no_address` refusal for the email. The channel is catalogued anyway, so the day q247 is answered this
 needs no deploy. The deep link is `BUSINESS_POST_DEEP_LINK_TEMPLATE`, a real path with the ids in it: the
 first draft used `{{postPath}}`, a variable holding a URL, which is **q541's exact failure mode** and which
@@ -148,7 +148,7 @@ first draft used `{{postPath}}`, a variable holding a URL, which is **q541's exa
 ### 7. Moderation drops two thirds of the P50 shape, on purpose
 
 P50's "report with a second reader" is three parts: file with trust, keep your own queue row, consume
-`trust.action remove_content`. The second reader there is the *organizer* — a party distinct from both the
+`trust.action remove_content`. The second reader there is the _organizer_ — a party distinct from both the
 reporter and the platform. Here **the author is the business**, so a report queue on its own console would
 be handing the accused the complaints.
 
@@ -157,7 +157,7 @@ this module keeps only `BusinessPageEnforcementListener`. There is no `business_
 
 `CASE_ENTITY_TYPES` gained `business_post` and `portfolio_album`, which feature map §31 row 1 does not list
 — it is forced, because `trust.action`'s `targetType` is a `CaseEntityType` and without an entry Trust &
-Safety cannot *name* either in a removal. The alternative the documents allow is "readers report the
+Safety cannot _name_ either in a removal. The alternative the documents allow is "readers report the
 business, not the post", which loses per-row removal on the one surface a business writes freely
 (**q548**). The widening is its own migration that drops and re-adds both constraints from the live
 catalogue (P75), with the snapshot updated beside it.
@@ -174,7 +174,7 @@ concept, so nothing creates one until TASK-101. Catalogued rather than omitted, 
 widening a CHECK on a long-lived database later. `global` is admin-only.
 
 The sponsor link and a group's website go through `isProductUrlAllowed` — one URL implementation, ADR-027's
-argument — against their own `sponsor.url_policy` row, because *which hosts* are unwelcome on a sponsor
+argument — against their own `sponsor.url_policy` row, because _which hosts_ are unwelcome on a sponsor
 strip is a different editorial decision from which are unwelcome on a product card.
 
 ### 9. "AI organization" ships never-asked
@@ -217,7 +217,7 @@ exercises is a design nobody has checked.**
 
 - **Two of the dashboard's reads were dead.** `GET /businesses/:businessId/posts` and `…/portfolio` are
   shadowed by the `@Public()` `:idOrSlug` routes on `BusinessesController`, which is registered first, and
-  Nest does not fall through. They answered 200 with the *visitor's* projection. They moved to
+  Nest does not fall through. They answered 200 with the _visitor's_ projection. They moved to
   `page/posts` and `page/portfolio`, and `test/route-shadowing.e2e.test.ts` holds every GET pair in the
   shipped router to a list (PRD §12 q550).
 - **The `business_posts` flag was read by nobody** — §4 above says it is half the gate and no code asked

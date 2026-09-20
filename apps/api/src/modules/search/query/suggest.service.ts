@@ -26,12 +26,15 @@
  * A `query` suggestion is something one person typed being shown to another, so
  * it passes **both** of:
  *
- *  - `search.suggestions.minSearches` — a k-anonymity floor, the rule
- *    `rsvp.insights_min_cohort` states. A phrase one person searched for is
- *    that person's.
- *  - `isPublishableQueryText` — the platform's own scrubber. No count fixes a
- *    phone number two hundred people searched for, and a search box is exactly
- *    where people paste an address, an email and their own name.
+ *  - `search.suggestions.minSearches` — a volume floor, in the spirit of
+ *    `rsvp.insights_min_cohort`. A phrase searched once is far more likely to
+ *    be one person's than a phrase searched two hundred times. It bounds
+ *    **searches rather than searchers**, and it cannot do otherwise:
+ *    `search_query_stats` has no account id, so one determined person clears
+ *    any floor.
+ *  - `isPublishableQueryText` — the platform's own scrubber, which is what
+ *    catches the phrase no count can. A search box is exactly where people
+ *    paste an address, an email and their own name.
  *
  * The other two kinds are already public: a category is a catalogue and an
  * entity is a document a logged-out visitor can search for by hand.

@@ -19,11 +19,7 @@ import type { AttributeWithOptions, BusinessAddress } from '@jeiger/contracts';
 import { AttributeService } from '../../taxonomy/attributes/attribute.service.js';
 import { BusinessStore } from '../business.store.js';
 import { BusinessService } from '../listing/business.service.js';
-import type {
-  BusinessQaFacts,
-  BusinessQaGrounding,
-  BusinessQaPort,
-} from './business-qa.port.js';
+import type { BusinessQaFacts, BusinessQaGrounding, BusinessQaPort } from './business-qa.port.js';
 
 /** `hours_json`'s keys, which are `'0'`–`'6'` with Sunday at zero. */
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;

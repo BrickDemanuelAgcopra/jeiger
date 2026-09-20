@@ -114,6 +114,14 @@ export const EMBED_BATCH_SIZE = 100;
  * `provider_error` is deliberately **not** here: a 500 or a timeout from a
  * vendor is precisely the failure that clears on its own, and treating it as
  * permanent would leave a whole rebuild unembedded over one bad minute.
+ *
+ * Two of the four cannot be produced by the call the indexer actually makes:
+ * `AiService.embed` with a `null` gate key returns before `can()` and applies no
+ * per-prompt daily cap, so `not_entitled` and `prompt_limit` are unreachable
+ * today. They are listed anyway because the classification is about the
+ * *reason*, not about which caller can reach it — a later caller that passes a
+ * real feature key gets the right behaviour without anybody remembering to add
+ * them.
  */
 export const PERMANENT_EMBED_REFUSALS = [
   'disabled',
@@ -187,10 +195,11 @@ export const NL_INTERPRETATION_TTL_SECONDS = 60 * 60;
 /**
  * How many documents a type-ahead may read from the index.
  *
- * A hard ceiling above `search.suggestions.maxResults`, so an administrator
- * raising the panel's size cannot turn one keystroke into a large query. The
- * distinction the media constants draw: the config row is the product decision,
- * this is the bound that exists so one request cannot cost the cluster.
+ * Equal to `search.suggestions.maxResults`' own schema maximum today, so it
+ * clamps nothing — which is the point: it is the bound that stays true if that
+ * maximum is ever raised, so widening a product decision cannot silently widen
+ * a per-keystroke query. The distinction the media constants draw, with the
+ * config row as the product decision and this as the resource bound.
  */
 export const SUGGEST_ENTITY_LIMIT = 25;
 

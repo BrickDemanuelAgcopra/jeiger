@@ -30,7 +30,12 @@ const CONFIG = {
 };
 
 const LISTING = {
-  getByIdOrSlug: async () => ({ id: BUSINESS, slug: 'joes-bakery', name: "Joe's Bakery", locationId: null }),
+  getByIdOrSlug: async () => ({
+    id: BUSINESS,
+    slug: 'joes-bakery',
+    name: "Joe's Bakery",
+    locationId: null,
+  }),
   configContext: async () => ({}),
 };
 
@@ -49,12 +54,14 @@ function published(overrides: Record<string, unknown> = {}) {
 function audience(ids: readonly string[]) {
   return {
     countFollowers: async () => ids.length,
-    followerPage: vi.fn(async (_type: string, _id: string, cursor: string | null, limit: number) => {
-      const start = cursor === null ? 0 : Number(cursor);
-      const page = ids.slice(start, start + limit);
-      const next = start + limit;
-      return { ids: page, nextCursor: page.length < limit ? null : String(next) };
-    }),
+    followerPage: vi.fn(
+      async (_type: string, _id: string, cursor: string | null, limit: number) => {
+        const start = cursor === null ? 0 : Number(cursor);
+        const page = ids.slice(start, start + limit);
+        const next = start + limit;
+        return { ids: page, nextCursor: page.length < limit ? null : String(next) };
+      },
+    ),
   };
 }
 
@@ -143,7 +150,10 @@ describe('where the walk stops', () => {
   it('stops when the post came down between pages', async () => {
     // The rest of its followers would be told about a page that no longer
     // shows it.
-    const { service, notifications } = build(['u1', 'u2', 'u3', 'u4'], published({ status: 'removed' }));
+    const { service, notifications } = build(
+      ['u1', 'u2', 'u3', 'u4'],
+      published({ status: 'removed' }),
+    );
     const result = await service.promotePage(JOB);
 
     expect(result).toEqual({ addressed: 0, next: null });

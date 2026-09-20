@@ -286,7 +286,8 @@ export class SearchSuggestionsDto {
   @ApiProperty({
     minimum: 2,
     maximum: 10_000,
-    description: 'The k-anonymity floor: how many people must have searched a phrase to show it.',
+    description:
+      'How many searches a phrase needs before it may be shown to anybody else. Searches rather than searchers: the aggregate carries no account id.',
   })
   @Type(() => Number)
   @IsInt()

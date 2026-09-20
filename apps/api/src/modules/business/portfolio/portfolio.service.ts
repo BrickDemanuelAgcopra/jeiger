@@ -23,7 +23,12 @@
  * one album cannot protect a sum (the P44 rule).
  */
 
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import {
   portfolioAlbumViolations,
@@ -149,7 +154,11 @@ export class PortfolioService {
       await this.store.updateAlbum(
         albumId,
         {
-          status: write.publish ? 'published' : locked.status === 'published' ? 'published' : 'draft',
+          status: write.publish
+            ? 'published'
+            : locked.status === 'published'
+              ? 'published'
+              : 'draft',
           title: write.title,
           description: write.description,
           costMinMinor: write.costMinMinor === null ? null : String(write.costMinMinor),

@@ -652,9 +652,7 @@ export const PortfolioRulesSchema = z
 export type PortfolioRules = z.infer<typeof PortfolioRulesSchema>;
 
 /** `GET /businesses/:idOrSlug/portfolio` and its dashboard twin. */
-export const PortfolioAlbumListSchema = z
-  .object({ items: z.array(PortfolioAlbumSchema) })
-  .strict();
+export const PortfolioAlbumListSchema = z.object({ items: z.array(PortfolioAlbumSchema) }).strict();
 export type PortfolioAlbumList = z.infer<typeof PortfolioAlbumListSchema>;
 
 /** What a write proposes, before it becomes a row. */
@@ -842,9 +840,7 @@ export const PublicSponsorSchema = SponsorSchema.omit({
 });
 export type PublicSponsor = z.infer<typeof PublicSponsorSchema>;
 
-export const PublicSponsorListSchema = z
-  .object({ items: z.array(PublicSponsorSchema) })
-  .strict();
+export const PublicSponsorListSchema = z.object({ items: z.array(PublicSponsorSchema) }).strict();
 export type PublicSponsorList = z.infer<typeof PublicSponsorListSchema>;
 
 /**

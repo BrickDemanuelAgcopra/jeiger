@@ -84,11 +84,7 @@ export class QaRagService {
     @Inject(BUSINESS_QA) private readonly businesses: BusinessQaPort,
   ) {}
 
-  async answer(
-    businessId: string,
-    question: string,
-    principal: Principal,
-  ): Promise<QaAiAnswer> {
+  async answer(businessId: string, question: string, principal: Principal): Promise<QaAiAnswer> {
     // The listing has to be one this person may see and ask about at all; the
     // refusals that throws are the route's, not "no AI answer".
     const subject = await this.qa.subjectFor(businessId, principal, { requireCategory: true });

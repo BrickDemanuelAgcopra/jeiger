@@ -31,10 +31,11 @@ export const OWNER = '44444444-4444-4444-8444-444444444444';
 export const CATEGORY = '55555555-5555-4555-8555-555555555555';
 
 /** A `DataSource` whose `transaction` is the callback and a manager nothing reads. */
-export function fakeDataSource(): { transaction: <T>(run: (m: never) => Promise<T>) => Promise<T> } {
+export function fakeDataSource(): {
+  transaction: <T>(run: (m: never) => Promise<T>) => Promise<T>;
+} {
   return {
-    transaction: async <T>(run: (manager: never) => Promise<T>): Promise<T> =>
-      run({} as never),
+    transaction: async <T>(run: (manager: never) => Promise<T>): Promise<T> => run({} as never),
   };
 }
 
@@ -103,10 +104,7 @@ export class FakeQaStore {
     });
   }
 
-  async listAnswersForBusiness(
-    businessId: string,
-    limit: number,
-  ): Promise<BusinessAnswerRow[]> {
+  async listAnswersForBusiness(businessId: string, limit: number): Promise<BusinessAnswerRow[]> {
     return [...this.answers.values()]
       .filter((row) => row.businessId === businessId && row.status === 'published')
       .toSorted((left, right) => right.helpfulCount - left.helpfulCount)
@@ -235,9 +233,7 @@ export class FakeQaStore {
   async recountHelpful(answerId: string): Promise<void> {
     const answer = this.answers.get(answerId);
     if (answer === undefined) return;
-    answer.helpfulCount = [...this.votes].filter((key) =>
-      key.startsWith(`${answerId}:`),
-    ).length;
+    answer.helpfulCount = [...this.votes].filter((key) => key.startsWith(`${answerId}:`)).length;
   }
 
   async votesByUser(userId: string): Promise<BusinessAnswerVoteRow[]> {
@@ -341,20 +337,21 @@ export function fakeBusinessQa(
   overrides: { categoryIds?: readonly string[]; published?: boolean } = {},
 ) {
   return {
-    facts: vi.fn(async () =>
-      new Map([
-        [
-          BUSINESS_ID,
-          {
-            businessId: BUSINESS_ID,
-            name: 'Ramen Bar',
-            slug: 'ramen-bar',
-            published: overrides.published ?? true,
-            categoryIds: overrides.categoryIds ?? [CATEGORY],
-            country: 'US',
-          },
-        ],
-      ]),
+    facts: vi.fn(
+      async () =>
+        new Map([
+          [
+            BUSINESS_ID,
+            {
+              businessId: BUSINESS_ID,
+              name: 'Ramen Bar',
+              slug: 'ramen-bar',
+              published: overrides.published ?? true,
+              categoryIds: overrides.categoryIds ?? [CATEGORY],
+              country: 'US',
+            },
+          ],
+        ]),
     ),
     grounding: vi.fn(async () => ({
       name: 'Ramen Bar',

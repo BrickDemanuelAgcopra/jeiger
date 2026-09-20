@@ -272,11 +272,7 @@ export class QaService {
   async ask(businessId: string, principal: Principal, body: string): Promise<QaQuestion> {
     const subject = await this.subjectFor(businessId, principal, { requireCategory: true });
     this.assertLength(body, subject.limits.questionMax);
-    await this.assertUnderLimit(
-      'business_questions',
-      principal.id,
-      subject.limits.questionsPerDay,
-    );
+    await this.assertUnderLimit('business_questions', principal.id, subject.limits.questionsPerDay);
 
     const question = await this.dataSource.transaction(async (manager) => {
       const row = await this.store.insertQuestion(
@@ -349,11 +345,7 @@ export class QaService {
    * a tombstone while its question stands, for the same reason a comment is:
    * the count beneath it and the thread's shape are other people's.
    */
-  async remove(
-    kind: QaPostKind,
-    postId: string,
-    principal: Principal,
-  ): Promise<void> {
+  async remove(kind: QaPostKind, postId: string, principal: Principal): Promise<void> {
     const post = await this.ownPost(kind, postId, principal);
 
     await this.dataSource.transaction(async (manager) => {

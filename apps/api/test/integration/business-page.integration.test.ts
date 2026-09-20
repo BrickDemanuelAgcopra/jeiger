@@ -114,7 +114,10 @@ describe('business posts against a real PostgreSQL', () => {
     store = new BusinessPostStore(dataSource.getRepository('BusinessPostRow') as never, dataSource);
     service = new BusinessPostService(
       store,
-      { getByIdOrSlug: async () => ({ locationId: COUNTRY }), configContext: async () => ({}) } as never,
+      {
+        getByIdOrSlug: async () => ({ locationId: COUNTRY }),
+        configContext: async () => ({}),
+      } as never,
       CONFIG as never,
       dataSource,
       EVENTS as never,
@@ -173,7 +176,10 @@ describe('business posts against a real PostgreSQL', () => {
     it('1. refuses a tombstone that kept its body', async () => {
       const id = await scheduled(new Date(NOON.getTime() + HOUR));
       await expect(
-        dataSource.query(`UPDATE business_posts SET status = 'removed', removed_at = now() WHERE id = $1`, [id]),
+        dataSource.query(
+          `UPDATE business_posts SET status = 'removed', removed_at = now() WHERE id = $1`,
+          [id],
+        ),
       ).rejects.toThrow(/business_posts_tombstone_check/u);
     });
 

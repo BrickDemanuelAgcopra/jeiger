@@ -142,7 +142,10 @@ describe('the post form', () => {
   it('treats half a call to action as none at all', () => {
     // A label with no action and an action with no label are both "no CTA":
     // the control is a pair and half of it says nothing.
-    for (const half of [['ctaAction', 'call'], ['ctaLabel', 'Ring us']] as const) {
+    for (const half of [
+      ['ctaAction', 'call'],
+      ['ctaLabel', 'Ring us'],
+    ] as const) {
       const parsed = PostWriteSchema.safeParse(
         parsePostForm(form([['kind', 'update'], ['title', 'Hello'], half]), null),
       );
@@ -284,14 +287,24 @@ describe('the sponsor and group branding forms', () => {
     expect(parsed.success && parsed.data.url).toBeNull();
     expect(
       SponsorWriteSchema.safeParse(
-        parseSponsorForm(form([['name', 'Corner Hardware'], ['logoMediaId', '']])),
+        parseSponsorForm(
+          form([
+            ['name', 'Corner Hardware'],
+            ['logoMediaId', ''],
+          ]),
+        ),
       ).success,
     ).toBe(false);
   });
 
   it('clears a group’s branding with two empty boxes', () => {
     const parsed = GroupBrandingWriteSchema.safeParse(
-      parseGroupBrandingForm(form([['logoMediaId', ''], ['websiteUrl', '']])),
+      parseGroupBrandingForm(
+        form([
+          ['logoMediaId', ''],
+          ['websiteUrl', ''],
+        ]),
+      ),
     );
     expect(parsed.success && parsed.data).toEqual({ logoMediaId: null, websiteUrl: null });
   });

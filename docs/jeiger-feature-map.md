@@ -98,8 +98,8 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
 |---|---|---|---|---|
 | Global keyword / category / location / near-me / map search | Search | Optimize listing info | Search engine settings, geo-index, map provider, full-text rules, synonyms, typo tolerance | Y M |
-| Search suggestions, trending searches | Use | — | Suggestion & trending algorithms | Y M |
-| Natural-language, voice & AI semantic search | Use | — | Search LLM, speech provider, embeddings/vector search | Y |
+| Search suggestions, trending searches | Use — **P83b: `GET /search/suggest` (popular phrases, categories, names) and `GET /search/trending`** | — | Suggestion & trending algorithms — **P83b: `search.suggestions`; a phrase is published only above a k-anonymity floor *and* only if the PII scrubber leaves it unchanged** | Y M |
+| Natural-language, voice & AI semantic search | Use — **P83b: `?nl=true` returns the filters the phrase was understood as; `POST /search/voice` transcribes and stores no audio** | — | Search LLM, speech provider, embeddings/vector search — **P83b: `search.nl` names an `ai_prompts` key, `search.voice`, and `search.hybrid` is the blend (`search.vector` is the mapping and needs a rebuild)** | Y |
 | Filters — business: open now, price, rating, distance, reservation, waitlist, RAQ, delivery, takeout, accessibility, outdoor seating, happy hour, dog-friendly, Wi-Fi, parking | Apply | Set attributes/hours | Filter definitions mapped to attributes | Y |
 | Filters — events/groups: date, online/in-person, distance, category, time of day | Apply | — | Filter config | M |
 | Personalized results, Recommended, Hot & New, Popular, "People also search for", suggested events/groups/interests, "Near you" | Browse | — | Ranking/recommendation models & weights (location, interest, date, popularity, engagement, quality, sponsorship) | Y M |

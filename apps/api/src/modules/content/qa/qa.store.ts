@@ -194,9 +194,7 @@ export class QaStore {
            ) ranked
             WHERE rank <= $2
             ORDER BY ${order}`,
-      options.perQuestion === null
-        ? [[...questionIds]]
-        : [[...questionIds], options.perQuestion],
+      options.perQuestion === null ? [[...questionIds]] : [[...questionIds], options.perQuestion],
     );
     return rows.map(toAnswerRow);
   }
@@ -216,10 +214,7 @@ export class QaStore {
    * most helpful first, because a helpful vote is the only signal the platform
    * has that an answer was right. Bounded by `qa.rag_grounding.answers`.
    */
-  async listAnswersForBusiness(
-    businessId: string,
-    limit: number,
-  ): Promise<BusinessAnswerRow[]> {
+  async listAnswersForBusiness(businessId: string, limit: number): Promise<BusinessAnswerRow[]> {
     return this.repository(BusinessAnswerRow)
       .createQueryBuilder('answer')
       .where('answer.business_id = :businessId', { businessId })
@@ -326,9 +321,7 @@ export class QaStore {
   /* ------------------------------------------------------------------ votes */
 
   async hasVoted(answerId: string, userId: string): Promise<boolean> {
-    return (
-      (await this.repository(BusinessAnswerVoteRow).countBy({ answerId, userId })) > 0
-    );
+    return (await this.repository(BusinessAnswerVoteRow).countBy({ answerId, userId })) > 0;
   }
 
   /** Which of these answers this person has already found helpful. One query. */
@@ -468,7 +461,10 @@ export class QaStore {
 
   /* ------------------------------------------------------------- data rights */
 
-  async questionsByAuthor(authorId: string, manager?: EntityManager): Promise<BusinessQuestionRow[]> {
+  async questionsByAuthor(
+    authorId: string,
+    manager?: EntityManager,
+  ): Promise<BusinessQuestionRow[]> {
     return this.repository(BusinessQuestionRow, manager).find({ where: { authorId } });
   }
 

@@ -252,9 +252,7 @@ export class BusinessPostService {
        * would make the review a formality (ADR-090 §2, PRD §12 q547).
        */
       const reviewStatus =
-        reviewMode === 'manual' && locked.status !== 'published'
-          ? 'pending'
-          : locked.reviewStatus;
+        reviewMode === 'manual' && locked.status !== 'published' ? 'pending' : locked.reviewStatus;
 
       /*
        * A draft or an expired post given an instant in the future becomes
@@ -266,7 +264,8 @@ export class BusinessPostService {
        */
       const rescheduling =
         (locked.status === 'draft' || locked.status === 'expired') &&
-        publishDueAt({ publishAt: write.publishAt, expiresAt: write.expiresAt }, new Date()) !== null;
+        publishDueAt({ publishAt: write.publishAt, expiresAt: write.expiresAt }, new Date()) !==
+          null;
 
       await this.store.update(
         postId,
@@ -444,7 +443,11 @@ export class BusinessPostService {
 
       let didExpire = false;
       const expiresAt = due.expiresAt ?? locked.expiresAt;
-      if (due.expiresAt !== undefined && expiresAt !== null && expiresAt.getTime() <= now.getTime()) {
+      if (
+        due.expiresAt !== undefined &&
+        expiresAt !== null &&
+        expiresAt.getTime() <= now.getTime()
+      ) {
         didExpire = await this.store.claimForExpiry(postId, expiresAt, manager);
       }
 
@@ -679,10 +682,7 @@ export class BusinessPostService {
         // A post whose author was erased (`AUTH-6` detaches `created_by`) is
         // still the platform's own announcement, so the actor is `system`
         // rather than an absent field the envelope refuses.
-        actor:
-          row.createdBy === null
-            ? { type: 'system' }
-            : { type: 'user', id: row.createdBy },
+        actor: row.createdBy === null ? { type: 'system' } : { type: 'user', id: row.createdBy },
         payload: {
           businessId: row.businessId,
           kind: row.kind,

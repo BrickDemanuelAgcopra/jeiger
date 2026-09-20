@@ -53,6 +53,7 @@ import {
   REINDEX_BULK_SIZE,
   REINDEX_SCAN_SIZE,
 } from '../search.constants.js';
+import { DocumentEmbedder } from '../index/document-embedder.service.js';
 import { SearchDocumentRegistry } from '../index/document-source.registry.js';
 import { SearchIndexService } from '../index/search-index.service.js';
 import type { SearchDocument } from '../index/search-document.types.js';
@@ -77,6 +78,7 @@ export class ReindexService {
     private readonly registry: SearchDocumentRegistry,
     private readonly index: SearchIndexService,
     private readonly config: ConfigStore,
+    private readonly embedder: DocumentEmbedder,
   ) {}
 
   /** Rebuild several indexes, or every enabled one when none is named. */
@@ -109,6 +111,13 @@ export class ReindexService {
     if (source === undefined) {
       return { index, indexed: 0, removed: 0, swept: 0, runId, skipped: 'no_source' };
     }
+
+    /*
+     * A refusal the *last* run was given must not decide this one. An operator
+     * who turned `ai.enabled` back on wants the next run to embed, and a run is
+     * minutes while a pod is days — so every run asks the vendor once more.
+     */
+    this.embedder.begin();
 
     const startedAt = new Date();
     let indexed = 0;

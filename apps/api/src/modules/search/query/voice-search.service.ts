@@ -27,9 +27,11 @@
  *
  * Unlike the embedding and the interpretation — which fall back to the search
  * the caller asked for — a voice search with no transcription has **nothing to
- * search**, so the route answers an error a client can act on. `off`,
- * `unavailable` (no provider, AI switched off) and `rejected` (the bytes) are
- * three different remedies: turn it on, configure a vendor, record again.
+ * search**, so the route answers an error a client can act on. The four reasons
+ * are four different things to do about it: `off` (turn the setting on),
+ * `unavailable` (configure a speech provider, or wait out the vendor),
+ * `too_large` (say less) and `unsupported_audio` (record in a format the
+ * platform reads).
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
@@ -40,7 +42,7 @@ import { AI_ENGINE, AiRefusedError, type AiEnginePort } from '../../ai/ai.port.j
 import { ConfigStore } from '../../config/config-store.service.js';
 import { NaturalLanguageQueryService } from './nl-query.service.js';
 
-/** Why a recording could not become a search. Three remedies, three reasons. */
+/** Why a recording could not become a search. Four reasons, four remedies. */
 export type VoiceSearchRefusal = 'off' | 'unavailable' | 'too_large' | 'unsupported_audio';
 
 export class VoiceSearchRejectedError extends Error {

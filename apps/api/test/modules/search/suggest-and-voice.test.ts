@@ -12,7 +12,7 @@
  *  - **an interpretation must never invent a filter.** A model's answer is
  *    resolved against what this deployment has, and an ambiguous place name is
  *    dropped rather than guessed.
- *  - **voice search is refused rather than degraded**, with the three refusals
+ *  - **voice search is refused rather than degraded**, with the four refusals
  *    a caller can act on kept apart — and the bytes checked by their magic
  *    numbers rather than by anything the caller said about them.
  */
@@ -92,8 +92,8 @@ describe('SuggestService', () => {
     const { suggestions } = await service.suggest('ale', undefined, undefined, NOW);
 
     // The count floor is applied by the SQL; this is the other half, and it is
-    // the half no count can do — nine hundred people searching an address does
-    // not make it publishable.
+    // the half no count can do — nine hundred searches for an address does not
+    // make it publishable.
     expect(suggestions.map((entry) => entry.text)).toEqual(['vegan brunch']);
   });
 
@@ -113,7 +113,9 @@ describe('SuggestService', () => {
     await buildSuggest({ completions, config }).suggest('veg', undefined, undefined, NOW);
 
     // The floor is a `HAVING`, so a phrase below it never leaves the database —
-    // which is what makes it a privacy rule rather than a display rule.
+    // which is what makes it a privacy rule rather than a display rule. It
+    // bounds searches rather than searchers; `isPublishableQueryText` above is
+    // the half that does not depend on a count at all.
     expect(completions).toHaveBeenCalledWith('veg', expect.any(String), 11, expect.any(Number));
   });
 

@@ -177,7 +177,10 @@ test('a post scheduled for later is not on the page until its instant', async ({
    * instant already gone, so the same route that schedules publishes inline —
    * which is what makes this the instant deciding rather than a button.
    */
-  await page.getByRole('link', { name: /editing a post/iu }).first().click();
+  await page
+    .getByRole('link', { name: /editing a post/iu })
+    .first()
+    .click();
   await expect(page.getByLabel(/^title$/iu)).toHaveValue(title);
   await page.getByLabel(/goes live/iu).fill(localWallClock(-60 * 1000));
   await page.getByRole('button', { name: /save changes/iu }).click();

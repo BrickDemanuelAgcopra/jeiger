@@ -138,7 +138,9 @@ export function SponsorDecisionForm({
             name="status"
             value={status}
             size="sm"
-            variant={status === 'approved' ? 'primary' : status === 'removed' ? 'danger' : 'secondary'}
+            variant={
+              status === 'approved' ? 'primary' : status === 'removed' ? 'danger' : 'secondary'
+            }
           >
             {SPONSOR_LABELS[status]}
           </Button>

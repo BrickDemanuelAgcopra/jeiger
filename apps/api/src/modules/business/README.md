@@ -204,7 +204,7 @@ it, and the work it shows.
   `@Global()` and exports the two services it needs; importing `forRoot(...)` there would key a second
   dynamic module on different metadata and build this graph twice (P64).
 - **There is no business-facing report queue.** P50's "second reader" is the organizer; here the
-  author *is* the business. Reports go to Trust & Safety and this module keeps only
+  author _is_ the business. Reports go to Trust & Safety and this module keeps only
   `BusinessPageEnforcementListener`.
 - **Reach is `FOLLOWER_AUDIENCE`** — a keyset read port on `modules/social`, one trigger per page, and
   push and inbox only until PRD §12 q247 lets the engine resolve an account's address.

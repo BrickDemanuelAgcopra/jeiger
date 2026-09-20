@@ -175,7 +175,7 @@ export class SearchService {
      * P83b · `SRCH-2`. `@Optional()` for the reason the ads port is: a
      * composition root that builds the search graph without the query-side
      * semantic services must run a keyword search, not refuse to start. Its
-     * absence is one of the three ways `resolveSemantic` answers `keyword`.
+     * absence is one of the ways `resolveSemantic` answers `keyword`.
      */
     @Optional() private readonly queryEmbeddings?: QueryEmbeddingService,
     @Optional() private readonly naturalLanguage?: NaturalLanguageQueryService,
@@ -682,12 +682,15 @@ export class SearchService {
   /**
    * `SRCH-2`: whether this search runs the hybrid query, and with what vector.
    *
-   * Three conditions, and each is a different decision by a different person:
-   * `search.hybrid` is the administrator's query-side switch, `search.vector`
-   * is whether the index even carries the field, and the vector itself is
-   * whether a model answered in time. Any of the three saying no is a keyword
-   * search, which is what this platform did before P83b — so the degradation
-   * has no user-visible failure mode at all.
+   * Five ways to answer `keyword`, and they are four different people's
+   * decisions plus one accident: the **caller** asked for no text or for an
+   * ordering the blend cannot produce (a hybrid query carries no sort at all);
+   * the **administrator** left `search.hybrid` off or weighted the vector half
+   * at zero, or left `search.vector` off so there is no field; the **vendor**
+   * did not answer in time; and this process may simply have been composed
+   * without the query-side services. Every one of them is a keyword search,
+   * which is what this platform did before P83b — so the degradation has no
+   * user-visible failure mode at all.
    *
    * `hybridUsesVector` also keeps out the case a blend of zero would produce: a
    * `hybrid` query with one meaningful sub-query and `min_max` normalization

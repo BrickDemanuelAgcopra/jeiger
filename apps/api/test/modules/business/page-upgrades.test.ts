@@ -159,10 +159,7 @@ describe('PageUpgradesService — asked on the owner’s plan, never the reader�
 });
 
 /** The public controller over one listing, with the upgrades already decided. */
-function controllerWith(
-  upgrades: Record<string, boolean>,
-  listing = row(),
-): BusinessesController {
+function controllerWith(upgrades: Record<string, boolean>, listing = row()): BusinessesController {
   return new BusinessesController(
     {
       getByIdOrSlug: async () => listing,

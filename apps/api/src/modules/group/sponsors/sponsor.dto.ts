@@ -15,7 +15,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { SponsorScope } from '@jeiger/contracts';
 
-import { toPublicSponsor, type PublicSponsorView } from '../../business/page/business-page.views.js';
+import {
+  toPublicSponsor,
+  type PublicSponsorView,
+} from '../../business/page/business-page.views.js';
 
 export class PublicSponsorResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;

@@ -39,7 +39,7 @@ a question is content, so `permission.content.moderate` is already the right per
 `CASE_ENTITY_TYPES` already contains `qa`.
 
 `QA-1` says "Business Q&A", so the tables carry a `business_id` rather than the `entity_type`/`entity_id`
-pair `reviews` uses. §20's *title* says "Ask the Community", but its only row is the business one, and a
+pair `reviews` uses. §20's _title_ says "Ask the Community", but its only row is the business one, and a
 polymorphic subject nothing asks for would be a requirement nobody wrote (q556).
 
 ### 2. "Enable by category" is Q&A's own rule, not `TAX-4`'s
@@ -90,7 +90,7 @@ supplied tag**. That last case is the point: a model asked to ground itself will
 plausible-looking tag it invented, and an answer grounded in an invented source reads exactly like a real
 one.
 
-Unknown tags are *dropped* rather than failing the whole answer — a model that cites `R1` and `R9` when only
+Unknown tags are _dropped_ rather than failing the whole answer — a model that cites `R1` and `R9` when only
 `R1` exists did find a real source — but an answer left with no citation at all is refused, and the route
 answers `available: false`.
 
@@ -122,7 +122,7 @@ rest (q561).
 
 ### 7. A report has no second reader
 
-P50 gave event comments and group discussions a queue for the *organizer*, who moderates their own event.
+P50 gave event comments and group discussions a queue for the _organizer_, who moderates their own event.
 A question is **about** the business, so a queue on the business's own console would let the subject of a
 complaint decide what stays visible. Q&A reports therefore go to Trust & Safety alone through
 `TRUST_REPORTS`, there is no `business_qa_reports` table, and the only way a Q&A post comes down is

@@ -7,6 +7,11 @@
  * two things about the admin surface that `admin-routes.e2e.test.ts` sweeps for
  * in aggregate but does not read individually: which permission each route
  * names, and that a rebuild is enqueued rather than run.
+ *
+ * Since P83b it also holds `POST /search/voice` to what the module README says
+ * bounds it. The `requires-sweep` waiver asserts one half (`universal` is a
+ * non-public reason, so the route must carry a session); the throttle bucket is
+ * here, because `universal` covers sixty routes and only this one runs a model.
  */
 
 import 'reflect-metadata';
@@ -20,7 +25,9 @@ import type { ConfigStore } from '../../../src/modules/config/config-store.servi
 import type { QueueService } from '../../../src/infra/queue/queue.service.js';
 import type { SearchAnalyticsService } from '../../../src/modules/search/analytics/search-analytics.service.js';
 import type { FeaturedSlotService } from '../../../src/modules/search/featured/featured-slot.service.js';
-import { shapeQuery } from '../../../src/modules/search/search.controller.js';
+import { AiThrottle } from '../../../src/security/throttle-buckets.js';
+import { IS_PUBLIC_KEY } from '../../../src/common/decorators/public.decorator.js';
+import { SearchController, shapeQuery } from '../../../src/modules/search/search.controller.js';
 import type { SearchQueryDto } from '../../../src/modules/search/dto/search.dto.js';
 import { ACTOR } from './support/fakes.js';
 
@@ -224,5 +231,64 @@ describe('AdminSearchController', () => {
     await expect(
       controller.searchAnalytics({ from: '2026-09-10', to: '2026-09-01' }),
     ).rejects.toThrow(/on or before/iu);
+  });
+});
+
+/*
+ * ---------------------------------------------------------------------------
+ * P83b · what bounds `POST /search/voice`
+ * ---------------------------------------------------------------------------
+ */
+
+/** Every metadata key a decorator wrote onto a handler. */
+const metadataOf = (handler: object): Record<string, unknown> =>
+  Object.fromEntries(
+    Reflect.getMetadataKeys(handler).map((key: string) => [key, Reflect.getMetadata(key, handler)]),
+  );
+
+describe('SearchController.voiceSearch', () => {
+  const voice = SearchController.prototype.voiceSearch;
+
+  it('is the one route on this controller that needs a session', () => {
+    /*
+     * The `requires-sweep` waiver asserts this too — `universal` is a
+     * non-public reason — but it is worth saying here as well, because the
+     * reason is unusual: a transcription is a per-call vendor charge on a
+     * recording nothing can cache, so an anonymous route would be a money
+     * faucet with no account to rate-limit.
+     */
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, voice)).toBeUndefined();
+
+    // …and the rest of the controller is public, which is `SRCH-1`'s promise
+    // that the directory is searchable logged-out.
+    for (const handler of [
+      SearchController.prototype.searchAll,
+      SearchController.prototype.filters,
+      SearchController.prototype.suggest,
+      SearchController.prototype.trending,
+    ]) {
+      expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
+    }
+  });
+
+  it('carries the bucket sized for a vendor bill, which the sweep cannot assert', () => {
+    /*
+     * `universal` waives sixty routes and only this one runs a model, so the
+     * sweep's own assertion ("not `@Public()`") cannot cover the throttle. This
+     * is the other half of what the README claims bounds the route.
+     *
+     * Compared against `@AiThrottle()`'s own metadata rather than a hard-coded
+     * key, so an internal rename in `@nestjs/throttler` is a real failure
+     * rather than a test that quietly stops checking — `throttle-buckets.test.ts`
+     * makes the same argument.
+     */
+    class Reference {
+      @AiThrottle()
+      handler(): void {
+        /* the decorator is the whole of the fixture */
+      }
+    }
+
+    expect(metadataOf(voice)).toMatchObject(metadataOf(Reference.prototype.handler));
   });
 });

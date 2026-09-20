@@ -390,12 +390,18 @@ export type SearchVoice = z.infer<typeof SearchVoiceSchema>;
 /**
  * `search.suggestions` — the type-ahead panel and the trending list.
  *
- * `minSearches` and `trendingMinSearches` are the k-anonymity floor on an
- * aggregate about people, the rule `rsvp.insights_min_cohort` states: a phrase
- * one person searched for is that person's, and a suggestion list that surfaced
- * it would be publishing a browsing history that `search_query_stats`
- * deliberately does not attribute to anybody. `isPublishableQueryText` is the
- * other half, and neither is sufficient alone.
+ * `minSearches` and `trendingMinSearches` are the volume floor on an aggregate
+ * about people, in the spirit of `rsvp.insights_min_cohort`: a phrase searched
+ * once is far more likely to be one person's than a phrase searched two hundred
+ * times, and publishing it would surface a browsing history that
+ * `search_query_stats` deliberately does not attribute to anybody.
+ *
+ * **It is a floor on searches, not on searchers**, and it cannot be otherwise:
+ * counting distinct people would mean attributing a query to a person, which is
+ * the thing this table is designed not to do. So one determined person clears
+ * it. `isPublishableQueryText` is the other half and catches what no count can
+ * — an address five hundred people searched for is still an address — and
+ * neither is sufficient alone.
  */
 export const SearchSuggestionsSettingsSchema = z
   .object({
@@ -404,7 +410,15 @@ export const SearchSuggestionsSettingsSchema = z
     maxResults: z.int().min(1).max(25),
     /** Shorter prefixes are not answered — every letter typed is a request. */
     minPrefixLength: z.int().min(1).max(10),
-    /** How many people must have searched a phrase before it may be suggested. */
+    /**
+     * How many **searches** a phrase needs before it may be suggested.
+     *
+     * Searches, not searchers: `search_query_stats` carries no account id in
+     * any form, so distinct people cannot be counted and one person searching
+     * five times clears a floor of five. It is a volume floor rather than
+     * k-anonymity, and the two are in tension on purpose — counting people
+     * would mean attributing a query to one.
+     */
     minSearches: z.int().min(2).max(10_000),
     /** How many days back the trending list looks. */
     trendingDays: z.int().min(1).max(90),

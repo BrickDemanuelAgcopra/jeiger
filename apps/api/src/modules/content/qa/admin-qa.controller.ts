@@ -176,21 +176,24 @@ export class AdminQaController {
     reason: string,
     principal: Principal,
   ): Promise<AdminQaDecisionResponse> {
-    const applied = await this.qa.applyRemoval(kind, postId, principal.id, reason, async (manager) =>
-      this.audit.record(
-        {
-          actorId: principal.id,
-          action:
-            kind === 'question'
-              ? QA_AUDIT_ACTIONS.removeQuestion
-              : QA_AUDIT_ACTIONS.removeAnswer,
-          entityType:
-            kind === 'question' ? QA_AUDIT_ENTITY_TYPES.question : QA_AUDIT_ENTITY_TYPES.answer,
-          entityId: postId,
-          after: { status: 'removed', reason },
-        },
-        manager,
-      ),
+    const applied = await this.qa.applyRemoval(
+      kind,
+      postId,
+      principal.id,
+      reason,
+      async (manager) =>
+        this.audit.record(
+          {
+            actorId: principal.id,
+            action:
+              kind === 'question' ? QA_AUDIT_ACTIONS.removeQuestion : QA_AUDIT_ACTIONS.removeAnswer,
+            entityType:
+              kind === 'question' ? QA_AUDIT_ENTITY_TYPES.question : QA_AUDIT_ENTITY_TYPES.answer,
+            entityId: postId,
+            after: { status: 'removed', reason },
+          },
+          manager,
+        ),
     );
     return { applied };
   }

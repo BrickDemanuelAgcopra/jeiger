@@ -231,11 +231,13 @@ export class SearchIndexService implements OnApplicationBootstrap {
     /**
      * The one index to write into, instead of every live target.
      *
-     * A **rebuild's walk** passes the index it is building: those documents are
-     * already going to the live index by way of its own walk being a copy of
-     * the same rows, and writing them twice would double the work of the
-     * operation. Every other caller — change-data capture, the open-hours
-     * refresh — leaves it unset and therefore dual-writes.
+     * A **rebuild's walk** passes the index it is building, because the live
+     * index already holds a copy of every row it is writing — the walk is
+     * building a replacement, not adding anything — so dual-writing would be
+     * twice the work for a document that is about to be thrown away with the
+     * old index. Every other caller — change-data capture, the open-hours
+     * refresh — leaves it unset and therefore dual-writes, which is what keeps
+     * a mid-run change out of the discarded index.
      */
     target?: string,
   ): Promise<BulkOutcome> {

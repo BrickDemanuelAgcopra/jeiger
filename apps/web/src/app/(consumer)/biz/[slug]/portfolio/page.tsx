@@ -64,7 +64,10 @@ export default async function BusinessPortfolioPage({
         <p className="text-sm text-foreground-muted">{t('empty')}</p>
       ) : (
         albums.map((album) => (
-          <article key={album.id} className="flex flex-col gap-3 rounded-lg border border-border p-4">
+          <article
+            key={album.id}
+            className="flex flex-col gap-3 rounded-lg border border-border p-4"
+          >
             <h2 className="type-h3">{album.title}</h2>
 
             {album.description === null ? null : (
@@ -102,17 +105,13 @@ export default async function BusinessPortfolioPage({
                       className="w-full rounded-md object-cover"
                     />
                     <span className="text-xs text-foreground-subtle">{t(item.role)}</span>
-                    {item.caption === null ? null : (
-                      <span className="text-xs">{item.caption}</span>
-                    )}
+                    {item.caption === null ? null : <span className="text-xs">{item.caption}</span>}
                   </li>
                 );
               })}
             </ul>
 
-            {album.cta === null ? null : (
-              <p className="text-sm font-medium">{album.cta.label}</p>
-            )}
+            {album.cta === null ? null : <p className="text-sm font-medium">{album.cta.label}</p>}
           </article>
         ))
       )}

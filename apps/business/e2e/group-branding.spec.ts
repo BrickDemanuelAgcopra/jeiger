@@ -224,7 +224,10 @@ test('a group’s logo, website and approved sponsors reach its page', async ({ 
    * not re-queued, so the assertion below failed while everything reported
    * success. The P81b rule: `fill()` focuses before it sets.
    */
-  await page.getByRole('link', { name: /^edit$/iu }).first().click();
+  await page
+    .getByRole('link', { name: /^edit$/iu })
+    .first()
+    .click();
   await page.waitForURL(/\?sponsor=/u, { timeout: 30_000 });
   await expect(page.getByLabel(/^name$/iu)).toHaveValue(sponsorName);
   await page.getByLabel(/^name$/iu).fill(`${sponsorName} Studio`);
@@ -251,10 +254,7 @@ test('a group’s logo, website and approved sponsors reach its page', async ({ 
 });
 
 /** The newest sponsor waiting for a decision, through the admin queue's own route. */
-async function pendingSponsorId(
-  reviewer: Account,
-  groupId: string,
-): Promise<string | undefined> {
+async function pendingSponsorId(reviewer: Account, groupId: string): Promise<string | undefined> {
   const response = await apiAs(reviewer, '/admin/sponsors?status=pending&limit=50');
   if (!response.ok) return undefined;
   const body = (await response.json()) as {

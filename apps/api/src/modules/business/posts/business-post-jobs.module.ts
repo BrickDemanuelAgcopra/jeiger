@@ -94,12 +94,9 @@ export class BusinessPostProcessor extends JeigerWorkerHost<BusinessPostJob> {
       if (result.next !== null) {
         // Self-enqueued rather than looped, so a long walk is many short jobs
         // with their own retries instead of one that can die halfway.
-        await this.queues.add<PostPromoteJob>(
-          BUSINESS_POST_QUEUE,
-          POST_PROMOTE_JOB,
-          result.next,
-          { idempotencyKey: promoteKey(result.next.postId, result.next.page) },
-        );
+        await this.queues.add<PostPromoteJob>(BUSINESS_POST_QUEUE, POST_PROMOTE_JOB, result.next, {
+          idempotencyKey: promoteKey(result.next.postId, result.next.page),
+        });
       }
       return;
     }

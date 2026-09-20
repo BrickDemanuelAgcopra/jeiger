@@ -357,9 +357,7 @@ describe('the new-answer notice', () => {
     await h.store.follow(question.id, ASKER);
     h.notifications.trigger.mockRejectedValue(new Error('redis is away'));
 
-    await expect(
-      h.service.answer(question.id, principal(ANSWERER), 'Yes.'),
-    ).resolves.toBeDefined();
+    await expect(h.service.answer(question.id, principal(ANSWERER), 'Yes.')).resolves.toBeDefined();
     expect(h.store.questions.get(question.id)?.answerCount).toBe(1);
   });
 });
@@ -437,9 +435,9 @@ describe('erasure (AUTH-6)', () => {
       h.store as never,
       { register: vi.fn() } as never,
     );
-    const erase = (contributor as unknown as { erase(userId: string): Promise<unknown> }).erase.bind(
-      contributor,
-    );
+    const erase = (
+      contributor as unknown as { erase(userId: string): Promise<unknown> }
+    ).erase.bind(contributor);
 
     await erase(ASKER);
     await expect(erase(ASKER)).resolves.toBeDefined();

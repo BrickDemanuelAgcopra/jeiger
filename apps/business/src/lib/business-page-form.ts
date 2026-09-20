@@ -130,10 +130,7 @@ function toMinorUnits(value: string): number | null {
  * a draft" — and `undefined` for something that is not a wall clock at all, so
  * the caller can refuse it by field rather than send `Invalid Date`.
  */
-export function instantFromLocal(
-  value: string,
-  timezone: string | null,
-): Date | null | undefined {
+export function instantFromLocal(value: string, timezone: string | null): Date | null | undefined {
   const trimmed = value.trim();
   if (trimmed.length === 0) return null;
 

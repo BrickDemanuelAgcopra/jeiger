@@ -138,8 +138,7 @@ export class QaPresenter {
         canDelete:
           viewerId !== null && answer.authorId === viewerId && answer.status === 'published',
         canModerate,
-        canVote:
-          viewerId !== null && answer.authorId !== viewerId && answer.status === 'published',
+        canVote: viewerId !== null && answer.authorId !== viewerId && answer.status === 'published',
         editedAt: answer.editedAt?.toISOString() ?? null,
         createdAt: answer.createdAt.toISOString(),
       };

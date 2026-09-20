@@ -444,7 +444,12 @@ describe('search against OpenSearch', () => {
         },
       });
 
-      return new ReindexService(registry, index, configStore(settings));
+      return new ReindexService(
+        registry,
+        index,
+        configStore(settings),
+        new DocumentEmbedder(configStore(settings) as never, opensearch),
+      );
     }
 
     it('leaves the identical set of documents when run twice', async () => {
@@ -507,7 +512,12 @@ describe('search against OpenSearch', () => {
           cursor === null ? { ids: [alpha.id], cursor: null } : { ids: [], cursor: null },
       });
 
-      await new ReindexService(registry, index, configStore(settings)).reindex('business');
+      await new ReindexService(
+        registry,
+        index,
+        configStore(settings),
+        new DocumentEmbedder(configStore(settings) as never, opensearch),
+      ).reindex('business');
 
       expect(Object.keys(await snapshot()).toSorted()).toEqual(['a', 'live'].toSorted());
     });
@@ -543,9 +553,12 @@ describe('search against OpenSearch', () => {
         scan: async () => ({ ids: [], cursor: null }),
       });
 
-      const outcome = await new ReindexService(registry, index, configStore(disabled)).reindex(
-        'business',
-      );
+      const outcome = await new ReindexService(
+        registry,
+        index,
+        configStore(disabled),
+        new DocumentEmbedder(configStore(disabled) as never, opensearch),
+      ).reindex('business');
 
       expect(outcome.skipped).toBe('disabled');
       // Turning a type off should not require a data recovery to turn it back on.

@@ -196,9 +196,12 @@ export class SearchController {
    *
    * `@Public()` like the search it previews. Three kinds in one panel: phrases
    * a *population* searched for, categories, and names from the index. A
-   * `query` suggestion passes a k-anonymity floor **and** the platform's PII
+   * `query` suggestion passes a volume floor **and** the platform's PII
    * scrubber before it is shown to anybody — `search_query_stats` is safe to
-   * count and not safe to publish, and neither rule is sufficient alone.
+   * count and not safe to publish, and neither rule is sufficient alone. The
+   * floor bounds *searches* rather than searchers, because the aggregate
+   * carries no account id and counting people would mean attributing a query
+   * to one.
    *
    * A recent search staying in the browser's own storage is still right: this
    * is the population half, not the personal one.
@@ -209,7 +212,7 @@ export class SearchController {
     summary: 'Type-ahead suggestions for a prefix.',
     description:
       'Popular phrases, matching categories and matching names, interleaved. A phrase is only ' +
-      'suggested once `search.suggestions.minSearches` people have searched it and it carries ' +
+      'suggested once it has been searched `search.suggestions.minSearches` times and it carries ' +
       'nothing the PII scrubber recognises. Empty below `minPrefixLength`.',
   })
   @ApiOkResponse({ type: SuggestResponseDto })

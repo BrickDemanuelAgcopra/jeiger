@@ -12,15 +12,17 @@
  * vendor call per *phrase*, and the popular phrases are exactly the ones a
  * directory sees most.
  *
- * **The wait is bounded by the caller and a failure is not an error.** Nothing
- * here throws: an absent vector means the search runs `buildSearchBody` and
- * ranks by BM25, which is what it did before P83b. A semantic search that
- * degrades to a keyword search is a slightly worse result list; a search that
- * 500s because a vendor was slow is a broken directory. The bound is
- * `ai.timeout_ms` lowered by the engine's own `AiGateKey` path — see
- * `AiService.transcribe` for the same rule stated for audio — plus this
- * service's own race, because even a fast provider is tens of milliseconds and
- * a search should not wait on one that has stopped answering.
+ * **The wait is bounded here, and a failure is not an error.** Nothing here
+ * throws: an absent vector means the search runs `buildSearchBody` and ranks by
+ * BM25, which is what it did before P83b. A semantic search that degrades to a
+ * keyword search is a slightly worse result list; a search that 500s because a
+ * vendor was slow is a broken directory.
+ *
+ * The bound is **this service's own race** (`EMBED_RACE_MS`), and it has to be:
+ * unlike `AiEnginePort.transcribe`, `embed` takes no caller timeout at all — it
+ * uses `ai.timeout_ms`, which defaults to sixty seconds because it was written
+ * for a batch job. Nothing below this line would stop an API replica holding a
+ * search open for a minute.
  *
  * **A short phrase is never embedded.** `search.hybrid.minQueryLength` exists
  * because a client sends a request per keystroke and a two-character query has

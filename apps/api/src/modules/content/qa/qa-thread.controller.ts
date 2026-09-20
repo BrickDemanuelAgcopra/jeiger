@@ -158,9 +158,7 @@ export class QaThreadController {
     @Body() body: AskQuestionDto,
     @CurrentUser() principal: Principal,
   ): Promise<QaQuestion> {
-    return translate(async () =>
-      this.qa.edit('question', params.questionId, principal, body.body),
-    );
+    return translate(async () => this.qa.edit('question', params.questionId, principal, body.body));
   }
 
   @Delete('questions/:questionId')
