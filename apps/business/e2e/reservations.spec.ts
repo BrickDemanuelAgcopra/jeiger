@@ -157,13 +157,18 @@ async function openTheRestaurant(page: Page, businessId: string): Promise<void> 
    * shift that happened to miss the hour the suite runs in would assert
    * nothing about availability. `24:00` is the end-of-day marker the engine
    * reads — `00:00` would mean "closes twenty-four hours later".
+   *
+   * One at a time, deliberately. `fill()` focuses the field before setting it,
+   * so fourteen of them in a `Promise.all` race for the focus and some land
+   * empty — which this spec found as "every open and close time has to be a
+   * time" on a grid that looked filled in.
    */
-  await Promise.all(
-    ['0', '1', '2', '3', '4', '5', '6'].flatMap((day) => [
-      page.locator(`input[name="shift-0-day-${day}-opens-0"]`).fill('00:00'),
-      page.locator(`input[name="shift-0-day-${day}-closes-0"]`).fill('24:00'),
-    ]),
-  );
+  for (const day of ['0', '1', '2', '3', '4', '5', '6']) {
+    // oxlint-disable-next-line no-await-in-loop -- see above: fills must not race.
+    await page.locator(`input[name="shift-0-day-${day}-opens-0"]`).fill('00:00');
+    // oxlint-disable-next-line no-await-in-loop -- see above.
+    await page.locator(`input[name="shift-0-day-${day}-closes-0"]`).fill('24:00');
+  }
   await page.getByTestId('shifts-save').click();
   await expect(page.getByText('Saved.').first()).toBeVisible({ timeout: 30_000 });
 

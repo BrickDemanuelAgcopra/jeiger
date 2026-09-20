@@ -526,9 +526,20 @@ export async function claimAndApprove(options: {
 /**
  * Everything a restaurant needs before it can take a booking (P81b).
  *
- * Two things a fresh database will not give anybody, both written the way an
- * administrator would:
+ * Three things a fresh database will not give anybody, all written the way an
+ * administrator would and all recorded:
  *
+ * - **`user_type = 'business'` for the account working the console.** PDD §6
+ *   step 4 resolves a principal's plans by their `userType`
+ *   (`entitlement-context.ts`: `context.audience = user.userType`), and
+ *   `reservations`/`kiosk` are business-audience keys — so a **consumer**
+ *   account is refused `reason: 'plan'` whatever the matrix says. Registration
+ *   hard-codes `'consumer'` and nothing in the API ever promotes an account,
+ *   so today a business-audience account only comes from a team invitation.
+ *   This is the sibling of q219's organizer case and of q216's key-audience
+ *   one, and it is recorded in PRD §12 rather than worked around in silence.
+ *   Set **before** the first sign-in, so the token and every principal read
+ *   after it carry it.
  * - **`reservations` and `kiosk` on the business audience's default plan.**
  *   `entitlements` ships empty by design, so on a fresh database every
  *   `@Requires()` denies with `reason: 'plan'` — the pipeline working.
@@ -540,6 +551,13 @@ export async function claimAndApprove(options: {
  * on would silently change what the next suite sees.
  */
 export async function allowReservations(userId: string): Promise<string> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+
   for (const featureKey of ['reservations', 'kiosk']) {
     // oxlint-disable-next-line no-await-in-loop -- two writes, in order.
     await grantEntitlementOnDefaultPlan({
