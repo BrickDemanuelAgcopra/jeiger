@@ -31,12 +31,13 @@
  * weighted — a boost factor would be exactly the undocumented number the
  * catalogue rule exists to keep out.
  *
- * **No semantic-search fields.** `SRCH-2`'s hybrid BM25 + kNN scoring is P83.
- * `SearchVectorSchema` below is the switch that turns the index field on, and
- * it ships disabled with no dimension, because the dimension is a property of a
- * model nobody has chosen — the argument `infra/opensearch` already records.
- *
- * **No suggestions or trending.** Also `SRCH-2`, also P83.
+ * **No semantic search, no suggestions, no trending.** All of `SRCH-2`, and all
+ * of it in `search-semantic.ts` since P83b — the blend, the embedded text, the
+ * natural-language parse, the suggestion and trending shapes. `SearchVectorSchema`
+ * below stays here because it is a property of the *index*: it decides whether
+ * the mapping carries a `knn_vector` field and how wide it is, which is why
+ * changing it needs a rebuild while every query-side switch is live on the next
+ * search.
  */
 
 import { z } from 'zod';

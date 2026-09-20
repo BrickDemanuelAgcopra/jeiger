@@ -137,6 +137,12 @@ import {
   TypoToleranceSchema,
 } from './search.js';
 import {
+  SearchHybridSchema,
+  SearchNaturalLanguageSchema,
+  SearchSuggestionsSettingsSchema,
+  SearchVoiceSchema,
+} from './search-semantic.js';
+import {
   DistanceAlgorithmSchema,
   GeocoderProviderSchema,
   IpGeolocationProviderNameSchema,
@@ -1571,6 +1577,99 @@ const searchSettingsKeys = [
       'PDD §11 (semantic search); ADR-004, ADR-028 — the switch ships, the dimension is P83’s',
     description:
       'Whether search indexes carry a knn_vector field for SRCH-2 hybrid scoring, and how wide it is.',
+  }),
+  /*
+   * `SRCH-2`, P83b. Four rows, and the split between them is the one the
+   * synonym/typo asymmetry above already draws: `search.vector` is a **mapping**
+   * and needs the index rebuilt, everything here is a **query** and is live on
+   * the next search. An operator who wants semantic ranking off now flips
+   * `search.hybrid.enabled`; nothing is rebuilt and no document changes.
+   */
+  define({
+    key: 'search.hybrid',
+    schema: SearchHybridSchema,
+    /*
+     * Off, and weighted at the keyword end rather than at a middle nobody
+     * chose. Turning semantic ranking on should be a decision an operator makes
+     * and then tunes — not one that silently re-ranks a directory the moment a
+     * model is configured. `knnK` is OpenSearch's own working default for a
+     * `k` over a corpus of this size, and `paginationDepth` is ten pages of the
+     * default result count: the hybrid query cannot use a `search_after`
+     * cursor, so its paging is an offset and this is the bound on its cost.
+     */
+    default: {
+      enabled: false,
+      normalization: 'min_max',
+      combination: 'arithmetic_mean',
+      weights: { keyword: 0.7, semantic: 0.3 },
+      knnK: 100,
+      paginationDepth: 200,
+      minQueryLength: 3,
+    },
+    scope: 'global',
+    source:
+      'PDD §11 ("hybrid BM25 + kNN scoring with admin-tunable blend"); techniques and the sum-to-one rule verified against OpenSearch 3.8 — ADR-092',
+    description:
+      'Whether a keyword search also runs a kNN clause over document embeddings, and how the two score sets are normalized, weighted and combined. Needs `search.vector` on and an index rebuilt.',
+  }),
+  define({
+    key: 'search.nl',
+    schema: SearchNaturalLanguageSchema,
+    // On, with a key `ai_prompts` does not carry: the engine refuses at
+    // `unknown_prompt` and the phrase is searched as typed, so a fresh
+    // deployment behaves exactly as it did before and writing the prompt is
+    // the only step. The bound is `qa.rag_timeout_ms`'s magnitude, for its
+    // reason — this runs inside a search.
+    default: { enabled: true, promptKey: 'search.nl_query', timeoutMs: 3_000 },
+    scope: 'global',
+    source:
+      'Feature map §5 row 3 ("natural-language … search", "Search LLM"); the prompt-key indirection mirrors `qa.rag_prompt_key` — ADR-092',
+    description:
+      'The `ai_prompts` key that turns a typed phrase into filters, and how long a search will wait for it. Nothing happens until the prompt is registered.',
+  }),
+  define({
+    key: 'search.voice',
+    schema: SearchVoiceSchema,
+    /*
+     * Ten megabytes is roughly ten minutes of the compressed audio a phone
+     * recorder writes — far above a spoken search and far below what would let
+     * one request cost a transcription of a podcast. No language, because a
+     * wrong tag is worse than none: the providers detect, and a market's
+     * default is a decision an operator makes with their own users in front
+     * of them.
+     */
+    default: { enabled: true, maxBytes: 10 * 1_024 * 1_024, timeoutMs: 15_000, language: null },
+    scope: 'region',
+    source:
+      'Feature map §5 row 3 ("voice … search", "speech provider"); formats reuse `upload.allowed_audio_mime_types` — ADR-092',
+    description:
+      'Voice search: the largest recording accepted, how long transcription may take, and the language hint given to the provider. Refuses with no `transcribe` provider configured.',
+  }),
+  define({
+    key: 'search.suggestions',
+    schema: SearchSuggestionsSettingsSchema,
+    /*
+     * The two floors are the k-anonymity rule `rsvp.insights_min_cohort`
+     * states, and five is that key's own number: `search_query_stats` counts
+     * phrases with no account attached, which makes them safe to count and not
+     * safe to publish. Three characters before the panel answers, because a
+     * client sends one request per keystroke and a one-letter prefix matches
+     * the whole directory.
+     */
+    default: {
+      enabled: true,
+      maxResults: 8,
+      minPrefixLength: 3,
+      minSearches: 5,
+      trendingDays: 7,
+      trendingMinSearches: 5,
+      trendingMax: 10,
+    },
+    scope: 'global',
+    source:
+      'Feature map §5 row 2 ("Search suggestions, trending searches", "Suggestion & trending algorithms"); the floors mirror `rsvp.insights_min_cohort` — ADR-092, PRD §12 q127',
+    description:
+      'The type-ahead panel and the trending list: how many suggestions, the shortest prefix answered, and how many people must have searched a phrase before it may be shown to anybody else.',
   }),
   define({
     key: 'search.time_of_day_bands',

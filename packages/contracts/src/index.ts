@@ -46,6 +46,7 @@ export * from './group.js';
 export * from './product.js';
 export * from './feed.js';
 export * from './search.js';
+export * from './search-semantic.js';
 export * from './dating.js';
 export * from './content-catalogs.js';
 export * from './collections.js';
