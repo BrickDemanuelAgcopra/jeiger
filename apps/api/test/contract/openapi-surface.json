@@ -5848,6 +5848,60 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/page/portfolio": {
+    "get": {
+      "operationId": "BusinessPageController_listAlbums_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/page/portfolio/rules": {
+    "get": {
+      "operationId": "BusinessPageController_portfolioRules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/page/posts": {
+    "get": {
+      "operationId": "BusinessPageController_listPosts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/payouts/account": {
     "get": {
       "operationId": "BusinessPayoutsController_account_v1",
@@ -5902,21 +5956,6 @@
     }
   },
   "/api/v1/businesses/{businessId}/portfolio": {
-    "get": {
-      "operationId": "BusinessPageController_listAlbums_v1",
-      "security": [
-        "bearer"
-      ],
-      "parameters": [
-        "path:businessId!:string"
-      ],
-      "requestBody": null,
-      "responses": {
-        "200": "empty",
-        "401": "application/json:ErrorResponseDto",
-        "403": "application/json:ErrorResponseDto"
-      }
-    },
     "post": {
       "operationId": "BusinessPageController_createAlbum_v1",
       "security": [
@@ -5988,24 +6027,6 @@
     }
   },
   "/api/v1/businesses/{businessId}/posts": {
-    "get": {
-      "operationId": "BusinessPageController_listPosts_v1",
-      "security": [
-        "bearer"
-      ],
-      "parameters": [
-        "path:businessId!:string",
-        "query:limit?:number",
-        "query:offset?:number",
-        "query:status?:string[]"
-      ],
-      "requestBody": null,
-      "responses": {
-        "200": "empty",
-        "401": "application/json:ErrorResponseDto",
-        "403": "application/json:ErrorResponseDto"
-      }
-    },
     "post": {
       "operationId": "BusinessPageController_createPost_v1",
       "security": [

@@ -171,7 +171,17 @@ that do apply are the throttler, the idempotency key, `REPORTS_PER_USER_PER_HOUR
   `upload.*` rows an administrator already edits; a second editor would be the same settings in two
   places. ADR-027 §9.
 
-## The page (`PAGE-1`, P82 · TASK-082a; ADR-090)
+## The page (`PAGE-1`, P82 · TASK-082a and TASK-082b; ADR-090)
+
+> **The owner's reads live under `page/`.** `GET /businesses/:businessId/page/posts` and
+> `…/page/portfolio` (and `…/page/portfolio/rules`) are not under `posts`/`portfolio`, because
+> `BusinessesController` is registered first and its `@Public()` `:idOrSlug` routes shadow anything of
+> the same shape — Nest matches in declaration order and does not fall through. Adding a read here means
+> checking `test/route-shadowing.e2e.test.ts` will still pass (PRD §12 q550).
+>
+> **A post is gated by the `business_posts` flag, asked in the service.** The routes carry no
+> `@Requires()`, so nothing else asks it: `BusinessPostService.flagOn` does, on the three writes and on
+> the public read. A flag with an empty `gates` list has no guard to run it (q553).
 
 `page/`, `posts/` and `portfolio/` are §25: what a business buys for its page, what it publishes on
 it, and the work it shows.

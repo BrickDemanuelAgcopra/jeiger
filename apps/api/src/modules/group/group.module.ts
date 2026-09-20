@@ -100,6 +100,7 @@ import { GroupStore } from './group.store.js';
 import { AdminSponsorsController } from './sponsors/admin-sponsors.controller.js';
 import { GroupBrandingController } from './sponsors/group-branding.controller.js';
 import { GroupBrandingService } from './sponsors/group-branding.service.js';
+import { GroupUpgradesService } from './sponsors/group-upgrades.service.js';
 import { SponsorRow } from './sponsors/sponsor.entity.js';
 import { SponsorService } from './sponsors/sponsor.service.js';
 import { SponsorStore } from './sponsors/sponsor.store.js';
@@ -197,6 +198,7 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
     GroupStore,
     // P82 · `PAGE-1`.
     GroupBrandingService,
+    GroupUpgradesService,
     SponsorStore,
     SponsorService,
     GroupEvents,

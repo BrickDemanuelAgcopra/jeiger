@@ -61,6 +61,14 @@ export interface AlbumWrite {
 }
 
 /** A refusal carrying the fields that caused it, for the form to render in place. */
+/** What the album editor needs and may not set. */
+export interface PortfolioRulesView {
+  readonly labels: readonly string[];
+  readonly maxAlbums: number;
+  readonly maxItemsPerAlbum: number;
+  readonly currency: string;
+}
+
 export class AlbumRejectedError extends BadRequestException {
   constructor(readonly fieldErrors: readonly FieldError[]) {
     super({ message: 'That album cannot be saved as written.', fieldErrors });
@@ -286,6 +294,25 @@ export class PortfolioService {
     }
 
     if (errors.length > 0) throw new AlbumRejectedError(errors);
+  }
+
+  /**
+   * The rules the dashboard's album editor explains and cannot edit (P82b).
+   *
+   * Four `config` rows resolved at this listing's region, in one place, so the
+   * console never restates a number: the labels an administrator has defined
+   * (empty on a fresh platform), the two bounds a write is refused against, and
+   * the currency an unpriced cost box should be labelled in.
+   */
+  async rulesFor(businessId: string): Promise<PortfolioRulesView> {
+    const context = await this.contextFor(businessId);
+    const [labels, maxAlbums, maxItemsPerAlbum, currency] = await Promise.all([
+      this.config.get('business.portfolio_labels', context),
+      this.config.get('business.portfolio_max_albums', context),
+      this.config.get('business.portfolio_max_items_per_album', context),
+      this.config.get('locale.default_currency', context),
+    ]);
+    return { labels, maxAlbums, maxItemsPerAlbum, currency };
   }
 
   private async contextFor(businessId: string): Promise<ConfigContext> {

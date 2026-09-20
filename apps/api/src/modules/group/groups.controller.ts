@@ -62,9 +62,13 @@ import {
   toGroupResponse,
 } from './dto/group-response.dto.js';
 import { translateGroupError } from './group-errors.js';
+import type { GroupRow } from './entities/group.entity.js';
 import { GroupStore } from './group.store.js';
 import { GroupViewerService } from './group-viewer.service.js';
 import { GroupService } from './listing/group.service.js';
+import { PublicSponsorResponse, toPublicSponsorResponse } from './sponsors/sponsor.dto.js';
+import { SponsorService } from './sponsors/sponsor.service.js';
+import { GroupUpgradesService } from './sponsors/group-upgrades.service.js';
 
 @ApiTags('groups')
 @Controller({ path: 'groups', version: '1' })
@@ -74,6 +78,8 @@ export class GroupsController {
     private readonly approvals: GroupApprovalService,
     private readonly store: GroupStore,
     private readonly viewer: GroupViewerService,
+    private readonly upgrades: GroupUpgradesService,
+    private readonly sponsors: SponsorService,
   ) {}
 
   @Post()
@@ -119,7 +125,52 @@ export class GroupsController {
     @Param() params: GroupSlugParamDto,
   ): Promise<GroupResponse> {
     const { row, relation } = await this.viewer.require(request.user ?? null, params.idOrSlug);
-    return toGroupResponse(row, relation, await this.groups.topicsOf(row.id));
+    // §25 rows 4 and 5, resolved on the primary organizer's plan. P82a wrote
+    // the columns and the sponsor rows and no public read carried either; P82b
+    // is what made them visible.
+    const upgrades = await this.upgrades.upgradesFor(row);
+    const [topics, sponsors] = await Promise.all([
+      this.groups.topicsOf(row.id),
+      this.sponsorStrip(row, upgrades.sponsors),
+    ]);
+
+    /*
+     * An **organizer** reading their own group gets the stored columns
+     * whatever the plan says, the way `hiddenSections` is sent to them alone.
+     * Without that, a console could not tell "not included at the moment" from
+     * "never uploaded one" — and it would guess the second, which is the wrong
+     * answer exactly when somebody is upset that their logo has gone.
+     */
+    const branding =
+      relation === 'organizer'
+        ? { logoMediaId: row.logoMediaId, websiteUrl: row.websiteUrl }
+        : this.upgrades.brandingFor(row, upgrades);
+
+    return toGroupResponse(row, relation, topics, branding, sponsors, upgrades);
+  }
+
+  /**
+   * §25 row 5's "See" column, on the projection rather than on a route of its
+   * own (P82b).
+   *
+   * A separate `GET /groups/:idOrSlug/sponsors` would **shadow** P82a's
+   * organizer route of the same shape — `GroupsController` is registered first
+   * and Nest matches in declaration order, so the public answer would have
+   * taken every request and the organizer's own queue would have become
+   * unreachable. Carrying the strip on the read the page already makes is also
+   * the arrangement the business page uses for its logo and CTA: the
+   * projection carries what the page renders.
+   *
+   * **Approved only, in the organizer's order**, and never the review state or
+   * the administrator's note — those are a conversation between the organizer
+   * and Trust & Safety, and a page that showed "rejected" would publish a
+   * decision to the readers it was made to protect. A group that no longer
+   * holds `sponsors` shows none, the way a lapsed `portfolio` empties the album
+   * list: the rows are kept, not cleared.
+   */
+  private async sponsorStrip(row: GroupRow, allowed: boolean): Promise<PublicSponsorResponse[]> {
+    if (!allowed) return [];
+    return (await this.sponsors.listPublic('group', row.id)).map(toPublicSponsorResponse);
   }
 
   /**

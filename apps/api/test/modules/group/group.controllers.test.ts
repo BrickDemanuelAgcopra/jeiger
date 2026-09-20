@@ -93,6 +93,8 @@ describe('POST /groups', () => {
       approvals as never,
       store as never,
       viewerService(store, true),
+      {} as never,
+      {} as never,
     );
 
     await controller.create(
@@ -112,6 +114,8 @@ describe('POST /groups', () => {
       approvals as never,
       store as never,
       viewerService(store, true),
+      {} as never,
+      {} as never,
     );
 
     await controller.create(
@@ -125,12 +129,26 @@ describe('POST /groups', () => {
 });
 
 describe('reading a group', () => {
+  /*
+   * P82b: the read resolves §25's two upgrades on the primary organizer's plan
+   * and pages the approved sponsors. Both are faked to "nothing bought", which
+   * is the state of every group these tests seed — and which is why the
+   * projection they assert is unchanged.
+   */
+  const noUpgrades = {
+    upgradesFor: vi.fn(async () => ({ branding: false, sponsors: false })),
+    brandingFor: vi.fn(() => ({ logoMediaId: null, websiteUrl: null })),
+  };
+  const noSponsors = { listPublic: vi.fn(async () => []) };
+
   const build = (store: FakeGroupStore, isOrganizer = false) =>
     new GroupsController(
       fakeGroups(store) as never,
       { submit: vi.fn() } as never,
       store as never,
       viewerService(store, isOrganizer),
+      noUpgrades as never,
+      noSponsors as never,
     );
 
   it('reads by slug as well as by id', async () => {

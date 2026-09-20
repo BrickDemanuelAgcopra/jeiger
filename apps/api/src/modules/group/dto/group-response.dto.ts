@@ -29,6 +29,7 @@
  */
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { GroupUpgrades } from '@jeiger/contracts';
 import {
   GROUP_VIEWER_RELATIONS,
   groupVisibilityFor,
@@ -45,6 +46,7 @@ import {
 import type { GroupMemberRow } from '../entities/group-member.entity.js';
 import type { GroupQuestionRow } from '../entities/group-question.entity.js';
 import type { GroupRow } from '../entities/group.entity.js';
+import { PublicSponsorResponse } from '../sponsors/sponsor.dto.js';
 
 export class GroupResponse {
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -52,6 +54,24 @@ export class GroupResponse {
   @ApiProperty() name!: string;
   @ApiProperty({ nullable: true }) description!: string | null;
   @ApiProperty({ nullable: true }) coverMediaId!: string | null;
+  /**
+   * P82b · §25 row 4. Rendered only while the group holds `can('branding')`,
+   * resolved on the primary organizer's plan by `GroupUpgradesService` — the
+   * columns are never cleared by a lapse, so buying the plan again brings the
+   * logo back (ADR-090 §2). A caller that did not resolve the upgrade passes
+   * nothing and renders neither.
+   */
+  @ApiProperty({ nullable: true }) logoMediaId!: string | null;
+  @ApiProperty({ nullable: true }) websiteUrl!: string | null;
+  /**
+   * P82b · §25 row 5. Approved sponsors in the organizer's order, and only
+   * while the group holds `can('sponsors')`. Never the review state — see
+   * `PublicSponsorResponse`.
+   */
+  @ApiProperty({ type: [PublicSponsorResponse] }) sponsors!: PublicSponsorResponse[];
+  /** Which §25 upgrades this page carries, on the primary organizer's plan. */
+  @ApiProperty({ description: 'Which §25 upgrades this group’s page carries.' })
+  upgrades!: GroupUpgrades;
   @ApiProperty({ nullable: true }) categoryId!: string | null;
   @ApiProperty({ nullable: true }) locationId!: string | null;
   @ApiProperty() currency!: string;
@@ -198,6 +218,12 @@ export function toGroupResponse(
   row: GroupRow,
   relation: GroupViewerRelation,
   topics: readonly Topic[] = [],
+  branding: { readonly logoMediaId: string | null; readonly websiteUrl: string | null } = {
+    logoMediaId: null,
+    websiteUrl: null,
+  },
+  sponsors: readonly PublicSponsorResponse[] = [],
+  upgrades: GroupUpgrades = { branding: false, sponsors: false },
 ): GroupResponse {
   const decision = groupVisibilityFor(
     { status: row.status, visibility: row.visibility, hidden: row.hiddenSections },
@@ -211,6 +237,10 @@ export function toGroupResponse(
     name: row.name,
     description: hides('descriptions') ? null : row.description,
     coverMediaId: row.coverMediaId,
+    logoMediaId: branding.logoMediaId,
+    websiteUrl: branding.websiteUrl,
+    sponsors: [...sponsors],
+    upgrades,
     categoryId: row.categoryId,
     locationId: hides('locations') ? null : row.locationId,
     currency: row.currency,
@@ -236,7 +266,13 @@ export function toAdminGroupResponse(
   topics: readonly Topic[] = [],
 ): AdminGroupResponse {
   return {
-    ...toGroupResponse(row, 'organizer', topics),
+    // An administrator reads the **row**, not the rendering: a reviewer
+    // deciding on a logo has to see the logo whether or not the plan that
+    // shows it is live.
+    ...toGroupResponse(row, 'organizer', topics, {
+      logoMediaId: row.logoMediaId,
+      websiteUrl: row.websiteUrl,
+    }),
     decisionNote: row.decisionNote,
     decidedBy: row.decidedBy,
     decidedAt: row.decidedAt?.toISOString() ?? null,

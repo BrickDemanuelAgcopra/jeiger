@@ -38,6 +38,7 @@ import { CreateBusinessTables1789001200000 } from '../../src/migrations/17890012
 import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/1789002100000-AddEmailChangeTokens.js';
 import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { CreateBusinessPostsAndPortfolio1789006310000 } from '../../src/migrations/1789006310000-CreateBusinessPostsAndPortfolio.js';
+import { BusinessPostTombstoneCheck1789006350000 } from '../../src/migrations/1789006350000-BusinessPostTombstoneCheck.js';
 import { BusinessPostStore } from '../../src/modules/business/posts/business-post.store.js';
 import { BusinessPostService } from '../../src/modules/business/posts/business-post.service.js';
 
@@ -101,6 +102,11 @@ describe('business posts against a real PostgreSQL', () => {
       await new CreateBusinessTables1789001200000().up(runner);
       await new CreateBusinessPageUpgrades1789006300000().up(runner);
       await new CreateBusinessPostsAndPortfolio1789006310000().up(runner);
+      // P82b: `business_posts_tombstone_check` shipped as an equivalence and
+      // refused a title-only post. A suite that hand-lists migrations drifts
+      // the moment one is added — the P69 rule, and the reason this line is
+      // here rather than only in the glob the app runs.
+      await new BusinessPostTombstoneCheck1789006350000().up(runner);
     } finally {
       await runner.release();
     }
@@ -112,6 +118,10 @@ describe('business posts against a real PostgreSQL', () => {
       CONFIG as never,
       dataSource,
       EVENTS as never,
+      // P82b: `business_posts` is asked by the routes, not by the service's
+      // own writes, so this suite — which drives `settle` and the store
+      // directly — answers "on" and tests the lock rather than the flag.
+      { isOn: async () => true } as never,
       // No `QueueService` in this process: the delayed jobs are what `settle`
       // stands in for, and enqueuing into a Redis this suite does not have
       // would be testing BullMQ rather than the lock.
@@ -165,6 +175,38 @@ describe('business posts against a real PostgreSQL', () => {
       await expect(
         dataSource.query(`UPDATE business_posts SET status = 'removed', removed_at = now() WHERE id = $1`, [id]),
       ).rejects.toThrow(/business_posts_tombstone_check/u);
+    });
+
+    it('1b. accepts a title-only post, which is not a tombstone', async () => {
+      /*
+       * The P82b regression, and the reason the CHECK is an implication rather
+       * than an equivalence. "Closed Monday" with no paragraph and no photo is
+       * the shortest useful thing §25 row 2 sells, `body` is optional on
+       * `PostWriteDto`, and the shipped constraint read it as a removal and
+       * refused the insert.
+       *
+       * Every earlier fixture in this file wrote a body, which is exactly why
+       * nothing caught it until the flow was run in a browser.
+       */
+      const post = await service.create(
+        BUSINESS,
+        {
+          kind: 'update',
+          title: 'Closed Monday',
+          body: null,
+          mediaIds: [],
+          cta: null,
+          productId: null,
+          publishAt: new Date(NOON.getTime() + HOUR),
+          expiresAt: null,
+          promoteFollowers: false,
+        },
+        OWNER,
+      );
+
+      expect(post.status).toBe('scheduled');
+      expect(post.body).toBeNull();
+      expect(post.mediaIds).toEqual([]);
     });
 
     it('2. refuses "live" without the instant it went live', async () => {
@@ -292,6 +334,44 @@ describe('business posts against a real PostgreSQL', () => {
         'published_and_expired',
       );
       expect((await store.find(id))?.status).toBe('expired');
+    });
+  });
+
+  describe('moving a scheduled post’s instant into the past', () => {
+    it('publishes it there and then, as `PostWriteDto` says it does', async () => {
+      /*
+       * P82b. `publishAt` is documented on the body of **both** write routes as
+       * "An instant already past publishes now", and only `create` honoured it:
+       * an edit left the row `scheduled` with an instant gone by,
+       * `publishDueAt` answered `null` so nothing was enqueued, and the post
+       * waited for the next sweep — up to ten minutes of a business pressing
+       * Save and watching its own page not change.
+       *
+       * **Real instants, not `NOON`.** Every other case here drives `settle`
+       * with an explicit clock, but this one is about what `update` does with
+       * the clock it reads itself — so "already past" has to be past in real
+       * time, and `NOON` is two days from now.
+       */
+      const id = await scheduled(new Date(Date.now() + HOUR));
+
+      const updated = await service.update(
+        id,
+        {
+          kind: 'update',
+          title: 'Winter hours',
+          body: 'From Monday.',
+          mediaIds: [],
+          cta: null,
+          productId: null,
+          publishAt: new Date(Date.now() - HOUR),
+          expiresAt: null,
+          promoteFollowers: false,
+        },
+        OWNER,
+      );
+
+      expect(updated.status).toBe('published');
+      expect(updated.publishedAt).not.toBeNull();
     });
   });
 

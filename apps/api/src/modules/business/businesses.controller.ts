@@ -18,11 +18,12 @@
  * different question with a different tolerance.
  */
 
-import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query, Req } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PUBLIC_BUSINESS_STATUSES, type ConfigContext } from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
+import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
 import { BusinessBadgeService } from './badges/business-badge.service.js';
 import {
   BusinessResponse,
@@ -151,9 +152,20 @@ export class BusinessesController {
   @ApiOkResponse({ description: 'The posts and how many there are.' })
   async listPosts(
     @Param() params: BusinessRefParamDto,
+    @Req() request: FlagRequestContext,
     @Query() query: PageQueryDto,
   ): Promise<{ items: PublicPostView[]; total: number }> {
     const row = await this.published(params.idOrSlug);
+
+    /*
+     * `can()` step 1, asked here because this route carries no `@Requires()`
+     * for the guard to ask it (PRD §12 q545). Off is an **empty page**, not a
+     * 403: the rows are kept and simply not rendered, exactly as the portfolio
+     * read below treats a lapsed `portfolio` upgrade. P82b: until then nothing
+     * read this flag at all.
+     */
+    if (!(await this.posts.flagOn(buildFlagContext(request)))) return { items: [], total: 0 };
+
     const { items, total } = await this.posts.listPublic(row.id, {
       limit: query.limit ?? 20,
       offset: query.offset ?? 0,

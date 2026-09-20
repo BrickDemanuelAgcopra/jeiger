@@ -37,6 +37,7 @@ import {
   Post,
   Put,
   Query,
+  Req,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -49,6 +50,7 @@ import type { PortfolioAlbumStatus } from '@jeiger/contracts';
 
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';
+import { buildFlagContext, type FlagRequestContext } from '../../flags/flag-context.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { WithBusinessCategoryContext } from '../category-context.guard.js';
@@ -62,13 +64,23 @@ import {
   PostWriteDto,
   ReorderDto,
 } from './business-page.dto.js';
-import { PageBrandingService } from './page-branding.service.js';
+import { PageBrandingService, type BrandingView } from './page-branding.service.js';
 import { toAlbum, toOwnerPost, type OwnerPostView, type PortfolioAlbumView } from './business-page.views.js';
+import type { PortfolioRulesView } from '../portfolio/portfolio.service.js';
 
 const EDIT = 'permission.business.edit' as const;
 const MARKETING = 'permission.marketing.manage' as const;
 const SCOPE = { scopeParam: 'businessId' } as const;
 const DEFAULT_PAGE = { limit: 20, offset: 0 } as const;
+
+/**
+ * What {@link buildFlagContext} reads off the request.
+ *
+ * The posts routes ask `business_posts` themselves, because they carry no
+ * `@Requires()` for the guard to ask it for them — see
+ * `BusinessPostService.flagOn`, which is where P82b found the flag nobody read.
+ */
+export type BusinessPageHttpRequest = FlagRequestContext;
 
 @ApiTags('business-page')
 @ApiBearerAuth()
@@ -97,7 +109,11 @@ export class BusinessPageController {
     @Param('businessId', ParseUUIDPipe) businessId: string,
     @CurrentUser() principal: Principal,
     @Body() body: PageBrandingDto,
-  ): Promise<{ logoMediaId: string | null; slideshowMediaIds: readonly string[] }> {
+  ): Promise<BrandingView> {
+    // `BrandingView` rather than two of its three fields: the handler has
+    // always answered with the CTA as well, and a narrower declared type put
+    // it on the wire and out of the OpenAPI document (found by TASK-082b,
+    // whose dashboard re-renders from this answer).
     return this.branding.set(businessId, body, principal.id);
   }
 
@@ -118,7 +134,22 @@ export class BusinessPageController {
 
   /* ----------------------------------------------------------- posts */
 
-  @Get('posts')
+  /**
+   * **`page/posts`, not `posts`** — and the reason is a shadowed route.
+   *
+   * `BusinessesController` is registered first (a test asserts that order, so
+   * a slug still reaches the public reads) and carries
+   * `GET /businesses/:idOrSlug/posts`. Nest matches in declaration order and
+   * does **not** fall through, so a dashboard read of `…/:businessId/posts`
+   * was answered by the *public* route: published posts only, the visitor's
+   * projection, and `?status=` refused as a property that should not exist.
+   * The console showed an empty list for a post it had just written.
+   *
+   * That is the P54 rule one level up — a literal beside a parameterised route,
+   * across two controllers rather than two methods — and
+   * `test/route-shadowing.e2e.test.ts` now holds every GET pair to a list.
+   */
+  @Get('page/posts')
   @RequiresPermission(MARKETING, SCOPE)
   @ApiOperation({ summary: 'This listing’s posts, in every state.' })
   @ApiOkResponse({ description: 'The posts and how many there are.' })
@@ -146,8 +177,10 @@ export class BusinessPageController {
   async createPost(
     @Param('businessId', ParseUUIDPipe) businessId: string,
     @CurrentUser() principal: Principal,
+    @Req() request: BusinessPageHttpRequest,
     @Body() body: PostWriteDto,
   ): Promise<OwnerPostView> {
+    this.posts.assertFlagOn(await this.posts.flagOn(buildFlagContext(request)));
     return toOwnerPost(await this.posts.create(businessId, writeOf(body), principal.id));
   }
 
@@ -159,8 +192,10 @@ export class BusinessPageController {
     @Param('businessId', ParseUUIDPipe) businessId: string,
     @Param('postId', ParseUUIDPipe) postId: string,
     @CurrentUser() principal: Principal,
+    @Req() request: BusinessPageHttpRequest,
     @Body() body: PostWriteDto,
   ): Promise<OwnerPostView> {
+    this.posts.assertFlagOn(await this.posts.flagOn(buildFlagContext(request)));
     await this.posts.assertBelongsTo(postId, businessId);
     return toOwnerPost(await this.posts.update(postId, writeOf(body), principal.id));
   }
@@ -173,7 +208,9 @@ export class BusinessPageController {
   async publishPost(
     @Param('businessId', ParseUUIDPipe) businessId: string,
     @Param('postId', ParseUUIDPipe) postId: string,
+    @Req() request: BusinessPageHttpRequest,
   ): Promise<OwnerPostView> {
+    this.posts.assertFlagOn(await this.posts.flagOn(buildFlagContext(request)));
     await this.posts.assertBelongsTo(postId, businessId);
     return toOwnerPost(await this.posts.publishNow(postId));
   }
@@ -198,7 +235,8 @@ export class BusinessPageController {
 
   /* ------------------------------------------------------- portfolio */
 
-  @Get('portfolio')
+  /** `page/portfolio`, for the reason `page/posts` is — the public read shadows it. */
+  @Get('page/portfolio')
   @RequiresPermission(MARKETING, SCOPE)
   @ApiOperation({ summary: 'This listing’s albums, drafts included.' })
   @ApiOkResponse({ description: 'The albums, in the listing’s order.' })
@@ -208,6 +246,29 @@ export class BusinessPageController {
     const statuses: PortfolioAlbumStatus[] = ['draft', 'published'];
     const albums = await this.portfolio.listFor(businessId, statuses);
     return { items: albums.map(({ album, items }) => toAlbum(album, items)) };
+  }
+
+  /**
+   * The rules the album editor must **explain** and may not edit (P82b).
+   *
+   * `business.portfolio_labels` is the vocabulary an administrator writes and a
+   * business chooses from, `…_max_albums` and `…_max_items_per_album` are the
+   * bounds a write is refused against, and the currency is what an unpriced
+   * cost box should be labelled in. All four are `config` rows resolved at this
+   * listing's own region — so a console that hard-coded any of them would be
+   * wrong the day an administrator changes one (the P54 rule).
+   *
+   * Declared **before** `portfolio/:albumId`, like `portfolio/order`, and the
+   * route-order test covers it.
+   */
+  @Get('page/portfolio/rules')
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({ summary: 'The labels, limits and currency an album editor needs.' })
+  @ApiOkResponse({ description: 'The rules, resolved at this listing’s region.' })
+  async portfolioRules(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<PortfolioRulesView> {
+    return this.portfolio.rulesFor(businessId);
   }
 
   @Post('portfolio')

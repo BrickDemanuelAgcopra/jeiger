@@ -153,7 +153,16 @@ transfer".
 
 A group's events are `GET /groups/:groupId/events`, served by `modules/event`, which owns the table.
 
-## Branding and sponsors (`PAGE-1`, P82 · TASK-082a; ADR-090)
+## Branding and sponsors (`PAGE-1`, P82 · TASK-082a and TASK-082b; ADR-090)
+
+> **The public read carries both, and an organizer reading their own group gets the row.**
+> `GET /groups/:idOrSlug` sends `logoMediaId`, `websiteUrl`, `sponsors` and `upgrades`, resolved by
+> `GroupUpgradesService` on the **primary organizer's** plan — a visitor bought nothing. An organizer is
+> sent the stored columns whatever the plan says (the `hiddenSections` arrangement), because a console
+> otherwise cannot tell "not included at the moment" from "never uploaded one".
+>
+> The sponsor strip is on that projection rather than on `GET /groups/:idOrSlug/sponsors`, which would
+> have **shadowed** the organizer's own route of the same shape (PRD §12 q550).
 
 `sponsors/` is §25 rows 4 and 5.
 

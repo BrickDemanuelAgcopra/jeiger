@@ -81,9 +81,13 @@ export class CreateBusinessPostsAndPortfolio1789006310000 implements MigrationIn
           cta_json IS NULL
           OR (cta_json ? 'action' AND cta_json ? 'label' AND NOT (cta_json ? 'url'))
         ),
-        -- 1. A tombstone has no body.
+        -- 1. A tombstone has no body. An **implication**, not an equivalence:
+        -- a post with no body is not a tombstone, and "Closed Monday" with no
+        -- paragraph and no photo is the shortest useful thing §25 row 2 sells.
+        -- Shipped as an equivalence and corrected by P82b's own migration,
+        -- which is what a database that has already run this one applies.
         CONSTRAINT business_posts_tombstone_check CHECK (
-          (status = 'removed') = (body IS NULL AND cardinality(media_ids) = 0)
+          status <> 'removed' OR (body IS NULL AND cardinality(media_ids) = 0)
         ),
         -- 2. "Live" and "when it went live" cannot disagree -- but an expired
         -- post did go live, and keeps the instant it did. Only a post that has

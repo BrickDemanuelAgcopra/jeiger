@@ -35,6 +35,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -56,12 +57,14 @@ import {
   type ConfigContext,
   type CustomCta,
   type FieldError,
+  type FlagContext,
 } from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../../infra/event-bus/event-bus.publisher.js';
 import { jobIdFor } from '../../../infra/queue/job-options.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import { FlagsService } from '../../flags/flags.service.js';
 import { BusinessService } from '../listing/business.service.js';
 import { BusinessPostRow } from './business-post.entity.js';
 import {
@@ -109,10 +112,46 @@ export class BusinessPostService {
     private readonly config: ConfigStore,
     private readonly dataSource: DataSource,
     private readonly events: EventBusPublisher,
+    private readonly flags: FlagsService,
     // `api-core` schedules and `api-worker` drains; the indexer has neither and
     // never writes a post, so both are optional there (the P64 rule).
     @Optional() @Inject(QueueService) private readonly queues: QueueService | null,
   ) {}
+
+  /* ------------------------------------------------------------------- flag */
+
+  /**
+   * `can()` step 1, asked directly — the whole of §25 row 2's gate besides
+   * `permission.marketing.manage`.
+   *
+   * The routes carry no `@Requires()`, because §29's matrix sells no posts
+   * tier and inventing a key so the flag had something to gate would be the
+   * matrix growing a row nobody wrote (PRD §12 q545). That leaves the flag with
+   * nobody to ask it — which is exactly what TASK-082b found: `business_posts`
+   * was catalogued, documented here and in ADR-090 §4 as half the gate, and
+   * **read by no code at all**, so a capability CLAUDE.md requires to ship
+   * behind a flag defaulting off was on for anyone holding the permission.
+   * `AdServerService.flagOn` is the precedent for asking it here instead.
+   *
+   * A failure resolves the flag **off**, the rule every flag answer follows.
+   */
+  async flagOn(context: FlagContext): Promise<boolean> {
+    try {
+      return await this.flags.isOn('business_posts', context);
+    } catch (error) {
+      this.logger.warn(`business_posts could not be resolved: ${String(error)}`);
+      return false;
+    }
+  }
+
+  /** The refusal a write gets when the flag is off, in the `can()` denial shape. */
+  assertFlagOn(on: boolean): void {
+    if (on) return;
+    throw new ForbiddenException({
+      message: 'You do not have access to this capability.',
+      reason: 'flag',
+    });
+  }
 
   /* ------------------------------------------------------------------ write */
 
@@ -253,6 +292,32 @@ export class BusinessPostService {
     if (updated === null) throw new NotFoundException('No such post.');
     await this.cancelJobs(postId, previousPublishAt, previousExpiresAt);
     await this.scheduleJobs(updated);
+
+    /*
+     * An instant already past publishes **now**, on an edit as well as on a
+     * create (P82b).
+     *
+     * `PostWriteDto.publishAt` says "An instant already past publishes now" and
+     * it is the body of both routes, but only `create` honoured it: moving a
+     * scheduled post's instant into the past left the row `scheduled` with an
+     * instant gone by, `publishDueAt` answered `null` so **no job was
+     * enqueued**, and nothing published it until the next
+     * `business.post_sweep_cron` pass — up to ten minutes of a business
+     * pressing Save and watching its own page not change.
+     *
+     * `settle` is what the delayed job and the sweep call, so this is the same
+     * path arriving early rather than a second one (the P47 rule): it takes the
+     * row lock, re-reads, applies publish then expiry, and its conditional
+     * claim is what stops a job that fires at the same moment announcing twice.
+     */
+    const stillDue = publishDueAt(
+      { publishAt: updated.publishAt, expiresAt: updated.expiresAt },
+      new Date(),
+    );
+    if (updated.status === 'scheduled' && updated.publishAt !== null && stillDue === null) {
+      await this.settle(postId, { publishAt: updated.publishAt }, new Date());
+      return (await this.store.find(postId)) ?? updated;
+    }
     return updated;
   }
 
