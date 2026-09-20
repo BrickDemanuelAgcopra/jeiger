@@ -83,6 +83,16 @@ export interface BusinessActionsProps {
   readonly saveCollectionId?: string | undefined;
   /** Already in a collection, so Save renders as Saved. */
   readonly saved: boolean;
+  /**
+   * §25's custom call to action, already resolved by `resolveCustomCta`.
+   *
+   * A **label over an action**, never a destination (PRD §12 q503). It renames
+   * one of the buttons below and moves it to the front; it cannot add a button,
+   * because the server already dropped a CTA naming an action this listing
+   * cannot offer. So there is nothing this component has to decide — which is
+   * what keeps the rule in one place.
+   */
+  readonly customCta?: { readonly action: BusinessAction; readonly label: string } | undefined;
 }
 
 /** The icon each action carries. Total, so a new action must state one. */
@@ -134,6 +144,7 @@ export function BusinessActions({
   returnTo,
   saveCollectionId,
   saved: initiallySaved,
+  customCta,
 }: BusinessActionsProps): React.JSX.Element {
   const t = useTranslations('business.actions');
 
@@ -176,7 +187,13 @@ export function BusinessActions({
     const outcome = outcomes[action];
     if (outcome === 'hide') return null;
 
-    const label = action === 'save' && saved ? t('saved') : t(LABELS[action]);
+    const promoted = customCta !== undefined && customCta.action === action;
+    const label =
+      action === 'save' && saved
+        ? t('saved')
+        : promoted
+          ? customCta.label
+          : t(LABELS[action]);
     const icon = <Icon name={ICONS[action]} className="size-4" />;
 
     if (outcome === 'signin') {
@@ -294,7 +311,14 @@ export function BusinessActions({
         in `@jeiger/ui` makes about a row of loose buttons.
       */}
       <ul aria-label={t('label')} className={cn('flex flex-wrap gap-2')}>
-        {BUSINESS_ACTIONS.map((action) => render(action))}
+        {/*
+          The promoted action first, then the catalogue in its own order. A
+          custom CTA that a listing cannot offer never arrives here — the
+          server's `resolveCustomCta` asks the same `resolveBusinessActions`
+          this row renders from — so `orderedActions` cannot surface a button
+          that would otherwise be hidden.
+        */}
+        {orderedActions(customCta?.action).map((action) => render(action))}
       </ul>
 
       <FeedStatus message={status.text} tone={status.tone} />
@@ -320,4 +344,10 @@ export function BusinessActions({
 
 function Item({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
   return <li>{children}</li>;
+}
+
+/** `BUSINESS_ACTIONS`, with one action moved to the front. */
+function orderedActions(promoted: BusinessAction | undefined): readonly BusinessAction[] {
+  if (promoted === undefined) return BUSINESS_ACTIONS;
+  return [promoted, ...BUSINESS_ACTIONS.filter((action) => action !== promoted)];
 }

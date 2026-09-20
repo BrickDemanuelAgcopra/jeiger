@@ -172,7 +172,6 @@ describe('the §40 catalogue', () => {
       // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
       '/dating/bee-experiments': 'TASK-105',
       '/content/q-a': 'TASK-083',
-      '/content/business-posts': 'TASK-082',
       '/content/talk': 'TASK-088',
       '/content/comments': 'TASK-050',
       '/subscriptions/lifetime-plans': 'TASK-092',

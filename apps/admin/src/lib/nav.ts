@@ -66,6 +66,10 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-076',
   // P77 · Money ▸ Cost-Share Settlements, Refunds, Payouts and Disputes.
   'TASK-077',
+  // P82b · Content ▸ Business Posts and Enterprise & Networks ▸ Sponsors. The
+  // id is `TASK-082` because §40 catalogued it under that name before the task
+  // was split, and `nav.test.ts` holds every task here to `TASK-\d{3}`.
+  'TASK-082',
 ];
 
 /** This task, for the sections it introduces. */
@@ -312,6 +316,9 @@ const SECTIONS: readonly SectionSource[] = [
       'Photos/Videos',
       { label: 'Q&A', task: 'TASK-083' },
       'Collections/Wishlists',
+      // P82b · `PAGE-1`. `permission.content.moderate` is inherited from the
+      // section, and it is what `/admin/business-posts` asks for both the queue
+      // and the two decisions — unlike sponsors, which splits read from manage.
       { label: 'Business Posts', task: 'TASK-082' },
       { label: 'Talk', task: 'TASK-088' },
       { label: 'Comments', task: 'TASK-050' },
@@ -386,7 +393,26 @@ const SECTIONS: readonly SectionSource[] = [
     label: 'Enterprise & Networks',
     task: 'TASK-101',
     permission: 'permission.enterprise.manage',
-    children: ['Brands/Organizations', 'Locations', 'Bulk', 'Pro Networks', 'Sponsors', 'Segments'],
+    children: [
+      'Brands/Organizations',
+      'Locations',
+      'Bulk',
+      'Pro Networks',
+      /*
+       * P82b · `PAGE-1`. §40 files Sponsors here and the rest of the section is
+       * `NET-1`'s (TASK-101), so one built child sits under a planned section —
+       * which the sidebar renders, because a section's permission only styles
+       * its own link and every child is drawn with its own.
+       *
+       * **Its permission is not the section's.** `/admin/sponsors` asks
+       * `permission.community.read` to see the queue and `.manage` to decide,
+       * and a nav node has to name what its routes actually ask: a node
+       * claiming `permission.enterprise.manage` would tell a Community Manager
+       * who can work this queue that they cannot (the P55 rule).
+       */
+      { label: 'Sponsors', task: 'TASK-082', permission: 'permission.community.read' },
+      'Segments',
+    ],
   },
   {
     label: 'Subscriptions',

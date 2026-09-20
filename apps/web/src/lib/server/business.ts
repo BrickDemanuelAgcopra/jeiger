@@ -38,10 +38,13 @@ import {
   resolveBusinessActions,
   type AttributeGroupWithAttributes,
   type BusinessAction,
+  type BusinessActionContext,
   type BusinessActionOutcome,
+  type CustomCta,
   type FeatureKey,
   type GateOutcome,
   type OpenStateName,
+  type PageUpgrades,
 } from '@jeiger/contracts';
 
 import { ApiError, apiFetch } from '@/lib/server/api-client';
@@ -98,6 +101,17 @@ export interface ApiBusiness {
   readonly badges: readonly string[];
   readonly openState: ApiOpenState | null;
   readonly timezone: string | null;
+  /**
+   * P82 · §25 row 1. Which upgrades this page carries, resolved on the
+   * **owner's** plan — a stranger reading the page bought nothing. The three
+   * fields below are present only while `upgrades.branding` holds; the columns
+   * behind them are never cleared, so a plan bought again brings the logo back
+   * (ADR-090 §2).
+   */
+  readonly upgrades: PageUpgrades;
+  readonly logoMediaId: string | null;
+  readonly cta: CustomCta | null;
+  readonly slideshowMediaIds: readonly string[];
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -311,16 +325,33 @@ export const BUSINESS_ACTION_FEATURE_KEYS: readonly FeatureKey[] = [
  * shared with `apps/mobile`; this is the one place in `apps/web` that gathers
  * its inputs, so a page cannot accidentally ask a different question.
  */
-export function businessActions(input: {
+export function businessActions(
+  input: BusinessActionInput,
+): Readonly<Record<BusinessAction, BusinessActionOutcome>> {
+  return resolveBusinessActions(businessActionContext(input));
+}
+
+export interface BusinessActionInput {
   readonly listing: ApiBusiness;
   readonly attributeKeys: readonly string[];
   readonly flags: Readonly<Record<string, boolean>>;
   readonly features: Partial<Record<FeatureKey, GateOutcome>>;
   readonly signedIn: boolean;
-}): Readonly<Record<BusinessAction, BusinessActionOutcome>> {
+}
+
+/**
+ * The inputs, gathered once.
+ *
+ * Exported because P82b's custom CTA asks the **same** question through
+ * `resolveCustomCta`: a CTA naming an action this listing cannot offer must not
+ * render, and it must not render for exactly the reasons the row would hide the
+ * button. Two callers building this object by hand is how those two answers
+ * start to disagree.
+ */
+export function businessActionContext(input: BusinessActionInput): BusinessActionContext {
   const { listing } = input;
 
-  return resolveBusinessActions({
+  return {
     listing: {
       phone: listing.phone !== null && listing.phone.length > 0,
       website: listing.website !== null && listing.website.length > 0,
@@ -334,7 +365,7 @@ export function businessActions(input: {
     flags: input.flags,
     features: input.features,
     signedIn: input.signedIn,
-  });
+  };
 }
 
 /* ------------------------------------------------------------- presentation */

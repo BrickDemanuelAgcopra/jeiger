@@ -58,6 +58,10 @@ const SECTIONS = [
   ['/reservations/areas', 'the seating areas'],
   ['/reservations/links', 'the booking links'],
   ['/reservations/kiosks', 'the kiosks'],
+  // P82b's §25 sections: what a business publishes on its own page and what it
+  // shows of its past work.
+  ['/posts', 'the posts console'],
+  ['/portfolio', 'the portfolio console'],
   ['/reviews', 'reviews'],
   ['/team', 'the team'],
   ['/verification', 'verification'],

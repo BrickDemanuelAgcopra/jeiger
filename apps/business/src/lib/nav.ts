@@ -42,6 +42,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-076',
   'TASK-077',
   'TASK-081b',
+  'TASK-082b',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -240,12 +241,35 @@ const SECTIONS: readonly NavSource[] = [
     permission: 'permission.reservation.manage',
     task: 'TASK-081b',
   },
+  /*
+   * P82b · `PAGE-1`, feature map §25 rows 2 and 3: what a business publishes on
+   * its own page and what it shows of its past work.
+   *
+   * Two nodes rather than one, though both ask `permission.marketing.manage`
+   * and §38's Marketing role is described as "Posts, portfolio, branding, ads"
+   * in one breath. A post has a schedule, an expiry and a moderation state and
+   * is read in a queue; an album is a gallery that is reordered. One screen
+   * holding both would be two screens sharing a heading.
+   *
+   * Retasked from TASK-093, which is where the `Posts` node sat while the
+   * routes behind it did not exist. Neither node is `@Requires`-gated: §29's
+   * matrix sells no posts tier (PRD §12 q545), and the portfolio's
+   * `@Requires('portfolio')` is asked by the API on the write — so the screens
+   * are drawn and the write answers, the P81b rule.
+   */
   {
     label: 'Posts',
     segment: 'posts',
     messageKey: 'nav.posts',
     permission: 'permission.marketing.manage',
-    task: PHASE_FOUR,
+    task: 'TASK-082b',
+  },
+  {
+    label: 'Portfolio',
+    segment: 'portfolio',
+    messageKey: 'nav.portfolio',
+    permission: 'permission.marketing.manage',
+    task: 'TASK-082b',
   },
   /*
    * P77 · `CS-8`, `PAY-3` "Receive payouts" (feature map §28): the cost-share

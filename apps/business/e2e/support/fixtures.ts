@@ -570,6 +570,79 @@ export async function allowReservations(userId: string): Promise<string> {
   return setFlagState('restaurant', 'enabled');
 }
 
+/**
+ * A business account whose plan carries §25's page upgrades (P82b).
+ *
+ * The same three things a fresh database gives nobody, written the way an
+ * administrator would and recorded rather than papered over:
+ *
+ * - **`user_type = 'business'`.** `branding` and `portfolio` are
+ *   business-audience cells, and PDD §6 step 4 resolves plans by `userType`, so
+ *   an unpromoted owner is refused `plan` whatever the plan says — PRD §12
+ *   q543, the account half of q216.
+ * - **the entitlement cells**, on the default plan.
+ * - **the flags**, which ship off as CLAUDE.md requires. `business_posts` is
+ *   the one nothing read until P82b wired `BusinessPostService.flagOn`, so a
+ *   spec that forgot it would have passed while proving nothing about the gate.
+ *
+ * Returns each flag's previous state so `afterAll` can put it back: a flag left
+ * on silently changes what the next suite sees.
+ */
+export async function allowPageUpgrades(
+  userId: string,
+  featureKeys: readonly string[] = ['branding', 'portfolio'],
+): Promise<Readonly<Record<string, string>>> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE users SET user_type = 'business' WHERE id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+
+  for (const featureKey of featureKeys) {
+    // oxlint-disable-next-line no-await-in-loop -- a short list, written in order.
+    await grantEntitlementOnDefaultPlan({
+      audience: 'business',
+      featureKey,
+      value: true,
+      userId,
+    });
+  }
+
+  const previous: Record<string, string> = {};
+  for (const flag of ['page_upgrades', 'business_posts', 'portfolio']) {
+    // oxlint-disable-next-line no-await-in-loop -- three writes, in order.
+    previous[flag] = await setFlagState(flag, 'enabled');
+  }
+  return previous;
+}
+
+/** Put the flags `allowPageUpgrades` moved back where it found them. */
+export async function restorePageUpgrades(
+  previous: Readonly<Record<string, string>>,
+): Promise<void> {
+  for (const [flag, state] of Object.entries(previous)) {
+    // oxlint-disable-next-line no-await-in-loop -- three writes, in order.
+    await setFlagState(flag, state === 'enabled' ? 'enabled' : 'disabled');
+  }
+}
+
+/** The ids of a listing's approved photos, for the pickers a page editor draws. */
+export async function photoIdsOf(businessId: string): Promise<readonly string[]> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ id: string }>(
+      `SELECT id FROM media
+        WHERE owner_type = 'business' AND owner_id = $1 AND kind = 'image'
+        ORDER BY position, created_at`,
+      [businessId],
+    );
+    return rows.rows.map((row) => row.id);
+  } finally {
+    await client.end();
+  }
+}
+
 /* ------------------------------------------------------------------ groups */
 
 /**

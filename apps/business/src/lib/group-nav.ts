@@ -52,6 +52,18 @@ export const GROUP_NAV: readonly GroupNavNode[] = [
     anyOf: ['permission.group.analytics'],
   },
   { segment: 'branding', messageKey: 'groups.nav.branding', anyOf: ['permission.group.edit'] },
+  /*
+   * P82b · `PAGE-1`, feature map §25 row 5. `permission.group.edit`, because
+   * that is what `POST|PUT|DELETE /groups/:id/sponsors` asks — §10's key is
+   * described as "Name, description, cover, logo, location, topics, category,
+   * links and sponsors" in as many words.
+   *
+   * Its own node rather than a panel on Branding, because a sponsor is the one
+   * thing on this console a **second reader decides**: the strip is a list with
+   * an approval state and a reason, and it belongs beside the queue it waits
+   * in rather than under a heading about the group's own logo.
+   */
+  { segment: 'sponsors', messageKey: 'groups.nav.sponsors', anyOf: ['permission.group.edit'] },
   {
     segment: 'manage',
     messageKey: 'groups.nav.manage',

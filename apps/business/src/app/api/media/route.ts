@@ -47,14 +47,19 @@ import { accessToken } from '@/lib/server/session';
  *
  * A closed set rather than "whatever the form said". `business` is the gallery
  * and a verification document, `product` is a catalogue photo, `message` is an
- * inbox attachment. `profile` and `review` are the consumer app's and are not
- * here — a dashboard has no business uploading to somebody's profile, and a
- * business replying to a review is replying rather than reviewing.
+ * inbox attachment, and `group` is §25 row 4's logo — this console runs
+ * organizers as well as businesses, and `GroupMediaOwnerContributor.canManage`
+ * asks `permission.group.edit` at the group's own scope, which is the same
+ * permission the Branding screen is drawn on. `profile` and `review` are the
+ * consumer app's and are not here — a dashboard has no business uploading to
+ * somebody's profile, and a business replying to a review is replying rather
+ * than reviewing.
  */
 const ALLOWED_OWNER_TYPES: ReadonlySet<MediaOwnerType> = new Set<MediaOwnerType>([
   'business',
   'product',
   'conversation',
+  'group',
 ]);
 
 /** An upload is slower than a read and a timeout mid-transfer loses the file. */

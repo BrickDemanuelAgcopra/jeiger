@@ -99,6 +99,10 @@ const PAGES = [
   ['/content/reviews', 'the review queue'],
   ['/content/photos-videos', 'the media queue'],
   ['/content/collections-wishlists', 'editorial collections'],
+  // P82b · §25 rows 2 and 5. The sponsor queue sits under a section `NET-1`
+  // has yet to build, which is why it is here rather than beside a sibling.
+  ['/content/business-posts', 'the business post queue'],
+  ['/enterprise-networks/sponsors', 'the sponsor approval queue'],
   ['/subscriptions', 'subscriptions'],
   ['/subscriptions/plans', 'the plan builder'],
   ['/subscriptions/entitlements', 'the entitlement matrix'],

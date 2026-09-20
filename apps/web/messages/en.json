@@ -487,7 +487,9 @@
       "overview": "Overview",
       "products": "Products",
       "photos": "Photos",
-      "reviews": "Reviews"
+      "reviews": "Reviews",
+      "posts": "Posts",
+      "portfolio": "Portfolio"
     },
     "venue": {
       "heading": "As a venue",
@@ -626,7 +628,32 @@
       "submit": "Submit claim",
       "submitting": "Submitting…",
       "submitted": "Thanks — check your inbox for the confirmation link."
-    }
+    },
+    "posts": {
+      "title": "Posts",
+      "empty": "This business has not posted anything yet.",
+      "kinds": {
+        "update": "Update",
+        "promotion": "Promotion",
+        "seasonal": "Seasonal",
+        "new_product": "New product"
+      },
+      "posted": "Posted",
+      "until": "Until",
+      "notFound": "That post is not on this page any more. It may have come down or expired.",
+      "back": "All posts"
+    },
+    "portfolio": {
+      "title": "Portfolio",
+      "empty": "This business has not added any work yet.",
+      "cost": "Cost",
+      "costRange": "{from} to {to}",
+      "timeline": "Took {days} days",
+      "before": "Before",
+      "after": "After",
+      "photo": "Photo"
+    },
+    "slideshow": "Photos from this business"
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reviews} one {# review} other {# reviews}}",
@@ -1723,7 +1750,8 @@
       "empty": "No groups to show yet.",
       "noMatches": "No groups match “{query}”.",
       "resultsLabel": "Groups"
-    }
+    },
+    "sponsors": "Sponsors"
   },
   "games": {
     "title": "Your games",

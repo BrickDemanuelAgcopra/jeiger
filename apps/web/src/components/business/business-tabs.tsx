@@ -22,17 +22,38 @@ export interface BusinessTabsProps {
     readonly products: string;
     readonly photos: string;
     readonly reviews: string;
+    readonly posts: string;
+    readonly portfolio: string;
   };
   readonly navLabel: string;
+  /**
+   * Whether §25's two tabs have anything behind them (P82b).
+   *
+   * Offered only when they do, and the difference is not cosmetic: a Portfolio
+   * tab is empty both for a listing that never wrote one *and* for one whose
+   * plan stopped carrying `portfolio`, and neither is worth a tab that leads
+   * to nothing. The counts come from the cached loader, so asking costs the
+   * page no extra round trip.
+   */
+  readonly hasPosts: boolean;
+  readonly hasPortfolio: boolean;
 }
 
-export function BusinessTabs({ basePath, labels, navLabel }: BusinessTabsProps): React.JSX.Element {
+export function BusinessTabs({
+  basePath,
+  labels,
+  navLabel,
+  hasPosts,
+  hasPortfolio,
+}: BusinessTabsProps): React.JSX.Element {
   const pathname = usePathname();
 
   const tabs = [
     { href: basePath, label: labels.overview },
     { href: `${basePath}/products`, label: labels.products },
     { href: `${basePath}/photos`, label: labels.photos },
+    ...(hasPosts ? [{ href: `${basePath}/posts`, label: labels.posts }] : []),
+    ...(hasPortfolio ? [{ href: `${basePath}/portfolio`, label: labels.portfolio }] : []),
     { href: `${basePath}/reviews`, label: labels.reviews },
   ];
 

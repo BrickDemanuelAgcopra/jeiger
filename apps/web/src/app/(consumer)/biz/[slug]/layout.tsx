@@ -76,6 +76,7 @@ export default async function BusinessLayout({
         categoryNames={data.categoryNames}
         openLabel={data.openLabel}
         {...(coverImage === undefined ? {} : { cover: coverImage })}
+        {...(data.logo === undefined ? {} : { logo: data.logo })}
       />
 
       <BusinessActions
@@ -93,6 +94,7 @@ export default async function BusinessLayout({
         returnTo={listingPath}
         {...(wantToGo === undefined ? {} : { saveCollectionId: wantToGo.id })}
         saved={saved}
+        {...(data.customCta === null ? {} : { customCta: data.customCta })}
       />
 
       <BusinessTabs
@@ -102,8 +104,12 @@ export default async function BusinessLayout({
           products: t('tabs.products'),
           photos: t('tabs.photos'),
           reviews: t('tabs.reviews'),
+          posts: t('tabs.posts'),
+          portfolio: t('tabs.portfolio'),
         }}
         navLabel={t('tabs.label')}
+        hasPosts={data.postCount > 0}
+        hasPortfolio={data.portfolio.length > 0}
       />
 
       {children}

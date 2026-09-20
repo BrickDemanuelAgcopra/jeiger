@@ -197,6 +197,7 @@ describe("'use server' modules", () => {
         'actions/locations.actions.ts',
         'actions/maintenance.actions.ts',
         'actions/notifications.actions.ts',
+        'actions/page-moderation.actions.ts',
         'actions/profiles.actions.ts',
         'actions/roles.actions.ts',
         'actions/session.actions.ts',

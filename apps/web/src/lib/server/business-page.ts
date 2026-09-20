@@ -14,10 +14,16 @@ import 'server-only';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import type { BusinessAction, BusinessActionOutcome } from '@jeiger/contracts';
+import {
+  resolveCustomCta,
+  type BusinessAction,
+  type BusinessActionOutcome,
+  type PortfolioAlbum,
+} from '@jeiger/contracts';
 
 import {
   business,
+  businessActionContext,
   businessActions,
   declaredAttributeKeys,
   attributeKeysById,
@@ -29,6 +35,8 @@ import {
 } from '@/lib/server/business';
 import { cachedPublicFlags } from '@/lib/server/cached';
 import { gateAll } from '@/lib/server/can';
+import { publishedPortfolio, publishedPosts } from '@/lib/server/business-page-content';
+import { cachedImage, type ResolvedImage } from '@/lib/server/media';
 import { reviewSummary, type ApiReviewSummary } from '@/lib/server/content';
 import { hasSessionCookie } from '@/lib/server/session';
 import { categoryLabels } from '@/lib/server/taxonomy';
@@ -43,6 +51,25 @@ export interface BusinessPageData {
   readonly openLabel: string | undefined;
   readonly signedIn: boolean;
   readonly locale: string;
+  /**
+   * §25's logo upgrade, resolved. Absent when the owner's plan does not carry
+   * `branding` — the API sends no `logoMediaId` at all in that case, so there
+   * is nothing here to decide.
+   */
+  readonly logo: ResolvedImage | undefined;
+  /**
+   * §25's custom call to action, resolved through the **same**
+   * `resolveBusinessActions` the rest of the row uses.
+   *
+   * `null` when there is none, when `branding` is off, when the action is not
+   * promotable, or when this listing cannot offer it — one function answers all
+   * four, so a page and a phone cannot disagree about whether a button shows.
+   */
+  readonly customCta: { readonly action: BusinessAction; readonly label: string } | null;
+  /** How many live posts there are, so the tab strip knows whether to offer one. */
+  readonly postCount: number;
+  /** The published albums, which the tab strip and the tab itself both need. */
+  readonly portfolio: readonly PortfolioAlbum[];
 }
 
 /**
@@ -84,20 +111,45 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
    */
   const features = signedIn ? await gateAll(BUSINESS_ACTION_FEATURE_KEYS) : {};
 
+  const actionContext = {
+    listing,
+    attributeKeys: declaredAttributeKeys(listing, keysById),
+    flags,
+    features,
+    signedIn,
+  };
+
+  /*
+   * §25 row 1's three upgrades, resolved once for the layout and every tab.
+   *
+   * The logo is only fetched when there is one — `logoMediaId` is absent unless
+   * the owner holds `branding`, so a page with no upgrade costs no round trip.
+   * The portfolio is read here rather than in its own tab because the tab strip
+   * has to know whether to offer the tab at all, and `React.cache` makes "once"
+   * true across the layout and the page inside it.
+   */
+  const [logo, posts, portfolio] = await Promise.all([
+    listing.logoMediaId === null ? undefined : cachedImage(listing.logoMediaId),
+    publishedPosts(slug, { limit: 1 }),
+    publishedPortfolio(slug),
+  ]);
+
   return {
+    logo,
+    customCta: resolveCustomCta(
+      listing.cta,
+      listing.upgrades,
+      businessActionContext(actionContext),
+    ),
+    postCount: posts?.total ?? 0,
+    portfolio,
     business: listing,
     schedule: hours,
     summary,
     categoryNames: listing.categoryIds
       .map((id) => labels.get(id))
       .filter((name): name is string => name !== undefined),
-    actions: businessActions({
-      listing,
-      attributeKeys: declaredAttributeKeys(listing, keysById),
-      flags,
-      features,
-      signedIn,
-    }),
+    actions: businessActions(actionContext),
     openLabel: openStateLabel(listing.openState, listing.timezone, locale),
     signedIn,
     locale,

@@ -21,10 +21,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { CUSTOM_CTA_ACTIONS } from '@jeiger/contracts';
 
 import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice, EmptyNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
+import { BrandingForm } from '@/components/page/branding-form';
 import { ChangeRequestForm } from '@/components/listing/change-request-form';
 import { ListingEditor } from '@/components/listing/listing-editor';
 import { ServiceAreaForm } from '@/components/listing/service-area-form';
@@ -32,6 +34,7 @@ import { AttributeForms, CategoryForm } from '@/components/listing/taxonomy-form
 import { can } from '@/lib/membership';
 import { businessDetail, serviceArea } from '@/lib/server/business';
 import { membership } from '@/lib/server/memberships';
+import { gallery, toPhotoOptions } from '@/lib/server/media';
 import { attributeTree, businessCategories } from '@/lib/server/taxonomy';
 
 const EDIT = 'permission.business.edit';
@@ -47,14 +50,20 @@ export default async function ListingPage({
   readonly params: Promise<{ businessId: string }>;
 }): Promise<React.JSX.Element> {
   const { businessId } = await params;
-  const [mine, t] = await Promise.all([membership(businessId), getTranslations('listing')]);
+  const [mine, t, tu, tc] = await Promise.all([
+    membership(businessId),
+    getTranslations('listing'),
+    getTranslations('pageUpgrades'),
+    getTranslations('pageUpgrades.ctaOptions'),
+  ]);
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
 
-  const [detail, area, categories] = await Promise.all([
+  const [detail, area, categories, photos] = await Promise.all([
     businessDetail(businessId),
     serviceArea(businessId),
     businessCategories(),
+    gallery(businessId),
   ]);
 
   // The attribute families are narrowed to the listing's primary category
@@ -104,6 +113,32 @@ export default async function ListingPage({
             ) : (
               <ReadNotice reason={groups.reason} />
             )}
+          </Panel>
+
+          {/*
+            * P82b · §25 row 1. Here rather than on a section of its own, because
+            * the logo, the custom button and the slideshow are the **listing's
+            * own presentation** — `permission.business.edit`, beside the photos
+            * and the highlights — while a post and an album are Marketing's.
+            * The panel is drawn whether or not the plan includes branding: the
+            * write's `can()` needs the listing's categories, which the guard
+            * puts on the write request alone, so nothing here could decide in
+            * advance and a form hidden on a guess would be hidden from
+            * businesses that do hold the key.
+            */}
+          <Panel title={tu('title')} description={tu('subtitle')}>
+            <BrandingForm
+              businessId={businessId}
+              csrfField={<CsrfField />}
+              photos={photos.ok ? toPhotoOptions(photos.data) : []}
+              logoMediaId={detail.data.logoMediaId ?? null}
+              cta={detail.data.cta ?? null}
+              slideshowMediaIds={detail.data.slideshowMediaIds ?? []}
+              brandingLive={detail.data.upgrades?.branding ?? false}
+              ctaOptions={Object.fromEntries(
+                CUSTOM_CTA_ACTIONS.map((action) => [action, tc(action)]),
+              )}
+            />
           </Panel>
 
           <Panel title={t('highlights')}>

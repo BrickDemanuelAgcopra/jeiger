@@ -15,13 +15,15 @@
  * reading, and rendering that instant in the viewer's zone would print a
  * confidently wrong number.
  *
- * ## The logo is a slot, and it is empty
+ * ## The logo is an upgrade, and the initial is the fallback
  *
- * Feature map §9 puts "logo (upgrade)" under a subscription and its Super Admin
- * column says "subscription eligibility for logo". Nothing on the wire says
- * whether a listing has bought one — no field on `BusinessResponse`, no gallery
- * label — so the slot renders the listing's initial. `apps/business` (P33) is
- * where the upgrade is sold, and the field arrives with it. PRD §12.
+ * Feature map §9 puts "logo (upgrade)" under a subscription. P82 filled the
+ * slot: `BusinessResponse.logoMediaId` is present **only while the owner holds
+ * `can('branding')`**, resolved on the owner's plan rather than on the
+ * reader's, so a lapsed plan renders the initial again and the column keeps the
+ * logo for when the plan comes back (ADR-090 §2). Nothing here asks about a
+ * plan — the field is either there or it is not, which is the whole point of
+ * the API answering the question.
  */
 
 import { RatingStars, Badge, Icon, cn } from '@jeiger/ui';
@@ -43,6 +45,8 @@ export interface BusinessHeaderProps {
   readonly openLabel?: string | undefined;
   /** The listing's first photo, with its whole variant ladder. */
   readonly cover?: ResolvedImage | undefined;
+  /** §25's logo upgrade, resolved — absent when the owner's plan does not carry it. */
+  readonly logo?: ResolvedImage | undefined;
 }
 
 export async function BusinessHeader({
@@ -52,6 +56,7 @@ export async function BusinessHeader({
   categoryNames,
   openLabel,
   cover,
+  logo,
 }: BusinessHeaderProps): Promise<React.JSX.Element> {
   const t = await getTranslations('business');
   const address = formatAddress(business.address);
@@ -81,13 +86,32 @@ export async function BusinessHeader({
       )}
 
       <div className="flex flex-wrap items-start gap-4">
-        {/* The logo slot. See the header: an initial until P33 sells one. */}
-        <span
-          aria-hidden="true"
-          className="grid size-16 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted type-h3"
-        >
-          {business.name.slice(0, 1).toLocaleUpperCase()}
-        </span>
+        {/*
+          The logo slot. An `alt` of the business's name rather than `alt=""`:
+          the logo *is* the name for a reader who recognises it, and the `<h1>`
+          beside it means a screen reader would otherwise hear nothing here.
+          The initial fallback stays `aria-hidden`, because "J" is decoration.
+        */}
+        {logo === undefined ? (
+          <span
+            aria-hidden="true"
+            className="grid size-16 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted type-h3"
+          >
+            {business.name.slice(0, 1).toLocaleUpperCase()}
+          </span>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- see the cover above.
+          <img
+            src={logo.url}
+            srcSet={logo.srcSet}
+            sizes="64px"
+            alt={business.name}
+            width={logo.width}
+            height={logo.height}
+            decoding="async"
+            className="size-16 shrink-0 rounded-lg border border-border object-contain"
+          />
+        )}
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">

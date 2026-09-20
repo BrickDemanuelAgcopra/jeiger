@@ -35,6 +35,13 @@ function listing(overrides: Partial<ApiBusiness> = {}): ApiBusiness {
   return {
     id: 'bbbbbbbb-0000-4000-8000-000000000001',
     slug: 'koya-izakaya',
+    // P82b · §25 row 1. A listing with no upgrades: the shape every page reads,
+    // and the state the API sends whenever the owner's plan does not carry
+    // `branding`.
+    upgrades: { branding: false, highlights: false, verifiedLicense: false, portfolio: false },
+    logoMediaId: null,
+    cta: null,
+    slideshowMediaIds: [],
     name: 'Kōya Izakaya',
     description: null,
     specialties: [],

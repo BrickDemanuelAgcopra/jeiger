@@ -20,11 +20,32 @@ import 'server-only';
 
 import type { MediaVariantName, MediaView } from '@jeiger/contracts';
 
+import type { PhotoOption } from '@/components/page/page-fields';
+
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
 export async function gallery(businessId: string, limit = 60): Promise<ReadResult<MediaView[]>> {
+  return ownerGallery('business', businessId, limit);
+}
+
+/**
+ * The same read for a group (P82b).
+ *
+ * §25 row 4's logo has to be one of the group's own photos — the API refuses
+ * an id from anywhere else — so the picker needs the group's gallery and not
+ * the listing's. Same route, same widening for an owner, different owner type.
+ */
+export async function groupGallery(groupId: string, limit = 60): Promise<ReadResult<MediaView[]>> {
+  return ownerGallery('group', groupId, limit);
+}
+
+async function ownerGallery(
+  ownerType: 'business' | 'group',
+  ownerId: string,
+  limit: number,
+): Promise<ReadResult<MediaView[]>> {
   return readApi<MediaView[]>(
-    `/galleries/business/${encodeURIComponent(businessId)}${queryString({ order: 'position', limit })}`,
+    `/galleries/${ownerType}/${encodeURIComponent(ownerId)}${queryString({ order: 'position', limit })}`,
   );
 }
 
@@ -65,4 +86,27 @@ export function thumbnailUrl(item: MediaView): string | undefined {
     if (url !== undefined) return url;
   }
   return undefined;
+}
+
+/**
+ * Gallery rows as the flat shape a picker takes (P82b).
+ *
+ * Resolved here rather than in the client component that draws them, because
+ * `thumbnailUrl` walks the variant ladder and a second implementation on the
+ * client would be the drift the ladder exists to prevent — and because this
+ * file is `server-only`, so a client component could not import it anyway.
+ *
+ * A photo with no caption and no label is numbered. It is a list of pictures
+ * somebody has to choose from with a keyboard and a screen reader, and "#3" is
+ * an answer while an empty option is not.
+ */
+export function toPhotoOptions(items: readonly MediaView[]): readonly PhotoOption[] {
+  return items.map((item, index) => {
+    const thumbnail = thumbnailUrl(item);
+    return {
+      id: item.id,
+      label: item.caption ?? item.label ?? `#${String(index + 1)}`,
+      ...(thumbnail === undefined ? {} : { thumbnail }),
+    };
+  });
 }

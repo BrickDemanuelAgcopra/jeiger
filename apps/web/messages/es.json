@@ -487,7 +487,9 @@
       "overview": "Resumen",
       "products": "Productos",
       "photos": "Fotos",
-      "reviews": "Reseñas"
+      "reviews": "Reseñas",
+      "posts": "Publicaciones",
+      "portfolio": "Portafolio"
     },
     "venue": {
       "heading": "Como espacio",
@@ -626,7 +628,32 @@
       "submit": "Enviar reclamación",
       "submitting": "Enviando…",
       "submitted": "Gracias: busca el enlace de confirmación en tu correo."
-    }
+    },
+    "posts": {
+      "title": "Publicaciones",
+      "empty": "Este negocio todavía no ha publicado nada.",
+      "kinds": {
+        "update": "Novedad",
+        "promotion": "Promoción",
+        "seasonal": "De temporada",
+        "new_product": "Producto nuevo"
+      },
+      "posted": "Publicado",
+      "until": "Hasta",
+      "notFound": "Esa publicación ya no está en esta página. Puede que se haya retirado o caducado.",
+      "back": "Todas las publicaciones"
+    },
+    "portfolio": {
+      "title": "Portafolio",
+      "empty": "Este negocio todavía no ha añadido ningún trabajo.",
+      "cost": "Coste",
+      "costRange": "{from} a {to}",
+      "timeline": "Llevó {days} días",
+      "before": "Antes",
+      "after": "Después",
+      "photo": "Foto"
+    },
+    "slideshow": "Fotos de este negocio"
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reseñas} one {# reseña} other {# reseñas}}",
@@ -1723,7 +1750,8 @@
       "empty": "Aún no hay grupos que mostrar.",
       "noMatches": "Ningún grupo coincide con «{query}».",
       "resultsLabel": "Grupos"
-    }
+    },
+    "sponsors": "Patrocinadores"
   },
   "games": {
     "title": "Tus partidas",

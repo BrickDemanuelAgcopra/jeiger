@@ -177,7 +177,7 @@ async function sendDateEventAt(
     method: 'POST',
     body: { type: 'date', title, format: 'in_person', isPaid: false },
   });
-  expect(created.status, await created.text()).toBe(201);
+  expect(created.status, await created.clone().text()).toBe(201);
   const { id: eventId } = (await created.json()) as { id: string };
 
   const patched = await apiAs(organizer, `/events/${eventId}`, {
@@ -190,32 +190,32 @@ async function sendDateEventAt(
       description: 'Dinner and a walk.',
     },
   });
-  expect(patched.status, await patched.text()).toBe(200);
+  expect(patched.status, await patched.clone().text()).toBe(200);
 
   const added = await apiAs(organizer, `/events/${eventId}/participants`, {
     method: 'POST',
     body: { name: INVITEE, email: `${PREFIX}-sam-${Date.now().toString(36)}@example.test` },
   });
-  expect(added.status, await added.text()).toBe(201);
+  expect(added.status, await added.clone().text()).toBe(201);
 
   const terms = await apiAs(organizer, `/events/${eventId}/cost-share`, {
     method: 'PUT',
     body: { eventType: 'date', scheme: 'FIFTY_FIFTY' },
   });
-  expect(terms.status, await terms.text()).toBe(200);
+  expect(terms.status, await terms.clone().text()).toBe(200);
 
   const published = await apiAs(organizer, `/events/${eventId}/publish`, {
     method: 'POST',
     idempotencyKey: `${PREFIX}-publish-${eventId}`,
   });
-  expect(published.status, await published.text()).toBe(200);
+  expect(published.status, await published.clone().text()).toBe(200);
 
   const sent = await apiAs(organizer, `/events/${eventId}/participants/send`, {
     method: 'POST',
     idempotencyKey: `${PREFIX}-send-${eventId}`,
     body: { eventType: 'date' },
   });
-  expect(sent.status, await sent.text()).toBe(200);
+  expect(sent.status, await sent.clone().text()).toBe(200);
 
   const planted = await plantInvitationLink(eventId, INVITEE);
   return { eventId, ...planted };
@@ -233,7 +233,7 @@ async function approveByLink(eventId: string, participantId: string, token: stri
     body: JSON.stringify({ action: 'approve', participantId, token }),
     signal: AbortSignal.timeout(60_000),
   });
-  expect(response.status, await response.text()).toBe(200);
+  expect(response.status, await response.clone().text()).toBe(200);
 }
 
 test.describe('a confirmed Date Event reaches its venue', () => {
@@ -314,7 +314,7 @@ test.describe('a confirmed Date Event reaches its venue', () => {
     /* --------------------------------------- 4 · the organizer is told */
 
     const organizerView = await apiAs(organizer, `/events/${eventId}/venue-booking`);
-    expect(organizerView.status, await organizerView.text()).toBe(200);
+    expect(organizerView.status, await organizerView.clone().text()).toBe(200);
     expect((await organizerView.json()) as { status: string }).toMatchObject({
       status: 'accepted',
       capacityBlocked: true,
@@ -324,7 +324,7 @@ test.describe('a confirmed Date Event reaches its venue', () => {
     const bookings = await venueBookingRows(businessId);
     const conversationId = await conversationOf(owner, businessId, bookings[0]!.id);
     const timeline = await apiAs(organizer, `/conversations/${conversationId}/messages?limit=50`);
-    expect(timeline.status, await timeline.text()).toBe(200);
+    expect(timeline.status, await timeline.clone().text()).toBe(200);
     const bodies = ((await timeline.json()) as { items: { body: string }[] }).items.map(
       (message) => message.body,
     );
@@ -385,7 +385,7 @@ async function conversationOf(
   bookingId: string,
 ): Promise<string> {
   const response = await apiAs(owner, `/businesses/${businessId}/venue-bookings/${bookingId}`);
-  expect(response.status, await response.text()).toBe(200);
+  expect(response.status, await response.clone().text()).toBe(200);
   const booking = (await response.json()) as { conversationId: string | null };
   expect(booking.conversationId).not.toBeNull();
   return booking.conversationId!;

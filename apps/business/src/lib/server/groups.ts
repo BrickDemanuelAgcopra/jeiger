@@ -29,6 +29,7 @@ import {
   GroupSchema,
   GroupStatisticsSchema,
   MyGroupsSchema,
+  SponsorListSchema,
   RoleAssignmentSchema,
   DiscussionSchema,
   DiscussionSortSchema,
@@ -41,6 +42,7 @@ import {
   type MyGroup,
   type PermissionKey,
   type RoleAssignment,
+  type Sponsor,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -179,4 +181,17 @@ const BoardSchema = z
 /** The board as a moderator sees it — newest first, so a fresh problem is on top. */
 export async function boardOf(groupId: string): Promise<ReadResult<z.infer<typeof BoardSchema>>> {
   return parsed(`${groupPath(groupId)}/discussions?sort=newest&limit=50`, BoardSchema);
+}
+
+/**
+ * This group's sponsors, waiting ones included (P82b · §25 row 5).
+ *
+ * The organizer's list, which is not the visitor's: it carries the approval
+ * state and the administrator's note, because a rejection nobody can read is a
+ * logo that silently never appears. `removed` rows are not in it — the API
+ * hides its own tombstones here.
+ */
+export async function sponsorsOf(groupId: string): Promise<ReadResult<readonly Sponsor[]>> {
+  const list = await parsed(`${groupPath(groupId)}/sponsors`, SponsorListSchema);
+  return list.ok ? { ok: true, data: list.data.items } : list;
 }

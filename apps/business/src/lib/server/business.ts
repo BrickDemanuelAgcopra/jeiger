@@ -15,6 +15,8 @@ import 'server-only';
 
 import type {
   BusinessSchedule,
+  CustomCta,
+  PageUpgrades,
   ServiceArea,
   SubmissionStatus,
   Verification,
@@ -56,6 +58,17 @@ export interface BusinessDetail {
   readonly status: string;
   readonly timezone: string | null;
   readonly openState: { state: string } | null;
+  /**
+   * P82b · §25 row 1. `upgrades` is what the page carries today, resolved on
+   * the owner's plan; the three columns beside it are present only while
+   * `upgrades.branding` holds, so a lapsed plan reads them back as empty even
+   * though the row still has them. That is the API's rendering decision and
+   * the editor says so rather than looking like the values were lost.
+   */
+  readonly upgrades?: PageUpgrades;
+  readonly logoMediaId?: string | null;
+  readonly cta?: CustomCta | null;
+  readonly slideshowMediaIds?: readonly string[];
 }
 
 export async function businessDetail(businessId: string): Promise<ReadResult<BusinessDetail>> {
