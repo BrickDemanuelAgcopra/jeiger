@@ -49,10 +49,22 @@ export function securityHeaders(options: SecurityHeaderOptions): Record<string, 
     'Referrer-Policy': 'strict-origin-when-cross-origin',
 
     /*
-     * Deny by default and grant nothing. The two capabilities this platform
-     * will actually want — the camera for a profile photo, geolocation for
-     * "near me" — are granted per feature when those features ship, because a
-     * blanket grant here is a permission prompt nobody asked for.
+     * Deny by default, and grant a capability only once a feature uses it.
+     *
+     * Two have now shipped and are granted to **this origin alone** (P83d):
+     * the microphone for `SRCH-2`'s voice search and geolocation for
+     * `SRCH-4`'s "Near you" shelf. `(self)` permits the API to be *called*
+     * here and nothing more — the browser still asks the person, and both
+     * controls only call it on a press, so no prompt appears unasked. An
+     * embedded third party still gets neither.
+     *
+     * This header is the thing that makes such a feature fail *silently*:
+     * `getUserMedia` rejects and `getCurrentPosition` takes the error path, so
+     * both controls would have shown "no microphone" and "location refused" on
+     * every browser with nothing saying why. Found by reading the header, not
+     * by a test — which is why `csp.spec.ts` now asserts the grants.
+     *
+     * The camera stays closed: a profile photo is a file input.
      */
     'Permissions-Policy': [
       'accelerometer=()',
@@ -61,9 +73,9 @@ export function securityHeaders(options: SecurityHeaderOptions): Record<string, 
       'display-capture=()',
       'encrypted-media=()',
       'fullscreen=(self)',
-      'geolocation=()',
+      'geolocation=(self)',
       'gyroscope=()',
-      'microphone=()',
+      'microphone=(self)',
       'payment=()',
       'usb=()',
     ].join(', '),

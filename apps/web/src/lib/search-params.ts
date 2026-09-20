@@ -38,6 +38,7 @@ import {
   SearchQuerySchema,
   TIME_OF_DAY_BANDS,
   type SearchEntityType,
+  type SearchInterpretation,
   type SearchQuery,
 } from '@jeiger/contracts';
 
@@ -234,6 +235,83 @@ export function toggleSearchParam(
     : [...current, value];
 
   return withSearchParam(params, name, next);
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * `SRCH-2`'s natural-language pass — feature map §5 row 3 (P83d)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * The fields a model's reading of a phrase can fill in.
+ *
+ * Every one is already a parameter this URL understands, which is what makes
+ * an interpretation **pinnable**: the reader can turn "what the machine
+ * thought you meant" into an ordinary explicit search and then work with it
+ * using the same chips as every other filter.
+ */
+export const INTERPRETED_FIELDS = [
+  'categoryIds',
+  'locationId',
+  'types',
+  'openNow',
+  'priceLevels',
+  'minRating',
+  'formats',
+  'timesOfDay',
+] as const;
+export type InterpretedField = (typeof INTERPRETED_FIELDS)[number];
+
+/** Which of them this interpretation actually filled in, in catalogue order. */
+export function interpretedFields(interpreted: SearchInterpretation): readonly InterpretedField[] {
+  return INTERPRETED_FIELDS.filter((field) => interpreted[field] !== undefined);
+}
+
+/**
+ * Pin an interpretation into the URL, optionally dropping one of its parts.
+ *
+ * This is what makes the "understood as" chips **removable**. The API merges
+ * an interpretation server-side and answers `interpreted` so a reader can take
+ * it back off — but there is nothing to take off while the filters live only
+ * in the response. So removing a chip writes the *rest* of the interpretation
+ * into the address bar explicitly and drops `nl`, which turns the guess into
+ * an ordinary search the reader now owns. Every subsequent change is the
+ * filter panel's, unchanged.
+ *
+ * An explicit parameter always wins, mirroring `mergeInterpretation` on the
+ * API side: what the reader asked for is never overwritten by what a model
+ * thought they meant. `cursor` goes, for `withSearchParam`'s reason — it
+ * encodes a position in the previous result set.
+ */
+export function pinInterpretation(
+  params: URLSearchParams,
+  interpreted: SearchInterpretation,
+  omit?: InterpretedField,
+): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete('nl');
+  next.delete('cursor');
+
+  // `q` is the phrase as the reader gave it. The interpretation's own `text`
+  // is what the model was shown, which is the same string.
+  if (!next.has('q') && interpreted.text.length > 0) next.set('q', interpreted.text);
+
+  for (const field of INTERPRETED_FIELDS) {
+    if (field === omit) continue;
+    const value = interpreted[field];
+    if (value === undefined) continue;
+    // Explicit wins: the reader's own parameter is never replaced.
+    if (next.has(field)) continue;
+
+    if (Array.isArray(value)) {
+      for (const entry of value) next.append(field, String(entry));
+    } else {
+      next.set(field, String(value));
+    }
+  }
+
+  return next;
 }
 
 /** How many filters are applied, for the "N filters" badge and a "clear" control. */

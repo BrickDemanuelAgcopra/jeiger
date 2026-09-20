@@ -43,6 +43,7 @@ import {
   Map,
   MapPin,
   MessageCircle,
+  Mic,
   Minus,
   Moon,
   MoreHorizontal,
@@ -140,6 +141,8 @@ const ICONS = {
   map: Map,
   'map-pin': MapPin,
   'message-circle': MessageCircle,
+  // P83d · `SRCH-2`'s voice search control.
+  mic: Mic,
   minus: Minus,
   moon: Moon,
   'more-horizontal': MoreHorizontal,

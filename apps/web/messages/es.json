@@ -404,7 +404,9 @@
       "kind": {
         "recent": "búsqueda reciente",
         "trending": "en tendencia",
-        "category": "categoría"
+        "category": "categoría",
+        "query": "búsqueda popular",
+        "entity": "en JEIGER"
       }
     },
     "map": {
@@ -458,6 +460,60 @@
         "price_asc": "Más barato",
         "price_desc": "Más caro"
       }
+    },
+    "nlOn": "Leyendo tu pregunta · desactivar",
+    "nlOff": "Pregunta con tus propias palabras",
+    "voice": {
+      "start": "Buscar por voz",
+      "stop": "Detener la grabación",
+      "status": {
+        "idle": "Listo",
+        "recording": "Grabando. Pulsa otra vez cuando termines.",
+        "sending": "Escuchando lo que dijiste…"
+      },
+      "failed": "No se pudo enviar la grabación. Prueba a escribirlo.",
+      "heardNothing": "No se escuchó nada. Inténtalo otra vez o escríbelo.",
+      "noMicrophone": "No hay micrófono disponible, así que escribirlo es la vía."
+    },
+    "interpreted": {
+      "heading": "Se entendió como",
+      "field": {
+        "categoryIds": "{count, plural, one {una categoría} other {# categorías}}",
+        "locationId": "un lugar",
+        "types": "{count, plural, one {un tipo de resultado} other {# tipos de resultado}}",
+        "openNow": "abierto ahora",
+        "priceLevels": "{count, plural, one {un precio} other {# precios}}",
+        "minRating": "una valoración mínima",
+        "formats": "{count, plural, one {un formato} other {# formatos}}",
+        "timesOfDay": "{count, plural, one {un momento del día} other {# momentos del día}}"
+      },
+      "remove": "Buscar sin {filter}",
+      "inferred": "Se leyó como: {list}",
+      "pin": "Conservarlos como filtros normales"
+    },
+    "discovery": {
+      "interests": "Temas para explorar",
+      "shelf": {
+        "recommended": "Recomendado para ti",
+        "hot_and_new": "Novedades",
+        "popular": "Popular",
+        "near_you": "Cerca de ti",
+        "suggested_events": "Eventos que te pueden gustar",
+        "suggested_groups": "Grupos que te pueden gustar"
+      },
+      "seeAll": {
+        "hot_and_new": "Ver lo más nuevo",
+        "popular": "Ver lo mejor valorado",
+        "suggested_events": "Ver todos los eventos",
+        "suggested_groups": "Ver todos los grupos"
+      },
+      "locationNeeded": "Comparte dónde estás y esta banda se llena con lo que tienes cerca.",
+      "locationRefused": "Sin una ubicación no hay nada que poner aquí. Los filtros pueden fijar un lugar.",
+      "shareLocation": "Usar mi ubicación"
+    },
+    "related": {
+      "heading": "Búsquedas que encuentran cosas parecidas",
+      "note": "Son frases cuyos resultados se solapan con los de esta. JEIGER no registra quién buscó qué, así que no es una lista de lo que miraron otras personas."
     }
   },
   "business": {
