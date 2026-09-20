@@ -450,6 +450,33 @@ export async function setFlagState(key: string, state: 'enabled' | 'disabled'): 
 }
 
 /**
+ * One published question about a listing (P83d · `QA-1`).
+ *
+ * Written straight to the table, because this spec's subject is **answering**
+ * one and getting it there through a second registration and the consumer form
+ * would be somebody else's criterion. `author_id` is null: an anonymous author
+ * is a row the screen must still render, and it is also what an erasure leaves
+ * behind.
+ */
+export async function seedQuestion(
+  businessId: string,
+  body: string,
+): Promise<{ readonly id: string; readonly body: string }> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO business_questions (business_id, author_id, body, status)
+       VALUES ($1, NULL, $2, 'published')
+       RETURNING id`,
+      [businessId, body],
+    );
+    return { id: rows[0]?.id ?? '', body };
+  } finally {
+    await client.end();
+  }
+}
+
+/**
  * A one-pixel PNG, for a spec that needs a product to have a photo.
  *
  * Real bytes, because the pipeline reads the **magic bytes** rather than the

@@ -1278,7 +1278,7 @@
   },
   "qa": {
     "title": "Questions",
-    "subtitle": "What people have asked about this listing, and the answers they have had. Anyone with a JEIGER account can answer; your answer is marked as coming from the business.",
+    "subtitle": "What people have asked about this listing, and the answers they have had. Anyone with a JEIGER account can answer; an answer carries whatever role its author holds here.",
     "empty": "Nobody has asked anything about this listing yet.",
     "groupUnanswered": "{count, plural, one {# question waiting for an answer} other {# questions waiting for an answer}}",
     "groupAnswered": "{count, plural, one {# answered question} other {# answered questions}}",
@@ -1290,10 +1290,8 @@
     "yourAnswer": "Your answer",
     "postAnswer": "Post answer",
     "saveAnswer": "Save answer",
-    "saved": "Saved.",
     "edit": "Edit",
     "withdraw": "Withdraw",
-    "withdrawn": "Withdrawn.",
     "cannotAnswer": "This question is not taking answers."
   }
 }

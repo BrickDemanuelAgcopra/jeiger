@@ -19,6 +19,16 @@
  * else's wrong answer is Trust & Safety's, which is where the consumer page's
  * Report goes.
  *
+ * ## The answer appearing **is** the confirmation
+ *
+ * A posted answer moves its question from the unanswered group to the answered
+ * one, so the form that posted it is re-parented and remounts — its own
+ * success message renders to nobody. That is P52's shape again, and here the
+ * right answer is not a redirect: the answer itself arrives under the question
+ * in the same round trip, which is better feedback than a sentence. So
+ * `FormMessage` carries failures only, and a `success` prop would be a
+ * message that can never appear.
+ *
  * ## No helpful vote here
  *
  * `canVote` is false on your own answer and this console's visitors are mostly
@@ -223,7 +233,9 @@ function AnswerRow({
         )
       ) : null}
 
-      <FormMessage state={withdrawState} success={t('withdrawn')} />
+      {/* Failures only, for the same reason: a withdrawal tombstones the row
+          this form lives in. */}
+      <FormMessage state={withdrawState} />
     </li>
   );
 }
@@ -281,7 +293,8 @@ function AnswerForm({
         />
       </label>
 
-      <FormMessage state={state} success={t('saved')} />
+      {/* Failures only — see the header: a success re-parents this form. */}
+      <FormMessage state={state} />
       <Button type="submit" size="sm" loading={pending}>
         {answerId === undefined ? t('postAnswer') : t('saveAnswer')}
       </Button>
