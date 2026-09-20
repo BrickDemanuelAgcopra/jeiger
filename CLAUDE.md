@@ -949,6 +949,32 @@ NULL)` refuses an *expired* row that did go live, and a window measured against 
   success (P81b's rule, second sighting). Above all: **run the flow in a browser**, and when something
   fails, prove whose it is — stash the branch and re-run against the committed build before calling a
   failure pre-existing.
+- **A capability §29 sells no tier of, and a model that must show its working (`modules/content/qa`,
+  TASK-083a).** When a feature's *only* per-category control is a closed list that refuses it
+  (`CATEGORY_ELIGIBILITY_KEYS` is `TAX-4`'s five), **do not add a sixth feature key**: §29's matrix
+  sells no tier, so the key would refuse every account at `can()`'s `plan` step rather than gate
+  anything (q543, one prompt later). The feature owns its rule as a config row plus a pure contracts
+  function that **restates the existing semantics** (`qaCategoryAllows` ≡ `evaluateCategoryEligibility`:
+  empty is no rule, non-empty is an allow-list over the path, an unestablished path is refused), and
+  **only the write asks it** — turning a category off must stop new content, not hide what people
+  already wrote. Its flags then gate nothing, so per P82b the **service** asks them with `isOn()` and
+  every mutating route is waived `universal`. A route whose gate is an `ai_prompts` row's own
+  `feature_key` gets its own waiver reason (`ai-prompt`) with teeth: the controller must *say* it runs
+  through `AI_ENGINE`, so a route that stops running a prompt and keeps the waiver fails the sweep.
+  **A grounded answer is only grounded if a citation resolves**: tag each source (`L1`, `R1` — never a
+  uuid a model must retype), and refuse an answer whose citations name nothing supplied, because an
+  invented source reads exactly like a real one; drop unknown tags but refuse an empty set, and collapse
+  every other failure — off, unregistered, refused, too slow, prose — into the **one** `available:
+  false` a reader could act on. Send the model public text and nothing about a person, excerpt **per
+  line** where the block's tail is its most answerable part (hours), and let a count of `0` switch a
+  whole source off without switching the feature off. A label about who is talking is **derived per
+  read** (`assignmentsAt`), never frozen on the row, and is the *role's* catalogue label rather than a
+  free-text job title the subject wrote. A report whose subject is the thing complained about has **no
+  second reader** (P50's queue drops to the enforcement listener alone), and erasure **tombstones**
+  rather than deletes wherever the row is the root of other people's words. Two things only a real
+  database finds: a new entity absent from `ENTITIES` throws on the first `getRepository` while every
+  boot test stays green, and a grounding half that was never excerpted — so **mutation-check the test
+  that caught it** and make the fixture long enough to fail without the fix.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

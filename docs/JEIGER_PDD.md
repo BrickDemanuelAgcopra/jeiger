@@ -1022,6 +1022,11 @@ Slack, `ticket` to Slack only.
 | `messaging.gif_rating` (region) | `pg-13` | Highest GIF rating searched or sent — P71 (q422, working default) |
 | `messaging.gif_search_limit` | 24 | GIFs per search — P71 |
 | `messaging.question_max_length` | 300 | Longest custom Question Game question — P71 (q424) |
+| `qa.enabled_categories` | `[]` | Categories whose businesses have a Q&A section; empty means every category, a non-empty list is an allow-list over the category path — P83a, ADR-091 (q557) |
+| `qa.limits` (region) | `{ questionsPerDay: 10, answersPerDay: 30, questionMax: 500, answerMax: 2000, answersPerQuestion: 3 }` | What one account may ask and answer per day, how long each may be, and how many answers ride on a question in a list — P83a (q559, working defaults) |
+| `qa.rag_prompt_key` | `qa.business_answer` | The `ai_prompts` key the grounded answer runs; must answer `{"answer","citations":["<tag>"]}` citing only supplied tags. Ships unregistered — P83a (q562) |
+| `qa.rag_timeout_ms` | 5000 | How long the AI answer waits before answering that none is available — P83a |
+| `qa.rag_grounding` | `{ reviews: 10, answers: 10, excerpt: 400 }` | How many reviews and prior answers ground the AI answer, and how much of each is quoted; the listing is bounded per line — P83a (q561, working defaults) |
 | `upload.allowed_audio_mime_types` | recorder formats (incl. `video/webm`, `video/mp4` containers) | What a `voice` upload may be, by its bytes — P71 (q423) |
 | `upload.max_audio_bytes` | 10 MB | Largest voice-note upload — P71 |
 | `media.max_voice_note_seconds` | 120 | Longest voice note; longer is rejected by the worker — P71 (q423) |
