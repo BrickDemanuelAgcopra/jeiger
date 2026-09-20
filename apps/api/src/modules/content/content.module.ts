@@ -129,6 +129,21 @@ import { ReviewRow } from './reviews/entities/review.entity.js';
 import { REVIEW_AGGREGATE_LOOKUP } from './reviews/review-aggregate.port.js';
 import { ReviewAggregateService } from './reviews/review-aggregate.service.js';
 import { ReviewDataRightsContributor } from './reviews/review-data-rights.contributor.js';
+import { AdminQaController } from './qa/admin-qa.controller.js';
+import {
+  BusinessAnswerRow,
+  BusinessAnswerVoteRow,
+  BusinessQuestionFollowRow,
+  BusinessQuestionRow,
+} from './qa/entities/qa.entity.js';
+import { QaController } from './qa/qa.controller.js';
+import { QaDataRightsContributor } from './qa/qa-data-rights.contributor.js';
+import { QaEnforcementListener } from './qa/qa-enforcement.listener.js';
+import { QaPresenter } from './qa/qa.presenter.js';
+import { QaRagService } from './qa/qa-rag.service.js';
+import { QaService } from './qa/qa.service.js';
+import { QaStore } from './qa/qa.store.js';
+import { QaThreadController } from './qa/qa-thread.controller.js';
 import { ReviewMediaOwnerContributor } from './reviews/review-media-owner.contributor.js';
 import { ReviewEvents } from './reviews/review.events.js';
 import { ReviewService } from './reviews/review.service.js';
@@ -183,6 +198,10 @@ export class ContentModule {
           ReviewFeedbackRow,
           ReviewReportRow,
           ReviewAggregateRow,
+          BusinessQuestionRow,
+          BusinessAnswerRow,
+          BusinessAnswerVoteRow,
+          BusinessQuestionFollowRow,
         ]),
         MulterModule.registerAsync({
           inject: [EnvService],
@@ -215,6 +234,15 @@ export class ContentModule {
         AdminCollectionsController,
         ReviewsController,
         AdminReviewsController,
+        /*
+         * P83a · `QA-1`. `QaController` registers `businesses/:p/qa`, which
+         * `BusinessesController` — declared first, in `BusinessModule` — does
+         * not have in any shape; `route-shadowing.e2e.test.ts` is what keeps
+         * that true as either grows.
+         */
+        QaController,
+        QaThreadController,
+        AdminQaController,
       ],
       providers: [
         MediaStore,
@@ -272,6 +300,16 @@ export class ContentModule {
         ReviewAggregateService,
         ReviewService,
         ReviewDataRightsContributor,
+        // P83a · `QA-1`. `QaEnforcementListener` carries
+        // `@OnDomainEvent('trust.action')` and is the *only* way a reported Q&A
+        // post comes down — there is no business-side queue (PRD §12 q558) — so
+        // a composition root that runs the bus must have it.
+        QaStore,
+        QaPresenter,
+        QaService,
+        QaRagService,
+        QaDataRightsContributor,
+        QaEnforcementListener,
         // Claims `MEDIA_OWNER_TYPES`' `review`, which has denied every upload
         // since P17 because nobody had.
         ReviewMediaOwnerContributor,

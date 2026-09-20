@@ -117,6 +117,8 @@ import { ProductSearchContributor } from './search/product-search.contributor.js
 import { PRODUCT_FEED } from './products/product-feed.port.js';
 import { SERVICE_PROVIDERS } from './service-providers/service-providers.port.js';
 import { ServiceProvidersSource } from './service-providers/service-providers.source.js';
+import { BUSINESS_QA } from './qa/business-qa.port.js';
+import { BusinessQaSource } from './qa/business-qa.source.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
 import { BusinessesController } from './businesses.controller.js';
 // P82 · `PAGE-1` — the page upgrades, the posts and the portfolio.
@@ -337,6 +339,17 @@ export class BusinessModule {
         ServiceProvidersSource,
         { provide: SERVICE_PROVIDERS, useExisting: ServiceProvidersSource },
         /*
+         * P83a's one. `modules/content` may not read `businesses` either, and a
+         * Q&A section is about one: whether it is public, what it is called and
+         * slugged, which categories decide whether it has a section at all, and
+         * — for the RAG answer alone — the listing's own words.
+         * `qa/business-qa.port.ts` is the line, and it is deliberately a second
+         * port rather than a wider `SERVICE_PROVIDERS`, whose header says in as
+         * many words that it carries no descriptions, hours or attributes.
+         */
+        BusinessQaSource,
+        { provide: BUSINESS_QA, useExisting: BusinessQaSource },
+        /*
          * P82 · `PAGE-1`. The page upgrades are resolved on the *owner's* plan,
          * so `PageUpgradesService` is what the public projection asks; the posts
          * and the portfolio are ordinary module-owned rows.
@@ -370,6 +383,7 @@ export class BusinessModule {
         ProductService,
         PRODUCT_FEED,
         SERVICE_PROVIDERS,
+        BUSINESS_QA,
         /*
          * P82 · `PAGE-1`. Exported because `BusinessPostJobsModule` — imported
          * by `api-worker` alone — needs them, and it deliberately imports
