@@ -61,6 +61,7 @@ import { SearchCdcConsumer } from './cdc/search-cdc.consumer.js';
 import { SearchFeaturedSlotRow } from './entities/search-featured-slot.entity.js';
 import { SearchQueryStatRow } from './entities/search-query-stat.entity.js';
 import { FeaturedSlotService } from './featured/featured-slot.service.js';
+import { DocumentEmbedder } from './index/document-embedder.service.js';
 import { SearchDocumentRegistry } from './index/document-source.registry.js';
 import { SearchIndexService } from './index/search-index.service.js';
 import { SearchService } from './query/search.service.js';
@@ -70,6 +71,7 @@ import { PeopleIndexService } from './query/people-index.service.js';
 import { VenueIndexService } from './query/venue-index.service.js';
 import { IndexerProcessor } from './reindex/indexer.processor.js';
 import { IndexerScheduler } from './reindex/indexer.scheduler.js';
+import { RebuildService } from './reindex/rebuild.service.js';
 import { ReindexService } from './reindex/reindex.service.js';
 import { SearchController } from './search.controller.js';
 
@@ -90,7 +92,7 @@ export interface SearchModuleOptions {
 export class SearchModule {
   static forRoot(options: SearchModuleOptions): DynamicModule {
     const indexerProviders: Provider[] = options.indexer
-      ? [SearchCdcConsumer, ReindexService, IndexerProcessor, IndexerScheduler]
+      ? [SearchCdcConsumer, ReindexService, RebuildService, IndexerProcessor, IndexerScheduler]
       : [];
 
     return {
@@ -104,6 +106,16 @@ export class SearchModule {
       controllers: options.indexer ? [] : [SearchController, AdminSearchController],
       providers: [
         SearchDocumentRegistry,
+        /*
+         * P83b. In **both** deployables, for the reason `SearchIndexService`
+         * is: `api-core` writes documents through the change-data-capture-free
+         * paths too (the featured-slot refresh, a future admin write), and a
+         * document that arrived without a vector in one process and with one in
+         * the other would be an index half-embedded by which pod handled it.
+         * With no `AiModule` in the graph it answers "no vectors" rather than
+         * refusing to start.
+         */
+        DocumentEmbedder,
         SearchIndexService,
         FeaturedSlotService,
         SearchAnalyticsService,

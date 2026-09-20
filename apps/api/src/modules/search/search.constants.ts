@@ -87,10 +87,114 @@ export const ANALYZER_NAMES = {
   synonymFilter: 'jeiger_synonyms',
 } as const;
 
+/*
+ * -------------------------------------------------------------------------
+ * `SRCH-2` — embeddings, the rebuild, and the caches on the query path (P83b)
+ * -------------------------------------------------------------------------
+ */
+
+/**
+ * Texts per embedding request.
+ *
+ * Smaller than `REINDEX_BULK_SIZE`, because the two bound different things: a
+ * bulk write is one round trip to a cluster on the same network, and an
+ * embedding request is a paid call to a vendor with its own input ceiling. A
+ * hundred is comfortably under every provider's documented per-request limit
+ * and large enough that a five-hundred-document page costs five calls.
+ */
+export const EMBED_BATCH_SIZE = 100;
+
+/**
+ * The `AiRefusedError` reasons that will answer the same way for the rest of a
+ * run, so the run stops asking.
+ *
+ * Each of these is deployment or budget state — AI is off, no vendor is
+ * configured for embeddings, the account is not entitled, the daily limit is
+ * spent — and none of them clears between one document and the next.
+ * `provider_error` is deliberately **not** here: a 500 or a timeout from a
+ * vendor is precisely the failure that clears on its own, and treating it as
+ * permanent would leave a whole rebuild unembedded over one bad minute.
+ */
+export const PERMANENT_EMBED_REFUSALS = [
+  'disabled',
+  'no_provider',
+  'not_entitled',
+  'prompt_limit',
+] as const;
+
+/**
+ * The alias a rebuild's target index carries while it is being built.
+ *
+ * `<alias>-building`. It is the dual-write marker and it lives in OpenSearch's
+ * own metadata rather than in Redis or a table, so there is nothing to keep in
+ * step with the indices themselves and an abandoned rebuild is visible to
+ * anybody who lists the aliases. `SearchIndexService` resolves it before every
+ * write; `<alias>` — what every reader uses — never includes it, so a search
+ * cannot see a half-built index or return one document twice.
+ */
+export const BUILDING_ALIAS_SUFFIX = '-building';
+
+/**
+ * How long the resolved dual-write target is cached, in milliseconds.
+ *
+ * Every change-data-capture write would otherwise ask OpenSearch "is a rebuild
+ * running?" before writing, doubling the calls on the indexer's hot path. Two
+ * seconds is short enough to be irrelevant to an operator and long enough to
+ * make the question free.
+ *
+ * It also has to be *bounded* rather than merely short, because
+ * `REBUILD_DUAL_WRITE_SETTLE_MS` below is derived from it.
+ */
+export const BUILD_TARGET_CACHE_MS = 2_000;
+
+/**
+ * How long a rebuild waits after claiming its target before it starts walking.
+ *
+ * Twice the cache lifetime, and this is the whole of why a rebuild loses
+ * nothing. A CDC handler holding a cache entry populated *before* the building
+ * alias existed would write to the live index only, and if that write landed
+ * after the walk had already passed the row, the new index would keep the stale
+ * document. Waiting `2 × TTL` makes that impossible: every entry read from here
+ * on was populated at most one TTL ago, which is after the alias was created.
+ *
+ * Four seconds, on an operation that takes minutes.
+ */
+export const REBUILD_DUAL_WRITE_SETTLE_MS = 2 * BUILD_TARGET_CACHE_MS;
+
+/**
+ * How long a query's embedding is kept in Redis.
+ *
+ * A day, and the number is load-bearing rather than a guess: the hybrid cursor
+ * names the mode it was minted in, and a page that cannot reproduce its
+ * embedding ends the scroll rather than silently resuming a different ordering.
+ * A TTL shorter than a reading session would turn that safety rule into a
+ * visible bug. A day also means a popular query is embedded once rather than
+ * once per searcher, which is the difference between semantic search costing
+ * pennies and costing per search.
+ */
+export const QUERY_EMBEDDING_TTL_SECONDS = 24 * 60 * 60;
+
+/**
+ * How long a natural-language interpretation is kept.
+ *
+ * Shorter than the embedding's, because an interpretation resolves category and
+ * location **ids** — so a renamed or retired category would keep being inferred
+ * from a cached parse. An hour bounds that without giving up the saving on the
+ * phrases people actually repeat.
+ */
+export const NL_INTERPRETATION_TTL_SECONDS = 60 * 60;
+
+/** Redis key prefixes. Namespaced so an operator scanning knows whose they are. */
+export const SEARCH_CACHE_PREFIXES = {
+  queryEmbedding: 'search:qvec:',
+  interpretation: 'search:nl:',
+} as const;
+
 /** Jobs on the `indexer` queue. */
 export const INDEXER_JOBS = {
   reindex: 'search.reindex',
   refreshOpenWindows: 'search.refresh-open-windows',
+  rebuild: 'search.rebuild',
 } as const;
 
 /** The repeatable schedule for the open-window refresh: daily, off the hour. */
@@ -102,6 +206,8 @@ export const SEARCH_AUDIT_ACTIONS = {
   slotUpdate: 'search.featured_slot.update',
   slotDelete: 'search.featured_slot.delete',
   reindex: 'search.reindex',
+  /** Distinct from `reindex`: this one replaces the index behind the alias. */
+  rebuild: 'search.rebuild',
 } as const;
 
 export const SEARCH_ENTITY_TYPES_AUDIT = {

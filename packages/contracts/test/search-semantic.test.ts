@@ -140,7 +140,7 @@ describe('embeddingTextOf', () => {
         categoryLabels: ['Italian', 'Restaurant'],
         tags: ['pasta'],
         city: 'London',
-        keywords: 'trattoria',
+        keywords: ['trattoria'],
         description: 'Family-run since 1974.',
       }),
     ).toBe('Nonna\nItalian, Restaurant\npasta\nLondon\ntrattoria\nFamily-run since 1974.');

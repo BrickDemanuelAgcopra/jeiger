@@ -19,6 +19,7 @@ import {
   IsIn,
   IsInt,
   IsISO8601,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -27,7 +28,14 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { SEARCH_ENTITY_TYPES, type SearchEntityType } from '@jeiger/contracts';
+import {
+  HYBRID_COMBINATIONS,
+  HYBRID_NORMALIZATIONS,
+  SEARCH_ENTITY_TYPES,
+  type HybridCombination,
+  type HybridNormalization,
+  type SearchEntityType,
+} from '@jeiger/contracts';
 
 /* ------------------------------------------------------------- parameters */
 
@@ -135,6 +143,179 @@ export class SearchVectorDto {
   dimension!: number | null;
 }
 
+/*
+ * `SRCH-2`'s four query-side settings (P83b).
+ *
+ * They sit beside `vector` on one screen and are a different *kind* of switch:
+ * `vector` shapes the index and needs it rebuilt, these are read per search and
+ * are live on the next one. The response says so rather than the console having
+ * to know.
+ */
+
+export class HybridWeightsDto {
+  @ApiProperty({ minimum: 0, maximum: 1 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(1)
+  keyword!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 1 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(1)
+  semantic!: number;
+}
+
+export class SearchHybridDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiProperty({ enum: HYBRID_NORMALIZATIONS })
+  @IsIn(HYBRID_NORMALIZATIONS)
+  normalization!: HybridNormalization;
+
+  @ApiProperty({ enum: HYBRID_COMBINATIONS })
+  @IsIn(HYBRID_COMBINATIONS)
+  combination!: HybridCombination;
+
+  /**
+   * The blend. That the pair must **sum to one** is checked by
+   * `SearchHybridSchema` through `ConfigStore.set` rather than here, because it
+   * is a rule about the two together and because the cluster enforces the same
+   * rule with a 400 on every search — so a save that slipped past would break
+   * search rather than the save.
+   */
+  @ApiProperty({ type: HybridWeightsDto })
+  @ValidateNested()
+  @Type(() => HybridWeightsDto)
+  weights!: HybridWeightsDto;
+
+  @ApiProperty({ minimum: 1, maximum: 10_000 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10_000)
+  knnK!: number;
+
+  @ApiProperty({ minimum: 10, maximum: 10_000 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(10)
+  @Max(10_000)
+  paginationDepth!: number;
+
+  @ApiProperty({ minimum: 1, maximum: 50 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  minQueryLength!: number;
+}
+
+export class SearchNaturalLanguageDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiProperty({ description: 'The `ai_prompts` key. Nothing happens until it is registered.' })
+  @IsString()
+  @Length(1, 120)
+  promptKey!: string;
+
+  @ApiProperty({ minimum: 250, maximum: 30_000 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(250)
+  @Max(30_000)
+  timeoutMs!: number;
+}
+
+export class SearchVoiceDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiProperty({ minimum: 1_024, maximum: 26_214_400 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1_024)
+  @Max(25 * 1_024 * 1_024)
+  maxBytes!: number;
+
+  @ApiProperty({ minimum: 1_000, maximum: 60_000 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1_000)
+  @Max(60_000)
+  timeoutMs!: number;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'A BCP-47 hint, or null to let the provider detect. A wrong tag is worse than none.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(2, 35)
+  language!: string | null;
+}
+
+export class SearchSuggestionsDto {
+  @ApiProperty()
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiProperty({ minimum: 1, maximum: 25 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(25)
+  maxResults!: number;
+
+  @ApiProperty({ minimum: 1, maximum: 10 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  minPrefixLength!: number;
+
+  @ApiProperty({
+    minimum: 2,
+    maximum: 10_000,
+    description: 'The k-anonymity floor: how many people must have searched a phrase to show it.',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(2)
+  @Max(10_000)
+  minSearches!: number;
+
+  @ApiProperty({ minimum: 1, maximum: 90 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  trendingDays!: number;
+
+  @ApiProperty({ minimum: 2, maximum: 10_000 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(2)
+  @Max(10_000)
+  trendingMinSearches!: number;
+
+  @ApiProperty({ minimum: 1, maximum: 50 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  trendingMax!: number;
+}
+
 export class UpdateSearchSettingsDto {
   @ApiPropertyOptional({
     type: [String],
@@ -181,6 +362,30 @@ export class UpdateSearchSettingsDto {
   @Min(1)
   @Max(60)
   openNowHorizonDays?: number;
+
+  @ApiPropertyOptional({ type: SearchHybridDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SearchHybridDto)
+  hybrid?: SearchHybridDto;
+
+  @ApiPropertyOptional({ type: SearchNaturalLanguageDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SearchNaturalLanguageDto)
+  naturalLanguage?: SearchNaturalLanguageDto;
+
+  @ApiPropertyOptional({ type: SearchVoiceDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SearchVoiceDto)
+  voice?: SearchVoiceDto;
+
+  @ApiPropertyOptional({ type: SearchSuggestionsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SearchSuggestionsDto)
+  suggestions?: SearchSuggestionsDto;
 }
 
 /**
@@ -279,6 +484,18 @@ export class SearchSettingsResponse {
 
   @ApiProperty()
   openNowHorizonDays!: number;
+
+  @ApiProperty({ type: SearchHybridDto })
+  hybrid!: SearchHybridDto;
+
+  @ApiProperty({ type: SearchNaturalLanguageDto })
+  naturalLanguage!: SearchNaturalLanguageDto;
+
+  @ApiProperty({ type: SearchVoiceDto })
+  voice!: SearchVoiceDto;
+
+  @ApiProperty({ type: SearchSuggestionsDto })
+  suggestions!: SearchSuggestionsDto;
 }
 
 export class FeaturedSlotResponse {

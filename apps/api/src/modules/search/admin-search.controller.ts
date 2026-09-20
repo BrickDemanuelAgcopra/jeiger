@@ -36,6 +36,26 @@
  * The reason is **required**, for the reason an impersonation's is: a
  * cluster-wide operation with no stated cause is one nobody can explain
  * afterwards.
+ *
+ * ## Two operations, because two settings need two different things
+ *
+ * `POST reindex` refreshes the documents **in** the live index. `POST rebuild`
+ * (P83b) builds a new index with the mapping as configured now and moves the
+ * alias onto it. Which one an administrator needs is decided by *what they
+ * changed*, and the distinction is not one a console should have to work out:
+ *
+ * | changed                                        | needs     |
+ * | ---------------------------------------------- | --------- |
+ * | a taxonomy label, a listing, nothing in particular | reindex   |
+ * | `search.synonyms` (analyzers are index settings)   | rebuild   |
+ * | `search.vector` (the mapping gains a field)        | rebuild   |
+ *
+ * The third row is the dangerous one. A `dynamic: 'strict'` mapping **rejects
+ * the whole document** when it carries a field the mapping lacks — so turning
+ * `search.vector` on and running a *reindex* would not merely fail to add
+ * vectors, it would stop indexing every document the embedder touched. The
+ * response to the settings write says which operation is now outstanding rather
+ * than leaving an operator to know.
  */
 
 import {
@@ -120,17 +140,42 @@ export class AdminSearchController {
   })
   @ApiOkResponse({ type: SearchSettingsResponse })
   async settings(): Promise<SearchSettingsResponse> {
-    const [synonyms, typoTolerance, indexRules, vector, featuredSlotsMax, openNowHorizonDays] =
-      await Promise.all([
-        this.config.get('search.synonyms'),
-        this.config.get('search.typo_tolerance'),
-        this.config.get('search.index_rules'),
-        this.config.get('search.vector'),
-        this.config.get('search.featured_slots_max'),
-        this.config.get('search.open_now_horizon_days'),
-      ]);
+    const [
+      synonyms,
+      typoTolerance,
+      indexRules,
+      vector,
+      featuredSlotsMax,
+      openNowHorizonDays,
+      hybrid,
+      naturalLanguage,
+      voice,
+      suggestions,
+    ] = await Promise.all([
+      this.config.get('search.synonyms'),
+      this.config.get('search.typo_tolerance'),
+      this.config.get('search.index_rules'),
+      this.config.get('search.vector'),
+      this.config.get('search.featured_slots_max'),
+      this.config.get('search.open_now_horizon_days'),
+      this.config.get('search.hybrid'),
+      this.config.get('search.nl'),
+      this.config.get('search.voice'),
+      this.config.get('search.suggestions'),
+    ]);
 
-    return { synonyms, typoTolerance, indexRules, vector, featuredSlotsMax, openNowHorizonDays };
+    return {
+      synonyms,
+      typoTolerance,
+      indexRules,
+      vector,
+      featuredSlotsMax,
+      openNowHorizonDays,
+      hybrid,
+      naturalLanguage,
+      voice,
+      suggestions,
+    };
   }
 
   /**
@@ -173,6 +218,22 @@ export class AdminSearchController {
     }
     if (body.openNowHorizonDays !== undefined) {
       writes.push(['search.open_now_horizon_days', body.openNowHorizonDays]);
+    }
+    /*
+     * P83b. Spread rather than passed through, because `ConfigStore.set` parses
+     * the value against the catalogue with `.strict()` and a `class-transformer`
+     * instance carries its prototype — the shape `typoTolerance` and
+     * `indexRules` above are already spread for.
+     */
+    if (body.hybrid !== undefined) {
+      writes.push(['search.hybrid', { ...body.hybrid, weights: { ...body.hybrid.weights } }]);
+    }
+    if (body.naturalLanguage !== undefined) {
+      writes.push(['search.nl', { ...body.naturalLanguage }]);
+    }
+    if (body.voice !== undefined) writes.push(['search.voice', { ...body.voice }]);
+    if (body.suggestions !== undefined) {
+      writes.push(['search.suggestions', { ...body.suggestions }]);
     }
 
     if (writes.length === 0) {
@@ -270,6 +331,39 @@ export class AdminSearchController {
     });
 
     const job = await this.queues.add('indexer', INDEXER_JOBS.reindex, { indexes });
+    return { jobId: String(job.id ?? ''), indexes };
+  }
+
+  @Post('rebuild')
+  @RequiresPermission('permission.search.edit')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Replace one or more search indexes with a new one built from the current mapping.',
+    description:
+      'What a `search.synonyms` or `search.vector` change needs, and what a reindex cannot do: ' +
+      'neither an analyzer nor a mapping can be altered on a live index. A new index is built ' +
+      'with the settings as they are now, change-data capture dual-writes into it throughout, ' +
+      'and the alias moves onto it in one atomic step at the end. Search stays complete the whole ' +
+      'time, and a failure leaves the alias exactly where it was. Not retried: a rebuild is not ' +
+      'idempotent, so a failed one is dead-lettered for an operator to decide about.',
+  })
+  @ApiAcceptedResponse({ type: ReindexAcceptedResponse })
+  async rebuild(
+    @CurrentUser() principal: Principal,
+    @Body() body: ReindexRequestDto,
+  ): Promise<ReindexAcceptedResponse> {
+    const indexes: SearchEntityType[] = body.indexes ?? [...SEARCH_ENTITY_TYPES];
+
+    await this.audit.record({
+      actorId: principal.id,
+      action: SEARCH_AUDIT_ACTIONS.rebuild,
+      entityType: SEARCH_ENTITY_TYPES_AUDIT.index,
+      entityId: indexes.join(','),
+      before: null,
+      after: { indexes, reason: body.reason },
+    });
+
+    const job = await this.queues.add('indexer', INDEXER_JOBS.rebuild, { indexes });
     return { jobId: String(job.id ?? ''), indexes };
   }
 

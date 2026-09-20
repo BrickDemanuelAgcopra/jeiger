@@ -85,11 +85,15 @@ export type HybridCombination = z.infer<typeof HybridCombinationSchema>;
 /**
  * How far the weights may be from summing to one before the schema refuses.
  *
- * OpenSearch compares the sum against 1.0 with its own tolerance; this is
- * tighter than any value a console would produce and loose enough that
- * `0.7 + 0.3` — which is `0.9999999999999999` in IEEE 754 — is accepted. A
- * console that could save a pair the cluster rejects is a console that breaks
- * every search, with the 400 surfacing from a query rather than from the save.
+ * OpenSearch compares the sum against 1.0 with a tolerance of its own, and the
+ * pair that matters here is one it would *accept* and an exact `=== 1` would
+ * refuse: a save that succeeds and a search that 400s is the worst of both
+ * outcomes, so this side is the looser of the two. It is still far tighter than
+ * anything a slider produces — a tenth of a percent is refused.
+ *
+ * (Two complementary doubles do in fact sum to exactly one, so this is slack
+ * for a caller that computed its weights some other way rather than for the
+ * arithmetic of the obvious pairs.)
  */
 export const HYBRID_WEIGHT_TOLERANCE = 1e-6;
 
@@ -207,12 +211,12 @@ export function hybridUsesVector(hybrid: SearchHybrid): boolean {
  * is what somebody would say if you asked them to describe the thing.
  */
 export interface EmbeddableDocument {
-  readonly name?: string | undefined;
-  readonly description?: string | undefined;
-  readonly keywords?: string | undefined;
-  readonly categoryLabels?: readonly string[] | undefined;
-  readonly tags?: readonly string[] | undefined;
-  readonly city?: string | undefined;
+  readonly name?: string | null | undefined;
+  readonly description?: string | null | undefined;
+  readonly keywords?: readonly string[] | null | undefined;
+  readonly categoryLabels?: readonly string[] | null | undefined;
+  readonly tags?: readonly string[] | null | undefined;
+  readonly city?: string | null | undefined;
 }
 
 /**
@@ -248,7 +252,7 @@ export function embeddingTextOf(document: EmbeddableDocument): string {
     (document.categoryLabels ?? []).join(', '),
     (document.tags ?? []).join(', '),
     document.city,
-    document.keywords,
+    (document.keywords ?? []).join(', '),
     document.description,
   ];
 

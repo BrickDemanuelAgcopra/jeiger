@@ -177,6 +177,34 @@ export interface SearchDocument {
 
   readonly memberCount?: number | null;
   readonly privacy?: string | null;
+
+  /* ------------------------------------------- semantic search (P83b) */
+
+  /**
+   * `SRCH-2`'s vector, and the two fields a source never writes.
+   *
+   * They are attached by `DocumentEmbedder` after the source has built the
+   * document, on the way into the index, and that placement is the point:
+   * embedding is `modules/search`'s concern, so a module that owns indexable
+   * rows must not learn that a model exists, which vendor answers, or how wide
+   * a vector is. It writes the words; this module decides what to do with them.
+   *
+   * Both are absent unless `search.vector` is on **and** the running index's
+   * mapping actually carries the field. A `dynamic: 'strict'` mapping rejects
+   * the whole document otherwise, which is why turning the setting on is a
+   * rebuild rather than a toggle.
+   */
+  readonly embedding?: readonly number[];
+  /**
+   * `embeddingFingerprintOf(text, model, dimension)` for the vector beside it.
+   *
+   * On the document rather than in a side table, for the reason `indexRun` is:
+   * a reindex reads it back to decide which documents still need embedding, and
+   * a second store to keep in step would be a second thing to go wrong. It
+   * covers the model and the dimension as well as the text, so switching models
+   * re-embeds everything rather than leaving half an index in one vector space.
+   */
+  readonly embeddingHash?: string;
 }
 
 /**

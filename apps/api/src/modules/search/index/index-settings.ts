@@ -234,17 +234,36 @@ export function buildMappings(input: IndexSettingsInput): Record<string, unknown
       privacy: { type: 'keyword' },
 
       /*
-       * `SRCH-2`'s hybrid scoring, and the one field that is conditional.
+       * `SRCH-2`'s hybrid scoring, and the two fields that are conditional.
        *
        * OpenSearch's type is `knn_vector`; `dense_vector` is Elasticsearch's
-       * name for the same idea and does not exist on this cluster. It appears
+       * name for the same idea and does not exist on this cluster. They appear
        * only when an administrator has stated a dimension, because a dimension
-       * is a property of a model and P83 is what chooses one — the position
+       * is a property of a model and P83b is what chooses one — the position
        * `infra/opensearch/index-template.runner.ts` recorded before any of this
        * was written.
+       *
+       * **`space_type` is stated rather than left to the default**, and it is
+       * `cosinesimil` because every text-embedding model JEIGER can reach
+       * returns vectors meant to be compared by angle. The default is `l2`,
+       * which on unnormalised embeddings ranks partly by *magnitude* — a longer
+       * listing looking more or less relevant than a short one for reasons that
+       * have nothing to do with what either says. The wrong space produces
+       * plausible neighbours rather than an error, which is exactly the kind of
+       * default worth overriding on purpose.
+       *
+       * `embeddingHash` is a `keyword` so a reindex can read it back per
+       * document and skip an embedding it has already paid for.
        */
       ...(input.vector.enabled && input.vector.dimension !== null
-        ? { embedding: { type: 'knn_vector', dimension: input.vector.dimension } }
+        ? {
+            embedding: {
+              type: 'knn_vector',
+              dimension: input.vector.dimension,
+              space_type: 'cosinesimil',
+            },
+            embeddingHash: { type: 'keyword', index: false },
+          }
         : {}),
     },
   };

@@ -54,7 +54,12 @@ import { SEARCH_ENTITY_TYPES, type SearchEntityType } from '@jeiger/contracts';
 
 import { OpenSearchService } from '../../../infra/opensearch/opensearch.service.js';
 import { ConfigStore } from '../../config/config-store.service.js';
-import { FIRST_CONCRETE_INDEX_SUFFIX } from '../search.constants.js';
+import {
+  BUILDING_ALIAS_SUFFIX,
+  BUILD_TARGET_CACHE_MS,
+  FIRST_CONCRETE_INDEX_SUFFIX,
+} from '../search.constants.js';
+import { DocumentEmbedder } from './document-embedder.service.js';
 import { buildIndexTemplate } from './index-settings.js';
 import type { SearchDocument } from './search-document.types.js';
 
@@ -62,15 +67,38 @@ import type { SearchDocument } from './search-document.types.js';
 export interface BulkOutcome {
   readonly indexed: number;
   readonly deleted: number;
+  /**
+   * `SRCH-2`: how many of those documents carry a freshly bought vector.
+   *
+   * Reported from here rather than counted by the caller, because the caller
+   * hands over documents *without* embeddings — attaching them is this
+   * service's job — so a count taken outside would always be zero. It is the
+   * one number a rebuild's log line cannot derive for itself, and the one an
+   * operator reads to know whether the vendor was answering.
+   */
+  readonly embedded: number;
 }
 
 @Injectable()
 export class SearchIndexService implements OnApplicationBootstrap {
   private readonly logger = new Logger(SearchIndexService.name);
 
+  /**
+   * The resolved dual-write target per type, with when it was read.
+   *
+   * Process-local and deliberately so: it is a cache of a question with a
+   * cheap, idempotent answer, and `REBUILD_DUAL_WRITE_SETTLE_MS` is what makes
+   * a stale entry harmless rather than a lost write.
+   */
+  private readonly buildTargets = new Map<
+    SearchEntityType,
+    { name: string | null; readAt: number }
+  >();
+
   constructor(
     private readonly opensearch: OpenSearchService,
     private readonly config: ConfigStore,
+    private readonly embedder: DocumentEmbedder,
   ) {}
 
   /**
@@ -127,31 +155,59 @@ export class SearchIndexService implements OnApplicationBootstrap {
   }
 
   /**
+   * The alias a rebuild's target index carries while it is being built.
+   *
+   * Exposed because `RebuildService` creates and removes it, and because a test
+   * asserting "nothing reads the building index" needs to be able to name it.
+   */
+  buildingAliasOf(index: SearchEntityType): string {
+    return `${this.opensearch.nameOf(index)}${BUILDING_ALIAS_SUFFIX}`;
+  }
+
+  /**
+   * Every index one write must land in.
+   *
+   * Normally the alias, and nothing else. **While a rebuild is running it is
+   * the alias *and* the index being built**, because a change-data-capture
+   * write that only reached the live index would be thrown away by the alias
+   * swap — which is the exact failure `reindex.service.ts` cites as the reason
+   * it does not swap. Dual-writing is what buys the swap back, and the marker
+   * is OpenSearch's own alias metadata rather than a Redis key or a table, so
+   * there is nothing to keep in step with the indices themselves.
+   *
+   * Cached for `BUILD_TARGET_CACHE_MS`, so the question costs nothing on the
+   * indexer's hot path; `REBUILD_DUAL_WRITE_SETTLE_MS` is what makes that cache
+   * safe rather than a race, and the constant says how.
+   */
+  private async writeTargetsOf(index: SearchEntityType): Promise<string[]> {
+    const alias = this.opensearch.nameOf(index);
+    const building = await this.buildingTarget(index);
+    return building === null ? [alias] : [alias, building];
+  }
+
+  /**
    * Write or replace one document.
    *
    * `indexedAt` is stamped here rather than by the source, so "when did search
    * last see this" is answered by the thing that actually wrote it.
    */
   async upsert(index: SearchEntityType, document: SearchDocument): Promise<void> {
-    await this.opensearch.client.index({
-      index: this.opensearch.nameOf(index),
-      id: document.id,
-      body: { ...document, indexedAt: new Date().toISOString() },
-      refresh: false,
-    });
+    const [enriched] = (await this.embedder.attach(index, [document])).documents;
+    const body = { ...(enriched ?? document), indexedAt: new Date().toISOString() };
+
+    for (const target of await this.writeTargetsOf(index)) {
+      await this.opensearch.client.index({ index: target, id: document.id, body, refresh: false });
+    }
   }
 
   /** Remove one document. A document that is not there is not an error. */
   async remove(index: SearchEntityType, id: string): Promise<void> {
-    try {
-      await this.opensearch.client.delete({
-        index: this.opensearch.nameOf(index),
-        id,
-        refresh: false,
-      });
-    } catch (error) {
-      if (statusOf(error) === 404) return;
-      throw error;
+    for (const target of await this.writeTargetsOf(index)) {
+      try {
+        await this.opensearch.client.delete({ index: target, id, refresh: false });
+      } catch (error) {
+        if (statusOf(error) !== 404) throw error;
+      }
     }
   }
 
@@ -172,11 +228,40 @@ export class SearchIndexService implements OnApplicationBootstrap {
     documents: readonly SearchDocument[],
     deletions: readonly string[] = [],
     runId?: string,
+    /**
+     * The one index to write into, instead of every live target.
+     *
+     * A **rebuild's walk** passes the index it is building: those documents are
+     * already going to the live index by way of its own walk being a copy of
+     * the same rows, and writing them twice would double the work of the
+     * operation. Every other caller — change-data capture, the open-hours
+     * refresh — leaves it unset and therefore dual-writes.
+     */
+    target?: string,
   ): Promise<BulkOutcome> {
-    if (documents.length === 0 && deletions.length === 0) return { indexed: 0, deleted: 0 };
+    if (documents.length === 0 && deletions.length === 0) {
+      return { indexed: 0, deleted: 0, embedded: 0 };
+    }
 
-    const name = this.opensearch.nameOf(index);
+    const targets = target === undefined ? await this.writeTargetsOf(index) : [target];
+    const { documents: enriched, outcome } = await this.embedder.attach(index, documents, target);
     const indexedAt = new Date().toISOString();
+
+    for (const name of targets) {
+      await this.bulkInto(name, enriched, deletions, indexedAt, runId);
+    }
+
+    return { indexed: documents.length, deleted: deletions.length, embedded: outcome.embedded };
+  }
+
+  /** One `_bulk` into one concrete index or alias. */
+  private async bulkInto(
+    name: string,
+    documents: readonly SearchDocument[],
+    deletions: readonly string[],
+    indexedAt: string,
+    runId: string | undefined,
+  ): Promise<void> {
     // The client types a bulk body as an array of plain objects — alternating
     // action lines and document lines, which is the NDJSON the endpoint takes.
     const body: Record<string, unknown>[] = [];
@@ -197,8 +282,6 @@ export class SearchIndexService implements OnApplicationBootstrap {
     if (response.body.errors) {
       throw new Error(`Bulk write to ${name} was rejected: ${firstBulkError(response.body)}`);
     }
-
-    return { indexed: documents.length, deleted: deletions.length };
   }
 
   /**
@@ -292,7 +375,137 @@ export class SearchIndexService implements OnApplicationBootstrap {
     await this.opensearch.client.indices.refresh({ index: this.opensearch.nameOf(index) });
   }
 
+  /** Make recent writes to one concrete index visible — the rebuild's own sweep. */
+  async refreshIndex(name: string): Promise<void> {
+    await this.opensearch.client.indices.refresh({ index: name });
+  }
+
+  /* ------------------------------------------------- the rebuild's plumbing */
+
+  /**
+   * Create a new index for one type with the mapping *as it is configured now*,
+   * and claim it with the building alias.
+   *
+   * The name carries the instant rather than a counter, so an operator reading
+   * `_cat/indices` can tell which rebuild produced which index without a lookup
+   * table — the argument `newRunId` makes for the run id.
+   *
+   * @returns the concrete index name.
+   */
+  async createBuildTarget(index: SearchEntityType): Promise<string> {
+    const [synonyms, vector] = await Promise.all([
+      this.config.get('search.synonyms'),
+      this.config.get('search.vector'),
+    ]);
+    const alias = this.opensearch.nameOf(index);
+    const name = `${alias}-${new Date().toISOString().replaceAll(/[:.]/gu, '-').toLowerCase()}`;
+
+    await this.opensearch.client.indices.create({
+      index: name,
+      body: {
+        ...buildIndexTemplate({ synonyms, vector }),
+        aliases: { [this.buildingAliasOf(index)]: {} },
+      },
+    });
+
+    // Every later write asks "is a rebuild running?"; the answer just changed.
+    this.buildTargets.delete(index);
+    return name;
+  }
+
+  /**
+   * Point the alias at the new index and drop the old one, in one atomic step.
+   *
+   * `_aliases` applies its actions together, so there is no instant at which
+   * the alias resolves to nothing or to both — which would be a search
+   * returning no results or returning every document twice. The building alias
+   * is removed in the same call, so dual-writing stops exactly when it stops
+   * being needed.
+   *
+   * The old indices are deleted afterwards rather than inside the atomic step,
+   * because a delete is not reversible and an alias move is: if the delete
+   * fails, an operator is left with a working search and an orphan index.
+   */
+  async promoteBuildTarget(index: SearchEntityType, name: string): Promise<readonly string[]> {
+    const alias = this.opensearch.nameOf(index);
+    const previous = await this.indicesBehind(alias);
+
+    await this.opensearch.client.indices.updateAliases({
+      body: {
+        actions: [
+          ...previous
+            .filter((old) => old !== name)
+            .map((old) => ({ remove: { index: old, alias } })),
+          { add: { index: name, alias } },
+          { remove: { index: name, alias: this.buildingAliasOf(index) } },
+        ],
+      },
+    });
+
+    this.buildTargets.delete(index);
+    return previous.filter((old) => old !== name);
+  }
+
+  /** Delete an index by name. Used to drop a promoted-away or abandoned build. */
+  async dropIndex(name: string): Promise<void> {
+    try {
+      await this.opensearch.client.indices.delete({ index: name });
+    } catch (error) {
+      if (statusOf(error) === 404) return;
+      throw error;
+    }
+  }
+
+  /** Give up on a build target: unclaim it, then delete it. */
+  async abandonBuildTarget(index: SearchEntityType, name: string): Promise<void> {
+    this.buildTargets.delete(index);
+    await this.dropIndex(name);
+  }
+
+  /** The concrete indices one alias resolves to, oldest name first. */
+  async indicesBehind(alias: string): Promise<string[]> {
+    try {
+      const response = await this.opensearch.client.indices.getAlias({ name: alias });
+      return Object.keys(response.body as Record<string, unknown>).toSorted();
+    } catch (error) {
+      if (statusOf(error) === 404) return [];
+      throw error;
+    }
+  }
+
   /* ---------------------------------------------------------------- private */
+
+  /**
+   * The index a rebuild is currently building, or `null`.
+   *
+   * Cached for `BUILD_TARGET_CACHE_MS` so change-data capture does not ask
+   * OpenSearch before every single write. A *failure* answers `null` — a
+   * dual-write that could not be resolved becomes a write to the live index
+   * alone, which the rebuild's own walk will cover for every row it has not yet
+   * passed, and which loses at worst one document's freshness in the new index
+   * rather than failing the CDC handler and stalling the stream.
+   */
+  private async buildingTarget(index: SearchEntityType): Promise<string | null> {
+    const cached = this.buildTargets.get(index);
+    if (cached !== undefined && cached.readAt > Date.now() - BUILD_TARGET_CACHE_MS) {
+      return cached.name;
+    }
+
+    let name: string | null = null;
+    try {
+      const behind = await this.indicesBehind(this.buildingAliasOf(index));
+      name = behind[0] ?? null;
+    } catch (error) {
+      this.logger.warn(
+        `could not resolve the build target for ${index}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
+    this.buildTargets.set(index, { name, readAt: Date.now() });
+    return name;
+  }
 
   private async putTemplate(
     index: SearchEntityType,

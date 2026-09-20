@@ -163,8 +163,20 @@ describe('the index mapping', () => {
       vector: { enabled: true, dimension: 768 },
     }) as { properties: Record<string, unknown> };
     // OpenSearch's type. `dense_vector` is Elasticsearch's name and does not
-    // exist on this cluster.
-    expect(on.properties.embedding).toEqual({ type: 'knn_vector', dimension: 768 });
+    // exist on this cluster. `space_type` is stated rather than defaulted: the
+    // default is `l2`, which on unnormalised embeddings ranks partly by vector
+    // *magnitude* — a longer listing looking more or less relevant for reasons
+    // that have nothing to do with what it says.
+    expect(on.properties.embedding).toEqual({
+      type: 'knn_vector',
+      dimension: 768,
+      space_type: 'cosinesimil',
+    });
+    // P83b: the fingerprint that lets a reindex skip an embedding it has
+    // already paid for. It travels with the vector, so a mapping that has one
+    // and not the other could never reuse anything.
+    expect(on.properties.embeddingHash).toEqual({ type: 'keyword', index: false });
+    expect(off.properties.embeddingHash).toBeUndefined();
     expect(
       buildSettings({ synonyms: [], vector: { enabled: true, dimension: 768 } }),
     ).toMatchObject({ 'index.knn': true });

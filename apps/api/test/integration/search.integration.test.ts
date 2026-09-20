@@ -39,6 +39,7 @@ import type { EnvService } from '../../src/env/env.service.js';
 import { OpenSearchService } from '../../src/infra/opensearch/opensearch.service.js';
 import { SearchDocumentRegistry } from '../../src/modules/search/index/document-source.registry.js';
 import { SearchIndexService } from '../../src/modules/search/index/search-index.service.js';
+import { DocumentEmbedder } from '../../src/modules/search/index/document-embedder.service.js';
 import type { SearchDocument } from '../../src/modules/search/index/search-document.types.js';
 import { buildSearchBody } from '../../src/modules/search/query/query-builder.js';
 import { ReindexService } from '../../src/modules/search/reindex/reindex.service.js';
@@ -159,7 +160,11 @@ describe('search against OpenSearch', () => {
   beforeAll(async () => {
     opensearch = new OpenSearchService(realEnv);
     client = opensearch.client;
-    index = new SearchIndexService(opensearch, configStore(settings));
+    index = new SearchIndexService(
+      opensearch,
+      configStore(settings),
+      new DocumentEmbedder(configStore(settings) as never, opensearch),
+    );
 
     // The application's own mapping, not a copy: a `CREATE INDEX` written here
     // could drift from the one production puts, and then this suite would be

@@ -97,6 +97,7 @@ import { ProfileFieldService } from '../../src/modules/profile/fields/profile-fi
 import { insertProfileFieldDefaults } from '../../src/modules/profile/seed/profile-field-defaults.js';
 import { SearchDocumentRegistry } from '../../src/modules/search/index/document-source.registry.js';
 import { SearchIndexService } from '../../src/modules/search/index/search-index.service.js';
+import { DocumentEmbedder } from '../../src/modules/search/index/document-embedder.service.js';
 import { PeopleIndexService } from '../../src/modules/search/query/people-index.service.js';
 import type { ConfigStore } from '../../src/modules/config/config-store.service.js';
 import {
@@ -344,7 +345,11 @@ describe('dating candidates against PostgreSQL, OpenSearch and Redis', () => {
     redis = new Redis(process.env['REDIS_URL'] ?? 'redis://localhost:6379');
     opensearch = new OpenSearchService(realEnv);
     client = opensearch.client;
-    index = new SearchIndexService(opensearch, configStore(settings));
+    index = new SearchIndexService(
+      opensearch,
+      configStore(settings),
+      new DocumentEmbedder(configStore(settings) as never, opensearch),
+    );
     await index.ensureIndexes();
 
     await dataSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
