@@ -5,15 +5,18 @@
  *
  * ## What it exports, and what it deliberately does not
  *
- * Two things. `SearchDocumentRegistry`, and — since P44 — `VENUE_INDEX`, the
- * narrow id-only venue query `VenueIndexService`'s header argues for. Before
- * that, one thing: `SearchDocumentRegistry`. A module that owns an indexable entity
- * registers a source in its own `onModuleInit`, and that is the entire seam
- * between this module and the five others whose rows it indexes. Nothing else
- * leaves — no `SearchIndexService`, so no module can write a document directly
- * and bypass the source that is supposed to build it; no `SearchService`,
- * because a module that wanted to run a search should be calling the same HTTP
- * surface everybody else does.
+ * Two **contributor seams** and two narrow read ports. `SearchDocumentRegistry`
+ * — a module that owns an indexable entity registers a source in its own
+ * `onModuleInit`, and that is the entire seam between this module and the five
+ * others whose rows it indexes. Since P83c, `ViewerAffinityRegistry` beside it:
+ * the same shape for the other question this module cannot answer about another
+ * module's rows, which is what a viewer is interested in (`SRCH-4`). And since
+ * P44 and P65, `VENUE_INDEX` and `PEOPLE_INDEX`.
+ *
+ * Nothing else leaves — no `SearchIndexService`, so no module can write a
+ * document directly and bypass the source that is supposed to build it; no
+ * `SearchService`, because a module that wanted to run a search should be
+ * calling the same HTTP surface everybody else does.
  *
  * `@Global()`, for the reason `ConfigModule`, `FlagsModule` and `GeoModule`
  * are: the registry is a contributor seam, and requiring `BusinessModule` and
@@ -66,6 +69,8 @@ import { SearchDocumentRegistry } from './index/document-source.registry.js';
 import { SearchIndexService } from './index/search-index.service.js';
 import { NaturalLanguageQueryService } from './query/nl-query.service.js';
 import { QueryEmbeddingService } from './query/query-embedding.service.js';
+import { ViewerAffinityRegistry } from './ranking/viewer-affinity.registry.js';
+import { ViewerAffinityService } from './ranking/viewer-affinity.service.js';
 import { SearchService } from './query/search.service.js';
 import { SuggestService } from './query/suggest.service.js';
 import { VoiceSearchService } from './query/voice-search.service.js';
@@ -111,6 +116,15 @@ export class SearchModule {
       providers: [
         SearchDocumentRegistry,
         /*
+         * P83c · `SRCH-4`. In **both** deployables, unlike the query services
+         * below it, because it is a *contributor seam*: `EventModule` and
+         * `GroupModule` register in their own `onModuleInit`, and the indexer
+         * carries both of them. A registry that existed only in `api-core`
+         * would make every contributor's `onModuleInit` a resolution failure in
+         * the other image.
+         */
+        ViewerAffinityRegistry,
+        /*
          * P83b. In **both** deployables, for the reason `SearchIndexService`
          * is: `api-core` writes documents through the change-data-capture-free
          * paths too (the featured-slot refresh, a future admin write), and a
@@ -136,6 +150,9 @@ export class SearchModule {
               NaturalLanguageQueryService,
               SuggestService,
               VoiceSearchService,
+              // P83c. The *reader* of the registry, and query-side only: the
+              // indexer never asks what a viewer is interested in.
+              ViewerAffinityService,
             ]),
         SearchService,
         VenueIndexService,
@@ -146,7 +163,7 @@ export class SearchModule {
         { provide: PEOPLE_INDEX, useExisting: PeopleIndexService },
         ...indexerProviders,
       ],
-      exports: [SearchDocumentRegistry, VENUE_INDEX, PEOPLE_INDEX],
+      exports: [SearchDocumentRegistry, ViewerAffinityRegistry, VENUE_INDEX, PEOPLE_INDEX],
     };
   }
 }

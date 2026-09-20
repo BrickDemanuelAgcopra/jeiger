@@ -112,6 +112,7 @@ import { GroupRow } from './entities/group.entity.js';
 import { GroupService } from './listing/group.service.js';
 import { GroupMediaOwnerContributor } from './media/group-media-owner.contributor.js';
 import { GroupMembershipService } from './membership/group-membership.service.js';
+import { GroupAffinityContributor } from './search/group-affinity.contributor.js';
 import { GroupSearchContributor } from './search/group-search.contributor.js';
 import { GroupEnforcementListener } from './trust/group-enforcement.listener.js';
 import { DiscussionDataRightsContributor } from './discussions/discussion-data-rights.contributor.js';
@@ -211,6 +212,8 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
     // The four registrations into other modules' registries, and the one
     // listener. Each is injected by nothing; see the header.
     GroupSearchContributor,
+    // P83c. The second search seam: what a viewer is interested in (`SRCH-4`).
+    GroupAffinityContributor,
     GroupMediaOwnerContributor,
     GroupDataRightsContributor,
     GroupQueueContributor,

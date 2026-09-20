@@ -4,10 +4,15 @@
  * **Four of the five routes are `@Public()`; `POST voice` is not.** A directory that could not be searched
  * logged-out would not be a directory: `SRCH-1` is a consumer-facing keyword,
  * category, location and map search across five entity types, and the results
- * are the same rows a search engine crawls. Ranking never reads `request.user`
- * — personalised ranking is `SRCH-4`/P83. Since P79 the session is read for one
- * thing: the auction's sponsored results, which honour the viewer's ad-free
- * perk and frequency caps (`SPONSORED_UNITS`).
+ * are the same rows a search engine crawls.
+ *
+ * The session is read for exactly two things, and a logged-out search is
+ * complete without either. Since P79, the auction's sponsored results, which
+ * honour the viewer's ad-free perk and frequency caps (`SPONSORED_UNITS`).
+ * Since P83c, `SRCH-4`'s **`interest` ranking term** — and only through
+ * `ViewerAffinityService`, which answers in taxonomy category and topic ids:
+ * a search never sees a profile, a like or an RSVP, and a visitor is simply
+ * ranked on the five terms that need no viewer.
  *
  * ## There is no `@Requires()`, and that is not an oversight
  *

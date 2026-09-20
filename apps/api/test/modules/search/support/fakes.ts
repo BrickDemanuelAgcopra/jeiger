@@ -22,6 +22,8 @@ import type {
 } from '@jeiger/contracts';
 import { CONFIG_KEYS } from '@jeiger/contracts';
 
+import { ConfigValueUnavailableError } from '../../../../src/modules/config/config-store.types.js';
+
 import type {
   DocumentScanPage,
   SearchDocumentSource,
@@ -230,7 +232,17 @@ export class FakeSearchConfig {
 
     const definition = CONFIG_KEYS.find((entry) => entry.key === key);
     if (definition?.default === undefined) {
-      throw new Error(`FakeSearchConfig: no default for "${key}"; set one in the test.`);
+      /*
+       * The **real** error, not a plain one (P83c).
+       *
+       * `ConfigStore.get` throws `ConfigValueUnavailableError` for a key in
+       * `CONFIG_KEYS_WITHOUT_DEFAULT`, and callers on this path catch exactly
+       * that type to degrade — `SearchService.rankingWeights` answers `null`
+       * and ranks by relevance. A fake that threw something else would make
+       * every one of those catches untestable here, and would fail a suite for
+       * a case production handles.
+       */
+      throw new ConfigValueUnavailableError(key);
     }
     return definition.default as ConfigValueOf<TKey>;
   }

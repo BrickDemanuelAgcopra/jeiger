@@ -213,10 +213,49 @@ export const SUGGEST_ENTITY_LIMIT = 25;
  */
 export const SUGGEST_NAME_MAX_EXPANSIONS = 20;
 
+/**
+ * How many category ids and how many topic ids one viewer's affinity may carry
+ * into a `terms` clause (`SRCH-4`).
+ *
+ * A resource bound rather than a product rule — `SUGGEST_ENTITY_LIMIT`'s
+ * distinction — and the number that matters is the *query* it produces: a
+ * `terms` clause naming forty ids is ordinary, and somebody who has joined four
+ * hundred groups would otherwise build one naming four hundred, on the hottest
+ * read path in the system. Sixty is far more than a personalised ordering can
+ * use: past a few dozen interests, "this result matches something you like" has
+ * stopped distinguishing anything.
+ */
+export const VIEWER_AFFINITY_MAX_TERMS = 60;
+
+/**
+ * How long a viewer's resolved affinity is kept.
+ *
+ * Minutes rather than `QUERY_EMBEDDING_TTL_SECONDS`' day, because this one is
+ * *about a person* and a person can act on it: joining a group and expecting
+ * the next search to notice is a reasonable thing to expect, and a day of cache
+ * would make it look broken. Ten minutes is far longer than a reading session,
+ * so a cursor minted at the top of a scroll still reproduces its signature at
+ * the bottom — which is the property that keeps `search_after` honest.
+ */
+export const VIEWER_AFFINITY_TTL_SECONDS = 600;
+
+/**
+ * How long a search will wait for the affinity registry before ranking without
+ * it.
+ *
+ * `EMBED_RACE_MS`' argument applied to a database read rather than a vendor
+ * call: the registry's contributors are two indexed queries in other modules,
+ * a hundred milliseconds is several times a healthy pair, and nothing else
+ * below this line would stop a slow module holding an API replica open. A
+ * search that loses this race ranks on the other five terms.
+ */
+export const VIEWER_AFFINITY_RACE_MS = 100;
+
 /** Redis key prefixes. Namespaced so an operator scanning knows whose they are. */
 export const SEARCH_CACHE_PREFIXES = {
   queryEmbedding: 'search:qvec:',
   interpretation: 'search:nl:',
+  viewerAffinity: 'search:affinity:',
 } as const;
 
 /** Jobs on the `indexer` queue. */

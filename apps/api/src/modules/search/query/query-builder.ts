@@ -36,6 +36,19 @@
  * the shard happened to return, and a document could appear on two pages or on
  * none. The id tiebreaker is what makes the cursor exact, and it is why
  * `SearchResponse` can promise an infinite scroll that does not repeat itself.
+ *
+ * ## `SRCH-4`'s ranking wraps the query and never changes which documents match
+ *
+ * The administrator's weights arrive as `context.ranking` and are applied by
+ * `applyRanking` (`../ranking/ranking-functions.ts`, where the five cluster
+ * facts behind that shape are written down). It is a wrapper rather than a
+ * clause on purpose: a `function_score` changes `_score` and nothing else, so
+ * every filter in this file still decides the result *set* exactly as it did,
+ * `_score` is still a sort like any other, and the `search_after` cursor above
+ * keeps working because the sort still ends in the id.
+ *
+ * A `null` plan — every deployment until somebody writes `ranking.weights` —
+ * produces the identical body this file produced before P83c.
  */
 
 import {
@@ -49,6 +62,7 @@ import {
   type TypoTolerance,
 } from '@jeiger/contracts';
 
+import { applyRanking, type SearchRankingPlan } from '../ranking/ranking-functions.js';
 import {
   HIGHLIGHT_FIELDS,
   HIGHLIGHT_FRAGMENT_COUNT,
@@ -72,6 +86,15 @@ export interface QueryBuildContext {
   readonly attributes: ReadonlyMap<string, AttributeFilterMapping>;
   readonly typo: TypoTolerance;
   readonly bands: TimeOfDayBands;
+  /**
+   * `SRCH-4`'s weights, or `null` for a deployment that has set none.
+   *
+   * `null` is the shipped state and means the bodies below are byte for byte
+   * what they were before P83c — which is why `applyRanking` hands the query
+   * back rather than wrapping it in a `function_score` whose every function is
+   * weighted zero.
+   */
+  readonly ranking: SearchRankingPlan | null;
   readonly limit: number;
   /** OpenSearch's own sort values from the previous page, or null for the first. */
   readonly searchAfter: readonly unknown[] | null;
@@ -123,12 +146,16 @@ export function buildSearchBody(
     // Exact up to a bound: the count is `SearchResponse.total`, which is
     // documented as approximate above it and is never used to decide paging.
     track_total_hits: 10_000,
-    query: {
-      bool: {
-        filter: filters,
-        ...(text.length === 0 ? {} : { should: text, minimum_should_match: 1 }),
+    query: applyRanking(
+      {
+        bool: {
+          filter: filters,
+          ...(text.length === 0 ? {} : { should: text, minimum_should_match: 1 }),
+        },
       },
-    },
+      context.ranking,
+      query.q !== undefined,
+    ),
     sort: buildSort(query, context),
     ...(query.q === undefined ? {} : { highlight: buildHighlight() }),
     ...(context.searchAfter === null ? {} : { search_after: [...context.searchAfter] }),
@@ -195,23 +222,43 @@ export function buildHybridBody(
          * an error: it is the administrator's setting applied backwards.
          */
         queries: [
-          { bool: { filter: filters, should: text, minimum_should_match: 1 } },
-          {
-            knn: {
-              embedding: {
-                vector: [...vector],
-                k: hybrid.knnK,
-                /*
-                 * The filters again, inside the kNN clause. A `knn` query
-                 * applies its own `filter` *during* the graph traversal, so
-                 * without this the vector half would spend its whole `k` on
-                 * documents the search already excludes — a search of one city
-                 * whose semantic results are all in another, then discarded.
-                 */
-                filter: { bool: { filter: filters } },
+          /*
+           * `SRCH-4`'s ranking rides on **each sub-query**, not on the whole.
+           * OpenSearch refuses a `hybrid` wrapped in a `function_score` — "must
+           * be a top level query" — and the alternative its error message
+           * suggests, a `bool` with `should` clauses, is the shape ADR-092 §1
+           * rejected. Both halves carry it rather than only the keyword one, so
+           * a document the vector half alone retrieves is ranked too.
+           */
+          applyRanking(
+            { bool: { filter: filters, should: text, minimum_should_match: 1 } },
+            context.ranking,
+            query.q !== undefined,
+          ),
+          applyRanking(
+            {
+              knn: {
+                embedding: {
+                  vector: [...vector],
+                  k: hybrid.knnK,
+                  /*
+                   * The filters again, inside the kNN clause. A `knn` query
+                   * applies its own `filter` *during* the graph traversal, so
+                   * without this the vector half would spend its whole `k` on
+                   * documents the search already excludes — a search of one city
+                   * whose semantic results are all in another, then discarded.
+                   */
+                  filter: { bool: { filter: filters } },
+                },
               },
             },
-          },
+            context.ranking,
+            // A kNN score is a similarity, never zero for a retrieved document,
+            // so the ranking multiplies here whatever the caller typed — the
+            // `boost_mode` branch exists for a filter-only `bool`, which this
+            // is not.
+            true,
+          ),
         ],
       },
     },

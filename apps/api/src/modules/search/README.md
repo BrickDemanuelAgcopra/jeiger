@@ -1,13 +1,14 @@
 # `search` module
 
-**PRD areas:** `SRCH-1`, `SRCH-2`, `SRCH-3`, `SRCH-5`, `BIZ-6` (data side) ·
-**Implemented by:** P21 · TASK-021; P83b · TASK-083b (`SRCH-2`) ·
-**Source of truth:** PDD §11, §5.1 OpenSearch, §16 · feature map §5, §40 (Discovery) · ADR-028, ADR-092
+**PRD areas:** `SRCH-1`, `SRCH-2`, `SRCH-3`, `SRCH-4`, `SRCH-5`, `BIZ-6` (data side) ·
+**Implemented by:** P21 · TASK-021; P83b · TASK-083b (`SRCH-2`); P83c · TASK-083c (`SRCH-4` ranking) ·
+**Source of truth:** PDD §11, §5.1 OpenSearch, §16 · feature map §5, §40 (Discovery) · ADR-028, ADR-092,
+ADR-093
 
-Indexing pipeline, query parsing, filters, sponsored slots, semantic and natural-language search,
-suggestions, query analytics and the administrator settings behind all of it.
+Indexing pipeline, query parsing, filters, ranking, sponsored slots, semantic and natural-language
+search, suggestions, query analytics and the administrator settings behind all of it.
 
-## The one seam other modules touch
+## The two seams other modules touch
 
 `SearchDocumentRegistry`. This module reads **no other module's tables**, so the module that owns an
 indexable row is the module that turns it into a document:
@@ -39,6 +40,30 @@ fingerprint rides beside the vector and covers the model and the dimension too),
 writes the document **without** a vector rather than not writing it, and a refusal that cannot change
 within a run stops the run asking.
 
+**`ViewerAffinityRegistry`** is the second seam, added by P83c for `SRCH-4`'s `interest` term. Same
+shape, same argument — "what is this person interested in" is `group_members` and `event_participants`,
+which this module may not read — and the contributor answers in the two vocabularies a document actually
+carries:
+
+```ts
+onModuleInit(): void {
+  this.affinity.register({
+    name: 'group',
+    affinityOf: async (userId) => ({ categoryIds: [], topicIds: … }),
+  });
+}
+```
+
+**A contributor that throws is left out**, which is `EventAttendanceRegistry`'s posture rather than
+`GroupSignalRegistry`'s: a reputation computed with a source missing is a _wrong score_, while a ranking
+computed with one missing is a slightly less personal ordering of a result list that is otherwise correct.
+A process with no contributor — the indexer, which never runs a query — simply has an empty registry.
+
+The profile's `interests` are deliberately **not** a contributor: they are a third vocabulary
+(`content_catalog_items` keys) with no mapping to categories or topics, and no contributor answers with
+categories at all today, so the term does more for a group or event search than for a business one
+(PRD §12 q573).
+
 Two other exports. Since P44, **`VENUE_INDEX`**, an id-only venue query over `business_index`
 (venue-capable, capacity, category, radius, the shared typo-tolerant text clause) that
 `modules/business`' venue search hydrates from its own rows (ADR-052). Since P65, **`PEOPLE_INDEX`**,
@@ -52,19 +77,21 @@ build it.
 
 `SearchModule.forRoot({ indexer })` is the split PDD §16 asks for.
 
-|                      | `api-core` (`indexer: false`)                    | `indexer` (`indexer: true`)                                                                          |
-| -------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Controllers          | `/search`, `/admin/search`                       | —                                                                                                    |
-| CDC consumers        | —                                                | the `@OnDomainEvent` handlers (entity CDC, reviews, and the three account-scoped routes to `people`) |
-| Reindex + BullMQ     | —                                                | `ReindexService`, `RebuildService`, `IndexerProcessor`, the daily schedule                           |
-| `SRCH-2` query side  | the embedding, parse, suggest and voice services | — (the indexer runs no query)                                                                        |
-| `SearchIndexService` | yes (queries, index templates)                   | yes (writes)                                                                                         |
-| `DocumentEmbedder`   | yes                                              | yes — in **both**, so a document is not embedded by which process wrote it                           |
+|                          | `api-core` (`indexer: false`)                    | `indexer` (`indexer: true`)                                                                                    |
+| ------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Controllers              | `/search`, `/admin/search`                       | —                                                                                                              |
+| CDC consumers            | —                                                | the `@OnDomainEvent` handlers (entity CDC, reviews, and the three account-scoped routes to `people`)           |
+| Reindex + BullMQ         | —                                                | `ReindexService`, `RebuildService`, `IndexerProcessor`, the daily schedule                                     |
+| `SRCH-2` query side      | the embedding, parse, suggest and voice services | — (the indexer runs no query)                                                                                  |
+| `SearchIndexService`     | yes (queries, index templates)                   | yes (writes)                                                                                                   |
+| `DocumentEmbedder`       | yes                                              | yes — in **both**, so a document is not embedded by which process wrote it                                     |
+| `SRCH-4` ranking         | `ViewerAffinityService` reads the registry       | — (no query, so nothing asks what a viewer likes)                                                              |
+| `ViewerAffinityRegistry` | yes                                              | yes — in **both**, because the contributors live in `EventModule` and `GroupModule`, which the indexer carries |
 
 `@OnDomainEvent` handlers are discovered from the container, so an API replica carrying one would
 join the consumer group and start indexing — which is what the separate image exists to prevent.
 
-## The five things worth knowing before changing anything here
+## The six things worth knowing before changing anything here
 
 **Opening hours are `date_range`, not a boolean.** A search cannot evaluate a wall clock: every
 listing has its own zone. The contributor expands the schedule into concrete UTC intervals over
@@ -94,6 +121,20 @@ documents; with **one** sub-query and `min_max` it scores everything `1.0`; and 
 and a hybrid ordering of one query are two orderings, and a cursor from one is not a position in the
 other. A hybrid cursor whose vector cannot be reproduced **ends the scroll** rather than silently
 resuming the other one.
+
+**A ranking is a wrapper, and five cluster facts decide its shape.** `SRCH-4`'s weights become a
+`function_score` around the query (`applyRanking`), so they change `_score` and never the result set —
+every filter still decides what matches and the `search_after` cursor still works because the sort still
+ends in the id. Five things were established against the 3.8 cluster and each one changed the code: a
+**decay function on a document missing its field scores 1.0** (so every `gauss` is guarded by `exists`);
+with **no** function matching, `function_score` falls back to a neutral 1.0 (so an always-matching base
+function is what makes that guard work, and what makes the multiplier `1 + Σ`); `field_value_factor` with
+`missing: 0` does **not** have that problem; a **filter-only query scores 0.0** (so `boost_mode` is
+`multiply` with words and `sum` without, or a browse would come back in document-id order); and
+`function_score` **cannot wrap** a `hybrid` but **can be** one of its sub-queries. `ranking.weights` has
+no default, so a deployment that has set none produces the identical body it produced before P83c — and
+`fingerprintOf` carries a signature of the weights, the scales and the viewer's affinity, because a reader
+who joins a group has changed their own ordering.
 
 **`search.vector` is a mapping; everything else `SRCH-2` added is a query.** The same asymmetry
 synonyms and typo tolerance have, and it bites harder here: a `dynamic: 'strict'` mapping **rejects
@@ -157,11 +198,11 @@ it was, so a failed rebuild costs staleness and never a search.
 
 ## Not here, and where it is
 
-|                                                |                                                                                                                               |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Ranking weights, personalization               | `SRCH-4` · P83c — admin-tunable signals and the discovery modules                                                             |
-| The consumer and console surfaces for `SRCH-2` | P83d — the suggestion panel, the interpretation chips, the microphone                                                         |
-| The ads auction behind sponsored slots         | `ADS-1` · P79 — `modules/ads`' `SPONSORED_UNITS`, injected `@Optional()`; its units are pinned after the editorial slots here |
-| `rating` / `reviewCount` values                | `REV-1` · P22 (the fields are indexed, unfilled)                                                                              |
-| `group`, `event`, `people` documents           | P42, P43, P65 — `people` is maintained here and read only through `PEOPLE_INDEX`, never `/search`                             |
-| Analytics ingestion API and rollups            | `ANA-1` · P89 (`analytics_events` and one writer are here)                                                                    |
+|                                                    |                                                                                                                               |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| The discovery modules and `recommendation.weights` | `SRCH-4` · P83e — Recommended, Hot & New, Popular, "People also search for", suggested events/groups/interests, "Near you"    |
+| The consumer and console surfaces for `SRCH-2`     | P83d — the suggestion panel, the interpretation chips, the microphone                                                         |
+| The ads auction behind sponsored slots             | `ADS-1` · P79 — `modules/ads`' `SPONSORED_UNITS`, injected `@Optional()`; its units are pinned after the editorial slots here |
+| `rating` / `reviewCount` values                    | `REV-1` · P22 (the fields are indexed, unfilled)                                                                              |
+| `group`, `event`, `people` documents               | P42, P43, P65 — `people` is maintained here and read only through `PEOPLE_INDEX`, never `/search`                             |
+| Analytics ingestion API and rollups                | `ANA-1` · P89 (`analytics_events` and one writer are here)                                                                    |

@@ -148,6 +148,7 @@ import {
 } from './registrations/event-registrations.js';
 import { EVENT_RSVPS } from './rsvps/event-rsvps.port.js';
 import { EventRsvpsProvider } from './rsvps/event-rsvps.provider.js';
+import { EventAffinityContributor } from './search/event-affinity.contributor.js';
 import { EventSearchContributor } from './search/event-search.contributor.js';
 import { DateEventMatchRegistry } from './participants/date-event-match.registry.js';
 import { EventGroupSignalContributor } from './signals/event-group-signal.contributor.js';
@@ -234,6 +235,8 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     // Registrations into other modules' registries. Injected by nothing.
     EventDraftDataRightsContributor,
     EventSearchContributor,
+    // P83c. The second search seam: what a viewer is interested in (`SRCH-4`).
+    EventAffinityContributor,
     EventMediaOwnerContributor,
     EventSubjectContributor,
     // P49 · `EVT-8`, `EVT-9`.

@@ -137,6 +137,11 @@ import {
   TypoToleranceSchema,
 } from './search.js';
 import {
+  DEFAULT_SEARCH_RANKING_SCALES,
+  SearchRankingScalesSchema,
+  SearchRankingWeightsSchema,
+} from './search-ranking.js';
+import {
   SearchHybridSchema,
   SearchNaturalLanguageSchema,
   SearchSuggestionsSettingsSchema,
@@ -2921,10 +2926,62 @@ const moderationAndWeightKeys = [
   }),
   define({
     key: 'ranking.weights',
-    schema: z.record(z.string().min(1), z.number()),
-    scope: 'global',
-    source: 'Feature map §38 ("ranking … weights"); PRD SRCH-4 — no documented value',
-    description: 'Weighted scoring inputs for search result ranking.',
+    schema: SearchRankingWeightsSchema,
+    /*
+     * P83c · `SRCH-4`. **No default, and the six terms are now typed.**
+     *
+     * P21 catalogued this as `z.record(string, number)` — a placeholder that
+     * would have accepted `{ engagemnt: 3 }` and weighed nothing. The terms are
+     * feature map §5's list; `search-ranking.ts` says why there are six rather
+     * than seven (`engagement` has no signal in any document the indexer
+     * writes, and a lever that does nothing is worse than a missing one —
+     * PRD §12 q572).
+     *
+     * The key stays without a default because no document states a number, and
+     * the comparison that matters is with `feed.masonry_weights`, which *does*
+     * ship one: `HOME-1` fixes the masonry's shipped ordering in words
+     * ("featured → random across businesses"), so a default there is a
+     * requirement read literally. `SRCH-1` fixes nothing of the kind — it names
+     * the sorts a caller may ask for and says nothing about what relevance
+     * means — so any number here would be an invented ranking. With no row, no
+     * `function_score` is built at all and a search scores exactly as it did
+     * before P83c.
+     *
+     * `region`-scoped, and for `feed.masonry_weights`' reason rather than a new
+     * one: a market with fifty listings wants proximity and recency to count
+     * for far less than one with fifty thousand, and that is a judgement per
+     * market rather than per platform. `/admin/search/settings` writes it at
+     * global, which is the fallback every region inherits; a region override is
+     * `/admin/config`.
+     */
+    scope: 'region',
+    source:
+      'Feature map §5 ("ranking … weights (location, interest, date, popularity, engagement, quality, sponsorship)"), §38; PRD SRCH-4 — no documented value (PRD §12 q571)',
+    description:
+      'How much each ranking term counts. A result’s score is its relevance multiplied by `1 + Σ weight × term`, each term normalised to 0–1 first, so only the ratios between these numbers affect the order. Unset: results are ranked by relevance alone, which is what search did before SRCH-4.',
+  }),
+  define({
+    key: 'ranking.scales',
+    schema: SearchRankingScalesSchema,
+    /*
+     * P83c · `SRCH-4`. Working defaults, where the weights above have none, and
+     * the split is `feed.freshness_half_life_hours`': a scale says *what counts
+     * as a full mark* and a weight says how much the mark is worth, so while
+     * every weight is zero — which is every deployment until an operator writes
+     * `ranking.weights` — no value here can change a single result. They are
+     * catalogued and inert until somebody turns a weight up.
+     *
+     * `region`-scoped for the same reason the weights are, and fifty kilometres
+     * is deliberately the same number as `feed.proximity_radius_km`: it is the
+     * same judgement about the same markets, and two different answers to "how
+     * far is nearby" would be two answers to one question.
+     */
+    default: DEFAULT_SEARCH_RANKING_SCALES,
+    scope: 'region',
+    source:
+      'Feature map §5 (the "location", "date" and "popularity" ranking terms); PDD §11 — ADR-093 working defaults',
+    description:
+      'What counts as a full mark for the three ranking terms that have a unit: the distance, the age and the review or member count at which each has halved. Inert while its term’s weight is zero.',
   }),
   define({
     key: 'recommendation.weights',

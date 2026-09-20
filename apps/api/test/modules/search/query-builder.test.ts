@@ -73,6 +73,7 @@ function context(over: Partial<QueryBuildContext> = {}): QueryBuildContext {
     attributes: new Map(),
     typo: TYPO,
     bands: BANDS,
+    ranking: null,
     limit: 20,
     searchAfter: null,
     now: NOW,

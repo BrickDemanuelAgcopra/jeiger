@@ -89,6 +89,7 @@ import {
 import { QueueService } from '../../infra/queue/queue.service.js';
 import { AuditService } from '../config/audit.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { ConfigValueUnavailableError } from '../config/config-store.types.js';
 import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
@@ -151,6 +152,7 @@ export class AdminSearchController {
       naturalLanguage,
       voice,
       suggestions,
+      rankingScales,
     ] = await Promise.all([
       this.config.get('search.synonyms'),
       this.config.get('search.typo_tolerance'),
@@ -162,7 +164,17 @@ export class AdminSearchController {
       this.config.get('search.nl'),
       this.config.get('search.voice'),
       this.config.get('search.suggestions'),
+      this.config.get('ranking.scales'),
     ]);
+
+    /*
+     * `SRCH-4`'s weights are the one setting on this screen that may legitimately
+     * have no value, so they are read separately and answered as `null` rather
+     * than taking the whole Discovery console down with a 500 — the posture
+     * `AdminAdsController` takes for `ads.weights`, which has the same shape and
+     * the same reason for having no default.
+     */
+    const rankingWeights = await this.rankingWeights();
 
     return {
       synonyms,
@@ -175,7 +187,19 @@ export class AdminSearchController {
       naturalLanguage,
       voice,
       suggestions,
+      rankingWeights,
+      rankingScales,
     };
+  }
+
+  /** `ranking.weights`, or `null` when nobody has set them. */
+  private async rankingWeights(): Promise<SearchSettingsResponse['rankingWeights']> {
+    try {
+      return await this.config.get('ranking.weights');
+    } catch (error) {
+      if (error instanceof ConfigValueUnavailableError) return null;
+      throw error;
+    }
   }
 
   /**
@@ -234,6 +258,15 @@ export class AdminSearchController {
     if (body.voice !== undefined) writes.push(['search.voice', { ...body.voice }]);
     if (body.suggestions !== undefined) {
       writes.push(['search.suggestions', { ...body.suggestions }]);
+    }
+    // P83c. Spread for the reason the four above are: `ConfigStore.set` parses
+    // against a `.strict()` catalogue schema, and a `class-transformer` instance
+    // carries its prototype.
+    if (body.rankingWeights !== undefined) {
+      writes.push(['ranking.weights', { ...body.rankingWeights }]);
+    }
+    if (body.rankingScales !== undefined) {
+      writes.push(['ranking.scales', { ...body.rankingScales }]);
     }
 
     if (writes.length === 0) {

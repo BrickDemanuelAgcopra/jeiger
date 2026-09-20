@@ -17,11 +17,13 @@
 import 'reflect-metadata';
 
 import { describe, expect, it } from 'vitest';
+import { CONFIG_KEYS, DEFAULT_SEARCH_RANKING_SCALES } from '@jeiger/contracts';
 
 import { AdminSearchController } from '../../../src/modules/search/admin-search.controller.js';
 import { PERMISSIONS_KEY } from '../../../src/modules/config/rbac/roles.guard.js';
 import type { AuditService } from '../../../src/modules/config/audit.service.js';
 import type { ConfigStore } from '../../../src/modules/config/config-store.service.js';
+import { ConfigValueUnavailableError } from '../../../src/modules/config/config-store.types.js';
 import type { QueueService } from '../../../src/infra/queue/queue.service.js';
 import type { SearchAnalyticsService } from '../../../src/modules/search/analytics/search-analytics.service.js';
 import type { FeaturedSlotService } from '../../../src/modules/search/featured/featured-slot.service.js';
@@ -217,6 +219,65 @@ describe('AdminSearchController', () => {
     });
 
     expect(written).toEqual(['search.synonyms', 'search.featured_slots_max']);
+  });
+
+  it('answers `rankingWeights: null` rather than 500ing when nobody has set them', async () => {
+    // P83c. `ranking.weights` is in `CONFIG_KEYS_WITHOUT_DEFAULT`, so
+    // `ConfigStore.get` throws for it on every fresh deployment. A Discovery
+    // console that could not open until an administrator had set a ranking
+    // would be a screen nobody could reach to set one — the posture
+    // `AdminAdsController` takes for `ads.weights`, which has the same shape.
+    const controller = new AdminSearchController(
+      {
+        get: async (key: string) => {
+          if (key === 'ranking.weights') throw new ConfigValueUnavailableError(key);
+          return CONFIG_KEYS.find((entry) => entry.key === key)?.default ?? {};
+        },
+      } as unknown as ConfigStore,
+      {} as unknown as FeaturedSlotService,
+      {} as unknown as SearchAnalyticsService,
+      {} as unknown as QueueService,
+      {} as unknown as AuditService,
+    );
+
+    const settings = await controller.settings();
+
+    // `null` is not "every term at zero": one is the shipped state and the
+    // other is a decision somebody made, and a console has to render the
+    // difference.
+    expect(settings.rankingWeights).toBeNull();
+    expect(settings.rankingScales).toEqual(DEFAULT_SEARCH_RANKING_SCALES);
+  });
+
+  it('writes the ranking through the config module like every other setting', async () => {
+    const written: string[] = [];
+    const controller = new AdminSearchController(
+      {
+        set: async (key: string) => {
+          written.push(key);
+          return { before: undefined };
+        },
+        get: async () => ({}),
+      } as unknown as ConfigStore,
+      {} as unknown as FeaturedSlotService,
+      {} as unknown as SearchAnalyticsService,
+      {} as unknown as QueueService,
+      {} as unknown as AuditService,
+    );
+
+    await controller.updateSettings({ id: ACTOR } as never, {
+      rankingWeights: {
+        location: 1,
+        interest: 2,
+        date: 0,
+        popularity: 3,
+        quality: 4,
+        sponsorship: 0,
+      },
+      rankingScales: { ...DEFAULT_SEARCH_RANKING_SCALES },
+    });
+
+    expect(written).toEqual(['ranking.weights', 'ranking.scales']);
   });
 
   it('refuses an analytics range that runs backwards', async () => {

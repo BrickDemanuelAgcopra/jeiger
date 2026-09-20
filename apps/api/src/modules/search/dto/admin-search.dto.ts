@@ -317,6 +317,124 @@ export class SearchSuggestionsDto {
   trendingMax!: number;
 }
 
+/**
+ * `SRCH-4`'s six weights (P83c).
+ *
+ * Every field required, because `SearchRankingWeightsSchema` is `.strict()` and
+ * requires all six: a partial write would mean a term silently weighing zero,
+ * which is a ranking change nobody wrote down. There is no `engagement` — no
+ * document carries a signal for it, and `search-ranking.ts` says what it would
+ * take (PRD §12 q572).
+ */
+export class SearchRankingWeightsDto {
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description: 'Distance from where the caller searched.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  location!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description:
+      'Whether the result carries a category or topic the viewer has shown affinity for. Zero for anybody logged out.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  interest!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description: 'How soon an event starts, or how recently anything else appeared.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  date!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description: 'Reviews on a listing, or members in a group.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  popularity!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description: 'The rating, over `review.rating_scale_max`.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  quality!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description: 'Paid placement (`masonry.featured.buy`), not SRCH-5’s pinned editorial slots.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  sponsorship!: number;
+}
+
+/** What counts as a full mark for the three ranking terms that have a unit. */
+export class SearchRankingScalesDto {
+  @ApiProperty({
+    minimum: 0,
+    maximum: 20_037,
+    description: 'Kilometres at which the location term has halved.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.001)
+  @Max(20_037)
+  locationScaleKm!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 3_650 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.001)
+  @Max(3_650)
+  upcomingScaleDays!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 3_650 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.001)
+  @Max(3_650)
+  recencyScaleDays!: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 10_000_000,
+    description:
+      'The review or member count at which the popularity term reaches 1. A reference, not a ceiling: the term is logarithmic and keeps growing slowly past it.',
+  })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.001)
+  @Max(10_000_000)
+  popularityReference!: number;
+}
+
 export class UpdateSearchSettingsDto {
   @ApiPropertyOptional({
     type: [String],
@@ -387,6 +505,24 @@ export class UpdateSearchSettingsDto {
   @ValidateNested()
   @Type(() => SearchSuggestionsDto)
   suggestions?: SearchSuggestionsDto;
+
+  /**
+   * `SRCH-4`. Written at **global** scope like every other field here, which is
+   * the fallback each region inherits; the catalogue scopes the key at `region`
+   * because a market with fifty listings wants proximity to count for less than
+   * one with fifty thousand, and a per-region override is `/admin/config`.
+   */
+  @ApiPropertyOptional({ type: SearchRankingWeightsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SearchRankingWeightsDto)
+  rankingWeights?: SearchRankingWeightsDto;
+
+  @ApiPropertyOptional({ type: SearchRankingScalesDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SearchRankingScalesDto)
+  rankingScales?: SearchRankingScalesDto;
 }
 
 /**
@@ -497,6 +633,21 @@ export class SearchSettingsResponse {
 
   @ApiProperty({ type: SearchSuggestionsDto })
   suggestions!: SearchSuggestionsDto;
+
+  /**
+   * `SRCH-4`'s weights, or **null** where nobody has written any.
+   *
+   * `null` is not "zero everywhere": it is the state `ranking.weights` ships
+   * in, and in it no `function_score` is built at all. A console must render
+   * the difference, because "relevance only, as shipped" and "an administrator
+   * decided every term is worth nothing" are two different decisions and only
+   * one of them has an author.
+   */
+  @ApiProperty({ type: SearchRankingWeightsDto, nullable: true })
+  rankingWeights!: SearchRankingWeightsDto | null;
+
+  @ApiProperty({ type: SearchRankingScalesDto })
+  rankingScales!: SearchRankingScalesDto;
 }
 
 export class FeaturedSlotResponse {

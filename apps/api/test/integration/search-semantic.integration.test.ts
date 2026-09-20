@@ -183,6 +183,7 @@ describe('semantic search against OpenSearch', () => {
       attributes: new Map(),
       typo: TYPO,
       bands: BANDS,
+      ranking: null,
       limit,
       searchAfter: null,
       now: NOW,

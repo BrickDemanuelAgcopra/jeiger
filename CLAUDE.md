@@ -1008,6 +1008,30 @@ false` a reader could act on. Send the model public text and nothing about a per
   no account id counts **searches, not searchers**: it is not k-anonymity, it cannot be without
   attributing a query to somebody, and saying so is the difference between a privacy rule and a
   privacy claim — the scrubber is the half no count can do.
+- **A ranking a vendor computes, and a second contributor seam (`modules/search`, TASK-083c).** When the
+  thing that decides an order runs **inside another system**, the formula does not go in
+  `@jeiger/contracts` — `scoreMasonryCandidate` is there because `apps/api` and the admin preview both
+  apply it, while a copy of a Lucene `function_score` could be applied to nothing and could only ever
+  disagree with what decides. **Probe the engine before choosing the shape**, and five facts did: a decay
+  function on a document **missing the field scores 1.0** (not zero, not excluded — so a listing with no
+  address wins "near me"), the `exists` guard that fixes it only works while **some** function matches
+  (`function_score` falls back to a neutral 1.0 otherwise, which is also what makes an always-matching
+  `{weight: 1}` base the thing that turns `Σ` into `1 + Σ`), `field_value_factor` with `missing: 0` does
+  **not** have that problem, a **filter-only query scores 0.0** (so a browse must **add** the terms where
+  a text search **multiplies** by them — multiplying, because bounded terms added to unbounded BM25 is
+  ADR-092's trap again), and `function_score` **cannot wrap** a `hybrid` but **can be** one of its
+  sub-queries. A ranking **wraps**: it touches `_score` and never the result set, so every filter and the
+  `search_after` cursor keep working. A **weight has no default and a scale does** — a weight is an
+  invented ordering, a scale cannot change a result while its weight is zero — so the shipped state builds
+  no wrapper at all and is byte for byte the query that ran before. A term the documents carry **no signal
+  for** is left out of the `.strict()` schema and written up as an open question, because a lever that
+  does nothing whatever it is set to is worse than a missing one. Anything **viewer-dependent enters the
+  cursor's fingerprint** beside the mode, hashed — a reader who joins a group has changed their own
+  ordering, and a cursor that listed their topics would be a shareable link disclosing them. The viewer
+  input is a **second contributor registry** on the module (`ViewerAffinityRegistry` beside
+  `SearchDocumentRegistry`), answering in the vocabulary the index actually carries, with a throwing
+  contributor **left out** (`EventAttendanceRegistry`'s posture, not `GroupSignalRegistry`'s: less
+  personalisation, never a failed search) — and a vocabulary nobody has bridged is not bridged by guessing.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.

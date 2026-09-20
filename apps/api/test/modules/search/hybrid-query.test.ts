@@ -63,6 +63,7 @@ const context = (over: Partial<QueryBuildContext> = {}): QueryBuildContext => ({
     evening: [1020, 1260],
     night: [1260, 300],
   },
+  ranking: null,
   limit: 20,
   searchAfter: null,
   now: NOW,

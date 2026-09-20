@@ -57,6 +57,7 @@ import {
   mergeInterpretation,
   parseAttributeParam,
   rankFeaturedSlots,
+  rankingUsesSignals,
   PUBLIC_SEARCH_TYPES,
   SearchQuerySchema,
   type AttributeFilterMapping,
@@ -67,6 +68,7 @@ import {
   type SearchEntityType,
   type SearchFilterPanel,
   type SearchQuery,
+  type SearchRankingWeights,
   type SearchResponse,
   type SearchResultCard,
   type FlagPlatform,
@@ -80,12 +82,16 @@ import {
   type SponsoredUnitsRequest,
 } from '../../ads/serving/sponsored-units.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
+import { ConfigValueUnavailableError } from '../../config/config-store.types.js';
 import { LocationService } from '../../geo/locations/location.service.js';
 import { AttributeService } from '../../taxonomy/attributes/attribute.service.js';
 import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { SearchAnalyticsService } from '../analytics/search-analytics.service.js';
 import { FeaturedSlotService } from '../featured/featured-slot.service.js';
 import { SearchIndexService, type SearchHit } from '../index/search-index.service.js';
+import { rankingSignatureOf, type SearchRankingPlan } from '../ranking/ranking-functions.js';
+import { affinitySignature, ViewerAffinityService } from '../ranking/viewer-affinity.service.js';
+import { EMPTY_VIEWER_AFFINITY } from '../ranking/viewer-affinity.registry.js';
 import {
   buildHybridBody,
   buildSearchBody,
@@ -110,9 +116,16 @@ export interface SearchContext {
   readonly region?: string | undefined;
   readonly now?: Date;
   /**
-   * P79 · the viewer, for the ads auction's sponsored results only — their
-   * ad-free perk, their frequency caps, their public interests. Ranking never
-   * reads it. Absent (an internal caller), no auction result is served.
+   * Who is asking.
+   *
+   * P79 read it for the ads auction alone — the ad-free perk, the frequency
+   * caps, the public interests — and said so. Since P83c `SRCH-4`'s `interest`
+   * term reads `viewer.userId` too, through `ViewerAffinityService` and nothing
+   * else: a search still never sees a profile, a like or an RSVP, only the
+   * taxonomy ids a contributing module chose to answer with.
+   *
+   * Absent (an internal caller, or anybody logged out), no auction result is
+   * served and the `interest` term is simply not built.
    */
   readonly viewer?: SponsoredUnitsRequest['viewer'] | undefined;
   readonly client?:
@@ -179,6 +192,12 @@ export class SearchService {
      */
     @Optional() private readonly queryEmbeddings?: QueryEmbeddingService,
     @Optional() private readonly naturalLanguage?: NaturalLanguageQueryService,
+    /*
+     * P83c · `SRCH-4`. `@Optional()` for the same reason again: a graph built
+     * without it ranks on the five terms that need no viewer, which is exactly
+     * what a logged-out search already does.
+     */
+    @Optional() private readonly affinity?: ViewerAffinityService,
   ) {}
 
   /**
@@ -285,18 +304,27 @@ export class SearchService {
      */
     const semantic = await this.resolveSemantic(query, configContext);
 
+    /*
+     * `SRCH-4`. Resolved before the build context for the same reason the
+     * vector is: it decides the ordering, so it decides which cursors are still
+     * positions in it — `fingerprintOf` carries its signature.
+     */
+    const ranking = await this.resolveRanking(point, now, configContext, context);
+
     const buildContext: QueryBuildContext = {
       point,
       radiusKm: query.near === undefined ? null : await this.resolveRadius(query, configContext),
       attributes: catalogue ?? (await this.attributeCatalogue()),
       typo: await this.config.get('search.typo_tolerance', configContext),
       bands: await this.config.get('search.time_of_day_bands', configContext),
+      ranking,
       limit,
       searchAfter: null,
       now,
     };
 
-    const resumed = this.resumeFrom(query, semantic.mode);
+    const rankingSignature = ranking?.signature ?? '';
+    const resumed = this.resumeFrom(query, semantic.mode, rankingSignature);
     if (resumed === 'abandoned') {
       // A hybrid cursor whose vector could not be reproduced. Ending the scroll
       // is the honest answer: resuming a *different* ordering at an old
@@ -349,7 +377,9 @@ export class SearchService {
 
     return {
       items,
-      nextCursor: hasMore ? this.cursorFor(page, query, semantic.mode, offset + limit) : null,
+      nextCursor: hasMore
+        ? this.cursorFor(page, query, semantic.mode, rankingSignature, offset + limit)
+        : null,
       hasMore,
       total: found.total,
     };
@@ -746,16 +776,17 @@ export class SearchService {
   private resumeFrom(
     query: SearchQuery,
     mode: SearchMode,
+    ranking: string,
   ): { searchAfter?: readonly unknown[]; offset?: number } | 'abandoned' | null {
     const decoded = decodeCursor(SearchCursorSchema, query.cursor);
     if (decoded === null) return null;
 
     if ('o' in decoded) {
-      if (decoded.f !== fingerprintOf(query, 'hybrid')) return null;
+      if (decoded.f !== fingerprintOf(query, 'hybrid', ranking)) return null;
       return mode === 'hybrid' ? { offset: decoded.o } : 'abandoned';
     }
 
-    return decoded.f === fingerprintOf(query, mode) ? { searchAfter: decoded.a } : null;
+    return decoded.f === fingerprintOf(query, mode, ranking) ? { searchAfter: decoded.a } : null;
   }
 
   /** The cursor for the next page, in the shape this mode's query can resume. */
@@ -763,14 +794,80 @@ export class SearchService {
     page: readonly SearchHit[],
     query: SearchQuery,
     mode: SearchMode,
+    ranking: string,
     nextOffset: number,
   ): string | null {
-    if (mode === 'hybrid') return encodeCursor({ o: nextOffset, f: fingerprintOf(query, mode) });
+    if (mode === 'hybrid') {
+      return encodeCursor({ o: nextOffset, f: fingerprintOf(query, mode, ranking) });
+    }
 
     const last = page.at(-1);
     /* c8 ignore next -- `hasMore` implies a full page, so there is a last hit. */
     if (last?.sort == null || last.sort.length === 0) return null;
-    return encodeCursor({ a: last.sort, f: fingerprintOf(query, mode) });
+    return encodeCursor({ a: last.sort, f: fingerprintOf(query, mode, ranking) });
+  }
+
+  /**
+   * `SRCH-4`: the ranking this search runs under, or `null` for none.
+   *
+   * Three ways to answer `null`, and they are one decision, one non-decision
+   * and one accident: **nobody has written `ranking.weights`**, which is every
+   * deployment on the day it ships and is why the key has no default; an
+   * administrator has written one with **every term at zero**, which says "rank
+   * by relevance" in the vocabulary they were given; and the row is present but
+   * no longer satisfies its schema, which `ConfigStore` already logs and skips.
+   * All three produce the search this platform ran before `SRCH-4` — a
+   * degradation with no user-visible failure mode, which is the posture every
+   * model call on this path already takes.
+   *
+   * A graph composed without `ViewerAffinityService` is **not** one of them: it
+   * still ranks, on the five terms that need no viewer, exactly as a logged-out
+   * search does.
+   *
+   * The scales and the rating ceiling are read **whether or not** a weight uses
+   * them, because they are cheap cached config reads and branching on which
+   * terms are non-zero would put the catalogue's shape in two places.
+   */
+  private async resolveRanking(
+    point: GeoPoint | null,
+    now: Date,
+    configContext: { region?: string },
+    context: SearchContext,
+  ): Promise<SearchRankingPlan | null> {
+    const weights = await this.rankingWeights(configContext);
+    if (!rankingUsesSignals(weights)) return null;
+
+    const [scales, ratingScaleMax] = await Promise.all([
+      this.config.get('ranking.scales', configContext),
+      this.config.get('review.rating_scale_max'),
+    ]);
+
+    const affinity =
+      this.affinity === undefined
+        ? EMPTY_VIEWER_AFFINITY
+        : await this.affinity.affinityOf(context.viewer?.userId);
+
+    return {
+      weights,
+      scales,
+      ratingScaleMax,
+      affinity,
+      point,
+      now,
+      signature: rankingSignatureOf(weights, scales, ratingScaleMax, affinitySignature(affinity)),
+    };
+  }
+
+  /** `ranking.weights`, or `null` when nobody has set them — the ads posture. */
+  private async rankingWeights(configContext: {
+    region?: string;
+  }): Promise<SearchRankingWeights | null> {
+    try {
+      return await this.config.get('ranking.weights', configContext);
+    } catch (error) {
+      if (error instanceof ConfigValueUnavailableError) return null;
+      throw error;
+    }
   }
 }
 
@@ -787,10 +884,26 @@ export class SearchService {
  * a position in the other — and without the mode in the fingerprint, flipping
  * `search.hybrid.enabled` mid-scroll would resume a stranger's ordering at this
  * reader's position.
+ *
+ * **So is the ranking** (P83c). The same argument, for the third thing that
+ * decides an order — and the one that can change without anybody touching the
+ * query *or* a setting, because a reader who joins a group has changed their
+ * own `interest` term. `rankingSignatureOf` covers the weights, the scales, the
+ * rating ceiling and the viewer's affinity; it is `''` where no ranking runs,
+ * so a deployment that has written no weights mints exactly the fingerprints it
+ * minted before, and every cursor open across the deploy still resumes.
+ *
+ * The signature goes **beside** the stringified query rather than into it:
+ * `rest` is the caller's own parameters, and a viewer dimension folded in there
+ * would be indistinguishable from a filter in a body somebody is debugging.
  */
-export function fingerprintOf(query: SearchQuery, mode: SearchMode = 'keyword'): string {
+export function fingerprintOf(
+  query: SearchQuery,
+  mode: SearchMode = 'keyword',
+  ranking = '',
+): string {
   const { cursor: _cursor, limit: _limit, ...rest } = query;
-  return `${mode}:${stableStringify(rest)}`;
+  return `${mode}:${ranking}:${stableStringify(rest)}`;
 }
 
 /**

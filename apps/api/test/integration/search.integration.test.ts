@@ -148,6 +148,7 @@ describe('search against OpenSearch', () => {
       ]),
       typo: TYPO,
       bands: BANDS,
+      ranking: null,
       limit: 50,
       searchAfter: null,
       now: NOW,

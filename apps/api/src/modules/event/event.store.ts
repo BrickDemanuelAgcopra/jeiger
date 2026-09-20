@@ -269,6 +269,37 @@ export class EventStore {
   }
 
   /** The indexer's keyset walk. */
+  /**
+   * The most recent events this account took part in — `SRCH-4`'s affinity
+   * signal (P83c).
+   *
+   * Deliberately **not** `attending`: that one is the calendar, and it pages,
+   * joins hosts and organizers, and excludes anything already over. What a
+   * ranking term wants is the opposite on both counts — a *past* pottery
+   * evening says at least as much about somebody as a future one — and it wants
+   * a bounded list rather than a page, because the caller is on the search
+   * path and will cap and hash whatever it gets.
+   *
+   * `Rejected` is excluded for the reason `past` excludes it: declining an
+   * invitation is not an interest. Newest first, so the cap keeps the recent
+   * half of a long history rather than an arbitrary half.
+   */
+  async participatedEventIds(
+    userId: string,
+    limit: number,
+    manager?: EntityManager,
+  ): Promise<string[]> {
+    const rows = await this.manager(manager).query<{ event_id: string }[]>(
+      `SELECT p.event_id
+         FROM event_participants p
+        WHERE p.user_id = $1 AND p.status <> 'Rejected'
+        ORDER BY p.created_at DESC
+        LIMIT $2`,
+      [userId, limit],
+    );
+    return rows.map((row) => row.event_id);
+  }
+
   async scanIds(after: string | null, limit: number, manager?: EntityManager): Promise<string[]> {
     const rows = await this.manager(manager)
       .getRepository(EventRow)
