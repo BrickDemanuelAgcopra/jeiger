@@ -9,11 +9,16 @@
  *  1. **A tombstone has no body.** `(status = 'removed') = (body IS NULL AND
  *     cardinality(media_ids) = 0)` — the P50 rule. A takedown that left the
  *     text behind would be a status change nobody enforced.
- *  2. **A published post has an instant.** `(status = 'published') =
- *     (published_at IS NOT NULL)`, so "live" and "when it went live" cannot
- *     disagree and the public read can order by one column.
- *  3. **An expiry is after its publication.** A window that closed before it
- *     opened is a post nobody could ever have seen.
+ *  2. **A post that has been live has an instant, and keeps it.** Only `draft`
+ *     and `scheduled` have no `published_at`; `expired` keeps the instant it
+ *     went live, so the public read can order by one column and a post that
+ *     came down still says when it was up. (Written the other way round at
+ *     first — `(status = 'published') = (published_at IS NOT NULL)` — which the
+ *     integration suite refused the moment a post expired.)
+ *  3. **An expiry is after its publication**, measured against `publish_at` —
+ *     the instant the *author* chose, not the instant the job ran. A post whose
+ *     publish job was late would otherwise violate its own window on the way
+ *     through, which the same suite found.
  *
  * The catalogues are written from `@jeiger/contracts` (`${list(X)}`), which is
  * what `check-catalogues.test.ts` snapshots — and the P75 rule applies to every
@@ -80,15 +85,23 @@ export class CreateBusinessPostsAndPortfolio1789006310000 implements MigrationIn
         CONSTRAINT business_posts_tombstone_check CHECK (
           (status = 'removed') = (body IS NULL AND cardinality(media_ids) = 0)
         ),
-        -- 2. "Live" and "when it went live" cannot disagree.
+        -- 2. "Live" and "when it went live" cannot disagree -- but an expired
+        -- post did go live, and keeps the instant it did. Only a post that has
+        -- never been published has no published_at; removed is outside both
+        -- halves, because a draft and a live post can both be taken down.
         CONSTRAINT business_posts_published_at_check CHECK (
-          (status = 'published') = (published_at IS NOT NULL)
+          (status IN ('draft', 'scheduled') AND published_at IS NULL)
+          OR (status IN ('published', 'expired') AND published_at IS NOT NULL)
+          OR status = 'removed'
         ),
-        -- 3. A window cannot close before it opens.
+        -- 3. A window cannot close before it opens, measured against publish_at
+        -- -- the instant the AUTHOR chose, not the instant the job ran. A post
+        -- whose publish job was late (or whose sweep picked it up an hour after
+        -- its slot) would otherwise violate its own window on the way through.
         CONSTRAINT business_posts_window_check CHECK (
           expires_at IS NULL
-          OR COALESCE(published_at, publish_at) IS NULL
-          OR expires_at > COALESCE(published_at, publish_at)
+          OR COALESCE(publish_at, published_at) IS NULL
+          OR expires_at > COALESCE(publish_at, published_at)
         ),
         CONSTRAINT business_posts_removed_at_check CHECK (
           (status = 'removed') = (removed_at IS NOT NULL)

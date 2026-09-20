@@ -36,6 +36,7 @@ import { CreateMediaTables1789001000000 } from '../../src/migrations/17890010000
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateBusinessTables1789001200000 } from '../../src/migrations/1789001200000-CreateBusinessTables.js';
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
+import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { BusinessStore } from '../../src/modules/business/business.store.js';
 import { ProductStore, ZERO_COUNTS } from '../../src/modules/business/products/product.store.js';
 import type { DailyCounts } from '../../src/modules/business/products/product.store.js';
@@ -92,6 +93,10 @@ describe('the product catalogue', () => {
       await new CreateMediaTables1789001000000().up(runner);
       await new CreateProfileTables1789001100000().up(runner);
       await new CreateBusinessTables1789001200000().up(runner);
+      // P82 · `PAGE-1`: `BusinessRow` declares `logo_media_id`, `cta_json` and
+      // `slideshow_media_ids`, so a suite that maps the entity needs the columns
+      // whether or not it reads them (the P69 rule).
+      await new CreateBusinessPageUpgrades1789006300000().up(runner);
       await new CreateProductTables1789001300000().up(runner);
     } finally {
       await runner.release();

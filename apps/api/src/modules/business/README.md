@@ -171,6 +171,34 @@ that do apply are the throttler, the idempotency key, `REPORTS_PER_USER_PER_HOUR
   `upload.*` rows an administrator already edits; a second editor would be the same settings in two
   places. ADR-027 §9.
 
+## The page (`PAGE-1`, P82 · TASK-082a; ADR-090)
+
+`page/`, `posts/` and `portfolio/` are §25: what a business buys for its page, what it publishes on
+it, and the work it shows.
+
+- **An upgrade is a rendering decision.** `PageUpgradesService` asks
+  `can('branding'|'highlights'|'portfolio')` on the **owner's** plan — `audience: 'business'` named
+  explicitly, `consume: false`, a throw anywhere being a denial — and `BusinessesController.project()`
+  renders `logoMediaId`, `cta` and `slideshowMediaIds` only while `branding` holds. The columns are
+  never cleared by a lapse, so buying the plan again brings the logo back.
+- **A custom CTA is a label over `BUSINESS_ACTIONS`**, never a URL (PRD §12 q503). A CTA naming an
+  action this listing cannot offer is accepted and does not render — the listing may gain the phone
+  number tomorrow.
+- **Publication and review are two columns.** `status` is where a post is in its life;
+  `review_status` is what a moderator said. `business.post_review_mode` ships `auto` (q547).
+- **One `settle`, two job names.** Both delayed jobs and the sweep call it, applying publish then
+  expiry under one lock, and the claim is one conditional `UPDATE … RETURNING` in a CTE — so a
+  redelivered job cannot announce twice. **The job key carries the instant**, because BullMQ silently
+  ignores an `add` whose `jobId` exists and a reschedule would otherwise be a no-op with no error.
+- **`BusinessPostJobsModule` is imported by `api-worker` alone and imports nothing.** This module is
+  `@Global()` and exports the two services it needs; importing `forRoot(...)` there would key a second
+  dynamic module on different metadata and build this graph twice (P64).
+- **There is no business-facing report queue.** P50's "second reader" is the organizer; here the
+  author *is* the business. Reports go to Trust & Safety and this module keeps only
+  `BusinessPageEnforcementListener`.
+- **Reach is `FOLLOWER_AUDIENCE`** — a keyset read port on `modules/social`, one trigger per page, and
+  push and inbox only until PRD §12 q247 lets the engine resolve an account's address.
+
 ## Boundary rules (CLAUDE.md, Backend)
 
 - Everything lives under this folder: entities, store, services, controllers, DTOs.

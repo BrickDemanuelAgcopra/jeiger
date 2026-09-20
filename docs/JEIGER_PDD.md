@@ -279,6 +279,35 @@ waitlist_parties(id, business_id, user_id, source app|kiosk|host,
                  -- one live entry per account and per number (two partial unique indexes)
 restaurant_kiosks(id, business_id, name, locale, token_hash UNIQUE, active, created_by, last_seen_at, revoked_at)
 
+-- P82 · `PAGE-1` (ADR-090): what a business buys for its page, publishes on it and shows of its work,
+--       plus a group's branding and its sponsors. No foreign key leaves the module.
+businesses + logo_media_id, cta_json {action,label}, slideshow_media_ids uuid[]
+                     -- §25's Upgrade package. Written only with can('branding') and *rendered* only while
+                     --   it still holds; never cleared by a lapse, so buying the plan again brings the logo
+                     --   back. cta_json is one of BIZ-5's BUSINESS_ACTIONS reworded and never a URL (q503).
+groups     + logo_media_id, website_url          -- §25 row 4's two additions; P42 built the other four
+business_posts(id, business_id, kind update|promotion|seasonal|new_product,
+               status draft|scheduled|published|expired|removed,
+               review_status pending|approved|rejected, review_note, reviewed_by, reviewed_at,
+               title, body, media_ids uuid[], cta_json, product_id, publish_at, expires_at, published_at,
+               promote_followers, promoted_count, removal_reason, removed_by, removed_at, created_by)
+               -- P82: publication is `status`, moderation is `review_status` (the ad_campaigns split).
+               --   A tombstone has no body; draft/scheduled have no published_at and published/expired do;
+               --   a window is measured against publish_at, the instant the author chose. The delayed
+               --   publish and expiry jobs and the sweep share one `settle` under the row lock, and the
+               --   claim is one conditional UPDATE, so a redelivery cannot announce twice.
+portfolio_albums(id, business_id, status draft|published|removed, title, description,
+                 cost_min_minor, cost_max_minor, cost_currency, timeline_days, cta_json, labels[], position,
+                 removal_reason, removed_by, removed_at, created_by)
+portfolio_items(id, album_id → portfolio_albums CASCADE, media_id, role photo|before|after, caption, position)
+                 -- P82: §25 row 3. Cost is a range in integer minor units; timeline is days, not dates; a
+                 --   `before` needs an `after`. UNIQUE (album_id, media_id).
+sponsors(id, scope group|network|global, scope_id NULL, name, logo_media_id, url, description, position,
+         status pending|approved|rejected|removed, decision_note, decided_by, decided_at, created_by)
+         -- P82 (`group`): one table, three scopes, no FK on scope_id (the `verifications` argument).
+         --   Ships pending and shows nobody until approved; an edit to the name, logo or link returns an
+         --   approved row to the queue. `network` is catalogued and unreachable until NET-1.
+
 cases(id, entity_type, entity_id, reporter_id, reason_id, priority, assignee_id, status,
       evidence_json, actions_json, appeal_status, created_at)
 feature_flags(key, state, rollout_pct, targeting_json, updated_by)

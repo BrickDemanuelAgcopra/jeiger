@@ -49,6 +49,7 @@ import { CreateBusinessTables1789001200000 } from '../../src/migrations/17890012
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
 import { CreateSearchTables1789001400000 } from '../../src/migrations/1789001400000-CreateSearchTables.js';
 import { CreateCollectionsAndReviews1789001500000 } from '../../src/migrations/1789001500000-CreateCollectionsAndReviews.js';
+import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { CollectionStore } from '../../src/modules/content/collections/collection.store.js';
 import { ReviewStore } from '../../src/modules/content/reviews/review.store.js';
 
@@ -111,6 +112,10 @@ describe('collections and reviews', () => {
       // `issue()` with "column payload_encrypted does not exist".
       await new AddEmailChangeTokens1789002100000().up(runner);
       await new CreateBusinessTables1789001200000().up(runner);
+      // P82 · `PAGE-1`: `BusinessRow` declares `logo_media_id`, `cta_json` and
+      // `slideshow_media_ids`, so a suite that maps the entity needs the columns
+      // whether or not it reads them (the P69 rule — nine suites needed it then).
+      await new CreateBusinessPageUpgrades1789006300000().up(runner);
       await new CreateProductTables1789001300000().up(runner);
       await new CreateSearchTables1789001400000().up(runner);
       await new CreateCollectionsAndReviews1789001500000().up(runner);

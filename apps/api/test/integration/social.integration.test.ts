@@ -46,6 +46,7 @@ import { CreateMediaTables1789001000000 } from '../../src/migrations/17890010000
 import { CreateProfileTables1789001100000 } from '../../src/migrations/1789001100000-CreateProfileTables.js';
 import { CreateBusinessTables1789001200000 } from '../../src/migrations/1789001200000-CreateBusinessTables.js';
 import { CreateSocialTables1789001700000 } from '../../src/migrations/1789001700000-CreateSocialTables.js';
+import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { BlockService } from '../../src/modules/social/blocks/block.service.js';
 import { BlockStore } from '../../src/modules/social/blocks/block.store.js';
 import { SocialGraphService } from '../../src/modules/social/blocks/social-graph.service.js';
@@ -105,6 +106,7 @@ beforeAll(async () => {
     CreateMediaTables1789001000000,
     CreateProfileTables1789001100000,
     CreateBusinessTables1789001200000,
+    CreateBusinessPageUpgrades1789006300000,
     CreateSocialTables1789001700000,
   ]) {
     await new Migration().up(runner);

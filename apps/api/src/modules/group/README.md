@@ -153,6 +153,23 @@ transfer".
 
 A group's events are `GET /groups/:groupId/events`, served by `modules/event`, which owns the table.
 
+## Branding and sponsors (`PAGE-1`, P82 · TASK-082a; ADR-090)
+
+`sponsors/` is §25 rows 4 and 5.
+
+- **`can('branding')` adds two fields**, the logo and the website. The name, description, cover
+  (§25's "header") and social links are P42's and are **not** gated — a group with no plan still has
+  a name.
+- **A sponsor ships `pending` and shows nobody** until an administrator approves it, and editing the
+  name, the logo or the link returns an approved row to the queue: a logo on a page other people's
+  members read needs a second reader, and an approved row must not quietly become a different
+  sponsor. A business post, on its author's own page, needs none of this.
+- **`network` is catalogued and unreachable** until `NET-1` (TASK-101); `global` is admin-only.
+- **The link goes through `isProductUrlAllowed`** against `sponsor.url_policy` — one URL
+  implementation, two policies (ADR-027's argument).
+- **`/admin/sponsors` lives here**, not beside `/admin/business-posts`, because `sponsors` is this
+  module's table; `composition-roots.test.ts` refused it in the business module.
+
 ## Boundary rules (CLAUDE.md, Backend)
 
 - Everything lives under this folder. Other modules reach it through an exported

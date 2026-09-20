@@ -45,6 +45,7 @@ import { CreateBusinessTables1789001200000 } from '../../src/migrations/17890012
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
 import { CreateEventDrafts1789001600000 } from '../../src/migrations/1789001600000-CreateEventDrafts.js';
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
+import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { ProductFeedSource } from '../../src/modules/business/products/product-feed.source.js';
 import { EventDraftStore } from '../../src/modules/event/drafts/event-draft.store.js';
@@ -108,6 +109,10 @@ describe('the masonry feed', () => {
       // `issue()` with "column payload_encrypted does not exist".
       await new AddEmailChangeTokens1789002100000().up(runner);
       await new CreateBusinessTables1789001200000().up(runner);
+      // P82 · `PAGE-1`: `BusinessRow` declares `logo_media_id`, `cta_json` and
+      // `slideshow_media_ids`, so a suite that maps the entity needs the columns
+      // whether or not it reads them (the P69 rule — nine suites needed it then).
+      await new CreateBusinessPageUpgrades1789006300000().up(runner);
       await new CreateProductTables1789001300000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);
       // P43 adds `event_drafts.match_id` (reserved for P69's Suggest a Date) at

@@ -34,6 +34,7 @@ import { CreateGroupTables1789002400000 } from '../../src/migrations/17890024000
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
+import { CreateGroupBranding1789006305000 } from '../../src/migrations/1789006305000-CreateGroupBranding.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
 import { CommunityContentAndReputation1789003200000 } from '../../src/migrations/1789003200000-CommunityContentAndReputation.js';
 import { EventCommentStore } from '../../src/modules/event/comments/event-comment.store.js';
@@ -91,6 +92,8 @@ describe('P50 community content and reputation', () => {
       await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
       await new CreateEventDrafts1789001600000().up(runner);
       await new CreateGroupTables1789002400000().up(runner);
+      // P82 · `PAGE-1`: `GroupRow` declares `logo_media_id` and `website_url`.
+      await new CreateGroupBranding1789006305000().up(runner);
       await new CreateEventTables1789002500000().up(runner);
       await new SuggestADate1789004600000().up(runner);
       await new CreateInvitationsAndProposalRounds1789002800000().up(runner);

@@ -895,6 +895,35 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   flow in a browser** — the console looked complete and saved nothing, because no account is ever
   promoted to the `business` audience (q543), which is the account half of q216 and applies equally to
   `venue.book`, `raq` and the rest of the dashboard.
+- **A capability that is a rendering decision, and a timer whose key must change (`modules/business`
+  page, TASK-082a).** When a plan sells **how a page looks** rather than what its owner may do, the
+  entitlement is asked **service-side on the owner's plan** (`audience: 'business'` named explicitly, so
+  q543's unpromoted account is not the blocker) and the projection simply **stops rendering** the
+  columns — never clears them, so buying the plan again brings the logo back and the toggle is not
+  destructive. A capability §29's matrix does not name gets **no new key**: the catalogued one whose
+  audience already spans both surfaces does the job (`branding` = logo + CTA + slideshow on a listing,
+  logo + website on a group), and a key the matrix does not list is a requirement nobody wrote. A
+  permission's `gates` may only carry a key whose audience is exactly `['business']` — an
+  organizer-reachable key passes step 5 for everyone, and `@RequiresPermission` says who while
+  `@Requires` says whether the plan sells it. A **click stays on JEIGER**: a "custom CTA" is a label
+  over the closed `BUSINESS_ACTIONS` set, never a URL, and it hides itself when the action it names is
+  unavailable. **A delayed job's idempotency key must carry the instant it was scheduled for** —
+  `QueueService.add` turns the key into BullMQ's `jobId` and BullMQ *silently ignores* an `add` whose id
+  exists, so keying on the row alone makes a reschedule a no-op with no error anywhere; keyed on both,
+  the stale job finds a row that disagrees and does nothing, and removing it is hygiene. Two job names
+  that can fall due together share **one `settle`** applying them in a fixed order under one lock, and
+  the transition is **one conditional `UPDATE … RETURNING` in a CTE**, so a redelivery, a sweep and two
+  workers reduce to "exactly one matched". A **sweep** is warranted where the failure is silent —
+  nobody watches a screen for a post that never went live — and is bookkeeping calling the same method.
+  A fan-out **reads** another module's list through a port (never a registry), pages it by **keyset**
+  because an offset page over a table being written skips people, **throws** on a failed read, and sends
+  **one trigger per page** — P60's per-recipient rule is about a sentence that differs per recipient.
+  P50's "report with a second reader" **drops to just the enforcement listener** when the author is the
+  subject: a queue on the business's own console would hand the accused the complaints. Two traps the
+  gates caught and a reviewer would not: a CHECK saying `(status = 'published') = (published_at IS NOT
+NULL)` refuses an *expired* row that did go live, and a window measured against `published_at` refuses
+  a post whose job ran late — measure against the instant the **author** chose. And a **backtick inside
+  a template literal ends the string**, so SQL comments in a migration use `--`.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
