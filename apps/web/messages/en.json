@@ -2507,20 +2507,22 @@
       "ask": {
         "label": "Your question",
         "placeholder": "Is there parking nearby?",
-        "submit": "Ask"
+        "submit": "Ask",
+        "form": "Ask this listing a question"
       },
       "answer": {
         "label": "Your answer",
         "placeholder": "Answer from what you know first-hand.",
-        "submit": "Post answer"
+        "submit": "Post answer",
+        "form": "Answer this question"
       }
     },
     "ai": {
       "title": "Ask about {name}",
       "intro": "An answer put together from this listing, its reviews and the answers people have already given — with the exact words it came from, so you can check it.",
-      "label": "Your question",
+      "label": "What do you want to know?",
       "placeholder": "Do they take walk-ins?",
-      "submit": "Ask",
+      "submit": "Get an answer",
       "thinking": "Reading the listing…",
       "unavailable": "No answer could be put together for that. The questions below are answered by people.",
       "sources": "Where this came from",

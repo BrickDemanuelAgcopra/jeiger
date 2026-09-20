@@ -83,7 +83,12 @@ export function QaComposer({
   const remaining = maxLength - body.length;
 
   return (
-    <form action={action} className="flex flex-col gap-2" aria-label={t(`${mode}.label`)}>
+    /* The form's name is what it *is*; the field's is what goes in it. Giving
+       both the same string put three "Your question" nodes on one page — the
+       AI panel's input, this field and this form — which a screen reader reads
+       as three identical controls and Playwright reads as a strict-mode
+       violation. Found by running the flow, not by a unit test. */
+    <form action={action} className="flex flex-col gap-2" aria-label={t(`${mode}.form`)}>
       <CsrfField token={csrf} />
       <input type="hidden" name={mode === 'ask' ? 'businessId' : 'questionId'} value={subjectId} />
       <input type="hidden" name="returnTo" value={returnTo} />

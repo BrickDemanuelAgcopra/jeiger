@@ -6396,6 +6396,20 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/qa/rules": {
+    "get": {
+      "operationId": "QaController_rules_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:QaRulesResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/reports": {
     "post": {
       "operationId": "BusinessReportsController_report_v1",

@@ -3,14 +3,26 @@
 /**
  * Asking, answering, voting, following and reporting — `QA-1`, feature map §20.
  *
- * ## Nothing here is optimistic
+ * ## Nothing here is optimistic, and a success **navigates**
  *
- * Every write returns what the API now holds — the whole refreshed question
- * for an answer, the new count for a vote — and the page renders that. The
- * argument is `review-card.tsx`'s: a vote the server refuses but the screen
- * accepted disagrees with the next page load, and nobody can tell which was
- * right. Following is the one route that answers **204 with no body**, so it
- * revalidates the path and lets the re-render carry `followedByViewer`.
+ * Every card on this page renders off its server props: the helpful count, the
+ * follow state and the answers are what the API said, not what the client
+ * guessed. A vote the server refuses but the screen accepted disagrees with
+ * the next page load and nobody can tell which was right.
+ *
+ * That makes refreshing the page the whole mechanism, and
+ * **`revalidatePath` alone does not do it.** This page is dynamic and
+ * uncached, so there is no cache entry for it to invalidate, and the router
+ * keeps the RSC payload it already has: a posted answer left "No answers yet"
+ * on screen until a manual reload, with the composer's own success message
+ * beside it. Caught by an end-to-end run counting the rendered answer cards —
+ * every assertion short of that passed, because the text was still in the
+ * textarea.
+ *
+ * So each write that changes what this page shows calls `redirect()` to the
+ * page it came from, which is P52's rule for exactly this case. `redirect()`
+ * throws, so it sits **outside** the `try`, and a refused write returns its
+ * failure normally and is rendered by the form.
  *
  * ## The AI answer is a write, and that is not an accident
  *
@@ -24,6 +36,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import {
   QaAiAnswerSchema,
   QaAnswerWriteSchema,
@@ -89,12 +102,18 @@ function fromApi(error: unknown, fallback: string): ActionFailure {
   return failure(fallback);
 }
 
-/** Re-render whatever page carried the form. Same-origin absolute paths only. */
-function revalidateSubject(form: FormData): void {
+/**
+ * The page this form was on, when it named one this app may navigate to.
+ *
+ * Same-origin absolute paths only — `safeReturnTo`'s rule, applied to a value
+ * the browser supplies: a `returnTo` of `//evil.test` is a protocol-relative
+ * URL and would be an open redirect out of a Server Action.
+ */
+function returnTo(form: FormData): string | undefined {
   const path = form.get('returnTo');
-  if (typeof path !== 'string') return;
-  if (!path.startsWith('/') || path.startsWith('//')) return;
-  revalidatePath(path);
+  if (typeof path !== 'string') return undefined;
+  if (!path.startsWith('/') || path.startsWith('//')) return undefined;
+  return path;
 }
 
 function text(form: FormData, name: string): string {
@@ -128,12 +147,12 @@ export async function askQuestion(
       body: parsed.data,
       accessToken: guarded.token,
     });
-    const question = QaQuestionSchema.parse(payload);
-    revalidateSubject(form);
-    return success(question);
+    QaQuestionSchema.parse(payload);
   } catch (error) {
     return fromApi(error, 'That question could not be asked.');
   }
+
+  return refresh(form);
 }
 
 /** `POST /qa/questions/:questionId/answers`. Answers with the whole question. */
@@ -158,12 +177,12 @@ export async function answerQuestion(
       body: parsed.data,
       accessToken: guarded.token,
     });
-    const question = QaQuestionSchema.parse(payload);
-    revalidateSubject(form);
-    return success(question);
+    QaQuestionSchema.parse(payload);
   } catch (error) {
     return fromApi(error, 'That answer could not be saved.');
   }
+
+  return refresh(form);
 }
 
 /* ------------------------------------------------------------------ voting */
@@ -192,13 +211,14 @@ export async function voteAnswerHelpful(
       body: { helpful: text(form, 'helpful') === 'true' },
       accessToken: guarded.token,
     });
-    const parsed = z.object({ helpfulCount: z.int().min(0) }).safeParse(payload);
-    if (!parsed.success) return failure('That vote could not be recorded.');
-    revalidateSubject(form);
-    return success(parsed.data);
+    if (!z.object({ helpfulCount: z.int().min(0) }).safeParse(payload).success) {
+      return failure('That vote could not be recorded.');
+    }
   } catch (error) {
     return fromApi(error, 'That vote could not be recorded.');
   }
+
+  return refresh(form);
 }
 
 /* --------------------------------------------------------------- following */
@@ -230,11 +250,11 @@ export async function followQuestion(
       path: `/qa/questions/${questionId.data}/follow`,
       accessToken: guarded.token,
     });
-    revalidateSubject(form);
-    return success({ following });
   } catch (error) {
     return fromApi(error, 'That could not be changed.');
   }
+
+  return refresh(form);
 }
 
 /* --------------------------------------------------------------- reporting */
@@ -317,4 +337,19 @@ export async function askAiQuestion(
   } catch (error) {
     return fromApi(error, 'No answer could be put together for that.');
   }
+}
+
+/**
+ * Re-render the page this form was on, by navigating to it.
+ *
+ * `revalidatePath` first so any cached scope on that route is dropped, then
+ * `redirect`, which is what actually gives the reader their own write back —
+ * see the header. `redirect()` throws, so nothing after it runs and the
+ * declared return type is satisfied by the `never` it produces.
+ */
+function refresh(form: FormData): never {
+  const path = returnTo(form);
+  if (path === undefined) redirect('/');
+  revalidatePath(path);
+  redirect(path);
 }

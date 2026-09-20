@@ -2507,20 +2507,22 @@
       "ask": {
         "label": "Tu pregunta",
         "placeholder": "¿Hay estacionamiento cerca?",
-        "submit": "Preguntar"
+        "submit": "Preguntar",
+        "form": "Hacerle una pregunta a esta ficha"
       },
       "answer": {
         "label": "Tu respuesta",
         "placeholder": "Responde con lo que sepas de primera mano.",
-        "submit": "Publicar respuesta"
+        "submit": "Publicar respuesta",
+        "form": "Responder a esta pregunta"
       }
     },
     "ai": {
       "title": "Pregunta sobre {name}",
       "intro": "Una respuesta armada a partir de esta ficha, sus reseñas y las respuestas que ya dio la gente — con las palabras exactas de las que salió, para que puedas comprobarla.",
-      "label": "Tu pregunta",
+      "label": "¿Qué quieres saber?",
       "placeholder": "¿Atienden sin reserva?",
-      "submit": "Preguntar",
+      "submit": "Obtener una respuesta",
       "thinking": "Leyendo la ficha…",
       "unavailable": "No se pudo armar una respuesta para eso. Las preguntas de abajo las responden personas.",
       "sources": "De dónde salió",

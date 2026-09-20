@@ -54,9 +54,12 @@ const SEE_ALL: Partial<Record<DiscoveryShelfKey, Route>> = {
 
 export async function DiscoveryShelves({
   shelves,
+  params,
   locale,
 }: {
   readonly shelves: readonly DiscoveryShelf[];
+  /** The current address bar, so "Use my location" keeps everything else. */
+  readonly params: string;
   readonly locale: string;
 }): Promise<React.JSX.Element | null> {
   const [t, search] = await Promise.all([
@@ -115,7 +118,7 @@ export async function DiscoveryShelves({
           </div>
 
           {shelf.unavailableReason === 'location_required' ? (
-            <LocationPrompt />
+            <LocationPrompt params={params} />
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {shelf.items.map((item) => {

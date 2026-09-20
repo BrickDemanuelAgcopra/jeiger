@@ -17,6 +17,15 @@
  * rule for the same reason (P73: a capability the app exercises silently must
  * never raise a system sheet unasked).
  *
+ * ## The address bar arrives as a prop, not through `useSearchParams`
+ *
+ * That hook makes a client component require a `<Suspense>` boundary, and this
+ * app has none by design — a `loading.tsx` chunk ships without the CSP nonce,
+ * which is why the home page says the same thing. Without the boundary the
+ * section simply did not render: the other bands were there and this one was
+ * missing, with nothing in the log. `InterpretationChips` takes its params the
+ * same way for the same reason.
+ *
  * ## The point goes in the URL, rounded
  *
  * So the shelf is a link somebody can share and a back navigation brings it
@@ -26,18 +35,17 @@
  */
 
 import { useCallback, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button, Icon } from '@jeiger/ui';
 
 /** ~100 m. See the header: more precision than a band can use is a leak. */
 const PRECISION = 3;
 
-export function LocationPrompt(): React.JSX.Element {
+export function LocationPrompt({ params }: { readonly params: string }): React.JSX.Element {
   const t = useTranslations('search.discovery');
   const router = useRouter();
   const pathname = usePathname();
-  const params = useSearchParams();
 
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState(false);
@@ -51,7 +59,7 @@ export function LocationPrompt(): React.JSX.Element {
     setAsking(true);
     globalThis.navigator.geolocation.getCurrentPosition(
       (position) => {
-        const next = new URLSearchParams(params.toString());
+        const next = new URLSearchParams(params);
         next.set('lat', position.coords.latitude.toFixed(PRECISION));
         next.set('lon', position.coords.longitude.toFixed(PRECISION));
         setAsking(false);

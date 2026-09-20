@@ -16,14 +16,20 @@
  * the HTML, with its images resolved; the client component adds the cursor, the
  * map and the correspondence between them.
  *
- * ## Browse is what this page is when nothing has been asked (P83d)
+ * ## Browse is what this page *adds* when nothing has been asked (P83d)
  *
- * With no phrase and no filters, `/search` is feature map §5 row 6's "Browse":
- * the discovery shelves, the suggested interests and nothing else. It is the
- * same page rather than a new route because a shelf's "see all" deep-links
- * **into** `/search` with equivalent filters — a shelf does not paginate
- * (PRD §12 q577) — so browsing and searching are two states of one screen and
- * a second route would have had to link back here anyway.
+ * With no phrase and no filters, `/search` puts feature map §5 row 6's
+ * "Browse" above the results: the discovery shelves and the suggested
+ * interests. It is the same page rather than a new route because a shelf's
+ * "see all" deep-links **into** `/search` with equivalent filters — a shelf
+ * does not paginate (PRD §12 q577) — so browsing and searching are two states
+ * of one screen and a second route would have had to link back here anyway.
+ *
+ * The bands are **added to** the search, never substituted for it. The first
+ * version substituted, and an end-to-end run said what that costs: the filter
+ * panel and the result count disappear, so somebody who wants to filter
+ * without typing has nowhere to begin, and `/search` stops being the page its
+ * own spec describes.
  *
  * With no `recommendation.weights` row — the shipped state, the key having no
  * default — a shelf is its pool in a stable daily shuffle seeded by
@@ -43,7 +49,7 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 
-import { DISCOVERY_SHELVES, type InterpretedSearchResponse } from '@jeiger/contracts';
+import { DISCOVERY_SHELVES } from '@jeiger/contracts';
 
 import { AiHighlightSlot } from '@/components/search/ai-highlight-slot';
 import { DiscoveryShelves } from '@/components/search/discovery-shelves';
@@ -57,7 +63,7 @@ import { activeFilterCount, searchParamsToQuery } from '@/lib/search-params';
 import type { SearchResultView } from '@/lib/search-view';
 import { relatedQueries, shelves, suggestedInterests } from '@/lib/server/discovery';
 import { cardImages } from '@/lib/server/media';
-import { EMPTY_RESULTS, filterPanel, search, trendingSearches } from '@/lib/server/search';
+import { filterPanel, search, trendingSearches } from '@/lib/server/search';
 import { hasSessionCookie } from '@/lib/server/session';
 
 /**
@@ -99,7 +105,7 @@ export default async function SearchPage({
       getTranslations('search'),
       getLocale(),
       hasSessionCookie(),
-      browsing ? Promise.resolve(EMPTY) : search({ query, attributes, naturalLanguage }),
+      search({ query, attributes, naturalLanguage }),
       filterPanel(query.categoryIds?.[0]),
       trendingSearches(),
       browsing
@@ -141,45 +147,35 @@ export default async function SearchPage({
       {browsing ? (
         <div className="flex flex-col gap-8">
           <SuggestedInterests interests={interests} />
-          <DiscoveryShelves shelves={bands.shelves} locale={locale} />
+          <DiscoveryShelves shelves={bands.shelves} params={params.toString()} locale={locale} />
         </div>
-      ) : (
-        <>
-          <AiHighlightSlot query={query} resultCount={results.total} />
+      ) : null}
 
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-            <div className="lg:sticky lg:top-20 lg:w-64 lg:shrink-0">
-              <FilterPanel served={panel} ignored={ignored} />
-            </div>
+      <AiHighlightSlot query={query} resultCount={results.total} />
 
-            <div className="flex min-w-0 flex-1 flex-col gap-8">
-              <SearchResults
-                query={query}
-                attributes={attributes}
-                initialItems={items}
-                initialCursor={results.nextCursor}
-                initialHasMore={results.hasMore}
-                total={results.total}
-                {...(query.bounds === undefined ? {} : { initialBounds: query.bounds })}
-                locale={locale}
-              />
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <div className="lg:sticky lg:top-20 lg:w-64 lg:shrink-0">
+          <FilterPanel served={panel} ignored={ignored} />
+        </div>
 
-              <RelatedQueries related={related} />
-            </div>
-          </div>
-        </>
-      )}
+        <div className="flex min-w-0 flex-1 flex-col gap-8">
+          <SearchResults
+            query={query}
+            attributes={attributes}
+            initialItems={items}
+            initialCursor={results.nextCursor}
+            initialHasMore={results.hasMore}
+            total={results.total}
+            {...(query.bounds === undefined ? {} : { initialBounds: query.bounds })}
+            locale={locale}
+          />
+
+          <RelatedQueries related={related} />
+        </div>
+      </div>
     </div>
   );
 }
-
-/**
- * An empty page, for the browse state where no search was run at all.
- *
- * `EMPTY_RESULTS`' shape rather than a literal, so the union the page reads
- * stays one type and `interpreted` is a field on both branches.
- */
-const EMPTY: InterpretedSearchResponse = EMPTY_RESULTS;
 
 /**
  * The reader's point, when `LocationPrompt` has written one into the URL.
@@ -189,8 +185,22 @@ const EMPTY: InterpretedSearchResponse = EMPTY_RESULTS;
  * and "what was asked" the same thing.
  */
 function pointOf(params: URLSearchParams): { lat: number; lon: number } | undefined {
-  const lat = Number(params.get('lat'));
-  const lon = Number(params.get('lon'));
+  const rawLat = params.get('lat');
+  const rawLon = params.get('lon');
+
+  /*
+   * Both **present**, and that is not the same as both finite.
+   *
+   * `Number(null)` is `0`, so a first version of this read `(0, 0)` off a URL
+   * carrying no point at all and sent it: every reader was placed on Null
+   * Island, `near_you` stopped reporting `location_required`, and the band
+   * came back empty with no prompt and nothing in any log. Found by rendering
+   * the page and looking for the band.
+   */
+  if (rawLat === null || rawLon === null) return undefined;
+
+  const lat = Number(rawLat);
+  const lon = Number(rawLon);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
   return { lat, lon };
