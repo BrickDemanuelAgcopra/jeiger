@@ -71,6 +71,22 @@ export class GroupRow {
   @Column({ type: 'text' })
   currency!: string;
 
+  /*
+   * P82 · `PAGE-1` — §25 row 4's group branding, which reads "logo, header,
+   * name, description, website & social links". P42 built four of the six:
+   * `name`, `description`, `coverMediaId` (the header) and `socialLinks`. The
+   * two below are the additions, and unlike the four they are gated by
+   * `can('branding')` — a group with no plan still has a name.
+   */
+
+  /** A `media` item this group owns. */
+  @Column({ name: 'logo_media_id', type: 'uuid', nullable: true })
+  logoMediaId!: string | null;
+
+  /** Checked against `sponsor.url_policy`'s sibling rules before it is stored. */
+  @Column({ name: 'website_url', type: 'text', nullable: true })
+  websiteUrl!: string | null;
+
   @Column({ name: 'social_links_json', type: 'jsonb', default: () => `'[]'::jsonb` })
   socialLinks!: GroupSocialLink[];
 

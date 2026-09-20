@@ -4754,6 +4754,44 @@ const businessKeys = [
     description:
       'The `ai_prompts` key that suggests an order for a portfolio album’s photos. Unset means the model is never asked.',
   }),
+
+  /*
+   * -------------------------------------------------------------------------
+   * P82 · `PAGE-1` — sponsors (feature map §25 row 5)
+   *
+   * §25 gives the Super Admin "Approve, file validation, URL policy, visibility
+   * rules". Approval is the row's own `status`, file validation is the `MED-1`
+   * pipeline a logo already passes, and visibility is "approved, in the owner's
+   * order" — which leaves two settings.
+   * -------------------------------------------------------------------------
+   */
+  define({
+    key: 'sponsor.max_per_scope',
+    schema: z.int().min(1).max(200),
+    // Twenty logos on one page. §25 names no number; past this a sponsor strip
+    // stops being a credit and becomes a directory.
+    default: 20,
+    scope: 'brand',
+    source: 'Feature map §25 ("Sponsors … order") — ADR-090 working default (PRD §12 q547)',
+    description: 'Sponsors one group, network or the platform may hold at once.',
+  }),
+  define({
+    key: 'sponsor.url_policy',
+    schema: ProductUrlPolicySchema,
+    /*
+     * The same shipped posture `product.url_policy` takes, and deliberately its
+     * own row rather than a second reader of that one: a sponsor's link and a
+     * product's Visit Site link are different editorial decisions, and an
+     * operator blocking a host on one has not said anything about the other.
+     * The *rule* is shared — `isProductUrlAllowed` is the only URL check either
+     * uses — which is the half that must not drift.
+     */
+    default: { allowedSchemes: ['https'], blockedHosts: [] },
+    scope: 'global',
+    source: 'Feature map §25 ("URL policy") — ADR-027’s argument, ADR-090',
+    description:
+      'Schemes a sponsor’s link may use, and the hosts it may not point at. A blocked host blocks its subdomains too.',
+  }),
 ] as const;
 
 /*

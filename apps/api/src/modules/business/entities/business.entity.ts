@@ -46,6 +46,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import type {
+  CustomCta,
   BusinessAddress,
   BusinessStatus,
   MeetTheOwner,
@@ -186,6 +187,30 @@ export class BusinessRow {
 
   @Column({ name: 'license_verified_at', type: 'timestamptz', nullable: true })
   licenseVerifiedAt!: Date | null;
+
+  /*
+   * P82 · `PAGE-1` — §25's Upgrade package. All three are written only with
+   * `can('branding')` and rendered only when the listing still holds it, so a
+   * lapsed plan hides them without losing what the business wrote.
+   */
+
+  /** A `media` item this listing owns. §9 row 2's "logo (upgrade)". */
+  @Column({ name: 'logo_media_id', type: 'uuid', nullable: true })
+  logoMediaId!: string | null;
+
+  /**
+   * The listing's custom call to action: one of `BIZ-5`'s buttons, reworded.
+   *
+   * Never a URL — a click goes to JEIGER (PRD §12 q503) — so the shape is
+   * `{ action, label }` and `resolveCustomCta` hides it when the action is
+   * unavailable on this listing.
+   */
+  @Column({ name: 'cta_json', type: 'jsonb', nullable: true })
+  cta!: CustomCta | null;
+
+  /** §25's "photo slideshow", in the listing's order. Ids of its own photos. */
+  @Column({ name: 'slideshow_media_ids', type: 'uuid', array: true, default: () => `'{}'::uuid[]` })
+  slideshowMediaIds!: string[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

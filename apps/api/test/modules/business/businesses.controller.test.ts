@@ -54,11 +54,22 @@ const businessRow = (over: Record<string, unknown> = {}): Record<string, unknown
   ...over,
 });
 
+/** P82: nothing bought and nothing verified — the shipped state of a Free page. */
+const NO_UPGRADES = {
+  branding: false,
+  highlights: false,
+  verifiedLicense: false,
+  portfolio: false,
+} as const;
+
 const controllerWith = (parts: {
   businesses?: Record<string, unknown>;
   hours?: Record<string, unknown>;
   venues?: Record<string, unknown>;
   badges?: Record<string, unknown>;
+  upgrades?: Record<string, unknown>;
+  posts?: Record<string, unknown>;
+  portfolio?: Record<string, unknown>;
 }): BusinessesController =>
   new BusinessesController(
     {
@@ -80,6 +91,9 @@ const controllerWith = (parts: {
     } as never,
     { isEligibleVenue: async () => true, ...parts.venues } as never,
     { badgesOf: async () => ['verified'], ...parts.badges } as never,
+    { upgradesFor: async () => NO_UPGRADES, ...parts.upgrades } as never,
+    { listPublic: async () => ({ items: [], total: 0 }), ...parts.posts } as never,
+    { listFor: async () => [], ...parts.portfolio } as never,
   );
 
 describe('route ordering', () => {

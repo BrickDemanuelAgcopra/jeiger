@@ -110,6 +110,41 @@ export class FollowStore {
   }
 
   /**
+   * One keyset page of followers, oldest first — the fan-out read
+   * (`FOLLOWER_AUDIENCE`, P82).
+   *
+   * Deliberately not `followers` with a different order: that method pages
+   * with `skip`, which is right for a screen and wrong for a walk over a table
+   * somebody is following while it runs. Ordered by `(created_at,
+   * follower_id)` — a total order, because both are in the primary key — so a
+   * follow arriving mid-walk lands on a page already passed or not yet reached,
+   * and never on two.
+   */
+  followerKeysetPage(
+    targetType: FollowTargetType,
+    targetId: string,
+    after: { createdAt: Date; followerId: string } | null,
+    limit: number,
+  ): Promise<FollowRow[]> {
+    const query = this.follows
+      .createQueryBuilder('f')
+      .where('f.target_type = :targetType', { targetType })
+      .andWhere('f.target_id = :targetId', { targetId })
+      .orderBy('f.created_at', 'ASC')
+      .addOrderBy('f.follower_id', 'ASC')
+      .take(limit);
+
+    if (after !== null) {
+      query.andWhere('(f.created_at, f.follower_id) > (:createdAt, :followerId)', {
+        createdAt: after.createdAt,
+        followerId: after.followerId,
+      });
+    }
+
+    return query.getMany();
+  }
+
+  /**
    * Drop the follow in both directions between two people.
    *
    * The block path. Scoped to `target_type = 'user'`, because blocking somebody

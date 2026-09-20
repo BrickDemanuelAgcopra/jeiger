@@ -119,6 +119,22 @@ import { SERVICE_PROVIDERS } from './service-providers/service-providers.port.js
 import { ServiceProvidersSource } from './service-providers/service-providers.source.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
 import { BusinessesController } from './businesses.controller.js';
+// P82 · `PAGE-1` — the page upgrades, the posts and the portfolio.
+import { AdminBusinessPostsController } from './page/admin-business-page.controller.js';
+import { BusinessPageController } from './page/business-page.controller.js';
+import { PageBrandingService } from './page/page-branding.service.js';
+import { PageUpgradesService } from './page/page-upgrades.service.js';
+import { PortfolioAiService } from './portfolio/portfolio-ai.service.js';
+import { PortfolioAlbumRow, PortfolioItemRow } from './portfolio/portfolio.entities.js';
+import { PortfolioService } from './portfolio/portfolio.service.js';
+import { PortfolioStore } from './portfolio/portfolio.store.js';
+import { BusinessPageEnforcementListener } from './posts/business-page-enforcement.listener.js';
+import { BusinessFollowTargetContributor } from './posts/business-follow-target.contributor.js';
+import { BusinessPostPromotionService } from './posts/business-post-promotion.service.js';
+import { BusinessPostRow } from './posts/business-post.entity.js';
+import { BusinessPostService } from './posts/business-post.service.js';
+import { BusinessPostStore } from './posts/business-post.store.js';
+import { BusinessPageDataRightsContributor } from './page/business-page-data-rights.contributor.js';
 import { MeBusinessesController } from './me-businesses.controller.js';
 import { BusinessCategoryContextGuard } from './category-context.guard.js';
 import { IsTeamRoleKeyConstraint } from './dto/business-team.dto.js';
@@ -195,6 +211,10 @@ export class BusinessModule {
           ProductRow,
           ProductStatsRow,
           ProductStatsDailyRow,
+          // P82 · `PAGE-1`.
+          BusinessPostRow,
+          PortfolioAlbumRow,
+          PortfolioItemRow,
         ]),
         // See the header: this is what registers BullModule's explorer, and the
         // explorer is what turns a `@Processor()` provider into a running worker.
@@ -212,6 +232,13 @@ export class BusinessModule {
         // switcher's read, on a path no other controller here touches.
         MeBusinessesController,
         BusinessListingController,
+        /*
+         * P82 · `PAGE-1`. After `BusinessListingController`, which declares the
+         * same `businesses/:businessId` prefix: the two share no path, but
+         * keeping the listing's own routes first means a future literal added
+         * there is matched before anything here.
+         */
+        BusinessPageController,
         BusinessActivityController,
         BusinessSubmissionsController,
         BusinessReportsController,
@@ -227,6 +254,9 @@ export class BusinessModule {
         MeOrganizerVerificationController,
         AdminHolidayTemplatesController,
         AdminProductsController,
+        // P82 · `PAGE-1`: the post review queue. The sponsor queue is
+        // `modules/group`'s, because `sponsors` is that module's table.
+        AdminBusinessPostsController,
       ],
       providers: [
         BusinessStore,
@@ -306,6 +336,28 @@ export class BusinessModule {
          */
         ServiceProvidersSource,
         { provide: SERVICE_PROVIDERS, useExisting: ServiceProvidersSource },
+        /*
+         * P82 · `PAGE-1`. The page upgrades are resolved on the *owner's* plan,
+         * so `PageUpgradesService` is what the public projection asks; the posts
+         * and the portfolio are ordinary module-owned rows.
+         *
+         * `BusinessFollowTargetContributor` claims the `business` follow target,
+         * which has been catalogued and unclaimed since P24 — so a post has an
+         * audience. It takes the registry `@Optional()`, because the indexer has
+         * no `SocialModule` (`test/composition-roots.test.ts` is what proves
+         * that matters).
+         */
+        PageUpgradesService,
+        PageBrandingService,
+        BusinessPostStore,
+        BusinessPostService,
+        BusinessPostPromotionService,
+        PortfolioStore,
+        PortfolioService,
+        PortfolioAiService,
+        BusinessFollowTargetContributor,
+        BusinessPageEnforcementListener,
+        BusinessPageDataRightsContributor,
         // Registered as a provider so `class-validator`'s container can resolve it,
         // as in `ConfigModule` and `FlagsModule`.
         IsTeamRoleKeyConstraint,
@@ -318,6 +370,15 @@ export class BusinessModule {
         ProductService,
         PRODUCT_FEED,
         SERVICE_PROVIDERS,
+        /*
+         * P82 · `PAGE-1`. Exported because `BusinessPostJobsModule` — imported
+         * by `api-worker` alone — needs them, and it deliberately imports
+         * *nothing*: `BusinessModule` is `@Global()`, so importing
+         * `forRoot(...)` there would key a second dynamic module on different
+         * metadata and instantiate the whole graph twice (the P64 rule).
+         */
+        BusinessPostService,
+        BusinessPostPromotionService,
       ],
     };
   }

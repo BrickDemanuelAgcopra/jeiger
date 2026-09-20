@@ -51,6 +51,7 @@ import { DATING_COPY } from './dating-copy.js';
 import { GIFT_COPY } from './gift-copy.js';
 import { SETTLEMENT_COPY } from './settlement-copy.js';
 import { ADS_COPY } from './ads-copy.js';
+import { BUSINESS_PAGE_COPY } from './business-page-copy.js';
 import { RESTAURANT_COPY } from './restaurant-copy.js';
 import { SERVICES_COPY } from './services-copy.js';
 
@@ -95,6 +96,8 @@ const SEEDED_COPY = {
   ...SERVICES_COPY,
   // P81 · the reservation and waitlist notices, including the SMS updates.
   ...RESTAURANT_COPY,
+  // P82 · `PAGE-1`: the business post notice.
+  ...BUSINESS_PAGE_COPY,
 };
 
 /**

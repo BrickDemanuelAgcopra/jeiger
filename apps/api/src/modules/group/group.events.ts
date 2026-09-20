@@ -39,7 +39,14 @@ import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js'
 
 /** Which part of the aggregate moved. */
 export type GroupChangeKind =
-  'group' | 'privacy' | 'topics' | 'status' | 'membership' | 'organizers';
+  | 'group'
+  | 'privacy'
+  | 'topics'
+  | 'status'
+  | 'membership'
+  | 'organizers'
+  /** P82 · `PAGE-1`: the group's logo or its website. */
+  | 'branding';
 
 export interface GroupChange {
   readonly groupId: string;

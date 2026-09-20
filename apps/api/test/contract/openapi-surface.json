@@ -667,6 +667,61 @@
       }
     }
   },
+  "/api/v1/admin/business-posts": {
+    "get": {
+      "operationId": "AdminBusinessPostsController_queue_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:reviewStatus?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/business-posts/{postId}/remove": {
+    "post": {
+      "operationId": "AdminBusinessPostsController_remove_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:postId!:string"
+      ],
+      "requestBody": "application/json:PostRemoveDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/business-posts/{postId}/review": {
+    "post": {
+      "operationId": "AdminBusinessPostsController_review_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:postId!:string"
+      ],
+      "requestBody": "application/json:PostReviewDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/business-submissions": {
     "get": {
       "operationId": "AdminBusinessSubmissionsController_list_v1",
@@ -3949,6 +4004,43 @@
       }
     }
   },
+  "/api/v1/admin/sponsors": {
+    "get": {
+      "operationId": "AdminSponsorsController_queue_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/sponsors/{sponsorId}/decision": {
+    "post": {
+      "operationId": "AdminSponsorsController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:sponsorId!:string"
+      ],
+      "requestBody": "application/json:SponsorDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/subscriptions/{id}": {
     "delete": {
       "operationId": "AdminPlansController_unsubscribe_v1",
@@ -5723,6 +5815,39 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/page": {
+    "delete": {
+      "operationId": "BusinessPageController_clearBranding_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "BusinessPageController_setBranding_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:PageBrandingDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/payouts/account": {
     "get": {
       "operationId": "BusinessPayoutsController_account_v1",
@@ -5773,6 +5898,182 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/portfolio": {
+    "get": {
+      "operationId": "BusinessPageController_listAlbums_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessPageController_createAlbum_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AlbumWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/portfolio/{albumId}": {
+    "put": {
+      "operationId": "BusinessPageController_updateAlbum_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:albumId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AlbumWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "BusinessPageController_removeAlbum_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:albumId!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/portfolio/order": {
+    "put": {
+      "operationId": "BusinessPageController_reorderAlbums_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ReorderDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/posts": {
+    "get": {
+      "operationId": "BusinessPageController_listPosts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessPageController_createPost_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:PostWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/posts/{postId}": {
+    "put": {
+      "operationId": "BusinessPageController_updatePost_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:postId!:string"
+      ],
+      "requestBody": "application/json:PostWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "BusinessPageController_removePost_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:postId!:string"
+      ],
+      "requestBody": "application/json:PostRemoveDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/posts/{postId}/publish": {
+    "post": {
+      "operationId": "BusinessPageController_publishPost_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:postId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -6838,6 +7139,34 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:ScheduleResponse"
+      }
+    }
+  },
+  "/api/v1/businesses/{idOrSlug}/portfolio": {
+    "get": {
+      "operationId": "BusinessesController_portfolioAlbums_v1",
+      "security": [],
+      "parameters": [
+        "path:idOrSlug!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/businesses/{idOrSlug}/posts": {
+    "get": {
+      "operationId": "BusinessesController_listPosts_v1",
+      "security": [],
+      "parameters": [
+        "path:idOrSlug!:string",
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
       }
     }
   },
@@ -9196,6 +9525,39 @@
       }
     }
   },
+  "/api/v1/groups/{groupId}/branding": {
+    "delete": {
+      "operationId": "GroupBrandingController_clearBranding_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "GroupBrandingController_setBranding_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:GroupBrandingDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/groups/{groupId}/close": {
     "post": {
       "operationId": "GroupListingController_close_v1",
@@ -9835,6 +10197,92 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:GroupResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/sponsors": {
+    "get": {
+      "operationId": "GroupBrandingController_listSponsors_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "GroupBrandingController_addSponsor_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:SponsorWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/sponsors/{sponsorId}": {
+    "put": {
+      "operationId": "GroupBrandingController_updateSponsor_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:sponsorId!:string"
+      ],
+      "requestBody": "application/json:SponsorWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "GroupBrandingController_removeSponsor_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string",
+        "path:sponsorId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/groups/{groupId}/sponsors/order": {
+    "put": {
+      "operationId": "GroupBrandingController_reorderSponsors_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:groupId!:string"
+      ],
+      "requestBody": "application/json:ReorderDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

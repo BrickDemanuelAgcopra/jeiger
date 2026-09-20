@@ -126,6 +126,24 @@
     "email",
     "other"
   ],
+  "BUSINESS_POST_KINDS": [
+    "update",
+    "promotion",
+    "seasonal",
+    "new_product"
+  ],
+  "BUSINESS_POST_REVIEW_STATUSES": [
+    "pending",
+    "approved",
+    "rejected"
+  ],
+  "BUSINESS_POST_STATUSES": [
+    "draft",
+    "scheduled",
+    "published",
+    "expired",
+    "removed"
+  ],
   "BUSINESS_REPORT_KINDS": [
     "duplicate",
     "fraud",
@@ -171,7 +189,9 @@
     "talk_post",
     "call",
     "product",
-    "gift"
+    "gift",
+    "business_post",
+    "portfolio_album"
   ],
   "CASE_PRIORITIES": [
     "urgent",
@@ -513,6 +533,16 @@
     "failed",
     "canceled"
   ],
+  "PORTFOLIO_ALBUM_STATUSES": [
+    "draft",
+    "published",
+    "removed"
+  ],
+  "PORTFOLIO_ITEM_ROLES": [
+    "photo",
+    "before",
+    "after"
+  ],
   "PRODUCT_STATUSES": [
     "draft",
     "pending",
@@ -694,6 +724,17 @@
   "SETTLEMENT_TRANSITION_SUBJECTS": [
     "settlement",
     "charge"
+  ],
+  "SPONSOR_SCOPES": [
+    "group",
+    "network",
+    "global"
+  ],
+  "SPONSOR_STATUSES": [
+    "pending",
+    "approved",
+    "rejected",
+    "removed"
   ],
   "STOCK_STATUSES": [
     "in_stock",

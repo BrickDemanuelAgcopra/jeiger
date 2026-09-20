@@ -208,6 +208,18 @@ export const QUEUE_NAMES = [
    * out; neither belongs in front of another module's work.
    */
   'restaurant',
+  /**
+   * Business posts (`PAGE-1`), P82: the delayed publish and expiry of a
+   * scheduled post, the promotion fan-out to a business's followers, and the
+   * bookkeeping sweep.
+   *
+   * Its own queue rather than a job name on `reminder` for the reason
+   * `costshare` gives: publishing and expiring **move state**, while a
+   * reminder only tells somebody something — and its normal condition is a
+   * queue full of delayed jobs that are not due for weeks, which must not sit
+   * in front of work that is.
+   */
+  'business-post',
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];

@@ -89,6 +89,8 @@ import { FriendshipRow } from './entities/friendship.entity.js';
 import { UserBlockRow } from './entities/user-block.entity.js';
 import { UserReportRow } from './entities/user-report.entity.js';
 import { FollowTargetRegistry } from './follows/follow-target.registry.js';
+import { FOLLOWER_AUDIENCE } from './follows/follower-audience.port.js';
+import { FollowerAudienceSource } from './follows/follower-audience.provider.js';
 import { FollowService } from './follows/follow.service.js';
 import { FollowStore } from './follows/follow.store.js';
 import { FollowsController } from './follows/follows.controller.js';
@@ -245,6 +247,15 @@ export class SocialModule {
         { provide: SUPPORT_CONVERSATIONS, useExisting: SupportConversationsService },
 
         /*
+         * P82 · `PAGE-1`. A business post reaches the accounts that follow the
+         * listing, and `follows` is this module's table. A read port rather
+         * than a registry, because the caller must *read* a list this module
+         * owns rather than extend one.
+         */
+        FollowerAudienceSource,
+        { provide: FOLLOWER_AUDIENCE, useExisting: FollowerAudienceSource },
+
+        /*
          * P44 · `INB-1`. Venue requests and theme-product notices land in the
          * business inbox; the requests are `modules/restaurant`'s rows and the
          * threads are this module's, so the owner opens them.
@@ -283,9 +294,9 @@ export class SocialModule {
         ...(options.processors ? PROCESSORS : []),
       ],
       exports: [
-        // The nine seams, and nothing else (P50 added EVENT_CHATS; P67 added
-        // MATCH_CHATS and the rules registry; P71 MESSAGE_REVIEW). A module that wants to send a
-        // message does it over HTTP.
+        // The ten seams, and nothing else (P50 added EVENT_CHATS; P67 added
+        // MATCH_CHATS and the rules registry; P71 MESSAGE_REVIEW; P82
+        // FOLLOWER_AUDIENCE). A module that wants to send a message does it over HTTP.
         SOCIAL_GRAPH,
         FollowTargetRegistry,
         FriendActivityRegistry,
@@ -296,6 +307,8 @@ export class SocialModule {
         ConversationRulesRegistry,
         // P71: Review Before You Send, for the dating Note.
         MESSAGE_REVIEW,
+        // P82: who follows a business, for the post promotion.
+        FOLLOWER_AUDIENCE,
       ],
     };
   }

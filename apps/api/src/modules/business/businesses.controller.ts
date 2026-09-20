@@ -34,6 +34,16 @@ import { ScheduleResponse } from './dto/hours.dto.js';
 import type { BusinessRow } from './entities/business.entity.js';
 import { HoursService } from './hours/hours.service.js';
 import { BusinessService } from './listing/business.service.js';
+import { PageQueryDto } from './page/business-page.dto.js';
+import {
+  toAlbum,
+  toPublicPost,
+  type PortfolioAlbumView,
+  type PublicPostView,
+} from './page/business-page.views.js';
+import { PageUpgradesService } from './page/page-upgrades.service.js';
+import { PortfolioService } from './portfolio/portfolio.service.js';
+import { BusinessPostService } from './posts/business-post.service.js';
 import { VenueService } from './venue/venue.service.js';
 
 @ApiTags('businesses')
@@ -44,6 +54,11 @@ export class BusinessesController {
     private readonly hours: HoursService,
     private readonly venues: VenueService,
     private readonly badges: BusinessBadgeService,
+    // P82 · `PAGE-1`: what §25 sells, what the listing has published, and the
+    // work it has shown.
+    private readonly upgrades: PageUpgradesService,
+    private readonly posts: BusinessPostService,
+    private readonly portfolio: PortfolioService,
   ) {}
 
   /**
@@ -120,6 +135,57 @@ export class BusinessesController {
     };
   }
 
+  /**
+   * `GET /businesses/:idOrSlug/posts` — §25 row 2's "Read" column (P82).
+   *
+   * Published posts only, newest first. `@Public()`, because a business post is
+   * a page element and a page anybody can fetch: a stranger reading a
+   * restaurant's "we are closed on Monday" notice is the ordinary case.
+   *
+   * No `@Requires()`: a *reader* holds no capability here. Whether the business
+   * may have written it is the dashboard route's question, asked when it did.
+   */
+  @Get(':idOrSlug/posts')
+  @Public()
+  @ApiOperation({ summary: 'A listing’s live posts, newest first.' })
+  @ApiOkResponse({ description: 'The posts and how many there are.' })
+  async listPosts(
+    @Param() params: BusinessRefParamDto,
+    @Query() query: PageQueryDto,
+  ): Promise<{ items: PublicPostView[]; total: number }> {
+    const row = await this.published(params.idOrSlug);
+    const { items, total } = await this.posts.listPublic(row.id, {
+      limit: query.limit ?? 20,
+      offset: query.offset ?? 0,
+    });
+    return { items: items.map(toPublicPost), total };
+  }
+
+  /**
+   * `GET /businesses/:idOrSlug/portfolio` — §25 row 3's "View" column (P82).
+   *
+   * Published albums only, in the listing's own order.
+   *
+   * **A portfolio the listing no longer holds `portfolio` for is not shown**,
+   * for the reason the logo is not: the entitlement decides what the page
+   * renders, and the rows keep what the business wrote so buying the plan again
+   * brings it back. `upgradesFor` answers on the owner's plan and never throws.
+   */
+  @Get(':idOrSlug/portfolio')
+  @Public()
+  @ApiOperation({ summary: 'A listing’s published portfolio albums.' })
+  @ApiOkResponse({ description: 'The albums, in the listing’s order.' })
+  async portfolioAlbums(
+    @Param() params: BusinessRefParamDto,
+  ): Promise<{ items: PortfolioAlbumView[] }> {
+    const row = await this.published(params.idOrSlug);
+    const upgrades = await this.upgrades.upgradesFor(row);
+    if (!upgrades.portfolio) return { items: [] };
+
+    const albums = await this.portfolio.listFor(row.id, ['published']);
+    return { items: albums.map(({ album, items }) => toAlbum(album, items)) };
+  }
+
   /** A listing the public may see, or a 404. */
   private async published(idOrSlug: string): Promise<BusinessRow> {
     const row = await this.businesses.getByIdOrSlug(idOrSlug).catch(() => undefined);
@@ -139,11 +205,15 @@ export class BusinessesController {
   private async project(row: BusinessRow): Promise<BusinessResponse> {
     const aggregate = await this.businesses.aggregate(row);
     const context: ConfigContext = await this.businesses.configContext(row.locationId);
-    const [badges, openState, timezone, venueBookable] = await Promise.all([
+    const [badges, openState, timezone, venueBookable, upgrades] = await Promise.all([
       this.badges.badgesOf(row, context),
       this.hours.openState(row),
       this.hours.timezoneOf(row),
       row.venueCapable ? this.venues.isEligibleVenue(row.id) : Promise.resolve(false),
+      // P82 · `PAGE-1`: asked on the *owner's* plan, never the reader's, and
+      // never throwing — a page whose upgrades could not be resolved renders
+      // none of them rather than failing to load.
+      this.upgrades.upgradesFor(row),
     ]);
 
     return {
@@ -179,6 +249,17 @@ export class BusinessesController {
       claimedAt: row.claimedAt?.toISOString() ?? null,
       verifiedAt: row.verifiedAt?.toISOString() ?? null,
       licenseVerifiedAt: row.licenseVerifiedAt?.toISOString() ?? null,
+      /*
+       * The three branded fields are present **only while the listing holds
+       * `branding`**. Not cleared from the row — a plan that lapses and is
+       * bought again must not cost the business its logo — but not rendered
+       * either, which is what makes the entitlement a real toggle rather than a
+       * label on a page that already shows everything.
+       */
+      upgrades,
+      logoMediaId: upgrades.branding ? row.logoMediaId : null,
+      cta: upgrades.branding ? row.cta : null,
+      slideshowMediaIds: upgrades.branding ? row.slideshowMediaIds : [],
       badges,
       openState: openState as BusinessResponse['openState'],
       timezone,

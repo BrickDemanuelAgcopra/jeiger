@@ -62,6 +62,7 @@ import { GeoModule } from './modules/geo/geo.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
+import { BusinessPostJobsModule } from './modules/business/posts/business-post-jobs.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { EventJobsModule } from './modules/event/event-jobs.module.js';
@@ -153,6 +154,16 @@ import { TaxonomyModule } from './modules/taxonomy/taxonomy.module.js';
      * ranking and `HOME-6`'s charts go quietly wrong without it.
      */
     BusinessModule.forRoot({ processors: true }),
+    /*
+     * P82 · `PAGE-1`. A scheduled post's publish and expiry, the promotion
+     * fan-out and the bookkeeping sweep. Its own module, imported here alone —
+     * `BusinessModule` is in `api-core` and the indexer too, and neither should
+     * hold a BullMQ worker open. It imports nothing: `BusinessModule` is
+     * `@Global()` and exports the two services it needs, so importing
+     * `forRoot(...)` there would key a second dynamic module on different
+     * metadata and build the whole business graph twice (P64).
+     */
+    BusinessPostJobsModule,
     /*
      * Here for the reason `ContentModule` is, and it is the same rule stated
      * one registry along: `BusinessModule` registers `BusinessSearchContributor`

@@ -448,6 +448,34 @@ export function postJobKey(postId: string, kind: 'publish' | 'expire', at: Date)
   return `business-post:${postId}:${kind}:${at.toISOString()}`;
 }
 
+/**
+ * Where a post lives on the consumer web.
+ *
+ * A **path**, not a URL, for the reason `reservationPath` records: the seeded
+ * `deep_link_tpl` is a path so each surface can put its own origin in front,
+ * and `DeepLinkTemplateSchema` reads a whole URL as *no link at all* — which
+ * is what PRD §12 q541 found sixty-eight rows getting wrong. It lives here
+ * because the announcer that fills the template and TASK-082b's route that
+ * answers it never import each other, and a second spelling would break
+ * exactly one of them.
+ */
+export function businessPostPath(slug: string, postId: string): string {
+  return `/biz/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}`;
+}
+
+/**
+ * The same path as a Handlebars template, for the seeded `deep_link_tpl`.
+ *
+ * Written beside {@link businessPostPath} and asserted equal to it in
+ * `seed-and-dto.test.ts`, because a deep link is a **path with the ids in it**
+ * — `DeepLinkTemplateSchema` reads `{{postPath}}`, a variable holding a whole
+ * URL, as *no link at all*, which is what put sixty-eight seeded rows in that
+ * state (PRD §12 q541). The template and the function are the contract between
+ * the seeded copy, `apps/web`'s route and (at TASK-094) the phone's deep link,
+ * three things that never import each other.
+ */
+export const BUSINESS_POST_DEEP_LINK_TEMPLATE = '/biz/{{businessSlug}}/posts/{{postId}}';
+
 /*
  * ---------------------------------------------------------------------------
  * 3. Portfolio (feature map §25 row 3)

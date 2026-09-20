@@ -487,10 +487,12 @@ const businessTemplates = [
     description: 'A business somebody follows published a post.',
     source: 'Feature map §32 (Business family), §25 row 2 ("feed reach, email promotion"); PRD PAGE-1',
     channels: ['email', 'push', 'inbox'],
-    // P82: copy ships with the prompt that fires it. `postPath` is a path, not
-    // a URL — `DeepLinkTemplateSchema` reads a whole URL as no link at all
-    // (PRD §12 q541), which is what put sixty-eight seeded rows in that state.
-    variables: ['businessName', 'title', 'kind', 'postId', 'postPath'],
+    // P82: copy ships with the prompt that fires it. The deep link is built
+    // from `businessSlug` and `postId` rather than from a variable holding a
+    // whole URL — `DeepLinkTemplateSchema` reads one of those as no link at
+    // all (PRD §12 q541), which is what put sixty-eight seeded rows in that
+    // state. `BUSINESS_POST_DEEP_LINK_TEMPLATE` is the path they build.
+    variables: ['businessName', 'title', 'kind', 'postId', 'businessSlug'],
     transactional: false,
     placeholder: false,
   }),

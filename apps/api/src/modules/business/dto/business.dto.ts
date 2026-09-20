@@ -38,6 +38,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import type { CustomCta, PageUpgrades } from '@jeiger/contracts';
 import {
   BUSINESS_BADGES,
   BUSINESS_STATUSES,
@@ -431,6 +432,18 @@ export class BusinessResponse {
   @ApiProperty({ format: 'date-time', nullable: true }) claimedAt!: string | null;
   @ApiProperty({ format: 'date-time', nullable: true }) verifiedAt!: string | null;
   @ApiProperty({ format: 'date-time', nullable: true }) licenseVerifiedAt!: string | null;
+  /*
+   * P82 · `PAGE-1`. The upgrades §25 sells, resolved on the *owner's* plan
+   * (`PageUpgradesService`) rather than on the reader's — a stranger looking at
+   * a page bought nothing. `logoMediaId`, `cta` and `slideshowMediaIds` are
+   * present only while `upgrades.branding` is true, so a lapsed plan hides them
+   * without losing what the business wrote.
+   */
+  @ApiProperty({ description: 'Which §25 upgrades this page carries.' })
+  upgrades!: PageUpgrades;
+  @ApiProperty({ format: 'uuid', nullable: true }) logoMediaId!: string | null;
+  @ApiProperty({ nullable: true }) cta!: CustomCta | null;
+  @ApiProperty({ type: [String], format: 'uuid' }) slideshowMediaIds!: string[];
   @ApiProperty({ type: [String], enum: BUSINESS_BADGES }) badges!: string[];
   @ApiProperty({ nullable: true, type: OpenStateResponse }) openState!: OpenStateResponse | null;
   @ApiProperty({ nullable: true, example: 'Europe/London' }) timezone!: string | null;

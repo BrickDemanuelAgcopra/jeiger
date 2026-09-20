@@ -66,6 +66,11 @@ describe('the admin surface', () => {
     expect(new Set(adminRoutes.map((route) => route.controller))).toEqual(
       new Set([
         'AdminConfigController',
+        // P82 · `PAGE-1`: the post review queue (content) and the sponsor
+        // approval queue (community). The sponsor one lives in `modules/group`,
+        // because `sponsors` is that module's table.
+        'AdminBusinessPostsController',
+        'AdminSponsorsController',
         // P31 · `CFG-2`: the Audit Logs console reads what every other
         // controller here writes. `permission.audit.read` had been catalogued
         // since P13 and gated nothing until this route asked for it.

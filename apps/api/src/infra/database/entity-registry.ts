@@ -20,6 +20,12 @@ import { BusinessSpecialHoursRow } from '../../modules/business/entities/busines
 import { BusinessSubmissionRow } from '../../modules/business/entities/business-submission.entity.js';
 import { BusinessRow } from '../../modules/business/entities/business.entity.js';
 import {
+  PortfolioAlbumRow,
+  PortfolioItemRow,
+} from '../../modules/business/portfolio/portfolio.entities.js';
+import { BusinessPostRow } from '../../modules/business/posts/business-post.entity.js';
+import { SponsorRow } from '../../modules/group/sponsors/sponsor.entity.js';
+import {
   HolidayTemplateDateRow,
   HolidayTemplateRow,
 } from '../../modules/business/entities/holiday-template.entity.js';
@@ -283,6 +289,11 @@ export const ENTITIES = [
   ProductRow,
   ProductStatsRow,
   ProductStatsDailyRow,
+  // P82 · `PAGE-1`: business posts, the portfolio and sponsors.
+  BusinessPostRow,
+  PortfolioAlbumRow,
+  PortfolioItemRow,
+  SponsorRow,
   EventDraftRow,
   EventRow,
   EventThemeRow,

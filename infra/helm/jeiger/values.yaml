@@ -548,6 +548,9 @@ deployables:
       # P79 · `ADS-1`: the pacing-counter flush and the daily advertising invoices.
       - ads
       - billing
+      # P82 `PAGE-1`: a scheduled post's publish and expiry, the promotion
+      # fan-out to a business's followers, and the bookkeeping sweep.
+      - business-post
       - calendar-sync
       - costshare
       - data-export

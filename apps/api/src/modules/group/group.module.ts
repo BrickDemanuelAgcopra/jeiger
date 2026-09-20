@@ -96,6 +96,13 @@ import { MeGroupsController } from './me-groups.controller.js';
 import { GroupMembersController } from './group-members.controller.js';
 import { GroupOrganizersController } from './group-organizers.controller.js';
 import { GroupStore } from './group.store.js';
+// P82 · `PAGE-1` — §25's group branding and its sponsors.
+import { AdminSponsorsController } from './sponsors/admin-sponsors.controller.js';
+import { GroupBrandingController } from './sponsors/group-branding.controller.js';
+import { GroupBrandingService } from './sponsors/group-branding.service.js';
+import { SponsorRow } from './sponsors/sponsor.entity.js';
+import { SponsorService } from './sponsors/sponsor.service.js';
+import { SponsorStore } from './sponsors/sponsor.store.js';
 import { GroupViewerService } from './group-viewer.service.js';
 import { GroupsController } from './groups.controller.js';
 import { GroupMemberRow } from './entities/group-member.entity.js';
@@ -152,6 +159,8 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
       GroupDiscussionReportRow,
       GroupStatisticsRow,
       OrganizerReputationRow,
+      // P82 · `PAGE-1`.
+      SponsorRow,
     ]),
   ],
   controllers: [
@@ -164,6 +173,13 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
      */
     GroupsController,
     GroupListingController,
+    /*
+     * P82 · `PAGE-1`. Declares `groups/:groupId/branding` and
+     * `groups/:groupId/sponsors`, neither of which any other controller here
+     * touches — and `sponsors/order` before `sponsors/:sponsorId` inside it.
+     */
+    GroupBrandingController,
+    AdminSponsorsController,
     GroupMembersController,
     GroupOrganizersController,
     // P51. The organizer console’s source.
@@ -179,6 +195,10 @@ import { GroupSignalRegistry } from './signals/group-signal.registry.js';
   ],
   providers: [
     GroupStore,
+    // P82 · `PAGE-1`.
+    GroupBrandingService,
+    SponsorStore,
+    SponsorService,
     GroupEvents,
     GroupService,
     GroupViewerService,

@@ -78,11 +78,24 @@ function build() {
     { find: async () => store.venueRows.map((row) => row['id'] as string) },
   );
 
+/** P82: nothing bought and nothing verified — the shipped state of a Free page. */
+const NO_UPGRADES = {
+  branding: false,
+  highlights: false,
+  verifiedLicense: false,
+  portfolio: false,
+} as const;
+
   const controller = new BusinessesController(
     businesses,
     hours,
     venues,
     new BusinessBadgeService(config),
+    // P82: an unclaimed or unentitled listing carries no upgrades, which is what
+    // these fixtures are — so the three page services answer nothing here.
+    { upgradesFor: async () => NO_UPGRADES } as never,
+    { listPublic: async () => ({ items: [], total: 0 }) } as never,
+    { listFor: async () => [] } as never,
   );
   return { store, controller };
 }

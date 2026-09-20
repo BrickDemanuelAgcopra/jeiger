@@ -1,0 +1,319 @@
+/**
+ * A business's page upgrades, posts and portfolio, from its dashboard
+ * (P82 · `PAGE-1`; feature map §25).
+ *
+ * Three permissions, and the split is what each route actually does:
+ *
+ * | Routes | Permission | Why |
+ * | --- | --- | --- |
+ * | the logo, the custom CTA, the slideshow | `permission.business.edit` | §38 puts the listing's own presentation under the listing, beside the photos and the highlights |
+ * | posts, the portfolio | `permission.marketing.manage` | §38's Marketing role is described as "Posts, portfolio, branding, ads" in as many words |
+ *
+ * **`@Requires` is on what the plan sells, and on nothing else.**
+ * `@Requires('branding')` gates writing a logo; `@Requires('portfolio')` gates
+ * writing an album, with `@WithBusinessCategoryContext()` at the class so
+ * `TAX-4`'s category rule is step 3's input. A **post carries neither**, and
+ * that is deliberate: §29's entitlement matrix does not name posts, so
+ * inventing a key to gate them would be inventing a requirement — the
+ * `business_posts` flag and `permission.marketing.manage` are the whole gate
+ * (PRD §12 q545), and the sweep waives the routes `universal`.
+ *
+ * **Clearing is never gated.** Removing a post, taking an album down and
+ * clearing a logo carry no `@Requires` — a business whose plan lapsed must
+ * still be able to take its own content down, the rule P81b states for
+ * reservations.
+ */
+
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { PortfolioAlbumStatus } from '@jeiger/contracts';
+
+import { RequiresPermission } from '../../config/rbac/roles.guard.js';
+import { Requires } from '../../entitlement/can/requires.decorator.js';
+import { CurrentUser } from '../../identity/current-user.decorator.js';
+import type { Principal } from '../../identity/identity.types.js';
+import { WithBusinessCategoryContext } from '../category-context.guard.js';
+import { PortfolioService } from '../portfolio/portfolio.service.js';
+import { BusinessPostService } from '../posts/business-post.service.js';
+import {
+  AlbumWriteDto,
+  PageBrandingDto,
+  PostListQueryDto,
+  PostRemoveDto,
+  PostWriteDto,
+  ReorderDto,
+} from './business-page.dto.js';
+import { PageBrandingService } from './page-branding.service.js';
+import { toAlbum, toOwnerPost, type OwnerPostView, type PortfolioAlbumView } from './business-page.views.js';
+
+const EDIT = 'permission.business.edit' as const;
+const MARKETING = 'permission.marketing.manage' as const;
+const SCOPE = { scopeParam: 'businessId' } as const;
+const DEFAULT_PAGE = { limit: 20, offset: 0 } as const;
+
+@ApiTags('business-page')
+@ApiBearerAuth()
+@WithBusinessCategoryContext()
+@Controller({ path: 'businesses/:businessId', version: '1' })
+export class BusinessPageController {
+  constructor(
+    private readonly branding: PageBrandingService,
+    private readonly posts: BusinessPostService,
+    private readonly portfolio: PortfolioService,
+  ) {}
+
+  /* ------------------------------------------------------ the upgrades */
+
+  @Patch('page')
+  @RequiresPermission(EDIT, SCOPE)
+  @Requires('branding')
+  @ApiOperation({
+    summary: 'The listing’s logo, custom call to action and photo slideshow.',
+    description:
+      '§25’s Upgrade package. Refused `plan` without `branding`; a CTA naming an action this ' +
+      'listing cannot offer is accepted and simply does not render.',
+  })
+  @ApiOkResponse({ description: 'What the page now carries.' })
+  async setBranding(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: PageBrandingDto,
+  ): Promise<{ logoMediaId: string | null; slideshowMediaIds: readonly string[] }> {
+    return this.branding.set(businessId, body, principal.id);
+  }
+
+  @Delete('page')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequiresPermission(EDIT, SCOPE)
+  @ApiOperation({
+    summary: 'Clear the logo, the custom call to action and the slideshow.',
+    description: 'Never gated by a plan: a lapsed listing must be able to take its own branding down.',
+  })
+  @ApiNoContentResponse()
+  async clearBranding(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @CurrentUser() principal: Principal,
+  ): Promise<void> {
+    await this.branding.clear(businessId, principal.id);
+  }
+
+  /* ----------------------------------------------------------- posts */
+
+  @Get('posts')
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({ summary: 'This listing’s posts, in every state.' })
+  @ApiOkResponse({ description: 'The posts and how many there are.' })
+  async listPosts(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Query() query: PostListQueryDto,
+  ): Promise<{ items: OwnerPostView[]; total: number }> {
+    const { items, total } = await this.posts.listForOwner(
+      businessId,
+      query.status ?? ['draft', 'scheduled', 'published', 'expired'],
+      { limit: query.limit ?? DEFAULT_PAGE.limit, offset: query.offset ?? DEFAULT_PAGE.offset },
+    );
+    return { items: items.map(toOwnerPost), total };
+  }
+
+  @Post('posts')
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({
+    summary: 'Write a post — a draft, a scheduled one, or one that goes live now.',
+    description:
+      'No `@Requires()`: §29’s matrix sells no posts tier, so the gate is this permission and ' +
+      'the `business_posts` flag (PRD §12 q545).',
+  })
+  @ApiOkResponse({ description: 'The post.' })
+  async createPost(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: PostWriteDto,
+  ): Promise<OwnerPostView> {
+    return toOwnerPost(await this.posts.create(businessId, writeOf(body), principal.id));
+  }
+
+  @Put('posts/:postId')
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({ summary: 'Edit a post, or move its schedule.' })
+  @ApiOkResponse({ description: 'The post.' })
+  async updatePost(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: PostWriteDto,
+  ): Promise<OwnerPostView> {
+    await this.posts.assertBelongsTo(postId, businessId);
+    return toOwnerPost(await this.posts.update(postId, writeOf(body), principal.id));
+  }
+
+  @Post('posts/:postId/publish')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({ summary: 'Publish a draft or a scheduled post now.' })
+  @ApiOkResponse({ description: 'The post, live.' })
+  async publishPost(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
+  ): Promise<OwnerPostView> {
+    await this.posts.assertBelongsTo(postId, businessId);
+    return toOwnerPost(await this.posts.publishNow(postId));
+  }
+
+  @Delete('posts/:postId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({
+    summary: 'Take a post down.',
+    description: 'A tombstone: the row survives without its body, so a case still points at it.',
+  })
+  @ApiNoContentResponse()
+  async removePost(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: PostRemoveDto,
+  ): Promise<void> {
+    await this.posts.assertBelongsTo(postId, businessId);
+    await this.posts.remove(postId, body.reason ?? null, principal.id);
+  }
+
+  /* ------------------------------------------------------- portfolio */
+
+  @Get('portfolio')
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({ summary: 'This listing’s albums, drafts included.' })
+  @ApiOkResponse({ description: 'The albums, in the listing’s order.' })
+  async listAlbums(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<{ items: PortfolioAlbumView[] }> {
+    const statuses: PortfolioAlbumStatus[] = ['draft', 'published'];
+    const albums = await this.portfolio.listFor(businessId, statuses);
+    return { items: albums.map(({ album, items }) => toAlbum(album, items)) };
+  }
+
+  @Post('portfolio')
+  @RequiresPermission(MARKETING, SCOPE)
+  @Requires('portfolio')
+  @ApiOperation({
+    summary: 'Add an album of past work.',
+    description:
+      '`@Requires(\'portfolio\')` resolves the plan cell **and** TAX-4’s category rule, with this ' +
+      'listing’s categories put on the request by the class guard.',
+  })
+  @ApiOkResponse({ description: 'The album.' })
+  async createAlbum(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: AlbumWriteDto,
+  ): Promise<PortfolioAlbumView> {
+    const { album, items } = await this.portfolio.create(businessId, albumOf(body), principal.id);
+    return toAlbum(album, items);
+  }
+
+  /**
+   * Declared **before** `portfolio/:albumId`, and a test asserts the order.
+   *
+   * Nest matches in declaration order, so a parameterised route declared first
+   * swallows every literal beside it — `order` would arrive as an `albumId`
+   * and fail the uuid pipe. The P54 rule.
+   */
+  @Put('portfolio/order')
+  @RequiresPermission(MARKETING, SCOPE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reorder the albums.',
+    description: 'The whole order at once — a position is only meaningful beside its siblings.',
+  })
+  @ApiNoContentResponse()
+  async reorderAlbums(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Body() body: ReorderDto,
+  ): Promise<void> {
+    await this.portfolio.reorder(businessId, body.ids);
+  }
+
+  @Put('portfolio/:albumId')
+  @RequiresPermission(MARKETING, SCOPE)
+  @Requires('portfolio')
+  @ApiOperation({ summary: 'Edit an album.' })
+  @ApiOkResponse({ description: 'The album.' })
+  async updateAlbum(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('albumId', ParseUUIDPipe) albumId: string,
+    @Body() body: AlbumWriteDto,
+  ): Promise<PortfolioAlbumView> {
+    await this.portfolio.assertBelongsTo(albumId, businessId);
+    const { album, items } = await this.portfolio.update(albumId, albumOf(body));
+    return toAlbum(album, items);
+  }
+
+  @Delete('portfolio/:albumId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({
+    summary: 'Take an album down.',
+    description: 'Never gated by a plan, for the reason removing a post is not.',
+  })
+  @ApiNoContentResponse()
+  async removeAlbum(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('albumId', ParseUUIDPipe) albumId: string,
+    @CurrentUser() principal: Principal,
+  ): Promise<void> {
+    await this.portfolio.assertBelongsTo(albumId, businessId);
+    await this.portfolio.remove(albumId, null, principal.id);
+  }
+}
+
+/** DTO → the service's write. Absent means "not given"; `null` means "cleared". */
+function writeOf(body: PostWriteDto) {
+  return {
+    kind: body.kind,
+    title: body.title,
+    body: body.body ?? null,
+    mediaIds: body.mediaIds ?? [],
+    cta: body.cta ?? null,
+    productId: body.productId ?? null,
+    publishAt: body.publishAt == null ? null : new Date(body.publishAt),
+    expiresAt: body.expiresAt == null ? null : new Date(body.expiresAt),
+    promoteFollowers: body.promoteFollowers ?? false,
+  };
+}
+
+function albumOf(body: AlbumWriteDto) {
+  return {
+    title: body.title,
+    description: body.description ?? null,
+    costMinMinor: body.costMinMinor ?? null,
+    costMaxMinor: body.costMaxMinor ?? null,
+    costCurrency: body.costCurrency ?? null,
+    timelineDays: body.timelineDays ?? null,
+    cta: body.cta ?? null,
+    labels: body.labels ?? [],
+    items: body.items.map((item) => ({
+      mediaId: item.mediaId,
+      role: item.role,
+      caption: item.caption ?? null,
+    })),
+    publish: body.publish ?? false,
+  };
+}

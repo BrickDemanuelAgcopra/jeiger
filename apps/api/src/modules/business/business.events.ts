@@ -41,7 +41,9 @@ export type BusinessChangeKind =
   | 'venue'
   | 'status'
   | 'verification'
-  | 'highlights';
+  | 'highlights'
+  /** P82 · `PAGE-1`: the logo, the custom call to action or the photo slideshow. */
+  | 'branding';
 
 export interface BusinessChange {
   readonly businessId: string;

@@ -30,7 +30,13 @@
 
 import type { AccountCopy } from './account-copy.js';
 
-function emailLayout(inner: string, footer: string): string {
+/**
+ * The one MJML shell every non-Account email uses.
+ *
+ * Exported since P82, which writes the business post notice: a second copy of
+ * this layout would drift from this one the first time a colour changed.
+ */
+export function emailLayout(inner: string, footer: string): string {
   return `<mjml>
   <mj-head>
     <mj-title>{{subject}}</mj-title>
