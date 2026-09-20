@@ -25,10 +25,18 @@
  * without a shorter caller-side bound: an API replica holding a request open
  * for a minute is a replica not serving anything else.
  *
- * There is no queued variant here, and that is deliberate rather than an
- * omission: P27 ships no product feature, so there is no consumer to design one
- * against, and a queue built with no caller would fix the wrong choices about
- * where the result goes and who is told. P84 owns it. PRD §12.
+ * **P84a gave `run()` that bound** (`options.timeoutMs`), which is what P27's
+ * header was missing rather than a queue. Every caller before it raced the
+ * promise against a `setTimeout` of its own, which answers the caller but
+ * leaves the vendor call running and being billed for; a bound the engine
+ * passes to the adapter actually abandons it. The rule is `transcribe`'s: a
+ * caller may lower `ai.timeout_ms` and never raise it.
+ *
+ * **There is still no queued variant, and P84 decided there should not be
+ * one yet.** All three of its first callers are a person waiting on a draft,
+ * so a queue would have to answer "where does the result go and who is told"
+ * for a case whose answer is "back to the form they are looking at". PRD §12
+ * q112.
  */
 
 import type {
@@ -73,6 +81,37 @@ export interface AiRunResult {
   readonly latencyMs: number;
   /** Counts of what the scrubber removed on the way out — never what. */
   readonly redactions: PiiRedactionCounts;
+}
+
+/**
+ * What a caller may say about a `run()` beyond the prompt and its variables.
+ *
+ * Both fields exist because a *synchronous HTTP handler* is the first caller
+ * shape P27 never had, and neither is a way round a gate.
+ */
+export interface AiRunOptions {
+  /**
+   * Abandon the provider call after this long. Lowers `ai.timeout_ms` and
+   * never raises it — `transcribe`'s rule, and the shape
+   * `min(ai_prompts.token_limit, ai.max_input_tokens)` states for input size.
+   */
+  readonly timeoutMs?: number | undefined;
+  /**
+   * Whether `can()` should **spend** the prompt's quota, default `true`.
+   *
+   * `false` is for the one caller shape where it would otherwise be spent
+   * twice: a route carrying `@Requires('<the same key>')` has already been
+   * charged by `RequiresGuard`, and `EntitlementInterceptor` releases **that**
+   * receipt — and only that one — when the handler throws. A prompt row whose
+   * `feature_key` is that key would charge a second unit here that nothing
+   * ever gives back, so an organizer's monthly allowance would fall by two per
+   * generation and by one per *failed* generation.
+   *
+   * It is not an ungating. `can()` still runs and still refuses at flag, geo,
+   * mode, plan, role and quota — this only says who holds the receipt. A
+   * caller that does **not** gate its route must leave it alone.
+   */
+  readonly consume?: boolean | undefined;
 }
 
 /** A vector per input, in the order the inputs were given. */
@@ -149,12 +188,16 @@ export interface AiEnginePort {
    * daily limit — comes from the `ai_prompts` row, so a caller supplies a key,
    * its variables and who is asking.
    *
+   * @param options `timeoutMs` bounds the provider call below `ai.timeout_ms`;
+   * `consume: false` says the caller's own route already spent the quota. See
+   * `AiRunOptions` for why each exists.
    * @throws AiRefusedError for every gate, including a provider error.
    */
   run(
     promptKey: string,
     variables: Readonly<Record<string, string>>,
     context: AiCallContext,
+    options?: AiRunOptions,
   ): Promise<AiRunResult>;
 
   /**

@@ -22,17 +22,30 @@ _mistyped_ key is still `not_entitled` rather than a silent ungating. What stand
 capability on a call a person triggers is the route's session requirement and its throttle bucket —
 assertions a reviewer checks on the controller, rather than a row in a matrix nobody wrote.
 
-**This module ships no product feature.** Nothing calls it. `ai_prompts` ships empty, and
+**P84a was the first _product_ caller, and it found two things no test without a route could.**
+`run()` had no caller-side bound, so every caller raced a `setTimeout` of its own — which answers the
+caller and leaves the vendor call running and being billed for. `AiRunOptions.timeoutMs` goes to the
+adapter (`transcribe`'s rule: lower the ceiling, never raise it) and is what PRD §12 q112 was actually
+missing; there is still **no queue**, because all three of P84a's callers are a person waiting on a
+form. And a route gated `@Requires('<key>')` running a prompt whose `feature_key` is that same key was
+charging the allowance **twice** and releasing one, since `EntitlementInterceptor` knows only the
+guard's receipt — so `AiRunOptions.consume: false` lets such a caller say the route holds it. It is not
+an ungating: `can()` still runs and still refuses at all six steps.
+
+**This module still ships no product feature of its own.** `ai_prompts` ships empty, and
 `ai.providers`, `ai.models` and `ai.model_pricing` have no catalogued default — so on a fresh
 deployment every call refuses at `unknown_prompt` or `no_provider` before a vendor is reached.
 
 ## The one export
 
 ```ts
-constructor(@Inject(AI_ENGINE) private readonly ai: AiEnginePort) {}
+constructor(@Optional() @Inject(AI_ENGINE) private readonly ai: AiEnginePort | null) {}
 
-const answer = await this.ai.run('event.description.generate', { title, city }, { userId, country });
+const answer = await this.ai.run(promptKey, { prompt }, { userId, country }, { timeoutMs, consume: false });
 ```
+
+`@Optional()`, because a worker or the indexer may not have `AiModule` — an absent engine is a
+refusal, not a composition root that will not start (`composition-roots.test.ts` proves it).
 
 `AI_ENGINE` and nothing else — the shape `FEE_ENGINE`, `LEDGER` and `RESTRICTIONS` take. A caller
 supplies a prompt key, its variables and who is asking; it never learns which vendor answered, and it
@@ -146,12 +159,17 @@ never `config` rows.
 - There is no kill-switch toggle here: `ai.enabled` is set through `/admin/config`, which is already
   audited. One switch, one write path, one record of who pulled it.
 
-## What P27 deliberately leaves out
+## What is still deliberately left out
 
-Streaming (no caller yet), a queued variant of `run()` (P84 owns where the result goes and who is
-told), RAG and a vector store (P83), moderation detectors (P85), and text-to-speech (P99).
-`run()` blocks for up to `ai.timeout_ms` — sixty seconds by default — so a synchronous HTTP handler
-needs its own shorter bound.
+Streaming (no caller yet), moderation detectors (P85), vision (P85: the adapters accept images and
+`AiService` never sends any), and text-to-speech (P99). RAG arrived with P83a and the vector store
+with P83b.
+
+A **queued** `run()` is still absent, and P84a decided it should stay that way for now: its three
+callers are all synchronous, so a queue would have to answer "where does the result go and who is
+told" for a case whose answer is "back to the form". The first caller that is _not_ synchronous —
+P85's detectors, P99's receptionist — is the one that should design it. `run()` still blocks for up
+to `ai.timeout_ms`, and a synchronous handler still passes `options.timeoutMs`.
 
 **`transcribe` arrived in P83b** (`SRCH-2`'s voice search) and is the same shape as `embed`: no
 prompt row, so no template, no guardrail configuration and no `feature_key` to read. Its one extra

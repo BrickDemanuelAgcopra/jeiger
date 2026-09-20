@@ -21,14 +21,22 @@
  *
  * ## `can()` consumes, and only once
  *
- * `consume: true`, so `event.ai_generate`'s monthly allowance is actually spent
- * — that is what makes it a quota rather than a label. A call that is then
- * refused by a *later* gate has already consumed it, which is the trade
- * `EntitlementInterceptor` exists to undo on the HTTP path and which this
+ * `consume: true` by default, so `event.ai_generate`'s monthly allowance is
+ * actually spent — that is what makes it a quota rather than a label. A call
+ * that is then refused by a *later* gate has already consumed it, which is the
+ * trade `EntitlementInterceptor` exists to undo on the HTTP path and which this
  * service accepts deliberately: the later gates are the prompt's own limit and
  * the guardrails, both of which are configuration the caller can see in advance,
  * and a release path here would be a second place quota accounting could drift.
  * PRD §12.
+ *
+ * **"Only once" became literal at P84a.** A route gated
+ * `@Requires('event.ai_generate')` running a prompt whose `feature_key` is that
+ * same key was charging the allowance twice for one generation and giving back
+ * one — because `EntitlementInterceptor` releases the *guard's* receipt and
+ * knows nothing about this one. `AiRunOptions.consume: false` is how such a
+ * caller says the route holds the receipt; it changes who counts and nothing
+ * about who is refused.
  *
  * ## Usage is recorded whatever happens
  *
@@ -60,6 +68,7 @@ import {
   type AiEmbedResult,
   type AiEnginePort,
   type AiGateKey,
+  type AiRunOptions,
   type AiRunResult,
   type AiTranscribeResult,
 } from './ai.port.js';
@@ -121,6 +130,7 @@ export class AiService implements AiEnginePort {
     promptKey: string,
     variables: Readonly<Record<string, string>>,
     context: AiCallContext,
+    options: AiRunOptions = {},
   ): Promise<AiRunResult> {
     // Gate 1 — the kill switch.
     await this.assertEnabled(promptKey, context);
@@ -136,17 +146,19 @@ export class AiService implements AiEnginePort {
     }
 
     // Gate 3 — `can()`, all six PDD §6 steps.
-    await this.assertEntitled(promptKey, row.featureKey, context);
+    await this.assertEntitled(promptKey, row.featureKey, context, options.consume ?? true);
 
     // Gate 4 — the prompt's own daily ceiling.
     await this.assertUnderDailyLimit(row.key, row.dailyLimit, context);
 
     const guardrails = guardrailsOf(row);
-    const [maxInput, maxOutput, timeoutMs] = await Promise.all([
+    const [maxInput, maxOutput, ceiling] = await Promise.all([
       this.config.get('ai.max_input_tokens', scopeOf(context)),
       this.config.get('ai.max_output_tokens', scopeOf(context)),
       this.config.get('ai.timeout_ms'),
     ]);
+    // `transcribe`'s rule: the caller may lower the ceiling and never raise it.
+    const timeoutMs = Math.min(options.timeoutMs ?? ceiling, ceiling);
 
     // Render, then scrub, then bound. A missing variable is a hole in the
     // prompt, and a hole produces a plausible answer to the wrong question.
@@ -471,10 +483,18 @@ export class AiService implements AiEnginePort {
     promptKey: string,
     featureKey: FeatureKey,
     context: AiCallContext,
+    consume = true,
   ): Promise<void> {
-    // `consume: true` — that is what makes `event.ai_generate` a quota rather
-    // than a label. See the header for what the service accepts by consuming
-    // before the last two gates.
+    /*
+     * `consume: true` by default — that is what makes `event.ai_generate` a
+     * quota rather than a label. See the header for what the service accepts
+     * by consuming before the last two gates.
+     *
+     * A caller passes `false` only when its own **route** carries
+     * `@Requires(<this same key>)`, because `RequiresGuard` has then already
+     * charged the unit and `EntitlementInterceptor` is what gives it back. See
+     * `AiRunOptions.consume`.
+     */
     const decision = await this.entitlements.can(
       {
         ...(context.userId === undefined ? {} : { userId: context.userId }),
@@ -486,7 +506,7 @@ export class AiService implements AiEnginePort {
         ...(context.categoryIds === undefined ? {} : { categoryIds: context.categoryIds }),
       },
       featureKey,
-      { consume: true },
+      { consume },
     );
 
     if (decision.allowed) return;
