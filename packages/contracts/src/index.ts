@@ -102,6 +102,12 @@ export * from './admin-community.js';
    whose post vocabulary it reuses rather than restates. */
 export * from './qa.js';
 
+/* P84a · `AI-1`: what a model may answer about an event and about a gift, and
+   the tag scheme that stops it naming a thing nobody offered it. After
+   `cost-share.js`, whose share checker the planner's split is validated by. */
+export * from './event-ai.js';
+export * from './gift-ai.js';
+
 /* --- P56 · pure view logic shared by apps/web and apps/mobile ------------- */
 export * from './zoned-time.js';
 export * from './event-form.js';
