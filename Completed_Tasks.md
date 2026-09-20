@@ -7127,6 +7127,20 @@ confirm-email-form}`, `notifications/{preference-grid,inbox-list}`,
   - `apps/admin`'s `community.spec.ts` scheme test and `apps/business`'s `claim-to-masonry` and `venue-bookings` fail on this branch with or without this work.
   - The business suite runs at `THROTTLE_BUCKETS.auth`'s ceiling of twenty logins a minute; one more `sessionCookies` call tips a later spec's sign-in into a 429 that presents as a navigation timeout on `/login` (q583).
 
+  ### Gates
+
+  `pnpm lint typecheck test` green (13/13 tasks; `packages/ui`'s story snapshot regenerated for the new
+  `mic` icon, and the whole diff is that icon). `pnpm build` green — after stopping the standalone
+  servers, which lock `.next/standalone` (EBUSY). `pnpm audit --audit-level=high` passes (3 moderate).
+  **`pnpm --filter api test:integration` run at the phase-gate rule even though nothing here needed it:
+  61 files, 1019 passed, 6 skipped.** `openapi-surface.json` regenerated deliberately — one route.
+  `route-shadowing`, `requires-sweep` and `admin-routes` sweeps green.
+
+  One flake found and not caused here: `packages/contracts`' `reservationSlots and reservationFit agree`
+  property test runs 4.5–5.3 s against vitest's 5 s default timeout, so it fails under the CPU
+  contention of a parallel `turbo run test` and passes alone. Worth a timeout or a smaller `numRuns`
+  when somebody next touches P81a's file.
+
   ### Files
 
   New: `apps/web/src/lib/server/{qa,discovery}.ts`, `apps/web/src/actions/qa.actions.ts`, `apps/web/src/components/qa/{qa-composer,qa-answer-card,qa-question-card,qa-report-form,qa-ai-panel}.tsx`, `apps/web/src/components/search/{interpretation-chips,voice-search,discovery-shelves,location-prompt,related-queries,suggested-interests}.tsx`, `apps/web/src/app/(consumer)/biz/[slug]/qa/{page.tsx,[questionId]/page.tsx}`, `apps/web/src/app/api/search/{suggest,voice}/route.ts`, `apps/web/test/unit/{qa-cards,search-interpretation}.test.ts`, `apps/web/e2e/{qa,discovery}.spec.ts`, `apps/business/src/lib/server/qa.ts`, `apps/business/src/actions/qa.actions.ts`, `apps/business/src/components/qa/question-list.tsx`, `apps/business/src/app/(dashboard)/b/[businessId]/qa/page.tsx`, `apps/business/e2e/qa.spec.ts`, `apps/admin/src/lib/{qa-console.ts,server/qa.ts}`, `apps/admin/src/actions/qa.actions.ts`, `apps/admin/src/components/qa/qa-rows.tsx`, `apps/admin/src/app/(admin)/content/q-a/{page.tsx,[questionId]/page.tsx}`, `apps/admin/test/unit/qa-console.test.ts`, `apps/admin/e2e/qa.spec.ts`, `docs/adr/ADR-095-the-qa-search-and-discovery-surfaces.md`.
