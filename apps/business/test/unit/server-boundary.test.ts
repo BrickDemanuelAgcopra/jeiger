@@ -203,6 +203,14 @@ describe("'use server' modules", () => {
         'actions/listing.actions.ts',
         'actions/media.actions.ts',
         'actions/product.actions.ts',
+        /*
+         * P83d's. The second module here that does not call `authorise`, and
+         * for the opposite reason to the kiosk's: every Q&A route carries no
+         * permission at all, so the guard is `authoriseAccount` — same origin,
+         * CSRF, a session — and claiming a permission the API does not ask
+         * would refuse staff who demonstrably may answer.
+         */
+        'actions/qa.actions.ts',
         'actions/reservation.actions.ts',
         'actions/review.actions.ts',
         'actions/session.actions.ts',

@@ -38,7 +38,8 @@
     "sections": "Secciones del panel",
     "bookings": "Reservas de eventos",
     "gifts": "Regalos",
-    "portfolio": "Portafolio"
+    "portfolio": "Portafolio",
+    "qa": "Preguntas"
   },
   "auth": {
     "title": "Iniciar sesión",
@@ -1274,5 +1275,25 @@
       "create_event": "Crear un evento aquí",
       "view_products": "Ver productos"
     }
+  },
+  "qa": {
+    "title": "Preguntas",
+    "subtitle": "Lo que la gente ha preguntado sobre esta ficha y las respuestas que ha recibido. Cualquier persona con una cuenta de JEIGER puede responder; tu respuesta se marca como del negocio.",
+    "empty": "Todavía nadie ha preguntado nada sobre esta ficha.",
+    "groupUnanswered": "{count, plural, one {# pregunta sin responder} other {# preguntas sin responder}}",
+    "groupAnswered": "{count, plural, one {# pregunta respondida} other {# preguntas respondidas}}",
+    "someone": "Alguien",
+    "fromTheBusiness": "Del negocio",
+    "helpfulCount": "{count, plural, =0 {Sin votos de utilidad} one {# voto de utilidad} other {# votos de utilidad}}",
+    "questionWithdrawn": "Esta pregunta fue retirada.",
+    "answerWithdrawn": "Esta respuesta fue retirada.",
+    "yourAnswer": "Tu respuesta",
+    "postAnswer": "Publicar respuesta",
+    "saveAnswer": "Guardar respuesta",
+    "saved": "Guardado.",
+    "edit": "Editar",
+    "withdraw": "Retirar",
+    "withdrawn": "Retirada.",
+    "cannotAnswer": "Esta pregunta no admite respuestas."
   }
 }

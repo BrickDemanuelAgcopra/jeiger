@@ -38,7 +38,8 @@
     "sections": "Dashboard sections",
     "bookings": "Bookings",
     "gifts": "Gifts",
-    "portfolio": "Portfolio"
+    "portfolio": "Portfolio",
+    "qa": "Questions"
   },
   "auth": {
     "title": "Sign in",
@@ -1274,5 +1275,25 @@
       "create_event": "Create an event here",
       "view_products": "View products"
     }
+  },
+  "qa": {
+    "title": "Questions",
+    "subtitle": "What people have asked about this listing, and the answers they have had. Anyone with a JEIGER account can answer; your answer is marked as coming from the business.",
+    "empty": "Nobody has asked anything about this listing yet.",
+    "groupUnanswered": "{count, plural, one {# question waiting for an answer} other {# questions waiting for an answer}}",
+    "groupAnswered": "{count, plural, one {# answered question} other {# answered questions}}",
+    "someone": "Someone",
+    "fromTheBusiness": "From the business",
+    "helpfulCount": "{count, plural, =0 {No helpful votes} one {# helpful vote} other {# helpful votes}}",
+    "questionWithdrawn": "This question was withdrawn.",
+    "answerWithdrawn": "This answer was withdrawn.",
+    "yourAnswer": "Your answer",
+    "postAnswer": "Post answer",
+    "saveAnswer": "Save answer",
+    "saved": "Saved.",
+    "edit": "Edit",
+    "withdraw": "Withdraw",
+    "withdrawn": "Withdrawn.",
+    "cannotAnswer": "This question is not taking answers."
   }
 }

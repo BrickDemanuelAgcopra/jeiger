@@ -70,6 +70,9 @@ export const BUILT_TASKS: readonly NavTask[] = [
   // id is `TASK-082` because §40 catalogued it under that name before the task
   // was split, and `nav.test.ts` holds every task here to `TASK-\d{3}`.
   'TASK-082',
+  // P83d · Content ▸ Q&A. `TASK-083` for the same reason `TASK-082` is: the
+  // node named it before the task was split into a…e.
+  'TASK-083',
 ];
 
 /** This task, for the sections it introduces. */

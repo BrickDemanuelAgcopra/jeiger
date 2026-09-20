@@ -47,12 +47,24 @@ describe('the catalogue', () => {
     expect(new Set(segments).size).toBe(segments.length);
   });
 
-  it('leaves exactly one node ungated besides the overview', () => {
-    // The overview (the listing's own state) and Settings (a personal
-    // preference and a scoped export). Everything else answers to a permission.
+  it('leaves exactly three nodes ungated, and each for a stated reason', () => {
+    /*
+     * The overview (the listing's own state), Settings (a personal preference
+     * and a scoped export) and Questions.
+     *
+     * Questions is ungated because **its routes are** (P83d): answering a
+     * question about a business carries no `@Requires()` and no
+     * `@RequiresPermission()` — any account may answer from the listing's own
+     * page, and what marks the shop's answer as the shop's is the role label
+     * derived when it is read. A permission here would tell a Customer Service
+     * staffer they may not do something they demonstrably may, which is the
+     * failure P55 recorded and which nothing else catches.
+     *
+     * Everything else answers to a permission.
+     */
     expect(
       NAV_NODES.filter((node) => node.permission === null).map((node) => node.segment),
-    ).toEqual(['', 'settings']);
+    ).toEqual(['', 'qa', 'settings']);
   });
 
   it('marks a Phase-4 node unbuilt and names the task that builds it', () => {
@@ -72,8 +84,10 @@ describe('what each business role is drawn', () => {
    * The acceptance criterion, stated as a property.
    *
    * Billing Only holds `permission.billing.manage` and nothing else, so the
-   * only gated section it can reach is Billing. The two ungated nodes come
-   * along because they are ungated for everyone.
+   * only gated section it can reach is Billing. The three ungated nodes come
+   * along because they are ungated for everyone — including Questions, whose
+   * routes ask no permission at all (P83d), so a Billing Only account can
+   * answer a question about the listing exactly as a passer-by can.
    */
   it('draws Billing Only exactly Billing, and nothing that edits the listing', () => {
     const visible = visibleNodes(permissionsOf('business.billing_only')).map(
@@ -85,11 +99,9 @@ describe('what each business role is drawn', () => {
     expect(visible).not.toContain('products');
     expect(visible).not.toContain('hours');
     expect(visible).not.toContain('team');
-    // The ungated pair, and nothing else gated.
-    expect(visible.filter((segment) => segment !== '' && segment !== 'settings')).toEqual([
-      'billing',
-      'money',
-    ]);
+    // The three ungated nodes aside, nothing else gated.
+    const UNGATED = new Set(['', 'settings', 'qa']);
+    expect(visible.filter((segment) => !UNGATED.has(segment))).toEqual(['billing', 'money']);
   });
 
   it('draws an Owner everything', () => {
@@ -176,8 +188,8 @@ describe('what each business role is drawn', () => {
     }
   });
 
-  it('draws somebody with no grant only the ungated pair', () => {
-    expect(visibleNodes([]).map((node) => node.segment)).toEqual(['', 'settings']);
+  it('draws somebody with no grant only the ungated nodes', () => {
+    expect(visibleNodes([]).map((node) => node.segment)).toEqual(['', 'qa', 'settings']);
   });
 });
 

@@ -43,6 +43,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-077',
   'TASK-081b',
   'TASK-082b',
+  'TASK-083d',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -165,6 +166,27 @@ const SECTIONS: readonly NavSource[] = [
     segment: 'reviews',
     messageKey: 'nav.reviews',
     permission: 'permission.business.edit',
+  },
+  /*
+   * Q&A is **ungated**, and that is what its routes ask (P83d).
+   *
+   * Feature map §20 puts "Answer" in the Business/Organizer column, but
+   * answering a question is a thing any account may do from the listing's own
+   * page: `POST /qa/questions/:id/answers` carries no `@Requires()` and no
+   * `@RequiresPermission()`, and what distinguishes the shop's answer is the
+   * role label derived when it is read. So a node naming, say,
+   * `permission.business.edit` would tell a Customer Service staffer they may
+   * not do something they demonstrably may — P55's rule that a nav permission
+   * must be what its routes actually ask. What this screen adds over the
+   * consumer page is the thing a business needs and a visitor does not:
+   * everything that has been asked, with the unanswered ones first.
+   */
+  {
+    label: 'Questions',
+    segment: 'qa',
+    messageKey: 'nav.qa',
+    permission: null,
+    task: 'TASK-083d',
   },
   {
     label: 'Team',

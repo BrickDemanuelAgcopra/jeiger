@@ -199,6 +199,8 @@ describe("'use server' modules", () => {
         'actions/notifications.actions.ts',
         'actions/page-moderation.actions.ts',
         'actions/profiles.actions.ts',
+        // P83d · Content ▸ Q&A's two removals.
+        'actions/qa.actions.ts',
         'actions/roles.actions.ts',
         'actions/session.actions.ts',
         // P77 · Money ▸ Cost-Share Settlements' four decisions.
