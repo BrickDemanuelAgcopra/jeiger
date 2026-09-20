@@ -356,10 +356,27 @@ export class AddParticipantDto {
 }
 
 export class AiDraftEventDto {
-  @ApiProperty({ description: 'What the organizer wants. Structured by P84.' })
+  @ApiProperty({ description: 'One sentence about the event, in the organizer’s own words.' })
   @IsString()
   @Length(1, 2_000)
   prompt!: string;
+}
+
+/**
+ * P84a · `POST /events/:eventId/ai-plan`.
+ *
+ * The same free sentence the drafter takes. Everything else the planner needs
+ * — the place, the party size, the percentage steps — it reads off the event
+ * and the config, because those are facts rather than things to ask for.
+ */
+export class AiPlanEventDto {
+  @ApiPropertyOptional({
+    description: 'What the organizer is after (“casual, near the park, under £30 a head”).',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(0, 2_000)
+  prompt?: string;
 }
 
 export class CalendarQueryDto {

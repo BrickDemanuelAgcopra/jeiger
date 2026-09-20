@@ -57,7 +57,9 @@ import { Global, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { EventAccess } from './access/event-access.service.js';
-import { EVENT_AI_DRAFTER, UnavailableEventAiDrafter } from './ai/event-ai-drafter.js';
+import { EVENT_AI_DRAFTER } from './ai/event-ai-drafter.js';
+import { AiEventDrafter } from './ai/ai-event-drafter.js';
+import { EventPlannerService } from './ai/event-planner.service.js';
 import { EVENT_BOOKINGS } from './bookings/event-bookings.port.js';
 import { EventBookingsProvider } from './bookings/event-bookings.provider.js';
 import { EVENT_DATE_FACTS } from './share/event-date-facts.port.js';
@@ -229,9 +231,11 @@ import { EventGroupSignalContributor } from './signals/event-group-signal.contri
     // P48. What an RSVP needs to know about its event.
     EventRsvpsProvider,
     { provide: EVENT_RSVPS, useExisting: EventRsvpsProvider },
-    // P84 replaces this binding; see `event-ai-drafter.ts`.
-    UnavailableEventAiDrafter,
-    { provide: EVENT_AI_DRAFTER, useExisting: UnavailableEventAiDrafter },
+    // P84a · `EVT-3`. The binding P43 left as a throwing stub.
+    AiEventDrafter,
+    { provide: EVENT_AI_DRAFTER, useExisting: AiEventDrafter },
+    // P84a · `AI-1`. Feature map §33's planner; suggests, never writes.
+    EventPlannerService,
     // Registrations into other modules' registries. Injected by nothing.
     EventDraftDataRightsContributor,
     EventSearchContributor,

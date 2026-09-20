@@ -257,3 +257,59 @@ export class EventFormRulesResponse {
   @ApiProperty({ description: '`event.title_max_length`.' }) titleMaxLength!: number;
   @ApiProperty({ description: '`event.description_max_length`.' }) descriptionMaxLength!: number;
 }
+
+/*
+ * ---------------------------------------------------------------------------
+ * P84a · `AI-1` — what a model suggested
+ * ---------------------------------------------------------------------------
+ *
+ * Neither carries an `available` flag: both routes are gated by the quota
+ * `event.ai_generate`, so every refusal is a **throw** (503 `ai_unavailable`)
+ * rather than an empty 200 — which is what hands the organizer's generation
+ * back. `packages/contracts/src/event-ai.ts` has the argument.
+ */
+
+/** `POST /events/ai-generate` — `EVT-3`'s AI generation. */
+export class AiEventDraftResponse {
+  @ApiProperty({ description: 'Within `event.title_max_length`.' }) title!: string;
+  @ApiProperty({ description: 'Within `event.description_max_length`.' }) description!: string;
+}
+
+export class AiPlanVenueResponse {
+  @ApiProperty({ format: 'uuid', description: 'A listing that is bookable as a venue now.' })
+  businessId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'One line, in the model’s words.' }) why!: string;
+}
+
+export class AiPlanProductResponse {
+  @ApiProperty({ format: 'uuid' }) productId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'One line, in the model’s words.' }) why!: string;
+}
+
+export class AiPlanShareResponse {
+  @ApiProperty({ description: '`organizer`, or a participant id.' }) party!: string;
+  @ApiProperty({ minimum: 0, maximum: 100 }) pct!: number;
+}
+
+export class AiPlanSplitResponse {
+  @ApiProperty({
+    type: [AiPlanShareResponse],
+    description: 'Every party, each share one of `costshare.pct_steps`, summing to 100.',
+  })
+  shares!: AiPlanShareResponse[];
+  @ApiProperty({ description: 'One line, in the model’s words.' }) why!: string;
+}
+
+/** `POST /events/:eventId/ai-plan` — feature map §33's planner. Nothing is saved. */
+export class AiEventPlanResponse {
+  @ApiProperty({ type: AiPlanVenueResponse, nullable: true })
+  venue!: AiPlanVenueResponse | null;
+
+  @ApiProperty({ type: [AiPlanProductResponse], description: 'Suggested Theme products.' })
+  products!: AiPlanProductResponse[];
+
+  @ApiProperty({ type: AiPlanSplitResponse, nullable: true })
+  split!: AiPlanSplitResponse | null;
+}

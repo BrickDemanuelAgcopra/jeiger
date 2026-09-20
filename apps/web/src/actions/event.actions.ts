@@ -439,9 +439,10 @@ export async function setRecurrence(
 /* -------------------------------------------------------------------- AI */
 
 /**
- * `POST /events/ai-generate` — `EVT-3`'s AI generation. The route answers 501
- * until P84 builds the drafter, and the form says so rather than failing
- * silently. Offered only where `can('event.ai_generate')` allows.
+ * `POST /events/ai-generate` — `EVT-3`'s AI generation, live since P84a.
+ * Offered only where `can('event.ai_generate')` allows, and every way a model
+ * can fail to help is one 503 with one message: none of them is a thing the
+ * organizer could do differently, and the generation was handed back.
  */
 export async function generateDescription(
   _previous: ActionResult<{ description: string }> | undefined,
@@ -467,9 +468,16 @@ export async function generateDescription(
     if (!description.success) return failure('No description came back.');
     return success({ description: description.data.description });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 501) {
-      return failure('Writing descriptions for you is not available yet.', {
-        code: 'not_implemented',
+    /*
+     * P84a: the route answers 503 `ai_unavailable` for every way a model can
+     * fail to help — switched off, no registered prompt, refused, too slow,
+     * an unusable answer. One message, because none of them is a thing the
+     * organizer could do differently, and the generation they spent has
+     * already been handed back.
+     */
+    if (error instanceof ApiError && error.status === 503) {
+      return failure('A description could not be written just now. Please try again.', {
+        code: 'ai_unavailable',
       });
     }
     return fromApi(error, 'A description could not be written.');

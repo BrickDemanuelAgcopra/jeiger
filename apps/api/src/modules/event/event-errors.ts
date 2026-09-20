@@ -20,7 +20,14 @@
  * - **409** `integration_unavailable`, `integration_required` — P49: the Zoom or
  *   Google Calendar connection an action needs is not configured or not made.
  * - **502** `provider_failed` — P49: the provider refused or failed the call.
- * - **501** `not_implemented` — the AI drafter until P84.
+ * - **503** `ai_unavailable` — P84a: AI is switched off, no prompt is
+ *   registered, the model was refused, too slow, or answered something the
+ *   parser would not take. One reason for all of them, because none is
+ *   anything the organizer could do differently — and it **throws** rather
+ *   than answering an empty draft, which is what hands the `event.ai_generate`
+ *   allowance back (`EntitlementInterceptor` releases on a throw and only on
+ *   a throw).
+ * - **501** `not_implemented` — a seam with no binding yet.
  * - **400** everything else, with the service's `details` for field errors.
  */
 
@@ -55,7 +62,9 @@ export type EventRejection =
   // P49: the provider failed a call JEIGER made for the caller.
   | 'provider_failed'
   // P61: `date_event.require_match` refused a Date Event invitee.
-  | 'invitee_not_eligible';
+  | 'invitee_not_eligible'
+  // P84a: the model could not be asked, or would not answer usefully.
+  | 'ai_unavailable';
 
 export class EventRejectedError extends Error {
   constructor(
@@ -107,6 +116,12 @@ export async function translateEventError<T>(run: () => Promise<T>): Promise<T> 
       }
       case 'provider_failed': {
         throw new HttpException({ ...body, reason: 'provider_failed' }, HttpStatus.BAD_GATEWAY);
+      }
+      case 'ai_unavailable': {
+        throw new HttpException(
+          { ...body, reason: 'ai_unavailable' },
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
       }
       case 'not_implemented': {
         throw new HttpException({ ...body, reason: 'not_implemented' }, HttpStatus.NOT_IMPLEMENTED);

@@ -81,8 +81,11 @@ import { CurrentUser, type RequestWithPrincipal } from '../identity/current-user
 import type { Principal } from '../identity/identity.types.js';
 import { EventAccess } from './access/event-access.service.js';
 import { EVENT_AI_DRAFTER, type EventAiDrafter } from './ai/event-ai-drafter.js';
+import { EventPlannerService } from './ai/event-planner.service.js';
+import { AiThrottle } from '../../security/throttle-buckets.js';
 import {
   AiDraftEventDto,
+  AiPlanEventDto,
   CancelEventDto,
   CopyEventDto,
   CreateEventDto,
@@ -91,6 +94,8 @@ import {
   UpdateEventDto,
 } from './dto/event.dto.js';
 import {
+  AiEventDraftResponse,
+  AiEventPlanResponse,
   EventResponse,
   OrganizerEventResponse,
   toEventResponse,
@@ -140,6 +145,7 @@ export class EventsController {
     private readonly events: EventService,
     private readonly access: EventAccess,
     @Inject(EVENT_AI_DRAFTER) private readonly drafter: EventAiDrafter,
+    private readonly planner: EventPlannerService,
     private readonly online: EventOnlineAccess,
     private readonly saved: SavedEvents,
     private readonly series: EventSeriesService,
@@ -166,25 +172,61 @@ export class EventsController {
     );
   }
 
-  /** P84 fills this in; see `event-ai-drafter.ts` for why it throws until then. */
   @Post('ai-generate')
   @ApiBearerAuth()
+  @AiThrottle()
   @Requires('event.ai_generate')
   @ApiOperation({
     summary: 'Draft an event from a prompt (EVT-3, "AI generation").',
-    description: 'Answers 501 until P84; the quota is handed back because the handler throws.',
+    description:
+      'Spends one of this month’s `event.ai_generate`. Every failure — AI off, no registered ' +
+      'prompt, refused, too slow, an unusable answer — is a 503 and hands the generation back.',
   })
-  @ApiCreatedResponse({ description: 'The drafted event fields (P84); nothing answers this yet.' })
+  @ApiCreatedResponse({ type: AiEventDraftResponse })
   @ApiResponse({
-    status: 501,
-    description: 'Not implemented until P84; the body carries pending P84.',
+    status: 503,
+    description: 'reason `ai_unavailable`. The quota is released; nothing was saved.',
   })
   async aiGenerate(
     @CurrentUser() principal: Principal,
     @Body() body: AiDraftEventDto,
-  ): Promise<unknown> {
+  ): Promise<AiEventDraftResponse> {
     return translateEventError(async () =>
       this.drafter.draft({ prompt: body.prompt, userId: principal.id }),
+    );
+  }
+
+  /**
+   * Feature map §33's AI event planner.
+   *
+   * A literal last segment beside `publish`, `copy` and the rest, so it
+   * shadows nothing and nothing shadows it — `route-shadowing.e2e.test.ts`
+   * holds the router to that. It gates on `event.ai_generate` rather than on a
+   * key of its own: §29's matrix sells "AI events" and a key it does not sell
+   * would refuse every account at `can()`'s `plan` step (q543).
+   */
+  @Post(':eventId/ai-plan')
+  @ApiBearerAuth()
+  @AiThrottle()
+  @Requires('event.ai_generate')
+  @ApiOperation({
+    summary: 'Suggest a venue, Theme products and a cost split (AI-1).',
+    description:
+      'Suggestions only — nothing is saved. Spends one of this month’s `event.ai_generate`, ' +
+      'handed back on the 503. Behind the `ai_event_planner` flag, which ships off.',
+  })
+  @ApiCreatedResponse({ type: AiEventPlanResponse })
+  @ApiResponse({
+    status: 503,
+    description: 'reason `ai_unavailable`: off, unflagged, no prompt, too slow or unusable.',
+  })
+  async aiPlan(
+    @CurrentUser() principal: Principal,
+    @Param() params: EventParamDto,
+    @Body() body: AiPlanEventDto,
+  ): Promise<AiEventPlanResponse> {
+    return translateEventError(async () =>
+      this.planner.plan(principal.id, params.eventId, body.prompt ?? ''),
     );
   }
 

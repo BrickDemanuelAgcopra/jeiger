@@ -89,16 +89,24 @@ function eventsController(options: { canEdit?: boolean; visible?: boolean } = {}
       reviewComposer: { shown: false, reason: 'disabled' },
     })),
   };
+  // P84a: the planner is its own service beside the drafter port. The stub
+  // refuses, which is what every test here expects of an AI seam.
+  const planner = {
+    plan: vi.fn(async () => {
+      throw new EventRejectedError('ai_unavailable', 'no plan');
+    }),
+  };
   const controller = new EventsController(
     service as never,
     access as never,
     new UnavailableEventAiDrafter(),
+    planner as never,
     online as never,
     saved as never,
     series as never,
     content as never,
   );
-  return { controller, service, access, online, saved, series, content };
+  return { controller, service, access, planner, online, saved, series, content };
 }
 
 const request = {
@@ -201,7 +209,11 @@ describe('EventsController', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('answers 501 from the AI endpoint until P84', async () => {
+  it('answers 501 when the AI endpoint has the unimplemented binding behind it', async () => {
+    // The live binding is `AiEventDrafter` (P84a), which refuses with 503
+    // `ai_unavailable`; this asserts the *stub*, which is what a composition
+    // root without an engine still gets. Both throw, which is the property
+    // the quota depends on.
     const { controller } = eventsController();
     try {
       await controller.aiGenerate(principal(ORGANIZER), { prompt: 'A picnic' } as never);

@@ -23,7 +23,8 @@ hosts and speakers, participants, personal calendar lists, the product-card draf
 | `calendar/`                            | The four personal lists                                                                                                                                |
 | `search/event-search.contributor.ts`   | Claims `event_index`                                                                                                                                   |
 | `registrations/`                       | `event` as a media owner and as a content subject                                                                                                      |
-| `ai/event-ai-drafter.ts`               | `EVENT_AI_DRAFTER`; its only binding answers 501 until P84                                                                                             |
+| `ai/event-ai-drafter.ts`               | `EVENT_AI_DRAFTER`, the port; `ai/ai-event-drafter.ts` is P84a's binding and `UnavailableEventAiDrafter` the stub it replaced                          |
+| `ai/event-planner.service.ts`          | P84a · feature map §33's AI event planner: a venue, Theme products and a split, suggested and never written                                            |
 | `seed/event-type-rule-defaults.ts`     | Upserts `event_type_rules` from `EVENT_TYPE_RULES`                                                                                                     |
 
 ## Rules this module holds
@@ -176,11 +177,35 @@ theme, or a match without one) and its open index is `(created_by, from_product_
 DISTINCT`. `EVENT_DATE_FACTS` (`share/`, exported) answers dating's Share Date: slot, place (the venue through
 `VenueService.placeOf`), organizer and account participants, never a contact or the online link. ADR-077.
 
+## AI (P84a · `EVT-3`, `AI-1`; ADR-096)
+
+Two routes, both gated `@Requires('event.ai_generate')` — §29's matrix sells "AI events" and a key it
+does not sell would refuse **every** account at `can()`'s `plan` step (q543).
+
+`POST /events/ai-generate` fills `EVENT_AI_DRAFTER` at last: a sentence in, a title and a description
+out, bounded by `event.title_max_length`/`event.description_max_length`, which are **sent to the model
+as variables as well as enforced** — a model told nothing writes past a limit an administrator lowered
+and the form is then a 400 nobody caused.
+
+`POST /events/:eventId/ai-plan` suggests a bookable venue (`VENUE_INDEX` hydrated through
+`VenueService`, whose `bookable` is re-asked per listing because the index is a copy), Theme products
+(`PRODUCT_FEED.candidates`, the masonry's own pool) and a cost split. It **writes nothing**: the
+organizer applies each through `PATCH /events/:id` and `PUT /events/:id/cost-share`, which keep their
+locks and their refusals. The model **picks by tag** (`V1`, `P1`, `organizer`/`G1`) and
+`parseEventPlan` drops anything it names that was not offered; the split is checked with the
+cost-share form's own `previewCustomShareErrors` and is never snapped to a legal step. Parties reach
+the model as tags and a count — never a name.
+
+Both **throw** `ai_unavailable` (503) for every failure alike, because the guard has already spent a
+generation and only a throw releases it; and both pass `{ consume: false }` so the engine does not
+spend a second one. `ai_event_planner` gates nothing in the pipeline and is asked in the service;
+it ships off.
+
 ## Left to later prompts
 
-The UI for all of the above (P52, P55, P56), the Suggest a Date entry point (P72, P73), AI generation
-(P84). The draft lifetime is still PRD §12 q81; the open questions P43 raised are
-q223–q227 (q226 resolved by P49).
+The UI for all of the above (P52, P55, P56), the Suggest a Date entry point (P72, P73) and the AI
+surfaces (P84d). The draft lifetime is still PRD §12 q81; the open questions P43 raised are
+q223–q227 (q226 resolved by P49), and P84a raised q586–q587.
 
 ## A group's events (P51)
 
