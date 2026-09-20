@@ -24,6 +24,7 @@ export interface BusinessTabsProps {
     readonly reviews: string;
     readonly posts: string;
     readonly portfolio: string;
+    readonly qa: string;
   };
   readonly navLabel: string;
   /**
@@ -37,6 +38,15 @@ export interface BusinessTabsProps {
    */
   readonly hasPosts: boolean;
   readonly hasPortfolio: boolean;
+  /**
+   * Whether `business_qa` is on for this reader (P83d).
+   *
+   * The same rule as the two above, with a flag in place of a count: with Q&A
+   * switched off every read answers 503, so an always-present tab would lead
+   * to "there is no Q&A section" on every listing of every deployment that has
+   * not turned it on — which is the shipped state, flags seeding off.
+   */
+  readonly hasQa: boolean;
 }
 
 export function BusinessTabs({
@@ -45,6 +55,7 @@ export function BusinessTabs({
   navLabel,
   hasPosts,
   hasPortfolio,
+  hasQa,
 }: BusinessTabsProps): React.JSX.Element {
   const pathname = usePathname();
 
@@ -55,6 +66,7 @@ export function BusinessTabs({
     ...(hasPosts ? [{ href: `${basePath}/posts`, label: labels.posts }] : []),
     ...(hasPortfolio ? [{ href: `${basePath}/portfolio`, label: labels.portfolio }] : []),
     { href: `${basePath}/reviews`, label: labels.reviews },
+    ...(hasQa ? [{ href: `${basePath}/qa`, label: labels.qa }] : []),
   ];
 
   return (

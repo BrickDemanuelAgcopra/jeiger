@@ -106,10 +106,12 @@ export default async function BusinessLayout({
           reviews: t('tabs.reviews'),
           posts: t('tabs.posts'),
           portfolio: t('tabs.portfolio'),
+          qa: t('tabs.qa'),
         }}
         navLabel={t('tabs.label')}
         hasPosts={data.postCount > 0}
         hasPortfolio={data.portfolio.length > 0}
+        hasQa={data.qaEnabled}
       />
 
       {children}

@@ -10,9 +10,10 @@
  * the `ReviewsController` split, and the reason it is two classes here is
  * simply that a Nest controller has one path prefix.
  *
- * `QaController` registers `businesses/:p/qa`, `businesses/:p/qa` (POST) and
- * `businesses/:p/qa/ai`. None of those shapes exists on `BusinessesController`,
- * which is registered first and owns `businesses/:p`, `businesses/:p/hours`,
+ * `QaController` registers `businesses/:p/qa`, `businesses/:p/qa` (POST),
+ * `businesses/:p/qa/rules` and `businesses/:p/qa/ai`. None of those shapes
+ * exists on `BusinessesController`, which is registered first and owns
+ * `businesses/:p`, `businesses/:p/hours`,
  * `businesses/:p/posts` and `businesses/:p/portfolio` — so nothing here is
  * shadowed, and `route-shadowing.e2e.test.ts` is what keeps that true.
  *
@@ -63,7 +64,12 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { DEFAULT_PAGE_SIZE, type QaAiAnswer, type QaQuestion } from '@jeiger/contracts';
+import {
+  DEFAULT_PAGE_SIZE,
+  type QaAiAnswer,
+  type QaQuestion,
+  type QaRules,
+} from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
@@ -76,6 +82,7 @@ import {
   QaListQueryDto,
   QaQuestionPageResponse,
   QaQuestionResponse,
+  QaRulesResponse,
 } from './dto/qa.dto.js';
 import { QaRagService } from './qa-rag.service.js';
 import { QaRefusedError, QaService } from './qa.service.js';
@@ -87,6 +94,31 @@ export class QaController {
     private readonly qa: QaService,
     private readonly rag: QaRagService,
   ) {}
+
+  /**
+   * Declared **before** `:businessId/qa`, which is P54's literal-beside-a-
+   * parameterised rule applied within one controller. The two cannot actually
+   * collide — they are three segments against two — but the ordering costs
+   * nothing and the habit is what stops the next `qa/:something` from 200ing
+   * on the wrong handler.
+   */
+  @Get(':businessId/qa/rules')
+  @Public()
+  @ApiOperation({
+    summary: 'The Q&A rules a composer may not set.',
+    description:
+      'Whether this caller may ask (the category allows Q&A *and* there is a session) and the ' +
+      'two `qa.limits` lengths, which are region-scoped config rows far below the wire ceilings — ' +
+      'a form whose `maxlength` came from the ceiling would accept twice what the API takes.',
+  })
+  @ApiOkResponse({ type: QaRulesResponse })
+  @ApiNotFoundResponse({ description: 'No such listing, or it is not visible to you.' })
+  async rules(
+    @Param() params: BusinessIdParamDto,
+    @Req() request: RequestWithPrincipal,
+  ): Promise<QaRules> {
+    return translate(async () => this.qa.rules(params.businessId, request.user ?? null));
+  }
 
   @Get(':businessId/qa')
   @Public()

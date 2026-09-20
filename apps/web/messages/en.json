@@ -489,7 +489,8 @@
       "photos": "Photos",
       "reviews": "Reviews",
       "posts": "Posts",
-      "portfolio": "Portfolio"
+      "portfolio": "Portfolio",
+      "qa": "Questions"
     },
     "venue": {
       "heading": "As a venue",
@@ -2398,6 +2399,80 @@
     "link": {
       "title": "Book a table",
       "dead": "This booking link no longer works. Try searching for the restaurant on JEIGER."
+    }
+  },
+  "qa": {
+    "someone": "Someone",
+    "edited": "edited",
+    "fromTheBusiness": "From the business",
+    "reportAction": "Report",
+    "helpful": "{count, plural, =0 {Helpful} other {Helpful · #}}",
+    "helpfulCount": "{count, plural, =0 {No one has found this helpful yet} one {# person found this helpful} other {# people found this helpful}}",
+    "report": {
+      "label": {
+        "question": "Report this question",
+        "answer": "Report this answer"
+      },
+      "reason": "Reason",
+      "note": "What is wrong with it",
+      "noteOptional": "Anything else (optional)",
+      "submit": "Send report",
+      "filing": "Sending…",
+      "filed": "Thank you. Trust & Safety will look at it.",
+      "goesToTrustAndSafety": "Reports go to JEIGER's Trust & Safety team, not to this business."
+    },
+    "answerThis": "Answer",
+    "follow": "Follow",
+    "following": "Following",
+    "noAnswersYet": "No answers yet.",
+    "seeAllAnswers": "See all {count} answers",
+    "answerWithdrawn": "This answer was withdrawn by whoever wrote it.",
+    "answerRemoved": "This answer was removed by Trust & Safety.",
+    "questionWithdrawn": "This question was withdrawn by whoever asked it.",
+    "questionRemoved": "This question was removed by Trust & Safety.",
+    "askHeading": "Ask {name} a question",
+    "signInToAsk": "Questions and answers are open to anyone with an account.",
+    "signIn": "Sign in",
+    "categoryOff": "This kind of listing does not take questions on JEIGER.",
+    "noSection": "There is no questions section on this listing.",
+    "noQuestionsYet": "Nobody has asked anything yet. Be the first.",
+    "questionCount": "{count, plural, =0 {Questions} one {# question} other {# questions}}",
+    "sortLabel": "Order the answers",
+    "sort": {
+      "helpful": "Most helpful",
+      "newest": "Newest"
+    },
+    "previousPage": "Previous",
+    "nextPage": "More questions",
+    "backToAll": "All questions about this listing",
+    "composer": {
+      "saving": "Sending…",
+      "remaining": "{count, plural, one {# character left} other {# characters left}}",
+      "ask": {
+        "label": "Your question",
+        "placeholder": "Is there parking nearby?",
+        "submit": "Ask"
+      },
+      "answer": {
+        "label": "Your answer",
+        "placeholder": "Answer from what you know first-hand.",
+        "submit": "Post answer"
+      }
+    },
+    "ai": {
+      "title": "Ask about {name}",
+      "intro": "An answer put together from this listing, its reviews and the answers people have already given — with the exact words it came from, so you can check it.",
+      "label": "Your question",
+      "placeholder": "Do they take walk-ins?",
+      "submit": "Ask",
+      "thinking": "Reading the listing…",
+      "unavailable": "No answer could be put together for that. The questions below are answered by people.",
+      "sources": "Where this came from",
+      "kind": {
+        "listing": "From the listing",
+        "review": "From a review",
+        "answer": "From an earlier answer"
+      }
     }
   }
 }

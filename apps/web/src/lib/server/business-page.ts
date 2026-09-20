@@ -34,6 +34,7 @@ import {
   type ApiSchedule,
 } from '@/lib/server/business';
 import { cachedPublicFlags } from '@/lib/server/cached';
+import { myFlagsOf } from '@/lib/server/flags';
 import { gateAll } from '@/lib/server/can';
 import { publishedPortfolio, publishedPosts } from '@/lib/server/business-page-content';
 import { cachedImage, type ResolvedImage } from '@/lib/server/media';
@@ -70,6 +71,22 @@ export interface BusinessPageData {
   readonly postCount: number;
   /** The published albums, which the tab strip and the tab itself both need. */
   readonly portfolio: readonly PortfolioAlbum[];
+  /**
+   * Whether this reader has Q&A at all (`business_qa`), so the tab strip knows
+   * whether to offer the tab — `postCount`/`portfolio`'s rule applied to a
+   * flag rather than to a count.
+   *
+   * Read **per caller** when there is a session, because the flag may be a
+   * `beta` or a country rollout and the anonymous answer would then hide the
+   * tab from exactly the people it was turned on for. A signed-out reader gets
+   * `cachedPublicFlags()`, which resolves a country-targeted flag off — the
+   * stated limitation of an anonymous, cross-request cache that cannot read
+   * `headers()`.
+   *
+   * The flag off is also a 503 on every Q&A read, so a stale `true` here costs
+   * a tab that says "there is no Q&A section", never a broken page.
+   */
+  readonly qaEnabled: boolean;
 }
 
 /**
@@ -109,7 +126,10 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
    * resolves every gated key to denied, so the request would spend a round trip
    * to learn what the absence of a cookie already says.
    */
-  const features = signedIn ? await gateAll(BUSINESS_ACTION_FEATURE_KEYS) : {};
+  const [features, qaFlags] = await Promise.all([
+    signedIn ? gateAll(BUSINESS_ACTION_FEATURE_KEYS) : Promise.resolve({}),
+    signedIn ? myFlagsOf(['business_qa']) : Promise.resolve({ business_qa: false }),
+  ]);
 
   const actionContext = {
     listing,
@@ -143,6 +163,7 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
     ),
     postCount: posts?.total ?? 0,
     portfolio,
+    qaEnabled: signedIn ? qaFlags.business_qa : flags['business_qa'] === true,
     business: listing,
     schedule: hours,
     summary,

@@ -179,6 +179,42 @@ describe('what has to be true before anybody may ask', () => {
 
 /* ------------------------------------------------------------- the rules */
 
+describe('the rules a composer reads rather than copies', () => {
+  it('answers the operator’s lengths, not the wire ceilings', async () => {
+    const h = harness({ config: { 'qa.limits': limits({ questionMax: 300, answerMax: 900 }) } });
+
+    const rules = await h.service.rules(BUSINESS_ID, principal(ASKER));
+
+    // The ceilings are 1 000 and 20 000. A form built from those would accept
+    // three times what this deployment takes.
+    expect(rules).toEqual({ canAsk: true, questionMax: 300, answerMax: 900 });
+  });
+
+  it('says a signed-out reader may not ask, without refusing the read', async () => {
+    const h = harness();
+    await expect(h.service.rules(BUSINESS_ID, null)).resolves.toMatchObject({ canAsk: false });
+  });
+
+  it('says no on a listing whose category has no Q&A section — and still reads', async () => {
+    const h = harness({
+      config: { 'qa.enabled_categories': ['a-category-this-listing-is-not-in'] },
+    });
+
+    // The read is not the write: `requireCategory: false`, so this answers
+    // rather than throwing `category` the way `ask` does.
+    await expect(h.service.rules(BUSINESS_ID, principal(ASKER))).resolves.toMatchObject({
+      canAsk: false,
+    });
+  });
+
+  it('is a 503’s refusal while the flag is off, so a surface draws no section at all', async () => {
+    const h = harness({ flagOn: false });
+    expect(await refusal(async () => h.service.rules(BUSINESS_ID, principal(ASKER)))).toBe(
+      'disabled',
+    );
+  });
+});
+
 describe('asking and answering', () => {
   it('makes the asker follow their own question', async () => {
     const h = harness();

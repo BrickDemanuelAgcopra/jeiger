@@ -489,7 +489,8 @@
       "photos": "Fotos",
       "reviews": "Reseñas",
       "posts": "Publicaciones",
-      "portfolio": "Portafolio"
+      "portfolio": "Portafolio",
+      "qa": "Preguntas"
     },
     "venue": {
       "heading": "Como espacio",
@@ -2398,6 +2399,80 @@
     "link": {
       "title": "Reservar mesa",
       "dead": "Este enlace de reserva ya no funciona. Prueba a buscar el restaurante en JEIGER."
+    }
+  },
+  "qa": {
+    "someone": "Alguien",
+    "edited": "editado",
+    "fromTheBusiness": "Del negocio",
+    "reportAction": "Denunciar",
+    "helpful": "{count, plural, =0 {Útil} other {Útil · #}}",
+    "helpfulCount": "{count, plural, =0 {Todavía nadie lo ha encontrado útil} one {# persona lo encontró útil} other {# personas lo encontraron útil}}",
+    "report": {
+      "label": {
+        "question": "Denunciar esta pregunta",
+        "answer": "Denunciar esta respuesta"
+      },
+      "reason": "Motivo",
+      "note": "Qué tiene de malo",
+      "noteOptional": "Algo más (opcional)",
+      "submit": "Enviar denuncia",
+      "filing": "Enviando…",
+      "filed": "Gracias. El equipo de Confianza y Seguridad lo revisará.",
+      "goesToTrustAndSafety": "Las denuncias van al equipo de Confianza y Seguridad de JEIGER, no a este negocio."
+    },
+    "answerThis": "Responder",
+    "follow": "Seguir",
+    "following": "Siguiendo",
+    "noAnswersYet": "Todavía no hay respuestas.",
+    "seeAllAnswers": "Ver las {count} respuestas",
+    "answerWithdrawn": "Quien escribió esta respuesta la retiró.",
+    "answerRemoved": "Confianza y Seguridad retiró esta respuesta.",
+    "questionWithdrawn": "Quien hizo esta pregunta la retiró.",
+    "questionRemoved": "Confianza y Seguridad retiró esta pregunta.",
+    "askHeading": "Pregúntale algo a {name}",
+    "signInToAsk": "Las preguntas y respuestas están abiertas a cualquier persona con una cuenta.",
+    "signIn": "Iniciar sesión",
+    "categoryOff": "Este tipo de ficha no admite preguntas en JEIGER.",
+    "noSection": "Esta ficha no tiene sección de preguntas.",
+    "noQuestionsYet": "Todavía nadie ha preguntado nada. Sé la primera persona.",
+    "questionCount": "{count, plural, =0 {Preguntas} one {# pregunta} other {# preguntas}}",
+    "sortLabel": "Ordenar las respuestas",
+    "sort": {
+      "helpful": "Más útiles",
+      "newest": "Más recientes"
+    },
+    "previousPage": "Anterior",
+    "nextPage": "Más preguntas",
+    "backToAll": "Todas las preguntas sobre esta ficha",
+    "composer": {
+      "saving": "Enviando…",
+      "remaining": "{count, plural, one {Queda # carácter} other {Quedan # caracteres}}",
+      "ask": {
+        "label": "Tu pregunta",
+        "placeholder": "¿Hay estacionamiento cerca?",
+        "submit": "Preguntar"
+      },
+      "answer": {
+        "label": "Tu respuesta",
+        "placeholder": "Responde con lo que sepas de primera mano.",
+        "submit": "Publicar respuesta"
+      }
+    },
+    "ai": {
+      "title": "Pregunta sobre {name}",
+      "intro": "Una respuesta armada a partir de esta ficha, sus reseñas y las respuestas que ya dio la gente — con las palabras exactas de las que salió, para que puedas comprobarla.",
+      "label": "Tu pregunta",
+      "placeholder": "¿Atienden sin reserva?",
+      "submit": "Preguntar",
+      "thinking": "Leyendo la ficha…",
+      "unavailable": "No se pudo armar una respuesta para eso. Las preguntas de abajo las responden personas.",
+      "sources": "De dónde salió",
+      "kind": {
+        "listing": "De la ficha",
+        "review": "De una reseña",
+        "answer": "De una respuesta anterior"
+      }
     }
   }
 }

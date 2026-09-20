@@ -54,6 +54,7 @@ import {
   type QaLimits,
   type QaQuestion,
   type QaQuestionPage,
+  type QaRules,
   type QaSort,
 } from '@jeiger/contracts';
 
@@ -210,6 +211,24 @@ export class QaService {
   }
 
   /* --------------------------------------------------------------- reading */
+
+  /**
+   * What a composer may not set — the rules a surface reads rather than copies.
+   *
+   * `requireCategory: false`, because this is a *read*: a listing whose
+   * category has been turned off still shows the questions people asked before
+   * it was, and the answer to "may I ask?" on that listing is `false` rather
+   * than a 403. The flag being off is still a 503 from `subjectFor`, which is
+   * right — a surface that cannot read the rules should not draw the section.
+   */
+  async rules(businessId: string, viewer: Principal | null): Promise<QaRules> {
+    const subject = await this.subjectFor(businessId, viewer, { requireCategory: false });
+    return {
+      canAsk: subject.categoryAllows && viewer !== null,
+      questionMax: subject.limits.questionMax,
+      answerMax: subject.limits.answerMax,
+    };
+  }
 
   async list(
     businessId: string,

@@ -19,6 +19,7 @@ import {
   type QaAiAnswer,
   type QaCitation,
   type QaQuestion,
+  type QaRules,
   type QaSort,
 } from '@jeiger/contracts';
 
@@ -141,6 +142,25 @@ export class QaQuestionPageResponse {
   @ApiProperty({ type: [QaQuestionResponse] }) items!: QaQuestion[];
   @ApiProperty() total!: number;
   @ApiProperty() hasMore!: boolean;
+}
+
+export class QaRulesResponse implements QaRules {
+  @ApiProperty({
+    description:
+      'Whether this caller may ask — the category allows Q&A and there is a session. ' +
+      'Reads never require the category, so this is false on a listing that still lists questions.',
+  })
+  canAsk!: boolean;
+
+  @ApiProperty({
+    minimum: 1,
+    maximum: QA_QUESTION_CEILING,
+    description: '`qa.limits.questionMax`.',
+  })
+  questionMax!: number;
+
+  @ApiProperty({ minimum: 1, maximum: QA_ANSWER_CEILING, description: '`qa.limits.answerMax`.' })
+  answerMax!: number;
 }
 
 export class HelpfulCountResponse {

@@ -225,6 +225,35 @@ export const QaQuestionPageSchema = z
 export type QaQuestionPage = z.infer<typeof QaQuestionPageSchema>;
 
 /**
+ * What a composer may not set, read from the owner (`GET …/qa/rules`).
+ *
+ * Three facts a surface cannot derive and must not restate. The lengths are
+ * `qa.limits.questionMax` / `answerMax`, which are **region-scoped config rows
+ * far below the ceilings** — 500 and 2 000 against {@link QA_QUESTION_CEILING}'s
+ * 1 000 and {@link QA_ANSWER_CEILING}'s 20 000 — so a form whose `maxlength`
+ * came from the ceiling would accept twice what the API takes and turn a typed
+ * paragraph into a 400. P82b's rule: a rule the surface may not edit is read
+ * from the owner rather than copied into the app.
+ *
+ * `canAsk` exists because the list carries no page-level signal and a listing
+ * with **no questions yet** is exactly the one where somebody wants to ask.
+ * It is `QaQuestion.canAnswer`'s semantics applied to the listing — the
+ * category allows Q&A *and* there is a viewer — so a signed-out reader is told
+ * to sign in (the surface knows that by itself) and a reader on a listing
+ * whose category has no Q&A section is told that instead of pressing a button
+ * that 403s. Reads never require the category, so this can be `false` on a
+ * page that still lists questions people asked before it was turned off.
+ */
+export const QaRulesSchema = z
+  .object({
+    canAsk: z.boolean(),
+    questionMax: z.int().min(1).max(QA_QUESTION_CEILING),
+    answerMax: z.int().min(1).max(QA_ANSWER_CEILING),
+  })
+  .strict();
+export type QaRules = z.infer<typeof QaRulesSchema>;
+
+/**
  * Most helpful first, then most recent, then by id.
  *
  * The id is not decoration: two answers written in the same millisecond with
