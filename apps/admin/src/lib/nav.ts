@@ -340,8 +340,15 @@ const SECTIONS: readonly SectionSource[] = [
     children: ['Search', 'Ranking', 'Filters', 'Trending', 'Recommendations', 'Featured'],
   },
   {
+    /*
+     * P84a retasked this from TASK-095, the 082b precedent ("the `Posts` nav
+     * node is retasked from TASK-093"). TASK-084's own line names both the
+     * usage/cost dashboard and "prompts editable in admin", and P27 already
+     * built the API for both (`/admin/ai/*`, `/admin/ai/prompts/*`); the
+     * console over them is TASK-084d's, with the rest of P84's surfaces.
+     */
     label: 'AI',
-    task: 'TASK-095',
+    task: 'TASK-084',
     permission: 'permission.ai.manage',
     children: [
       'Assistant',

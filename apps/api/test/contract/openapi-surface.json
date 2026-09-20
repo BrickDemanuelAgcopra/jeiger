@@ -8243,6 +8243,25 @@
       }
     }
   },
+  "/api/v1/events/{eventId}/ai-plan": {
+    "post": {
+      "operationId": "EventsController_aiPlan_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:eventId!:string"
+      ],
+      "requestBody": "application/json:AiPlanEventDto!",
+      "responses": {
+        "201": "application/json:AiEventPlanResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/events/{eventId}/archive": {
     "post": {
       "operationId": "EventsController_archive_v1",
@@ -9016,11 +9035,11 @@
       "parameters": [],
       "requestBody": "application/json:AiDraftEventDto!",
       "responses": {
-        "201": "empty",
+        "201": "application/json:AiEventDraftResponse",
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
-        "501": "application/json:ErrorResponseDto"
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -9667,6 +9686,23 @@
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/gifts/suggestions": {
+    "get": {
+      "operationId": "GiftsController_suggest_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:recipientUserId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:GiftSuggestionsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
