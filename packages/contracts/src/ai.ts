@@ -312,9 +312,16 @@ export type AiPrompt = z.infer<typeof AiPromptSchema>;
  * There is **no catalogue** of prompt keys, unlike feature keys, flag keys,
  * config keys and notification templates. Those four are closed because code
  * references them by name; a prompt key is referenced by the *feature* that
- * runs it (P83 will ask for `search.rag_answer`), and closing the set here
- * would mean a content change needing a deploy. The pattern is the only
- * constraint, so a key is at least well-formed. PRD §12 records the asymmetry.
+ * runs it, and closing the set here would mean a content change needing a
+ * deploy. The pattern is the only constraint, so a key is at least
+ * well-formed. PRD §12 records the asymmetry.
+ *
+ * This comment predicted `search.rag_answer` when P83 was still one prompt.
+ * It shipped as **`qa.business_answer`** (`qa.rag_prompt_key`): the feature
+ * that runs it answers a business's Q&A from `modules/content`, and naming it
+ * after a module it does not live in would mislead every reader of
+ * `ai_prompts` afterwards. That the prediction could be wrong without breaking
+ * anything is the point of not having a catalogue. PRD §12 q562.
  */
 export const AiPromptKeySchema = z
   .string()

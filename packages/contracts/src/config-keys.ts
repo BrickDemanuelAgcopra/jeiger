@@ -51,7 +51,8 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.js';
 import { MEDIA_OWNER_TYPES } from './media.js';
 import { MessageReviewRulesSchema } from './chat-safety.js';
 import { GifProviderSchema, GifRatingSchema } from './messaging.js';
-import { CountryCodeSchema, CurrencyCodeSchema } from './primitives.js';
+import { CountryCodeSchema, CurrencyCodeSchema, IdSchema } from './primitives.js';
+import { QaLimitsSchema, QaRagGroundingSchema } from './qa.js';
 import {
   DEFAULT_RESERVATION_BOOKING_RULES,
   ReservationBookingRulesSchema,
@@ -1781,6 +1782,122 @@ const reviewKeys = [
     scope: 'global',
     source: 'Feature map §16 ("fake-review detection"), §31 — ADR-029',
     description: 'Whether somebody who can act as an entity’s owner may review it.',
+  }),
+] as const;
+
+/*
+ * ---------------------------------------------------------------------------
+ * P83a · `QA-1` — business Q&A, from feature map §20's Super Admin column
+ * ---------------------------------------------------------------------------
+ *
+ * "Enable by category, permissions, limits, voting, templates, moderation,
+ * role labeling" and "RAG settings", verbatim, and not one number. So:
+ *
+ * - **permissions and role labeling** are not keys at all. Who may answer is
+ *   everybody, and what an answer is labelled with is the role the author
+ *   holds at the business, read from the RBAC catalogue — a config row naming
+ *   labels would be a second, drifting copy of `roleDefinition(key).label`.
+ * - **voting** is not a key either: there is one vote, it is "helpful", and
+ *   `review.helpful_vote_withdrawable` already decides whether a vote in this
+ *   platform can be taken back. A Q&A-only answer to that question would let
+ *   one surface disagree with the other for no stated reason.
+ * - **moderation** is `permission.content.moderate` and Trust & Safety, which
+ *   have their own rows.
+ *
+ * What is left is below, and every default is a working one: PRD §12 q557
+ * (enablement), q559 (limits), q561 (grounding).
+ */
+
+const qaKeys = [
+  define({
+    key: 'qa.enabled_categories',
+    schema: z.array(IdSchema).max(500),
+    /*
+     * Empty is **no rule**, so Q&A is available wherever the `business_qa`
+     * flag is on. `qaCategoryAllows` states the rest: a non-empty list is an
+     * allow-list matched anywhere on a business's category path, and a
+     * business whose category could not be established is refused.
+     *
+     * This is not `TAX-4`. `CATEGORY_ELIGIBILITY_KEYS` is a closed narrowing
+     * of five feature keys and refuses a rule naming any other, and §29 sells
+     * no Q&A tier — so a sixth key would refuse every account at `can()`'s
+     * `plan` step rather than gate anything by category (q557).
+     */
+    default: [],
+    scope: 'global',
+    source: 'Feature map §20 ("Enable by category") — the control is documented, the list is an administrator’s',
+    description:
+      'Categories whose businesses have a Q&A section. Empty means every category; a non-empty list is an allow-list matched against a business’s category path.',
+  }),
+  define({
+    key: 'qa.limits',
+    schema: QaLimitsSchema,
+    /*
+     * Ten questions and thirty answers a day is the shape of a person using
+     * the feature rather than working it; `questionMax` is deliberately far
+     * below `answerMax`, because a question long enough to scroll is a review
+     * filed in the wrong place. `answersPerQuestion` is how many answers ride
+     * on a question in a *list* — the detail route returns all of them.
+     */
+    default: {
+      questionsPerDay: 10,
+      answersPerDay: 30,
+      questionMax: 500,
+      answerMax: 2000,
+      answersPerQuestion: 3,
+    },
+    scope: 'region',
+    source: 'Feature map §20 ("limits") — no numbers documented; ADR-091 working defaults (q559)',
+    description:
+      'What one account may ask and answer per day, how long a question and an answer may be, and how many answers a question carries in a list.',
+  }),
+  define({
+    key: 'qa.rag_prompt_key',
+    schema: z.string().trim().min(1).max(120),
+    /*
+     * Named for what it answers, not for where a comment once guessed it would
+     * live: `packages/contracts/src/ai.ts` predicted `search.rag_answer` when
+     * P83 was still one prompt, and this one is asked from `modules/content`
+     * about a business (q562). It ships **unregistered**, like every other
+     * prompt key — `ai_prompts` is empty on a fresh deployment, so the AI
+     * answer is simply unavailable until an operator writes and activates one.
+     */
+    default: 'qa.business_answer',
+    scope: 'global',
+    source: 'Feature map §20 ("AI business Q&A (RAG over business data & reviews)", "RAG settings"); P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key the RAG answer runs; must answer {"answer","citations":["<tag>"]} citing only the supplied tags. With no such prompt, no AI answer is offered.',
+  }),
+  define({
+    key: 'qa.rag_timeout_ms',
+    schema: z.int().min(100).max(30_000),
+    /*
+     * Longer than the classifier bounds (1.5–2 s) because this generates prose
+     * from a page of grounding, and far below `ai.timeout_ms`'s 60 s because
+     * this is a synchronous HTTP handler — the rule `AiEnginePort`'s own
+     * header states and every existing caller follows.
+     */
+    default: 5000,
+    scope: 'global',
+    source: 'Feature map §20 ("RAG settings"); P71 ("a synchronous caller bounds the wait itself")',
+    description:
+      'How long the AI answer waits for the model before answering that none is available.',
+  }),
+  define({
+    key: 'qa.rag_grounding',
+    schema: QaRagGroundingSchema,
+    /*
+     * Ten reviews and ten prior answers, excerpted to 400 characters each — a
+     * prompt of roughly a page, which `ai.max_input_tokens` bounds above. Set
+     * either count to zero and that source is not consulted at all, which is
+     * how a deployment that considers review text too sensitive to send to a
+     * vendor turns it off without turning the feature off.
+     */
+    default: { reviews: 10, answers: 10, excerpt: 400 },
+    scope: 'global',
+    source: 'Feature map §20 ("RAG over business data & reviews", "RAG settings") — no sizes documented; ADR-091 working defaults (q561)',
+    description:
+      'How many reviews and prior answers ground the AI answer, and how much of each is quoted to the model. The listing is bounded per line, so a long history cannot push its opening hours out.',
   }),
 ] as const;
 
@@ -5790,6 +5907,7 @@ export const CONFIG_KEYS = [
   ...searchSettingsKeys,
   ...geoKeys,
   ...reviewKeys,
+  ...qaKeys,
   ...collectionKeys,
   ...mediaKeys,
   ...uploadKeys,

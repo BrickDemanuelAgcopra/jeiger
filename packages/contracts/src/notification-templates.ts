@@ -366,13 +366,39 @@ const reviewsContentTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * P83a fires it, so P83a writes its copy (`QA-1`, feature map §20 row 1's
+   * "new-answer notifications").
+   *
+   * One trigger per recipient, because the sentence differs: the person who
+   * asked is told their question was answered, and a follower is told a
+   * question they follow was. `isAsker` is `'yes'` or `''`, for the built-in
+   * `if` — the `reviews_content.comment` arrangement.
+   *
+   * `businessSlug` and `questionId` rather than a `qaUrl`: the deep link is a
+   * **path** the template writes literally (`QA_DEEP_LINK_TEMPLATES.question`),
+   * because `DeepLinkTemplateSchema` reads a variable holding a whole URL as no
+   * link at all — PRD §12 q541.
+   *
+   * Not transactional: being told that somebody answered a question about a
+   * restaurant is exactly the kind of message a person may mute.
+   */
   define({
     key: 'reviews_content.qa_answer',
     category: 'reviews_content',
-    description: 'Your question was answered.',
-    source: 'Feature map §32 (Reviews & content: "Q&A answer")',
+    description: 'A question you asked or follow was answered.',
+    source: 'Feature map §32 (Reviews & content: "Q&A answer"); §20 row 1; PRD QA-1',
     channels: ['email', 'push', 'inbox'],
-    ...pending,
+    variables: [
+      'businessName',
+      'businessSlug',
+      'questionId',
+      'questionExcerpt',
+      'answerExcerpt',
+      'isAsker',
+    ],
+    transactional: false,
+    placeholder: false,
   }),
   define({
     key: 'reviews_content.moderation_result',

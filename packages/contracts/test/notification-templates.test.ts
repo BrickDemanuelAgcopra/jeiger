@@ -147,6 +147,8 @@ describe('placeholder and transactional flags', () => {
       'reviews_content.comment',
       'reviews_content.like',
       'reviews_content.discussion',
+      // P83a's new-answer notice fires from `modules/content`'s Q&A (`QA-1`).
+      'reviews_content.qa_answer',
       // P80's Request-a-Quote and appointment notices fire from `modules/services`.
       'business.lead',
       'business.quote_reply',

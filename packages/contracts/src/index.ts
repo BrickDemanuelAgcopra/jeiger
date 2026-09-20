@@ -95,6 +95,9 @@ export * from './event-comments.js';
 export * from './group-discussions.js';
 export * from './organizer-reputation.js';
 export * from './admin-community.js';
+/* P83a · `QA-1`: business Q&A and its RAG answer. After `event-comments.js`,
+   whose post vocabulary it reuses rather than restates. */
+export * from './qa.js';
 
 /* --- P56 · pure view logic shared by apps/web and apps/mobile ------------- */
 export * from './zoned-time.js';

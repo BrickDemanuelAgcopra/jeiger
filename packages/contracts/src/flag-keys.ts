@@ -460,6 +460,37 @@ const sectionGatedKeys = [
     // a sponsor belongs to a group or a network, never to a business listing.
     gates: ['sponsors'],
   }),
+  /*
+   * P83a · `QA-1`. Two flags, because they fail differently and an operator
+   * needs to switch them off separately: a vendor incident is a reason to stop
+   * sending review text to a model, and not a reason to stop people answering
+   * each other's questions.
+   *
+   * Both gate **nothing** in the pipeline, because §29's matrix sells no Q&A
+   * tier — asking, answering and voting are things every account does. Per
+   * P82b, a flag with an empty `gates` list has nobody to ask it, so each is
+   * read in the service with `FlagsService.isOn()`, the `AdServerService`
+   * precedent. Seeded off.
+   */
+  define({
+    key: 'business_qa',
+    description:
+      'Business Q&A: asking and answering questions on a business page, helpful votes, ' +
+      'following a question. Off: nothing can be asked or answered and no section is shown. ' +
+      'Which categories have a section at all is `qa.enabled_categories`.',
+    source:
+      'PRD QA-1; feature map §20 row 1; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
+    key: 'ai_business_qa',
+    description:
+      'The AI answer above a business’s Q&A: a grounded answer over the listing, its existing ' +
+      'answers and its reviews, with citations. Off: the section is not offered. Also off in ' +
+      'effect wherever `ai.enabled` is false or no `qa.rag_prompt_key` prompt is registered.',
+    source: 'PRD QA-1; feature map §20 row 2 ("AI business Q&A (RAG over business data & reviews)"); §33',
+    gates: [],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

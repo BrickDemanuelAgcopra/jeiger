@@ -59,6 +59,10 @@ const P80_FLAG_KEYS = ['services'];
 // P81 · `RST-1`: reservations, the remote waitlist and kiosk check-in.
 const P81_FLAG_KEYS = ['restaurant'];
 const P82_FLAG_KEYS = ['business_posts', 'page_upgrades', 'portfolio', 'sponsors'];
+// P83a · `QA-1`: business Q&A, and the AI answer above it. Two, because a
+// vendor incident is a reason to stop sending review text to a model and not
+// a reason to stop people answering each other.
+const P83_FLAG_KEYS = ['business_qa', 'ai_business_qa'];
 
 describe('FLAG_KEYS', () => {
   it('contains no duplicate keys', () => {
@@ -66,7 +70,7 @@ describe('FLAG_KEYS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one and P82’s four, and no more', () => {
+  it('is exactly the twenty keys P08 seeds, P43’s four event kinds, P68’s two, P69’s one, P70’s three, P71’s five, P79’s one, P80’s one, P81’s one, P82’s four and P83a’s two, and no more', () => {
     // Both directions on purpose: a missing key breaks a rollout PDD §19 plans,
     // and an *extra* one is a flag nobody agreed to ship behind.
     expect(FLAG_KEYS.map((definition) => definition.key).toSorted()).toEqual(
@@ -81,6 +85,7 @@ describe('FLAG_KEYS', () => {
         ...P80_FLAG_KEYS,
         ...P82_FLAG_KEYS,
         ...P81_FLAG_KEYS,
+        ...P83_FLAG_KEYS,
       ].toSorted(),
     );
   });
