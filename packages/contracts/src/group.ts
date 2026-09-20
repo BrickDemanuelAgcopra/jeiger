@@ -35,6 +35,7 @@
 
 import { z } from 'zod';
 import { nameSimilarity, haversineMetres } from './business.js';
+import { GroupUpgradesSchema, PublicSponsorSchema } from './business-page.js';
 import type { Coordinates } from './geo.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema } from './primitives.js';
 
@@ -508,6 +509,24 @@ export const GroupSchema = z
     name: z.string().min(1).max(200),
     description: z.string().nullable(),
     coverMediaId: IdSchema.nullable(),
+    /**
+     * §25 row 4's two additions (P82). Present only while the group holds
+     * `can('branding')`, resolved on the primary organizer's plan — the columns
+     * are never cleared by a lapse, so buying the plan again brings the logo
+     * back (ADR-090 §2). An administrator's read carries the row itself.
+     */
+    logoMediaId: IdSchema.nullable(),
+    websiteUrl: z.url().max(2_048).nullable(),
+    /** §25 row 5: approved sponsors in the organizer's order, or none. */
+    sponsors: z.array(PublicSponsorSchema),
+    /**
+     * Which §25 upgrades this page carries, resolved on the primary
+     * organizer's plan. An **organizer** reading their own group gets the
+     * stored `logoMediaId` and `websiteUrl` whatever these say, so their
+     * console can tell "not included at the moment" from "never set" —
+     * the `hiddenSections` arrangement, one field along.
+     */
+    upgrades: GroupUpgradesSchema,
     categoryId: IdSchema.nullable(),
     locationId: IdSchema.nullable(),
     currency: CurrencyCodeSchema,

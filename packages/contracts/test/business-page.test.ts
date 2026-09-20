@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BUSINESS_POST_ACTIONS,
+  BusinessPageBrandingSchema,
   BUSINESS_POST_KINDS,
   BUSINESS_POST_STATUSES,
   CUSTOM_CTA_ACTIONS,
@@ -19,8 +20,17 @@ import {
   PORTFOLIO_ALBUM_STATUSES,
   PUBLIC_BUSINESS_POST_STATUSES,
   PUBLIC_SPONSOR_STATUSES,
+  OwnerBusinessPostPageSchema,
+  OwnerBusinessPostSchema,
+  PortfolioAlbumListSchema,
+  PortfolioAlbumSchema,
+  PortfolioRulesSchema,
+  PublicBusinessPostSchema,
+  PublicSponsorSchema,
   SPONSOR_SCOPES,
   SPONSOR_STATUSES,
+  SponsorPageSchema,
+  SponsorSchema,
   customCtaViolations,
   initialReviewStatus,
   nextPostStatus,
@@ -392,5 +402,165 @@ describe('sponsors', () => {
     });
     expect(sponsorScopeViolations('global', null)).toEqual([]);
     expect(sponsorScopeViolations('group', 'a-group')).toEqual([]);
+  });
+});
+
+describe('the wire schemas a surface parses with (P82b)', () => {
+  /*
+   * The P51 rule, with its own worked example. A `.strict()` schema nothing
+   * parses with drifts away from the row it describes, and P82a left exactly
+   * that: `labels` went on an album and `decisionNote` on a sponsor, and
+   * neither reached the schema beside it. The first caller to parse a real
+   * payload — TASK-082b's three consoles — was refused `unrecognized_keys`.
+   *
+   * Each test below feeds the schema the **API's own view shape**, field for
+   * field, so the next column to arrive fails here rather than in a console.
+   */
+  const ID = '11111111-2222-4333-8444-555555555555';
+  const WHEN = '2026-09-20T18:00:00.000Z';
+
+  it('parses an album exactly as `toAlbum` sends it', () => {
+    const album = {
+      id: ID,
+      businessId: ID,
+      status: 'published',
+      title: 'Kitchen refit',
+      description: null,
+      costMinMinor: 120_000,
+      costMaxMinor: 175_050,
+      costCurrency: 'GBP',
+      timelineDays: 21,
+      cta: { action: 'request_quote', label: 'Ask about yours' },
+      labels: ['kitchens'],
+      position: 0,
+      items: [{ id: ID, mediaId: ID, role: 'before', caption: null, position: 0 }],
+      createdAt: WHEN,
+      updatedAt: WHEN,
+    };
+
+    expect(PortfolioAlbumSchema.safeParse(album).success).toBe(true);
+    expect(PortfolioAlbumListSchema.safeParse({ items: [album] }).success).toBe(true);
+  });
+
+  it('parses a sponsor exactly as `toSponsor` sends it, note and all', () => {
+    const sponsor = {
+      id: ID,
+      scope: 'group',
+      scopeId: ID,
+      name: 'Corner Hardware',
+      logoMediaId: ID,
+      url: 'https://example.test/',
+      description: null,
+      position: 0,
+      status: 'rejected',
+      decisionNote: 'The logo is somebody else’s trade mark.',
+      createdAt: WHEN,
+      updatedAt: WHEN,
+    };
+
+    expect(SponsorSchema.safeParse(sponsor).success).toBe(true);
+    expect(SponsorPageSchema.safeParse({ items: [sponsor], total: 1 }).success).toBe(true);
+  });
+
+  it('keeps the review out of what a visitor is sent', () => {
+    // `PublicSponsorSchema` is `SponsorSchema` minus the conversation between
+    // an organizer and an administrator. A page that showed "rejected" would
+    // publish a decision to the readers it was made to protect.
+    const shape = Object.keys(PublicSponsorSchema.shape);
+    expect(shape).not.toContain('status');
+    expect(shape).not.toContain('decisionNote');
+    expect(shape).not.toContain('updatedAt');
+    expect(shape).toContain('logoMediaId');
+  });
+
+  it('parses a post as a visitor reads it, and refuses the owner’s fields', () => {
+    const publicPost = {
+      id: ID,
+      businessId: ID,
+      kind: 'promotion',
+      title: 'Two for one on Tuesdays',
+      body: null,
+      mediaIds: [ID],
+      cta: null,
+      productId: null,
+      publishedAt: WHEN,
+      expiresAt: null,
+    };
+
+    expect(PublicBusinessPostSchema.safeParse(publicPost).success).toBe(true);
+    // `.strict()`, so a review state cannot ride along on a public read.
+    expect(
+      PublicBusinessPostSchema.safeParse({ ...publicPost, reviewStatus: 'approved' }).success,
+    ).toBe(false);
+  });
+
+  it('parses a post as its author reads it', () => {
+    const ownerPost = {
+      id: ID,
+      businessId: ID,
+      kind: 'promotion',
+      title: 'Two for one on Tuesdays',
+      body: 'All day.',
+      mediaIds: [],
+      cta: { action: 'reserve', label: 'Book a table' },
+      productId: null,
+      publishedAt: null,
+      expiresAt: null,
+      status: 'scheduled',
+      reviewStatus: 'pending',
+      reviewNote: null,
+      publishAt: WHEN,
+      promoteFollowers: true,
+      promotedCount: null,
+      removalReason: null,
+      createdAt: WHEN,
+      updatedAt: WHEN,
+    };
+
+    expect(OwnerBusinessPostSchema.safeParse(ownerPost).success).toBe(true);
+    expect(
+      OwnerBusinessPostPageSchema.safeParse({ items: [ownerPost], total: 1 }).success,
+    ).toBe(true);
+  });
+
+  it('parses a tombstone, which keeps its title and loses its body', () => {
+    // `remove` clears `body` and `mediaIds` and leaves the row findable, so a
+    // case that named it still points at something. Nothing in the schema may
+    // require a body.
+    expect(
+      PublicBusinessPostSchema.safeParse({
+        id: ID,
+        businessId: ID,
+        kind: 'update',
+        title: 'Closed Monday',
+        body: null,
+        mediaIds: [],
+        cta: null,
+        productId: null,
+        publishedAt: WHEN,
+        expiresAt: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('parses the three columns a branding write answers with', () => {
+    expect(
+      BusinessPageBrandingSchema.safeParse({
+        logoMediaId: null,
+        cta: null,
+        slideshowMediaIds: [],
+      }).success,
+    ).toBe(true);
+  });
+
+  it('parses the rules an album editor explains and may not set', () => {
+    expect(
+      PortfolioRulesSchema.safeParse({
+        labels: [],
+        maxAlbums: 50,
+        maxItemsPerAlbum: 30,
+        currency: 'GBP',
+      }).success,
+    ).toBe(true);
   });
 });

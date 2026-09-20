@@ -209,6 +209,23 @@ export function resolveCustomCta(
   return outcomes[cta.action] === 'hide' ? null : { action: cta.action, label: cta.label };
 }
 
+/**
+ * What `PATCH /businesses/:businessId/page` answers with.
+ *
+ * The three columns `branding` turns on, echoed back as they now stand —
+ * which is what lets the dashboard re-render from the write instead of
+ * re-reading the listing. The API's handler declared only two of the three
+ * until P82b; `cta` was on the wire and out of the document.
+ */
+export const BusinessPageBrandingSchema = z
+  .object({
+    logoMediaId: IdSchema.nullable(),
+    cta: CustomCtaSchema.nullable(),
+    slideshowMediaIds: z.array(IdSchema),
+  })
+  .strict();
+export type BusinessPageBranding = z.infer<typeof BusinessPageBrandingSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * 2. Business posts (feature map §25 row 2 — Yelp "Connect")
@@ -476,6 +493,67 @@ export function businessPostPath(slug: string, postId: string): string {
  */
 export const BUSINESS_POST_DEEP_LINK_TEMPLATE = '/biz/{{businessSlug}}/posts/{{postId}}';
 
+/**
+ * A post as a stranger reads it (`GET /businesses/:idOrSlug/posts`).
+ *
+ * `.strict()`, and therefore the shape three surfaces agree about: the listing
+ * page, the dashboard that wrote it and (at TASK-094) the phone. It carries no
+ * review state, no schedule and no reach — a visitor has no business knowing
+ * that a moderator looked at this, or how many inboxes it reached.
+ *
+ * `title` has no `min(1)` floor that a tombstone would fail: a removed post
+ * keeps its title and loses its body and photos, so nothing here has to be
+ * relaxed for one.
+ */
+export const PublicBusinessPostSchema = z
+  .object({
+    id: IdSchema,
+    businessId: IdSchema,
+    kind: BusinessPostKindSchema,
+    title: z.string().max(120),
+    body: z.string().max(5_000).nullable(),
+    mediaIds: z.array(IdSchema),
+    cta: CustomCtaSchema.nullable(),
+    productId: IdSchema.nullable(),
+    publishedAt: IsoDateTimeSchema.nullable(),
+    expiresAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type PublicBusinessPost = z.infer<typeof PublicBusinessPostSchema>;
+
+/**
+ * A post as its author reads it, which is the public shape plus everything the
+ * business is entitled to know about its own row.
+ *
+ * The split is the point, and it is `business-page.views.ts`'s split restated
+ * where a client can hold it to: `reviewNote` is a moderator talking to the
+ * business, `publishAt` is the instant the author chose (the one every window
+ * is measured against), and `promotedCount` is how far the promotion got.
+ */
+export const OwnerBusinessPostSchema = PublicBusinessPostSchema.extend({
+  status: BusinessPostStatusSchema,
+  reviewStatus: BusinessPostReviewStatusSchema,
+  reviewNote: z.string().max(500).nullable(),
+  publishAt: IsoDateTimeSchema.nullable(),
+  promoteFollowers: z.boolean(),
+  promotedCount: z.int().min(0).nullable(),
+  removalReason: z.string().max(500).nullable(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+}).strict();
+export type OwnerBusinessPost = z.infer<typeof OwnerBusinessPostSchema>;
+
+/** `{ items, total }` — the public read, the dashboard list and the review queue. */
+export const PublicBusinessPostPageSchema = z
+  .object({ items: z.array(PublicBusinessPostSchema), total: z.int().min(0) })
+  .strict();
+export type PublicBusinessPostPage = z.infer<typeof PublicBusinessPostPageSchema>;
+
+export const OwnerBusinessPostPageSchema = z
+  .object({ items: z.array(OwnerBusinessPostSchema), total: z.int().min(0) })
+  .strict();
+export type OwnerBusinessPostPage = z.infer<typeof OwnerBusinessPostPageSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * 3. Portfolio (feature map §25 row 3)
@@ -537,6 +615,15 @@ export const PortfolioAlbumSchema = z
     costCurrency: CurrencyCodeSchema.nullable(),
     timelineDays: z.int().min(1).max(3_650).nullable(),
     cta: CustomCtaSchema.nullable(),
+    /**
+     * `business.portfolio_labels`, which ships empty — so this ships empty too.
+     *
+     * On the wire since P82a and **missing from this schema until P82b**, which
+     * is the P51 failure the surfaces found: a `.strict()` schema nothing
+     * parses with drifts away from the row it describes, and the first caller
+     * to parse a real album would have been refused `unrecognized_keys`.
+     */
+    labels: z.array(z.string().trim().min(1).max(60)),
     position: z.int().min(0),
     items: z.array(PortfolioItemSchema),
     createdAt: IsoDateTimeSchema,
@@ -544,6 +631,31 @@ export const PortfolioAlbumSchema = z
   })
   .strict();
 export type PortfolioAlbum = z.infer<typeof PortfolioAlbumSchema>;
+
+/**
+ * The rules an album editor explains and may not set (`GET …/portfolio/rules`).
+ *
+ * Four `config` rows resolved at the listing's region. They live on a read of
+ * the **owner** rather than in the console, because a number restated in a
+ * surface is wrong the day an administrator changes it — the P54 rule, applied
+ * to a vocabulary (`business.portfolio_labels`, which ships empty) and two
+ * bounds.
+ */
+export const PortfolioRulesSchema = z
+  .object({
+    labels: z.array(z.string().trim().min(1).max(60)),
+    maxAlbums: z.int().min(1),
+    maxItemsPerAlbum: z.int().min(2),
+    currency: CurrencyCodeSchema,
+  })
+  .strict();
+export type PortfolioRules = z.infer<typeof PortfolioRulesSchema>;
+
+/** `GET /businesses/:idOrSlug/portfolio` and its dashboard twin. */
+export const PortfolioAlbumListSchema = z
+  .object({ items: z.array(PortfolioAlbumSchema) })
+  .strict();
+export type PortfolioAlbumList = z.infer<typeof PortfolioAlbumListSchema>;
 
 /** What a write proposes, before it becomes a row. */
 export interface PortfolioAlbumDraft {
@@ -691,11 +803,49 @@ export const SponsorSchema = z
     description: z.string().trim().max(1_000).nullable(),
     position: z.int().min(0),
     status: SponsorStatusSchema,
+    /**
+     * Why an administrator decided what they decided.
+     *
+     * On the wire since P82a and missing here until P82b — the same drift
+     * {@link PortfolioAlbumSchema}'s `labels` had, found the same way. The
+     * organizer's own console renders it beside a `rejected` row, which is the
+     * only thing that makes a rejection actionable.
+     */
+    decisionNote: z.string().trim().max(500).nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })
   .strict();
 export type Sponsor = z.infer<typeof SponsorSchema>;
+
+/** `GET /groups/:groupId/sponsors` — the organizer's own list, in its order. */
+export const SponsorListSchema = z.object({ items: z.array(SponsorSchema) }).strict();
+export type SponsorList = z.infer<typeof SponsorListSchema>;
+
+/** `GET /admin/sponsors` — the approval queue, oldest first. */
+export const SponsorPageSchema = z
+  .object({ items: z.array(SponsorSchema), total: z.int().min(0) })
+  .strict();
+export type SponsorPage = z.infer<typeof SponsorPageSchema>;
+
+/**
+ * What a visitor sees: a logo, a name and a link.
+ *
+ * Neither the review state nor the note, because both are a conversation
+ * between the organizer and an administrator — a page that showed "rejected"
+ * would publish a decision to the very readers it was made to protect.
+ */
+export const PublicSponsorSchema = SponsorSchema.omit({
+  status: true,
+  decisionNote: true,
+  updatedAt: true,
+});
+export type PublicSponsor = z.infer<typeof PublicSponsorSchema>;
+
+export const PublicSponsorListSchema = z
+  .object({ items: z.array(PublicSponsorSchema) })
+  .strict();
+export type PublicSponsorList = z.infer<typeof PublicSponsorListSchema>;
 
 /**
  * `scopeId` is present exactly when the scope is not `global` — the row's CHECK,
@@ -749,3 +899,26 @@ export const GroupBrandingSchema = z
   })
   .strict();
 export type GroupBranding = z.infer<typeof GroupBrandingSchema>;
+
+/**
+ * What a group's page carries because somebody bought it.
+ *
+ * {@link PageUpgradesSchema} for a group, and the reason it exists separately
+ * is the same reason its resolver does: these are the **organizer's** plan on
+ * the group's primary organizer, not a business's.
+ *
+ * It is on the read for one reason worth stating: an organizer whose plan has
+ * lapsed sees no logo, and "we do not sell you that at the moment" has to be
+ * distinguishable from "you never uploaded one". Without this pair of booleans
+ * a console could only guess, and the guess it would make — absent means never
+ * set — is the wrong one exactly when somebody is upset about it.
+ */
+export const GroupUpgradesSchema = z
+  .object({
+    /** `can('branding')`: the logo and the website. */
+    branding: z.boolean(),
+    /** `can('sponsors')`: the sponsor strip. */
+    sponsors: z.boolean(),
+  })
+  .strict();
+export type GroupUpgrades = z.infer<typeof GroupUpgradesSchema>;

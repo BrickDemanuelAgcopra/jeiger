@@ -33,6 +33,14 @@ const wireGroup = {
   name: 'Running club',
   description: null,
   coverMediaId: null,
+  // P82b · §25 rows 4 and 5. `toGroupResponse` always sends all three: the
+  // branding pair is the *rendering* (an organizer gets the stored columns,
+  // everyone else gets them only while `upgrades.branding` holds), and
+  // `sponsors` is the approved strip in the organizer's order.
+  logoMediaId: null,
+  websiteUrl: null,
+  sponsors: [],
+  upgrades: { branding: false, sponsors: false },
   categoryId: null,
   locationId: null,
   currency: 'GBP',
