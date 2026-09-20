@@ -870,6 +870,31 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   business's `can()` re-asked per request. And a **push deep link is a path**, never a variable holding a
   URL: `DeepLinkTemplateSchema` refuses the latter and the row is read as having no link at all — sixty-eight
   seeded rows from earlier prompts are in that state (q541).
+- **Two surfaces over one module, and the routes a notification already names (`apps/business`
+  Reservations, `apps/web` Reserve, TASK-081b).** When the API's **seeded copy already links** to a
+  path, that path is a contract between things that never import each other — the copy, the web's
+  routes and the phone's deep links — so it moves into `@jeiger/contracts` as a helper, the announcer
+  builds from it, and a test holds the seed to it (q541 was exactly a link that silently pointed
+  nowhere). A screen draws a control **only where the owning service would accept it**: the action
+  tables are derived from the same transition tables and the same `noShowAllowed` the service asks
+  under its row lock, and the unit test sweeps every status against both — a hand-written list agrees
+  today and drifts on the next transition. **Taking on new work is gated and clearing what you already
+  have is not**, so a lapsed plan still lets a business finish tonight; a form whose `can()` step needs
+  context the API puts on the _write_ alone is drawn unconditionally and the write answers. A rule the
+  surface may not edit is **explained** through a narrow read on the owner, resolved for _this_ row's
+  region, never copied into the app. A **device is not a person**: its own route group, public to the
+  proxy, the token in an `HttpOnly` path-scoped cookie (never `localStorage`) and carried to the API by
+  a **named** `ApiRequest` field rather than an arbitrary header bag; its actions skip the membership
+  guard but still check CSRF and same-origin, because the browser attaches that cookie to a cross-site
+  POST. A secret the API stores only as a hash is rendered **once, from the action's own result** — a
+  revalidation re-reads a route that no longer has it. Four traps the gates caught: a **function prop**
+  does not cross the server/client boundary; a `'use client'` file cannot declare a server action
+  inline (share one `useActionState` across many small forms); a design-system utility that exists in
+  one app may not exist in another (each app's real-Tailwind test is why); and **`fill()` focuses
+  before it sets**, so a grid filled with `Promise.all` races and lands empty. Above all: **run the
+  flow in a browser** — the console looked complete and saved nothing, because no account is ever
+  promoted to the `business` audience (q543), which is the account half of q216 and applies equally to
+  `venue.book`, `raq` and the rest of the dashboard.
 - Money: integer minor units; every charge resolves via `fee_schedule` (partner > plan > region > global,
   effective-dated); every movement is a `transactions` row; coins in append-only `coin_ledger`; no card data
   touches JEIGER (Stripe Elements / store billing). Webhooks signature-verified and idempotent.
