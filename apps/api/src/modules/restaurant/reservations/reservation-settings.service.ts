@@ -18,6 +18,7 @@ import {
   ReservationShiftListWriteSchema,
   type BookingLink,
   type BookingLinkTarget,
+  type BusinessReservationRules,
   type ReservationArea,
   type ReservationSettings,
   type ReservationShift,
@@ -110,6 +111,52 @@ export class ReservationSettingsService {
       await this.store.replaceAreas(businessId, write.areas, manager);
     });
     return this.areas(businessId);
+  }
+
+  /**
+   * The platform figures this restaurant's console explains (P81b).
+   *
+   * Resolved through `ConfigStore` for **this listing's country**, because
+   * `reservation.booking_rules` is region-scoped — a console that held a copy
+   * would be right in one region and wrong in the rest. Explained, never
+   * edited here: each is a Central Settings row.
+   */
+  async rules(businessId: string): Promise<BusinessReservationRules> {
+    const facts = await this.capabilities.facts(businessId);
+    if (facts === undefined) throw new RestaurantRejectedError('not_found', 'No such business.');
+    const context = facts.country === null ? {} : { region: facts.country };
+
+    const [
+      bookingRules,
+      holdMinutes,
+      intervalMinutes,
+      maxPartySize,
+      reminderOffsetsMinutes,
+      noShowGraceMinutes,
+      maxParties,
+      claimWindowMinutes,
+      statusLinkHours,
+    ] = await Promise.all([
+      this.config.get('reservation.booking_rules', context),
+      this.config.get('reservation.hold_minutes', context),
+      this.config.get('reservation.interval_minutes', context),
+      this.config.get('reservation.max_party_size', context),
+      this.config.get('reservation.reminder_offsets_minutes', context),
+      this.config.get('reservation.no_show_grace_minutes', context),
+      this.config.get('waitlist.max_parties', context),
+      this.config.get('waitlist.claim_window_minutes', context),
+      this.config.get('waitlist.status_link_hours', context),
+    ]);
+
+    return {
+      bookingRules,
+      holdMinutes,
+      intervalMinutes,
+      maxPartySize,
+      reminderOffsetsMinutes: [...reminderOffsetsMinutes],
+      noShowGraceMinutes,
+      waitlist: { maxParties, claimWindowMinutes, statusLinkHours },
+    };
   }
 
   async links(businessId: string): Promise<BookingLink[]> {

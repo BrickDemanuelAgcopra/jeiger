@@ -48,6 +48,16 @@ const SECTIONS = [
   ['/venue', 'the venue block'],
   ['/inbox', 'the inbox'],
   ['/bookings', 'the bookings calendar'],
+  // P81b's Reservations section: every one of its seven tabs, because they
+  // are seven routes rather than a client-side tab strip, and each draws a
+  // different set of controls.
+  ['/reservations', 'the reservations book'],
+  ['/reservations/waitlist', 'the waitlist queue'],
+  ['/reservations/settings', 'the booking terms'],
+  ['/reservations/shifts', 'the shifts'],
+  ['/reservations/areas', 'the seating areas'],
+  ['/reservations/links', 'the booking links'],
+  ['/reservations/kiosks', 'the kiosks'],
   ['/reviews', 'reviews'],
   ['/team', 'the team'],
   ['/verification', 'verification'],

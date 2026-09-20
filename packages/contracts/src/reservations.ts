@@ -903,6 +903,37 @@ export const ReservationOptionsSchema = z
   .strict();
 export type ReservationOptions = z.infer<typeof ReservationOptionsSchema>;
 
+/**
+ * The platform figures a restaurant's own console must **explain** (P81b).
+ *
+ * A business narrows these; it does not set them. `reservation.booking_rules`
+ * is region-scoped, so the values here are resolved for *this* listing's
+ * country — which is why the console reads them per business rather than
+ * holding a copy. The Super Admin's `/admin/restaurant/rules` is the wider
+ * view, including the ones nobody outside JEIGER has a reason to see.
+ *
+ * `noShowGraceMinutes` is the one a screen acts on rather than prints: it is
+ * what decides whether the book may offer "No-show" yet.
+ */
+export const BusinessReservationRulesSchema = z
+  .object({
+    bookingRules: ReservationBookingRulesSchema,
+    holdMinutes: z.int().min(1),
+    intervalMinutes: z.int().min(1),
+    maxPartySize: z.int().min(1),
+    reminderOffsetsMinutes: z.array(z.int().min(0)),
+    noShowGraceMinutes: z.int().min(0),
+    waitlist: z
+      .object({
+        maxParties: z.int().min(0),
+        claimWindowMinutes: z.int().min(1),
+        statusLinkHours: z.int().min(1),
+      })
+      .strict(),
+  })
+  .strict();
+export type BusinessReservationRules = z.infer<typeof BusinessReservationRulesSchema>;
+
 export const ReservationAvailabilitySchema = z
   .object({
     businessId: IdSchema,

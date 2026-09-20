@@ -168,6 +168,56 @@ describe('shifts and seating areas', () => {
   });
 });
 
+describe('the rules a restaurant is bound by', () => {
+  it('answers the platform figures its console explains, for its own region', () => {
+    /*
+     * P81b: the console explains these beside the settings it edits, and the
+     * book asks `noShowGraceMinutes` to decide whether "No-show" may be
+     * offered yet. Read per business rather than copied into the dashboard
+     * because `reservation.booking_rules` is region-scoped — a copy would be
+     * right in one country and wrong in the rest.
+     */
+    const h = harness();
+    return expect(h.settings.rules(BUSINESS)).resolves.toEqual({
+      bookingRules: {
+        minNoticeMinutes: 30,
+        maxDaysAhead: 60,
+        maxLiveHoldsPerUser: 2,
+        maxUpcomingPerUser: 3,
+      },
+      holdMinutes: 5,
+      intervalMinutes: 15,
+      maxPartySize: 12,
+      reminderOffsetsMinutes: [1440, 120],
+      noShowGraceMinutes: 15,
+      waitlist: { maxParties: 3, claimWindowMinutes: 10, statusLinkHours: 12 },
+    });
+  });
+
+  it('reads them for the listing’s own country, not the platform default', async () => {
+    // A restaurant in a region whose `reservation.booking_rules` row is
+    // narrower sees the narrower numbers, and its console explains those. The
+    // fake resolves per scope the way `ConfigStore` does.
+    const h = harness({
+      config: {
+        'reservation.booking_rules': {
+          minNoticeMinutes: 120,
+          maxDaysAhead: 30,
+          maxLiveHoldsPerUser: 1,
+          maxUpcomingPerUser: 4,
+        },
+      },
+    });
+    const rules = await h.settings.rules(BUSINESS);
+    expect(rules.bookingRules).toEqual({
+      minNoticeMinutes: 120,
+      maxDaysAhead: 30,
+      maxLiveHoldsPerUser: 1,
+      maxUpcomingPerUser: 4,
+    });
+  });
+});
+
 describe('booking links', () => {
   it('mints a ten-character code, resolves it publicly and stops when switched off', async () => {
     const h = harness();

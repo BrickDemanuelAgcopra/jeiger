@@ -187,9 +187,21 @@ describe("'use server' modules", () => {
         'actions/group.actions.ts',
         'actions/hours.actions.ts',
         'actions/inbox.actions.ts',
+        /*
+         * P81b's four. `kiosk-device.actions.ts` is the one worth pausing on:
+         * it is the only module here that does **not** call `authorise`,
+         * because a kiosk is a device with no account to hold a permission at.
+         * Its credential is the device token and `KioskGuard` is the whole of
+         * the API-side authentication — but it still checks CSRF and
+         * same-origin, since the token rides in a cookie the browser would
+         * attach to a cross-site POST.
+         */
+        'actions/kiosk-device.actions.ts',
+        'actions/kiosk.actions.ts',
         'actions/listing.actions.ts',
         'actions/media.actions.ts',
         'actions/product.actions.ts',
+        'actions/reservation.actions.ts',
         'actions/review.actions.ts',
         'actions/session.actions.ts',
         'actions/settings.actions.ts',
@@ -198,6 +210,7 @@ describe("'use server' modules", () => {
         'actions/venue-booking.actions.ts',
         'actions/venue.actions.ts',
         'actions/verification.actions.ts',
+        'actions/waitlist.actions.ts',
       ].toSorted(),
     );
   });

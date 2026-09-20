@@ -47,15 +47,26 @@ export type ParseResult =
   | { readonly ok: true; readonly hours: WeeklyHoursForm }
   | { readonly ok: false; readonly failure: ActionFailure };
 
-export function parseWeeklyHours(form: FormData): ParseResult {
+/**
+ * @param prefix distinguishes several grids in one form.
+ *
+ * P81b's shifts page saves every shift at once, and each shift carries a
+ * weekly grid of its own (`ReservationShiftWrite.windows`), so "the Tuesday
+ * evening row" has to name *which* shift's Tuesday. The listing's own Hours
+ * screen passes nothing and keeps the field names it has always had, so a form
+ * open in a tab across a deployment still saves.
+ */
+export function parseWeeklyHours(form: FormData, prefix = ''): ParseResult {
   const hours: WeeklyHoursForm = {};
+  const name = (day: Weekday, side: 'opens' | 'closes', index: number): string =>
+    `${prefix}day-${day}-${side}-${String(index)}`;
 
   for (const day of WEEKDAYS) {
     const intervals: HoursInterval[] = [];
 
     for (let index = 0; index < MAX_INTERVALS_PER_DAY; index += 1) {
-      const opens = String(form.get(`day-${day}-opens-${String(index)}`) ?? '').trim();
-      const closes = String(form.get(`day-${day}-closes-${String(index)}`) ?? '').trim();
+      const opens = String(form.get(name(day, 'opens', index)) ?? '').trim();
+      const closes = String(form.get(name(day, 'closes', index)) ?? '').trim();
 
       // Both empty: the row was cleared, which is how an interval is deleted.
       if (opens.length === 0 && closes.length === 0) continue;
@@ -66,7 +77,7 @@ export function parseWeeklyHours(form: FormData): ParseResult {
           failure: failure('Every open and close time has to be a time, like 09:00.', {
             fieldErrors: [
               {
-                path: `day-${day}-${TIME.test(opens) ? 'closes' : 'opens'}-${String(index)}`,
+                path: name(day, TIME.test(opens) ? 'closes' : 'opens', index),
                 code: 'invalid_time',
                 message: 'Expected HH:MM.',
               },

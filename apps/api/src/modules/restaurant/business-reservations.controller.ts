@@ -36,6 +36,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 import type {
   BookingLink,
   BusinessReservation,
+  BusinessReservationRules,
   BusinessWaitlistParty,
   Kiosk,
   KioskCreated,
@@ -125,6 +126,25 @@ export class BusinessReservationsController {
     @CurrentUser() principal: Principal,
   ): Promise<ReservationSettings> {
     return this.settings.pause(businessId, principal.id);
+  }
+
+  /**
+   * P81b: the platform figures the console explains beside the settings it
+   * edits. No `@Requires()` — reading the rules you are bound by is not a
+   * capability anybody buys, and a restaurant whose plan lapsed still needs to
+   * know when it may mark a no-show.
+   */
+  @Get('rules')
+  @RequiresPermission(RESERVATION_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'The platform’s booking rules as they resolve for this listing.',
+    description: 'Explained, not edited: each is a Central Settings row, region-scoped.',
+  })
+  @ApiOkResponse({ description: 'The rules in force here.' })
+  async rules(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<BusinessReservationRules> {
+    return answer(() => this.settings.rules(businessId));
   }
 
   @Get('shifts')

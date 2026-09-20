@@ -16,8 +16,27 @@
  * a list, none renders the onboarding.
  */
 
-/** Paths reachable with no session. */
-const PUBLIC_PREFIXES: readonly string[] = ['/login'];
+/**
+ * The self check-in kiosk (P81b · `RST-1`).
+ *
+ * On this origin rather than the consumer site because the people who set a
+ * kiosk up are already here, and because the device token it holds is scoped
+ * to a business rather than to a person.
+ */
+export const KIOSK_PATH = '/kiosk';
+
+/**
+ * Paths reachable with no session.
+ *
+ * `/kiosk` is here because a kiosk is a **device, not a person**: it has no
+ * account, no session cookie and nothing to sign in with. Its whole
+ * authentication is its device token, which `proxy.ts` knows nothing about —
+ * the page itself refuses without one, and every call it makes carries the
+ * token to the API, which re-asks `can('kiosk')` on the owner's plan per
+ * request. Leaving it out would redirect a tablet on a counter to a sign-in
+ * form nobody standing at it can complete.
+ */
+const PUBLIC_PREFIXES: readonly string[] = ['/login', KIOSK_PATH];
 
 /**
  * Paths `proxy.ts` does not touch at all.

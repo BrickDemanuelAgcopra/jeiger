@@ -1,0 +1,66 @@
+/**
+ * The Reservations section's own pages (P81b · `RST-1`; feature map §22 rows
+ * 1, 2 and 4).
+ *
+ * ## Why a second catalogue rather than five more sidebar nodes
+ *
+ * Everything here asks the same permission — `permission.reservation.manage`,
+ * the key whose `gates` hold `reservations` and `kiosk` — and one person works
+ * all of it in one shift: a host takes a booking by phone, notices the line has
+ * grown, notifies the next party and goes back to the book. Five sidebar
+ * entries would put that one job in five places, and would say by their
+ * arrangement that the waitlist is as far from the book as Billing is.
+ *
+ * So `lib/nav.ts` keeps one node and this is what sits under it. It is a
+ * catalogue for the same reason the sidebar is one: the page, the link row and
+ * the test all read it, so a page that exists with no way to reach it, or a
+ * link to a page nobody built, is a test failure rather than a discovery.
+ *
+ * ## It gates nothing
+ *
+ * Every page below re-asks the membership and every Server Action re-reads it,
+ * and the API re-asks `RbacService.can` on the call after that. A tab is
+ * presentation; there is deliberately no `permission` field here, because a
+ * second permission on a sub-page would be a permission the section's own node
+ * does not name — which is the mistake P55 recorded about nav keys that are not
+ * what their routes ask.
+ */
+
+/** The section's root segment under `/b/:businessId/`. */
+export const RESERVATIONS_SEGMENT = 'reservations';
+
+export interface ReservationTab {
+  /**
+   * The path under `reservations/`. Empty is the book itself, which is the
+   * section's landing page because it is what a restaurant opens the dashboard
+   * to look at.
+   */
+  readonly segment: string;
+  /** The `messages/` key its label is read from. */
+  readonly messageKey: string;
+}
+
+/**
+ * In the order a restaurant works through them: the book first, then the line
+ * beside it, then the things that are set once and rarely touched.
+ */
+export const RESERVATION_TABS: readonly ReservationTab[] = [
+  { segment: '', messageKey: 'reservations.tabs.book' },
+  { segment: 'waitlist', messageKey: 'reservations.tabs.waitlist' },
+  { segment: 'settings', messageKey: 'reservations.tabs.settings' },
+  { segment: 'shifts', messageKey: 'reservations.tabs.shifts' },
+  { segment: 'areas', messageKey: 'reservations.tabs.areas' },
+  { segment: 'links', messageKey: 'reservations.tabs.links' },
+  { segment: 'kiosks', messageKey: 'reservations.tabs.kiosks' },
+];
+
+/** The dashboard path of one tab. */
+export function reservationTabPath(businessId: string, segment: string): string {
+  const suffix = segment.length === 0 ? '' : `/${segment}`;
+  return `/b/${encodeURIComponent(businessId)}/${RESERVATIONS_SEGMENT}${suffix}`;
+}
+
+/** Whether a segment is one this section serves — what the test sweeps the routes against. */
+export function isReservationTab(segment: string): boolean {
+  return RESERVATION_TABS.some((tab) => tab.segment === segment);
+}

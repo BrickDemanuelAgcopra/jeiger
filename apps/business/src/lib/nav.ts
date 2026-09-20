@@ -36,7 +36,13 @@ import type { PermissionKey } from '@jeiger/contracts';
 export type NavTask = `TASK-${string}`;
 
 /** The tasks whose sections render a real screen today. */
-export const BUILT_TASKS: readonly NavTask[] = ['TASK-033', 'TASK-054', 'TASK-076', 'TASK-077'];
+export const BUILT_TASKS: readonly NavTask[] = [
+  'TASK-033',
+  'TASK-054',
+  'TASK-076',
+  'TASK-077',
+  'TASK-081b',
+];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
 
@@ -213,12 +219,26 @@ const SECTIONS: readonly NavSource[] = [
     permission: 'permission.inbox.manage',
     task: PHASE_FOUR,
   },
+  /*
+   * P81b · `RST-1`: the Restaurant Suite's own table book (feature map §22
+   * rows 1, 2 and 4) — the book and its day, the settings, shifts, seating
+   * areas and booking links, the waitlist queue and the kiosks.
+   *
+   * Not the Bookings node above, which is an *event's* venue request (§22's
+   * last row). The two share a permission and nothing else: one is a guest
+   * asking for a table, the other an organizer asking to hold the room.
+   *
+   * One node rather than three, though the feature map gives the waitlist and
+   * the kiosk rows of their own, because all three ask
+   * `permission.reservation.manage` and one person works them in one shift.
+   * The sub-pages are `lib/reservation-nav.ts`.
+   */
   {
     label: 'Reservations',
     segment: 'reservations',
     messageKey: 'nav.reservations',
     permission: 'permission.reservation.manage',
-    task: PHASE_FOUR,
+    task: 'TASK-081b',
   },
   {
     label: 'Posts',

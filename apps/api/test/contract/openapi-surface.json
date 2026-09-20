@@ -6115,6 +6115,23 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/reservations/rules": {
+    "get": {
+      "operationId": "BusinessReservationsController_rules_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/reservations/settings": {
     "get": {
       "operationId": "BusinessReservationsController_getSettings_v1",

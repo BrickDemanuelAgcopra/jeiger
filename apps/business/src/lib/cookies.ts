@@ -63,6 +63,30 @@ export const EXPIRES_COOKIE = 'jgb_at_exp';
  */
 export const LOCALE_COOKIE = 'jg_locale';
 
+/**
+ * A self check-in kiosk's device token (P81b · `RST-1`).
+ *
+ * `HttpOnly`, and that is the point. The token is a credential, and CLAUDE.md
+ * forbids a token in `localStorage` outright — a kiosk is a tablet in a public
+ * room, and any script that ran on this origin could otherwise read the key to
+ * a restaurant's waitlist. So the value is held in a cookie no script can see,
+ * and the pages and actions under `/kiosk` put it on `x-jeiger-kiosk-token`
+ * server-side. The API still only ever authenticates the **header**; this
+ * cookie is how this app stores the device's credential, not how the API
+ * decides anything.
+ *
+ * Path-scoped to `/kiosk` so it is not attached to anything else on this
+ * origin, and long-lived because a tablet on a counter is signed in once and
+ * left there. Revoking the kiosk is what ends it — the next request is a 401
+ * whatever the browser still holds.
+ */
+export const KIOSK_COOKIE = 'jgb_kiosk';
+
+export const KIOSK_COOKIE_PATH = '/kiosk';
+
+/** A year. A kiosk is set up once; the revoke button is the way out. */
+export const KIOSK_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
+
 export const SAME_SITE = 'lax' as const;
 
 export interface CookieFlags {

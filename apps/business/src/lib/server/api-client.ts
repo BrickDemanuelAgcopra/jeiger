@@ -113,6 +113,19 @@ export interface ApiRequest {
   readonly timeoutMs?: number;
   /** Sent as `Idempotency-Key` — required by the API on payment and invitation routes. */
   readonly idempotencyKey?: string | undefined;
+  /**
+   * A self check-in kiosk's device token, sent as `x-jeiger-kiosk-token`
+   * (P81b · `RST-1`).
+   *
+   * A named field rather than an arbitrary header bag, for the reason
+   * `ForwardedHeaders` gives about being a closed set: this is a credential,
+   * and a caller able to set any header could attach it to a route that has no
+   * business seeing it. Mutually exclusive with `accessToken` in practice —
+   * the kiosk routes are `@Public()` to the JWT guard and a kiosk has no
+   * account — but not asserted, because the API simply ignores whichever guard
+   * does not apply.
+   */
+  readonly kioskToken?: string | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -176,6 +189,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
     forward,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     idempotencyKey,
+    kioskToken,
     signal,
   } = request;
 
@@ -189,6 +203,7 @@ export async function rawApiFetch(request: ApiRequest): Promise<Response> {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken !== undefined) headers['Authorization'] = `Bearer ${accessToken}`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
+  if (kioskToken !== undefined) headers['x-jeiger-kiosk-token'] = kioskToken;
   if (forward?.userAgent !== undefined) headers['User-Agent'] = forward.userAgent;
   if (forward?.forwardedFor !== undefined) headers['X-Forwarded-For'] = forward.forwardedFor;
   if (forward?.acceptLanguage !== undefined) headers['Accept-Language'] = forward.acceptLanguage;
