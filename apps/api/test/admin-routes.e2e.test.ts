@@ -168,6 +168,8 @@ describe('the admin surface', () => {
         // an event, a negotiation round, a venue booking or an RSVP.
         'AdminEventsController',
         'AdminProposalsController',
+        // P83a · `QA-1`: Content ▸ Q&A, `permission.content.moderate`.
+        'AdminQaController',
         'AdminVenueBookingsController',
         'AdminRsvpsController',
         // P64 · `RPS-7`: §40's Games section. Four reads name

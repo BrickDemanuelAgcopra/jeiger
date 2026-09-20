@@ -91,6 +91,14 @@ import {
  *   this reason mean something is that the controller must carry `KioskGuard`
  *   — the device token *is* the authentication — and the service re-asks
  *   `can('kiosk')` on the business owner's plan at every request.
+ * - `ai-prompt` — the route runs a registered `ai_prompts` prompt, and **that
+ *   row's own `feature_key` is the gate**: `AiService` asks `can()`'s six steps
+ *   with it before any provider is reached (ADR-034 §1). A route-level
+ *   `@Requires(<key>)` would be a second gate that an operator editing the
+ *   prompt could not see, and the two would disagree the first time somebody
+ *   changed one. Must be authenticated, and — the assertion that makes this
+ *   reason mean something, the `wallet` arrangement — the controller must say
+ *   it runs through `AI_ENGINE`.
  */
 type WaiverReason =
   | 'no-principal'
@@ -101,7 +109,8 @@ type WaiverReason =
   | 'wallet'
   | 'service-token'
   | 'beacon'
-  | 'device';
+  | 'device'
+  | 'ai-prompt';
 
 interface GateWaiver {
   readonly controller: string;
@@ -445,6 +454,21 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'WaitlistStatusController', handlers: 'all', reason: 'signed-callback' },
   /* A restaurant's kiosk, not a person. See `device` above. */
   { controller: 'KioskController', handlers: ['join', 'checkIn'], reason: 'device' },
+  /*
+   * P83a · `QA-1`. Feature map §29's entitlement matrix sells no Q&A tier:
+   * asking, answering, voting, following and reporting are things every
+   * account does, so a feature key here would be a row every plan grants (the
+   * reviews and collections waivers). What §20 *does* ask for — enablement by
+   * category and limits — are `qa.*` config rows the service enforces, and the
+   * platform-wide switch is the `business_qa` flag, which gates no key and is
+   * therefore asked with `FlagsService.isOn` inside the service (P82b).
+   *
+   * `askAi` is the exception, and a different one: its gate is the
+   * `ai_prompts` row's own `feature_key`. See `ai-prompt` above.
+   */
+  { controller: 'QaController', handlers: ['ask'], reason: 'universal' },
+  { controller: 'QaController', handlers: ['askAi'], reason: 'ai-prompt' },
+  { controller: 'QaThreadController', handlers: 'all', reason: 'universal' },
 ];
 
 /** Reasons that describe an unauthenticated caller. */
@@ -626,6 +650,25 @@ describe('every mutating endpoint is gated', () => {
       );
       if (source === undefined || !source[1].includes('UseGuards(KioskGuard)')) {
         wrong.push(`${waiver.controller}: waived as 'device' but never names KioskGuard`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('waives a route as `ai-prompt` only in a controller that says it runs through AI_ENGINE', () => {
+    // The `wallet` arrangement. The gate is the `ai_prompts` row's own
+    // `feature_key`, which is invisible from the route — so what this checks is
+    // that the controller *says* where its gate lives. A route that stopped
+    // running a prompt and kept the waiver fails here rather than quietly
+    // becoming ungated.
+    const sources = controllerSources();
+    const wrong: string[] = [];
+    for (const waiver of GATE_WAIVERS.filter((entry) => entry.reason === 'ai-prompt')) {
+      const source = [...sources].find(([, text]) =>
+        new RegExp(`class ${waiver.controller}\\b`).test(text),
+      );
+      if (source === undefined || !source[1].includes('AI_ENGINE')) {
+        wrong.push(`${waiver.controller}: waived as 'ai-prompt' but never names AI_ENGINE`);
       }
     }
     expect(wrong).toEqual([]);

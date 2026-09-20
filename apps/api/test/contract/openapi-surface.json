@@ -3318,6 +3318,77 @@
       }
     }
   },
+  "/api/v1/admin/qa/answers/{answerId}/remove": {
+    "post": {
+      "operationId": "AdminQaController_removeAnswer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:answerId!:string"
+      ],
+      "requestBody": "application/json:ModerateQaDto!",
+      "responses": {
+        "200": "application/json:AdminQaDecisionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/qa/questions": {
+    "get": {
+      "operationId": "AdminQaController_questions_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminQaListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/qa/questions/{questionId}/remove": {
+    "post": {
+      "operationId": "AdminQaController_removeQuestion_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": "application/json:ModerateQaDto!",
+      "responses": {
+        "200": "application/json:AdminQaDecisionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/qa/settings": {
+    "get": {
+      "operationId": "AdminQaController_settings_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminQaSettingsResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/restaurant/kiosks": {
     "get": {
       "operationId": "AdminRestaurantController_listKiosks_v1",
@@ -6257,6 +6328,55 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/qa": {
+    "get": {
+      "operationId": "QaController_list_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:sort?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:QaQuestionPageResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "QaController_ask_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AskQuestionDto!",
+      "responses": {
+        "200": "application/json:QaQuestionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/qa/ai": {
+    "post": {
+      "operationId": "QaController_askAi_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AskAiDto!",
+      "responses": {
+        "200": "application/json:QaAiAnswerResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -13023,6 +13143,178 @@
         "200": "application/json:ProfilePreviewResponse",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/qa/answers/{answerId}": {
+    "delete": {
+      "operationId": "QaThreadController_removeAnswer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:answerId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "QaThreadController_editAnswer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:answerId!:string"
+      ],
+      "requestBody": "application/json:WriteAnswerDto!",
+      "responses": {
+        "200": "application/json:QaQuestionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/qa/answers/{answerId}/helpful": {
+    "post": {
+      "operationId": "QaThreadController_vote_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:answerId!:string"
+      ],
+      "requestBody": "application/json:VoteHelpfulDto!",
+      "responses": {
+        "200": "application/json:HelpfulCountResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/qa/answers/{answerId}/reports": {
+    "post": {
+      "operationId": "QaThreadController_reportAnswer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:answerId!:string"
+      ],
+      "requestBody": "application/json:ReportQaDto!",
+      "responses": {
+        "200": "application/json:QaReportResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/qa/questions/{questionId}": {
+    "get": {
+      "operationId": "QaThreadController_get_v1",
+      "security": [],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:QaQuestionResponse",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "QaThreadController_removeQuestion_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "patch": {
+      "operationId": "QaThreadController_editQuestion_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": "application/json:AskQuestionDto!",
+      "responses": {
+        "200": "application/json:QaQuestionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/qa/questions/{questionId}/answers": {
+    "post": {
+      "operationId": "QaThreadController_answer_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": "application/json:WriteAnswerDto!",
+      "responses": {
+        "200": "application/json:QaQuestionResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/qa/questions/{questionId}/follow": {
+    "put": {
+      "operationId": "QaThreadController_follow_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "QaThreadController_unfollow_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/qa/questions/{questionId}/reports": {
+    "post": {
+      "operationId": "QaThreadController_reportQuestion_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:questionId!:string"
+      ],
+      "requestBody": "application/json:ReportQaDto!",
+      "responses": {
+        "200": "application/json:QaReportResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },
