@@ -123,8 +123,19 @@ export class RebuildService {
     return outcomes;
   }
 
-  /** Rebuild one index into a new one and move the alias onto it. */
-  async rebuild(index: SearchEntityType): Promise<RebuildOutcome> {
+  /**
+   * Rebuild one index into a new one and move the alias onto it.
+   *
+   * @param settleMs How long to wait between claiming the target and walking —
+   * the four seconds the header argues for. A parameter only so the unit suite
+   * does not sleep once per case for a property it is not asserting; nothing in
+   * the application passes it, and the settle itself is proved against a real
+   * cluster in `search-semantic.integration.test.ts`.
+   */
+  async rebuild(
+    index: SearchEntityType,
+    settleMs: number = REBUILD_DUAL_WRITE_SETTLE_MS,
+  ): Promise<RebuildOutcome> {
     const rules = await this.config.get('search.index_rules');
     if (!rules[index]) {
       // The `ReindexService` rule: a type an administrator turned off should
@@ -143,9 +154,9 @@ export class RebuildService {
     this.embedder.begin();
 
     try {
-      // The four seconds the header argues for. Nothing is walked until every
-      // in-flight change-data-capture handler is certain to see the new target.
-      await delay(REBUILD_DUAL_WRITE_SETTLE_MS);
+      // Nothing is walked until every in-flight change-data-capture handler is
+      // certain to see the new target. See the header for the arithmetic.
+      if (settleMs > 0) await delay(settleMs);
 
       const { written, embedded } = await this.walk(index, source, target);
 

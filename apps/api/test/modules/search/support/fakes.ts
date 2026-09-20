@@ -77,6 +77,8 @@ export interface RecordedBulk {
   readonly documents: readonly SearchDocument[];
   readonly deletions: readonly string[];
   readonly runId: string | undefined;
+  /** P83b: the one index a rebuild's walk writes into, or `undefined` to dual-write. */
+  readonly target: string | undefined;
 }
 
 export class FakeSearchIndex {
@@ -127,9 +129,17 @@ export class FakeSearchIndex {
     documents: readonly SearchDocument[],
     deletions: readonly string[] = [],
     runId?: string,
-  ): Promise<{ indexed: number; deleted: number }> {
-    this.bulks.push({ index, documents, deletions, runId });
-    return { indexed: documents.length, deleted: deletions.length };
+    target?: string,
+  ): Promise<{ indexed: number; deleted: number; embedded: number }> {
+    this.bulks.push({ index, documents, deletions, runId, target });
+    return {
+      indexed: documents.length,
+      deleted: deletions.length,
+      // What the real service reports after `DocumentEmbedder` has run. The
+      // rebuild's log line reads it, so it has to be a number rather than
+      // absent — zero is "nothing was embedded", which is the fake's truth.
+      embedded: documents.filter((document) => document.embedding !== undefined).length,
+    };
   }
 
   async removeStaleBefore(index: SearchEntityType, runId: string, before: Date): Promise<number> {
