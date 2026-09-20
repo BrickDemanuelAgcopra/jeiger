@@ -78,11 +78,7 @@ export const HybridNormalizationSchema = z.enum(HYBRID_NORMALIZATIONS);
 export type HybridNormalization = z.infer<typeof HybridNormalizationSchema>;
 
 /** How the two normalized scores become one. Also OpenSearch's own list. */
-export const HYBRID_COMBINATIONS = [
-  'arithmetic_mean',
-  'geometric_mean',
-  'harmonic_mean',
-] as const;
+export const HYBRID_COMBINATIONS = ['arithmetic_mean', 'geometric_mean', 'harmonic_mean'] as const;
 export const HybridCombinationSchema = z.enum(HYBRID_COMBINATIONS);
 export type HybridCombination = z.infer<typeof HybridCombinationSchema>;
 
@@ -372,7 +368,10 @@ export type SearchNaturalLanguage = z.infer<typeof SearchNaturalLanguageSchema>;
 export const SearchVoiceSchema = z
   .object({
     enabled: z.boolean(),
-    maxBytes: z.int().min(1_024).max(25 * 1_024 * 1_024),
+    maxBytes: z
+      .int()
+      .min(1_024)
+      .max(25 * 1_024 * 1_024),
     timeoutMs: z.int().min(1_000).max(60_000),
     language: z
       .string()

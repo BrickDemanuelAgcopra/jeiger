@@ -59,7 +59,9 @@ import {
   type AiCallContext,
   type AiEmbedResult,
   type AiEnginePort,
+  type AiGateKey,
   type AiRunResult,
+  type AiTranscribeResult,
 } from './ai.port.js';
 import { GuardrailViolationError, GuardrailsService } from './guardrails/guardrails.service.js';
 import { guardrailsOf, PromptStore } from './prompts/prompt.store.js';
@@ -267,15 +269,12 @@ export class AiService implements AiEnginePort {
 
   async embed(
     input: readonly string[],
-    featureKey: string,
+    featureKey: AiGateKey,
     context: AiCallContext,
+    dimension?: number,
   ): Promise<AiEmbedResult> {
     await this.assertEnabled('embed', context);
-
-    if (!isFeatureKey(featureKey)) {
-      throw new AiRefusedError('not_entitled', `"${featureKey}" is not a catalogued feature key.`);
-    }
-    await this.assertEntitled('embed', featureKey, context);
+    await this.assertGateKey('embed', featureKey, context);
 
     const resolved = await this.resolveProvider('embed', 'embed', null, context);
     if (resolved.adapter.embed === undefined) {
@@ -289,6 +288,7 @@ export class AiService implements AiEnginePort {
       const answer = await resolved.adapter.embed({
         model: resolved.model,
         input,
+        ...(dimension === undefined ? {} : { dimensions: dimension }),
         timeoutMs,
       });
 
@@ -340,7 +340,126 @@ export class AiService implements AiEnginePort {
     }
   }
 
+  /**
+   * `SRCH-2`'s voice search, and the receptionist's ear later.
+   *
+   * The same shape as `embed` — no prompt row, so no template, no guardrails
+   * configuration and no `feature_key` to read — with one difference that is
+   * not cosmetic: **the audio is never written anywhere.** It arrives as a
+   * request body, goes to the vendor, and the only thing kept is the text and
+   * the usage row. A recording of somebody's voice is the most personal thing
+   * this module handles, and neither the log line below nor `ai_usage_daily`
+   * carries a byte of it.
+   *
+   * `options.timeoutMs` is the caller's, and it bounds the wait below
+   * `ai.timeout_ms` for the reason `ai.port.ts` gives: sixty seconds is a
+   * sensible ceiling for a batch job and an unacceptable one for a request an
+   * API replica is holding open.
+   */
+  async transcribe(
+    audio: Buffer,
+    mimeType: string,
+    featureKey: AiGateKey,
+    context: AiCallContext,
+    options: {
+      readonly language?: string | undefined;
+      readonly timeoutMs?: number | undefined;
+    } = {},
+  ): Promise<AiTranscribeResult> {
+    await this.assertEnabled('transcribe', context);
+    await this.assertGateKey('transcribe', featureKey, context);
+
+    const resolved = await this.resolveProvider('transcribe', 'transcribe', null, context);
+    if (resolved.adapter.transcribe === undefined) {
+      throw new AiRefusedError(
+        'no_provider',
+        `The ${resolved.provider} adapter cannot transcribe.`,
+      );
+    }
+
+    const ceiling = await this.config.get('ai.timeout_ms');
+    // The caller may lower the bound and never raise it — the rule
+    // `min(ai_prompts.token_limit, ai.max_input_tokens)` states for input size.
+    const timeoutMs = Math.min(options.timeoutMs ?? ceiling, ceiling);
+    const startedAt = Date.now();
+
+    try {
+      const answer = await resolved.adapter.transcribe({
+        model: resolved.model,
+        audio,
+        mimeType,
+        ...(options.language === undefined ? {} : { language: options.language }),
+        timeoutMs,
+      });
+
+      const { costMicros, currency } = await this.priceOf(answer.model, answer.usage);
+
+      await this.usage.recordCall({
+        promptKey: 'transcribe',
+        promptVersion: null,
+        capability: 'transcribe',
+        provider: resolved.provider,
+        model: answer.model,
+        userId: context.userId ?? null,
+        region: context.country ?? null,
+        usage: answer.usage,
+        costMicros,
+        currency,
+        latencyMs: Date.now() - startedAt,
+        redactions: {},
+      });
+
+      return {
+        text: answer.text,
+        model: answer.model,
+        provider: resolved.provider,
+        usage: answer.usage,
+        costMicros,
+        currency,
+      };
+    } catch (error) {
+      await this.usage.recordCall({
+        promptKey: 'transcribe',
+        promptVersion: null,
+        capability: 'transcribe',
+        provider: resolved.provider,
+        model: resolved.model,
+        userId: context.userId ?? null,
+        region: context.country ?? null,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        costMicros: 0,
+        currency: UNPRICED_CURRENCY,
+        latencyMs: Date.now() - startedAt,
+        redactions: {},
+        error: errorCodeOf(error),
+      });
+      throw new AiRefusedError('provider_error', 'The AI provider could not answer.');
+    }
+  }
+
   /* ---------------------------------------------------------------- gates */
+
+  /**
+   * The entitlement gate on a call with no prompt row behind it.
+   *
+   * `null` skips `can()` — deliberately, and `AiGateKey` is where the argument
+   * is written out. In short: §29 sells no tier of semantic, natural-language
+   * or voice search, so a key would refuse every account at the `plan` step
+   * rather than gate anything, and the indexer has no account to resolve
+   * against at all. A key that is *not* `null` must still be a catalogued one:
+   * a typo silently resolving to "no gate" is exactly the failure this rejects.
+   */
+  private async assertGateKey(
+    promptKey: string,
+    featureKey: AiGateKey,
+    context: AiCallContext,
+  ): Promise<void> {
+    if (featureKey === null) return;
+    if (!isFeatureKey(featureKey)) {
+      throw new AiRefusedError('not_entitled', `"${featureKey}" is not a catalogued feature key.`);
+    }
+    await this.assertEntitled(promptKey, featureKey, context);
+  }
 
   private async assertEnabled(promptKey: string, context: AiCallContext): Promise<void> {
     if (await this.isEnabled()) return;

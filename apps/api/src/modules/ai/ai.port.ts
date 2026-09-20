@@ -85,6 +85,40 @@ export interface AiEmbedResult {
   readonly currency: CurrencyCode;
 }
 
+/** What a completed transcription answers. Silence is an empty string. */
+export interface AiTranscribeResult {
+  readonly text: string;
+  readonly model: string;
+  readonly provider: string;
+  readonly usage: AiUsage;
+  readonly costMicros: number;
+  readonly currency: CurrencyCode;
+}
+
+/**
+ * The entitlement gate on a call that has no prompt row to carry one.
+ *
+ * `run()` reads its key off `ai_prompts.feature_key` and therefore always has
+ * one. `embed()` and `transcribe()` do not, so the caller names it — and
+ * **`null` is a real answer**, not a way round the gate.
+ *
+ * P83a's rule, now in the engine: a feature key is how a **plan** gates a
+ * call, and §29's matrix sells no tier of semantic search, natural-language
+ * search or voice search. Naming a key for them would not restrict anything;
+ * it would refuse **every** account at `can()`'s `plan` step, including the
+ * paying ones, because no plan grants a key no plan sells. And the indexer
+ * embeds with no account at all, so there are no plans to resolve against in
+ * the first place.
+ *
+ * What gates a `null` call instead: `ai.enabled`, whether a provider for the
+ * capability is configured, the prompt-free daily accounting, and — for a call
+ * a *person* triggers — the route's session requirement and throttle bucket.
+ * Those are what stop an anonymous request costing money, and they are
+ * assertions a reviewer can check on the controller rather than a row in a
+ * matrix nobody wrote.
+ */
+export type AiGateKey = string | null;
+
 /**
  * Every refusal, with the gate that refused named.
  *
@@ -129,15 +163,46 @@ export interface AiEnginePort {
    * text that is embedded. The gate is therefore the feature key the caller
    * names, and `ai.enabled` above it.
    *
-   * P83's first caller. The indexer embeds documents with no account at all,
-   * which is why `context.userId` may be absent and the usage row carries a
-   * null account.
+   * P83b's caller is the indexer, which embeds documents with **no account at
+   * all** — which is why `context.userId` may be absent, the usage row carries
+   * a null account, and `featureKey` is `null`. See `AiGateKey` for why that
+   * is the honest answer rather than a hole.
+   *
+   * @param dimension Shorten the vector, where the vendor offers it. P83b
+   * passes `search.vector.dimension`, so the mapping and the model agree about
+   * a width the *administrator* chose rather than whichever one a model
+   * happens to default to.
    */
   embed(
     input: readonly string[],
-    featureKey: string,
+    featureKey: AiGateKey,
     context: AiCallContext,
+    dimension?: number,
   ): Promise<AiEmbedResult>;
+
+  /**
+   * Turn speech into text (`SRCH-2`'s voice search; the receptionist's ear
+   * later).
+   *
+   * Like `embed`, it has no prompt row — there is no template to render, only
+   * bytes to hand over — so the gate is `ai.enabled`, the configured provider
+   * and whatever the *route* asserts. P83b passes `null`, and the controller
+   * carries the session requirement and the throttle bucket that stand in for
+   * a capability nobody sells.
+   *
+   * The audio is **never stored**. It is a request body on its way to a vendor
+   * and back as a string; a recording of somebody's voice is the most personal
+   * thing this module ever handles, and the safest place to keep it is nowhere.
+   *
+   * @throws AiRefusedError for every gate, including a provider error.
+   */
+  transcribe(
+    audio: Buffer,
+    mimeType: string,
+    featureKey: AiGateKey,
+    context: AiCallContext,
+    options?: { readonly language?: string | undefined; readonly timeoutMs?: number | undefined },
+  ): Promise<AiTranscribeResult>;
 
   /** Whether AI is on at all — the one question a caller can ask cheaply. */
   isEnabled(): Promise<boolean>;

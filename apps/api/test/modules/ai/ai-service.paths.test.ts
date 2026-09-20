@@ -340,6 +340,104 @@ describe('AiService between the gates', () => {
       expect(result.vectors).toHaveLength(2);
       expect(usage.calls[0]).toMatchObject({ userId: null, region: null, promptKey: 'embed' });
     });
+
+    /*
+     * P83b. A `null` key is the honest answer for a call no plan sells, and
+     * the indexer has no account to resolve one against. What must remain true
+     * is that it skips **only** `can()`: the kill switch still refuses, and a
+     * *mistyped* key is still a refusal rather than a silent ungating.
+     */
+    it('skips `can()` for a null gate key, because no plan sells an embedding', async () => {
+      const result = await build().embed(['a'], null, {});
+
+      expect(result.vectors).toHaveLength(1);
+      expect(entitlements.asked).toEqual([]);
+    });
+
+    it('still refuses a null-gated embedding when the kill switch is off', async () => {
+      config.set('ai.enabled', false);
+
+      await expect(build().embed(['a'], null, {})).rejects.toMatchObject({ reason: 'disabled' });
+      expect(provider.callCount).toBe(0);
+    });
+
+    it('passes the administrator’s dimension to the vendor, and omits it when there is none', async () => {
+      await build().embed(['a'], null, {}, 768);
+      expect(provider.embedRequests[0]).toMatchObject({ dimensions: 768 });
+
+      await build().embed(['a'], null, {});
+      expect(Object.hasOwn(provider.embedRequests[1] ?? {}, 'dimensions')).toBe(false);
+    });
+  });
+
+  describe('transcribe', () => {
+    it('answers the text and records the call against the caller', async () => {
+      const result = await build().transcribe(
+        Buffer.from('audio'),
+        'audio/mp4',
+        null,
+        { userId: ALICE, country: 'GB' },
+        { language: 'en-GB' },
+      );
+
+      expect(result.text).toBe('coffee near me');
+      expect(provider.transcribeRequests[0]).toMatchObject({
+        mimeType: 'audio/mp4',
+        language: 'en-GB',
+      });
+      expect(usage.calls[0]).toMatchObject({
+        promptKey: 'transcribe',
+        capability: 'transcribe',
+        userId: ALICE,
+        region: 'GB',
+      });
+    });
+
+    it('lowers the wait below `ai.timeout_ms` and never raises it', async () => {
+      const ai = build();
+      await ai.transcribe(Buffer.from('a'), 'audio/mp4', null, {}, { timeoutMs: 1_500 });
+      expect(provider.transcribeRequests[0]?.timeoutMs).toBe(1_500);
+
+      // The configured ceiling wins over a caller asking for longer — the rule
+      // `min(ai_prompts.token_limit, ai.max_input_tokens)` states for size.
+      await ai.transcribe(Buffer.from('a'), 'audio/mp4', null, {}, { timeoutMs: 10 * 60_000 });
+      expect(provider.transcribeRequests[1]?.timeoutMs).toBe(
+        await config.get('ai.timeout_ms' as never),
+      );
+    });
+
+    it('refuses a provider whose adapter cannot transcribe, without calling it', async () => {
+      provider = new FakeAiProvider({ capabilities: ['chat'] });
+      const deaf: AiProviderAdapter = {
+        name: 'anthropic',
+        supports: () => true,
+        isConfigured: () => true,
+      };
+
+      await expect(
+        build(new FakeProviderRegistry(deaf)).transcribe(Buffer.from('a'), 'audio/mp4', null, {}),
+      ).rejects.toMatchObject({ reason: 'no_provider' });
+    });
+
+    it('records a failed transcription as a call with a code, never the vendor’s message', async () => {
+      provider = new FakeAiProvider({
+        failWith: new AiProviderError('openai', 'transcribe', 'quota for key sk-live-…', 429),
+      });
+
+      await expect(
+        build().transcribe(Buffer.from('a'), 'audio/mp4', null, { userId: ALICE }),
+      ).rejects.toMatchObject({ reason: 'provider_error' });
+
+      expect(usage.calls[0]).toMatchObject({ promptKey: 'transcribe', error: 'provider_429' });
+      expect(JSON.stringify(usage.calls[0])).not.toContain('sk-live-');
+    });
+
+    it('refuses a mistyped feature key rather than treating it as no gate', async () => {
+      await expect(
+        build().transcribe(Buffer.from('a'), 'audio/mp4', 'not.a.feature', {}),
+      ).rejects.toMatchObject({ reason: 'not_entitled' });
+      expect(provider.callCount).toBe(0);
+    });
   });
 
   describe('pricing', () => {

@@ -40,6 +40,8 @@ import type {
   AiEmbedRequest,
   AiEmbedResponse,
   AiProviderAdapter,
+  AiTranscribeRequest,
+  AiTranscribeResponse,
 } from '../../../../src/modules/ai/providers/ai-provider.port.js';
 import type { CallRecord, RefusalRecord } from '../../../../src/modules/ai/usage/usage.service.js';
 import type { UsageIncrement } from '../../../../src/modules/ai/usage/usage.store.js';
@@ -262,6 +264,7 @@ export class FakeAiProvider implements AiProviderAdapter {
   readonly name: AiProviderName;
   readonly chatRequests: AiChatRequest[] = [];
   readonly embedRequests: AiEmbedRequest[] = [];
+  readonly transcribeRequests: AiTranscribeRequest[] = [];
 
   private readonly capabilities: ReadonlySet<AiCapability>;
   private readonly options: FakeProviderOptions;
@@ -274,7 +277,7 @@ export class FakeAiProvider implements AiProviderAdapter {
 
   /** Every request of every kind. Zero is what three acceptance criteria assert. */
   get callCount(): number {
-    return this.chatRequests.length + this.embedRequests.length;
+    return this.chatRequests.length + this.embedRequests.length + this.transcribeRequests.length;
   }
 
   /** The last prompt the model was actually sent — what the PII test reads. */
@@ -312,6 +315,17 @@ export class FakeAiProvider implements AiProviderAdapter {
 
     return {
       vectors: request.input.map((_text, index) => [index, 0.5]),
+      model: request.model,
+      usage: { inputTokens: this.options.inputTokens ?? 100, outputTokens: 0 },
+    };
+  }
+
+  async transcribe(request: AiTranscribeRequest): Promise<AiTranscribeResponse> {
+    this.transcribeRequests.push(request);
+    if (this.options.failWith !== undefined) throw this.options.failWith;
+
+    return {
+      text: this.options.answer ?? 'coffee near me',
       model: request.model,
       usage: { inputTokens: this.options.inputTokens ?? 100, outputTokens: 0 },
     };

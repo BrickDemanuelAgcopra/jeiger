@@ -11,6 +11,17 @@ event and gift generation (P84) wants `run`, the media and safety detectors (P85
 the AI receptionist (P99) wants speech. PDD §11 already says embeddings are "generated through the
 `ai` module provider abstraction", so the seam has to exist before any of them do.
 
+**P83b was the first caller, and it found the gap the port had left open.** `embed` and `transcribe`
+have no `ai_prompts` row to read a `feature_key` off, so the caller names one — and for `SRCH-2`
+the honest answer is `null`. Feature map §29 sells no tier of semantic, natural-language or voice
+search, so a key would refuse **every** account at `can()`'s `plan` step rather than gate anything
+(P83a's rule), and the indexer embeds with no account at all, so there are no plans to resolve
+against in the first place. `AiGateKey` is where that argument is written out. `null` skips `can()`
+and nothing else: the kill switch still refuses, an unconfigured provider still refuses, and a
+*mistyped* key is still `not_entitled` rather than a silent ungating. What stands in for the
+capability on a call a person triggers is the route's session requirement and its throttle bucket —
+assertions a reviewer checks on the controller, rather than a row in a matrix nobody wrote.
+
 **This module ships no product feature.** Nothing calls it. `ai_prompts` ships empty, and
 `ai.providers`, `ai.models` and `ai.model_pricing` have no catalogued default — so on a fresh
 deployment every call refuses at `unknown_prompt` or `no_provider` before a vendor is reached.
@@ -138,6 +149,13 @@ never `config` rows.
 ## What P27 deliberately leaves out
 
 Streaming (no caller yet), a queued variant of `run()` (P84 owns where the result goes and who is
-told), RAG and a vector store (P83), moderation detectors (P85), and speech through Google (P99).
+told), RAG and a vector store (P83), moderation detectors (P85), and text-to-speech (P99).
 `run()` blocks for up to `ai.timeout_ms` — sixty seconds by default — so a synchronous HTTP handler
 needs its own shorter bound.
+
+**`transcribe` arrived in P83b** (`SRCH-2`'s voice search) and is the same shape as `embed`: no
+prompt row, so no template, no guardrail configuration and no `feature_key` to read. Its one extra
+rule is that **the audio is never written anywhere** — it is a request body on its way to a vendor
+and back as a string, and neither the log line nor `ai_usage_daily` carries a byte of it. Its
+`options.timeoutMs` may lower `ai.timeout_ms` and never raise it, the rule
+`min(ai_prompts.token_limit, ai.max_input_tokens)` states for input size.
