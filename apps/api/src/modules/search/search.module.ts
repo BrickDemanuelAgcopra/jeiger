@@ -64,7 +64,11 @@ import { FeaturedSlotService } from './featured/featured-slot.service.js';
 import { DocumentEmbedder } from './index/document-embedder.service.js';
 import { SearchDocumentRegistry } from './index/document-source.registry.js';
 import { SearchIndexService } from './index/search-index.service.js';
+import { NaturalLanguageQueryService } from './query/nl-query.service.js';
+import { QueryEmbeddingService } from './query/query-embedding.service.js';
 import { SearchService } from './query/search.service.js';
+import { SuggestService } from './query/suggest.service.js';
+import { VoiceSearchService } from './query/voice-search.service.js';
 import { VENUE_INDEX } from './query/venue-index.port.js';
 import { PEOPLE_INDEX } from './query/people-index.port.js';
 import { PeopleIndexService } from './query/people-index.service.js';
@@ -119,6 +123,20 @@ export class SearchModule {
         SearchIndexService,
         FeaturedSlotService,
         SearchAnalyticsService,
+        /*
+         * P83b · `SRCH-2`'s query side. Only in the process that answers
+         * searches: the indexer runs no query, and a service that embeds a
+         * *phrase* in a deployable with no controller would be a dependency
+         * nothing could reach.
+         */
+        ...(options.indexer
+          ? []
+          : [
+              QueryEmbeddingService,
+              NaturalLanguageQueryService,
+              SuggestService,
+              VoiceSearchService,
+            ]),
         SearchService,
         VenueIndexService,
         { provide: VENUE_INDEX, useExisting: VenueIndexService },

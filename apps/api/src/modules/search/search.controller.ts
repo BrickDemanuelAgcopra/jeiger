@@ -1,7 +1,7 @@
 /**
- * The public search surface — `SRCH-1`, `SRCH-3`, `SRCH-5`, `BIZ-6`.
+ * The public search surface — `SRCH-1`, `SRCH-3`, `SRCH-5`, `SRCH-2`, `BIZ-6`.
  *
- * **Both routes are `@Public()`.** A directory that could not be searched
+ * **Four of the five routes are `@Public()`; `POST voice` is not.** A directory that could not be searched
  * logged-out would not be a directory: `SRCH-1` is a consumer-facing keyword,
  * category, location and map search across five entity types, and the results
  * are the same rows a search engine crawls. Ranking never reads `request.user`
@@ -21,6 +21,17 @@
  * people search in P65. Gating the whole endpoint for it would put every
  * business search behind a dating entitlement.
  *
+ * ## `POST voice` needs a session, and the reason is money rather than privacy
+ *
+ * A text search is free and cacheable. A transcription is a per-call vendor
+ * charge on a recording **nothing can cache**, because every recording is
+ * unique — so an anonymous route would be a money faucet with no account to
+ * rate-limit. It carries no `@Requires()` either (§29 sells no tier of voice
+ * search, so a key would refuse everybody at the `plan` step), and what stands
+ * in for the capability is exactly what a reviewer can check on the handler:
+ * the missing `@Public()` and `@AiThrottle()`. `SRCH-1`'s promise that the
+ * directory is searchable logged-out is untouched — typing still works.
+ *
  * ## The query is flat and the schema reassembles it
  *
  * A search has to be a link, so the point, the viewport and the attribute map
@@ -30,9 +41,37 @@
  * there, once.
  */
 
-import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { SearchFilterPanel, SearchResponse } from '@jeiger/contracts';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+  Req,
+  ServiceUnavailableException,
+  UnsupportedMediaTypeException,
+  PayloadTooLargeException,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import type {
+  InterpretedSearchResponse,
+  SearchFilterPanel,
+  SearchSuggestions,
+  SearchTrending,
+  VoiceSearchResult,
+} from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
 import {
@@ -41,14 +80,23 @@ import {
 } from '../entitlement/can/entitlement-context.js';
 import { buildFlagContext, type FlagRequestContext } from '../flags/flag-context.js';
 import { buildRequestContext } from '../identity/request-context.js';
+import { AiThrottle } from '../../security/throttle-buckets.js';
+import { CurrentUser } from '../identity/current-user.decorator.js';
+import type { Principal } from '../identity/identity.types.js';
 import {
   FilterPanelQueryDto,
   SearchFilterPanelDto,
   SearchQueryDto,
   SearchResponseDto,
+  SuggestQueryDto,
+  SuggestResponseDto,
+  TrendingResponseDto,
+  VoiceSearchResponseDto,
   type BooleanString,
 } from './dto/search.dto.js';
 import { SearchQueryRejectedError, SearchService } from './query/search.service.js';
+import { SuggestService } from './query/suggest.service.js';
+import { VoiceSearchRejectedError, VoiceSearchService } from './query/voice-search.service.js';
 
 /**
  * The slice of the request this reads.
@@ -69,7 +117,11 @@ type GeoAwareRequest = EntitlementRequest &
 @ApiTags('search')
 @Controller({ path: 'search', version: '1' })
 export class SearchController {
-  constructor(private readonly search: SearchService) {}
+  constructor(
+    private readonly search: SearchService,
+    private readonly suggestions: SuggestService,
+    private readonly voice: VoiceSearchService,
+  ) {}
 
   /**
    * `GET /search` — `SRCH-1`.
@@ -93,19 +145,24 @@ export class SearchController {
   async searchAll(
     @Query() query: SearchQueryDto,
     @Req() request: GeoAwareRequest,
-  ): Promise<SearchResponse> {
+  ): Promise<InterpretedSearchResponse> {
     try {
       const client = buildRequestContext({ ip: request.ip, headers: request.headers ?? {} });
-      return await this.search.searchFromParams(shapeQuery(query), query.attr ?? [], {
-        ...(request.geo?.country === undefined ? {} : { region: request.geo.country }),
-        // P79: who is asking, for the sponsored results alone.
-        viewer: {
-          userId: request.user?.id,
-          entitlement: buildEntitlementContext(request),
-          flags: buildFlagContext(request, { platform: client.platform }),
+      return await this.search.searchFromParams(
+        shapeQuery(query),
+        query.attr ?? [],
+        {
+          ...(request.geo?.country === undefined ? {} : { region: request.geo.country }),
+          // P79: who is asking, for the sponsored results alone.
+          viewer: {
+            userId: request.user?.id,
+            entitlement: buildEntitlementContext(request),
+            flags: buildFlagContext(request, { platform: client.platform }),
+          },
+          client: { ip: client.ip, userAgent: client.userAgent, platform: client.platform },
         },
-        client: { ip: client.ip, userAgent: client.userAgent, platform: client.platform },
-      });
+        query.nl === 'true',
+      );
     } catch (error) {
       if (error instanceof SearchQueryRejectedError) throw new BadRequestException(error.message);
       throw error;
@@ -131,6 +188,129 @@ export class SearchController {
   @ApiOkResponse({ type: SearchFilterPanelDto })
   async filters(@Query() query: FilterPanelQueryDto): Promise<SearchFilterPanel> {
     return this.search.filterPanel(query.categoryId);
+  }
+
+  /**
+   * `GET /search/suggest` — `SRCH-2`'s type-ahead, and PRD §12 question 127's
+   * answer.
+   *
+   * `@Public()` like the search it previews. Three kinds in one panel: phrases
+   * a *population* searched for, categories, and names from the index. A
+   * `query` suggestion passes a k-anonymity floor **and** the platform's PII
+   * scrubber before it is shown to anybody — `search_query_stats` is safe to
+   * count and not safe to publish, and neither rule is sufficient alone.
+   *
+   * A recent search staying in the browser's own storage is still right: this
+   * is the population half, not the personal one.
+   */
+  @Get('suggest')
+  @Public()
+  @ApiOperation({
+    summary: 'Type-ahead suggestions for a prefix.',
+    description:
+      'Popular phrases, matching categories and matching names, interleaved. A phrase is only ' +
+      'suggested once `search.suggestions.minSearches` people have searched it and it carries ' +
+      'nothing the PII scrubber recognises. Empty below `minPrefixLength`.',
+  })
+  @ApiOkResponse({ type: SuggestResponseDto })
+  async suggest(
+    @Query() query: SuggestQueryDto,
+    @Req() request: GeoAwareRequest,
+  ): Promise<SearchSuggestions> {
+    return this.suggestions.suggest(query.q, query.types, request.geo?.country);
+  }
+
+  /**
+   * `GET /search/trending` — what a population has been searching for.
+   *
+   * The same two rules as a `query` suggestion, and for the same reason: this
+   * is one person's typing shown to another. `search_query_stats` carries no
+   * account id in any form (PRD §12 question 67), so there is nothing here to
+   * attribute and nothing to erase.
+   */
+  @Get('trending')
+  @Public()
+  @ApiOperation({
+    summary: 'The most-searched phrases of the last few days.',
+    description:
+      'A population figure over `search.suggestions.trendingDays`, floored at ' +
+      '`trendingMinSearches` and filtered through the PII scrubber. No account is attributed to ' +
+      'a query, here or in the event stream.',
+  })
+  @ApiOkResponse({ type: TrendingResponseDto })
+  async trending(@Req() request: GeoAwareRequest): Promise<SearchTrending> {
+    return this.suggestions.trending(request.geo?.country);
+  }
+
+  /**
+   * `POST /search/voice` — a recording becomes a search (`SRCH-2`).
+   *
+   * **This is the one route on this controller that is not `@Public()`**, and
+   * the reason is money rather than privacy. A text search is free and
+   * cacheable; a transcription is a per-call vendor charge on a unique
+   * recording, so nothing about it can be cached and an anonymous route would
+   * be a money faucet with no account to rate-limit. `AiThrottle` is the second
+   * half — the `otp` argument applied to a different vendor. `SRCH-1`'s promise
+   * that the directory is searchable logged-out is untouched: typing still works.
+   *
+   * It carries **no `@Requires()`** and is waived `universal` in the sweep.
+   * Feature map §29 sells no tier of voice search, so a feature key would
+   * refuse every account at `can()`'s `plan` step rather than gate anything —
+   * P83a's rule, and `AiGateKey` writes it out.
+   *
+   * **The audio is never stored.** It is a request body on its way to a vendor
+   * and back as a string — not a `media` upload, because everything in
+   * `modules/content` is kept by design and a recording of somebody's voice is
+   * the last thing that should be.
+   */
+  @Post('voice')
+  @ApiBearerAuth()
+  @AiThrottle()
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('audio'))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary: 'Transcribe a recording, and read it as a search phrase.',
+    description:
+      'The **magic bytes** decide what the recording is; its name and declared content type are ' +
+      'never consulted, and the formats are `upload.allowed_audio_mime_types`. The audio is ' +
+      'transcribed and discarded — nothing is stored. When a natural-language prompt is ' +
+      'configured the transcript is also interpreted, so one recording is one round trip.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['audio'],
+      properties: { audio: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: VoiceSearchResponseDto })
+  async voiceSearch(
+    @CurrentUser() principal: Principal,
+    @Req() request: GeoAwareRequest,
+    @UploadedFile() file: { buffer?: Buffer } | undefined,
+  ): Promise<VoiceSearchResult> {
+    const audio = file?.buffer;
+    if (audio === undefined || audio.byteLength === 0) {
+      throw new BadRequestException('A recording is required in the "audio" field.');
+    }
+
+    try {
+      return await this.voice.transcribe(audio, {
+        userId: principal.id,
+        ...(request.geo?.country === undefined ? {} : { region: request.geo.country }),
+      });
+    } catch (error) {
+      if (!(error instanceof VoiceSearchRejectedError)) throw error;
+      // Mapped by *reason* rather than by message — the arrangement
+      // `products.controller.ts` records — because "turn it on", "configure a
+      // vendor" and "record again" are three different things to do.
+      if (error.reason === 'too_large') throw new PayloadTooLargeException(error.message);
+      if (error.reason === 'unsupported_audio') {
+        throw new UnsupportedMediaTypeException(error.message);
+      }
+      throw new ServiceUnavailableException(error.message);
+    }
   }
 }
 

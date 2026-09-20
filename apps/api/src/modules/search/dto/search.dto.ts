@@ -269,6 +269,25 @@ export class SearchQueryDto {
   @Min(1)
   @Max(MAX_PAGE_SIZE)
   limit?: number;
+
+  /**
+   * `SRCH-2`: read `q` as a sentence first.
+   *
+   * Opt-in, and a two-value string for the reason every other boolean here is
+   * one — `Boolean('false')` is `true`. A client that asks gets the
+   * `interpreted` field back so it can show the chips and let the reader take
+   * them off; a client that does not ask gets exactly the search it always had.
+   */
+  @ApiPropertyOptional({
+    enum: BOOLEAN_STRINGS,
+    description:
+      'Interpret `q` as a phrase — categories, a place, price, open-now, time of day — before ' +
+      'searching. What was understood comes back in `interpreted`; a filter you set explicitly ' +
+      'always wins. Silently ignored when no natural-language prompt is configured.',
+  })
+  @IsOptional()
+  @IsIn(BOOLEAN_STRINGS)
+  nl?: BooleanString;
 }
 
 export class FilterPanelQueryDto {
@@ -291,6 +310,64 @@ export class FilterPanelQueryDto {
  * than `object`, which is the arrangement every other module's response classes
  * follow.
  */
+/**
+ * `GET /search/suggest` — `SRCH-2`'s type-ahead.
+ *
+ * `types` narrows only the `entity` suggestions; a category or a phrase belongs
+ * to no index. `people` is refused here as it is everywhere else.
+ */
+export class SuggestQueryDto {
+  @ApiProperty({ description: 'The prefix typed so far.' })
+  @IsString()
+  @Length(1, 200)
+  q!: string;
+
+  @ApiPropertyOptional({ enum: SEARCH_ENTITY_TYPES, isArray: true })
+  @IsOptional()
+  @QueryArray()
+  @IsArray()
+  @ArrayMaxSize(SEARCH_ENTITY_TYPES.length)
+  @IsIn(SEARCH_ENTITY_TYPES, { each: true })
+  types?: SearchEntityType[];
+}
+
+export class SuggestResponseDto {
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  suggestions!: unknown[];
+}
+
+export class TrendingResponseDto {
+  @ApiProperty({ description: 'Inclusive, `YYYY-MM-DD`.' })
+  from!: string;
+
+  @ApiProperty({ description: 'Inclusive, `YYYY-MM-DD`.' })
+  to!: string;
+
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  terms!: unknown[];
+}
+
+/**
+ * `POST /search/voice` — what comes back from a recording.
+ *
+ * `text` may be empty: a recording of silence transcribes to nothing, which is
+ * a result rather than an error.
+ */
+export class VoiceSearchResponseDto {
+  @ApiProperty({ description: 'The transcript. Empty for a recording with no speech in it.' })
+  text!: string;
+
+  @ApiProperty({
+    type: 'object',
+    nullable: true,
+    additionalProperties: true,
+    description:
+      'What the transcript was understood as, when natural-language parsing is configured. ' +
+      'Null for every way of not having one.',
+  })
+  interpretation!: unknown;
+}
+
 export class SearchResponseDto {
   @ApiProperty({ type: 'array', items: { type: 'object' } })
   items!: unknown[];
@@ -303,6 +380,16 @@ export class SearchResponseDto {
 
   @ApiProperty({ description: 'Approximate above ten thousand; never used for paging.' })
   total!: number;
+
+  @ApiPropertyOptional({
+    type: 'object',
+    nullable: true,
+    additionalProperties: true,
+    description:
+      'Present only for `nl=true`: the filters the phrase was understood to mean, and which of ' +
+      'them were inferred, so a client can show them back and let the reader remove one.',
+  })
+  interpreted?: unknown;
 }
 
 export class SearchFilterPanelDto {

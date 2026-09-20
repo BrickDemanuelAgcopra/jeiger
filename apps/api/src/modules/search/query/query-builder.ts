@@ -40,8 +40,10 @@
 
 import {
   attributeFieldPath,
+  hybridNormalizationWeights,
   timeOfDayRanges,
   type AttributeFilterMapping,
+  type SearchHybrid,
   type SearchQuery,
   type TimeOfDayBands,
   type TypoTolerance,
@@ -130,6 +132,105 @@ export function buildSearchBody(
     sort: buildSort(query, context),
     ...(query.q === undefined ? {} : { highlight: buildHighlight() }),
     ...(context.searchAfter === null ? {} : { search_after: [...context.searchAfter] }),
+  };
+}
+
+/**
+ * `SRCH-2`'s hybrid body: the same filters, scored two ways and blended.
+ *
+ * ## It is a different query shape, not a clause added to the one above
+ *
+ * The obvious implementation — a `knn` clause in the `bool.should` beside the
+ * text clauses, with the administrator's weights as `boost` values — runs, and
+ * it is wrong in a way nothing reports. BM25 scores are unbounded and a
+ * `knn_vector` score is bounded in a small interval, so a "blend" of the two
+ * raw numbers is not a blend: the keyword half wins every time and the weights
+ * mostly do nothing. OpenSearch's `hybrid` query with a `normalization-
+ * processor` exists precisely for this, and its weights array **is** PDD §11's
+ * "admin-tunable blend".
+ *
+ * ## The pipeline is not optional, and its absence is not a degradation
+ *
+ * Verified on the cluster: a `hybrid` query with **no** normalization pipeline
+ * returns the sub-queries' hits *concatenated*, with sentinel scores in the
+ * billions and **the same document twice**. So the pipeline travels with the
+ * query as an inline `search_pipeline` rather than being a stored pipeline
+ * somebody could delete, and nothing here ever sends `hybrid` without it.
+ *
+ * Verified with it: a hybrid query with **one** sub-query and `min_max` scores
+ * every hit `1.0`, because the minimum and the maximum of one list are the same
+ * number. `hybridUsesVector` is what keeps that case out — a search with no
+ * vector runs `buildSearchBody` instead.
+ *
+ * ## Its cursor is an offset, and that is forced
+ *
+ * `hybrid` refuses `_score` combined with any other sort criterion, and
+ * `_score` alone is not a total order — so the `search_after` cursor every
+ * other search uses is impossible here. It takes `from`/`size` with a declared
+ * `pagination_depth`, so `SearchService` mints an offset cursor for this mode
+ * and the hybrid scroll ends where the depth does. That is a real limit rather
+ * than a bug, and it is why `search.hybrid.paginationDepth` is a setting.
+ */
+export function buildHybridBody(
+  query: SearchQuery,
+  context: QueryBuildContext,
+  hybrid: SearchHybrid,
+  vector: readonly number[],
+  offset: number,
+): Record<string, unknown> {
+  const filters = buildFilters(query, context);
+  const text = buildTextClauses(query, context.typo);
+
+  return {
+    size: context.limit + 1,
+    from: offset,
+    track_total_hits: 10_000,
+    query: {
+      hybrid: {
+        pagination_depth: hybrid.paginationDepth,
+        /*
+         * Keyword first, then semantic — the order `hybridNormalizationWeights`
+         * produces. The processor matches weights to sub-queries *positionally*
+         * and nothing in the request says which is which, so a swap here is not
+         * an error: it is the administrator's setting applied backwards.
+         */
+        queries: [
+          { bool: { filter: filters, should: text, minimum_should_match: 1 } },
+          {
+            knn: {
+              embedding: {
+                vector: [...vector],
+                k: hybrid.knnK,
+                /*
+                 * The filters again, inside the kNN clause. A `knn` query
+                 * applies its own `filter` *during* the graph traversal, so
+                 * without this the vector half would spend its whole `k` on
+                 * documents the search already excludes — a search of one city
+                 * whose semantic results are all in another, then discarded.
+                 */
+                filter: { bool: { filter: filters } },
+              },
+            },
+          },
+        ],
+      },
+    },
+    // No `sort`: `hybrid` refuses `_score` beside anything else, and the
+    // processor's combined score is the ordering. See the header.
+    ...(query.q === undefined ? {} : { highlight: buildHighlight() }),
+    search_pipeline: {
+      phase_results_processors: [
+        {
+          'normalization-processor': {
+            normalization: { technique: hybrid.normalization },
+            combination: {
+              technique: hybrid.combination,
+              parameters: { weights: hybridNormalizationWeights(hybrid) },
+            },
+          },
+        },
+      ],
+    },
   };
 }
 

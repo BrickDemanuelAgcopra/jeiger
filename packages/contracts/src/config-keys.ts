@@ -2679,6 +2679,10 @@ const throttleKeys = [
       otp: { limit: 5, ttl_ms: 300_000 },
       invitation: { limit: 120, ttl_ms: 3_600_000 },
       game: { limit: 60, ttl_ms: 60_000 },
+      // P83b: a route that runs a model per request. The `otp` argument
+      // applied to a different vendor — every call costs money and nothing
+      // about a unique recording is cacheable.
+      ai: { limit: 10, ttl_ms: 60_000 },
     },
     scope: 'global',
     source:

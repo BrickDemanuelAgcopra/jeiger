@@ -224,6 +224,17 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
     reason: 'universal',
   },
   /*
+   * P83b · `SRCH-2`. Voice search: feature map §5 row 3 gives the consumer
+   * "Use" and §29's matrix sells no tier of it, so a feature key would refuse
+   * every account at `can()`'s `plan` step rather than gate anything — P83a's
+   * rule, written out in `AiGateKey`. What bounds it instead is on the route
+   * and checkable: it is the one handler on `SearchController` that is *not*
+   * `@Public()` (a transcription is a per-call vendor charge on a recording
+   * nothing can cache, so an anonymous route would be a money faucet) and it
+   * carries `@AiThrottle()`.
+   */
+  { controller: 'SearchController', handlers: ['voiceSearch'], reason: 'universal' },
+  /*
    * P68 · `DATE-5`. SuperSwipe, Note and Spotlight spend a wallet credit —
    * this week's allowance or a purchased pack — through `WALLET.spend`, which
    * asks `can()` itself. See `wallet` above.

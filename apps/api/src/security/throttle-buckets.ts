@@ -55,6 +55,21 @@ export const THROTTLE_BUCKETS = {
    * but far below what a script would need to farm cycles.
    */
   game: { limit: 60, ttl: seconds(60) },
+  /**
+   * A route that runs a model per request (`SRCH-2`'s voice search, P83b).
+   *
+   * The `otp` argument applied to a different vendor: **every request here
+   * costs real money**, and unlike a text search nothing about it is cacheable
+   * — each recording is unique, so each one is a transcription bought. That is
+   * what makes an unbounded route a bill rather than a load problem, and it is
+   * also why these routes require a session: an anonymous one would be a money
+   * faucet with no account to rate-limit.
+   *
+   * Above what a person searching by voice does — a spoken query every six
+   * seconds for a minute — and far below what a script would need to be worth
+   * running.
+   */
+  ai: { limit: 10, ttl: minutes(1) },
 } as const satisfies Record<string, ThrottleBucket>;
 
 export type ThrottleBucketName = keyof typeof THROTTLE_BUCKETS;
@@ -96,3 +111,6 @@ export const InvitationThrottle = (): MethodDecorator & ClassDecorator => applyB
 
 /** `/games` — challenge, accept, pick. */
 export const GameThrottle = (): MethodDecorator & ClassDecorator => applyBucket('game');
+
+/** A route that runs a model per request — P83b's voice search. */
+export const AiThrottle = (): MethodDecorator & ClassDecorator => applyBucket('ai');

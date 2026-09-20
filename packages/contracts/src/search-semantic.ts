@@ -54,6 +54,7 @@ import { IdSchema } from './primitives.js';
 import {
   EventFormatSchema,
   SearchEntityTypeSchema,
+  SearchResponseSchema,
   TimeOfDayBandSchema,
   normaliseSearchText,
 } from './search.js';
@@ -412,6 +413,24 @@ export const SearchSuggestionsSettingsSchema = z
   })
   .strict();
 export type SearchSuggestionsSettings = z.infer<typeof SearchSuggestionsSettingsSchema>;
+
+/**
+ * A page of results, plus what the phrase was understood as.
+ *
+ * An **extension** of `SearchResponseSchema` rather than a field on it, and
+ * that is a dependency decision rather than a stylistic one: this file imports
+ * `search.ts` and the reverse would be a cycle. It also keeps the promise every
+ * client already relies on — an ordinary search's response is byte-for-byte
+ * what it was before P83b, and `interpreted` appears only on the request that
+ * asked for a sentence to be read.
+ *
+ * `.nullish()` rather than required, so a client parsing with this schema
+ * accepts the plain response too.
+ */
+export const InterpretedSearchResponseSchema = SearchResponseSchema.extend({
+  interpreted: SearchInterpretationSchema.nullish(),
+});
+export type InterpretedSearchResponse = z.infer<typeof InterpretedSearchResponseSchema>;
 
 /** What the parse is told exists, so it can drop everything else. */
 export interface SearchInterpretationCatalogue {

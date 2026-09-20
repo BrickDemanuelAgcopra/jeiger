@@ -3675,6 +3675,22 @@
       }
     }
   },
+  "/api/v1/admin/search/rebuild": {
+    "post": {
+      "operationId": "AdminSearchController_rebuild_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:ReindexRequestDto!",
+      "responses": {
+        "202": "application/json:ReindexAcceptedResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/search/reindex": {
     "post": {
       "operationId": "AdminSearchController_reindex_v1",
@@ -13641,6 +13657,7 @@
         "query:locationId?:string",
         "query:lon?:number",
         "query:minRating?:number",
+        "query:nl?:string",
         "query:north?:number",
         "query:openNow?:string",
         "query:priceLevels?:number[]",
@@ -13670,6 +13687,46 @@
       "requestBody": null,
       "responses": {
         "200": "application/json:SearchFilterPanelDto"
+      }
+    }
+  },
+  "/api/v1/search/suggest": {
+    "get": {
+      "operationId": "SearchController_suggest_v1",
+      "security": [],
+      "parameters": [
+        "query:q!:string",
+        "query:types?:string[]"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:SuggestResponseDto"
+      }
+    }
+  },
+  "/api/v1/search/trending": {
+    "get": {
+      "operationId": "SearchController_trending_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:TrendingResponseDto"
+      }
+    }
+  },
+  "/api/v1/search/voice": {
+    "post": {
+      "operationId": "SearchController_voiceSearch_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "multipart/form-data:object!",
+      "responses": {
+        "200": "application/json:VoiceSearchResponseDto",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

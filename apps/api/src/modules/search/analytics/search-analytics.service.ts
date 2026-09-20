@@ -45,6 +45,7 @@ import {
   type SearchAnalyticsSummary,
   type SearchEntityType,
   type SearchQueryStat,
+  type SearchTrendingTerm,
 } from '@jeiger/contracts';
 
 import { AnalyticsEventsService } from '../../analytics/analytics-events.service.js';
@@ -151,6 +152,72 @@ export class SearchAnalyticsService {
     };
   }
 
+  /**
+   * `SRCH-2`: phrases beginning with `prefix` that enough people searched for.
+   *
+   * The aggregate this table already keeps is exactly what a suggestion list
+   * wants — what a *population* searched for — and the two things that make it
+   * safe to publish are both here. **`minSearches` is a k-anonymity floor**:
+   * a phrase one person searched for is that person's, and suggesting it would
+   * publish a browsing history this table deliberately does not attribute to
+   * anybody (the rule `rsvp.insights_min_cohort` states). The second half,
+   * `isPublishableQueryText`, is the caller's, because no count fixes a phone
+   * number two hundred people searched for.
+   *
+   * Summed across entity types and across days, so a phrase searched five times
+   * on five days clears a floor of five — the question is how many people, not
+   * how many on the busiest day.
+   */
+  async completions(
+    prefix: string,
+    from: string,
+    minSearches: number,
+    limit: number,
+  ): Promise<SearchTrendingTerm[]> {
+    const normalised = normaliseSearchText(prefix);
+    if (normalised.length === 0) return [];
+
+    const rows = await this.dataSource.query<{ query: string; searches: string }[]>(
+      `SELECT query, SUM(searches)::bigint AS searches
+         FROM search_query_stats
+        WHERE day >= $1::date
+          AND query LIKE $2
+        GROUP BY query
+       HAVING SUM(searches) >= $3
+        ORDER BY SUM(searches) DESC, query ASC
+        LIMIT $4`,
+      // `LIKE` with the wildcard appended by the *parameter*, never by
+      // interpolation, and the caller's own `%` and `_` escaped first — a
+      // searcher typing "100%" must not match every phrase in the table.
+      [from, `${escapeLikePattern(normalised)}%`, minSearches, limit],
+    );
+
+    return rows.map((row) => ({ text: row.query, searches: Number(row.searches) }));
+  }
+
+  /**
+   * The most-searched phrases of a recent window.
+   *
+   * The same floor and the same summing as `completions`, with no prefix. It is
+   * a *population* figure in the strictest sense: `search_query_stats` carries
+   * no account id in any form, by the design PRD §12 question 67 records, so
+   * there is nothing here to attribute and nothing to erase.
+   */
+  async trending(from: string, minSearches: number, limit: number): Promise<SearchTrendingTerm[]> {
+    const rows = await this.dataSource.query<{ query: string; searches: string }[]>(
+      `SELECT query, SUM(searches)::bigint AS searches
+         FROM search_query_stats
+        WHERE day >= $1::date
+        GROUP BY query
+       HAVING SUM(searches) >= $2
+        ORDER BY SUM(searches) DESC, query ASC
+        LIMIT $3`,
+      [from, minSearches, limit],
+    );
+
+    return rows.map((row) => ({ text: row.query, searches: Number(row.searches) }));
+  }
+
   /* ---------------------------------------------------------------- private */
 
   /**
@@ -224,4 +291,16 @@ export class SearchAnalyticsService {
       zeroResultSearches: Number(row.zero_result_searches),
     }));
   }
+}
+
+/**
+ * Escape a caller's phrase for use as a `LIKE` prefix.
+ *
+ * `%` and `_` are wildcards, and a searcher typing "100%" would otherwise match
+ * every row in the table — not an injection (the value is still a parameter)
+ * but a suggestion panel answering a question nobody asked. The backslash is
+ * escaped first, or escaping the other two would produce a dangling one.
+ */
+export function escapeLikePattern(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
 }

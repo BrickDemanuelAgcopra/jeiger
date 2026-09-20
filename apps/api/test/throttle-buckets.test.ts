@@ -16,6 +16,7 @@ import { Throttle } from '@nestjs/throttler';
 import { describe, expect, it } from 'vitest';
 
 import {
+  AiThrottle,
   AuthThrottle,
   DefaultThrottle,
   GameThrottle,
@@ -40,11 +41,13 @@ const STRICT_DECORATORS = [
   ['otp', OtpThrottle],
   ['invitation', InvitationThrottle],
   ['game', GameThrottle],
+  ['ai', AiThrottle],
 ] as const;
 
 describe('throttle buckets', () => {
   it('defines a default plus one bucket per sensitive surface', () => {
     expect(Object.keys(THROTTLE_BUCKETS).toSorted()).toEqual([
+      'ai',
       'auth',
       'default',
       'game',

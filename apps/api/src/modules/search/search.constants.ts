@@ -184,6 +184,26 @@ export const QUERY_EMBEDDING_TTL_SECONDS = 24 * 60 * 60;
  */
 export const NL_INTERPRETATION_TTL_SECONDS = 60 * 60;
 
+/**
+ * How many documents a type-ahead may read from the index.
+ *
+ * A hard ceiling above `search.suggestions.maxResults`, so an administrator
+ * raising the panel's size cannot turn one keystroke into a large query. The
+ * distinction the media constants draw: the config row is the product decision,
+ * this is the bound that exists so one request cannot cost the cluster.
+ */
+export const SUGGEST_ENTITY_LIMIT = 25;
+
+/**
+ * How many terms one `match_phrase_prefix` may expand its last token into.
+ *
+ * OpenSearch's own default is 50 and its documentation warns that the clause
+ * gets expensive as this grows — on a type-ahead, which fires per keystroke,
+ * the cheaper end is the right one. Twenty is far more names than a panel of
+ * eight can show.
+ */
+export const SUGGEST_NAME_MAX_EXPANSIONS = 20;
+
 /** Redis key prefixes. Namespaced so an operator scanning knows whose they are. */
 export const SEARCH_CACHE_PREFIXES = {
   queryEmbedding: 'search:qvec:',

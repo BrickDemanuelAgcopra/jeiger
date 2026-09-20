@@ -53,12 +53,17 @@ import {
   coerceAttributeFilter,
   decodeCursor,
   encodeCursor,
+  hybridUsesVector,
+  mergeInterpretation,
   parseAttributeParam,
   rankFeaturedSlots,
   PUBLIC_SEARCH_TYPES,
   SearchQuerySchema,
   type AttributeFilterMapping,
   type SearchAttributeFilters,
+  type SearchHybrid,
+  type SearchInterpretation,
+  type InterpretedSearchResponse,
   type SearchEntityType,
   type SearchFilterPanel,
   type SearchQuery,
@@ -81,7 +86,14 @@ import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { SearchAnalyticsService } from '../analytics/search-analytics.service.js';
 import { FeaturedSlotService } from '../featured/featured-slot.service.js';
 import { SearchIndexService, type SearchHit } from '../index/search-index.service.js';
-import { buildSearchBody, type GeoPoint, type QueryBuildContext } from './query-builder.js';
+import {
+  buildHybridBody,
+  buildSearchBody,
+  type GeoPoint,
+  type QueryBuildContext,
+} from './query-builder.js';
+import { NaturalLanguageQueryService } from './nl-query.service.js';
+import { QueryEmbeddingService } from './query-embedding.service.js';
 import { toResultCard } from './result-card.presenter.js';
 
 /** A query the caller can fix — a 400 by the time it reaches the controller. */
@@ -109,14 +121,40 @@ export interface SearchContext {
 }
 
 /**
- * The cursor payload.
+ * The cursor payload, in one of two shapes.
  *
- * `a` is OpenSearch's sort values for the last hit on the previous page; `f` is
- * the fingerprint of the query they belong to.
+ * `f` is the fingerprint of the query it belongs to, in both. What differs is
+ * how the next page is found, and **that is forced by the query shape rather
+ * than chosen**:
+ *
+ *  - `a` — OpenSearch's sort values for the last hit (`search_after`). The
+ *    keyword query's cursor, exact and unbounded, because every sort ends in
+ *    the document id and the order is therefore total.
+ *  - `o` — an offset. The `hybrid` query's cursor, because `hybrid` **refuses**
+ *    `_score` beside any other sort criterion and `_score` alone is not a total
+ *    order, so `search_after` is not available at all. Paging is `from`/`size`
+ *    bounded by `search.hybrid.paginationDepth`.
+ *
+ * A cursor carries its shape, and `fingerprintOf` carries the **mode**, so a
+ * cursor minted under one is never resumed under the other — which would resume
+ * a *different ordering* at an old position and read as results randomly
+ * missing. See `resumeFrom`.
  */
-const SearchCursorSchema = z
-  .object({ a: z.array(z.unknown()).min(1), f: z.string().min(1) })
-  .strict();
+const SearchCursorSchema = z.union([
+  z.object({ a: z.array(z.unknown()).min(1), f: z.string().min(1) }).strict(),
+  z.object({ o: z.int().positive(), f: z.string().min(1) }).strict(),
+]);
+
+/**
+ * Which query shape a search ran, and therefore which cursor it minted.
+ *
+ * Part of the fingerprint: an administrator flipping `search.hybrid.enabled`
+ * mid-scroll, or an embedding that could not be reproduced on page two, both
+ * change the ordering underneath a reader. Naming the mode is what turns that
+ * from "results silently went missing" into "the cursor does not belong to this
+ * query".
+ */
+type SearchMode = 'keyword' | 'hybrid';
 
 @Injectable()
 export class SearchService {
@@ -133,6 +171,14 @@ export class SearchService {
      * module, and a search without it simply has no auction results.
      */
     @Optional() @Inject(SPONSORED_UNITS) private readonly ads?: SponsoredUnitsPort,
+    /*
+     * P83b · `SRCH-2`. `@Optional()` for the reason the ads port is: a
+     * composition root that builds the search graph without the query-side
+     * semantic services must run a keyword search, not refuse to start. Its
+     * absence is one of the three ways `resolveSemantic` answers `keyword`.
+     */
+    @Optional() private readonly queryEmbeddings?: QueryEmbeddingService,
+    @Optional() private readonly naturalLanguage?: NaturalLanguageQueryService,
   ) {}
 
   /**
@@ -153,21 +199,62 @@ export class SearchService {
     params: Record<string, unknown>,
     attr: readonly string[],
     context: SearchContext = {},
-  ): Promise<SearchResponse> {
+    /**
+     * `SRCH-2`: interpret `q` as a sentence before searching it.
+     *
+     * Opt-in per request rather than automatic, because it is a model call on
+     * the hottest read path — the client that wants it is the one that will
+     * render the chips back, and a client that does not ask keeps the search it
+     * has always had.
+     */
+    naturalLanguage = false,
+  ): Promise<InterpretedSearchResponse> {
     const catalogue = await this.attributeCatalogue();
     const attributes = this.coerceAttrParams(attr, catalogue);
 
-    const parsed = SearchQuerySchema.safeParse({
-      ...params,
-      ...(attributes === undefined ? {} : { attributes }),
-    });
+    const shaped = { ...params, ...(attributes === undefined ? {} : { attributes }) };
+
+    /*
+     * The interpretation is merged **before** validation, so its filters are
+     * checked by exactly the schema every other filter is — including the
+     * cross-field rules. A phrase that infers a combination `SearchQuerySchema`
+     * refuses is a 400 like any other, rather than a query the builder would
+     * have to special-case.
+     */
+    const interpretation = naturalLanguage ? await this.interpret(shaped, context) : null;
+    const merged = interpretation === null ? shaped : mergeInterpretation(shaped, interpretation);
+
+    const parsed = SearchQuerySchema.safeParse(merged);
     if (!parsed.success) {
       throw new SearchQueryRejectedError(
         parsed.error.issues.map((issue) => issue.message).join('; '),
       );
     }
 
-    return this.search(parsed.data, context, catalogue);
+    const response = await this.search(parsed.data, context, catalogue);
+    // Returned so a client can show what was assumed and let the reader take it
+    // back off; absent when nothing was interpreted, so an ordinary search
+    // carries no extra field.
+    return interpretation === null ? response : { ...response, interpreted: interpretation };
+  }
+
+  /** The natural-language parse, or `null` for every way of not having one. */
+  private async interpret(
+    shaped: Record<string, unknown>,
+    context: SearchContext,
+  ): Promise<SearchInterpretation | null> {
+    const phrase = shaped['q'];
+    if (this.naturalLanguage === undefined || typeof phrase !== 'string') return null;
+
+    return this.naturalLanguage.interpret(
+      phrase,
+      {
+        ...(context.viewer?.userId === undefined ? {} : { userId: context.viewer.userId }),
+        audience: 'consumer',
+        ...(context.region === undefined ? {} : { country: context.region }),
+      },
+      context.region,
+    );
   }
 
   async search(
@@ -189,6 +276,15 @@ export class SearchService {
 
     const limit = await this.resolveLimit(query.limit, configContext);
     const point = await this.resolvePoint(query);
+
+    /*
+     * `SRCH-2`. The vector is resolved **before** the build context, because
+     * whether there is one decides which query shape runs — and because a
+     * cursor that says `hybrid` must be honoured or abandoned rather than
+     * silently resumed as a keyword search.
+     */
+    const semantic = await this.resolveSemantic(query, configContext);
+
     const buildContext: QueryBuildContext = {
       point,
       radiusKm: query.near === undefined ? null : await this.resolveRadius(query, configContext),
@@ -196,22 +292,40 @@ export class SearchService {
       typo: await this.config.get('search.typo_tolerance', configContext),
       bands: await this.config.get('search.time_of_day_bands', configContext),
       limit,
-      searchAfter: this.resumeFrom(query),
+      searchAfter: null,
       now,
     };
 
-    const body = buildSearchBody(query, buildContext);
+    const resumed = this.resumeFrom(query, semantic.mode);
+    if (resumed === 'abandoned') {
+      // A hybrid cursor whose vector could not be reproduced. Ending the scroll
+      // is the honest answer: resuming a *different* ordering at an old
+      // position reads as results randomly missing, and re-serving page one
+      // reads as an infinite scroll that jumped to the top.
+      return { items: [], nextCursor: null, hasMore: false, total: 0 };
+    }
+
+    const offset = resumed?.offset ?? 0;
+    const body =
+      semantic.mode === 'hybrid' && semantic.vector !== null
+        ? buildHybridBody(query, buildContext, semantic.hybrid, semantic.vector, offset)
+        : buildSearchBody(query, { ...buildContext, searchAfter: resumed?.searchAfter ?? null });
+
     const found = await this.index.search(types, body);
 
     // One extra hit was requested; its presence is the answer to "is there
     // another page", and it never reaches the caller.
     const page = found.hits.slice(0, limit);
-    const hasMore = found.hits.length > limit;
+    const deeper = found.hits.length > limit;
+    // The hybrid query cannot page past its declared depth, so a reader who has
+    // reached it has reached the end of what this shape can answer.
+    const hasMore =
+      semantic.mode === 'hybrid'
+        ? deeper && offset + limit < semantic.hybrid.paginationDepth
+        : deeper;
 
-    const sponsored =
-      buildContext.searchAfter === null
-        ? await this.sponsoredCards(query, types, point, now, context)
-        : [];
+    const firstPage = offset === 0 && resumed?.searchAfter === undefined;
+    const sponsored = firstPage ? await this.sponsoredCards(query, types, point, now, context) : [];
     const sponsoredIds = new Set(sponsored.map((card) => card.id));
 
     const organic = page
@@ -235,7 +349,7 @@ export class SearchService {
 
     return {
       items,
-      nextCursor: hasMore ? cursorFor(page, query) : null,
+      nextCursor: hasMore ? this.cursorFor(page, query, semantic.mode, offset + limit) : null,
       hasMore,
       total: found.total,
     };
@@ -565,19 +679,96 @@ export class SearchService {
     }
   }
 
-  /** The `search_after` values from the cursor, if it belongs to this query. */
-  private resumeFrom(query: SearchQuery): readonly unknown[] | null {
+  /**
+   * `SRCH-2`: whether this search runs the hybrid query, and with what vector.
+   *
+   * Three conditions, and each is a different decision by a different person:
+   * `search.hybrid` is the administrator's query-side switch, `search.vector`
+   * is whether the index even carries the field, and the vector itself is
+   * whether a model answered in time. Any of the three saying no is a keyword
+   * search, which is what this platform did before P83b — so the degradation
+   * has no user-visible failure mode at all.
+   *
+   * `hybridUsesVector` also keeps out the case a blend of zero would produce: a
+   * `hybrid` query with one meaningful sub-query and `min_max` normalization
+   * scores every hit `1.0`, because the minimum and maximum of one list are the
+   * same number.
+   */
+  private async resolveSemantic(
+    query: SearchQuery,
+    configContext: { region?: string },
+  ): Promise<{
+    mode: SearchMode;
+    hybrid: SearchHybrid;
+    vector: readonly number[] | null;
+  }> {
+    const hybrid = await this.config.get('search.hybrid', configContext);
+
+    // Relevance is the only ordering the blend produces. A caller who asked to
+    // sort by distance, rating, price or recency has stated the ordering, and a
+    // hybrid query — which cannot carry a sort at all — could not honour it.
+    const ranksByRelevance = (query.sort ?? 'relevance') === 'relevance';
+
+    if (
+      this.queryEmbeddings === undefined ||
+      query.q === undefined ||
+      !ranksByRelevance ||
+      !hybridUsesVector(hybrid)
+    ) {
+      return { mode: 'keyword', hybrid, vector: null };
+    }
+
+    const vectorSettings = await this.config.get('search.vector');
+    const vector = await this.queryEmbeddings.vectorFor(query.q, hybrid, vectorSettings);
+    return { mode: vector === null ? 'keyword' : 'hybrid', hybrid, vector };
+  }
+
+  /**
+   * Where the previous page left off, if the cursor belongs to *this* query in
+   * *this* mode.
+   *
+   * Three answers, and the third is the one worth reading twice:
+   *
+   *  - `null` — no cursor, or one for a different query. Serve page one, which
+   *    is what a stale bookmark should get.
+   *  - a position — resume.
+   *  - `'abandoned'` — the cursor named `hybrid` and this request could not
+   *    produce a vector (the cache expired, the vendor is down, an operator
+   *    turned the blend off mid-scroll). **The scroll ends.** Resuming as a
+   *    keyword search would resume a different ordering at an old position and
+   *    read as results randomly missing; re-serving page one would read as an
+   *    infinite scroll that jumped to the top. Ending it is the only answer
+   *    that is not a lie about what the reader is looking at.
+   */
+  private resumeFrom(
+    query: SearchQuery,
+    mode: SearchMode,
+  ): { searchAfter?: readonly unknown[]; offset?: number } | 'abandoned' | null {
     const decoded = decodeCursor(SearchCursorSchema, query.cursor);
     if (decoded === null) return null;
-    return decoded.f === fingerprintOf(query) ? decoded.a : null;
-  }
-}
 
-function cursorFor(page: readonly SearchHit[], query: SearchQuery): string | null {
-  const last = page.at(-1);
-  /* c8 ignore next -- `hasMore` implies a full page, so there is a last hit. */
-  if (last?.sort == null || last.sort.length === 0) return null;
-  return encodeCursor({ a: last.sort, f: fingerprintOf(query) });
+    if ('o' in decoded) {
+      if (decoded.f !== fingerprintOf(query, 'hybrid')) return null;
+      return mode === 'hybrid' ? { offset: decoded.o } : 'abandoned';
+    }
+
+    return decoded.f === fingerprintOf(query, mode) ? { searchAfter: decoded.a } : null;
+  }
+
+  /** The cursor for the next page, in the shape this mode's query can resume. */
+  private cursorFor(
+    page: readonly SearchHit[],
+    query: SearchQuery,
+    mode: SearchMode,
+    nextOffset: number,
+  ): string | null {
+    if (mode === 'hybrid') return encodeCursor({ o: nextOffset, f: fingerprintOf(query, mode) });
+
+    const last = page.at(-1);
+    /* c8 ignore next -- `hasMore` implies a full page, so there is a last hit. */
+    if (last?.sort == null || last.sort.length === 0) return null;
+    return encodeCursor({ a: last.sort, f: fingerprintOf(query, mode) });
+  }
 }
 
 /**
@@ -587,10 +778,16 @@ function cursorFor(page: readonly SearchHit[], query: SearchQuery): string | nul
  * enumerate which fields matter — and get it wrong the next time a filter is
  * added — this hashes the whole query minus the two fields that are *about* the
  * paging rather than part of it.
+ *
+ * **The mode is part of it** (P83b). A keyword search and a hybrid search of
+ * the identical query are two different orderings, so a cursor from one is not
+ * a position in the other — and without the mode in the fingerprint, flipping
+ * `search.hybrid.enabled` mid-scroll would resume a stranger's ordering at this
+ * reader's position.
  */
-export function fingerprintOf(query: SearchQuery): string {
+export function fingerprintOf(query: SearchQuery, mode: SearchMode = 'keyword'): string {
   const { cursor: _cursor, limit: _limit, ...rest } = query;
-  return stableStringify(rest);
+  return `${mode}:${stableStringify(rest)}`;
 }
 
 /**
