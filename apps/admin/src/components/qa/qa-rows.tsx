@@ -4,6 +4,14 @@
  * A question in the moderation queue, and an answer inside a thread (`QA-1`,
  * feature map §20, §40 · P83d).
  *
+ * ## The outcome is on the queue, not on the form
+ *
+ * A removed question stops being `published`, so the form that removed it
+ * unmounts — its own success message would render to nobody. The action
+ * redirects with the outcome in the URL and the page says what happened
+ * (P52's rule; found by an end-to-end run that watched the row change while
+ * the screen said nothing).
+ *
  * ## The only decision is removal, and it asks for a reason
  *
  * `removed` keeps the row and the reason so `TS-1`'s appeal has something to
@@ -50,10 +58,13 @@ const TONES = {
 export function QaQuestionRow({
   question,
   canModerate,
+  returnTo,
   csrfField,
 }: {
   readonly question: AdminQaQuestion;
   readonly canModerate: boolean;
+  /** The queue as it is filtered now, so a decision comes back to it. */
+  readonly returnTo: string;
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -94,6 +105,7 @@ export function QaQuestionRow({
           kind="question"
           idField="questionId"
           id={question.id}
+          returnTo={returnTo}
           csrfField={csrfField}
           note="Its answers stand — they are other people’s words."
         />
@@ -105,10 +117,12 @@ export function QaQuestionRow({
 export function QaAnswerRow({
   answer,
   canModerate,
+  returnTo,
   csrfField,
 }: {
   readonly answer: QaAnswer;
   readonly canModerate: boolean;
+  readonly returnTo: string;
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -136,7 +150,13 @@ export function QaAnswerRow({
       </p>
 
       {answer.status === 'published' && canModerate ? (
-        <RemoveForm kind="answer" idField="answerId" id={answer.id} csrfField={csrfField} />
+        <RemoveForm
+          kind="answer"
+          idField="answerId"
+          id={answer.id}
+          returnTo={returnTo}
+          csrfField={csrfField}
+        />
       ) : null}
     </li>
   );
@@ -146,12 +166,14 @@ function RemoveForm({
   kind,
   idField,
   id,
+  returnTo,
   csrfField,
   note,
 }: {
   readonly kind: 'question' | 'answer';
   readonly idField: 'questionId' | 'answerId';
   readonly id: string;
+  readonly returnTo: string;
   readonly csrfField: React.ReactNode;
   readonly note?: string;
 }): React.JSX.Element {
@@ -164,6 +186,7 @@ function RemoveForm({
     <form action={action} className="flex flex-wrap items-end gap-2">
       {csrfField}
       <input type="hidden" name={idField} value={id} />
+      <input type="hidden" name="returnTo" value={returnTo} />
       <Input
         name="reason"
         label={`Why this ${kind} comes down`}
@@ -176,14 +199,8 @@ function RemoveForm({
         Remove {kind}
       </Button>
       {note === undefined ? null : <p className="w-full text-xs text-foreground-muted">{note}</p>}
-      <FormMessage
-        state={state}
-        success={
-          state?.ok === true && !state.data.applied
-            ? 'Already removed — no second audit row was written.'
-            : 'Removed.'
-        }
-      />
+      {/* Failures only: a success redirects, and this form is gone by then. */}
+      <FormMessage state={state} />
     </form>
   );
 }

@@ -93,6 +93,9 @@ export default async function QaThreadPage({
                 key={answer.id}
                 answer={answer}
                 canModerate={canModerate}
+                // Back to the queue: the thread page's own form unmounts with
+                // the answer it removed, so there is nothing here to return to.
+                returnTo="/content/q-a"
                 csrfField={<CsrfField />}
               />
             ))}

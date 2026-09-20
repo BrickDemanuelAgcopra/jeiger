@@ -274,6 +274,91 @@ export async function clearFlag(key: string): Promise<void> {
   await redisDel([`flags:v1:${key}`]);
 }
 
+/** Turn a flag on, and bust its cache. The twin of {@link clearFlag}. */
+export async function enableFlag(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`UPDATE feature_flags SET state = 'enabled' WHERE key = $1`, [key]);
+  } finally {
+    await client.end();
+  }
+
+  await redisDel([`flags:v1:${key}`]);
+}
+
+/**
+ * A published listing with one question on it (P83d · `QA-1`).
+ *
+ * Written straight to the tables rather than through the API, because the
+ * console's subject is **moderating** a question and getting one there through
+ * two registrations and a form would be three minutes of somebody else's
+ * criterion. `business_questions.author_id` is left null — an anonymous author
+ * is a row the queue must still render, and it is also what an erasure leaves
+ * behind.
+ */
+export async function seedQuestion(prefix: string): Promise<{
+  readonly businessId: string;
+  readonly questionId: string;
+  readonly body: string;
+}> {
+  const client = await connect();
+  const body = `Is there parking nearby ${prefix}?`;
+
+  try {
+    const { rows: business } = await client.query<{ id: string }>(
+      `INSERT INTO businesses (slug, name, status, timezone, description)
+       VALUES ($1, $2, 'published', 'Europe/London', 'Seeded for the Q&A console.')
+       RETURNING id`,
+      [`${prefix}-koya`, `${prefix} Koya`],
+    );
+    const businessId = business[0]?.id ?? '';
+
+    const { rows: question } = await client.query<{ id: string }>(
+      `INSERT INTO business_questions (business_id, author_id, body, status)
+       VALUES ($1, NULL, $2, 'published')
+       RETURNING id`,
+      [businessId, body],
+    );
+
+    return { businessId, questionId: question[0]?.id ?? '', body };
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every row {@link seedQuestion} made, and nothing else. */
+export async function cleanUpQuestions(prefix: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM business_questions
+        WHERE business_id IN (SELECT id FROM businesses WHERE slug LIKE $1)`,
+      [`${prefix}%`],
+    );
+    await client.query(`DELETE FROM businesses WHERE slug LIKE $1`, [`${prefix}%`]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** What the queue now holds for one question, read straight from the row. */
+export async function questionStatus(questionId: string): Promise<{
+  readonly status: string;
+  readonly removalReason: string | null;
+} | null> {
+  const client = await connect();
+  try {
+    const { rows } = await client.query<{ status: string; removal_reason: string | null }>(
+      `SELECT status, removal_reason FROM business_questions WHERE id = $1`,
+      [questionId],
+    );
+    const row = rows[0];
+    return row === undefined ? null : { status: row.status, removalReason: row.removal_reason };
+  } finally {
+    await client.end();
+  }
+}
+
 /**
  * Remove the accounts a run created, by display-name prefix.
  *

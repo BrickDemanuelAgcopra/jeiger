@@ -25,15 +25,25 @@
  * ## `applied: false` is a success, not a failure
  *
  * The route answers `false` when the post was already removed — a redelivered
- * decision writes no second audit row. The forms say "already removed" rather
- * than an error, because nothing went wrong and the outcome is the one asked
- * for.
+ * decision writes no second audit row. That is not an error: nothing went
+ * wrong and the outcome is the one asked for.
+ *
+ * ## A decision that stops its own form rendering **redirects**
+ *
+ * P52's rule, and this is exactly the case it is about: a removed question is
+ * no longer `published`, so the form that removed it unmounts and its success
+ * message renders to nobody. An end-to-end run said so — the row was `removed`
+ * with its reason on it and the screen said nothing at all. So the outcome
+ * travels in the URL as a value from a **closed list**, never echoed back raw,
+ * and the queue renders it.
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
-import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
+import { failure, fromZod, type ActionResult } from '@/actions/action-result';
+import type { QaDecisionOutcome } from '@/lib/qa-console';
 import { authorise } from '@/actions/guard';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -67,6 +77,7 @@ async function remove(
     );
   }
 
+  let applied: boolean;
   try {
     const result = await apiFetch<QaDecisionResult>({
       method: 'POST',
@@ -75,13 +86,33 @@ async function remove(
       accessToken: guard.auth.token,
       forward: await forwardedFromHeaders(),
     });
-
-    revalidatePath(QUEUE_PATH);
-    revalidatePath(`${QUEUE_PATH}/[questionId]`, 'page');
-    return success({ applied: result.applied });
+    applied = result.applied;
   } catch (error) {
     return apiFailure(error, 'That post could not be taken down.');
   }
+
+  revalidatePath(QUEUE_PATH);
+  revalidatePath(`${QUEUE_PATH}/[questionId]`, 'page');
+
+  // Outside the `try`: `redirect()` throws, and catching it here would turn a
+  // successful decision into "that post could not be taken down".
+  redirect(decidedUrl(form, applied ? 'removed' : 'already-removed'));
+}
+
+/**
+ * Back to the queue the form was on, with the outcome appended.
+ *
+ * The filters live in the URL, so a moderator working one listing stays on it.
+ * `returnTo` is a browser-supplied value: same-origin absolute paths under the
+ * queue only, or the bare queue.
+ */
+function decidedUrl(form: FormData, outcome: QaDecisionOutcome): string {
+  const raw = form.get('returnTo');
+  const base = typeof raw === 'string' && raw.startsWith(`${QUEUE_PATH}?`) ? raw : QUEUE_PATH;
+  const [path, search = ''] = base.split('?');
+  const params = new URLSearchParams(search);
+  params.set('decided', outcome);
+  return `${path ?? QUEUE_PATH}?${params.toString()}`;
 }
 
 export async function removeQuestionAction(

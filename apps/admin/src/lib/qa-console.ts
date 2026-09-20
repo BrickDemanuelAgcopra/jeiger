@@ -49,3 +49,14 @@ export const QA_RULE_EDITORS = {
   config: '/system/global-settings',
   prompts: '/ai/models-prompts',
 } as const;
+
+/**
+ * What a removal can have been, for the URL it comes back on.
+ *
+ * Here rather than beside the action that produces it, because a `'use server'`
+ * module may export **only async functions** — Next makes every export a
+ * callable endpoint, and a `const` among them makes it report no exports at
+ * all. `lib/maintenance.ts` records the same rule.
+ */
+export const QA_DECISION_OUTCOMES = ['removed', 'already-removed'] as const;
+export type QaDecisionOutcome = (typeof QA_DECISION_OUTCOMES)[number];

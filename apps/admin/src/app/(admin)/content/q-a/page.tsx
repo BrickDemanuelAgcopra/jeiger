@@ -38,7 +38,7 @@ import { pageSummary } from '@/components/table';
 import { can } from '@/lib/operator';
 import { listConfig } from '@/lib/server/config';
 import { listFlags } from '@/lib/server/flags';
-import { QA_CONSOLE, QA_RULE_EDITORS } from '@/lib/qa-console';
+import { QA_CONSOLE, QA_DECISION_OUTCOMES, QA_RULE_EDITORS } from '@/lib/qa-console';
 import { QA_PAGE_SIZE, listQuestions, qaSettings } from '@/lib/server/qa';
 import { currentSession } from '@/lib/server/roles';
 
@@ -74,12 +74,30 @@ export default async function QaPage({
   const canModerate = session !== undefined && can(session, 'permission.content.moderate');
   const canEditConfig = session !== undefined && can(session, 'permission.config.edit');
 
+  /*
+   * What a decision did, read back off the URL against a **closed list** —
+   * never echoed raw. The form that made the decision unmounts with it (a
+   * removed question is no longer `published`), so this is the only place the
+   * outcome can be said. P52's rule.
+   */
+  const decidedParam = pick('decided');
+  const decided = QA_DECISION_OUTCOMES.find((outcome) => outcome === decidedParam);
+  const here = href({ status, businessId, offset });
+
   return (
     <>
       <PageHeader
         title="Q&A"
         description="Questions asked about listings, and their answers. Removing one keeps the row and its reason — an appeal has to point at something — and a question that comes down leaves its answers standing. There is no business-side queue: a question is about the listing, so its subject may not decide what stays visible."
       />
+
+      {decided === undefined ? null : (
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {decided === 'removed'
+            ? 'Removed. The row and its reason stay, so an appeal has something to point at.'
+            : 'Already removed — no second audit row was written.'}
+        </output>
+      )}
 
       <Panel
         title="Questions"
@@ -120,6 +138,7 @@ export default async function QaPage({
                   key={question.id}
                   question={question}
                   canModerate={canModerate}
+                  returnTo={here}
                   csrfField={<CsrfField />}
                 />
               ))}
