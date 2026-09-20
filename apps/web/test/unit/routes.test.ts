@@ -36,6 +36,27 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/share/date')).toBe(true);
   });
 
+  it('lets a waitlist status link work with no account, and keeps /waitlist private (P81b)', () => {
+    /*
+     * The narrower prefix is the whole point. `/waitlist/status?t=` is for
+     * somebody a host added at the door who has no JEIGER account — the token
+     * is the credential. `/waitlist/:partyId` is an account's **own** place in
+     * line, and a prefix of `/waitlist` would have made it public with it.
+     */
+    expect(isPublicPath('/waitlist/status')).toBe(true);
+    expect(isPublicPath('/waitlist/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11')).toBe(false);
+    expect(isPublicPath('/waitlist')).toBe(false);
+  });
+
+  it('lets a restaurant’s booking link resolve with no account (P81b)', () => {
+    expect(isPublicPath('/book/ABC123XYZ9')).toBe(true);
+  });
+
+  it('keeps a guest’s own bookings behind a session (P81b)', () => {
+    expect(isPublicPath('/reservations')).toBe(false);
+    expect(isPublicPath('/reservations/5b0e8a0e-8a52-4a4e-9b4e-2d6f1d1c2a11')).toBe(false);
+  });
+
   it('does not let them reach an account page', () => {
     expect(isPublicPath('/settings')).toBe(false);
     expect(isPublicPath('/events/new')).toBe(false);

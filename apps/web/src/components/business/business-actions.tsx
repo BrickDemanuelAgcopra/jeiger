@@ -30,14 +30,22 @@
  * teach them the feature does not exist; sending them to sign in and back tells
  * them what it is for.
  *
- * ## Five of them are not built yet, and none of them renders
+ * ## Three of them are not built yet, and none of them renders
  *
- * Request Quote, Book, Reserve, Join Waitlist and Order depend on taxonomy
- * attributes, and `TAX-3` seeds none — so they are absent until an
- * administrator catalogues the attribute *and* the module behind them ships
- * (P21's services marketplace, P44's restaurant suite). A button that opened a
- * flow the platform cannot complete is worse than its absence, which is why the
- * gate is data rather than a `TODO`.
+ * Request Quote, Book and Order depend on taxonomy attributes, and `TAX-3`
+ * seeds none — so they are absent until an administrator catalogues the
+ * attribute *and* the module behind them ships (P21's services marketplace). A
+ * button that opened a flow the platform cannot complete is worse than its
+ * absence, which is why the gate is data rather than a `TODO`.
+ *
+ * **Reserve and Join Waitlist are built** (P81b) and go to
+ * `/biz/:slug/reserve` and `/biz/:slug/waitlist`. They are still keyed on the
+ * `reservations` and `waitlist` attributes, which `TAX-3` still seeds none of,
+ * so an administrator catalogues one and the button appears with no
+ * deployment. The restaurant's own switch (`reservation_settings.accepting`)
+ * is a **second** gate, asked by the page itself — both stand, so a restaurant
+ * taking bookings without the attribute takes them from a link and shows no
+ * button (PRD §12 q542).
  */
 
 import { useState, useTransition } from 'react';
@@ -208,12 +216,19 @@ export function BusinessActions({
             ? websiteHref
             : action === 'view_products'
               ? `/biz/${businessSlug}/products`
-              : action === 'create_event'
-                ? // No draft is created: `POST /events/drafts` builds one from a
-                  // *product*, and "Create Event here" starts from a venue. P52's
-                  // form reads `venue` and preselects it.
-                  `/events/new?venue=${encodeURIComponent(businessId)}`
-                : undefined;
+              : action === 'reserve'
+                ? // P81b. Keyed on the `reservations` attribute, and the page
+                  // asks the restaurant's own switch as well — both stand
+                  // (PRD §12 q542).
+                  `/biz/${businessSlug}/reserve`
+                : action === 'join_waitlist'
+                  ? `/biz/${businessSlug}/waitlist`
+                  : action === 'create_event'
+                    ? // No draft is created: `POST /events/drafts` builds one from
+                      // a *product*, and "Create Event here" starts from a venue.
+                      // P52's form reads `venue` and preselects it.
+                      `/events/new?venue=${encodeURIComponent(businessId)}`
+                    : undefined;
 
     if (href !== undefined) {
       const external = href.startsWith('http');

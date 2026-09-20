@@ -34,6 +34,25 @@ const PUBLIC_PREFIXES: readonly string[] = [
   '/search',
   '/biz',
   /*
+   * A waitlist status link (`RST-1`, P81b).
+   *
+   * **The exact path, not `/waitlist`**, which is deliberate: `/waitlist/:id`
+   * is an account's own place in line and needs a session, while
+   * `/waitlist/status?t=` is for somebody a host added at the door who has no
+   * JEIGER account at all. The token in the query is the whole credential, so
+   * the page reads it without a session exactly as `/i/:eventId` does — and
+   * the narrower prefix is what keeps the signed-in page from becoming public
+   * with it.
+   */
+  '/waitlist/status',
+  /*
+   * A restaurant's booking link (`RST-1`, P81b): a short code a restaurant
+   * posts on its website or its map listing. It resolves to a Reserve page,
+   * and demanding an account before showing somebody where they are going
+   * would be a sign-in wall on a link the restaurant published.
+   */
+  '/book',
+  /*
    * Groups (P51), public for the same reason: `GET /groups/:idOrSlug` and its
    * sections are `@Public()`, and the API decides what a visitor may see of a
    * private group. Joining and posting need a session, which the forms ask for.

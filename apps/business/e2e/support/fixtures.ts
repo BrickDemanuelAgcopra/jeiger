@@ -521,6 +521,37 @@ export async function claimAndApprove(options: {
   await redisDel([`rbac:v1:${options.claimant.userId}`]);
 }
 
+/* ------------------------------------------------------------- restaurants */
+
+/**
+ * Everything a restaurant needs before it can take a booking (P81b).
+ *
+ * Two things a fresh database will not give anybody, both written the way an
+ * administrator would:
+ *
+ * - **`reservations` and `kiosk` on the business audience's default plan.**
+ *   `entitlements` ships empty by design, so on a fresh database every
+ *   `@Requires()` denies with `reason: 'plan'` — the pipeline working.
+ * - **The `restaurant` flag on.** Every flag ships off (`FLAG-1`), and this one
+ *   gates both capabilities, so without it `can()` refuses at step 1 and the
+ *   guest's routes answer `disabled`.
+ *
+ * Returns the flag's previous state so the spec can put it back — a flag left
+ * on would silently change what the next suite sees.
+ */
+export async function allowReservations(userId: string): Promise<string> {
+  for (const featureKey of ['reservations', 'kiosk']) {
+    // oxlint-disable-next-line no-await-in-loop -- two writes, in order.
+    await grantEntitlementOnDefaultPlan({
+      audience: 'business',
+      featureKey,
+      value: true,
+      userId,
+    });
+  }
+  return setFlagState('restaurant', 'enabled');
+}
+
 /* ------------------------------------------------------------------ groups */
 
 /**
