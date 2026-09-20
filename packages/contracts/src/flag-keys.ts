@@ -402,6 +402,64 @@ const sectionGatedKeys = [
     // `reservations` and `kiosk`, which this flag gates at `can()` step 1.
     gates: ['reservations', 'kiosk'],
   }),
+  define({
+    key: 'page_upgrades',
+    description:
+      'The business page upgrades §25 sells (P82): the listing’s logo, its custom call to ' +
+      'action and its photo slideshow, and a group’s logo and header. Off: the columns keep ' +
+      'whatever was written and the page renders none of it.',
+    source:
+      'PRD PAGE-1; feature map §25, §9 ("logo (upgrade) … subscription eligibility for logo"); ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    // `branding` is the one catalogued key whose audience is both business and
+    // organizer, which is exactly the shape §25 needs: the same purchase means
+    // "brand your page" on a listing and on a group. §29's matrix names no
+    // `page.logo`, so inventing one would be inventing a requirement (q544).
+    gates: ['branding'],
+  }),
+  define({
+    key: 'business_posts',
+    description:
+      'Business posts (P82): updates, promotions, seasonal notices and new-product ' +
+      'announcements on a business’s own page, with scheduling, expiry and follower reach. ' +
+      'Off: nothing can be written and nothing already written is shown.',
+    source:
+      'PRD PAGE-1; feature map §25 row 2; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    /*
+     * **Gates no feature key, deliberately.** §29's entitlement matrix does not
+     * name posts, so a post is a *permission* (`permission.marketing.manage`)
+     * rather than a plan cell, and this flag is asked directly by the routes
+     * the way `ads` is asked directly by the serving path. Inventing a
+     * `posts` key to give this flag something to gate would be the matrix
+     * growing a row no document wrote (q545).
+     */
+    gates: [],
+  }),
+  define({
+    key: 'portfolio',
+    description:
+      'The portfolio (P82): albums of past work with before/after photos, a cost range, a ' +
+      'timeline and a call to action. Off: no album can be written and none is shown.',
+    source:
+      'PRD PAGE-1; feature map §25 row 3; PRD TAX-4 (category eligibility); ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    // The plan's half is `portfolio`, which this flag gates at `can()` step 1;
+    // the category's half is `CATEGORY_ELIGIBILITY_KEYS`, which the same
+    // pipeline asks at step 3. A landscaper has a portfolio and a dentist's
+    // category may say no.
+    gates: ['portfolio'],
+  }),
+  define({
+    key: 'sponsors',
+    description:
+      'Sponsor logos on a group page (P82): an organizer adds them, an administrator approves ' +
+      'them, and only approved ones are ever shown. Off: none can be added and none is shown.',
+    source:
+      'PRD PAGE-1; feature map §25 row 5; CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    // Organizer-audience only, because that is the `sponsors` key's audience:
+    // a sponsor belongs to a group or a network, never to a business listing.
+    gates: ['sponsors'],
+  }),
 ] as const;
 
 /** Every feature flag JEIGER knows about. */

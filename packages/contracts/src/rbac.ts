@@ -949,11 +949,15 @@ const groupPermissions = [
   permission({
     key: 'permission.group.edit',
     label: 'Edit a group',
-    description: 'Name, description, cover, location, topics, category and links.',
+    description: 'Name, description, cover, logo, location, topics, category, links and sponsors.',
     mutating: true,
     scopes: GROUPS,
+    // P82 writes §25's group logo and sponsor list from this permission and
+    // gates neither key, for the reason `permission.marketing.manage` records:
+    // `branding` and `sponsors` are organizer-reachable, and step 5 gates only
+    // exclusively-business keys.
     gates: [],
-    source: 'Feature map §10 ("RBAC permission matrix (`permission.group.edit` …)")',
+    source: 'Feature map §10 ("RBAC permission matrix (`permission.group.edit` …)"), §25',
   }),
   permission({
     key: 'permission.group.close',
@@ -1153,6 +1157,16 @@ const businessPermissions = [
     description: 'Posts, portfolio, branding, sponsors, ads and featured placement.',
     mutating: true,
     scopes: BUSINESS,
+    /*
+     * P82 · `PAGE-1` writes §25's upgrade package — the logo, the custom call
+     * to action and the photo slideshow — from this console, and `branding` is
+     * deliberately **not** added here. `gates` may only carry a key whose plan
+     * audience is exactly `['business']` (the catalogue header's rule, asserted
+     * by `rbac.test.ts`), and `branding` is reachable by an organizer too. A
+     * key no permission gates passes `can()` step 5 for everyone, which is the
+     * right answer: who may write the logo is this permission, asked by
+     * `@RequiresPermission`, and whether the plan sells it is `@Requires`.
+     */
     gates: ['masonry.featured.buy', 'ads.campaigns', 'portfolio'],
     module: 'marketing',
     source: 'Feature map §25 (page upgrades, posts, portfolio, branding), §26 (advertising)',

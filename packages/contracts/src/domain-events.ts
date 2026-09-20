@@ -116,6 +116,21 @@ export const DOMAIN_EVENT_NAMES = [
    * `business.claimed` as this module's two events.
    */
   'business.claimed',
+  /**
+   * A business post went live (P82 · `PAGE-1`).
+   *
+   * Published after the transaction that set `status = 'published'` commits, so
+   * a rolled-back publish announces nothing. Its consumers are the promotion
+   * fan-out (which pages the business's followers) and, later, whatever surface
+   * decides to carry a post — which is why this is an event rather than the
+   * post service calling the notification module directly.
+   *
+   * Separate from `business.updated` for the reason `business.claimed` is: the
+   * CDC consumers that reindex a listing do not care that it posted, and a
+   * consumer that had to read `payload.change` to find out would be told about
+   * every hours edit as well.
+   */
+  'business.post_published',
 
   // Event and cost-share lifecycle (PDD §8)
   'event.sent',

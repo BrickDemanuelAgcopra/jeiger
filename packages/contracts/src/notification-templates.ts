@@ -468,6 +468,32 @@ const businessTemplates = [
     channels: ['email', 'push', 'inbox'],
     ...pending,
   }),
+  /*
+   * P82 · `PAGE-1`. Feature map §25 row 2 asks a post to have "feed reach" and
+   * an "email promotion", and §32's Business family is where a business's own
+   * announcements live.
+   *
+   * **`channels` names `email` and the engine will not use it yet.** PRD §12
+   * q247: the notification engine sends email and SMS only to addresses the
+   * *trigger* supplies, and no port resolves an account's own address for
+   * another module — so a `{ userId }` recipient gets push and inbox, and the
+   * dispatcher writes a `no_address` refusal for the email. Catalogued anyway,
+   * because the channel is what §25 asks for and the day q247 is answered this
+   * template needs no deploy. The log says plainly that nothing was emailed.
+   */
+  define({
+    key: 'business.post_published',
+    category: 'business',
+    description: 'A business somebody follows published a post.',
+    source: 'Feature map §32 (Business family), §25 row 2 ("feed reach, email promotion"); PRD PAGE-1',
+    channels: ['email', 'push', 'inbox'],
+    // P82: copy ships with the prompt that fires it. `postPath` is a path, not
+    // a URL — `DeepLinkTemplateSchema` reads a whole URL as no link at all
+    // (PRD §12 q541), which is what put sixty-eight seeded rows in that state.
+    variables: ['businessName', 'title', 'kind', 'postId', 'postPath'],
+    transactional: false,
+    placeholder: false,
+  }),
   define({
     key: 'business.reservation_confirmed',
     category: 'business',

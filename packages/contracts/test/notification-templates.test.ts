@@ -154,6 +154,8 @@ describe('placeholder and transactional flags', () => {
       'business.lead_update',
       'business.appointment_requested',
       'business.appointment_update',
+      // P82's post notice fires from `modules/business`.
+      'business.post_published',
       // P81's reservation and waitlist notices fire from `modules/restaurant`.
       'business.reservation_confirmed',
       'business.reservation_reminder',

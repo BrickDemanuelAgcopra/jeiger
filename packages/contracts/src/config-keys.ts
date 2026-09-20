@@ -65,6 +65,7 @@ import {
 } from './event-online.js';
 import { INTEGRATION_OAUTH_DEFAULTS, IntegrationOauthProvidersSchema } from './event-calendar.js';
 import { DuplicateThresholdsSchema } from './business.js';
+import { BusinessPostReviewModeSchema } from './business-page.js';
 import { ProductUrlPolicySchema } from './product.js';
 import {
   GroupAllowedDomainsSchema,
@@ -4592,6 +4593,166 @@ const businessKeys = [
     description:
       'Which listing fields the public Places-style API exposes. Empty until P91 builds that ' +
       'API and an administrator opts fields into it.',
+  }),
+
+  /*
+   * -------------------------------------------------------------------------
+   * P82 · `PAGE-1` — page upgrades, posts and the portfolio (feature map §25)
+   *
+   * §25's Super Admin column is the shopping list: "Badge creation,
+   * subscription rules, CTA templates, limits, plan mgmt" for the upgrades,
+   * "Moderation, scheduling, distribution, campaign engine" for the posts, and
+   * "Category eligibility, limits, labels" for the portfolio.
+   *
+   * **Not one number below comes from a requirement.** No document says how far
+   * ahead a post may be scheduled, how long it may stay up, how many a business
+   * may keep or how many photos an album holds — so every default is an ADR-090
+   * working value and each says which way it errs. `business.post_review_mode`
+   * is the one setting with an argument rather than a number, and it is the
+   * only one that differs from its obvious sibling (`ads.review_mode`): see its
+   * note. PRD §12 q547 records the lot.
+   * -------------------------------------------------------------------------
+   */
+  define({
+    key: 'business.post_max_schedule_days',
+    schema: z.int().min(1).max(730),
+    // Ninety days. A seasonal post is the long case — a restaurant queues its
+    // December menu in October — and a horizon measured in years would be a
+    // queue of delayed jobs nobody remembers writing.
+    default: 90,
+    scope: 'brand',
+    source: 'Feature map §25 ("schedule") — ADR-090 working default (PRD §12 q547)',
+    description: 'How far ahead a business post may be scheduled.',
+  }),
+  define({
+    key: 'business.post_max_live_days',
+    schema: z.int().min(1).max(730),
+    // A year. Long enough that "no expiry" is the ordinary choice, short enough
+    // that a promotion cannot outlive the thing it promotes by default.
+    default: 365,
+    scope: 'brand',
+    source: 'Feature map §25 ("expiry") — ADR-090 working default (PRD §12 q547)',
+    description: 'How long a published business post may stay up before it expires.',
+  }),
+  define({
+    key: 'business.posts_max_live',
+    schema: z.int().min(1).max(1_000),
+    // Fifty live at once. A ceiling on a page, not on a year: an expired post
+    // does not count, so a business that posts weekly never meets it.
+    default: 50,
+    scope: 'brand',
+    source: 'Feature map §25 ("limits") — ADR-090 working default (PRD §12 q547)',
+    description: 'Published or scheduled posts one business may hold at once.',
+  }),
+  define({
+    key: 'business.post_review_mode',
+    schema: BusinessPostReviewModeSchema,
+    /*
+     * **`auto`, and it differs from `ads.review_mode` on purpose.** An
+     * advertisement is placed on other people's surfaces, so `manual` is the
+     * right posture there. A business post appears on the business's own page
+     * and in the inboxes of accounts that chose to follow it; its photos
+     * already pass the `MED-1` moderation pipeline before they persist, and a
+     * `remove_content` decision takes one down. Shipping `manual` would put
+     * every daily special behind a queue nobody staffs — the feature would be
+     * live and unusable. One config write is the other posture.
+     */
+    default: 'auto',
+    scope: 'region',
+    source:
+      'Feature map §25 ("Moderation") — ADR-090 (PRD §12 q547); `ads.review_mode` for the shape',
+    description:
+      'Whether a business post waits for an administrator before it may publish (manual) or is ' +
+      'approved on submission (auto).',
+  }),
+  define({
+    key: 'business.post_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Every ten minutes. The delayed jobs do the work; this only catches a post
+    // whose job was lost, and nobody is watching a screen for it — which is
+    // exactly why the sweep exists at all.
+    default: '*/10 * * * *',
+    scope: 'global',
+    source: 'Feature map §25 ("scheduling") — ADR-090 working default',
+    description:
+      'How often the bookkeeping sweep looks for a post due to publish or expire whose delayed job never arrived.',
+  }),
+  define({
+    key: 'business.post_promotion_page_size',
+    schema: z.int().min(1).max(1_000),
+    // Two hundred recipients per trigger — the `EventService.announce` batch
+    // size, for the same reason: one trigger per follower would be one job per
+    // follower, and the sentence is identical for all of them.
+    default: 200,
+    scope: 'global',
+    source: 'Feature map §25 ("feed reach, email promotion") — ADR-090 working default',
+    description: 'Followers addressed by one notification trigger when a post is promoted.',
+  }),
+  define({
+    key: 'business.post_promotion_max_recipients',
+    schema: z.int().min(0).max(1_000_000),
+    // Ten thousand. A ceiling per post rather than per business, so a listing
+    // with half a million followers cannot enqueue half a million sends from
+    // one click; the cap is written to the log rather than silently applied.
+    default: 10_000,
+    scope: 'brand',
+    source: 'Feature map §25 ("feed reach") — ADR-090 working default (PRD §12 q547)',
+    description: 'Followers one promoted post may reach. The rest are recorded, not notified.',
+  }),
+  define({
+    key: 'business.portfolio_max_albums',
+    schema: z.int().min(1).max(500),
+    // Fifty albums. The §25 row says "limits" and names no number.
+    default: 50,
+    scope: 'brand',
+    source: 'Feature map §25 ("Category eligibility, limits, labels") — ADR-090 working default',
+    description: 'Portfolio albums one business may hold.',
+  }),
+  define({
+    key: 'business.portfolio_max_items_per_album',
+    schema: z.int().min(2).max(200),
+    // Thirty photos. Two is the floor because a before/after pair is the
+    // smallest album §25 describes.
+    default: 30,
+    scope: 'brand',
+    source: 'Feature map §25 ("albums … photos, before/after") — ADR-090 working default',
+    description: 'Photos one portfolio album may hold.',
+  }),
+  define({
+    key: 'business.portfolio_labels',
+    schema: z.array(z.string().trim().min(1).max(60)).max(100),
+    /*
+     * **Empty, for the reason `business.highlight_keys` is.** §25 gives the
+     * Super Admin "labels" and names not one. An empty list means the feature
+     * is live and nothing is selectable until an administrator writes the
+     * vocabulary.
+     */
+    default: [],
+    scope: 'brand',
+    source: 'Feature map §25 ("Category eligibility, limits, labels") — ADR-026’s argument',
+    description:
+      'Labels a portfolio album may carry. Empty until an administrator defines the vocabulary.',
+  }),
+  define({
+    key: 'business.portfolio_ai_prompt_key',
+    schema: z.string().trim().min(1).max(120).nullable(),
+    /*
+     * **`null`, so the model is never asked.** §25's row ends with "AI
+     * organization" and no document says what it should do, what it should be
+     * shown or what it should cost. The P71 posture: a capability whose
+     * threshold ships unset is a capability that is *never invoked*, so a fresh
+     * deployment sends no portfolio copy to a vendor. An administrator naming a
+     * catalogued `ai_prompts` key turns it on.
+     */
+    default: null,
+    scope: 'global',
+    source: 'Feature map §25 ("AI organization") — ADR-090 (PRD §12 q549)',
+    description:
+      'The `ai_prompts` key that suggests an order for a portfolio album’s photos. Unset means the model is never asked.',
   }),
 ] as const;
 

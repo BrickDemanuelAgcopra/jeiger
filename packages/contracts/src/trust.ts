@@ -97,6 +97,18 @@ export const CASE_ENTITY_TYPES = [
   'call',
   'product',
   'gift',
+  /*
+   * P82 · `PAGE-1`. Feature map §31 row 1 does **not** list either of these,
+   * and they are here because `trust.action`'s `targetType` is a
+   * `CaseEntityType`: without an entry there is no way to report a business
+   * post or a portfolio album, and — more importantly — no way for Trust &
+   * Safety to *name* one in a `remove_content` decision. The alternative the
+   * documents allow is "readers report the business, not the post", which
+   * loses per-row removal on the one surface a business writes freely.
+   * Recorded as PRD §12 q548.
+   */
+  'business_post',
+  'portfolio_album',
 ] as const;
 export const CaseEntityTypeSchema = z.enum(CASE_ENTITY_TYPES);
 export type CaseEntityType = z.infer<typeof CaseEntityTypeSchema>;
@@ -178,6 +190,11 @@ export const DEFAULT_QUEUE_FOR_ENTITY = {
   qa: 'content',
   review: 'reviews',
   response: 'reviews',
+  // P82: a business's own page copy. `content` rather than `business`, because
+  // what is being judged is a post, not the listing behind it — the same
+  // reading that puts `product` in `content` and `listing` in `business`.
+  business_post: 'content',
+  portfolio_album: 'content',
 } as const satisfies Record<CaseEntityType, CaseQueue>;
 
 /**

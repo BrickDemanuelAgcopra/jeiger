@@ -76,8 +76,14 @@ describe('CASE_ENTITY_TYPES', () => {
       'call',
       'product',
       'gift',
+      // P82 · `PAGE-1`. Not in §31 row 1: a business post and a portfolio album
+      // are catalogued because `trust.action`'s `targetType` is a
+      // `CaseEntityType`, so without them Trust & Safety cannot name either in
+      // a `remove_content` decision. PRD §12 q548.
+      'business_post',
+      'portfolio_album',
     ]);
-    expect(CASE_ENTITY_TYPES).toHaveLength(17);
+    expect(CASE_ENTITY_TYPES).toHaveLength(19);
     expect(isCaseEntityType('media')).toBe(true);
     expect(isCaseEntityType('photo/video')).toBe(false);
   });
