@@ -73,6 +73,9 @@ export const BUILT_TASKS: readonly NavTask[] = [
   // P83d · Content ▸ Q&A. `TASK-083` for the same reason `TASK-082` is: the
   // node named it before the task was split into a…e.
   'TASK-083',
+  // P84d · the whole AI section. `TASK-084` for that reason a third time: §40
+  // catalogued the node under that name before the task was split into a…f.
+  'TASK-084',
 ];
 
 /** This task, for the sections it introduces. */
@@ -355,7 +358,14 @@ const SECTIONS: readonly SectionSource[] = [
       'Search',
       'Summaries/Insights',
       'Vision',
-      'Receptionist/Host',
+      /*
+       * §23's phone system. The one AI child with **no** API of any kind —
+       * no route, no prompt key, no config row; `receptionist` is a feature
+       * key §29 prices and nothing reads. Its siblings Vision and Safety
+       * Models each have half a feature and render what is real, which is why
+       * only this one takes the placeholder.
+       */
+      { label: 'Receptionist/Host', task: 'TASK-099' },
       'Profile/Photo Guidance',
       'Safety Models',
       'Models/Prompts',

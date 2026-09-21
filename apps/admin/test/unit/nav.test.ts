@@ -114,7 +114,7 @@ describe('the §40 catalogue', () => {
     }
   });
 
-  it('builds the fourteen sections TASK-032, TASK-055, TASK-064 and TASK-074 add, and P31’s three, and nothing else', () => {
+  it('builds the seventeen sections TASK-032 through TASK-084 add, and P31’s three, and nothing else', () => {
     /*
      * The prompt's scope, stated as an assertion. A section that quietly became
      * "built" without pages would otherwise only show up as a 404 — and one
@@ -137,6 +137,8 @@ describe('the §40 catalogue', () => {
         // P74 · §40's Dating section.
         'Dating',
         'Content',
+        // P84d · §40's AI section, retasked here from TASK-095 by P84a.
+        'AI',
         'Subscriptions',
         'Trust & Safety',
         'Notifications',
@@ -171,6 +173,10 @@ describe('the §40 catalogue', () => {
       '/rsvps-attendance/no-shows': 'TASK-086',
       // `DATE-7`'s Bee pilot and the experiments it runs under (P74 → TASK-105).
       '/dating/bee-experiments': 'TASK-105',
+      // P84d · §23's phone system, the one AI child with no API of any kind.
+      // Its siblings Vision and Safety Models each have half a feature and
+      // render what is real; this one has a priced feature key and nothing else.
+      '/ai/receptionist-host': 'TASK-099',
       '/content/talk': 'TASK-088',
       '/content/comments': 'TASK-050',
       '/subscriptions/lifetime-plans': 'TASK-092',

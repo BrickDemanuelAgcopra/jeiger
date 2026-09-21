@@ -178,6 +178,7 @@ describe("'use server' modules", () => {
   it('are the action files, and only those', () => {
     expect(actions.map((file) => file.relative).toSorted()).toEqual(
       [
+        'actions/ai.actions.ts',
         'actions/businesses.actions.ts',
         // P55 · §40's Groups approval decisions and the cost-share scheme
         // catalogue. The Events, Proposals, Venue Bookings and RSVPs screens

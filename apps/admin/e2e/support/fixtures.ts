@@ -1376,3 +1376,35 @@ export async function cleanUpDating(prefix: string): Promise<void> {
     await client.end();
   }
 }
+
+/**
+ * Every version of one prompt key, gone (P84d).
+ *
+ * `/admin/ai/prompts` has no delete and is not meant to — a version is
+ * immutable and "stop using this" is a deactivation — so a spec that writes one
+ * cleans up here. A prompt left behind on a local database is not inert: the
+ * next run's "nobody has written this prompt yet" assertion would fail, and a
+ * feature whose key it matches would start reaching a provider.
+ */
+export async function cleanUpPrompts(key: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(`DELETE FROM ai_prompts WHERE key = $1`, [key]);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Whether a prompt key has an active version, read from the row. */
+export async function activePromptVersion(key: string): Promise<number | undefined> {
+  const client = await connect();
+  try {
+    const rows = await client.query<{ version: number }>(
+      `SELECT version FROM ai_prompts WHERE key = $1 AND active = true`,
+      [key],
+    );
+    return rows.rows[0]?.version;
+  } finally {
+    await client.end();
+  }
+}
