@@ -1,5 +1,5 @@
 /**
- * The four rules oxlint cannot express, run as part of `pnpm lint`.
+ * The five rules oxlint cannot express, run as part of `pnpm lint`.
  *
  * `packages/ui-native/scripts/check-tokens.mjs` exists for the same reason and
  * says it best: React Native has no compile step over styles, so
@@ -26,7 +26,17 @@
  *    in a release build — Metro inlines only the `EXPO_PUBLIC_` prefix — which
  *    is the worst kind of failure: it works in development.
  *
- * 4. **No literal colour, font size or magic spacing.** The same rule
+ * 4. **No ES2023 change-by-copy array method.** Hermes has none of
+ *    `toSorted`/`toReversed`/`toSpliced`/`with`, and TypeScript does not know
+ *    that — the `lib` this app compiles against is the browser's. A call sits
+ *    there typechecked and green until a device reaches it, and when the call
+ *    is in a render path (it was: `app/profile/edit.tsx` ordered the field
+ *    catalogue that way) the whole screen goes down with "undefined is not a
+ *    function". `FinalizationRegistry` was the same lesson (PRD §12 q441), and
+ *    P84f's was the first Detox case ever to open that screen. Copy, then
+ *    `.sort()`.
+ *
+ * 5. **No literal colour, font size or magic spacing.** The same rule
  *    `packages/ui-native` holds itself to, applied to the app, so a screen
  *    cannot quietly opt out of the design system (ADR-012). `theme.*` and
  *    anything computed from a prop pass.
@@ -75,6 +85,15 @@ const RULES = [
     pattern: /process\.env/,
     hint: `read configuration through ${ENV_FILE}; only EXPO_PUBLIC_* reaches the bundle`,
     allow: (key) => key === ENV_FILE,
+  },
+  {
+    name: 'change-by-copy array method',
+    // `.with(` is deliberately absent: too many innocent method names end in
+    // "with" for a line-level regex, and the three here are the ones that get
+    // reached for.
+    pattern: /\.(?:toSorted|toReversed|toSpliced)\s*\(/,
+    hint: 'Hermes has none of these — copy the array, then .sort()/.reverse()/.splice()',
+    allow: () => false,
   },
   {
     name: 'literal colour',
@@ -139,5 +158,6 @@ if (failures.length > 0) {
 
 process.stdout.write(
   'check-native-rules: one keychain importer, one env reader, no AsyncStorage, ' +
+    'no change-by-copy array method, ' +
     'no literal colours or sizes\n',
 );

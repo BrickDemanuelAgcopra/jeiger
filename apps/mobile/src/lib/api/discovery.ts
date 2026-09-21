@@ -238,7 +238,10 @@ export async function catalogOptions(catalog: string): Promise<readonly CatalogO
   // Disabled rows stay in the table so existing answers keep their label, and
   // are not offered as new choices. Sorting here rather than trusting the
   // endpoint's order is one line against a picker in an arbitrary order.
-  return items
-    .filter((item) => item.status === 'active')
-    .toSorted((left, right) => left.position - right.position);
+  // `.sort()` on the array `.filter()` just made, not `.toSorted()` — Hermes
+  // has neither `toSorted` nor the rest of the ES2023 change-by-copy family
+  // (see `app/profile/edit.tsx`, where the same call crashed a screen).
+  const active = items.filter((item) => item.status === 'active');
+  active.sort((left, right) => left.position - right.position);
+  return active;
 }

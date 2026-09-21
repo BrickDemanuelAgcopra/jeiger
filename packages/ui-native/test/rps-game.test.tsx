@@ -449,6 +449,29 @@ describe('RpsResultSheet — a cycle', () => {
     await renderThemed(<RpsResultSheet state={cycleResult} open />);
     expect(screen.getByText('1 – 1 · best of 3')).toBeOnTheScreen();
   });
+
+  it('shows no commentary at all on a cycle with no line, which is every cycle today', async () => {
+    // `rps_trash_talk` ships off and no prompt is registered on a fresh
+    // deployment, so the absent case is the one almost every reader sees.
+    await renderThemed(<RpsResultSheet state={cycleResult} open />);
+    expect(screen.queryByTestId('rps-banter')).toBeNull();
+  });
+
+  it('renders the bot’s line labelled as commentary, never as the opponent’s words', async () => {
+    // PRD §12 q340: the room relays emote *ids* so it is not an unmoderated
+    // chat channel. A sentence under Ravi's name would undo that, so the line
+    // is attributed to the commentator and shown identically to both seats —
+    // the same word, to the letter, that the web sheet uses.
+    const withLine: RpsViewState = {
+      ...cycleResult,
+      lastCycleResult: { ...cycleResult.lastCycleResult!, banter: 'Paper again? Brave.' },
+    };
+    await renderThemed(<RpsResultSheet state={withLine} open />);
+
+    const slot = screen.getByTestId('rps-banter');
+    expect(slot).toBeOnTheScreen();
+    expect(slot).toHaveTextContent('commentary Paper again? Brave.');
+  });
 });
 
 describe('RpsResultSheet — the match (RPS-5)', () => {

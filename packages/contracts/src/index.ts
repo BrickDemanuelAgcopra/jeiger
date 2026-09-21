@@ -136,4 +136,7 @@ export * from './invitation-form.js';
 export * from './group-membership.js';
 export * from './dating-visibility.js';
 export * from './dating-presentation.js';
+/* P84f · how a surface says what an AI feature answered. After `gift-ai.js`
+   and `profile-ai.js`, whose answers its predicates read. */
+export * from './ai-presentation.js';
 export * from './dating-funnel.js';

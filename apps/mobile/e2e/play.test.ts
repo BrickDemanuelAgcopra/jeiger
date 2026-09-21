@@ -61,7 +61,10 @@ import {
   eventProgress,
   freshOrganizer,
   gameIdByEvent,
+  disableFlag,
+  enableFlag,
   openCycle,
+  plantBanter,
   preferTwoDimensionalArena,
   restoreDateEventMatchRule,
   restoreRenderMode,
@@ -75,6 +78,9 @@ import {
 
 /** Long enough for a cold start plus a room join on a slow emulator. */
 const TIMEOUT = 30_000;
+
+/** P84f: the trash-talk bot's line, planted on a resolved cycle. */
+const BANTER = 'Paper again? Brave.';
 
 const INVITEE = 'Riley';
 
@@ -108,6 +114,9 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
     await cleanUpEvent(sent.eventId);
     await restoreDateEventMatchRule();
     await restoreRenderMode();
+    // `rps_trash_talk` ships off, and a flag left on is a feature the next
+    // run's "with it off nothing reaches the screen" assertion would meet.
+    await disableFlag('rps_trash_talk');
   });
 
   const itWhenReady = (name: string, body: () => Promise<void>): void => {
@@ -244,16 +253,60 @@ describe('PRD §7.1 on the phone — push → Play → commit (P63)', () => {
         await waitFor(element(by.id('rps-result-sheet')))
           .toBeVisible()
           .withTimeout(TIMEOUT);
+
+        /* --- P84f · the trash-talk line arrives *after* its cycle (AI-1) ------ */
+        /*
+         * Planted, not generated: this repository has no vendor credential, so
+         * `RpsBanterService` would answer `unavailable`. What the arena owes is
+         * the read — that a line stored against a cycle reaches the player
+         * watching it, attributed as the commentator's rather than as the
+         * opponent's (PRD §12 q340).
+         *
+         * The timing is the point and is the real one. A line may only exist on
+         * a **resolved** cycle (`rps_cycles_banter_resolved_check`), and the job
+         * that writes it runs after the decision commits — so the
+         * `cycle_resolved` message that opened this sheet went out before there
+         * was one. The room learns it on its next read and fills it into the
+         * cycle that has none, and the contracts' `toViewState` takes the
+         * announced cycle's line from the record when the announcement carried
+         * none. The organizer's cycle-2 commit is what makes the room re-read:
+         * a move is a nudge (ADR-067).
+         */
+        await enableFlag('rps_trash_talk');
+        if ((await plantBanter(matchId, 1, BANTER)) !== 1) {
+          throw new Error('No resolved cycle 1 to plant a line on.');
+        }
+        await cycleWhere(matchId, (c) => c.cycleNo === 2);
+        await opponent.commit('scissors', 2);
+        await waitFor(element(by.id('rps-banter')))
+          .toBeVisible()
+          .withTimeout(TIMEOUT);
+        /*
+         * The whole sentence as a person reads it, label and all.
+         *
+         * Two things about that string are only true on a device. React Native
+         * flattens nested `<Text>` runs into **one** native view, so
+         * `by.text(BANTER)` matches nothing at all; and `theme.type.label`
+         * carries `textTransform: 'uppercase'`, which Android applies to the
+         * text itself — so the word on screen is `COMMENTARY`, while the
+         * `@jeiger/ui-native` unit test (jsdom, which applies no transform)
+         * sees `commentary`. Both are the same component; only the device
+         * knows what it says.
+         *
+         * Asserting the attribution rather than the line is the point: a line
+         * reaching a seat **unattributed** would be the chat channel PRD §12
+         * q340 exists to prevent.
+         */
+        await detoxExpect(element(by.text(`COMMENTARY ${BANTER}`))).toBeVisible();
+
         await element(by.id('rps-next-cycle')).tap();
 
         /* --- Cycle 2 ----------------------------------------------------------- */
-        await cycleWhere(matchId, (c) => c.cycleNo === 2);
         await waitFor(element(by.id('rps-tile-rock')))
           .toBeVisible()
           .withTimeout(TIMEOUT);
         await element(by.id('rps-tile-rock')).tap();
         await element(by.id('rps-commit')).tap();
-        await opponent.commit('scissors', 2);
         await cycleWhere(
           matchId,
           (c) => c.cycleNo === 2 && c.p1Commit !== null && c.p2Commit !== null,

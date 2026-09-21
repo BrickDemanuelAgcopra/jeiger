@@ -33,6 +33,7 @@ import {
   ProfileFieldSchema,
   ProfileFieldValueViewSchema,
   ProfileFieldValueWriteSchema,
+  MediaViewSchema,
   ProfilePreviewSchema,
   ProfileSchema,
   ProfileUpdateSchema,
@@ -43,12 +44,13 @@ import {
   type ProfileFieldValueView,
   type ProfileFieldValueWrite,
   type ProfileFieldVisibility,
+  type MediaView,
   type ProfilePreview,
   type ProfileUpdate,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
-import { api, apiVoid } from './client';
+import { api, ApiError, apiVoid, query } from './client';
 
 /* --------------------------------------------------------------- the field catalogue */
 
@@ -111,6 +113,45 @@ export async function profileCompletion(): Promise<ProfileCompletion> {
  */
 export async function profilePreview(): Promise<ProfilePreview> {
   return api({ path: '/me/profile/preview' }, ProfilePreviewSchema.loose());
+}
+
+/**
+ * `GET /profiles/:userId` — somebody else's profile (P84f).
+ *
+ * The **same shape** the preview returns, because the preview is this route
+ * answered with the owner's own id: "as others see it" is literally the public
+ * rendering rather than a second one that could disagree. `viewerRelation` is
+ * what tells the two apart, and it is the reason gift ideas can be kept off
+ * your own page.
+ *
+ * `null` for a blocked, deleted, privacy-restricted or non-existent account
+ * alike — the API answers one 404 for all four deliberately, because telling
+ * them apart would confirm the account exists.
+ */
+export async function publicProfile(userId: string): Promise<ProfilePreview | null> {
+  try {
+    return await api(
+      { path: `/profiles/${encodeURIComponent(userId)}` },
+      ProfilePreviewSchema.loose(),
+    );
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.status === 404) return null;
+    throw caught;
+  }
+}
+
+/**
+ * `GET /galleries/profile/:userId` — somebody's photographs, in their order.
+ *
+ * Read by the photo-feedback panel so a note can be shown beside the picture
+ * it is about, and so the ask is not offered at all when there is nothing to
+ * look at.
+ */
+export async function profileGallery(userId: string): Promise<readonly MediaView[]> {
+  return api(
+    { path: `/galleries/profile/${encodeURIComponent(userId)}${query({ order: 'position' })}` },
+    z.array(MediaViewSchema.loose()),
+  );
 }
 
 /* ---------------------------------------------------------------- field values */

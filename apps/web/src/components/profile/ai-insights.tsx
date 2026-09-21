@@ -33,11 +33,18 @@
  * answer is "not available here"; once an operator turns it on it becomes
  * `plan`, because no plan grants the key (PRD §12 q33) — and *that* is
  * something the reader can act on.
+ *
+ * Which steps get a sentence, and whether an answer is worth drawing, are
+ * `@jeiger/contracts`' `aiDenialStep`, `hasProfileGuidance` and
+ * `hasPhotoInsights` since P84f: `apps/mobile` draws the same two panels, and
+ * `best` and `notes` failing independently is exactly the kind of rule a
+ * second copy gets subtly wrong.
  */
 
 import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@jeiger/ui';
+import { aiDenialStep, hasPhotoInsights, hasProfileGuidance } from '@jeiger/contracts';
 
 import { profileGuidance, profilePhotoInsights } from '@/actions/profile.actions';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
@@ -75,7 +82,7 @@ function GuidancePanel({ csrf }: { readonly csrf: string }): React.JSX.Element {
   const t = useTranslations('profile.insights');
   const [result, formAction, pending] = useActionState(profileGuidance, undefined);
   const answer = result?.ok === true ? result.data : undefined;
-  const denied = result?.ok === false ? stepOf(result.code) : undefined;
+  const denied = result?.ok === false ? aiDenialStep(result.code) : undefined;
 
   return (
     <div className="flex flex-col gap-2">
@@ -96,7 +103,7 @@ function GuidancePanel({ csrf }: { readonly csrf: string }): React.JSX.Element {
         </output>
       )}
 
-      {answer === undefined ? null : answer.available && answer.tips.length > 0 ? (
+      {answer === undefined ? null : hasProfileGuidance(answer) ? (
         <ul data-testid="profile-guidance" className="flex flex-col gap-2">
           {answer.tips.map((tip) => (
             <li key={tip.area} className="flex flex-col gap-0.5">
@@ -130,7 +137,7 @@ function PhotoPanel({
   const t = useTranslations('profile.insights');
   const [result, formAction, pending] = useActionState(profilePhotoInsights, undefined);
   const answer = result?.ok === true ? result.data : undefined;
-  const denied = result?.ok === false ? stepOf(result.code) : undefined;
+  const denied = result?.ok === false ? aiDenialStep(result.code) : undefined;
   const byId = new Map(photos.map((photo) => [photo.mediaId, photo]));
 
   return (
@@ -161,8 +168,7 @@ function PhotoPanel({
         </output>
       )}
 
-      {answer === undefined ? null : answer.available &&
-        (answer.best !== null || answer.notes.length > 0) ? (
+      {answer === undefined ? null : hasPhotoInsights(answer) ? (
         <div data-testid="photo-insights" className="flex flex-col gap-3">
           {answer.best === null ? null : (
             <div className="flex items-start gap-3">
@@ -220,14 +226,4 @@ function Thumbnail({ photo }: { readonly photo: InsightPhoto | undefined }): Rea
       loading="lazy"
     />
   );
-}
-
-/**
- * `can()`'s step, or `undefined` when the failure was not a refusal.
- *
- * A closed list: the copy is per step, and an unknown code falls through to
- * `FormError`, which shows what the API said.
- */
-function stepOf(code: string | undefined): 'plan' | 'flag' | 'geo' | 'mode' | undefined {
-  return code === 'plan' || code === 'flag' || code === 'geo' || code === 'mode' ? code : undefined;
 }

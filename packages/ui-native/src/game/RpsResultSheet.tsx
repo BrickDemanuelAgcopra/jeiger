@@ -85,6 +85,8 @@ export function RpsResultSheet({
           <Text style={{ ...theme.type.label, color: theme.colors.foregroundSubtle }}>
             {`${state.scores.me} – ${state.scores.opponent} · best of ${state.bestOf}`}
           </Text>
+
+          <BanterLine line={state.lastCycleResult?.banter ?? null} />
         </View>
 
         {match && state.finalResult ? (
@@ -120,6 +122,39 @@ export function RpsResultSheet({
         ) : null}
       </View>
     </Sheet>
+  );
+}
+
+/**
+ * The trash-talk bot's line about this cycle (`AI-1`/P84c, drawn here by P84f).
+ *
+ * **Attributed, always.** Both seats are shown the same line and neither player
+ * wrote it, so it is labelled as the commentator's — a sentence appearing under
+ * an opponent's name in a game that deliberately relays emote *ids* rather than
+ * text (PRD §12 q340) would read as a message they sent. The word is the web
+ * sheet's, to the letter, because it is q340's requirement rather than a style
+ * choice.
+ *
+ * `null` is the ordinary state: the feature ships off, no prompt is registered
+ * on a fresh deployment, and a model that refused leaves the column empty. The
+ * line is never a fact about the result — the headline above it already said
+ * what happened — so it comes last.
+ */
+function BanterLine({ line }: { line: string | null }) {
+  const theme = useTheme();
+  if (line === null) return null;
+
+  return (
+    <Text style={{ textAlign: 'center' }} testID="rps-banter">
+      <Text style={{ ...theme.type.label, color: theme.colors.foregroundSubtle }}>
+        {'commentary '}
+      </Text>
+      <Text
+        style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted, fontStyle: 'italic' }}
+      >
+        {line}
+      </Text>
+    </Text>
   );
 }
 

@@ -49,6 +49,8 @@ import {
 } from '@jeiger/contracts';
 import { Badge, Button, Card, CostShareTable, Input, Radio, useTheme } from '@jeiger/ui-native';
 
+import { AiDescription } from '@/components/events/AiDescription';
+import { AiPlanner } from '@/components/events/AiPlanner';
 import { DateTimeField, localOf } from '@/components/forms/DateTimeField';
 import { EntityPicker, type PickerOption } from '@/components/forms/EntityPicker';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -57,6 +59,8 @@ import { describeError, fieldErrorsOf } from '@/lib/api/describe';
 import { business, product, productSearch, venues } from '@/lib/api/discovery';
 import * as events from '@/lib/api/events';
 import { useIdempotencyKey } from '@/lib/api/idempotency';
+import { AI_PLAN_COPY } from '@/lib/ai/copy';
+import { gate } from '@/lib/can';
 
 /** The device's zone, as the default for an event that has none yet. */
 function deviceZone(): string {
@@ -89,6 +93,16 @@ export default function EditEventScreen() {
   const [rules, setRules] = useState<EventFormRules | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  /*
+   * `EVT-3`'s generation and §33's planner are one capability, resolved once
+   * for the screen rather than by each control — `can.ts`'s client memoises,
+   * but two components asking is still two renders of nothing.
+   *
+   * `allow` only, which is the web's decision too: the key is a **quota**, so
+   * the `upgrade` outcome would draw "your plan does not include this" over a
+   * monthly allowance somebody has simply spent.
+   */
+  const [allowAi, setAllowAi] = useState(false);
 
   const read = useCallback(async (): Promise<void> => {
     if (eventId === undefined) return;
@@ -133,6 +147,10 @@ export default function EditEventScreen() {
       void read();
     }, [read]),
   );
+
+  useEffect(() => {
+    void gate('event.ai_generate').then((outcome) => setAllowAi(outcome === 'allow'));
+  }, []);
 
   if (!loaded) {
     return (
@@ -195,7 +213,26 @@ export default function EditEventScreen() {
             saying "this is a different event, start the fields again". A
             re-read of the *same* event keeps the key, so a background refresh
             never overwrites what is being typed. */}
-        <DetailsSection key={event.id} event={event} rules={rules} onSaved={read} />
+        {allowAi ? (
+          <Section title={AI_PLAN_COPY.title} testID="section-ai-plan">
+            <AiPlanner
+              eventId={event.id}
+              partyNames={
+                share === null
+                  ? null
+                  : Object.fromEntries(share.rows.map((row) => [row.party, row.name]))
+              }
+            />
+          </Section>
+        ) : null}
+
+        <DetailsSection
+          key={event.id}
+          event={event}
+          rules={rules}
+          allowAi={allowAi}
+          onSaved={read}
+        />
         <VenueSection event={event} onSaved={read} />
         <ThemesSection event={event} rules={rules} onSaved={read} />
         <ParticipantsSection
@@ -274,10 +311,12 @@ function Section({
 function DetailsSection({
   event,
   rules,
+  allowAi,
   onSaved,
 }: {
   event: EventView;
   rules: EventFormRules | null;
+  allowAi: boolean;
   onSaved: () => Promise<void>;
 }) {
   const theme = useTheme();
@@ -349,6 +388,9 @@ function DetailsSection({
         error={fieldErrors['description']}
         testID="details-description"
       />
+      {/* Beside the field it fills, and above Save: what comes back is a
+          draft in the box, which the organizer reads and then saves. */}
+      {allowAi ? <AiDescription onDraft={setDescription} /> : null}
       <DateTimeField
         label="Starts"
         value={when}

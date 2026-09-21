@@ -55,7 +55,6 @@ import {
   MyTravelSchema,
   OpeningMoveSchema,
   ProfilePreviewSchema,
-  resetsAtOf,
   SnoozeInputSchema,
   TravelCityListSchema,
   TravelSetSchema,
@@ -89,46 +88,19 @@ import {
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
-import { ApiError, api, apiVoid, NetworkError, query } from './client';
+import { ApiError, api, apiVoid, query } from './client';
 
 /* ---------------------------------------------------------------- shapes */
 
-/** A read the API refused on the `can()` pipeline or a dating rule. */
-export interface Refused {
-  readonly refused: true;
-  readonly status: number;
-  /** `can()`'s step (`mode`, `flag`, `plan`…) or the dating rule's own reason. */
-  readonly reason: string | undefined;
-  readonly message: string;
-}
-
-export type Read<T> = T | Refused | null;
-
-export function isRefused<T>(value: Read<T>): value is Refused {
-  return typeof value === 'object' && value !== null && 'refused' in value;
-}
-
-/** What a failed write tells a screen: the step or rule reason, the sentence, a quota's reset. */
-export interface Refusal {
-  /** `can()`'s step, the dating rule's own reason, or the envelope code. */
-  readonly code: string;
-  readonly message: string;
-  readonly resetsAt: string | undefined;
-}
-
-export function refusalOf(caught: unknown, fallback: string): Refusal {
-  if (caught instanceof ApiError) {
-    return {
-      code: caught.denyReason ?? caught.code,
-      message: caught.message.length > 0 ? caught.message : fallback,
-      resetsAt: resetsAtOf(caught.envelope.details),
-    };
-  }
-  if (caught instanceof NetworkError) {
-    return { code: 'network', message: caught.message, resetsAt: undefined };
-  }
-  return { code: 'unknown', message: fallback, resetsAt: undefined };
-}
+/*
+ * `Read<T>`, `Refused`, `isRefused`, `Refusal` and `refusalOf` moved to
+ * `refusal.ts` at P84f — four screens outside dating were importing their
+ * refusal handling from a module about matches. Re-exported here so every
+ * existing caller keeps working, and so the dating screens still read as one
+ * module.
+ */
+export { isRefused, refusalOf, type Read, type Refusal, type Refused } from './refusal';
+import { isRefused, type Read } from './refusal';
 
 /**
  * One authenticated read, parsed, with the refusal statuses turned into a

@@ -1080,3 +1080,128 @@ export async function restoreRenderMode(): Promise<void> {
 export async function enableMasonryHome(): Promise<void> {
   await setFlagState('masonry_home_v2', 'enabled');
 }
+
+/* ------------------------------------------------------- P84f · the AI surfaces */
+
+/**
+ * A flag on or off, untargeted, with its cache dropped.
+ *
+ * Exported wrappers around `setFlagState`, because P84f is the first spec that
+ * needs to turn a flag on that is not part of one of the bundles above.
+ */
+export async function enableFlag(key: string): Promise<void> {
+  await setFlagState(key, 'enabled');
+}
+
+export async function disableFlag(key: string): Promise<void> {
+  await setFlagState(key, 'disabled');
+}
+
+/**
+ * One cell on the **consumer default plan**, the way an operator would price a
+ * capability — the web's `grantConsumerCapability`, which P84f needs for the
+ * same three keys.
+ *
+ * The Redis drop matters: `EntitlementResolver` caches a resolved matrix per
+ * account, and a grant written straight into `entitlements` is otherwise
+ * invisible for the cache's lifetime.
+ */
+export async function grantConsumerCapability(
+  featureKey: string,
+  value: unknown,
+  userId: string,
+): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `INSERT INTO entitlements (plan_id, feature_key, value_json)
+       SELECT id, $1, $2::jsonb FROM plans WHERE audience = 'consumer' AND is_default
+       ON CONFLICT (plan_id, feature_key) DO UPDATE SET value_json = EXCLUDED.value_json`,
+      [featureKey, JSON.stringify(value)],
+    );
+  } finally {
+    await client.end();
+  }
+  await redisDel([`entitlement:v1:${userId}`]);
+}
+
+/**
+ * Take the cell away again.
+ *
+ * A cell left on the consumer default plan is not inert: the next run's
+ * "before the grant this is refused" assertion would meet a granted capability
+ * — which is how a failed run poisons the one after it (P84e's lesson).
+ */
+export async function revokeConsumerCapability(featureKey: string, userId?: string): Promise<void> {
+  const client = await connect();
+  try {
+    await client.query(
+      `DELETE FROM entitlements
+         WHERE feature_key = $1
+           AND plan_id IN (SELECT id FROM plans WHERE audience = 'consumer' AND is_default)`,
+      [featureKey],
+    );
+  } finally {
+    await client.end();
+  }
+  if (userId !== undefined) await redisDel([`entitlement:v1:${userId}`]);
+}
+
+/**
+ * `event.ai_generate` on the consumer default plan.
+ *
+ * A **quota**, so the cell is `{ "limit": n, "period": "monthly" }` — a bare
+ * number is ignored with a log line (P51). The key carries the `consumer`
+ * audience since P84e; before that it was sold to organizers alone and no
+ * consumer account could ever have reached either route (q598).
+ */
+export async function allowAiGeneration(userId: string): Promise<void> {
+  await grantConsumerCapability('event.ai_generate', { limit: 50, period: 'monthly' }, userId);
+}
+
+export async function revokeAiGeneration(userId?: string): Promise<void> {
+  await revokeConsumerCapability('event.ai_generate', userId);
+}
+
+/** A bio, so the account has a `profiles` row — without one, `/profiles/:id` is a 404. */
+export async function writeBio(who: Organizer, bio: string): Promise<void> {
+  await call('/me/profile', { method: 'PATCH', token: who.accessToken, body: { bio } });
+}
+
+/** A draft event of this kind, made through the route the New screen calls. */
+export async function draftEvent(
+  organizer: Organizer,
+  type: 'meetup' | 'date',
+  title: string,
+): Promise<string> {
+  const created = await call<{ id: string }>('/events', {
+    method: 'POST',
+    token: organizer.accessToken,
+    body: { type, title },
+  });
+  return created.id;
+}
+
+/**
+ * The trash-talk bot's line on one resolved cycle (P84c), planted the way the
+ * job writes it — minus the model, because this repository has no vendor
+ * credential.
+ *
+ * `rps_cycles_banter_resolved_check` refuses a line on a cycle that has not
+ * resolved and `rps_cycles_banter_shape_check` refuses one without its
+ * instant, so both columns are written. The row count comes back so a spec can
+ * fail loudly rather than assert the absence of something it never planted.
+ */
+export async function plantBanter(gameId: string, cycleNo: number, line: string): Promise<number> {
+  const client = await connect();
+  try {
+    const { rowCount } = await client.query(
+      `UPDATE rps_cycles SET banter = $3, banter_at = now()
+        WHERE game_id = $1 AND cycle_no = $2 AND resolved_at IS NOT NULL`,
+      [gameId, cycleNo, line],
+    );
+    return rowCount ?? 0;
+  } finally {
+    await client.end();
+  }
+}

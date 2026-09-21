@@ -28,19 +28,27 @@
  * already saved.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import type { ProfileFieldValueView, ProfileFieldVisibility, ProfileView } from '@jeiger/contracts';
+import type {
+  MediaView,
+  ProfileFieldValueView,
+  ProfileFieldVisibility,
+  ProfileView,
+} from '@jeiger/contracts';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
+import { ProfileAiInsights } from '@/components/profile/AiInsights';
 import { ProfileFieldEditor } from '@/components/ProfileFieldEditor';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
 import { catalogOptions, type CatalogOption } from '@/lib/api/discovery';
+import { gate } from '@/lib/can';
 import {
   myProfile,
   profileFieldCatalogue,
+  profileGallery,
   setFieldVisibility,
   setProfileField,
   updateMyProfile,
@@ -58,12 +66,27 @@ export default function EditProfileScreen() {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  /*
+   * §33's guidance and photo feedback (`PROF-4`). One capability for both —
+   * §29 sells one cell — resolved once for the screen, and `allow` only: a
+   * boolean the account does not carry has nothing to prompt about here, and
+   * `AiAnswer` words the refusal if the button is pressed anyway.
+   */
+  const [allowInsights, setAllowInsights] = useState(false);
+  const [photos, setPhotos] = useState<readonly MediaView[]>([]);
 
   const read = useCallback(async (): Promise<void> => {
     try {
       const [next, catalogue] = await Promise.all([myProfile(), profileFieldCatalogue()]);
       setProfile(next);
       setFields(catalogue);
+      /*
+       * The album, for the photo panel: a note is shown beside the picture it
+       * is about, and with nothing to look at the ask is not offered at all.
+       * Softened, because a gallery that will not load is not a reason to
+       * refuse to edit a bio.
+       */
+      setPhotos(await profileGallery(next.userId).catch(() => []));
 
       // Index the answers by key, so a field renders its own value without
       // scanning the list per field.
@@ -108,11 +131,23 @@ export default function EditProfileScreen() {
     }, [read]),
   );
 
+  useEffect(() => {
+    void gate('photo.insights').then((outcome) => setAllowInsights(outcome === 'allow'));
+  }, []);
+
   /** Grouped by `section` and ordered by `position` — the catalogue's own shape. */
   const sections = useMemo(() => {
     const grouped = new Map<string, CatalogueField[]>();
 
-    for (const field of [...fields].toSorted((left, right) => left.position - right.position)) {
+    // `.sort()` on a copy, not `.toSorted()`: the Hermes in this React Native
+    // has no `Array.prototype.toSorted`, and this line runs during **render**,
+    // so it took the whole screen down with "undefined is not a function".
+    // `FinalizationRegistry` was the same lesson (PRD §12 q441): a builtin is
+    // verified against the engine, not the specification — and nothing had
+    // ever opened this screen on a device until P84f put a feature on it.
+    const ordered = [...fields];
+    ordered.sort((left, right) => left.position - right.position);
+    for (const field of ordered) {
       const bucket = grouped.get(field.section) ?? [];
       bucket.push(field);
       grouped.set(field.section, bucket);
@@ -221,6 +256,16 @@ export default function EditProfileScreen() {
             ))}
           </View>
         ))}
+
+        {/*
+          `PROF-4`'s guidance, photo feedback and Best Photo (P84c's routes,
+          P84f's surface). At the foot of the editor because the advice is
+          about the fields above it and this is where somebody acts on it —
+          `apps/web` puts the same pair beside `/profile/preview`, which the
+          phone does not have. Both are buttons, never reads: each asks a model
+          and the photo one sends pixels (PRD §12 q601).
+        */}
+        {allowInsights ? <ProfileAiInsights photos={photos} /> : null}
       </ScrollView>
     </Screen>
   );

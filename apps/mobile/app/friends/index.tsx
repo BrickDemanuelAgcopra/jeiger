@@ -19,8 +19,8 @@
  */
 
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import type { Friend } from '@jeiger/contracts';
 import { Avatar, Badge, Button, Card, Tabs, useTheme } from '@jeiger/ui-native';
 
@@ -223,6 +223,15 @@ export default function FriendsScreen() {
  * Resolving twenty names would be twenty requests; a batch endpoint is the fix
  * and is recorded in PRD §12, alongside the same gap on the collections screen.
  */
+/**
+ * One person, and the way into their profile.
+ *
+ * `Friend` carries an account id and no name (`FriendSchema`), which is why
+ * the row reads as an id: the name lives on `GET /profiles/:userId`, and a
+ * batch read of it does not exist. Tapping opens that profile, which is where
+ * the name, the badges and P84f's gift ideas are — so the list stays one
+ * request and the screen behind it answers the question the row cannot.
+ */
 function FriendRow({ friend, action }: { friend: Friend; action: React.ReactNode }) {
   const theme = useTheme();
 
@@ -230,7 +239,13 @@ function FriendRow({ friend, action }: { friend: Friend; action: React.ReactNode
     <Card testID={`friend-${friend.userId}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
         <Avatar name={friend.userId} size="sm" />
-        <View style={{ flex: 1 }}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Open the profile of ${friend.userId}`}
+          onPress={() => router.push(`/u/${encodeURIComponent(friend.userId)}` as never)}
+          style={{ flex: 1 }}
+          testID={`open-${friend.userId}`}
+        >
           <Text
             numberOfLines={1}
             style={{ ...theme.type.mono, color: theme.colors.foregroundMuted }}
@@ -240,7 +255,7 @@ function FriendRow({ friend, action }: { friend: Friend; action: React.ReactNode
           <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
             {friend.state}
           </Text>
-        </View>
+        </Pressable>
         {action}
       </View>
     </Card>
